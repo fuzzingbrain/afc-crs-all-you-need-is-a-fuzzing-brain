@@ -565,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def dispatch(args) -> int:
+    from fbv3.budget import BudgetExpired
     level = logging.DEBUG if args.verbose else (logging.WARNING if args.quiet else logging.INFO)
     logging.basicConfig(level=level, format=LOG_FORMAT, datefmt="%H:%M:%S")
     try:
@@ -572,6 +573,9 @@ def dispatch(args) -> int:
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
+    except BudgetExpired as exc:
+        print(f"operation stopped: {exc}", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 130

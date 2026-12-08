@@ -128,7 +128,7 @@ def export_images(report_path: Path, *, finding_id: str = "", budget: float = 20
     try:
         if path.is_file():
             from fbv3.bundles import verify_bundle
-            verify_bundle(path)
+            verify_bundle(path, deadline=deadline)
             replay._extract(path, staging / "report", deadline=deadline)
             requirements = _requirements(staging / "report", finding_id)
             shutil.rmtree(staging / "report")

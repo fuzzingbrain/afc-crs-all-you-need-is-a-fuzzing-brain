@@ -11,4 +11,5 @@ fix-verifications/
 image-bundles/
 *-reports.tar.gz
 *-report.tar.gz
+*-extracted/
 *.egg-info/

@@ -62,8 +62,7 @@ fbv3 verify-fix one-finding.tar.gz --patch candidate.diff --budget 20 -o fix-ver
 fbv3 disclosure runs/my-library FINDING_ID --verification fix-verifications/my-library
 fbv3 minimize one-finding.tar.gz --timeout 120 -o minimizations/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
-mkdir extracted
-tar -xzf my-library-reports.tar.gz -C extracted
+fbv3 unpack my-library-reports.tar.gz -o extracted
 ```
 
 The archive contains `report.md`, `result.json`, the complete `results/`

@@ -152,6 +152,7 @@ cannot silently switch to a different workspace while a scan is running.
 ./fbv3.sh watch runs/microtar
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
 ./fbv3.sh verify-bundle microtar-reports.tar.gz
+./fbv3.sh unpack microtar-reports.tar.gz -o extracted/microtar
 ./fbv3.sh verify-report microtar-reports.tar.gz
 ./fbv3.sh findings microtar-reports.tar.gz
 ./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/microtar

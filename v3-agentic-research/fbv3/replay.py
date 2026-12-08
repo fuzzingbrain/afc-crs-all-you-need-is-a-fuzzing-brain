@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from fbv3 import triage
 from fbv3.bundles import _safe_name, verify_bundle
-from fbv3.budget import remaining_timeout
+from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.fuzzer import is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
@@ -41,7 +41,7 @@ def _extract(path: Path, destination: Path, *, deadline: float | None = None) ->
             # Python 3.11.2 (Debian 12) predates tarfile's extraction filters.
             # Validate the entire layout and write files before creating links.
             members = {}
-            for item in archive.getmembers():
+            for item in archive:
                 remaining_timeout(60, deadline)
                 name = item.name.rstrip("/") if item.isdir() else item.name
                 if not _safe_name(name) or (os.name == "nt" and ":" in name) or name in members or not (item.isfile() or item.isdir() or item.issym() or item.islnk()):
@@ -82,6 +82,8 @@ def _extract(path: Path, destination: Path, *, deadline: float | None = None) ->
                 if item.isdir():
                     (temporary / name).chmod((item.mode & 0o755) | 0o700)
         temporary.rename(destination)
+    except BudgetExpired:
+        raise
     except (OSError, tarfile.TarError, ValueError, RuntimeError) as exc:
         raise ConfigError(f"cannot extract saved report data: {exc}") from exc
     finally:
@@ -126,7 +128,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     if root.exists():
         raise ConfigError(f"reproduction output already exists: {root}")
     if path.is_file():
-        verify_bundle(path)
+        verify_bundle(path, deadline=deadline)
         root.mkdir(parents=True)
         selected = root / "report"
         _extract(path, selected, deadline=deadline)

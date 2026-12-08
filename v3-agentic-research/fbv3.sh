@@ -17,8 +17,8 @@ FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Reports: view RUN, findings RUN, triage RUN, export RUN, verify-report REPORT, reproduce REPORT, sarif RUN
-Continue: resume RUN, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
+Reports: view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
+Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. Windows uses fbv3.ps1 with the

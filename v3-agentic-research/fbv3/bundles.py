@@ -13,14 +13,19 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from fbv3 import report
+from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 
 MANIFEST = "bundle-manifest.json"
 
 
-def _digest(stream) -> str:
+def _digest(stream, deadline: float | None = None) -> str:
     h = hashlib.sha256()
-    while block := stream.read(1024 * 1024):
+    while True:
+        remaining_timeout(1, deadline)
+        block = stream.read(1024 * 1024)
+        if not block:
+            break
         h.update(block)
     return h.hexdigest()
 
@@ -165,11 +170,13 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
     return dest
 
 
-def verify_bundle(path: Path) -> dict:
+def verify_bundle(path: Path, *, deadline: float | None = None) -> dict:
     actual, manifest = {}, None
+    remaining_timeout(1, deadline)
     try:
         with tarfile.open(path, "r|gz") as archive:
             for member in archive:
+                remaining_timeout(1, deadline)
                 name = member.name
                 if not _safe_name(name) or name in actual or (name == MANIFEST and manifest is not None):
                     raise ConfigError(f"unsafe or repeated archive entry: {name}")
@@ -180,7 +187,7 @@ def verify_bundle(path: Path) -> dict:
                 elif member.isdir():
                     actual[name] = {"directory": True}
                 elif member.isfile():
-                    actual[name] = {"sha256": _digest(archive.extractfile(member)), "size": member.size}
+                    actual[name] = {"sha256": _digest(archive.extractfile(member), deadline), "size": member.size}
                 elif member.issym():
                     target = member.linkname
                     resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
@@ -196,6 +203,7 @@ def verify_bundle(path: Path) -> dict:
         # A symlink may not turn another member's parent into a path outside the archive.
         links = {name for name, value in actual.items() if "symlink" in value}
         for name in actual:
+            remaining_timeout(1, deadline)
             if any(parent.as_posix() in links for parent in PurePosixPath(name).parents):
                 raise ConfigError(f"archive member is nested under a symlink: {name}")
         for name in links:
