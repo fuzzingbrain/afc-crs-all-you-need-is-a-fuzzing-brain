@@ -29,8 +29,11 @@ Every concurrency knob defaults to 1: this host is shared.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field, fields
+import math
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
+from threading import TIMEOUT_MAX
+from typing import get_args, get_origin, get_type_hints
 
 BACKENDS = ("claude", "codex")
 ROLES = (
@@ -268,6 +271,8 @@ class Task:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Task":
+        if not isinstance(data, dict):
+            raise ConfigError("task must be a JSON object")
         data = dict(data)
         sub = {
             "integrate": IntegrateConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
@@ -282,20 +287,41 @@ class Task:
             elif key == "agents":
                 kw[key] = _agents(value)
             elif key == "targets":
+                if value is not None and not isinstance(value, list):
+                    raise ConfigError("targets must be an array")
                 kw[key] = [_build(Target, t, "targets[]") for t in value or []]
             elif key == "prebuilt":
+                if value is not None and not isinstance(value, list):
+                    raise ConfigError("prebuilt must be an array")
                 kw[key] = [_build(Prebuilt, p, "prebuilt[]") for p in value or []]
             elif key == "stages":
+                if not isinstance(value, (list, tuple)):
+                    raise ConfigError("stages must be an array")
                 kw[key] = tuple(value)
             else:
                 kw[key] = value
-        task = cls(**kw)
+        try:
+            task = cls(**kw)
+        except TypeError as exc:
+            raise ConfigError(f"invalid task: {exc}") from exc
         task.validate()
         return task
 
     def validate(self) -> None:
+        _validate_types(self)
         if not self.name or not self.project:
             raise ConfigError("name and project are required")
+        for key in ("name", "project"):
+            _path_component(getattr(self, key), key)
+        for target in self.targets:
+            _path_component(target.slug(), "targets[].name")
+            if target.binary:
+                _path_component(target.binary, "targets[].binary")
+        for p in self.prebuilt:
+            _path_component(p.name, "prebuilt[].name")
+            _path_component(p.binary, "prebuilt[].binary")
+            if p.engine not in ENGINES or p.sanitizer not in SANITIZERS:
+                raise ConfigError("prebuilt engine or sanitizer is unsupported")
         bad = [s for s in self.stages if s not in STAGES]
         if bad:
             raise ConfigError(f"unknown stages {bad}; known {STAGES}")
@@ -329,15 +355,33 @@ class Task:
             raise ConfigError("directed.mode must be directed, legacy or baseline")
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
+        for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
+            ("discovery", ("max_targets",)),
+            ("harness", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
+            ("directed", ("coverage_interval_s", "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
+            ("limits", ("ws_memory_mb", "ws_cpus", "ws_pids"))):
+            for name in names:
+                if getattr(getattr(self, section), name) <= 0:
+                    raise ConfigError(f"{section}.{name} must be positive")
+        for name in ("phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
+                     "breaker_max_rounds", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
+                     "global_fork", "poc_fork", "stop_on_crashes"):
+            if getattr(self.directed, name) < 0:
+                raise ConfigError(f"directed.{name} must be nonnegative")
+        for name in ("verify_threshold", "poc_threshold"):
+            if not 0 <= getattr(self.directed, name) <= 1:
+                raise ConfigError(f"directed.{name} must be between 0 and 1")
         if self.triage.max_rounds < 1 or self.triage.reproduce_timeout_s <= 0 or self.triage.memory_mb <= 0 or self.triage.cpus <= 0:
             raise ConfigError("triage time and resource limits must be positive")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
-        if type(self.limits.wall_time_seconds) is not int or self.limits.wall_time_seconds < 0:
-            raise ConfigError("limits.wall_time_seconds must be a nonnegative integer")
+        if not 0 <= self.limits.wall_time_seconds <= TIMEOUT_MAX:
+            raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
         for role, rc in self.agents.roles.items():
+            if rc.timeout_s <= 0 or rc.max_turns <= 0:
+                raise ConfigError(f"agents.roles.{role} time and turn limits must be positive")
             if rc.backend not in BACKENDS:
                 raise ConfigError(f"agents.roles.{role}.backend must be one of {BACKENDS}")
         for role in self.agents.alternate:
@@ -358,6 +402,8 @@ class Task:
 
 
 def _build(cls, value, where: str):
+    if value is not None and not isinstance(value, dict):
+        raise ConfigError(f"{where} must be a JSON object")
     value = dict(value or {})
     known = {f.name: f for f in fields(cls)}
     for key in value:
@@ -366,15 +412,24 @@ def _build(cls, value, where: str):
     for key, f in known.items():
         if key in value and isinstance(value[key], list) and "tuple" in str(f.type):
             value[key] = tuple(value[key])
-    return cls(**value)
+    try:
+        return cls(**value)
+    except TypeError as exc:
+        raise ConfigError(f"invalid {where}: {exc}") from exc
 
 
 def _agents(value) -> AgentsConfig:
+    if value is not None and not isinstance(value, dict):
+        raise ConfigError("agents must be a JSON object")
     value = dict(value or {})
     cfg = AgentsConfig()
     for key, v in value.items():
         if key == "roles":
+            if v is not None and not isinstance(v, dict):
+                raise ConfigError("agents.roles must be a JSON object")
             for role, opts in (v or {}).items():
+                if opts is not None and not isinstance(opts, dict):
+                    raise ConfigError(f"agents.roles.{role} must be a JSON object")
                 if role not in ROLES:
                     raise ConfigError(f"agents.roles: unknown role {role!r}; known {ROLES}")
                 rc = cfg.roles[role]
@@ -383,7 +438,46 @@ def _agents(value) -> AgentsConfig:
                         raise ConfigError(f"agents.roles.{role}: unknown key {rk!r}")
                     setattr(rc, rk, rv)
         elif key in {f.name for f in fields(AgentsConfig)}:
+            if key == "alternate" and not isinstance(v, (list, tuple)):
+                raise ConfigError("agents.alternate must be an array")
             setattr(cfg, key, tuple(v) if key == "alternate" else v)
         else:
             raise ConfigError(f"agents: unknown key {key!r}")
     return cfg
+
+
+def _path_component(value: str, where: str) -> None:
+    if not value or value in (".", "..") or any(c in value for c in ('/', '\\', '\0', ':')) or any(ord(c) < 32 for c in value):
+        raise ConfigError(f"{where} must be a nonempty file-name component")
+
+
+def _validate_types(value, path: str = "") -> None:
+    """Reject wrong JSON types before they become filesystem or arithmetic errors."""
+    for name, kind in get_type_hints(type(value)).items():
+        item = getattr(value, name)
+        where = f"{path}.{name}" if path else name
+        origin, args = get_origin(kind), get_args(kind)
+        if kind is float:
+            try:
+                good = type(item) in (int, float) and math.isfinite(item)
+            except OverflowError:
+                good = False
+        elif kind in (int, bool, str):
+            good = type(item) is kind
+        elif origin in (list, tuple):
+            good = isinstance(item, origin)
+            if good:
+                good = all(isinstance(part, args[0]) for part in item)
+        elif origin is dict:
+            good = isinstance(item, dict) and all(isinstance(k, args[0]) and isinstance(v, args[1]) for k, v in item.items())
+        else:
+            good = isinstance(item, kind)
+        if not good:
+            raise ConfigError(f"{where} has the wrong type (expected {kind})")
+        if is_dataclass(item):
+            _validate_types(item, where)
+        elif isinstance(item, (list, tuple, dict)):
+            values = item.items() if isinstance(item, dict) else enumerate(item)
+            for key, child in values:
+                if is_dataclass(child):
+                    _validate_types(child, f"{where}.{key}")

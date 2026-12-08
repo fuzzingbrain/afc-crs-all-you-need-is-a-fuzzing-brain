@@ -522,7 +522,8 @@ def test_one_bad_coverage_sample_does_not_end_the_timeline(tmp_path, monkeypatch
 
 def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypatch):
     """This thread is phase 2 of the queue: if it dies the run stops growing work."""
-    run, _, store = make(tmp_path, coverage_interval_s=0)
+    run, _, store = make(tmp_path)
+    run.cfg.coverage_interval_s = 0  # exercise retries without real-time delays
     rounds = {"n": 0}
 
     def flaky(timeout_s=600):

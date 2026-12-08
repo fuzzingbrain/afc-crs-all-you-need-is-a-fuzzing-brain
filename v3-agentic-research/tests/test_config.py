@@ -31,6 +31,30 @@ def test_unknown_keys_are_errors_at_every_level():
         Task.from_dict(base(agents={"roles": {"poc": {"provider": "x"}}}))
 
 
+@pytest.mark.parametrize("settings,match", [
+    ({"directed": {"duration_seconds": "600"}}, "duration_seconds"),
+    ({"directed": {"coverage_interval_s": 0}}, "coverage_interval_s"),
+    ({"directed": {"fuzzer_cpus": float("nan")}}, "fuzzer_cpus"),
+    ({"directed": {"poc_threshold": 2.0}}, "poc_threshold"),
+    ({"triage": {"enabled": "false"}}, "triage.enabled"),
+    ({"agents": {"max_sessions": True}}, "max_sessions"),
+    ({"agents": {"roles": []}}, "roles"),
+    ({"stages": "directed"}, "stages"),
+    ({"targets": {}}, "targets"),
+    ({"name": "../other"}, "name"),
+    ({"project": ".."}, "project"),
+    ({"prebuilt": [{"name": "../outside", "binary": "f", "asan_out": "/tmp"}]}, "prebuilt"),
+])
+def test_invalid_types_resources_and_paths_fail_before_starting(settings, match):
+    with pytest.raises(ConfigError, match=match):
+        Task.from_dict(base(**settings))
+
+
+def test_missing_required_task_fields_give_a_configuration_error():
+    with pytest.raises(ConfigError, match="invalid task"):
+        Task.from_dict({"project": "p"})
+
+
 def test_stage_requirements():
     with pytest.raises(ConfigError, match="need builder_image"):
         Task.from_dict(base(builder_image=""))

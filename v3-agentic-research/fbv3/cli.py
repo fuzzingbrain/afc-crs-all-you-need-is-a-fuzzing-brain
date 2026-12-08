@@ -56,9 +56,11 @@ task field. --dry-run prints the task the flags resolved to and starts nothing.
 
 
 def _budget_seconds(minutes: float) -> int:
-    if not math.isfinite(minutes) or minutes <= 0:
+    from threading import TIMEOUT_MAX
+    seconds = minutes * 60
+    if not math.isfinite(seconds) or minutes <= 0 or seconds > TIMEOUT_MAX:
         raise ConfigError("--budget must be a finite positive number")
-    return max(1, int(minutes * 60))
+    return max(1, int(seconds))
 
 
 def _add_task_args(p: argparse.ArgumentParser) -> None:
@@ -215,7 +217,7 @@ def task_from_args(args) -> Task:
         data.setdefault("discovery", {})["max_targets"] = args.discover
         if "discovery" not in data["stages"]:
             data["stages"] = ["discovery", *data["stages"]]
-    if args.duration:
+    if args.duration is not None:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
     if args.corpus:
         data.setdefault("directed", {})["corpus_dirs"] = [str(Path(p).resolve()) for p in args.corpus]
@@ -231,13 +233,13 @@ def task_from_args(args) -> Task:
         data.setdefault("directed", {})["mode"] = args.mode
     if args.no_breaker:
         data.setdefault("directed", {})["breaker"] = False
-    if args.rounds:
+    if args.rounds is not None:
         data.setdefault("harness", {})["max_rounds"] = args.rounds
     if args.no_review:
         data.setdefault("harness", {})["review"] = False
     if args.no_research:
         data.setdefault("harness", {})["research"] = False
-    if args.sessions:
+    if args.sessions is not None:
         data.setdefault("agents", {})["max_sessions"] = args.sessions
     if args.backend:
         agents = data.setdefault("agents", {})
