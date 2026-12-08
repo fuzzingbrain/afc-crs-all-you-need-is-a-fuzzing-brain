@@ -136,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{job['command']} (pid {job['pid']}, {job['elapsed_seconds']}s)")
         return 0
     readonly = {"--help", "-h", "--version", "help", "version", "view", "watch", "runs", "findings", "history", "compare", "cancel"}
+    if argv[0] == "view" and ("--html" in argv or "--write" in argv):
+        readonly.discard("view")
     if argv[0] not in readonly and "--help" not in argv and "-h" not in argv and "--dry-run" not in argv:
         with instance_activity.track(argv[0]):
             return _dispatch(argv)

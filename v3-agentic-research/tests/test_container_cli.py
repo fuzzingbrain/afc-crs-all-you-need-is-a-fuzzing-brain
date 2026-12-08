@@ -105,6 +105,20 @@ def test_comparison_maps_both_windows_report_paths(monkeypatch):
     assert selected[0].after == "/workspace/reports/new.tar.gz"
 
 
+def test_report_generation_is_registered_before_toolbox_replacement(monkeypatch):
+    from fbv3 import instance_activity
+    monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
+    observed = []
+    def dispatched(args):
+        observed.append([item["command"] for item in instance_activity.active()])
+        return 0
+    monkeypatch.setattr(container_cli.cli, "dispatch", dispatched)
+    assert container_cli.main(["view", "report.tar.gz", "--html"]) == 0
+    assert container_cli.main(["view", "run", "--write"]) == 0
+    assert container_cli.main(["view", "run", "--json"]) == 0
+    assert observed == [["view"], ["view"], []]
+
+
 def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
