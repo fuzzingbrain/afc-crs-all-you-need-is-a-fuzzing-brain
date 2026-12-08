@@ -337,25 +337,28 @@ def coverage_frontier(max_targets: int = 25) -> dict:
                                            corpus_dir=CTX["union_corpus"], timeout_s=600)
     if err:
         return {"ok": False, "error": err}
-    covered = {r.name: r for r in rows if r.execution_count > 0}
-    linked = {r.name: r for r in rows}
-    uncovered = {n for n, r in linked.items() if r.execution_count == 0}
-    call_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]{2,})\s*\(")
+    covered = [r for r in rows if r.execution_count > 0]
+    uncovered = [r for r in rows if r.execution_count == 0]
+    aliases = {}
+    for row in uncovered:
+        for alias in coverage.function_aliases(row.name):
+            aliases.setdefault(alias, []).append(row)
+    call_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\(")
     risky = re.compile(r"\b(memcpy|memmove|strcpy|strcat|sprintf|alloca|malloc|realloc|len|size|count|idx|offset)\b",
                        re.I)
     frontier, seen = [], set()
-    for caller in sorted(covered.values(), key=lambda r: -r.execution_count):
+    for caller in sorted(covered, key=lambda r: -r.execution_count):
         body = _read_lines(caller.file, caller.start_line, caller.end_line)
         for m in call_re.finditer(body):
-            callee = m.group(1)
-            if callee not in uncovered or callee in seen or callee == caller.name:
-                continue
-            seen.add(callee)
-            tgt = linked[callee]
-            interesting = bool(risky.search(_read_lines(tgt.file, tgt.start_line, tgt.end_line)))
-            frontier.append({"target": callee, "file": tgt.file, "lines": [tgt.start_line, tgt.end_line],
-                             "called_from": caller.name, "hint": "parsing/copy/length ops" if interesting else "",
-                             "_rank": (int(interesting), caller.execution_count)})
+            for tgt in aliases.get(m.group(1), []):
+                identity = (tgt.name, tgt.file, tgt.start_line)
+                if identity in seen or identity == (caller.name, caller.file, caller.start_line):
+                    continue
+                seen.add(identity)
+                interesting = bool(risky.search(_read_lines(tgt.file, tgt.start_line, tgt.end_line)))
+                frontier.append({"target": tgt.name, "file": tgt.file, "lines": [tgt.start_line, tgt.end_line],
+                                 "called_from": caller.name, "hint": "parsing/copy/length ops" if interesting else "",
+                                 "_rank": (int(interesting), caller.execution_count)})
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
     return {"ok": True, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
             "frontier": frontier[: max(1, int(max_targets))]}
@@ -387,12 +390,19 @@ def _index() -> dict[str, list[dict]]:
 def submit_functions(functions: list[dict]) -> dict:
     """Submit the functions worth analysing, most important first.
 
-    Each item: {"name": str, "file": str (optional), "risk": "high"|"medium"|"low",
+    Each item: {"name": str, "file": str (optional), "line": int (optional), "risk": "high"|"medium"|"low",
     "call_path": "entry -> ... -> name", "reason": str}. Names are checked against the functions linked
     into the fuzz target; the reply lists what was accepted and what was not found (with close matches).
+    C++ source names are accepted when they identify one linked symbol. For
+    overloaded functions, supply the full demangled name or a file and line.
     You may call this more than once.
     """
     index = _index()
+    from fbv3.fuzz.coverage import function_aliases
+    aliases = {}
+    for symbol, indexed in index.items():
+        for alias in function_aliases(symbol):
+            aliases.setdefault(alias, []).extend(indexed)
     accepted, rejected = [], []
     if not index:  # no function index for this target: take the names as given
         for item in functions or []:
@@ -406,19 +416,25 @@ def submit_functions(functions: list[dict]) -> dict:
                 "note": "no function index was available for this fuzz target, so names were not checked"}
     for item in functions or []:
         name = str(item.get("name", "")).strip()
-        rows = index.get(name, [])
-        if item.get("file") and len(rows) > 1:
-            want = str(item["file"]).rsplit("/", 1)[-1]
-            rows = [r for r in rows if r["file"].endswith(want)] or rows
+        rows = index.get(name, []) or aliases.get(name, [])
+        if item.get("file"):
+            want = str(item["file"]).replace("\\", "/").removeprefix("./")
+            rows = [r for r in rows if r["file"] == want or r["file"].endswith("/" + want)]
+        if item.get("line"):
+            rows = [r for r in rows if r["start_line"] <= int(item["line"]) <= r["end_line"]]
         if not rows:
             close = sorted(n for n in index if name and (name.lower() in n.lower() or n.lower() in name.lower()))[:5]
             rejected.append({"name": name, "reason": "not linked into the fuzz target", "close_matches": close})
             continue
+        if len(rows) > 1:
+            rejected.append({"name": name, "reason": "ambiguous function; use the full symbol, file, and optional line",
+                             "close_matches": [{"name": r["name"], "file": r["file"], "line": r["start_line"]} for r in rows[:10]]})
+            continue
         r = rows[0]
-        _append(_out() / "functions.jsonl", {"name": name, "file": r["file"], "start_line": r["start_line"],
+        _append(_out() / "functions.jsonl", {"name": r["name"], "file": r["file"], "start_line": r["start_line"],
                                              "end_line": r["end_line"], "risk": item.get("risk", "medium"),
                                              "call_path": item.get("call_path", ""), "reason": item.get("reason", "")})
-        accepted.append({"name": name, "where": f"{r['file']}:{r['start_line']}-{r['end_line']}"})
+        accepted.append({"name": r["name"], "where": f"{r['file']}:{r['start_line']}-{r['end_line']}"})
     return {"ok": True, "accepted": accepted, "rejected": rejected}
 
 

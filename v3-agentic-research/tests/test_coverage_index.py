@@ -354,3 +354,45 @@ def test_the_export_script_reports_why_demangling_fell_back():
     s = cov.export_script("/cov/fuzz", "/corpus", "/ws/coverage/p")
     assert "demangling export failed" in s and "export.err" in s
     assert "2>/dev/null" not in s  # the reason is no longer swallowed
+
+
+@pytest.mark.parametrize("symbol, alias", [
+    ("json11::Json::parse(std::string const&, std::string&)", "json11::Json::parse"),
+    ("void ns::Box<std::vector<int>>::read<unsigned long>(int)", "read"),
+    ("(anonymous namespace)::scan(char const*)", "scan"),
+    ("ns::Callable::operator()(int) const", "ns::Callable::operator()"),
+    ("plain_c", "plain_c"),
+])
+def test_source_function_aliases_keep_original_identity(symbol, alias):
+    assert {symbol, alias} <= coverage.function_aliases(symbol)
+
+
+def test_submit_functions_resolves_unique_cpp_aliases_and_rejects_overloads(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    indexed = [coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 1).to_dict(),
+               coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0).to_dict(),
+               coverage.FunctionRow("ns::read(std::string const&)", "/src/b.cc", 30, 35, 1).to_dict()]
+    monkeypatch.setattr(server, "_index", lambda: {r["name"]: [r] for r in indexed})
+    monkeypatch.setattr(server, "_out", lambda: tmp_path)
+    response = server.submit_functions.__wrapped__([
+        {"name": "parse"}, {"name": "read"}, {"name": "parse", "file": "a.cc", "line": 22},
+        {"name": "ns::parse(int)", "file": "wrong.cc"}])
+    assert [r["name"] for r in response["accepted"]] == [indexed[2]["name"], indexed[1]["name"]]
+    assert response["rejected"][0]["reason"].startswith("ambiguous")
+    assert response["rejected"][1]["reason"] == "not linked into the fuzz target"
+    saved = [json.loads(line) for line in (tmp_path / "functions.jsonl").read_text().splitlines()]
+    assert [r["name"] for r in saved] == [indexed[2]["name"], indexed[1]["name"]]
+
+
+def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(monkeypatch):
+    from fbv3.tools import server
+    rows = [coverage.FunctionRow("ns::entry()", "/src/a.cc", 1, 5, 12),
+            coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 0),
+            coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0)]
+    monkeypatch.setattr(server, "CTX", {"coverage_bin": "bin", "union_corpus": "corpus"})
+    monkeypatch.setattr(coverage, "collect_functions", lambda *a, **k: (rows, ""))
+    monkeypatch.setattr(server, "_read_lines", lambda file, start, end: "ns::parse(1);" if start == 1 else "memcpy(dst, src, len);")
+    result = server.coverage_frontier.__wrapped__()
+    assert result["covered_functions"] == 1 and result["uncovered_linked"] == 2
+    assert {r["target"] for r in result["frontier"]} == {rows[1].name, rows[2].name}
+    assert {tuple(r["lines"]) for r in result["frontier"]} == {(10, 15), (20, 25)}

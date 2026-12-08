@@ -120,6 +120,29 @@ def _plain_name(name: str, file: str) -> str:
     return name[len(prefix):] if name.startswith(prefix) else name
 
 
+def function_aliases(name: str) -> set[str]:
+    """Source spellings for a demangled symbol, without merging overloads.
+
+    Callers retain the original symbol as identity and reject ambiguous aliases.
+    Template arguments and parameter types can themselves contain namespaces.
+    """
+    protected = name.replace("(anonymous namespace)", "__anonymous_namespace__").replace("operator()", "operator__call__")
+    depth, stem = 0, []
+    for char in protected:
+        if char == "<":
+            depth += 1
+        elif char == ">" and depth:
+            depth -= 1
+        elif char == "(" and depth == 0:
+            break
+        if depth == 0 and char != ">":
+            stem.append(char)
+    short = "".join(stem).strip().rsplit(" ", 1)[-1]
+    short = short.replace("__anonymous_namespace__", "(anonymous namespace)").replace("operator__call__", "operator()")
+    aliases = {name, short, short.rsplit("::", 1)[-1]}
+    return {alias for alias in aliases if alias and not alias.startswith("_Z")}
+
+
 def parse_export(data: dict) -> list[FunctionRow]:
     rows: list[FunctionRow] = []
     for export in data.get("data", []):
