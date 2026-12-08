@@ -26,6 +26,11 @@ jobs:
         env:
           FBV3_TEST_POWERSHELL: powershell.exe
         run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py
+      - name: Exercise macOS system Bash
+        if: runner.os == 'macOS'
+        env:
+          FBV3_TEST_BASH: /bin/bash
+        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py
   unit:
     runs-on: ubuntu-latest
     steps:
