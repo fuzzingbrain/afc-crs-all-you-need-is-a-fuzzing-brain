@@ -156,6 +156,7 @@ work before replacing the instance.
 
 ```bash
 ./fbv3.sh runs
+./fbv3.sh dashboard runs
 ./fbv3.sh watch runs/microtar
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
 ./fbv3.sh verify-bundle microtar-reports.tar.gz
@@ -170,6 +171,12 @@ work before replacing the instance.
 ./fbv3.sh logs --tail 100
 ./fbv3.sh stop
 ```
+
+`dashboard runs` creates `runs/fbv3-dashboard.html`, an offline workspace index
+with search and filters for active hunts, ready reports, and findings that need
+review or a response to maintainer feedback. Each row opens the saved run's
+report. Regenerate the page to refresh its snapshot; use `--json` for the same
+index in scripts or `-o FILE.html` to choose another location.
 
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
 `findings` accepts those same inputs and explains every current submission gate

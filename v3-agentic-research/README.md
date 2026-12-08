@@ -33,7 +33,9 @@ the complete evidence. Open that file in a browser on any supported platform.
 
 Use `fbv3 runs` to find recent runs and `fbv3 watch runs/my-library` to follow
 one until it finishes, including the active agent role and elapsed time. Both
-have a `--json` option for scripts. If an orchestrator was killed or its host
+have a `--json` option for scripts. `fbv3 dashboard runs` writes an offline,
+searchable index of all saved runs, ready reports, and unanswered maintainer
+feedback to `runs/fbv3-dashboard.html`. If an orchestrator was killed or its host
 restarted, use `fbv3 recover runs/my-library` before resuming. Recovery refuses
 a live scan, stops only verified process groups and containers belonging to
 that run, preserves all saved evidence, and writes an incomplete report.

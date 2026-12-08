@@ -1,0 +1,54 @@
+import json
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote
+
+from fbv3 import cli, dashboard
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links, self.tags = [], []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        self.tags.append((tag, values))
+        if tag == "a":
+            self.links.append(values.get("href"))
+
+
+def test_dashboard_links_relocated_reports_and_escapes_untrusted_names(tmp_path, capsys):
+    root = tmp_path / "runs"
+    run = root / 'space #" 中文'
+    run.mkdir(parents=True)
+    payload = '</script><img src=x onerror="bad()">'
+    (run / "result.json").write_text(json.dumps({"name": payload, "run_id": "abc", "status": "completed",
+        "triage": {"findings": [{"id": "f", "status": "needs_review", "feedback_pending": True}]}}))
+    (run / "report.html").write_text("saved report")
+    (root / "empty").mkdir()
+    output = tmp_path / "index" / "dashboard.html"
+    assert cli.main(["dashboard", str(root), "-o", str(output), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert len(result["runs"]) == 1 and result["runs"][0]["feedback_pending"] == 1
+    parser = Links()
+    parser.feed(output.read_text())
+    assert len(parser.links) == 1
+    assert (output.parent / unquote(parser.links[0])).resolve() == run / "report.html"
+    assert sum(tag == "script" for tag, _ in parser.tags) == 1
+    assert not any(tag == "img" or any(key.startswith("on") for key in attrs) for tag, attrs in parser.tags)
+    assert not (root / "empty/fbv3.sqlite").exists()
+
+
+def test_dashboard_does_not_promote_unpublished_reports(tmp_path, monkeypatch):
+    root = tmp_path / "runs"
+    (root / "active").mkdir(parents=True)
+    monkeypatch.setattr(dashboard.report, "load", lambda path: {"name": "active", "status": "completed",
+        "operation": {"kind": "triage", "running": True}, "triage": {"findings": [{"id": "f"}]}})
+    monkeypatch.setattr(dashboard.report, "is_reportable", lambda finding: True)
+    monkeypatch.setattr(dashboard.report, "pending_refresh", lambda path: True)
+    data = dashboard.collect(root)
+    assert data["runs"][0]["ready"] == 0 and data["runs"][0]["publication_pending"]
+    rendered = dashboard.render(data, root / "index.html")
+    assert 'data-attention="True"' in rendered and 'data-active="True"' in rendered
+    assert "triage running" in rendered

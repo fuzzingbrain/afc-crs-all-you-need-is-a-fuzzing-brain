@@ -149,6 +149,8 @@ def reproduce_report(args) -> int:
 
 
 def add_commands(sub) -> None:
+    from fbv3.dashboard import add_command as add_dashboard
+    add_dashboard(sub)
     from fbv3.unpack import add_command as add_unpack
     add_unpack(sub)
     from fbv3.compare import add_command as add_compare
