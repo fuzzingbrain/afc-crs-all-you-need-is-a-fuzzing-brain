@@ -6,6 +6,8 @@ import struct
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from fbv3.build import builder
 from fbv3.sandbox import docker
 
@@ -199,7 +201,25 @@ def test_a_machine_that_reports_no_cores_still_gets_a_container(monkeypatch):
 def test_the_environment_override_is_clamped_too(monkeypatch):
     monkeypatch.setattr(docker.os, "cpu_count", lambda: 4)
     monkeypatch.setenv("FBV3_DOCKER_CPUS", "64")
-    assert "--cpus=4" in docker.resource_args(8192, 2.0)
+    assert "--cpus=2" in docker.resource_args(8192, 2.0)
+
+
+def test_environment_limits_never_increase_smaller_jobs(monkeypatch):
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "4096")
+    monkeypatch.setenv("FBV3_DOCKER_CPUS", "2")
+    args = docker.resource_args(128, 0.25)
+    assert "--memory=128m" in args and "--memory-swap=128m" in args
+    assert "--cpus=0.25" in args
+    assert "--cpu-quota=25000" in docker.build_resource_args(128, 0.25)
+
+
+@pytest.mark.parametrize("name,value", [("FBV3_DOCKER_MEMORY_MB", "0"),
+    ("FBV3_DOCKER_MEMORY_MB", "bad"), ("FBV3_DOCKER_CPUS", "nan"), ("FBV3_DOCKER_CPUS", "-1")])
+def test_invalid_environment_resource_limits_fail_clearly(monkeypatch, name, value):
+    from fbv3.config import ConfigError
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError, match="Docker|FBV3_DOCKER"):
+        docker.resource_args(4096, 2)
 
 
 def test_memory_is_not_clamped_because_a_cap_above_ram_is_never_reached(monkeypatch):

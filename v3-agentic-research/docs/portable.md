@@ -131,7 +131,8 @@ The toolbox needs Docker's privileged mode to run nested containers. It does
 not mount the host Docker socket or expose a Docker TCP listener. The service
 has an 8 GiB/2 CPU cap by default, with 4 GiB/2 CPU caps on nested jobs. Set
 `FBV3_MEMORY`, `FBV3_CPUS`, `FBV3_DOCKER_MEMORY_MB`, and `FBV3_DOCKER_CPUS` before
-starting it to change these limits. `FBV3_IMAGE`, `FBV3_WORKSPACE`, and
+starting it to change these limits. The nested-job settings are upper bounds;
+a task asking for less memory or CPU keeps its smaller limit. `FBV3_IMAGE`, `FBV3_WORKSPACE`, and
 `FBV3_INSTANCE` can also be supplied as environment variables.
 
 ## Troubleshooting

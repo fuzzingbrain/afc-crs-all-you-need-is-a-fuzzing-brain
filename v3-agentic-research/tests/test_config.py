@@ -138,3 +138,9 @@ def test_asking_to_fuzz_a_build_that_is_never_made_is_an_error():
     Task.from_dict({"name": "t", "project": "p", "stages": ["directed"],
                     "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/tmp/o"}],
                     "directed": {"sanitizer": "undefined"}})
+
+
+@pytest.mark.parametrize("limits", [{"ws_memory_mb": 5}, {"ws_cpus": 0.001}])
+def test_docker_minimum_resource_limits_are_checked_before_start(limits):
+    with pytest.raises(ConfigError, match="at least 6 MiB"):
+        Task.from_dict(base(limits=limits))

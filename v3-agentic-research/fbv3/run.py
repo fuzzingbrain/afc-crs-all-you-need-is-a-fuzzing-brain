@@ -64,6 +64,7 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
         return "server " + proc.stdout.decode().strip()
 
     check("docker", docker_ok)
+    check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     if task.source_dir and {"integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)

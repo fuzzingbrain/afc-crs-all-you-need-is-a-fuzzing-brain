@@ -10,6 +10,7 @@ build / repro). Nothing here ever touches a container it did not label.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import subprocess
 import uuid
@@ -24,6 +25,19 @@ def uid_gid() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
 
+def effective_limits(memory_mb: int, cpus: float) -> tuple[int, float]:
+    """Environment settings are ceilings, including for already smaller jobs."""
+    from fbv3.config import ConfigError
+    try:
+        memory_cap = int(os.environ.get("FBV3_DOCKER_MEMORY_MB", memory_mb))
+        cpu_cap = float(os.environ.get("FBV3_DOCKER_CPUS", cpus))
+    except ValueError as exc:
+        raise ConfigError("FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS must be numeric") from exc
+    if min(memory_mb, memory_cap) < 6 or not all(math.isfinite(v) and v >= 0.01 for v in (cpus, cpu_cap)):
+        raise ConfigError("Docker limits require at least 6 MiB of memory and 0.01 CPU")
+    return min(memory_mb, memory_cap), min(cpus, cpu_cap, float(os.cpu_count() or 1))
+
+
 def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
     """The cgroup caps for one container, clamped to a machine that has less.
 
@@ -36,11 +50,16 @@ def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
     what the caller meant. Memory needs no clamp: a cap above physical RAM is
     simply not reached.
     """
-    memory_mb = int(os.environ.get("FBV3_DOCKER_MEMORY_MB", memory_mb))
-    cpus = float(os.environ.get("FBV3_DOCKER_CPUS", cpus))
-    cpus = max(0.5, min(cpus, float(os.cpu_count() or 1)))
+    memory_mb, cpus = effective_limits(memory_mb, cpus)
     return [f"--memory={memory_mb}m", f"--memory-swap={memory_mb}m", f"--cpus={cpus:g}",
             f"--pids-limit={pids}"]
+
+
+def build_resource_args(memory_mb: int = 4096, cpus: float = 2.0) -> list[str]:
+    """Equivalent limits accepted by Docker's classic image builder."""
+    memory_mb, cpus = effective_limits(memory_mb, cpus)
+    return [f"--memory={memory_mb}m", f"--memory-swap={memory_mb}m", "--cpu-period=100000",
+            f"--cpu-quota={math.ceil(cpus * 100000)}"]
 
 
 def label_args(run_id: str, kind: str) -> list[str]:

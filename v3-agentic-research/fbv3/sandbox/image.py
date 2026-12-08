@@ -19,10 +19,10 @@ import subprocess
 import threading
 from pathlib import Path
 
-from fbv3.sandbox.docker import image_exists
+from fbv3.sandbox.docker import build_resource_args, image_exists
 
 DOCKERFILE = """\
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \\
       gdb libc6-dbg python3 ripgrep file xxd binutils ca-certificates \\
@@ -39,7 +39,7 @@ def ensure_image(log_path: Path | None = None) -> str:
     with _LOCK:
         if image_exists(TAG):
             return TAG
-        proc = subprocess.run(["docker", "build", "-t", TAG, "-"], input=DOCKERFILE, capture_output=True,
+        proc = subprocess.run(["docker", "build", *build_resource_args(), "-t", TAG, "-"], input=DOCKERFILE, capture_output=True,
                               text=True, timeout=3600, check=False)
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)

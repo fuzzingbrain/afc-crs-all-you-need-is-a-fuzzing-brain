@@ -39,6 +39,8 @@ def doctor(args) -> int:
 
     check("Python", lambda: sys.version.split()[0])
     check("Docker", daemon, "Start Docker and check that `docker ps` works for your user.")
+    check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
+          "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
     base = args.image or IntegrateConfig().base_image
     check("toolchain", lambda: present(base), f"docker pull {base}")
     check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)

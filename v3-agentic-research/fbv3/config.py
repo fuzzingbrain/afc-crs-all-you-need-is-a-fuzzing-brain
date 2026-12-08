@@ -379,6 +379,12 @@ class Task:
                 raise ConfigError(f"directed.{name} must be between 0 and 1")
         if self.triage.max_rounds < 1 or self.triage.reproduce_timeout_s <= 0 or self.triage.memory_mb <= 0 or self.triage.cpus <= 0:
             raise ConfigError("triage time and resource limits must be positive")
+        for section, memory, cpus in (("integrate", "build_memory_mb", "build_cpus"),
+            ("harness", "build_memory_mb", "build_cpus"), ("directed", "fuzzer_memory_mb", "fuzzer_cpus"),
+            ("triage", "memory_mb", "cpus"), ("limits", "ws_memory_mb", "ws_cpus")):
+            item = getattr(self, section)
+            if getattr(item, memory) < 6 or getattr(item, cpus) < 0.01:
+                raise ConfigError(f"{section} Docker limits require at least 6 MiB and 0.01 CPU")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
         if self.triage.upstream_cache_seconds < 0:
