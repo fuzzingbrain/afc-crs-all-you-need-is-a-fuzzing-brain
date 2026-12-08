@@ -157,7 +157,7 @@ class DirectedRun:
         self._t0 = time.monotonic()
         self._harness_src: dict[str, str] = {}
         self._last_fn_sample = 0.0
-        self._last_progress = 0.0
+        self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
         self._grace_used = False
 

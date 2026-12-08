@@ -1036,7 +1036,8 @@ def test_a_rejected_hypothesis_says_so_in_the_log(tmp_path, caplog):
     assert "verifier deflate -> score 0.30, rejected" in caplog.text
 
 
-def test_the_heartbeat_says_where_the_stage_is(tmp_path, caplog):
+def test_the_heartbeat_says_where_the_stage_is(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(time, "monotonic", lambda: 5.0)
     run, pool, store = make(tmp_path)
     store.create_vh("fuzz", **VH_ROW)
     run._analysed_fns = {"deflate"}

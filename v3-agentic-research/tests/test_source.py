@@ -107,9 +107,11 @@ def git(root, *args):
     return result.stdout.strip()
 
 
-def repository(root):
+def repository(root, ref_format="files"):
     root.mkdir()
-    git(root, "init", "-b", "main")
+    git(root, "-c", "init.defaultRefFormat=" + ref_format, "init", "-b", "main")
+    if ref_format == "reftable" and git(root, "rev-parse", "--show-ref-format") != "reftable":
+        pytest.skip("this Git version does not support reftable")
     (root / "library.c").write_text("original source\n")
     git(root, "add", "library.c")
     git(root, "commit", "-m", "Test source snapshot")
@@ -136,6 +138,41 @@ def test_linked_worktree_keeps_commit_tags_and_local_edits_without_host_configur
     assert not (saved / ".git/worktrees").exists()
 
 
+@pytest.mark.parametrize("ref_format", ["files", "reftable"])
+def test_worktree_refs_are_flattened_without_losing_shared_or_private_refs(tmp_path, ref_format):
+    repo = repository(tmp_path / "repo", ref_format)
+    first = git(repo, "rev-parse", "HEAD")
+    git(repo, "tag", "-a", "annotated", "-m", "Source version")
+    git(repo, "update-ref", "refs/remotes/origin/main", first)
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    git(repo, "update-ref", "refs/worktree/private", first)
+    worktree = tmp_path / "worktree"
+    git(repo, "worktree", "add", "--detach", str(worktree), "HEAD")
+    (worktree / "library.c").write_text("selected commit\n")
+    git(worktree, "commit", "-am", "Selected worktree commit")
+    selected = git(worktree, "rev-parse", "HEAD")
+    git(worktree, "update-ref", "refs/worktree/private", selected)
+    git(repo, "pack-refs", "--all")
+    expected = git(worktree, "for-each-ref", "--format=%(objectname) %(refname) %(symref)")
+    saved = snapshot_source(worktree, tmp_path / "saved")
+    assert git(saved, "rev-parse", "HEAD") == selected
+    assert git(saved, "rev-parse", "refs/worktree/private") == selected
+    assert git(saved, "rev-parse", "annotated^{commit}") == first
+    assert git(saved, "for-each-ref", "--format=%(objectname) %(refname) %(symref)") == expected
+    assert git(saved, "symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/main"
+    assert not (saved / ".git/reftable").exists()
+    assert "refstorage" not in (saved / ".git/config").read_text().lower()
+
+
+def test_unborn_repository_keeps_its_selected_branch(tmp_path):
+    root = tmp_path / "empty"
+    root.mkdir()
+    git(root, "init", "-b", "new-source")
+    saved = snapshot_source(root, tmp_path / "saved")
+    assert git(saved, "symbolic-ref", "HEAD") == "refs/heads/new-source"
+    assert git_metadata(saved)["source_commit"] == ""
+
+
 def test_shared_clone_object_store_becomes_self_contained(tmp_path):
     repo = repository(tmp_path / "repo")
     clone = tmp_path / "clone"
@@ -158,6 +195,32 @@ def test_reading_version_metadata_does_not_execute_repository_filters(tmp_path):
     assert data["source_commit"] == git(repo, "rev-parse", "HEAD")
     assert data["source_dirty"] is True
     assert not marker.exists()
+
+
+def test_unversioned_source_never_inherits_enclosing_repository_identity(tmp_path, monkeypatch):
+    from fbv3.policy import repository_name
+    outer = repository(tmp_path / "outer")
+    git(outer, "remote", "set-url", "origin", "https://github.com/example/enclosing.git")
+    source = outer / "downloaded-source"
+    source.mkdir()
+    (source / "target.c").write_text("int target(void) { return 0; }\n")
+    monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
+    assert git_metadata(source) == {"source_commit": "", "source_dirty": None, "source_repository": ""}
+    assert repository_name(source) == ""
+    saved = snapshot_source(source, outer / "saved-source")
+    assert git_metadata(saved)["source_repository"] == ""
+    assert repository_name(saved) == ""
+
+
+def test_linked_worktree_identity_belongs_to_selected_repository(tmp_path):
+    from fbv3.policy import repository_name
+    repo = repository(tmp_path / "repo")
+    git(repo, "remote", "set-url", "origin", "https://github.com/example/selected.git")
+    worktree = tmp_path / "worktree"
+    git(repo, "worktree", "add", "--detach", str(worktree), "HEAD")
+    assert git_metadata(worktree) == {"source_commit": git(repo, "rev-parse", "HEAD"),
+        "source_dirty": False, "source_repository": "example/selected"}
+    assert repository_name(worktree) == "example/selected"
 
 
 def test_clean_run_export_retains_initial_source_identity(tmp_path):

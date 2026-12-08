@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+import re
 import shutil
 import subprocess
 import urllib.parse
@@ -152,6 +153,13 @@ def git_environment() -> dict[str, str]:
     return env
 
 
+def source_git(source: Path) -> list[str]:
+    """Select exactly this source root, including a linked-worktree gitfile."""
+    root = source.resolve()
+    return ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
+            "-c", "core.pager=cat", "--git-dir=" + str(root / ".git"), "--work-tree=" + str(root)]
+
+
 def _config_value(config: Path, name: str, *, deadline=None, stopped=None) -> str:
     if not config.is_file() or not config.resolve().is_relative_to(config.parent.resolve()):
         return ""
@@ -198,10 +206,52 @@ def _git_metadata(source: Path) -> tuple[Path, Path] | None:
     return directory, common
 
 
+def _portable_git_refs(directory: Path, *, deadline=None, stopped=None) -> tuple[str, str, dict[str, str]]:
+    """Export logical refs, merging shared and selected-worktree ref stores."""
+    prefix = ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
+              "--git-dir=" + str(directory)]
+
+    def command(*args):
+        return run_process([*prefix, *args], text=True,
+            timeout=remaining_timeout(30, deadline, stopped), stopped=stopped, env=git_environment())
+
+    def refname(value):
+        return (value.startswith("refs/") and not any(ord(c) < 33 or ord(c) == 127 for c in value)
+                and "\\" not in value and all(part not in ("", ".", "..") for part in value.split("/")))
+
+    def object_id(value):
+        return re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value) is not None
+
+    result = command("for-each-ref", "--format=%(objectname)%09%(refname)%09%(symref)")
+    if result.returncode:
+        raise ConfigError("could not read the selected source Git references")
+    packed, symbolic = [], {}
+    for line in result.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 3 or not object_id(fields[0]) or not refname(fields[1]) or (fields[2] and not refname(fields[2])):
+            raise ConfigError("the selected source has unsupported Git references")
+        oid, name, target = fields
+        if target:
+            symbolic[name] = target
+        else:
+            packed.append((name, oid))
+    head = command("symbolic-ref", "-q", "HEAD")
+    if head.returncode == 0 and refname(head.stdout.strip()):
+        head_text = "ref: " + head.stdout.strip() + "\n"
+    else:
+        head = command("rev-parse", "--verify", "HEAD")
+        if head.returncode or not object_id(head.stdout.strip()):
+            raise ConfigError("could not read the selected source Git HEAD")
+        head_text = head.stdout.strip() + "\n"
+    return head_text, "".join(oid + " " + name + "\n" for name, oid in sorted(packed)), symbolic
+
+
 def _copy_git_metadata(directory: Path, common: Path, destination: Path, *, deadline=None, stopped=None) -> None:
+    head, packed_refs, symbolic_refs = _portable_git_refs(directory, deadline=deadline, stopped=stopped)
     transient = {"config", "config.worktree", "hooks", "logs", "worktrees", "modules", "FETCH_HEAD",
         "ORIG_HEAD", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "CHERRY_PICK_HEAD", "REVERT_HEAD",
-        "REBASE_HEAD", "AUTO_MERGE", "COMMIT_EDITMSG", "rebase-apply", "rebase-merge", "sequencer"}
+        "REBASE_HEAD", "AUTO_MERGE", "COMMIT_EDITMSG", "rebase-apply", "rebase-merge", "sequencer",
+        "HEAD", "refs", "packed-refs", "reftable"}
     omitted = tuple(common / name for name in transient)
     _snapshot_tree(common, destination, exclude=omitted, deadline=deadline, stopped=stopped)
     if directory != common:
@@ -223,15 +273,22 @@ def _copy_git_metadata(directory: Path, common: Path, destination: Path, *, dead
             path.unlink()
     origin = _safe_remote(_config_value(common / "config", "remote.origin.url", deadline=deadline, stopped=stopped))
     object_format = _config_value(common / "config", "extensions.objectFormat", deadline=deadline, stopped=stopped)
-    ref_storage = _config_value(common / "config", "extensions.refStorage", deadline=deadline, stopped=stopped)
-    extensions = {key: value for key, value in (("objectFormat", object_format), ("refStorage", ref_storage))
-                  if value in ("sha256", "reftable")}
+    extensions = {"objectFormat": "sha256"} if object_format == "sha256" else {}
     config = "[core]\n\trepositoryformatversion = " + ("1" if extensions else "0") + "\n\tbare = false\n\tfilemode = false\n"
     if origin:
         config += "[remote \"origin\"]\n\turl = " + json.dumps(origin, ensure_ascii=False) + "\n"
     if extensions:
         config += "[extensions]\n" + "".join(f"\t{key} = {value}\n" for key, value in extensions.items())
     (destination / "config").write_text(config)
+    # Store refs in the files format so older Git installations in build images
+    # can read a source checkout created with the reftable backend.
+    (destination / "refs").mkdir()
+    (destination / "HEAD").write_text(head, encoding="utf-8")
+    (destination / "packed-refs").write_text(packed_refs, encoding="utf-8")
+    for name, target in symbolic_refs.items():
+        path = destination / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("ref: " + target + "\n", encoding="utf-8")
     alternates = destination / "objects/info/alternates"
     if alternates.is_file():
         # The copied configuration has no hooks, filters, remote helpers, or
@@ -301,8 +358,7 @@ def snapshot_source(source: Path, destination: Path, *, exclude=(), deadline=Non
 
 def git_metadata(source: Path, *, deadline=None, stopped=None) -> dict:
     """Read version information without running configured hooks or filters."""
-    prefix = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
-              "-c", "core.pager=cat", "-C", str(source)]
+    prefix = source_git(source)
     env = git_environment()
     try:
         filters = run_process([*prefix, "config", "--name-only", "--get-regexp",

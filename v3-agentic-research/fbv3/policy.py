@@ -95,9 +95,9 @@ def github_repository(remote: str) -> str:
 
 
 def repository_name(source: Path) -> str:
-    from fbv3.source import git_environment
+    from fbv3.source import git_environment, source_git
     try:
-        p = subprocess.run(["git", "-C", str(source), "remote", "get-url", "origin"],
+        p = subprocess.run([*source_git(source), "remote", "get-url", "origin"],
                            capture_output=True, text=True, timeout=15, check=False, env=git_environment())
         return github_repository(p.stdout) if p.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):

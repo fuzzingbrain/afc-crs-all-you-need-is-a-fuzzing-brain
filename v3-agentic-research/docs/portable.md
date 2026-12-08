@@ -102,7 +102,11 @@ and policy files therefore keeps the same configuration. Explicit command-line
 source and output paths continue to resolve from the shell's working directory.
 The first copy is independent of later checkout edits. Git worktrees and checked
 out submodules retain their commit/tag metadata, while local hooks, credential
-configuration, and transient Git operation files are omitted. Source symlinks
+configuration, and transient Git operation files are omitted. Reftable references
+are converted to portable Git references without losing the selected worktree's
+HEAD or shared tags. A source directory without its own Git metadata stays
+unversioned; it never inherits the enclosing workspace's repository identity.
+Source symlinks
 must stay within the selected tree. Existing FBv3 run directories are excluded,
 so scanning `.` with output under `runs/` does not recursively copy old results.
 `--budget` limits the whole scan in minutes, including preflight, agent stages and triage;

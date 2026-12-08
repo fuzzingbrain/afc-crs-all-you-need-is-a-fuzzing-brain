@@ -85,6 +85,7 @@ def test_repository_url_is_not_mapped_as_a_windows_file(monkeypatch):
 
 def test_container_commands_register_activity_and_remove_it_on_failure(monkeypatch, capsys):
     from fbv3 import instance_activity
+    monkeypatch.setattr(instance_activity, "identity", lambda pid: {"pid": pid})
     monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
     def failed(args):
         assert instance_activity.active()[0]["command"] == "scan"
@@ -107,6 +108,7 @@ def test_comparison_maps_both_windows_report_paths(monkeypatch):
 
 def test_report_generation_is_registered_before_toolbox_replacement(monkeypatch):
     from fbv3 import instance_activity
+    monkeypatch.setattr(instance_activity, "identity", lambda pid: {"pid": pid})
     monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
     observed = []
     def dispatched(args):
