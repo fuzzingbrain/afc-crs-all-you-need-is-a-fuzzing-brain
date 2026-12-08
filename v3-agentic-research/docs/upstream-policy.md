@@ -1,0 +1,78 @@
+# Upstream verification and feedback
+
+FBv3 follows the project's [upstream verification policy](https://fuzzingbrain.github.io/posts/how-we-verify-fuzzer-crashes.html).
+A report moves through a crash-path audit, repeated stable harness execution,
+an independent production reproduction, and an upstream security-scope
+decision. A reproducible crash alone is insufficient for a reportable security
+finding. Rejected candidates remain inspectable under `results/findings/` and
+`results/dropped_crashes/`.
+
+## Per-project Security Proxy
+
+Policies live in `~/.local/share/fbv3/policies/<project>/security_proxy.yaml` by
+default. The Docker toolbox keeps this directory in its persistent home volume.
+Use `FBV3_POLICY_DIR`, `--policy-dir`, or `triage.policy_dir` to choose another
+location. `triage.security_proxy` selects one explicit policy file.
+
+```bash
+fbv3 policy init --project mylib --src ./mylib
+fbv3 policy propose --project mylib --src ./mylib --file proposed-rule.yaml
+fbv3 policy review --project mylib --src ./mylib TB-1 --accept
+fbv3 policy check --project mylib --src ./mylib
+```
+
+A proposed rule contains an ID, `in_scope` or `out_of_scope`, its meaning,
+the exact upstream source and quote, and nonempty match patterns:
+
+```yaml
+id: TB-1
+decision: out_of_scope
+statement: The documented schema input is caller-trusted.
+source: DOC:SECURITY.md#L10-L14
+quote: "Copy the exact relevant text from those upstream lines."
+match:
+  functions: ["parse_schema*"]
+  crash_classes: ["*buffer-overflow"]
+```
+
+Replace the example with real text and line numbers. FBv3 refuses invented,
+missing, or mismatched citations. Proposed rules do not apply until explicitly
+reviewed. Review records a source hash; changing the cited upstream document
+invalidates the rule until it is reviewed again. During triage, the agent must
+explain whether each potentially applicable exclusion matches the actual path.
+An unresolved exclusion leaves the candidate for review.
+
+## Maintainer feedback
+
+Read a specific upstream issue/comment into the local evidence store, then
+record its effect on a finding:
+
+```bash
+fbv3 feedback runs/mylib FINDING_ID --decision needs_information \
+  --url https://github.com/OWNER/REPO/issues/123#issuecomment-456
+fbv3 triage runs/mylib --finding FINDING_ID
+```
+
+`--retriage` combines the two steps. The feedback command is read-only toward
+upstream: it does not post an issue or comment. It verifies the configured
+repository and records the author's GitHub association. Only a verified
+maintainer statement can become an active issue-based rule. For private
+correspondence or an offline workflow, use `--source` and `--message-file`;
+that preserves the evidence without pretending it was independently fetched.
+
+Use `policy import` to save a maintainer statement before proposing a rule
+whose `source` is `DOC:https://github.com/...#issuecomment-...`. The `quote`
+must occur in the fetched statement. `policy check --refresh` refetches those
+statements and detects changed text. File-based citations are checked against
+the exact source tree supplied with `--src`.
+
+Feedback is stored in the run database, the report package, and the project's
+shared policy directory. A challenged finding is reopened. Retriage receives
+the feedback, must address it in the new report, and can propose additional
+cited rules for review. Every replaced report package is retained in
+`results/history/`; the crash inputs and reproducer files are not discarded.
+
+Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
+`not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON
+distinguishes confirmed technical findings from `reportable_bugs` that satisfy
+the current upstream verification gates.

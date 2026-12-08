@@ -1,0 +1,72 @@
+import json
+import io
+import os
+from pathlib import Path
+
+import pytest
+
+from fbv3 import container_cli
+from fbv3.config import ConfigError
+
+
+@pytest.mark.parametrize("host,value,expected", [
+    ("/Users/me/work", "/Users/me/work/lib", "/workspace/lib"),
+    ("/Users/me/work", "lib with spaces/src", "/workspace/lib with spaces/src"),
+    (r"C:\Users\Me\Work", r"c:\users\me\work\lib", "/workspace/lib"),
+    (r"C:\Users\Me\Work", r".\lib\src", "/workspace/lib/src"),
+    (r"\\server\share\work", r"\\server\share\work\lib", "/workspace/lib"),
+    (r"C:\Users\Me\Work", "/workspace/runs/run", "/workspace/runs/run"),
+])
+def test_host_paths_map_without_exposing_other_directories(host, value, expected):
+    assert container_cli.workspace_path(value, host) == expected
+
+
+@pytest.mark.parametrize("host,value", [("/tmp/work", "/etc/passwd"), ("/tmp/work", "../secret"),
+    (r"C:\work", r"D:\other"), (r"C:\work", r"C:\work-other\file"), (r"C:\work", r"..\secret")])
+def test_outside_paths_are_rejected(host, value):
+    with pytest.raises(ConfigError):
+        container_cli.workspace_path(value, host)
+
+
+def test_windows_authored_task_paths_are_mapped_and_relative_to_task_file():
+    data = {"source_dir": r"C:\work\lib", "output": "runs/result", "prebuilt": [{
+        "asan_out": "../build", "harness_sources": [r"C:\work\harness.c"]}],
+        "triage": {"security_proxy": "policy.yaml"}}
+    got = container_cli.map_task_config(data, r"C:\work", Path("/workspace/config"))
+    assert got["source_dir"] == "/workspace/lib"
+    assert got["output"] == "/workspace/config/runs/result"
+    assert got["prebuilt"][0]["asan_out"] == "/workspace/build"
+    assert got["prebuilt"][0]["harness_sources"] == ["/workspace/harness.c"]
+    assert got["triage"]["security_proxy"] == "/workspace/config/policy.yaml"
+    assert data["source_dir"] == r"C:\work\lib"
+
+
+def test_container_login_uses_subscription_authentication(monkeypatch):
+    calls = []
+    monkeypatch.setattr(container_cli.subprocess, "call", lambda argv, **kw: calls.append((argv, kw)) or 0)
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-passed")
+    assert container_cli.main(["login", "codex"]) == 0
+    assert calls[0][0] == ["codex", "login", "--device-auth"]
+    assert "OPENAI_API_KEY" not in calls[0][1]["env"]
+    assert container_cli.main(["login", "claude"]) == 0
+    assert calls[1][0] == ["claude", "auth", "login", "--claudeai"]
+
+
+def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    destination = tmp_path / ".codex/auth.json"
+    destination.parent.mkdir()
+    destination.write_text('{"old": true}')
+    monkeypatch.setattr(container_cli.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b'{"new": true}')))
+    def rejected():
+        raise RuntimeError("not a subscription")
+    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", rejected)
+    assert container_cli.main(["import-login", "codex"]) == 2
+    assert json.loads(destination.read_text()) == {"old": True}
+    monkeypatch.setattr(container_cli.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b'{"new": true}')))
+    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", lambda: "ChatGPT")
+    assert container_cli.main(["import-login", "codex"]) == 0
+    assert json.loads(destination.read_text()) == {"new": True}
+    if os.name != "nt":
+        assert destination.stat().st_mode & 0o077 == 0

@@ -110,6 +110,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
 def task_from_args(args) -> Task:
     """A Task from a JSON file, from the flags, or from a file the flags override."""
     data: dict = {}
+    task_base = Path.cwd()
     if args.task:
         path = Path(args.task).resolve()
         if path.is_dir():
@@ -117,12 +118,18 @@ def task_from_args(args) -> Task:
                 raise ConfigError("the positional source directory conflicts with --src")
             args.src = str(path)
         else:
+            task_base = path.parent
             try:
                 data = json.loads(path.read_text())
             except (OSError, ValueError) as exc:
                 raise ConfigError(f"cannot read task file {path}: {exc}") from exc
             if not isinstance(data, dict):
                 raise ConfigError("the task file must contain a JSON object")
+    import os
+    host_workspace = os.environ.get("FBV3_HOST_WORKSPACE", "")
+    if host_workspace:
+        from fbv3.container_cli import map_task_config
+        data = map_task_config(data, host_workspace, task_base)
     if args.project:
         data["project"] = args.project
     if args.image:
@@ -227,6 +234,8 @@ def task_from_args(args) -> Task:
         data["output"] = str(Path(args.output).resolve())
     for item in args.set:
         _apply_set(data, item)
+    if host_workspace:
+        data = map_task_config(data, host_workspace, task_base)
     return Task.from_dict(data)
 
 
@@ -354,7 +363,13 @@ def cmd_triage(args) -> int:
         data = json.loads(rows[0]["task"])
         for item in args.set:
             _apply_set(data, item)
+        import os
+        if os.environ.get("FBV3_HOST_WORKSPACE"):
+            from fbv3.container_cli import map_task_config
+            data["triage"] = map_task_config({"triage": data.get("triage", {})},
+                os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())["triage"]
         task = Task.from_dict(data)
+        task.triage.enabled = True
         task.agents.max_sessions = 1
         source = run_dir / "shared/src"
         if not source.is_dir():
@@ -389,13 +404,21 @@ def cmd_triage(args) -> int:
                 handlers[sig] = signal.signal(sig, lambda signum, frame: pool.stopped.set())
             except ValueError:
                 pass  # embedded use outside the main thread
+        from fbv3.policy import POLICY_VERSION
         skip = (set() if args.all else {r["id"] for r in store.triages()
-                                       if r["status"] in ("confirmed", "duplicate", "harness_issue")})
+                                       if r.get("policy_version") == POLICY_VERSION and not r.get("feedback_pending")
+                                       and r["status"] in ("confirmed", "duplicate", "harness_issue", "out_of_scope", "harness_only", "unstable")})
+        if args.finding:
+            known = {r["id"] for r in store.triages()}
+            if args.finding not in known:
+                raise ConfigError(f"unknown finding {args.finding}")
+            skip.update(known - {args.finding})
+            skip.discard(args.finding)
         stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir, source=source)
         for lg in groups:
             if pool.stopped.is_set():
                 break
-            stage.run(lg, skip_ids=skip)
+            stage.run(lg, skip_ids=skip, only_id=args.finding or "")
         reconcile_duplicates(store, run_dir)
         stages = list(dict.fromkeys([*old.get("stages", []), "triage"]))
         summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
@@ -459,15 +482,22 @@ def build_parser() -> argparse.ArgumentParser:
     triage = sub.add_parser("triage", help="retry triage and regenerate reports for a finished run")
     triage.add_argument("run_dir")
     triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
+    triage.add_argument("--finding", help="retriage only this finding ID")
     triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")
     triage.set_defaults(func=cmd_triage)
     from fbv3.commands import add_commands
     add_commands(sub)
+    from fbv3.policy_cli import add_commands as add_policy_commands
+    add_policy_commands(sub)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    return dispatch(args)
+
+
+def dispatch(args) -> int:
     level = logging.DEBUG if args.verbose else (logging.WARNING if args.quiet else logging.INFO)
     logging.basicConfig(level=level, format=LOG_FORMAT, datefmt="%H:%M:%S")
     try:

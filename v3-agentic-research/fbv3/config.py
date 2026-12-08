@@ -38,6 +38,7 @@ ROLES = (
     "discoverer", "researcher", "harness", "reviewer",  # harness generation
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
     "triager",  # root cause, harness validity, production reproduction
+    "crash_auditor",  # four-principles audit of the specific crash path
 )
 STAGES = ("integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
@@ -86,6 +87,7 @@ def _default_roles() -> dict[str, RoleConfig]:
         "poc": RoleConfig("claude", timeout_s=1500, max_turns=80),
         "fp_seed": RoleConfig("claude", timeout_s=900, max_turns=40),
         "triager": RoleConfig("claude", timeout_s=1200, max_turns=80),
+        "crash_auditor": RoleConfig("claude", timeout_s=900, max_turns=50),
     }
 
 
@@ -212,10 +214,13 @@ class DirectedConfig:
 class TriageConfig:
     enabled: bool = True
     max_rounds: int = 3
+    replay_attempts: int = 3
     reproduce_timeout_s: int = 600
     memory_mb: int = 4096
     cpus: float = 2.0
     discoverer: str = ""
+    policy_dir: str = ""
+    security_proxy: str = ""
 
 
 @dataclass
@@ -318,6 +323,8 @@ class Task:
             raise ConfigError("directed.duration_seconds must be positive")
         if self.triage.max_rounds < 1 or self.triage.reproduce_timeout_s <= 0 or self.triage.memory_mb <= 0 or self.triage.cpus <= 0:
             raise ConfigError("triage time and resource limits must be positive")
+        if self.triage.replay_attempts < 2:
+            raise ConfigError("triage.replay_attempts must be at least 2")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
         for role, rc in self.agents.roles.items():

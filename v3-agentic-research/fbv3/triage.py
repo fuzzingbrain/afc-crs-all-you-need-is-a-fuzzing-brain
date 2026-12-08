@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 from fbv3 import prompts
+from fbv3 import policy as upstream
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
 from fbv3.sandbox import docker
@@ -74,18 +75,57 @@ def fault_locations(signatures) -> set[str]:
     return locations
 
 
+def audit_passed(audit: dict) -> bool:
+    principles = audit.get("principles") or {}
+    return (set(principles) == {"P1", "P2", "P3", "P4"} and
+            all(isinstance(p, dict) and p.get("verdict") == "pass" and p.get("evidence") and
+                p.get("citations") for p in principles.values()))
+
+
+def current_verification(record: dict) -> bool:
+    """Whether a finding carries all evidence required by today's policy."""
+    return bool(record.get("policy_version") == upstream.POLICY_VERSION
+                and record.get("basic_verified") and record.get("production_verified")
+                and audit_passed(record.get("path_audit") or {})
+                and (record.get("stable_replay") or {}).get("passed")
+                and (record.get("security_gate") or {}).get("decision") == "in_scope"
+                and not record.get("feedback_pending"))
+
+
+def same_defect(left: dict, right: dict) -> bool:
+    return bool(set(left.get("signatures", [])) & set(right.get("signatures", [])) or
+                fault_locations(left.get("signatures", [])) & fault_locations(right.get("signatures", [])) or
+                set(left.get("recursion_cycle", [])) & set(right.get("recursion_cycle", [])))
+
+
+def record_drop(run_dir: Path, record: dict, crash: dict) -> None:
+    if record.get("status") not in ("harness_issue", "unstable", "harness_only", "out_of_scope", "not_reproduced"):
+        return
+    gate = record.get("security_gate") or {}
+    rules = gate.get("rules") or []
+    data = {"finding_id": record["id"], "status": record["status"], "reason": record.get("reason", ""),
+            "trust_boundary_id": [r["id"] for r in rules],
+            "source_doc_line": [r["source"] for r in rules],
+            "sanitizer_top_frames": crash.get("top_frames", []),
+            "path_audit": record.get("path_audit", {}), "stable_replay": record.get("stable_replay", {}),
+            "report": record["report"]}
+    path = run_dir / "results/dropped_crashes" / (record["id"] + ".yaml")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # JSON is a YAML subset and also easy for downstream automation to consume.
+    _json(path, data)
+
+
 def reconcile_duplicates(store, run_dir: Path) -> None:
     """Reconcile previously confirmed reports after additional evidence arrives."""
     canonical = []
     crashes = {c["id"]: c for c in store.crashes()}
     environment = _read(Path(run_dir) / "results/environment/manifest.json")
-    for rec in store.triages():
-        if rec.get("status") != "confirmed":
-            continue
+    candidates = [r for r in store.triages() if r.get("status") == "confirmed" or
+                  (r.get("status") == "duplicate" and r.get("basic_verified") and r.get("production_verified"))]
+    candidates.sort(key=lambda r: (not current_verification(r), r.get("status") != "confirmed"))
+    for rec in candidates:
         for prior in canonical:
-            if (set(rec.get("signatures", [])) & set(prior.get("signatures", [])) or
-                    fault_locations(rec.get("signatures", [])) & fault_locations(prior.get("signatures", [])) or
-                    set(rec.get("recursion_cycle", [])) & set(prior.get("recursion_cycle", []))):
+            if same_defect(rec, prior):
                 crash = crashes.get((rec.get("crash_ids") or [None])[0])
                 if crash is None:
                     break
@@ -95,6 +135,14 @@ def reconcile_duplicates(store, run_dir: Path) -> None:
                 store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
                 break
         else:
+            if rec["status"] == "duplicate":
+                crash = crashes.get((rec.get("crash_ids") or [None])[0])
+                if crash is not None:
+                    rec["status"] = "confirmed"
+                    rec.pop("duplicate_of", None)
+                    rec["reason"] = "Independently reproduced; no confirmed canonical report remains."
+                    write_finding(Path(run_dir) / "results/findings" / rec["id"], rec, crash, environment)
+                    store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
             canonical.append(rec)
 
 
@@ -242,6 +290,25 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              "- `sanitizer.log`: complete replay output", "- `runtime/`: tested fuzzer and runtime dependencies",
              "- `build_recipe.json`: original build settings and harness provenance",
              "- `inputs/`: preserved crash variants", "- `../../environment/`: source snapshot and image identities", ""]
+    audit = record.get("path_audit") or {}
+    lines += ["## Upstream verification", "", "### Crash-path audit", ""]
+    for key in ("P1", "P2", "P3", "P4"):
+        item = (audit.get("principles") or {}).get(key, {})
+        lines.append(f"- {key}: **{item.get('verdict', 'not recorded')}** — {item.get('evidence', '')}")
+        if item.get("citations"):
+            lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
+    stable = record.get("stable_replay") or {}
+    lines += ["", "### Reproduction stability", "", f"Identical harness replays: **{sum(bool(a.get('matched')) for a in stable.get('attempts', []))}/{len(stable.get('attempts', []))}**.",
+              "", "### Upstream security scope", ""]
+    security = record.get("security_gate") or {}
+    lines.append(f"Decision: **{security.get('decision', 'not established')}**. {security.get('reason', '')}")
+    for rule in security.get("rules", []):
+        lines.append(f"- `{rule['id']}` ({rule['decision']}): `{rule['source']}`")
+    for feedback in record.get("upstream_feedback", []):
+        lines += ["", f"### Upstream feedback: {feedback['decision']}", "", f"Source: {feedback['source']}", "", feedback["message"]]
+    if data.get("feedback_response"):
+        lines += ["", "### Response to upstream feedback", "", data["feedback_response"]]
+    lines.append("")
     text = "\n".join(lines)
     (dest / "report.md").write_text(text)
     (dest / "issue.md").write_text(text)
@@ -253,12 +320,13 @@ class TriageStage:
         self.task, self.store, self.pool = task, store, pool
         self.run_id, self.run_dir, self.source = run_id, Path(run_dir), Path(source)
 
-    def run(self, lg, *, skip_ids=frozenset()) -> list[dict]:
+    def run(self, lg, *, skip_ids=frozenset(), only_id: str = "") -> list[dict]:
         from fbv3.directed.loop import link_tree
         from fbv3.report import merge_recursions
 
         groups = [g for g in merge_recursions(self.store.crashes(lg.name))
-                  if f"{_slug(lg.name)}-{g[0]['signature_short']}" not in skip_ids]
+                  if f"{_slug(lg.name)}-{g[0]['signature_short']}" not in skip_ids
+                  and (not only_id or f"{_slug(lg.name)}-{g[0]['signature_short']}" == only_id)]
         if not groups:
             return []
         env = preserve_environment(self.task, self.run_dir, self.source)
@@ -287,12 +355,15 @@ class TriageStage:
         crash = crashes[0]
         fid = f"{_slug(lg.name)}-{crash['signature_short']}"
         dest = self.run_dir / "results" / "findings" / fid
+        previous_dir = None
         if dest.exists():
             history = self.run_dir / "results" / "history"
             history.mkdir(parents=True, exist_ok=True)
-            dest.rename(history / f"{fid}-{uuid.uuid4().hex[:12]}")
+            previous_dir = history / f"{fid}-{uuid.uuid4().hex[:12]}"
+            dest.rename(previous_dir)
         dest.mkdir(parents=True, exist_ok=True)
         rec = {"id": fid, "project": self.task.project, "lg": lg.name, "status": "needs_review",
+               "policy_version": upstream.POLICY_VERSION,
                "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
                "signatures": [c["signature"] for c in crashes],
                "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
@@ -356,10 +427,76 @@ class TriageStage:
             evidence = {"crash": expected, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + p.name for p in lg.harness_sources],
                         "replay_output": output[-16000:]}
+            if previous_dir is not None:
+                previous = _read(previous_dir / "triage.json")
+                rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
+                evidence["previous_analysis"] = previous.get("analysis") or {}
+                if (previous_dir / "reproducer/reproduce.sh").is_file():
+                    saved = ws.path("state") / f"{fid}-previous-{uuid.uuid4().hex[:8]}"
+                    shutil.copytree(previous_dir / "reproducer", saved)
+                    evidence["previous_reproducer"] = ws.to_container(saved)
             if crash.get("vh_id"):
                 evidence["hypothesis"] = self.store.get_vh(crash["vh_id"])
-            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
             cfg = self.task.triage
+            proxy = upstream.proxy_path(self.task.project, cfg)
+            contract = upstream.load_policy(proxy, self.source, self.task.project)
+            upstream_feedback = self.store.feedback(fid)
+            rec["upstream_feedback"] = upstream_feedback
+            rec["feedback_pending"] = bool(upstream_feedback)
+            if upstream_feedback:
+                rec["upstream_status"] = upstream_feedback[-1]["decision"]
+            _json(dest / "security_proxy.yaml", contract)
+            evidence["upstream_feedback"] = upstream_feedback
+            evidence["project_feedback"] = upstream.feedback_for(proxy)[-30:]
+            evidence["security_proxy"] = {"active_rules": contract["active_rules"],
+                                            "inactive_rules": contract["inactive_rules"]}
+            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=lg.binary, evidence=evidence)
+            audit, audit_result = {}, None
+            for audit_no in range(cfg.max_rounds):
+                audit_result = self.pool.run("crash_auditor", scope="triage", system=audit_system,
+                    task=audit_prompt, tools=prompts.ROLE_TOOLS["crash_auditor"],
+                    session_root=ws.path("sessions"), subject=fid,
+                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                         "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names()})
+                audit = _read(audit_result.out_dir / "path_audit.json") if audit_result.session_id else {}
+                if audit.get("principles") or not audit_result.session_id or self.pool.stopped.is_set():
+                    break
+                audit_prompt += f"\nPrevious audit did not submit its result: {audit_result.final_text}. Call submit_path_audit."
+            rec["path_audit"] = audit
+            rec["audit_session_id"] = audit_result.session_id if audit_result else ""
+            _json(dest / "path_audit.json", audit)
+            rec["policy_proposals"] = upstream.propose_rules(proxy, self.task.project, self.source,
+                                                              audit.get("policy_candidates") or [])
+            if not audit_passed(audit):
+                failures = [key for key, value in (audit.get("principles") or {}).items()
+                            if isinstance(value, dict) and value.get("verdict") == "fail"]
+                rec["status"] = "harness_issue" if failures else "needs_review"
+                rec["reason"] = ("Crash-path audit failed " + ", ".join(failures) if failures
+                                 else "The four-principles crash-path audit is incomplete.")
+                return rec
+            evidence["path_audit"] = audit
+            replays, baseline = [], None
+            for replay_no in range(1, cfg.replay_attempts + 1):
+                replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                    artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id)
+                replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code)
+                located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
+                identity = (replay_sig.crash_class, replay_sig.frames)
+                if baseline is None:
+                    baseline = identity
+                stable = bool(located and identity == baseline)
+                log = dest / "replays" / f"{replay_no}.log"
+                log.parent.mkdir(exist_ok=True)
+                log.write_text(replay_output)
+                replays.append({"attempt": replay_no, "matched": stable, "exit_code": replay_code,
+                                "signature": replay_sig.key, "top_frames": list(replay_sig.frames)})
+            rec["stable_replay"] = {"passed": all(r["matched"] for r in replays), "attempts": replays}
+            _json(dest / "replays/result.json", rec["stable_replay"])
+            if not rec["stable_replay"]["passed"]:
+                rec["status"], rec["reason"] = "unstable", "The original input did not reproduce identical located top frames on every replay."
+                return rec
+            evidence["stable_replay"] = rec["stable_replay"]
+            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
             feedback, data = "", {}
             for attempt_no in range(1, cfg.max_rounds + 1):
                 result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback,
@@ -368,7 +505,8 @@ class TriageStage:
                          "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": cfg.reproduce_timeout_s,
-                         "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus})
+                         "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
+                         "security_rule_ids": [r["id"] for r in contract["active_rules"]]})
                 data = _read(result.out_dir / "triage.json") if result.session_id else {}
                 rid = data.get("reproduction_id", "")
                 attempted = (_read(result.out_dir / "reproductions" / rid / "result.json")
@@ -383,10 +521,14 @@ class TriageStage:
                             f"Previous answer: {result.final_text}\n"
                             f"Previous submission: {json.dumps(data)}\n")
             rec["analysis"], rec["session_id"] = data, result.session_id
+            rec["feedback_pending"] = bool(upstream_feedback and not data.get("feedback_response"))
             if result.session_id:
                 rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
             rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"
+                                         and audit_passed(audit) and rec["stable_replay"]["passed"]
                                          and data.get("root_cause") and data.get("harness_review"))
+            rec["policy_proposals"].extend(upstream.propose_rules(proxy, self.task.project, self.source,
+                                                                  data.get("policy_candidates") or []))
             if data.get("verdict") == "harness_issue":
                 rec["status"], rec["reason"] = "harness_issue", data.get("harness_review", "")
             rid = data.get("reproduction_id", "")
@@ -401,16 +543,23 @@ class TriageStage:
                     rec["production_verified"] = bool(verified["matched"] and rec["basic_verified"])
                     self._production_script(dest, image)
             if rec["production_verified"]:
-                rec["status"], rec["reason"] = "confirmed", "The original fault and standalone reproduction both matched."
+                security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
+                rec["security_gate"] = security
+                rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
+                rec["reason"] = security["reason"]
+                if rec["feedback_pending"]:
+                    rec["status"], rec["reason"] = "needs_review", "The new analysis did not address the recorded upstream feedback."
+                if rec["status"] != "confirmed":
+                    return rec
                 for prior in self.store.triages():
-                    if prior.get("status") != "confirmed" or prior.get("id") == fid:
+                    if prior.get("status") != "confirmed" or prior.get("id") == fid or not current_verification(prior):
                         continue
-                    if (set(rec["signatures"]) & set(prior.get("signatures", [])) or
-                            fault_locations(rec["signatures"]) & fault_locations(prior.get("signatures", [])) or
-                            set(rec["recursion_cycle"]) & set(prior.get("recursion_cycle", []))):
+                    if same_defect(rec, prior):
                         rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
                         rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
                         break
+            elif data.get("production_exhausted") and rec.get("production_replay") and data.get("production_notes"):
+                rec["status"], rec["reason"] = "harness_only", data["production_notes"]
             elif data.get("production_notes"):
                 rec["reason"] = data["production_notes"]
         except Exception as exc:  # noqa: BLE001 -- preserve the report even if one finding fails
@@ -418,6 +567,7 @@ class TriageStage:
             rec["reason"] = f"{type(exc).__name__}: {exc}"
         finally:
             write_finding(dest, rec, crash, env)
+            record_drop(self.run_dir, rec, crash)
             self.store.set_triage(fid, lg.name, rec["status"], rec)
             logger.info("triage %s: %s", fid, rec["status"])
         return rec

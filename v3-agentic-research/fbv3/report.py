@@ -73,6 +73,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "logic_groups": logic_groups or [],
         "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
+        "reportable_bugs": sum(t["status"] == "confirmed" and not t.get("feedback_pending")
+                               and t.get("upstream_status") not in ("accepted", "fixed", "duplicate", "not_security", "rejected")
+                               and (t.get("security_gate") or {}).get("decision") == "in_scope" for t in triages),
         "vhs": {
             "total": len(vhs),
             "by_status": _bucket(vhs, "status"),

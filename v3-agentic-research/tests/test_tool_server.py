@@ -348,11 +348,28 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
     args = dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="file.c:10",
                 harness_review="public API", impact="crash", suggested_fix="validate input",
                 production_notes="attempted")
+    assert not server.submit_triage(**args)["ok"]
+    args["security_assessment"] = {"attacker_controlled": True, "evidence": "file.c:10 reads an untrusted file", "rules": []}
     assert not server.submit_triage(**args, reproduction_id="../other")["ok"]
     assert not server.submit_triage(**{**args, "root_cause": ""})["ok"]
     assert not server.submit_triage(**args, severity="unknown")["ok"]
     assert server.submit_triage(**args)["ok"]
     assert out(ctx, "triage.json")["verdict"] == "library_bug"
+    assert not server.submit_triage(**{**args, "security_assessment": {"rationale": "wrong shape"}})["ok"]
+
+
+def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
+    principles = {key: {"verdict": "pass", "evidence": "checked parser contract",
+                        "citations": ["/src/parser.c:1"]} for key in ("P1", "P2", "P3", "P4")}
+    assert server.submit_path_audit(principles, "entry -> parse", "parse")["passed"]
+    assert set(out(ctx, "path_audit.json")["principles"]) == {"P1", "P2", "P3", "P4"}
+    principles["P2"]["citations"] = ["/src/parser.c:200"]
+    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
+    principles["P2"]["citations"] = ["/src/../../outside:1"]
+    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
+    del principles["P4"]
+    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
 
 
 def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):

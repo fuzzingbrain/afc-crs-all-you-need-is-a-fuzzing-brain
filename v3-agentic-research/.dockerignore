@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!pyproject.toml
+!fbv3/**
+!docker/entrypoint.sh
+**/__pycache__/**
+**/*.pyc

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+workspace="${FBV3_WORKSPACE:-$PWD}"
+instance="${FBV3_INSTANCE:-fbv3}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --workspace) workspace="${2:?--workspace needs a directory}"; shift 2 ;;
+        --instance) instance="${2:?--instance needs a name}"; shift 2 ;;
+        *) break ;;
+    esac
+done
+if [[ ! "$instance" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "--instance must contain lowercase letters, digits, underscores or hyphens" >&2; exit 2
+fi
+if [[ ! -d "$workspace" ]]; then echo "workspace is not a directory: $workspace" >&2; exit 2; fi
+export FBV3_WORKSPACE="$(cd -- "$workspace" && pwd)"
+export FBV3_UID="${FBV3_UID:-$(id -u)}" FBV3_GID="${FBV3_GID:-$(id -g)}"
+[[ "$FBV3_UID" != 0 ]] || export FBV3_UID=10001
+[[ "$FBV3_GID" != 0 ]] || export FBV3_GID=10001
+export FBV3_IMAGE="${FBV3_IMAGE:-fbv3-toolbox:local}"
+command -v docker >/dev/null || { echo "Install Docker Desktop or Docker Engine first." >&2; exit 2; }
+docker compose version >/dev/null || { echo "Docker Compose v2 is required." >&2; exit 2; }
+compose=(docker compose --project-name "$instance" --file "$script_dir/compose.yaml")
+action="${1:---help}"
+case "$action" in
+    stop) exec "${compose[@]}" stop ;;
+    down) exec "${compose[@]}" down ;;
+    status) exec "${compose[@]}" ps ;;
+    logs) shift; exec "${compose[@]}" logs "$@" ;;
+esac
+existing="$("${compose[@]}" ps -aq toolbox)"
+if [[ -n "$existing" ]]; then
+    mounted="$(docker inspect --format '{{index .Config.Labels "org.fuzzingbrain.workspace"}}' "$existing")"
+    if [[ "$mounted" != "$FBV3_WORKSPACE" ]]; then
+        echo "Instance $instance belongs to $mounted. Use --workspace '$mounted' or a different --instance." >&2
+        exit 2
+    fi
+fi
+if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2>&1; then
+    "${compose[@]}" build
+fi
+"${compose[@]}" up --detach --wait --wait-timeout 180 --no-build
+if [[ "$action" == start ]]; then exit 0; fi
+if [[ "$action" == import-login ]]; then
+    case "${2:-}" in
+        codex) credential="${CODEX_HOME:-$HOME/.codex}/auth.json" ;;
+        claude) credential="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" ;;
+        *) echo "usage: import-login claude|codex" >&2; exit 2 ;;
+    esac
+    [[ -f "$credential" ]] || { echo "No file-based login found; use login ${2}." >&2; exit 2; }
+    exec "${compose[@]}" exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login "$2" < "$credential"
+fi
+tty=()
+if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
+exec "${compose[@]}" exec "${tty[@]}" --user fbv3 --workdir /workspace toolbox fbv3-container "$@"

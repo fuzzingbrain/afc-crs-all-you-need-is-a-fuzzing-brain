@@ -38,6 +38,11 @@ harness itself, start here.
 
 ## Quick start — FBv3 (agent mode)
 
+Windows, macOS, and Linux users can use the
+[portable Docker toolbox](v3-agentic-research/docs/portable.md). It packages
+the runtime and agent CLIs, retains logins and build caches, and writes reports
+directly into the chosen host workspace. The native installation follows.
+
 Every reasoning step is a session on a subscription CLI you are already logged
 in with. FBv3 never handles a credential: it runs `claude` and `codex` as you,
 and strips every API-key variable out of a session's environment so neither can

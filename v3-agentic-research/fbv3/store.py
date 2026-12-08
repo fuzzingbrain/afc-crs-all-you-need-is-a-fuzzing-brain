@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS triage (
   id TEXT PRIMARY KEY, lg TEXT NOT NULL, status TEXT NOT NULL,
   data TEXT NOT NULL, updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS upstream_feedback (
+  id TEXT PRIMARY KEY, finding_id TEXT NOT NULL, data TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
 """
 
 
@@ -295,6 +299,16 @@ class Store:
 
     def triages(self) -> list[dict]:
         return [json.loads(r["data"]) for r in self._rows("SELECT data FROM triage ORDER BY id")]
+
+    def add_feedback(self, data: dict) -> None:
+        self._x("INSERT INTO upstream_feedback VALUES (?,?,?,?)",
+                (data["id"], data["finding_id"], json.dumps(data), _now()))
+        self.emit("upstream_feedback", feedback_id=data["id"], finding_id=data["finding_id"], decision=data["decision"])
+
+    def feedback(self, finding_id: str = "") -> list[dict]:
+        rows = self._rows("SELECT data FROM upstream_feedback" + (" WHERE finding_id=?" if finding_id else "")
+                          + " ORDER BY created_at", (finding_id,) if finding_id else ())
+        return [json.loads(r["data"]) for r in rows]
 
     # -- seeds and coverage ---------------------------------------------------------------------
 

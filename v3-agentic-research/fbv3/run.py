@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError, Prebuilt, Task
+from fbv3.config import ConfigError, Prebuilt, Target, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
 from fbv3.harness.pipeline import HarnessStage
@@ -90,8 +90,12 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
               else (_ for _ in ()).throw(PreflightError(f"{t} is not pulled: docker pull {t}")))
     if build_image:
         check("workspace image", lambda: image.ensure_image())
-    for backend, good, detail in _backends(task):
-        checks.append((f"{backend} login", good, detail))
+    # A prebuilt baseline replay needs no reasoning session. This is also a
+    # useful installation test before the user connects a subscription.
+    needs_agents = not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
+    if needs_agents:
+        for backend, good, detail in _backends(task):
+            checks.append((f"{backend} login", good, detail))
     for p in task.prebuilt:
         check(f"prebuilt {p.name}", lambda p=p: _check_prebuilt(p))
     return Preflight(all(good for _, good, _ in checks), checks)
@@ -278,10 +282,15 @@ class Runner:
                         logger.info("integrated: %s via %s", integration.binary,
                                     integration.harness_path)
                         harnesses = [integration]
+                        if not targets and "harness" in task.stages and integration.entry_function:
+                            targets = [Target(function=integration.entry_function,
+                                              description=integration.notes, overlay=integration.harness_path,
+                                              binary=integration.binary)]
                 stage = HarnessStage(task, self.store, self.pool, self.shared,
                                      run_id=self.run_id, run_dir=self.run_dir,
                                      integration=integration)
-                if "discovery" in task.stages and not targets:
+                if not targets and ("discovery" in task.stages or
+                                    (integration is not None and "harness" in task.stages)):
                     self._stages.append("discovery")
                     targets = stage.discover()
                     if not targets:

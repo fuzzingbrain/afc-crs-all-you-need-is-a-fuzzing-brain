@@ -1,0 +1,66 @@
+#!/usr/bin/env pwsh
+$ErrorActionPreference = 'Stop'
+$remaining = [System.Collections.Generic.List[string]]::new()
+foreach ($arg in $args) { $remaining.Add([string]$arg) }
+$workspace = if ($env:FBV3_WORKSPACE) { $env:FBV3_WORKSPACE } else { (Get-Location).Path }
+$instance = if ($env:FBV3_INSTANCE) { $env:FBV3_INSTANCE } else { 'fbv3' }
+while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instance')) {
+    if ($remaining.Count -lt 2) { throw "$($remaining[0]) requires a value" }
+    if ($remaining[0] -eq '--workspace') { $workspace = $remaining[1] } else { $instance = $remaining[1] }
+    $remaining.RemoveRange(0, 2)
+}
+if ($instance -notmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid --instance name' }
+if (-not (Test-Path -LiteralPath $workspace -PathType Container)) { throw "Workspace is not a directory: $workspace" }
+$env:FBV3_WORKSPACE = (Resolve-Path -LiteralPath $workspace).Path
+if (-not $env:FBV3_IMAGE) { $env:FBV3_IMAGE = 'fbv3-toolbox:local' }
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first.' }
+& docker compose version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Docker Compose v2 is required.' }
+$compose = @('compose', '--project-name', $instance, '--file', (Join-Path $PSScriptRoot 'compose.yaml'))
+function Invoke-Compose([string[]]$Arguments) {
+    & docker @compose @Arguments
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+$action = if ($remaining.Count) { $remaining[0] } else { '--help' }
+switch ($action) {
+    'stop' { Invoke-Compose -Arguments @('stop'); exit 0 }
+    'down' { Invoke-Compose -Arguments @('down'); exit 0 }
+    'status' { Invoke-Compose -Arguments @('ps'); exit 0 }
+    'logs' { $remaining.RemoveAt(0); Invoke-Compose -Arguments (@('logs') + $remaining.ToArray()); exit 0 }
+}
+$existing = & docker @compose ps -aq toolbox
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($existing) {
+    $mounted = & docker inspect --format '{{index .Config.Labels "org.fuzzingbrain.workspace"}}' $existing
+    if ($mounted -ne $env:FBV3_WORKSPACE) {
+        throw "Instance $instance belongs to $mounted. Use that --workspace or choose another --instance."
+    }
+}
+& docker image inspect $env:FBV3_IMAGE *> $null
+if ($action -eq 'setup' -or $LASTEXITCODE -ne 0) { Invoke-Compose -Arguments @('build') }
+Invoke-Compose -Arguments @('up', '--detach', '--wait', '--wait-timeout', '180', '--no-build')
+if ($action -eq 'start') { exit 0 }
+if ($action -eq 'import-login') {
+    if ($remaining.Count -ne 2 -or $remaining[1] -notin @('claude', 'codex')) { throw 'usage: import-login claude|codex' }
+    $backend = $remaining[1]
+    if ($backend -eq 'codex') {
+        $credentialRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+        $credential = Join-Path $credentialRoot 'auth.json'
+    } else {
+        $credentialRoot = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+        $credential = Join-Path $credentialRoot '.credentials.json'
+    }
+    if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "No file-based login found; use login $backend." }
+    $previousEncoding = $OutputEncoding
+    try {
+        $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        Get-Content -Raw -LiteralPath $credential | & docker @compose exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login $backend
+        $result = $LASTEXITCODE
+    } finally { $OutputEncoding = $previousEncoding }
+    exit $result
+}
+$execArgs = @('exec')
+if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
+$execArgs += @('--user', 'fbv3', '--workdir', '/workspace', 'toolbox', 'fbv3-container')
+if (-not $remaining.Count) { $remaining.Add('--help') }
+Invoke-Compose -Arguments ($execArgs + $remaining.ToArray())

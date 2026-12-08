@@ -45,6 +45,7 @@ class Integration(HarnessOutcome):
     build_sh: str = ""
     harness_path: str = ""
     source_dir: str = ""
+    entry_function: str = ""
 
 
 def _read_json(path: Path) -> dict:
@@ -224,6 +225,7 @@ class IntegrateStage:
                 out.binary, out.harness_path = sub["binary"], sub["harness_path"]
                 out.build_sh, out.source_path = sub["build_sh"], str(src)
                 out.overlay, out.notes = sub["harness_path"], sub.get("notes", "")
+                out.entry_function = sub.get("entry_function") or (target.function if target else "")
                 out.source_dir = self.task.source_dir
                 out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
                               "coverage": record["coverage_out"]}

@@ -28,6 +28,18 @@ def crash_fields():
             "crash_class": sig.crash_class, "top_frames": list(sig.frames)}
 
 
+def path_audit(verdict="pass"):
+    return {"principles": {key: {"verdict": verdict, "evidence": "checked source",
+            "citations": ["/src/parse.c:1"]} for key in ("P1", "P2", "P3", "P4")},
+            "call_path": "parse", "entry_point": "parse"}
+
+
+def current_evidence():
+    return {"policy_version": triage.upstream.POLICY_VERSION, "basic_verified": True,
+            "production_verified": True, "path_audit": path_audit(),
+            "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"}}
+
+
 def test_production_reproduction_must_match_the_original_fault():
     expected = crash_fields()
     assert triage.same_fault(expected, TRACE.replace("/src/", "/source/"), 1)
@@ -66,6 +78,32 @@ def test_existing_confirmed_reports_are_reconciled_without_losing_inputs(tmp_pat
     assert a["status"] == "confirmed" and b["status"] == "duplicate" and b["duplicate_of"] == "a"
     assert (tmp_path / "results/findings/b/crash_input.bin").read_bytes() == b"b"
     assert "**duplicate**" in (tmp_path / "results/findings/b/report.md").read_text()
+    store.close()
+
+
+def test_current_policy_evidence_wins_over_legacy_canonical_report(tmp_path):
+    store = Store(tmp_path)
+    store.start_run("test", {})
+    signature = "overflow|parse@p.c:12"
+    for name in ("legacy", "current", "previous-duplicate"):
+        dest = tmp_path / "results/findings" / name
+        dest.mkdir(parents=True)
+        cid, _ = store.add_crash(name, signature, name, crash_class="overflow")
+        status = "duplicate" if name == "previous-duplicate" else "confirmed"
+        rec = {"id": name, "lg": name, "project": "p", "status": status, "crash_ids": [cid],
+               "signatures": [signature], "basic_verified": True, "production_verified": True,
+               "report": f"results/findings/{name}/report.md"}
+        if name == "current":
+            rec.update(current_evidence())
+        if status == "duplicate":
+            rec["duplicate_of"] = "legacy"
+        store.set_triage(name, name, status, rec)
+    triage.reconcile_duplicates(store, tmp_path)
+    records = {r["id"]: r for r in store.triages()}
+    assert records["current"]["status"] == "confirmed"
+    assert records["legacy"]["duplicate_of"] == "current"
+    assert records["previous-duplicate"]["duplicate_of"] == "current"
+    assert report.summarize(store)["reportable_bugs"] == 1
     store.close()
 
 
@@ -113,6 +151,20 @@ def test_reproducer_keeps_full_logs_and_uses_a_clean_bounded_container(tmp_path,
     ("library_bug", True, "duplicate"),
 ])
 def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch, verdict, production, expected):
+    exercise_triage(tmp_path, monkeypatch, verdict, production, expected)
+
+
+@pytest.mark.parametrize("audit,flaky,feedback_response,expected", [
+    ("fail", False, None, "harness_issue"), ("unknown", False, None, "needs_review"),
+    ("pass", True, None, "unstable"), ("pass", False, "", "needs_review"),
+    ("pass", False, "The public API path and validation are documented.", "confirmed"),
+])
+def test_policy_gates_and_maintainer_requests(tmp_path, monkeypatch, audit, flaky, feedback_response, expected):
+    exercise_triage(tmp_path, monkeypatch, "library_bug", True, expected,
+                    audit=audit, flaky=flaky, feedback_response=feedback_response)
+
+
+def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -130,13 +182,21 @@ def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch
     store.add_crash("fuzz", fields["signature"], fields["signature_short"],
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
                     top_frames=fields["top_frames"], output_tail=TRACE)
+    if feedback_response is not None:
+        store.add_feedback(triage.upstream.new_feedback(project="p", finding_id="fuzz-" + fields["signature_short"],
+            decision="needs_information", message="Please establish public API reachability.", source="email:upstream/1"))
     if expected == "duplicate":
-        store.set_triage("prior", "another-harness", "confirmed", {"id": "prior", "status": "confirmed",
+        store.set_triage("prior", "another-harness", "confirmed", {**current_evidence(), "id": "prior", "status": "confirmed",
             "signatures": [fields["signature"]], "report": "results/findings/prior/report.md"})
     task = Task.from_dict({"name": "test", "project": "p", "stages": ["directed"],
+                          "triage": {"policy_dir": str(tmp_path / "policies")},
                           "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]})
     monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x})
-    monkeypatch.setattr(triage, "reproduce", lambda **kw: (TRACE, 1))
+    original_replays = []
+    def reproduce(**kw):
+        original_replays.append(kw)
+        return (TRACE.replace("parse_record", "other_fault") if flaky and len(original_replays) == 3 else TRACE, 1)
+    monkeypatch.setattr(triage, "reproduce", reproduce)
     monkeypatch.setattr(triage.Workspace, "start", lambda self, *a, **k: setattr(self, "container", "test"))
     monkeypatch.setattr(triage.Workspace, "stop", lambda self: None)
     replay_calls = []
@@ -155,13 +215,18 @@ def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch
         def run(self, *args, **kw):
             self.n += 1
             root = kw["session_root"] / f"triager-test-{self.n}" / "out"
+            if args[0] == "crash_auditor":
+                triage._json(root / "path_audit.json", path_audit(audit))
+                return SimpleNamespace(session_id="audit", out_dir=root, status="completed", final_text="")
             bundle = root / "reproductions" / ("a" * 32) / "bundle"
             bundle.mkdir(parents=True)
             (bundle / "reproduce.sh").write_text("exit 0\n")
             triage._json(bundle.parent / "result.json", {"matched": production})
             triage._json(root / "triage.json", {"verdict": verdict, "title": "Finding",
                 "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
-                "production_notes": "attempted", "reproduction_id": "a" * 32})
+                "production_notes": "attempted", "reproduction_id": "a" * 32,
+                "feedback_response": feedback_response or "",
+                "security_assessment": {"attacker_controlled": True, "evidence": "public parser consumes the input"}})
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")
 
     lg = LogicGroup("fuzz", "fuzz", out, harness_sources=[harness])
@@ -170,13 +235,15 @@ def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    assert len(replay_calls) == 1
+    early = audit != "pass" or flaky
+    assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()
     assert (dest / "runtime/fuzz").is_file() and (dest / "fuzzer.c").is_file()
-    assert (dest / "replay.sh").is_file() and (dest / "reproduce.sh").is_file()
+    assert (dest / "replay.sh").is_file()
+    assert (dest / "reproduce.sh").is_file() == (not early)
     assert (dest / "VERIFY.md").read_text().splitlines()[-1] == (
-        "binary_reproduction=TP" if expected in ("confirmed", "duplicate") else "binary_reproduction=FP")
+        "binary_reproduction=TP" if production and verdict == "library_bug" and not early else "binary_reproduction=FP")
     assert all(section in (dest / "report.md").read_text() for section in
                ("## Summary", "Root Cause", "## PoC", "## Impact", "## Suggested Fix"))
     assert "status: \"recorded\"" in (dest / "vuln.yaml").read_text()
@@ -185,4 +252,9 @@ def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch
     summary = report.summarize(store)
     assert summary["confirmed_bugs"] == (1 if expected in ("confirmed", "duplicate") else 0)
     assert records[0]["report"] in report.markdown(store, summary, run_dir)
+    if feedback_response is not None:
+        assert records[0]["feedback_pending"] == (not bool(feedback_response))
+    if expected in ("harness_issue", "unstable"):
+        dropped = run_dir / "results/dropped_crashes" / (records[0]["id"] + ".yaml")
+        assert json.loads(dropped.read_text())["status"] == expected
     store.close()

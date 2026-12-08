@@ -25,6 +25,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fbv3.fuzz import signature as sigmod  # noqa: E402
@@ -38,6 +40,20 @@ RUN_ASAN = "detect_leaks=0:symbolize=1:abort_on_error=0:handle_abort=1:allocator
 GDB_ASAN = "abort_on_error=1:detect_leaks=0:symbolize=1"
 
 CTX: dict[str, Any] = {}
+
+
+class RuleAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    rule_id: str = Field(min_length=1)
+    applies: bool | None
+    evidence: str = Field(min_length=1)
+
+
+class SecurityAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    attacker_controlled: bool | None
+    evidence: str = Field(min_length=1)
+    rules: list[RuleAssessment] = Field(default_factory=list)
 
 
 # -- plumbing -------------------------------------------------------------------------
@@ -647,13 +663,14 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
 
 
 @recorded
-def submit_build(notes: str = "") -> dict:
+def submit_build(notes: str = "", entry_function: str = "") -> dict:
     """Submit your last successful build. notes: how the library is built, where the flags go in,
-    and anything a later harness author needs to know."""
+    and anything a later harness author needs to know. entry_function is the
+    public API this harness primarily drives; supply it when you chose the target."""
     last = _last_integrate_build()
     if not last.get("ok"):
         return {"ok": False, "error": "nothing to submit: no successful build yet (call build_project)"}
-    (_out() / "build.json").write_text(json.dumps({**last, "notes": notes}, indent=2) + "\n")
+    (_out() / "build.json").write_text(json.dumps({**last, "notes": notes, "entry_function": entry_function}, indent=2) + "\n")
     return {"ok": True, "submitted": last["binary"], "harness_path": last["harness_path"]}
 
 
@@ -709,6 +726,33 @@ def submit_targets(targets: list[dict]) -> dict:
 
 
 @recorded
+def submit_path_audit(principles: dict, call_path: str, entry_point: str,
+                      policy_candidates: list[dict] | None = None) -> dict:
+    """Record P1-P4 for this crash path. Each needs verdict, evidence, and real
+    /src/file:line or /ws/harness/file:line citations. Missing evidence is unknown."""
+    if set(principles) != {"P1", "P2", "P3", "P4"} or not call_path.strip() or not entry_point.strip():
+        return {"ok": False, "error": "P1-P4, call_path and entry_point are required"}
+    for key, item in principles.items():
+        if not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown") or not item.get("evidence"):
+            return {"ok": False, "error": f"{key} needs verdict and evidence"}
+        citations = item.get("citations") or []
+        if item["verdict"] != "unknown" and not citations:
+            return {"ok": False, "error": f"{key} needs source citations"}
+        for location in citations:
+            match = re.fullmatch(r"((?:/src/|/ws/harness/).+):([1-9][0-9]*)", str(location))
+            if not match:
+                return {"ok": False, "error": f"invalid citation {location!r}"}
+            path = _to_host(match.group(1)).resolve()
+            roots = [(_ws_root() / rel).resolve() for rel in ("src", "harness")]
+            if not any(path.is_relative_to(root) for root in roots) or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
+                return {"ok": False, "error": f"citation does not resolve: {location}"}
+    data = {"principles": principles, "call_path": call_path, "entry_point": entry_point,
+            "policy_candidates": policy_candidates or []}
+    (_out() / "path_audit.json").write_text(json.dumps(data, indent=2) + "\n")
+    return {"ok": True, "passed": all(p["verdict"] == "pass" for p in principles.values())}
+
+
+@recorded
 def verify_reproducer(bundle_dir: str) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain reproduce.sh; use FBV3_SOURCE,
@@ -736,7 +780,9 @@ def verify_reproducer(bundle_dir: str) -> dict:
 def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harness_review: str,
                   impact: str, suggested_fix: str, production_notes: str,
                   reproduction_id: str = "", severity: str = "", cwe: str = "",
-                  affected_component: str = "", feature_validity: str = "") -> dict:
+                  affected_component: str = "", feature_validity: str = "",
+                  security_assessment: SecurityAssessment | None = None, policy_candidates: list[dict] | None = None,
+                  production_exhausted: bool = False, feedback_response: str = "") -> dict:
     """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
     Describe all four harness validity principles and cite exact source locations.
     reproduction_id must come from verify_reproducer; success is independently checked."""
@@ -748,6 +794,18 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
         return {"ok": False, "error": "title, summary and harness_review are required"}
     if verdict == "library_bug" and not root_cause.strip():
         return {"ok": False, "error": "a library bug needs a documented root cause"}
+    if security_assessment is not None:
+        try:
+            assessment = SecurityAssessment.model_validate(security_assessment).model_dump()
+        except ValueError as exc:
+            return {"ok": False, "error": "invalid security_assessment: " + str(exc)}
+    else:
+        assessment = {}
+    if verdict == "library_bug" and not assessment:
+        return {"ok": False, "error": "a library bug needs security_assessment with attacker_controlled, evidence, and rules"}
+    known_rules = CTX.get("security_rule_ids")
+    if known_rules is not None and any(r["rule_id"] not in known_rules for r in assessment.get("rules", [])):
+        return {"ok": False, "error": "security_assessment references an unknown or inactive rule"}
     if reproduction_id and (not re.fullmatch(r"[0-9a-f]{32}", reproduction_id) or
             not (_out() / "reproductions" / reproduction_id / "result.json").is_file()):
         return {"ok": False, "error": "unknown reproduction_id"}
@@ -755,7 +813,9 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
             "harness_review": harness_review, "impact": impact, "suggested_fix": suggested_fix,
             "production_notes": production_notes, "reproduction_id": reproduction_id,
             "severity": severity, "cwe": cwe, "affected_component": affected_component,
-            "feature_validity": feature_validity}
+            "feature_validity": feature_validity, "security_assessment": assessment,
+            "policy_candidates": policy_candidates or [], "production_exhausted": production_exhausted,
+            "feedback_response": feedback_response}
     (_out() / "triage.json").write_text(json.dumps(data, indent=2) + "\n")
     return {"ok": True, "recorded": True}
 
@@ -764,7 +824,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build,
-    verify_reproducer, submit_triage)}
+    submit_path_audit, verify_reproducer, submit_triage)}
 
 
 def main() -> None:

@@ -1,0 +1,113 @@
+# Portable FBv3
+
+The Docker toolbox runs FBv3, its subscription CLIs, and a private Linux Docker
+Engine in one persistent service. Windows, macOS, and Linux use the same build,
+fuzzing, triage, and report code. You only install Docker and clone this
+repository on the host. A Claude or ChatGPT subscription is needed for agent
+work; a prebuilt baseline scan can run without either login.
+
+Use Docker Desktop in Linux-container mode on Windows or macOS. Docker Engine
+with the Compose v2 plugin also works on Linux. Allocate at least 8 GiB of RAM
+and enough disk for the target's toolchain and builds. The toolbox runs as
+`linux/amd64` so existing OSS-Fuzz images also work on Apple Silicon; emulation
+can make builds and fuzzing slower.
+
+## First run on macOS or Linux
+
+From `v3-agentic-research/`:
+
+```bash
+mkdir -p targets
+git clone https://github.com/rxi/microtar targets/microtar
+./fbv3.sh setup
+./fbv3.sh login codex       # or: ./fbv3.sh login claude
+./fbv3.sh doctor
+./fbv3.sh scan targets/microtar --duration 1200 -o runs/microtar
+./fbv3.sh view runs/microtar --report
+```
+
+`setup` builds the toolbox and prepares the toolchain. The first run downloads
+several images; subsequent runs reuse them. Login prints a URL/code that you
+open in your normal browser. One subscription is enough.
+If the host CLI is already logged in and stores credentials in a file, use
+`import-login codex` or `import-login claude` instead. Only the selected login
+file is transferred through standard input; FBv3 verifies that it represents a
+subscription and restores the previous container login if verification fails.
+
+## First run on Windows
+
+Open PowerShell in `v3-agentic-research/` after starting Docker Desktop:
+
+```powershell
+New-Item -ItemType Directory -Force targets | Out-Null
+git clone https://github.com/rxi/microtar targets/microtar
+.\fbv3.ps1 setup
+.\fbv3.ps1 login codex
+.\fbv3.ps1 doctor
+.\fbv3.ps1 scan .\targets\microtar --duration 1200 -o .\runs\microtar
+.\fbv3.ps1 view .\runs\microtar --report
+```
+
+Use PowerShell 5.1 or newer. If your local script policy requires signed or
+trusted scripts, follow your organization's normal process for allowing the
+checked-out `fbv3.ps1`. The launcher preserves arguments containing spaces and
+maps Windows drive/UNC paths into the container workspace.
+
+## Workspaces and persistent data
+
+The current host directory is mounted as `/workspace`. Paths in commands can
+be relative to it, absolute host paths underneath it, or `/workspace/...` paths.
+Choose a different root with `--workspace` **before** the command:
+
+```bash
+/path/to/v3-agentic-research/fbv3.sh --workspace /path/to/security-work scan my-library
+```
+
+PowerShell uses the same option. Files outside that workspace are rejected with
+an actionable message; choose a workspace containing your source and output.
+The source is copied into each run, so a saved finding can retain its exact
+version. Reports appear directly in the host's `runs/` directory.
+
+Each instance has named Docker volumes for its login state and private image
+cache. `stop` stops the service; `start` restarts it. `down` removes the service
+and network while retaining those volumes and your host files. Use
+`--instance another-name` for a separate workspace/account/cache. An instance
+cannot silently switch to a different workspace while a scan is running.
+
+```bash
+./fbv3.sh runs
+./fbv3.sh watch runs/microtar
+./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
+./fbv3.sh verify-bundle microtar-reports.tar.gz
+./fbv3.sh status
+./fbv3.sh logs --tail 100
+./fbv3.sh stop
+```
+
+Run `setup` again after updating the checkout to rebuild the toolbox. Credentials
+and images remain in their volumes. `shell` opens an interactive toolbox shell;
+`engine IMAGE_COMMAND...` addresses its private Docker Engine.
+
+The toolbox needs Docker's privileged mode to run nested containers. It does
+not mount the host Docker socket or expose a Docker TCP listener. The service
+has an 8 GiB/2 CPU cap by default, with 4 GiB/2 CPU caps on nested jobs. Set
+`FBV3_MEMORY`, `FBV3_CPUS`, `FBV3_DOCKER_MEMORY_MB`, and `FBV3_DOCKER_CPUS` before
+starting it to change these limits. `FBV3_IMAGE`, `FBV3_WORKSPACE`, and
+`FBV3_INSTANCE` can also be supplied as environment variables.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| `docker` or Compose is missing | Install/start Docker Desktop, or install Docker Engine and its Compose v2 plugin. |
+| Windows Docker reports a platform mismatch | Switch Docker Desktop to Linux containers. |
+| Toolbox does not become healthy | Read `logs --tail 100`; check Docker's memory/disk allocation and whether privileged containers are allowed. |
+| A path is outside the workspace | Use `--workspace` with a common parent of the source and output paths. |
+| Instance belongs to another workspace | Reuse that workspace, select another `--instance`, or run `down` before moving the instance. |
+| Agent login fails | Run `login codex` or `login claude` again, then `doctor`. Login state belongs to this toolbox instance. |
+| A build needs downloads | Add `--allow-build-network` for that target. |
+| macOS amd64 execution is slow | Check Docker Desktop's supported virtualization/emulation settings, or use an x86-64 Linux worker. |
+
+The native Python installation remains available for Linux users who already
+have Docker and the subscription CLIs configured. Both installations produce
+the same report format and portable reproduction packages.

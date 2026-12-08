@@ -84,3 +84,5 @@ fuzzingbrain/analyzer/runtime_libs/*.so.*
 
 # Working notes and design drafts; kept locally, not in the repo
 docs/
+!/v3-agentic-research/docs/
+!/v3-agentic-research/docs/**

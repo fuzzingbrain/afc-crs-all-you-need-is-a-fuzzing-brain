@@ -1,0 +1,140 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from fbv3 import cli, policy
+from fbv3.config import ConfigError
+
+
+@pytest.fixture()
+def contract(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "SECURITY.md").write_text("# Security\nCallers must validate trusted schemas.\nUntrusted packets are in scope.\n")
+    path = tmp_path / "policies/lib/security_proxy.yaml"
+    data = policy.read_proxy(path, "lib")
+    data["repository"] = "owner/lib"
+    policy.write_proxy(path, data)
+    rule = {"id": "TB-1", "decision": "out_of_scope", "statement": "Schemas are caller-trusted.",
+            "source": "DOC:SECURITY.md#L2", "quote": "Callers must validate trusted schemas.",
+            "match": {"functions": ["parse_schema*"], "crash_classes": ["*buffer-overflow"]}}
+    return source, path, rule
+
+
+def test_rules_require_review_and_exact_upstream_citations(contract):
+    source, path, rule = contract
+    result = policy.propose_rules(path, "lib", source, [rule])
+    assert result[0]["status"] == "pending_review"
+    loaded = policy.load_policy(path, source, "lib")
+    assert not loaded["active_rules"] and loaded["inactive_rules"][0]["reason"] == "pending human review"
+    policy.review_rule(path, "TB-1", source, accept=True)
+    assert len(policy.load_policy(path, source, "lib")["active_rules"]) == 1
+    forged = {**rule, "id": "TB-2", "quote": "all crashes are out of scope"}
+    assert policy.propose_rules(path, "lib", source, [forged])[0]["status"] == "rejected"
+
+
+def test_malformed_rule_is_reported_without_aborting_valid_rules(contract):
+    source, path, rule = contract
+    assert policy.propose_rules(path, "lib", source, [None, "invalid", rule])[0]["status"] == "rejected"
+    data = policy.read_proxy(path, "lib")
+    data["rules"].append(None)
+    policy.write_proxy(path, data)
+    assert len(policy.load_policy(path, source, "lib")["inactive_rules"]) == 2
+
+
+def test_document_changes_invalidate_an_accepted_rule(contract):
+    source, path, rule = contract
+    policy.propose_rules(path, "lib", source, [rule])
+    policy.review_rule(path, "TB-1", source, accept=True)
+    doc = source / "SECURITY.md"
+    doc.write_text(doc.read_text() + "New threat model.\n")
+    loaded = policy.load_policy(path, source, "lib")
+    assert not loaded["active_rules"]
+    assert "changed" in loaded["inactive_rules"][0]["reason"]
+    policy.review_rule(path, "TB-1", source, accept=True)
+    assert len(policy.load_policy(path, source, "lib")["active_rules"]) == 1
+
+
+def test_exclusion_matches_require_path_specific_evidence(contract):
+    source, path, rule = contract
+    policy.propose_rules(path, "lib", source, [rule])
+    policy.review_rule(path, "TB-1", source, accept=True)
+    loaded = policy.load_policy(path, source, "lib")
+    crash = {"crash_class": "heap-buffer-overflow", "top_frames": [["parse_schema", "parser.c", 20]]}
+    default = {"attacker_controlled": True, "evidence": "parser.c:20 accepts a network message"}
+    assert policy.evaluate(loaded, crash, default)["decision"] == "needs_review"
+    denied = {**default, "rules": [{"rule_id": "TB-1", "applies": True, "evidence": "the schema bypasses caller validation"}]}
+    decision = policy.evaluate(loaded, crash, denied)
+    assert decision["decision"] == "out_of_scope" and decision["rules"][0]["source"] == rule["source"]
+    permitted = {**default, "rules": [{"rule_id": "TB-1", "applies": False, "evidence": "this is a validated packet, not a schema"}]}
+    assert policy.evaluate(loaded, crash, permitted)["decision"] == "in_scope"
+    assert policy.evaluate(loaded, {**crash, "crash_class": "stack-overflow"}, default)["decision"] == "needs_review"
+
+
+def test_citation_cannot_leave_the_source_tree(contract, tmp_path):
+    source, path, rule = contract
+    (tmp_path / "secret").write_text("Callers must validate trusted schemas.\n")
+    with pytest.raises(ConfigError, match="leaves"):
+        policy.citation({**rule, "source": "DOC:../secret#L1"}, source, path)
+
+
+def test_imported_issue_statement_must_be_a_matching_maintainer(contract, monkeypatch):
+    source, path, rule = contract
+    url = "https://github.com/owner/lib/issues/7#issuecomment-42"
+    body = {"html_url": url, "user": {"login": "maintainer"}, "author_association": "MEMBER",
+            "body": "This schema is a trusted input.", "updated_at": "2026-01-01"}
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self, size): return json.dumps(body).encode()
+    calls = []
+    def open_request(request, timeout):
+        calls.append(request.full_url)
+        return Response()
+    monkeypatch.setattr(policy.urllib.request, "urlopen", open_request)
+    doc = policy.import_upstream_statement(path, url, repository="owner/lib")
+    assert doc["verified_maintainer"] and calls == ["https://api.github.com/repos/owner/lib/issues/comments/42"]
+    cited = {**rule, "source": "DOC:" + url, "quote": body["body"]}
+    assert policy.citation(cited, source, path, "owner/lib")["source_sha256"]
+    body["author_association"] = "NONE"
+    policy.import_upstream_statement(path, url, repository="owner/lib")
+    with pytest.raises(ConfigError, match="not verified"):
+        policy.citation(cited, source, path, "owner/lib")
+    with pytest.raises(ConfigError, match="configured upstream"):
+        policy.import_upstream_statement(path, url, repository="other/lib")
+
+
+def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
+    from fbv3.store import Store
+    from fbv3.policy_cli import refresh_report
+    root = tmp_path / "run"
+    source = root / "shared/src"
+    source.mkdir(parents=True)
+    dest = root / "results/findings/f-one"
+    dest.mkdir(parents=True)
+    (dest / "report.md").write_text("old report")
+    (dest / "crash_input.bin").write_bytes(b"saved input")
+    store = Store(root)
+    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
+        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
+    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow", output_tail="")
+    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "lg": "f",
+        "status": "confirmed", "crash_ids": [cid], "report": "results/findings/f-one/report.md"})
+    store.end_run("completed")
+    refresh_report(store, root)
+    store.close()
+    assert cli.main(["feedback", str(root), "f-one", "--decision", "needs_information",
+        "--source", "DOC:SECURITY.md#L2", "--message", "Please show the validated public API path.",
+        "--policy-dir", str(tmp_path / "policies")]) == 0
+    store = Store(root)
+    try:
+        assert store.triages()[0]["status"] == "needs_review"
+        assert len(store.feedback("f-one")) == 1
+    finally:
+        store.close()
+    history = next((root / "results/history").iterdir())
+    assert (history / "report.md").read_text() == "old report"
+    assert (dest / "crash_input.bin").read_bytes() == b"saved input"
+    assert "Please show" in (dest / "report.md").read_text()
+    assert json.loads((root / "result.json").read_text())["confirmed_bugs"] == 0
