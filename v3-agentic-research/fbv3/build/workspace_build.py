@@ -26,8 +26,9 @@ only the translation units that were instrumented.
 from __future__ import annotations
 
 import shutil
+import shlex
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fbv3.build.builder import (BuildResult, choose_binary, classify_infra, excerpt, fuzz_targets,
                                 inject_marker, prune_out)
@@ -75,7 +76,7 @@ def build_workspace(
         return BuildResult(False, sanitizer, "", error=f"source tree {source_dir} does not exist")
     if not harness_files:
         return BuildResult(False, sanitizer, "", error="no harness source was given")
-    bad = [p for p in harness_files if p.startswith("/") or ".." in Path(p).parts]
+    bad = [p for p in harness_files if not p or p.startswith("/") or ".." in PurePosixPath(p).parts or "\0" in p]
     if bad:
         return BuildResult(False, sanitizer, "",
                            error=f"harness paths must be relative to the source tree: {bad}")
@@ -93,7 +94,9 @@ def build_workspace(
     for i, (rel, code) in enumerate(sorted(harness_files.items())):
         name = f"h{i}{Path(rel).suffix or '.c'}"
         (stage / name).write_text(inject_marker(code, marker))
-        copies.append(f'mkdir -p "/src/$(dirname {rel})" && cp /fbv3/{name} "/src/{rel}"')
+        target = PurePosixPath("/src") / rel
+        copies.append("mkdir -p " + shlex.quote(str(target.parent)) + " && cp " +
+                      shlex.quote("/fbv3/" + name) + " " + shlex.quote(str(target)))
     script = SCRIPT.format(harness_copies="\n".join(copies), uid_gid=docker.uid_gid())
     (build_dir / "script.sh").write_text(script)
 

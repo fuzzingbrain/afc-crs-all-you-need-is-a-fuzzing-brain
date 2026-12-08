@@ -261,6 +261,21 @@ def test_the_builder_needs_a_tree_and_a_harness(tmp_path):
     assert not res.ok and "no harness source" in res.error
 
 
+def test_generated_harness_paths_are_shell_quoted(tmp_path, monkeypatch):
+    import shlex
+    import subprocess
+    calls = []
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 1, b"", b"test ended before compilation")
+    monkeypatch.setattr(workspace_build.docker, "run_container", run)
+    rel = "fuzz/space '$(touch injected)' 中文.c"
+    workspace_build.build_workspace(base_image="img", source_dir=tmp_path, build_sh="true",
+        harness_files={rel: "int x;"}, build_dir=tmp_path / "build")
+    copy = next(line for line in calls[0][-1].splitlines() if "/fbv3/h0.c" in line)
+    assert shlex.split(copy) == ["mkdir", "-p", "/src/fuzz", "&&", "cp", "/fbv3/h0.c", "/src/" + rel]
+
+
 @pytest.mark.parametrize("stages,ok", [(["integrate", "directed"], True), (["harness"], False)])
 def test_a_plain_tree_needs_no_project_image(tmp_path, stages, ok):
     from fbv3.config import ConfigError

@@ -19,7 +19,7 @@ import re
 import shutil
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fbv3.sandbox import docker
 
@@ -186,7 +186,7 @@ def build_harness(
 
     ``prune`` deletes the other fuzz targets build.sh produced; see ``prune_out``.
     """
-    if not overlay.startswith("/src/"):
+    if not overlay.startswith("/src/") or ".." in PurePosixPath(overlay).parts or ":" in overlay or "\0" in overlay:
         return BuildResult(False, sanitizer, "", error=f"overlay {overlay!r} must be a path under /src/")
     build_dir = Path(build_dir).resolve()
     out_dir, work_dir = build_dir / "out", build_dir / "work"

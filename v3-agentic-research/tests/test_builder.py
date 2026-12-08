@@ -77,8 +77,9 @@ def test_a_build_result_reports_its_failure_to_the_agent():
     assert builder.BuildResult(True, "address", "/out", binary="fuzz").feedback() == "build ok (address): fuzz"
 
 
-def test_an_overlay_must_be_a_src_path(tmp_path):
-    res = builder.build_harness(builder_image="img", overlay="harness.c", source="", build_dir=tmp_path)
+@pytest.mark.parametrize("overlay", ["harness.c", "/src/../bin/bash", "/src/h.c:rw", "/src/h\0.c"])
+def test_an_overlay_must_be_a_src_path(tmp_path, overlay):
+    res = builder.build_harness(builder_image="img", overlay=overlay, source="", build_dir=tmp_path)
     assert not res.ok and "must be a path under /src/" in res.error
 
 
