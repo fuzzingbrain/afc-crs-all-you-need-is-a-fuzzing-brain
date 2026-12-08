@@ -30,6 +30,7 @@ share a finished report together with every saved reproduction file:
 fbv3 export runs/my-library -o my-library-reports.tar.gz
 fbv3 export runs/my-library --finding FINDING_ID -o one-finding.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
+fbv3 verify-report one-finding.tar.gz
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
 mkdir extracted
@@ -48,6 +49,10 @@ reproduction files, tool provenance, and associated upstream feedback. The
 archive's summary contains only that finding. Add `--include-history` when
 the recipient also needs its previous report revisions. Other findings and
 the run-wide SARIF report are excluded from a selected export.
+`verify-report` checks the saved source/input hashes, original runtime, and
+independently reviewed reproducer without starting Docker or an agent.
+Use `export --finding ID --require-reportable` to require both intact evidence
+and the current upstream submission gates before creating a report package.
 
 It is the merge of two systems we already had:
 

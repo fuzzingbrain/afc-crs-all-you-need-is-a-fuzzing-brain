@@ -1,0 +1,118 @@
+"""Offline integrity checks for saved, reviewed reproduction evidence."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+
+from fbv3 import report, triage
+from fbv3.config import ConfigError
+
+
+def _read(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text())
+        if not isinstance(value, dict):
+            raise ValueError("expected an object")
+        return value
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"cannot read report metadata {path}: {exc}") from exc
+
+
+def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> dict:
+    """Check recorded hashes without treating unrecorded hashes as verified."""
+    directory = directory.resolve()
+    cache = digest_cache if digest_cache is not None else {}
+    record = _read(directory / "triage.json")
+    checks, warnings = {}, []
+
+    def checked(name, operation):
+        try:
+            value = operation()
+            checks[name] = {"ok": bool(value), "error": "" if value else "missing evidence or hash mismatch"}
+        except (OSError, ValueError, ConfigError) as exc:
+            checks[name] = {"ok": False, "error": str(exc)}
+
+    def digest(path):
+        key = str(path.resolve())
+        if key not in cache:
+            cache[key] = triage.sha256(path)
+        return cache[key]
+
+    checked("crash_input", lambda: bool(record.get("input_sha256")) and
+            digest(directory / "crash_input.bin") == record["input_sha256"])
+    environment_path = directory.parent.parent / "environment/manifest.json"
+    environment = {}
+    try:
+        environment = _read(environment_path)
+    except ConfigError as exc:
+        checks["source_archive"] = {"ok": False, "error": str(exc)}
+    else:
+        checked("source_archive", lambda: bool(environment.get("source_sha256")) and
+                digest(environment_path.parent / "source.tar.gz") == environment["source_sha256"])
+    try:
+        recipe = _read(directory / "build_recipe.json")
+    except ConfigError as exc:
+        checks["runtime"] = {"ok": False, "error": str(exc)}
+    else:
+        binary = recipe.get("binary", "")
+        checked("runtime", lambda: bool(binary) and Path(binary).name == binary and
+                (directory / "runtime" / binary).is_file())
+        if recipe.get("runtime_sha256"):
+            checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime") == recipe["runtime_sha256"])
+        else:
+            warnings.append("This older report has no recorded runtime hash; only binary presence was checked.")
+    reviewed = (record.get("production_review") or {}).get("bundle_sha256")
+    if reviewed or record.get("production_verified"):
+        checked("reviewed_reproducer", lambda: bool(reviewed) and
+                (directory / "reproducer/reproduce.sh").is_file() and
+                triage.bundle_fingerprint(directory / "reproducer") == reviewed)
+    else:
+        warnings.append("No independently reviewed production reproducer was recorded.")
+    checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
+    readiness = report.reportability(record)
+    return {"finding_id": record.get("id", directory.name), "ok": all(item["ok"] for item in checks.values()),
+            "checks": checks, "warnings": warnings, "reportable": readiness["reportable"],
+            "blocked_by": readiness["blocked_by"]}
+
+
+def audit_report(path: Path, *, finding_id: str = "", require_reportable: bool = False) -> dict:
+    path = path.resolve()
+    if path.is_file():
+        from fbv3.bundles import verify_bundle
+        from fbv3.replay import _extract
+        verify_bundle(path)
+        with tempfile.TemporaryDirectory(prefix="fbv3-audit-") as temporary:
+            root = Path(temporary) / "report"
+            _extract(path, root)
+            return audit_report(root, finding_id=finding_id, require_reportable=require_reportable)
+    if (path / "triage.json").is_file():
+        directories = [path]
+    else:
+        directories = sorted(p.parent for p in (path / "results/findings").glob("*/triage.json") if p.is_file())
+    if finding_id:
+        directories = [directory for directory in directories if _read(directory / "triage.json").get("id") == finding_id]
+    if not directories:
+        raise ConfigError("no matching saved findings; use `fbv3 findings RUN` to list their IDs")
+    cache = {}
+    results = [inspect_evidence(directory, digest_cache=cache) for directory in directories]
+    return {"ok": all(item["ok"] and (item["reportable"] or not require_reportable) for item in results),
+            "findings": results}
+
+
+def command(args) -> int:
+    result = audit_report(Path(args.report_path), finding_id=args.finding or "", require_reportable=args.require_reportable)
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        for finding in result["findings"]:
+            print(f"{finding['finding_id']}: integrity {'passed' if finding['ok'] else 'failed'}, "
+                  f"reportable {'yes' if finding['reportable'] else 'no'}")
+            for name, check in finding["checks"].items():
+                print(f"  [{'pass' if check['ok'] else 'FAIL'}] {name}" + (f": {check['error']}" if check["error"] else ""))
+            for warning in finding["warnings"]:
+                print("  note: " + warning)
+            if finding["blocked_by"]:
+                print("  pending: " + ", ".join(finding["blocked_by"]))
+    return 0 if result["ok"] else 2

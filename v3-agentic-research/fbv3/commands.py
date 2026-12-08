@@ -122,7 +122,8 @@ def export(args) -> int:
     from fbv3.locks import run_lock
     with run_lock(Path(args.run_dir), "export"):
         path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
-                             finding_id=args.finding or "", include_history=args.include_history)
+                             finding_id=args.finding or "", include_history=args.include_history,
+                             require_reportable=args.require_reportable)
     print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
     return 0
 
@@ -173,6 +174,7 @@ def add_commands(sub) -> None:
     p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
     p.add_argument("--finding", help="export only this finding and its reproduction environment")
     p.add_argument("--include-history", action="store_true", help="include previous revisions of the selected finding")
+    p.add_argument("--require-reportable", action="store_true", help="require the selected finding's verification gates and saved evidence hashes to pass")
     p.set_defaults(func=export)
     from fbv3.sarif import command as sarif_command
     p = sub.add_parser("sarif", help="export current reportable findings in SARIF 2.1.0 format")
@@ -184,6 +186,13 @@ def add_commands(sub) -> None:
     p.add_argument("archive")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=verify_bundle)
+    from fbv3.evidence import command as audit_report
+    p = sub.add_parser("verify-report", help="audit saved input, source and reviewed reproducer hashes offline")
+    p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
+    p.add_argument("--finding", help="inspect one finding ID")
+    p.add_argument("--require-reportable", action="store_true", help="also require every selected finding to pass the current submission gates")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=audit_report)
     p = sub.add_parser("reproduce", help="reproduce a saved finding or exported report without an agent login")
     p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
     p.add_argument("--finding", help="finding ID when the report has multiple findings")

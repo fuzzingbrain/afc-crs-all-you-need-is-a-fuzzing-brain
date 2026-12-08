@@ -1,0 +1,78 @@
+import json
+
+import pytest
+
+from fbv3 import cli, evidence, triage
+from fbv3.bundles import export_bundle
+from fbv3.config import ConfigError
+from test_replay import saved_report
+from test_triage import current_evidence
+
+
+def ready_report(tmp_path):
+    root, finding, _ = saved_report(tmp_path)
+    (finding / "report.md").write_text("# Finding\n")
+    rec = json.loads((finding / "triage.json").read_text())
+    rec.update({**current_evidence(), "status": "confirmed", "project": "p",
+                "production_review": {**current_evidence()["production_review"],
+                    "bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
+    triage._json(finding / "triage.json", rec)
+    triage._json(finding / "build_recipe.json", {"binary": "fuzz", "runtime_sha256": triage.bundle_fingerprint(finding / "runtime")})
+    summary = json.loads((root / "result.json").read_text())
+    summary["triage"] = {"findings": [rec]}
+    triage._json(root / "result.json", summary)
+    return root, finding
+
+
+def test_offline_audit_and_guarded_export_require_intact_current_evidence(tmp_path, capsys):
+    root, finding = ready_report(tmp_path)
+    result = evidence.audit_report(root, require_reportable=True)
+    assert result["ok"] and all(c["ok"] for c in result["findings"][0]["checks"].values())
+    out = export_bundle(root, finding_id="f", require_reportable=True)
+    assert cli.main(["verify-report", str(out), "--require-reportable", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"]
+    (finding / "runtime/fuzz").write_bytes(b"changed binary")
+    result = evidence.audit_report(root)
+    assert not result["ok"] and not result["findings"][0]["checks"]["runtime_hash"]["ok"]
+    with pytest.raises(ConfigError, match="runtime_hash"):
+        export_bundle(root, tmp_path / "must-not-exist.tar.gz", finding_id="f", require_reportable=True)
+    assert not (tmp_path / "must-not-exist.tar.gz").exists()
+
+
+@pytest.mark.parametrize("filename, key", [("crash_input.bin", "crash_input"),
+    ("reproducer/reproduce.sh", "reviewed_reproducer"), ("../../environment/source.tar.gz", "source_archive")])
+def test_audit_identifies_changed_evidence(tmp_path, filename, key):
+    root, finding = ready_report(tmp_path)
+    (finding / filename).write_bytes(b"changed")
+    result = evidence.audit_report(root)
+    assert not result["ok"] and not result["findings"][0]["checks"][key]["ok"]
+
+
+def test_integrity_and_upstream_readiness_are_distinct(tmp_path):
+    root, finding = ready_report(tmp_path)
+    rec = json.loads((finding / "triage.json").read_text())
+    rec["upstream_status"] = "known_issue"
+    triage._json(finding / "triage.json", rec)
+    assert evidence.audit_report(root)["ok"]
+    assert not evidence.audit_report(root, require_reportable=True)["ok"]
+    with pytest.raises(ConfigError, match="new_upstream_issue"):
+        export_bundle(root, finding_id="f", require_reportable=True)
+
+
+def test_old_reports_explicitly_disclose_unrecorded_runtime_hash(tmp_path):
+    root, finding, _ = saved_report(tmp_path)
+    (finding / "report.md").write_text("report")
+    result = evidence.audit_report(root)
+    assert result["ok"]
+    assert "no recorded runtime hash" in result["findings"][0]["warnings"][0]
+
+
+def test_harness_replay_rejects_modified_recorded_runtime(tmp_path, monkeypatch):
+    from fbv3 import replay
+    root, finding = ready_report(tmp_path)
+    monkeypatch.setattr(triage, "resolve_image", lambda *a, **k: {"reference": "test-image"})
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    monkeypatch.setattr(replay, "reproduce", lambda **kw: pytest.fail("modified runtime was executed"))
+    (finding / "runtime/fuzz").write_bytes(b"changed")
+    with pytest.raises(ConfigError, match="runtime changed"):
+        replay.replay_report(root, harness=True, output=tmp_path / "out")

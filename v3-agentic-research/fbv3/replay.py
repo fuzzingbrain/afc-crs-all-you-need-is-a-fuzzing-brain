@@ -158,6 +158,8 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             runtime = finding / "runtime"
             if not binary or Path(binary).name != binary or not (runtime / binary).is_file():
                 raise ConfigError("the saved fuzzer binary is missing or invalid")
+            if recipe.get("runtime_sha256") and triage.bundle_fingerprint(runtime) != recipe["runtime_sha256"]:
+                raise ConfigError("the saved fuzzer runtime changed after triage")
             text, code = reproduce(image=actual["reference"], build_out=runtime, binary=binary,
                 artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=timeout_s)
             (root / "output.log").write_text(text)

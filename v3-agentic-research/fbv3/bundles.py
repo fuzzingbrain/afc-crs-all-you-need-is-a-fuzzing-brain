@@ -76,7 +76,8 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
     return list(dict.fromkeys(entries)), synthetic
 
 
-def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id: str = "", include_history: bool = False) -> Path:
+def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id: str = "", include_history: bool = False,
+                  require_reportable: bool = False) -> Path:
     if finding_id and (not _safe_name(finding_id) or "/" in finding_id or ":" in finding_id
                        or any(ord(c) < 32 or ord(c) == 127 for c in finding_id)):
         raise ConfigError("--finding needs one saved finding ID")
@@ -90,6 +91,8 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
         raise ConfigError("the results directory must not be a symbolic link")
     if include_history and not finding_id:
         raise ConfigError("--include-history is for a selected --finding; full exports already include all history")
+    if require_reportable and not finding_id:
+        raise ConfigError("--require-reportable needs one selected --finding")
     suffix = f"-{finding_id}-report.tar.gz" if finding_id else "-reports.tar.gz"
     dest = (destination or root.with_name(root.name + suffix)).absolute()
     if dest.exists() or dest.is_symlink():
@@ -98,6 +101,12 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
         raise ConfigError("write the archive outside the run directory")
     if finding_id:
         entries, synthetic = _one_finding(root, summary, finding_id, include_history)
+        if require_reportable:
+            from fbv3.evidence import inspect_evidence
+            evidence = inspect_evidence(root / "results/findings" / finding_id)
+            if not evidence["ok"] or not evidence["reportable"]:
+                blocked = evidence["blocked_by"] + [key for key, check in evidence["checks"].items() if not check["ok"]]
+                raise ConfigError("finding is not ready for submission: " + ", ".join(blocked))
     else:
         entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results")], {}
         if (root / "results.sarif").is_file():

@@ -489,6 +489,7 @@ class TriageStage:
                 h = lg.harness_sources[0]
                 shutil.copy2(h, dest / ("fuzzer" + (h.suffix or ".cpp")))
             recipe = {"binary": lg.binary, "engine": self.task.engine, "sanitizer": lg.sanitizer,
+                      "runtime_sha256": bundle_fingerprint(dest / "runtime"),
                       "language": self.task.language, "original_build_directory": str(lg.asan_out),
                       "toolchain": env["toolchain"], "runner": env["runner"],
                       "harnesses": [h for h in self.store.harnesses()
