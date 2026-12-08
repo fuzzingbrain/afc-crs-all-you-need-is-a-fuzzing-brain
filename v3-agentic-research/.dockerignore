@@ -3,5 +3,9 @@
 !pyproject.toml
 !fbv3/**
 !docker/entrypoint.sh
+!fbv3.sh
+!fbv3.ps1
+!compose.yaml
+!tests/**
 **/__pycache__/**
 **/*.pyc

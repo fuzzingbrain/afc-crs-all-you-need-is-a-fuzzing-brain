@@ -1,5 +1,5 @@
-FROM docker:29.10.1-dind AS engine
-FROM node:22-bookworm-slim
+FROM docker:29.10.1-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f AS engine
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS toolbox
 
 ARG CLAUDE_VERSION=2.1.339
 ARG CODEX_VERSION=0.174.0
@@ -30,3 +30,14 @@ COPY docker/entrypoint.sh /usr/local/bin/fbv3-entrypoint
 RUN chmod 755 /usr/local/bin/fbv3-entrypoint
 WORKDIR /workspace
 ENTRYPOINT ["fbv3-entrypoint"]
+
+FROM toolbox AS test
+USER root
+WORKDIR /opt/fbv3
+RUN pip install --no-cache-dir 'pytest==9.2.0'
+COPY fbv3.sh fbv3.ps1 compose.yaml ./
+COPY tests ./tests
+ENTRYPOINT ["python", "-m", "pytest"]
+CMD ["-q", "-p", "no:cacheprovider"]
+
+FROM toolbox AS runtime

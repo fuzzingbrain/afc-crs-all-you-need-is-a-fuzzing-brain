@@ -316,14 +316,14 @@ link waits on the one before it -- a verifier has nothing to verify until some
 finder submits a hypothesis, and a PoC agent does not know whether to write one
 until the verifier has scored it:
 
+```
+mapper --> finder --> verifier --> PoC agent
+```
+
 Coverage collection also uses the remaining stage budget. libFuzzer coverage
 builds replay saved corpus entries in a batch; a slow or crashing input falls
 back to bounded individual replay. The collection process has its own timeout
 inside the workspace, so an expired Docker client cannot leave it running.
-
-```
-mapper --> finder --> verifier --> PoC agent
-```
 
 Sessions in flight shorten the *total*, by letting a finder read function B
 while a verifier works on function A's hypothesis, but they cannot start a link

@@ -37,6 +37,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build toolbox
         run: docker build --platform linux/amd64 --memory 6g --memory-swap 6g --cpu-period 100000 --cpu-quota 200000 -t fbv3-toolbox:local v3-agentic-research
+      - name: Test the actual toolbox Python and dependencies
+        run: |
+          docker build --platform linux/amd64 --target test --memory 6g --memory-swap 6g --cpu-period 100000 --cpu-quota 200000 -t fbv3-toolbox:test v3-agentic-research
+          docker run --rm --network none --memory=4g --memory-swap=4g --cpus=2 --pids-limit=1024 fbv3-toolbox:test
       - name: Exercise nested Docker and portable entrypoint
         run: |
           mkdir -p "$RUNNER_TEMP/fbv3-workspace/target"
