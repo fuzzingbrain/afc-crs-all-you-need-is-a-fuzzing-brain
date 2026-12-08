@@ -61,6 +61,7 @@ git clone https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brai
 cd afc-crs-all-you-need-is-a-fuzzing-brain/v3-agentic-research
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
+fbv3 doctor
 ```
 
 **3. Run it** on a repository nothing has ever fuzzed. No image, no task file,
@@ -71,7 +72,7 @@ minutes:
 
 ```bash
 git clone https://github.com/rxi/microtar
-fbv3 run --project microtar --src ./microtar --function mtar_read_header \
+fbv3 scan ./microtar --function mtar_read_header \
     --duration 900 -o runs/microtar
 
 cat runs/microtar/report.md

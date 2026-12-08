@@ -4,6 +4,36 @@ FBv3 finds memory-safety bugs in C/C++ projects. It writes the fuzz harness
 itself, then hunts bugs through it, and every reasoning step is an agent
 session on a **subscription** CLI (`claude` / `codex`), not metered API calls.
 
+After installation, the shortest path from a local library to a report is:
+
+```sh
+fbv3 doctor
+fbv3 scan /path/to/library --duration 1200 -o runs/my-library
+fbv3 view runs/my-library --report
+```
+
+The directory name becomes the project name; add `--project NAME` or
+`--function API_NAME` when you want to choose them. `scan` and `run` accept
+the same flags and task files. `--dry-run` prints the resolved task.
+
+Use `fbv3 runs` to find recent runs and `fbv3 watch runs/my-library` to follow
+one until it finishes. Both have a `--json` option for scripts. To move or
+share a finished report together with every saved reproduction file:
+
+```sh
+fbv3 export runs/my-library -o my-library-reports.tar.gz
+fbv3 verify-bundle my-library-reports.tar.gz
+mkdir extracted
+tar -xzf my-library-reports.tar.gz -C extracted
+```
+
+The archive contains `report.md`, `result.json`, the complete `results/`
+directory (including previous triage attempts), and a SHA-256 manifest.
+Executable permissions and internal symbolic links are retained. The export
+is verified before it is published and never overwrites an existing file.
+Keep the original run directory if you also need agent sessions, the SQLite
+database, or want to rerun `fbv3 triage`.
+
 It is the merge of two systems we already had:
 
 * **AGF** (harness generation): write a harness for a chosen API entry point,

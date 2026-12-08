@@ -296,7 +296,7 @@ class Task:
         if needs_image and not self.builder_image and "integrate" not in self.stages:
             raise ConfigError(f"the {'/'.join(sorted(needs_image))} stage(s) need builder_image (an "
                               "OSS-Fuzz project image), or the integrate stage to build the tree")
-        if "harness" in self.stages and not self.targets and "discovery" not in self.stages:
+        if "harness" in self.stages and not self.targets and not {"discovery", "integrate"} & set(self.stages):
             raise ConfigError("the harness stage needs targets, or the discovery stage to find them")
         if "directed" in self.stages and not self.prebuilt and not (
                 {"harness", "integrate"} & set(self.stages)):

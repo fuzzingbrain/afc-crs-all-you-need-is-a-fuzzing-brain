@@ -107,9 +107,33 @@ def test_the_budget_flags_land_where_they_belong():
     assert t.agents.max_sessions == 3
 
 
-def test_one_backend_can_take_every_role():
-    t = task("--project", "p", "--image", "i", "--function", "f", "--backend", "claude")
-    assert {r.backend for r in t.agents.roles.values()} == {"claude"}
+@pytest.mark.parametrize("backend", ["claude", "codex"])
+def test_one_backend_can_take_every_role(backend):
+    t = task("--project", "p", "--image", "i", "--function", "f", "--backend", backend)
+    assert {r.backend for r in t.agents.roles.values()} == {backend}
+
+
+def test_source_directory_alone_is_a_complete_scan(tmp_path, capsys):
+    source = tmp_path / "library"
+    source.mkdir()
+    assert cli.main(["scan", str(source), "--dry-run"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["project"] == "library"
+    assert data["source_dir"] == str(source)
+    assert data["stages"] == ["integrate", "harness", "directed"]
+    assert data["triage"]["enabled"]
+
+
+def test_conflicting_source_directories_are_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="conflicts"):
+        task(str(tmp_path), "--src", str(tmp_path / "other"))
+
+
+def test_malformed_task_files_produce_actionable_errors(tmp_path, capsys):
+    path = tmp_path / "task.json"
+    path.write_text("{broken")
+    assert cli.main(["run", str(path)]) == 2
+    assert "cannot read task file" in capsys.readouterr().err
 
 
 def test_stages_can_be_chosen_explicitly():

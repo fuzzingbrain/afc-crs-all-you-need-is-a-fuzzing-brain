@@ -1,0 +1,154 @@
+"""Convenient, non-agent commands for preparing and reading a bug hunt."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+from fbv3 import report
+from fbv3.config import ConfigError, IntegrateConfig
+
+
+def doctor(args) -> int:
+    from fbv3.runtime import auth
+    from fbv3.sandbox import docker, image
+
+    checks = []
+
+    def check(name, fn, fix="", required=True):
+        try:
+            detail = fn()
+            checks.append(dict(name=name, ok=True, detail=detail, fix="", required=required))
+        except Exception as exc:
+            checks.append(dict(name=name, ok=False, detail=str(exc), fix=fix, required=required))
+
+    def daemon():
+        p = docker.run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=30)
+        if p.returncode:
+            raise RuntimeError(p.stderr.decode(errors="replace").strip()[-300:])
+        return "server " + p.stdout.decode().strip()
+
+    def present(tag):
+        if not docker.image_exists(tag):
+            raise RuntimeError(f"missing image {tag}")
+        return tag
+
+    check("Python", lambda: sys.version.split()[0])
+    check("Docker", daemon, "Start Docker and check that `docker ps` works for your user.")
+    base = args.image or IntegrateConfig().base_image
+    check("toolchain", lambda: present(base), f"docker pull {base}")
+    check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
+    login_ok = False
+    for backend, fn in auth.CHECKS.items():
+        check(backend, fn, "Run `claude` and /login." if backend == "claude" else "Run `codex login`.", False)
+        login_ok |= checks[-1]["ok"]
+    checks.append(dict(name="subscription", ok=login_ok, required=True,
+                       detail="At least one subscription login is available." if login_ok else "No subscription login works.",
+                       fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
+    free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
+    checks.append(dict(name="resources", ok=True, required=False,
+                       detail=f"{os.cpu_count() or 1} CPUs; {free:.1f} GiB free in {Path.cwd()}", fix=""))
+    ok = all(c["ok"] for c in checks if c["required"])
+    if args.json:
+        print(json.dumps({"ok": ok, "checks": checks}, indent=2))
+    else:
+        for c in checks:
+            label = "ok" if c["ok"] else ("FAIL" if c["required"] else "info")
+            print(f"[{label:4}] {c['name']}: {c['detail']}")
+            if c["fix"]:
+                print(f"       {c['fix']}")
+    return 0 if ok else 2
+
+
+def runs(args) -> int:
+    root = Path(args.directory).resolve()
+    if not root.is_dir():
+        raise ConfigError(f"run directory does not exist: {root}")
+    records = []
+    for path in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not path.is_dir():
+            continue
+        try:
+            result = report.load(path)
+            if result:
+                records.append({"directory": str(path), "run_id": result.get("run_id", ""),
+                                "name": result.get("name", path.name), "status": result.get("status", "unknown"),
+                                "confirmed_bugs": result.get("confirmed_bugs", 0),
+                                "crash_groups": result.get("distinct_bugs", 0),
+                                "elapsed_minutes": result.get("elapsed_minutes", 0)})
+        except (OSError, ValueError) as exc:
+            print(f"cannot read {path}: {exc}", file=sys.stderr)
+        if args.limit and len(records) >= args.limit:
+            break
+    if args.json:
+        print(json.dumps(records, indent=2))
+    elif not records:
+        print(f"No runs found in {root}")
+    else:
+        print(f"{'STATUS':12} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
+        for r in records:
+            print(f"{r['status']:12} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
+    return 0
+
+
+def watch(args) -> int:
+    if args.interval <= 0:
+        raise ConfigError("--interval must be positive")
+    path = Path(args.run_dir)
+    while True:
+        summary = report.load(path)
+        if not summary:
+            raise ConfigError(f"no run found in {path}")
+        if args.json:
+            print(json.dumps(summary, default=str), flush=True)
+        else:
+            if sys.stdout.isatty():
+                print("\033[2J\033[H", end="")
+            print(report.render(summary), flush=True)
+        if summary.get("status") != "running":
+            return 0
+        time.sleep(args.interval)
+
+
+def export(args) -> int:
+    from fbv3.bundles import export_bundle
+    path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None)
+    print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
+    return 0
+
+
+def verify_bundle(args) -> int:
+    from fbv3.bundles import verify_bundle as verify
+    result = verify(Path(args.archive))
+    print(json.dumps(result, indent=2) if args.json else
+          f"verified {result['files']} entries: {args.archive}")
+    return 0
+
+
+def add_commands(sub) -> None:
+    p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
+    p.add_argument("--image", help="toolchain image to check")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=doctor)
+    p = sub.add_parser("runs", help="list recent runs and confirmed findings")
+    p.add_argument("directory", nargs="?", default="runs")
+    p.add_argument("--limit", type=int, default=20, help="maximum runs (0: all)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=runs)
+    p = sub.add_parser("watch", help="follow a running scan until it finishes")
+    p.add_argument("run_dir")
+    p.add_argument("--interval", type=float, default=5)
+    p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
+    p.set_defaults(func=watch)
+    p = sub.add_parser("export", help="archive a finished run's reports and complete reproduction packages")
+    p.add_argument("run_dir")
+    p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
+    p.set_defaults(func=export)
+    p = sub.add_parser("verify-bundle", help="verify every archived file without extracting or running it")
+    p.add_argument("archive")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=verify_bundle)

@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError, Task
+from fbv3.config import ConfigError, ROLES, Task
 
 LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)-28s %(message)s"
 
@@ -55,7 +55,7 @@ task field. --dry-run prints the task the flags resolved to and starts nothing.
 
 
 def _add_task_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("task", nargs="?", help="a task JSON file (otherwise describe the task with the flags)")
+    p.add_argument("task", nargs="?", help="a source directory or task JSON file")
     g = p.add_argument_group("the project")
     g.add_argument("--project", help="project name, e.g. libpng")
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
@@ -109,9 +109,20 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
 
 def task_from_args(args) -> Task:
     """A Task from a JSON file, from the flags, or from a file the flags override."""
-    data: dict = json.loads(Path(args.task).read_text()) if args.task else {}
-    if args.task and not Path(args.task).is_file():
-        raise ConfigError(f"no such task file: {args.task}")
+    data: dict = {}
+    if args.task:
+        path = Path(args.task).resolve()
+        if path.is_dir():
+            if args.src and Path(args.src).resolve() != path:
+                raise ConfigError("the positional source directory conflicts with --src")
+            args.src = str(path)
+        else:
+            try:
+                data = json.loads(path.read_text())
+            except (OSError, ValueError) as exc:
+                raise ConfigError(f"cannot read task file {path}: {exc}") from exc
+            if not isinstance(data, dict):
+                raise ConfigError("the task file must contain a JSON object")
     if args.project:
         data["project"] = args.project
     if args.image:
@@ -124,6 +135,8 @@ def task_from_args(args) -> Task:
         data["runner_image"] = data["builder_image"]
     if args.language:
         data["language"] = args.language
+    if not data.get("project") and (args.src or data.get("source_dir")):
+        data["project"] = Path(args.src or data["source_dir"]).resolve().name
     if not data.get("project"):
         raise ConfigError("--project is required (or give a task file)")
     data.setdefault("name", args.name or data.get("project"))
@@ -208,8 +221,7 @@ def task_from_args(args) -> Task:
     if args.backend:
         agents = data.setdefault("agents", {})
         roles = agents.setdefault("roles", {})
-        for role in ("discoverer", "researcher", "harness", "reviewer", "seed", "mapper", "breaker",
-                     "finder", "verifier", "poc", "fp_seed"):
+        for role in ROLES:
             roles.setdefault(role, {})["backend"] = args.backend
     if args.output:
         data["output"] = str(Path(args.output).resolve())
@@ -409,7 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-q", "--quiet", action="store_true", help="warnings and errors only")
     sub = p.add_subparsers(dest="command", required=True)
 
-    run = sub.add_parser("run", help="run a task (preflight, then the stages)",
+    run = sub.add_parser("run", aliases=["scan"], help="scan a source directory or run a task",
                          description="Run a task. Preflight runs first; nothing starts unless it passes.",
                          epilog=EXAMPLES % {"cmd": "run"},
                          formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -449,6 +461,8 @@ def build_parser() -> argparse.ArgumentParser:
     triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
     triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")
     triage.set_defaults(func=cmd_triage)
+    from fbv3.commands import add_commands
+    add_commands(sub)
     return p
 
 

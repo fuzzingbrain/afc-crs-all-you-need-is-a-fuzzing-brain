@@ -422,9 +422,12 @@ def load(run_dir: Path) -> dict:
     from fbv3.store import Store
 
     store = Store(Path(run_dir))
-    rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")  # noqa: SLF001
-    if rows:
-        store.run_id = rows[0]["id"]
-        elapsed = (rows[0]["ended_at"] or time.time()) - rows[0]["started_at"]
-        return summarize(store, elapsed_s=elapsed)
-    return {}
+    try:
+        rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")  # noqa: SLF001
+        if rows:
+            store.run_id = rows[0]["id"]
+            elapsed = (rows[0]["ended_at"] or time.time()) - rows[0]["started_at"]
+            return summarize(store, elapsed_s=elapsed)
+        return {}
+    finally:
+        store.close()
