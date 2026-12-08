@@ -22,6 +22,24 @@ def test_upstream_identity_rejects_lookalikes_and_ambiguous_routes(remote):
     assert policy.github_repository(remote) == ""
 
 
+def test_feedback_responses_bind_each_recorded_statement_and_detect_edits():
+    one = policy.new_feedback(project="p", finding_id="f", decision="needs_information", message="Show the public API.", source="email:1")
+    two = policy.new_feedback(project="p", finding_id="f", decision="needs_information", message="Include the trace.", source="email:2")
+    answer = {"feedback_id": one["id"], "response": "The public API reaches the copy.", "evidence": "api.c:42; production/run.log"}
+    partial = policy.evaluate_feedback([one, two], [answer])
+    assert partial["unanswered"] == [two["id"]] and not partial["errors"]
+    changed = policy.evaluate_feedback([{**one, "message": "Show the documented public API."}], [answer])
+    assert changed["answered"][0]["message_sha256"] != partial["answered"][0]["message_sha256"]
+    assert policy.evaluate_feedback([one], [answer, answer])["errors"]
+    assert policy.evaluate_feedback([one], [{**answer, "evidence": " "}])["unanswered"] == [one["id"]]
+    from fbv3.triage import verification_checks
+    record = {"upstream_feedback": [one], "analysis": {"feedback_responses": [answer]},
+              "feedback_resolution": policy.evaluate_feedback([one], [answer]), "feedback_pending": False}
+    assert verification_checks(record)["maintainer_feedback"]
+    record["upstream_feedback"] = [{**one, "message": "Changed request"}]
+    assert not verification_checks(record)["maintainer_feedback"]
+
+
 def test_legacy_partial_document_history_is_preserved_and_repaired(tmp_path):
     proxy = tmp_path / "security_proxy.yaml"
     document = {"url": "https://github.com/owner/lib/issues/7", "body": "完整文本", "fetched_at": "first"}

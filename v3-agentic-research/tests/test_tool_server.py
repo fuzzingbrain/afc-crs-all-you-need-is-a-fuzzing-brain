@@ -377,6 +377,13 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
     assert server.submit_triage(**args, existing_issues=[assessment])["ok"]
     assert not server.submit_triage(**args, existing_issues=[assessment, assessment])["ok"]
     assert not server.submit_triage(**args, existing_issues=[{**assessment, "url": url + "2"}])["ok"]
+    server.CTX["feedback_ids"] = ["a" * 32, "b" * 32]
+    assert not server.submit_triage(**args, existing_issues=[assessment], feedback_response="All handled.")["ok"]
+    responses = [{"feedback_id": fid, "response": "The documented route is covered.", "evidence": "file.c:10; reproduction log"}
+                 for fid in server.CTX["feedback_ids"]]
+    assert not server.submit_triage(**args, existing_issues=[assessment], feedback_responses=responses[:1])["ok"]
+    assert server.submit_triage(**args, existing_issues=[assessment], feedback_responses=responses)["ok"]
+    assert len(out(ctx, "triage.json")["feedback_responses"]) == 2
 
 
 def test_path_audit_requires_all_principles_and_real_source_lines(ctx):

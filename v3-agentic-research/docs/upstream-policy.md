@@ -157,6 +157,12 @@ The single-finding `feedback --sync-url URL --retriage --budget 20` command
 also resumes an unanswered saved reply. Its budget covers the upstream fetch
 and retriage together, and it reports failure while a requested response remains
 unfinished.
+New retriage analyses answer each recorded statement by feedback ID, with a
+direct response and evidence references. The report retains the original text's
+SHA-256 beside each answer. A general summary cannot close missing answers;
+changed statements receive new IDs and reopen the finding. Earlier saved report
+revisions remain readable, and the next feedback-triggered retriage applies these
+checks.
 
 Sync follows every comments page, verifies each reply's repository and issue,
 and ignores statements already recorded with identical text. New replies default

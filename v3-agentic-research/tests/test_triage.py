@@ -410,6 +410,9 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
                 "production_notes": "attempted", "reproduction_id": "a" * 32,
                 "feedback_response": feedback_response or "",
+                "feedback_responses": [{"feedback_id": fid, "response": feedback_response,
+                    "evidence": "parse.c:42 and the retained production replay"}
+                    for fid in kw["ctx"].get("feedback_ids", [])] if feedback_response else [],
                 "existing_issues": existing_issues or [],
                 "security_assessment": {"attacker_controlled": True, "evidence": "public parser consumes the input"}})
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")

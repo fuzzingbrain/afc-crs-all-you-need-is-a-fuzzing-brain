@@ -98,6 +98,11 @@ def current_verification(record: dict) -> bool:
 
 def verification_checks(record: dict) -> dict[str, bool]:
     """Named gates shared by reportability and the finding inspector."""
+    feedback_ok = not bool(record.get("feedback_pending"))
+    if record.get("feedback_resolution") is not None:
+        resolution = upstream.evaluate_feedback(record.get("upstream_feedback") or [],
+            (record.get("analysis") or {}).get("feedback_responses") or [])
+        feedback_ok = feedback_ok and resolution == record["feedback_resolution"] and not (resolution["unanswered"] or resolution["errors"])
     return {"current_policy": record.get("verification_version") == upstream.VERIFICATION_VERSION,
             "harness_replay": bool(record.get("basic_verified")),
             "production_reproduction": bool(record.get("production_verified")),
@@ -108,7 +113,7 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "upstream_lookup": not bool((record.get("upstream_lookup") or {}).get("error")),
             "upstream_comparisons": not bool(upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
                 (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]),
-            "maintainer_feedback": not bool(record.get("feedback_pending"))}
+            "maintainer_feedback": feedback_ok}
 
 
 def production_review_passed(review: dict) -> bool:
@@ -558,6 +563,13 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         lines += ["", f"### Upstream feedback: {feedback['decision']}", "", f"Source: {feedback['source']}", "", feedback["message"]]
     if data.get("feedback_response"):
         lines += ["", "### Response to upstream feedback", "", data["feedback_response"]]
+    resolution = record.get("feedback_resolution") or {}
+    for response in resolution.get("answered", []):
+        lines += ["", f"### Response to feedback `{response['feedback_id']}`", "",
+                  f"Source: {response['source']}", f"Original text SHA-256: `{response['message_sha256']}`", "",
+                  response["response"], "", "Evidence: " + response["evidence"]]
+    if resolution.get("unanswered"):
+        lines += ["", "Unanswered feedback: " + ", ".join(f"`{fid}`" for fid in resolution["unanswered"]) + "."]
     if record.get("disclosure") or disclosure["status"] != "recorded":
         lines += ["", "## Disclosure", "", f"Record status: **{disclosure['status']}**."]
         for label, value in (("Submission", disclosure["submission"].get("link")),
@@ -780,6 +792,7 @@ class TriageStage:
                          "repro_deadline": getattr(self.pool, "deadline", None),
                          "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
                          "security_rule_ids": [r["id"] for r in contract["active_rules"]],
+                         "feedback_ids": [item["id"] for item in upstream_feedback],
                          "existing_issue_urls": [item["url"] for item in lookup["candidates"]]})
                 data = _read(result.out_dir / "triage.json") if result.session_id else {}
                 rid = data.get("reproduction_id", "")
@@ -795,7 +808,10 @@ class TriageStage:
                             f"Previous answer: {result.final_text}\n"
                             f"Previous submission: {json.dumps(data)}\n")
             rec["analysis"], rec["session_id"] = data, result.session_id
-            rec["feedback_pending"] = bool(upstream_feedback and not data.get("feedback_response"))
+            if upstream_feedback:
+                resolution = upstream.evaluate_feedback(upstream_feedback, data.get("feedback_responses") or [])
+                rec["feedback_resolution"] = resolution
+                rec["feedback_pending"] = bool(resolution["unanswered"] or resolution["errors"])
             if result.session_id:
                 rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
             rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"

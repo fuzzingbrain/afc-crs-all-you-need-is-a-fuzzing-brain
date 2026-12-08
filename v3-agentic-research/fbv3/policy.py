@@ -501,6 +501,26 @@ def new_feedback(*, project: str, finding_id: str, decision: str, message: str, 
             "document": document or {}, "created_at": _stamp(), "recorded_at_ns": time.time_ns()}
 
 
+def evaluate_feedback(feedback: list[dict], responses: list[dict]) -> dict:
+    """Bind every response to the exact recorded upstream statement."""
+    known = {item["id"]: item for item in feedback}
+    answered, errors = {}, []
+    for item in responses:
+        fid = item.get("feedback_id") if isinstance(item, dict) else None
+        if fid not in known or fid in answered:
+            errors.append("unknown or repeated feedback ID: " + str(fid))
+            continue
+        if not all(isinstance(item.get(key), str) and item[key].strip() for key in ("response", "evidence")):
+            errors.append("response and evidence are required for " + fid)
+            continue
+        original = known[fid]
+        answered[fid] = {"feedback_id": fid, "source": original.get("source", ""),
+            "message_sha256": _hash(original.get("message", "").encode()),
+            "response": item["response"].strip(), "evidence": item["evidence"].strip()}
+    return {"version": 1, "answered": list(answered.values()),
+            "unanswered": [fid for fid in known if fid not in answered], "errors": errors}
+
+
 def save_feedback(proxy: Path, feedback: dict) -> None:
     if not re.fullmatch(r"[0-9a-f]{32}", str(feedback.get("id", ""))):
         raise ConfigError("feedback ID must be a 32-character lowercase hexadecimal identifier")
