@@ -88,10 +88,21 @@ cannot silently switch to a different workspace while a scan is running.
 ./fbv3.sh watch runs/microtar
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
 ./fbv3.sh verify-bundle microtar-reports.tar.gz
+./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/microtar
 ./fbv3.sh status
 ./fbv3.sh logs --tail 100
 ./fbv3.sh stop
 ```
+
+`reproduce` accepts an exported archive, a saved run, or one finding directory.
+It needs Docker but no agent subscription. By default it checks the saved input
+and reviewed reproducer, extracts the exact source snapshot, rebuilds in a fresh
+container, and compares the sanitizer class and located fault with the report.
+Use `--harness` to replay the original fuzzer, `--timeout SECONDS` to bound the
+execution, or `--image IMAGE --allow-image-change` to test an explicitly recorded
+replacement toolchain. All build files, full output, and `reproduction.json`
+remain in the selected output directory. The same command works through
+`fbv3.ps1` on Windows.
 
 Run `setup` again after updating the checkout to rebuild the toolbox. Credentials
 and images remain in their volumes. `shell` opens an interactive toolbox shell;

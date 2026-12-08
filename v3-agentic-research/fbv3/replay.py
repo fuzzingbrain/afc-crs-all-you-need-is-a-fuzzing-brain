@@ -1,0 +1,137 @@
+"""Reproduce a saved finding or exported report without an agent login."""
+
+from __future__ import annotations
+
+import json
+import tarfile
+import time
+import uuid
+from pathlib import Path
+
+from fbv3 import triage
+from fbv3.bundles import verify_bundle
+from fbv3.config import ConfigError
+from fbv3.fuzz.fuzzer import is_afl_target, reproduce
+from fbv3.fuzz.signature import compute_signature
+from fbv3.sandbox import docker
+
+
+def _read(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text())
+        if not isinstance(value, dict):
+            raise ValueError("expected an object")
+        return value
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"cannot read report metadata {path}: {exc}") from exc
+
+
+def _extract(path: Path, destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=False)
+    try:
+        with tarfile.open(path, "r:gz") as archive:
+            # data_filter rejects links escaping the destination, special files,
+            # and unsafe ownership/modes while preserving executable scripts.
+            archive.extractall(destination, filter="data")
+    except (OSError, tarfile.TarError, ValueError) as exc:
+        raise ConfigError(f"cannot extract saved report data: {exc}") from exc
+
+
+def _select(root: Path, finding_id: str) -> Path:
+    if (root / "triage.json").is_file():
+        if finding_id and _read(root / "triage.json").get("id") != finding_id:
+            raise ConfigError("the selected report directory has a different finding ID")
+        return root
+    directory = root / "results/findings"
+    findings = sorted(p for p in directory.glob("*/triage.json") if p.is_file())
+    if finding_id:
+        findings = [p for p in findings if _read(p).get("id") == finding_id]
+    if len(findings) != 1:
+        choices = ", ".join(p.parent.name for p in findings) or "none"
+        raise ConfigError(f"select one finding with --finding ID (available: {choices})")
+    return findings[0].parent
+
+
+def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = False,
+                  image: str = "", allow_image_change: bool = False, timeout_s: int = 600,
+                  output: Path | None = None) -> dict:
+    if timeout_s <= 0:
+        raise ConfigError("--timeout must be positive")
+    path = report_path.resolve()
+    if not path.exists():
+        raise ConfigError(f"report does not exist: {path}")
+    root = (output or Path("reproductions") / (time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:8])).resolve()
+    if root.exists():
+        raise ConfigError(f"reproduction output already exists: {root}")
+    if path.is_file():
+        verify_bundle(path)
+        root.mkdir(parents=True)
+        selected = root / "report"
+        _extract(path, selected)
+    else:
+        selected = path
+    finding = _select(selected, finding_id)
+    record = _read(finding / "triage.json")
+    recipe = _read(finding / "build_recipe.json")
+    manifest_path = finding.parent.parent / "environment/manifest.json"
+    environment = record.get("verification_environment") or _read(manifest_path)
+    artifact = finding / "crash_input.bin"
+    if not artifact.is_file() or (record.get("input_sha256") and triage.sha256(artifact) != record["input_sha256"]):
+        raise ConfigError("the saved crash input is missing or its SHA-256 does not match")
+    if (finding / "crash.json").is_file():
+        expected = _read(finding / "crash.json")
+    else:
+        expected = {}
+    if not expected.get("top_frames"):
+        signature = compute_signature((finding / "sanitizer.log").read_text(errors="replace"))
+        expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames)}
+    if not expected.get("crash_class") or not expected.get("top_frames"):
+        raise ConfigError("the report has no located sanitizer fault to compare")
+    saved = environment["runner" if harness else "toolchain"]
+    if image:
+        actual = triage._image_ref(image)
+        if not actual.get("id"):
+            raise ConfigError(f"requested reproduction image is not installed: {image}")
+        exact = bool(actual["id"] == saved.get("id") or
+                     (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"]) or
+                     image in [saved.get("reference"), *(saved.get("digests") or [])])
+        if not exact and not allow_image_change:
+            raise ConfigError("--image differs from the saved environment; use --allow-image-change to record the replacement")
+        actual = {**actual, "original": saved, "changed": not exact}
+    else:
+        actual = triage.resolve_image(saved, saved.get("requested", ""), allow_change=allow_image_change)
+    root.mkdir(parents=True, exist_ok=True)
+    run_id = "replay-" + uuid.uuid4().hex
+    result = {"finding_id": record.get("id", finding.name), "mode": "harness" if harness else "production",
+              "input_sha256": triage.sha256(artifact), "image": actual, "output": str(root), "matched": False}
+    try:
+        if harness:
+            binary = recipe.get("binary", "")
+            runtime = finding / "runtime"
+            if not binary or Path(binary).name != binary or not (runtime / binary).is_file():
+                raise ConfigError("the saved fuzzer binary is missing or invalid")
+            text, code = reproduce(image=actual["reference"], build_out=runtime, binary=binary,
+                artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=timeout_s)
+            (root / "output.log").write_text(text)
+            result.update(exit_code=code, matched=triage.same_fault(expected, text, code))
+        else:
+            bundle = finding / "reproducer"
+            if not (bundle / "reproduce.sh").is_file():
+                raise ConfigError("the finding has no production reproducer; use --harness for its saved fuzzer")
+            reviewed = (record.get("production_review") or {}).get("bundle_sha256")
+            if reviewed and triage.bundle_fingerprint(bundle) != reviewed:
+                raise ConfigError("the production reproducer changed after its independent review")
+            original = _read(manifest_path)
+            archive = manifest_path.parent / "source.tar.gz"
+            if original.get("source_sha256") and triage.sha256(archive) != original["source_sha256"]:
+                raise ConfigError("the saved source archive SHA-256 does not match")
+            _extract(archive, root / "source")
+            result.update(triage.run_reproducer(image=actual["reference"], source=root / "source/src",
+                artifact=artifact, bundle=bundle, out=root, expected=expected, run_id=run_id, timeout_s=timeout_s))
+    except Exception as exc:
+        result["error"] = str(exc)
+        raise
+    finally:
+        docker.kill_run_containers(run_id)
+        triage._json(root / "reproduction.json", result)
+    return result

@@ -5,6 +5,38 @@ import pytest
 from fbv3.store import Store
 
 
+def test_saved_crash_paths_follow_a_moved_run(tmp_path):
+    import shutil
+    original, moved = tmp_path / "original", tmp_path / "moved"
+    store = Store(original)
+    store.start_run("portable", {})
+    artifact = original / "lg/parser/artifacts/crash.bin"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_bytes(b"first copy")
+    store.add_crash("parser", "sig", "sig", artifact=str(artifact))
+    store.end_run("completed")
+    store.close()
+    shutil.copytree(original, moved)
+    artifact.write_bytes(b"changed original")
+    store = Store(moved)
+    assert store.crashes()[0]["artifact"] == str(moved / "lg/parser/artifacts/crash.bin")
+    assert store.resolve_saved_path(str(artifact)).read_bytes() == b"first copy"
+    store.close()
+
+
+def test_legacy_windows_paths_are_relocated_and_remembered(tmp_path):
+    root = tmp_path / "run"
+    root.mkdir()
+    (root / "result.json").write_text(json.dumps({"run_dir": "C:\\work\\runs\\sample"}))
+    store = Store(root)
+    assert store.resolve_saved_path("C:\\work\\runs\\sample\\lg\\crash.bin") == root / "lg/crash.bin"
+    (root / "result.json").write_text(json.dumps({"run_dir": str(root)}))
+    store.close()
+    store = Store(root)
+    assert store.resolve_saved_path("C:\\work\\runs\\sample\\lg\\crash.bin") == root / "lg/crash.bin"
+    store.close()
+
+
 class FakeResult:
     def __init__(self, sid="s1", role="finder", backend="codex", status="completed"):
         self.session_id, self.role, self.backend, self.status = sid, role, backend, status

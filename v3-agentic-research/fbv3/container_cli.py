@@ -18,7 +18,7 @@ from fbv3.runtime import auth
 from fbv3.sandbox import docker, image
 
 PATH_ARGUMENTS = ("task", "src", "prebuilt", "coverage_build", "harness", "output",
-                  "output_file", "run_dir", "directory", "archive", "file", "message_file", "policy_dir")
+                  "output_file", "run_dir", "directory", "archive", "file", "message_file", "policy_dir", "report_path")
 
 
 def workspace_path(value: str, host_workspace: str) -> str:

@@ -127,6 +127,33 @@ def test_reproducer_snapshot_rejects_external_symlinks(tmp_path):
     assert not (tmp_path / "copy").exists()
 
 
+def test_saved_image_resolution_requires_exact_content_or_explicit_change(monkeypatch):
+    saved = {"id": "old-id", "reference": "repo@old", "requested": "repo:tag", "content_sha256": "content"}
+    installed = {"repo:tag": {"id": "new-id", "reference": "repo@new", "content_sha256": "content"}}
+    monkeypatch.setattr(triage, "_image_ref", lambda ref: installed.get(ref, {"requested": ref}))
+    resolved = triage.resolve_image(saved, "repo:tag")
+    assert resolved["reference"] == "repo@new" and not resolved["changed"]
+    installed["repo:tag"]["content_sha256"] = "different"
+    with pytest.raises(triage.ConfigError, match="allow_image_change"):
+        triage.resolve_image(saved, "repo:tag")
+    assert triage.resolve_image(saved, "repo:tag", allow_change=True)["changed"]
+    installed["old-id"] = {"id": "old-id", "reference": "old-id"}
+    assert triage.resolve_image(saved, "repo:tag")["reference"] == "old-id"
+
+
+def test_image_identity_normalizes_classic_and_containerd_metadata(monkeypatch):
+    base = {"Architecture": "amd64", "Os": "linux", "RootFS": {"Layers": ["sha256:layer"]},
+            "Config": {"Env": ["PATH=/bin"], "Cmd": ["bash"]}}
+    classic = {**base, "Id": "config-id", "Config": {**base["Config"], "Image": "parent-id",
+                "User": "", "AttachStdin": False, "Hostname": ""}}
+    containerd = {**base, "Id": "manifest-id"}
+    monkeypatch.setattr(triage.docker, "run", lambda argv, **kw:
+        subprocess.CompletedProcess(argv, 0, json.dumps(classic if argv[-1] == "classic" else containerd).encode(), b""))
+    assert triage._image_ref("classic")["content_sha256"] == triage._image_ref("containerd")["content_sha256"]
+    containerd["Config"]["Env"] = ["PATH=/different"]
+    assert triage._image_ref("classic")["content_sha256"] != triage._image_ref("containerd")["content_sha256"]
+
+
 def test_reproducer_keeps_full_logs_and_uses_a_clean_bounded_container(tmp_path, monkeypatch):
     source, bundle = tmp_path / "src", tmp_path / "bundle"
     source.mkdir()
@@ -219,7 +246,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     task = Task.from_dict({"name": "test", "project": "p", "stages": ["directed"],
                           "triage": {"policy_dir": str(tmp_path / "policies")},
                           "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]})
-    monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x})
+    monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x, "id": x})
     original_replays = []
     def reproduce(**kw):
         original_replays.append(kw)

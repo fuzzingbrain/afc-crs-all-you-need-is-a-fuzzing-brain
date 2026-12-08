@@ -32,6 +32,15 @@ users can set `--set triage.upstream_lookup=false`; the resulting report records
 that the lookup was disabled. Network failures are also recorded, without
 claiming the upstream tracker was checked successfully.
 
+A finished run can be moved to another workspace and retriaged there. Saved
+crash paths resolve inside the moved run. Image identities include a digest of
+the image layers and execution configuration, allowing the same image to be
+recognized across Docker's classic and containerd stores. If the original
+image is unavailable, load it into the current engine or explicitly use
+`--set triage.allow_image_change=true`. In that case the new finding records
+both the original and replacement image identities; earlier report revisions
+and their environment manifest remain intact.
+
 ## Per-project Security Proxy
 
 Policies live in `~/.local/share/fbv3/policies/<project>/security_proxy.yaml` by

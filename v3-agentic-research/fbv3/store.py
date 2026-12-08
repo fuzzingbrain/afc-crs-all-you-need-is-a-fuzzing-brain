@@ -18,7 +18,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 
 VH_STATUSES = (
@@ -27,6 +27,7 @@ VH_STATUSES = (
 )
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS run_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, task TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'running', end_reason TEXT, error TEXT,
@@ -101,6 +102,16 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
         self.run_id = ""
+        origins = self._rows("SELECT value FROM run_metadata WHERE key='original_directory'")
+        self.original_directory = origins[0]["value"] if origins else ""
+        if not self.original_directory:
+            try:
+                self.original_directory = json.loads((self.run_dir / "result.json").read_text()).get("run_dir", "")
+            except (OSError, ValueError, AttributeError):
+                pass
+            if self.original_directory:
+                self._x("INSERT OR IGNORE INTO run_metadata (key,value) VALUES ('original_directory',?)",
+                        (self.original_directory,))
 
     def close(self) -> None:
         with self._lock:
@@ -126,6 +137,9 @@ class Store:
 
     def start_run(self, name: str, task: dict) -> str:
         self.run_id = uuid.uuid4().hex
+        self.original_directory = str(self.run_dir.resolve())
+        self._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('original_directory',?)",
+                (self.original_directory,))
         self._x("INSERT INTO runs (id, name, task, started_at) VALUES (?,?,?,?)",
                 (self.run_id, name, json.dumps(task), _now()))
         self.emit("run_started", run_id=self.run_id, name=name)
@@ -290,7 +304,25 @@ class Store:
             # traceback on one that predates a schema change.
             r["top_frames"] = json.loads(r.get("top_frames") or "[]")
             r["cycle"] = json.loads(r.get("cycle") or "[]")
+            if r.get("artifact"):
+                r["artifact"] = str(self.resolve_saved_path(r["artifact"]))
         return rows
+
+    def resolve_saved_path(self, value: str) -> Path:
+        """Resolve run-local evidence after copying a finished run elsewhere."""
+        original = self.original_directory
+        kind = PureWindowsPath if PureWindowsPath(original).drive else PurePosixPath
+        path, root = kind(value), kind(original)
+        if original:
+            try:
+                relative = path.relative_to(root)
+            except ValueError:
+                pass
+            else:
+                candidate = self.run_dir.resolve().joinpath(*relative.parts)
+                if candidate.resolve().is_relative_to(self.run_dir.resolve()):
+                    return candidate
+        return Path(value)
 
     def set_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
         self._x("INSERT OR REPLACE INTO triage VALUES (?,?,?,?,?)",

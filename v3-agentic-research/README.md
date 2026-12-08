@@ -29,6 +29,7 @@ share a finished report together with every saved reproduction file:
 ```sh
 fbv3 export runs/my-library -o my-library-reports.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
+fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
 mkdir extracted
 tar -xzf my-library-reports.tar.gz -C extracted
 ```

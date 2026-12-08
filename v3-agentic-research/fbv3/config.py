@@ -224,6 +224,7 @@ class TriageConfig:
     policy_dir: str = ""
     security_proxy: str = ""
     upstream_lookup: bool = True
+    allow_image_change: bool = False  # retriage with an explicitly accepted replacement image
 
 
 @dataclass

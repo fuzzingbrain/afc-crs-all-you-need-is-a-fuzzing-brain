@@ -132,6 +132,16 @@ def verify_bundle(args) -> int:
     return 0
 
 
+def reproduce_report(args) -> int:
+    from fbv3.replay import replay_report
+    result = replay_report(Path(args.report_path), finding_id=args.finding or "", harness=args.harness,
+        image=args.image or "", allow_image_change=args.allow_image_change, timeout_s=args.timeout,
+        output=Path(args.output) if args.output else None)
+    print(json.dumps(result, indent=2) if args.json else
+          f"{'reproduced' if result['matched'] else 'not reproduced'} {result['finding_id']}: {result['output']}")
+    return 0 if result["matched"] else 1
+
+
 def add_commands(sub) -> None:
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
@@ -155,3 +165,13 @@ def add_commands(sub) -> None:
     p.add_argument("archive")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=verify_bundle)
+    p = sub.add_parser("reproduce", help="reproduce a saved finding or exported report without an agent login")
+    p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
+    p.add_argument("--finding", help="finding ID when the report has multiple findings")
+    p.add_argument("--harness", action="store_true", help="replay the original fuzzer instead of rebuilding the production reproducer")
+    p.add_argument("--image", help="installed Docker image to use")
+    p.add_argument("--allow-image-change", action="store_true", help="record and permit a replacement Docker image")
+    p.add_argument("--timeout", type=int, default=600, metavar="SECONDS")
+    p.add_argument("-o", "--output", help="new directory for build files, logs, and reproduction.json")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=reproduce_report)

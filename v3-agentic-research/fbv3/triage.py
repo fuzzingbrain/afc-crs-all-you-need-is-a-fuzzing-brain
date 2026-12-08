@@ -16,6 +16,7 @@ from pathlib import Path
 
 from fbv3 import prompts
 from fbv3 import policy as upstream
+from fbv3.config import ConfigError
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
 from fbv3.sandbox import docker
@@ -224,8 +225,43 @@ def _image_ref(tag: str) -> dict:
     except (ValueError, TypeError):
         return {"requested": tag}
     digests = obj.get("RepoDigests") or []
+    # Docker's classic and containerd image stores can report different image
+    # IDs after docker save/load. These fields identify the actual filesystem
+    # and execution configuration across both stores.
+    defaults = {"User": "", "ExposedPorts": {}, "Env": [], "Entrypoint": [], "Cmd": [],
+                "Volumes": {}, "WorkingDir": "", "Labels": {}, "StopSignal": "", "StopTimeout": None,
+                "ArgsEscaped": False, "OnBuild": [], "Shell": [], "Healthcheck": {}}
+    config = obj.get("Config") or {}
+    content = {key: obj.get(key) or "" for key in ("Architecture", "Os", "Variant")}
+    content.update(RootFS=obj.get("RootFS") or {},
+                   Config={key: config.get(key) or value for key, value in defaults.items()})
     return {"requested": tag, "id": obj.get("Id", ""), "digests": digests,
+            "content_sha256": hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest(),
             "reference": digests[0] if digests else obj.get("Id") or tag}
+
+
+def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False) -> dict:
+    """Use a locally available exact image, preserving any explicit replacement."""
+    refs = list(dict.fromkeys(filter(None, [saved.get("reference"), saved.get("id"),
+                                         *(saved.get("digests") or [])])))
+    if not saved.get("id") and not saved.get("content_sha256"):
+        # Older reports may contain only a requested reference.
+        refs = list(dict.fromkeys([*refs, saved.get("requested") or fallback]))
+    for ref in refs:
+        actual = _image_ref(ref)
+        if actual.get("id"):
+            return {**actual, "reference": ref, "original": saved, "changed": False}
+    requested = fallback or saved.get("requested", "")
+    actual = _image_ref(requested)
+    exact = bool(actual.get("id") and (actual["id"] == saved.get("id") or
+                 (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"])))
+    if exact or (allow_change and actual.get("id")):
+        if not exact:
+            logger.warning("retriage uses replacement image %s (original %s)", actual["reference"], saved.get("reference"))
+        return {**actual, "original": saved, "changed": not exact}
+    raise ConfigError(f"saved image is unavailable: {saved.get('reference') or requested}; "
+                      "load the original Docker image, or select an installed replacement and set "
+                      "triage.allow_image_change=true to record the changed environment")
 
 
 def preserve_environment(task, run_dir: Path, source: Path) -> dict:
@@ -272,6 +308,8 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
 def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> None:
     """O2-compatible metadata, exact verification lines, and the maintainer report."""
     data = record.get("analysis") or {}
+    _json(dest / "crash.json", {key: crash.get(key) for key in
+          ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
     basic = "TP" if record.get("basic_verified") else "FP"
     binary = "TP" if record.get("production_verified") else "FP"
@@ -371,8 +409,11 @@ class TriageStage:
         if not groups:
             return []
         env = preserve_environment(self.task, self.run_dir, self.source)
-        image = env["toolchain"].get("reference") or self.task.builder_image or self.task.integrate.base_image
-        runner_image = env["runner"].get("reference") or self.task.runner_image or image
+        env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or self.task.integrate.base_image,
+                                               allow_change=self.task.triage.allow_image_change),
+               "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
+                                      allow_change=self.task.triage.allow_image_change)}
+        image, runner_image = env["toolchain"]["reference"], env["runner"]["reference"]
         ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id).layout()
         link_tree(self.source, ws.path("src"))
         copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
@@ -410,6 +451,7 @@ class TriageStage:
                "signatures": [c["signature"] for c in crashes],
                "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
                "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
+               "verification_environment": env,
                "discoverer": self.task.triage.discoverer,
                "report": str((dest / "report.md").relative_to(self.run_dir))}
         try:

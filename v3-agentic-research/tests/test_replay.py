@@ -1,0 +1,91 @@
+import io
+import json
+import tarfile
+from pathlib import Path
+
+import pytest
+
+from fbv3 import cli, replay, triage
+from fbv3.config import ConfigError
+
+TRACE = "ERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/parse.c:42:3\n"
+
+
+def saved_report(tmp_path):
+    root = tmp_path / "report"
+    finding = root / "results/findings/f"
+    (finding / "reproducer").mkdir(parents=True)
+    (finding / "reproducer/reproduce.sh").write_text("exit 0\n")
+    (finding / "runtime").mkdir()
+    (finding / "runtime/fuzz").write_bytes(b"runtime")
+    (finding / "crash_input.bin").write_bytes(b"input")
+    (finding / "sanitizer.log").write_text(TRACE)
+    triage._json(finding / "triage.json", {"id": "f", "input_sha256": triage.sha256(finding / "crash_input.bin"),
+        "production_review": {"bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
+    triage._json(finding / "build_recipe.json", {"binary": "fuzz"})
+    environment = root / "results/environment"
+    environment.mkdir()
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "parse.c").write_text("/* unchanged source */\n")
+    with tarfile.open(environment / "source.tar.gz", "w:gz") as archive:
+        archive.add(source, arcname="src")
+    image = {"id": "image-id", "reference": "image-id", "requested": "image", "content_sha256": "content"}
+    triage._json(environment / "manifest.json", {"runner": image, "toolchain": image,
+        "source_sha256": triage.sha256(environment / "source.tar.gz")})
+    triage._json(root / "result.json", {"run_id": "abc", "status": "completed"})
+    (root / "report.md").write_text("# Report\n")
+    return root, finding, image
+
+
+def test_exported_report_can_reproduce_without_source_checkout_or_login(tmp_path, monkeypatch):
+    from fbv3.bundles import export_bundle
+    root, finding, image = saved_report(tmp_path)
+    archive = export_bundle(root)
+    monkeypatch.setattr(triage, "_image_ref", lambda value: image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    def reproduce(**kw):
+        assert (kw["source"] / "parse.c").read_text() == "/* unchanged source */\n"
+        assert kw["artifact"].read_bytes() == b"input"
+        assert kw["timeout_s"] == 19
+        return {"matched": True, "exit_code": 1}
+    monkeypatch.setattr(triage, "run_reproducer", reproduce)
+    out = tmp_path / "replayed"
+    assert cli.main(["reproduce", str(archive), "--timeout", "19", "-o", str(out)]) == 0
+    assert json.loads((out / "reproduction.json").read_text())["matched"]
+    assert (out / "report/results/findings/f/crash_input.bin").read_bytes() == b"input"
+
+
+def test_modified_input_and_reproducer_are_rejected(tmp_path, monkeypatch):
+    root, finding, image = saved_report(tmp_path)
+    monkeypatch.setattr(triage, "_image_ref", lambda value: image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    (finding / "crash_input.bin").write_bytes(b"changed")
+    with pytest.raises(ConfigError, match="SHA-256"):
+        replay.replay_report(root, output=tmp_path / "first")
+    (finding / "crash_input.bin").write_bytes(b"input")
+    (finding / "reproducer/reproduce.sh").write_text("changed\n")
+    with pytest.raises(ConfigError, match="changed after"):
+        replay.replay_report(root, output=tmp_path / "second")
+    assert "changed after" in json.loads((tmp_path / "second/reproduction.json").read_text())["error"]
+
+
+def test_harness_replay_requires_matching_fault(tmp_path, monkeypatch):
+    root, finding, image = saved_report(tmp_path)
+    monkeypatch.setattr(triage, "_image_ref", lambda value: image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    monkeypatch.setattr(replay, "reproduce", lambda **kw: (TRACE.replace("parse.c:42", "parse.c:43"), 1))
+    result = replay.replay_report(root, harness=True, output=tmp_path / "out")
+    assert not result["matched"]
+    assert (tmp_path / "out/output.log").is_file()
+
+
+def test_source_extraction_rejects_escape_links(tmp_path):
+    path = tmp_path / "bad.tar.gz"
+    with tarfile.open(path, "w:gz") as archive:
+        item = tarfile.TarInfo("src/link")
+        item.type, item.linkname = tarfile.SYMTYPE, "../../outside"
+        archive.addfile(item)
+    with pytest.raises(ConfigError, match="extract"):
+        replay._extract(path, tmp_path / "out")
+    assert not (tmp_path / "outside").exists()
