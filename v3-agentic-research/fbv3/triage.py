@@ -332,7 +332,7 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
         return existing
     dest.mkdir(parents=True, exist_ok=True)
     info = {"project": task.project, "source_commit": "", "source_dirty": None,
-            "source_repository": upstream.repository_name(source) if source.is_dir() else "",
+            "source_repository": "",
             "runner": _image_ref(task.runner_image or task.builder_image),
             "toolchain": _image_ref(task.builder_image or task.integrate.base_image)}
     from fbv3.provenance import runtime_info

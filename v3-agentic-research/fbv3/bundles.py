@@ -51,7 +51,7 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
     directory = root / "results/findings" / finding_id
     if finding is None or not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
         raise ConfigError(f"unknown or missing finding {finding_id}")
-    envelope = {key: summary.get(key) for key in ("run_id", "name", "status", "end_reason", "elapsed_minutes")}
+    envelope = {key: summary.get(key) for key in ("run_id", "name", "status", "end_reason", "elapsed_minutes", "source")}
     envelope.update(exported_findings=[finding_id],
         triage={"total": 1, "by_status": {finding["status"]: 1}, "findings": [finding]},
         confirmed_bugs=int(finding["status"] == "confirmed"), reportable_bugs=int(report.is_reportable(finding)))
@@ -67,6 +67,8 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
         entries += _tree_entries(root / "results/environment", deadline=deadline)
     if (root / "results/tool.json").is_file():
         entries.append(root / "results/tool.json")
+    if (root / "results/source.json").is_file():
+        entries.append(root / "results/source.json")
     for item in finding.get("upstream_feedback", []):
         path = root / "results/feedback" / (str(item.get("id", "")) + ".json")
         if path.is_file() and path.parent == root / "results/feedback":

@@ -64,6 +64,9 @@ def _cleanup_interrupted(store, run_id: str, *, force: bool) -> dict:
 def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> dict:
     """The scan already cleaned up; regenerate its saved reports without agents."""
     old = report.load(root)
+    if (root / "shared/src").is_dir() and not (root / "results/source.json").exists():
+        from fbv3.provenance import record_source
+        record_source(root, root / "shared/src", requested_revision=json.loads(run["task"]).get("revision", ""), recovered=True)
     from fbv3.operations import current as current_operation, finish as finish_operation
     operation = current_operation(store)
     cleanup = _cleanup_interrupted(store, run["id"], force=force) if operation else {"removed_containers": 0, "processes": []}

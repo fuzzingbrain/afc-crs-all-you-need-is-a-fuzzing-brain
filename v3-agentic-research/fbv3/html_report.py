@@ -82,11 +82,15 @@ def render(summary: dict) -> str:
               ("Awaiting response", sum(not report.reportability(f)["checks"]["maintainer_feedback"] for f in findings))]
     cards = "".join(f'<div class="card"><strong>{_text(value)}</strong><span>{label}</span></div>' for label, value in counts)
     title = _text(summary.get("name") or "FBv3 report")
+    source = summary.get("source") or {}
+    source_line = (f'<p>Source <code>{_text(source.get("source_repository") or "local checkout")}</code> at '
+                   f'<code>{_text(source["source_commit"])}</code>'
+                   + (' · modified working tree' if source.get("source_dirty") else '') + '</p>') if source.get("source_commit") else ''
     stages = ", ".join(str(s) for s in summary.get("stages", []) if isinstance(s, str))
     body = (f'<header><p>FBv3 · Local security review</p><h1>{title}</h1>'
             f'<p>Run <code>{_text(summary.get("run_id", ""))}</code> · {_text(summary.get("status", "unknown"))}'
             f' · {_text(summary.get("elapsed_minutes", "—"))} minutes</p>'
-            f'<p>{_text(summary.get("end_reason") or stages)}</p></header><main><div class="cards">{cards}</div>'
+            f'<p>{_text(summary.get("end_reason") or stages)}</p>{source_line}</header><main><div class="cards">{cards}</div>'
             '<p class="links"><a href="report.md">Complete Markdown report</a> · <a href="result.json">Result JSON</a></p>'
             '<h2>Findings</h2><div class="filters"><label>Search <input id="search" type="search" placeholder="Name, status or finding ID"></label>'
             '<label><input id="ready" type="checkbox"> Ready for upstream review</label>'

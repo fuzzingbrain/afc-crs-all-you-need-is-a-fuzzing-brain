@@ -40,6 +40,11 @@ git clone https://github.com/rxi/microtar targets/microtar
 usage without contacting Docker. `version --json` shows the installed code
 fingerprint and key dependency versions. Every new run saves the same
 information in `results/tool.json`; reproduction attempts retain it too.
+Every run also records the frozen checkout's commit, canonical upstream identity,
+and working-tree state in `results/source.json`, including runs with no crashes.
+These fields appear in the report and its export. `recover RUN --refresh-reports`
+can add this metadata to older runs from their saved source; it explicitly marks
+that the metadata was collected after the original scan.
 
 `setup` builds the toolbox and prepares the toolchain. The first run downloads
 several images; subsequent runs reuse them. Login prints a URL/code that you

@@ -322,6 +322,9 @@ class Runner:
                                           timeout_s=pool_timeout(self.pool, 3600))
             self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id, deadline=self.pool.deadline).layout()
             src = self._source()
+            from fbv3.provenance import record_source
+            record_source(self.run_dir, src, requested_revision=task.revision,
+                          deadline=self.pool.deadline, stopped=self.stop)
             # llvm-cov and llvm-symbolizer must match the clang that built the
             # targets, and they come out of that image. An integrated tree has
             # no project image, so they come from the toolchain image instead:

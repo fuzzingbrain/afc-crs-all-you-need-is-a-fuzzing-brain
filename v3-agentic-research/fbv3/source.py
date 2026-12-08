@@ -299,24 +299,26 @@ def snapshot_source(source: Path, destination: Path, *, exclude=(), deadline=Non
             shutil.rmtree(staging)
 
 
-def git_metadata(source: Path) -> dict:
+def git_metadata(source: Path, *, deadline=None, stopped=None) -> dict:
     """Read version information without running configured hooks or filters."""
     prefix = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
               "-c", "core.pager=cat", "-C", str(source)]
     env = git_environment()
     try:
-        filters = subprocess.run([*prefix, "config", "--name-only", "--get-regexp",
-            r"^filter\..*\.(clean|smudge|process|required)$"], capture_output=True, text=True,
-            timeout=30, check=False, env=env)
+        filters = run_process([*prefix, "config", "--name-only", "--get-regexp",
+            r"^filter\..*\.(clean|smudge|process|required)$"], text=True,
+            timeout=remaining_timeout(30, deadline, stopped), stopped=stopped, env=env)
         for driver in sorted({key.rsplit(".", 1)[0] for key in filters.stdout.splitlines()}):
             prefix[1:1] = ["-c", driver + ".clean=cat", "-c", driver + ".smudge=cat",
                            "-c", driver + ".process=", "-c", driver + ".required=false"]
         def output(*args):
-            result = subprocess.run([*prefix, *args], capture_output=True, text=True,
-                                    timeout=30, check=False, env=env)
+            result = run_process([*prefix, *args], text=True,
+                                 timeout=remaining_timeout(30, deadline, stopped), stopped=stopped, env=env)
             return result.stdout.strip() if result.returncode == 0 else None
         commit = output("rev-parse", "HEAD") or ""
         dirty = output("status", "--porcelain") if commit else None
-        return {"source_commit": commit, "source_dirty": None if dirty is None else bool(dirty)}
+        from fbv3.policy import github_repository
+        return {"source_commit": commit, "source_dirty": None if dirty is None else bool(dirty),
+                "source_repository": github_repository(output("remote", "get-url", "origin") or "")}
     except (OSError, subprocess.TimeoutExpired):
-        return {"source_commit": "", "source_dirty": None}
+        return {"source_commit": "", "source_dirty": None, "source_repository": ""}

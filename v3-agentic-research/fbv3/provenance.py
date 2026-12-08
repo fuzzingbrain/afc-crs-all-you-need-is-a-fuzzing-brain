@@ -10,6 +10,21 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", recovered: bool = False,
+                  deadline=None, stopped=None) -> dict:
+    import json
+    from fbv3.files import atomic_text
+    from fbv3.source import git_metadata
+    path = Path(run_dir) / "results/source.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    info = {**git_metadata(source, deadline=deadline, stopped=stopped),
+            "requested_revision": requested_revision,
+            "recorded_from": "saved_source_after_run" if recovered else "initial_source_snapshot"}
+    atomic_text(path, json.dumps(info, indent=2, ensure_ascii=False) + "\n")
+    return info
+
+
 def package_version(name: str) -> str:
     try:
         return importlib.metadata.version(name)

@@ -108,11 +108,20 @@ def generate(store, run_dir: Path, *, include_all: bool = False) -> dict:
             entry["locations"] = [location]
         results.append(entry)
     run = store.run()
+    try:
+        source_info = json.loads((run_dir / "results/source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        source_info = {}
+    provenance = {}
+    if isinstance(source_info, dict) and source_info.get("source_repository") and source_info.get("source_commit"):
+        provenance["versionControlProvenance"] = [{"repositoryUri": "https://github.com/" + source_info["source_repository"],
+            "revisionId": source_info["source_commit"], "properties": {"workingTreeModified": source_info.get("source_dirty")}}]
     return {"$schema": SCHEMA, "version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "FBv3", "informationUri": "https://fuzzingbrain.github.io/",
                             "rules": list(rules.values())}},
         "automationDetails": {"id": "fbv3/" + str(run.get("name") or "scan") + "/"},
         "results": results,
+        **provenance,
         "properties": {"runId": store.run_id, "includedUnreportable": include_all}}]}
 
 

@@ -160,6 +160,44 @@ def test_reading_version_metadata_does_not_execute_repository_filters(tmp_path):
     assert not marker.exists()
 
 
+def test_clean_run_export_retains_initial_source_identity(tmp_path):
+    import json
+    import tarfile
+    from fbv3 import report
+    from fbv3.bundles import export_bundle, verify_bundle
+    from fbv3.provenance import record_source
+    from fbv3.store import Store
+
+    repo = repository(tmp_path / "repo")
+    git(repo, "remote", "set-url", "origin", "https://github.com/example/project.git")
+    root = tmp_path / "run"
+    info = record_source(root, repo, requested_revision="main")
+    assert info["source_repository"] == "example/project"
+    assert info["source_commit"] == git(repo, "rev-parse", "HEAD")
+    assert info["source_dirty"] is False
+    (repo / "library.c").write_text("later edits\n")
+    assert record_source(root, repo) == info
+    store = Store(root)
+    try:
+        store.start_run("clean", {})
+        store.end_run("completed")
+        summary = report.summarize(store)
+        assert summary["source"] == info
+        report.write_markdown(store, summary, root)
+        report.write_result(summary, root)
+        assert info["source_commit"] in (root / "report.html").read_text()
+        sarif = json.loads((root / "results.sarif").read_text())
+        assert sarif["runs"][0]["versionControlProvenance"][0]["revisionId"] == info["source_commit"]
+    finally:
+        store.close()
+    archive = export_bundle(root, tmp_path / "clean.tar.gz")
+    assert verify_bundle(archive)["ok"]
+    with tarfile.open(archive) as tar:
+        assert json.load(tar.extractfile("results/source.json")) == info
+        assert json.load(tar.extractfile("result.json"))["source"] == info
+        assert info["source_commit"].encode() in tar.extractfile("report.md").read()
+
+
 def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     dependency = repository(tmp_path / "dependency")
     parent = repository(tmp_path / "parent")

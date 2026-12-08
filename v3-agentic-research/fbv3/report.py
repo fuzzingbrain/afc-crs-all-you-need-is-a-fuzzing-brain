@@ -74,6 +74,12 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     from fbv3.operations import current as current_operation
     operation = current_operation(store)
     try:
+        source_info = json.loads((Path(store.run_dir) / "results/source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError):
+        source_info = {}
+    if not isinstance(source_info, dict):
+        source_info = {}
+    try:
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
@@ -84,6 +90,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "name": run.get("name", ""),
+        "source": source_info,
         "status": status or run.get("status", "running"),
         **({"operation": operation} if operation else {}),
         "end_reason": end_reason or run.get("end_reason") or "",
@@ -181,6 +188,10 @@ def render(summary: dict) -> str:
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
     if s.get("parent_run_id"):
         lines.append("continued from: " + s["parent_run_id"])
+    if (s.get("source") or {}).get("source_commit"):
+        source = s["source"]
+        lines.append("source: " + (source.get("source_repository") or "local checkout") + " at " + source["source_commit"]
+                     + (" (modified working tree)" if source.get("source_dirty") else ""))
     if s.get("operation"):
         operation = s["operation"]
         lines.append(f"operation: {operation.get('kind', '?')} {operation.get('status', '')}"
@@ -302,6 +313,10 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append(f"- {summary.get('elapsed_minutes', 0):.1f} min  ·  stages: "
              + ", ".join(summary.get("stages", [])))
     L.append(f"- run directory: `{run_dir}`")
+    if (summary.get("source") or {}).get("source_commit"):
+        source = summary["source"]
+        L.append(f"- source: `{source.get('source_repository') or 'local checkout'}` at `{source['source_commit']}`"
+                 + (" (modified working tree)" if source.get("source_dirty") else ""))
     if summary.get("parent_run_id"):
         L.append(f"- continued from run: `{summary['parent_run_id']}`")
     L.append("")
