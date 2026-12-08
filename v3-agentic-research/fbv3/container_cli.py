@@ -75,12 +75,21 @@ def setup() -> int:
     return 0
 
 
-def import_login(backend: str) -> int:
+def import_login(backend: str, *, encoded_stdin: bool = False) -> int:
     """Import only the selected CLI credential file, never the host home tree."""
     if backend not in auth.CHECKS:
         raise ConfigError("import-login expects claude or codex")
-    raw = sys.stdin.buffer.read(1024 * 1024 + 1)
-    if len(raw) > 1024 * 1024:
+    limit = 1024 * 1024
+    transport_limit = 4 * ((limit + 2) // 3) + 2 if encoded_stdin else limit
+    raw = sys.stdin.buffer.read(transport_limit + 1)
+    if len(raw) > transport_limit:
+        raise ConfigError("credential file is too large")
+    if encoded_stdin:
+        try:
+            raw = base64.b64decode(raw.rstrip(b"\r\n"), validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ConfigError("credential input is not valid base64") from exc
+    if len(raw) > limit:
         raise ConfigError("credential file is too large")
     try:
         value = json.loads(raw)
@@ -149,9 +158,9 @@ def _dispatch(argv: list[str]) -> int:
         return setup()
     if argv and argv[0] == "import-login":
         try:
-            if len(argv) != 2:
-                raise ConfigError("usage: import-login claude|codex")
-            return import_login(argv[1])
+            if len(argv) != 2 and not (len(argv) == 3 and argv[2] == "--encoded-stdin"):
+                raise ConfigError("usage: import-login claude|codex [--encoded-stdin]")
+            return import_login(argv[1], encoded_stdin=len(argv) == 3)
         except ConfigError as exc:
             print(f"configuration error: {exc}", file=sys.stderr)
             return 2

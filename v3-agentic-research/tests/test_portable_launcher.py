@@ -247,7 +247,12 @@ def test_import_login_reads_selected_unicode_file_through_stdin(fake_docker, lau
     env["FBV3_TEST_STDIN"] = str(captured)
     result = subprocess.run([*prefix, "--workspace", str(workspace), "import-login", "codex", "--from", str(credential)], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert captured.read_text(encoding="utf-8").rstrip("\r\n") == payload
+    transferred = captured.read_bytes()
+    if launcher == "powershell":
+        transferred = base64.b64decode(transferred.rstrip(b"\r\n"), validate=True)
+    assert transferred.decode("utf-8").rstrip("\r\n") == payload
     assert "fake-only-" not in commands.read_text() + result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
-    assert next(a for a in calls if "fbv3-container" in a)[-2:] == ["import-login", "codex"]
+    expected = ["import-login", "codex"] + (["--encoded-stdin"] if launcher == "powershell" else [])
+    assert next(a for a in calls if "fbv3-container" in a)[-len(expected):] == expected
+    assert base64.b64encode(payload.encode()).decode() not in commands.read_text()

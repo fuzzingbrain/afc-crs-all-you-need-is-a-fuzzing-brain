@@ -139,3 +139,19 @@ def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, mon
     assert json.loads(destination.read_text()) == {"new": True}
     if os.name != "nt":
         assert destination.stat().st_mode & 0o077 == 0
+
+
+def test_encoded_login_restores_exact_bytes_and_rejects_bad_transport(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", lambda: "ChatGPT")
+    destination = tmp_path / ".codex/auth.json"
+    payload = '{\r\n  "token": "test-\\u2603"\r\n}\r\n'.encode("utf-8")
+    def imported(raw):
+        monkeypatch.setattr(container_cli.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw)))
+        return container_cli.main(["import-login", "codex", "--encoded-stdin"])
+    assert imported(base64.b64encode(payload) + b"\r\n") == 0
+    assert destination.read_bytes() == payload
+    for malformed in (b"not base64?", base64.b64encode(b"[]"), base64.b64encode(b"x" * (1024 * 1024 + 1))):
+        assert imported(malformed) == 2
+        assert destination.read_bytes() == payload

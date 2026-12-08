@@ -100,10 +100,15 @@ if ($action -eq 'import-login') {
         $credential = Join-Path $credentialRoot '.credentials.json'
     }
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "No file-based login found; use login $backend." }
+    if ((Get-Item -LiteralPath $credential).Length -gt 1048576) { throw 'Credential file is too large.' }
     $previousEncoding = $OutputEncoding
     try {
-        $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        Get-Content -Raw -Encoding UTF8 -LiteralPath $credential | & docker @compose exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login $backend
+        # Windows PowerShell can prepend a BOM to native UTF-8 pipelines.
+        # Carry the exact file bytes as ASCII over stdin, never in argv.
+        $credentialBytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $credential).Path)
+        if ($credentialBytes.Length -gt 1048576) { throw 'Credential file is too large.' }
+        $OutputEncoding = [System.Text.Encoding]::ASCII
+        [Convert]::ToBase64String($credentialBytes) | & docker @compose exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login $backend --encoded-stdin
         $result = $LASTEXITCODE
     } finally { $OutputEncoding = $previousEncoding }
     exit $result
