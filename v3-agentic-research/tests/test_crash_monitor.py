@@ -405,3 +405,17 @@ def test_stopping_at_the_crash_limit_preserves_unreplayed_inputs(tmp_path, monke
     assert calls == ["crash-a"]
     assert len(list(watched.iterdir())) == 3
     assert len(store.crashes()) == 1 and not m._thread.is_alive()
+
+
+def test_signature_keeps_source_locations_with_spaces_colons_and_windows_drives():
+    from fbv3.fuzz import signature as sigmod
+    output = """ERROR: AddressSanitizer: heap-buffer-overflow
+    #0 0x1234 in Parser::read(unsigned long) /src/source path:with spaces/real parser.cc:42:9
+    #1 0x1235 in load_file C:\\project path\\fuzz_parser.c:88:2
+    #2 0x1236 in LLVMFuzzerTestOneInput /src/fuzz.cc:10:1
+"""
+    signature = sigmod.compute_signature(output, harness_names=["fuzz"])
+    assert signature.frames == (("Parser::read(unsigned long)", "real parser.cc", 42),
+                                ("load_file", "fuzz_parser.c", 88))
+    assert not sigmod._is_runtime_frame("parse", "/src/project/fuzz_parser.c", ["fuzz"])
+    assert sigmod._is_runtime_frame("helper", "/src/fuzz.cc", ["fuzz"])

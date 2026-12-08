@@ -84,6 +84,19 @@ _FRAME = re.compile(
     r"#\d+\s+0x[0-9a-fA-F]+\s+in\s+(.+?)\s+(/[^\s:]+|[^\s:/]+\.[a-zA-Z]+)"
     r"(?::(\d+))?(?=[\s:]|$)"
 )
+_LOCATED_FRAME = re.compile(
+    r"#\d+\s+0x[0-9a-fA-F]+\s+in\s+(.+?)\s+"
+    r"((?:/|[A-Za-z]:[\\/]).+?|[^\s:/]+\.[a-zA-Z]+):(\d+)"
+    r"(?::\d+)?(?:\s+\(.*\))?\s*$"
+)
+
+
+def _frames(output: str):
+    """Prefer the trailing source location, which may contain spaces or colons."""
+    for line in output.splitlines():
+        match = _LOCATED_FRAME.search(line) or _FRAME.search(line)
+        if match:
+            yield match.group(1), (match.group(2) or "").replace("\\", "/"), match.group(3)
 
 # ASan spells the same fault differently on the ERROR line and the SUMMARY line.
 _CLASS_ALIASES = {
@@ -167,7 +180,7 @@ def _is_runtime_frame(func: str, path: str, harness_names: Sequence[str]) -> boo
         if not h:
             continue
         stem = h.split("@")[0]
-        if stem and (stem in base or stem == func):
+        if stem and (stem == base or stem == base.rsplit(".", 1)[0] or stem == func):
             return True
     return bool(re.search(r"(?:_fuzzer|_fuzz|fuzz_target)\.(?:c|cc|cpp)$", base))
 
@@ -181,8 +194,7 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     """
     harness_names = list(harness_names or [])
     seen: dict = {}
-    for m in _FRAME.finditer(output):
-        func, path = m.group(1), m.group(2) or ""
+    for func, path, _ in _frames(output):
         if _is_runtime_frame(func, path, harness_names):
             continue
         seen[func] = seen.get(func, 0) + 1
@@ -241,8 +253,7 @@ def compute_signature(
     """
     harness_names = list(harness_names or [])
     frames: List[tuple] = []
-    for m in _FRAME.finditer(output):
-        func, path, line = m.group(1), m.group(2) or "", m.group(3)
+    for func, path, line in _frames(output):
         if _is_runtime_frame(func, path, harness_names):
             continue
         frames.append((func, path.rsplit("/", 1)[-1], int(line) if line else -1))
