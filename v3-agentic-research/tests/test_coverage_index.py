@@ -307,6 +307,47 @@ def test_a_demangler_that_loses_lines_keeps_the_mangled_names(tmp_path):
     assert sorted(r.name for r in demangle(WS(), rows)) == ["_ZNK1a", "_ZNK1b"]
 
 
+def test_integration_probe_forwards_demangler_stdin(tmp_path, monkeypatch):
+    from fbv3.harness.integrate import _OneOff
+    from fbv3.sandbox import docker
+    calls = []
+
+    def invoke(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, b"json11::Json::parse()\n", b"")
+
+    monkeypatch.setattr(docker, "run", invoke)
+    probe = _OneOff("builder", tmp_path, "probe-test")
+    try:
+        rows = [coverage.FunctionRow("_ZN6json114Json5parseEv", "/src/json11.cpp", 1, 9, 1)]
+        assert coverage.demangle(probe, rows)[0].name == "json11::Json::parse()"
+        assert "-i" in calls[0][0]
+        assert calls[0][1]["input"] == b"_ZN6json114Json5parseEv\n"
+    finally:
+        probe.cleanup()
+
+
+def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    monkeypatch.setattr(server, "CTX", {"container": "ws", "coverage_bin": "/ws/bin", "union_corpus": "/ws/corpus"})
+    calls = []
+
+    def invoke(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, b"json11::Json::parse()\n", b"")
+
+    def collect(ws, **kwargs):
+        rows = [coverage.FunctionRow("_ZN6json114Json5parseEv", "/src/json11.cpp", 1, 9, 0)]
+        assert coverage.demangle(ws, rows)[0].name == "json11::Json::parse()"
+        return rows, ""
+
+    monkeypatch.setattr(server.docker, "run", invoke)
+    monkeypatch.setattr(coverage, "collect_functions", collect)
+    server.coverage_frontier.__wrapped__()
+    assert "-i" in calls[0][0]
+    assert calls[0][1]["input"] == b"_ZN6json114Json5parseEv\n"
+
+
 def test_the_export_script_reports_why_demangling_fell_back():
     from fbv3.fuzz import coverage as cov
 

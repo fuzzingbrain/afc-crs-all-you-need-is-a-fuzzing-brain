@@ -116,13 +116,13 @@ def _env_run() -> dict:
     return env
 
 
-def _dexec(argv: list[str], *, timeout: int, env: dict | None = None, workdir: str = "") -> dict:
-    cmd = ["docker", "exec", "-u", docker.uid_gid(), "-w", workdir or _workdir()]
+def _dexec(argv: list[str], *, timeout: int, env: dict | None = None, workdir: str = "", stdin: bytes | None = None) -> dict:
+    cmd = ["docker", "exec", *(["-i"] if stdin is not None else []), "-u", docker.uid_gid(), "-w", workdir or _workdir()]
     for k, v in (env or {}).items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [CTX["container"], *argv]
     t = time.monotonic()
-    proc = docker.run(cmd, timeout=timeout)
+    proc = docker.run(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}))
     return {"exit_code": proc.returncode, "timed_out": proc.returncode == 124 and b"[timeout]" in proc.stderr,
             "stdout": proc.stdout.decode("utf-8", "replace"), "stderr": proc.stderr.decode("utf-8", "replace"),
             "duration_s": round(time.monotonic() - t, 2)}
@@ -328,8 +328,8 @@ def coverage_frontier(max_targets: int = 25) -> dict:
     from fbv3.fuzz import coverage
 
     class _WS:
-        def exec(self, argv, timeout=900):
-            r = _dexec(argv, timeout=timeout, workdir="/ws")
+        def exec(self, argv, timeout=900, stdin=None):
+            r = _dexec(argv, timeout=timeout, workdir="/ws", stdin=stdin)
             import subprocess
             return subprocess.CompletedProcess(argv, r["exit_code"], r["stdout"].encode(), r["stderr"].encode())
 

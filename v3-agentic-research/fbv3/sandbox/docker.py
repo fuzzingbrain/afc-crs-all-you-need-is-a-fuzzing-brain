@@ -76,7 +76,7 @@ def run(argv: list[str], *, timeout: float, input: bytes | None = None) -> subpr
         return subprocess.CompletedProcess(argv, 124, exc.stdout or b"", (exc.stderr or b"") + b"\n[timeout]")
 
 
-def run_container(argv: list[str], *, timeout: float) -> subprocess.CompletedProcess:
+def run_container(argv: list[str], *, timeout: float, input: bytes | None = None) -> subprocess.CompletedProcess:
     """Run one foreground container and remove it immediately if the client is interrupted."""
     if argv[:2] != ["docker", "run"]:
         raise ValueError("run_container expects docker run")
@@ -84,7 +84,7 @@ def run_container(argv: list[str], *, timeout: float) -> subprocess.CompletedPro
     command = [*argv[:2], "--name", name, *argv[2:]]
     result = None
     try:
-        result = run(command, timeout=timeout)
+        result = run(command, timeout=timeout, **({"input": input} if input is not None else {}))
         return result
     finally:
         # A timed-out docker client does not stop the daemon's container.
