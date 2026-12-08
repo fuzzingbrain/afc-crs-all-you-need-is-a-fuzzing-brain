@@ -11,15 +11,16 @@ import uuid
 from pathlib import Path
 
 from fbv3 import replay, triage
-from fbv3.budget import remaining_timeout, run_process
+from fbv3.budget import BudgetExpired, remaining_timeout, run_process
 from fbv3.config import ConfigError
 from fbv3.sandbox import docker
 
 
-def evidence_fingerprint(root: Path) -> str:
+def evidence_fingerprint(root: Path, *, deadline: float | None = None) -> str:
     """Fingerprint all retained files except the result that contains the hash."""
     entries = []
     for path in sorted(root.rglob("*")):
+        remaining_timeout(1, deadline)
         name = path.relative_to(root).as_posix()
         if name == "fix-verification.json":
             continue
@@ -29,7 +30,7 @@ def evidence_fingerprint(root: Path) -> str:
                 raise ConfigError(f"fix verification symlink leaves its evidence directory: {name}")
             entries.append((name, "symlink", os.path.relpath(target, path.parent.resolve())))
         elif path.is_file():
-            entries.append((name, "file", triage.sha256(path)))
+            entries.append((name, "file", triage.sha256(path, deadline=deadline)))
         elif path.is_dir():
             entries.append((name, "directory"))
         else:
@@ -60,11 +61,12 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
     root.mkdir(parents=True)
     shutil.copyfile(patch, root / "patch.diff")
     run_id = "verify-fix-" + uuid.uuid4().hex
-    result = {"finding_id": finding_id, "patch_sha256": triage.sha256(root / "patch.diff"),
+    result = {"finding_id": finding_id, "patch_sha256": "",
               "output": str(root), "candidate_passes": False, "attempts": [],
               "expected_exit_codes": sorted(set(expected_exit_codes)), "required_attempts": attempts,
               "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fbv3": runtime_info()}
     try:
+        result["patch_sha256"] = triage.sha256(root / "patch.diff", deadline=deadline)
         # replay_report also checks the input, source archive, runtime image,
         # and reviewed reproducer hashes before executing the original source.
         baseline = replay.replay_report(path, finding_id=finding_id,
@@ -80,9 +82,9 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
         shutil.copyfile(finding / "crash_input.bin", evidence / "crash_input.bin")
         triage.snapshot_bundle(finding / "reproducer", evidence / "reproducer")
         manifest = replay._read(finding.parent.parent / "environment/manifest.json")
-        result.update(input_sha256=triage.sha256(evidence / "crash_input.bin"),
+        result.update(input_sha256=triage.sha256(evidence / "crash_input.bin", deadline=deadline),
                       source_archive_sha256=manifest.get("source_sha256", ""),
-                      reproducer_sha256=triage.bundle_fingerprint(evidence / "reproducer"))
+                      reproducer_sha256=triage.bundle_fingerprint(evidence / "reproducer", deadline=deadline))
         if result["reproducer_sha256"] != (record.get("production_review") or {}).get("bundle_sha256"):
             raise ConfigError("the copied production reproducer differs from its independent review")
         expected = replay.saved_fault(finding)
@@ -102,7 +104,7 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
                 stream.write(applied.stdout + applied.stderr)
             if applied.returncode:
                 raise ConfigError("the patch does not apply to the saved source: " + applied.stderr.strip()[-600:])
-        result["patched_source_sha256"] = triage.bundle_fingerprint(source)
+        result["patched_source_sha256"] = triage.bundle_fingerprint(source, deadline=deadline)
         for number in range(1, attempts + 1):
             attempt = triage.run_reproducer(image=baseline["image"]["reference"], source=source,
                 artifact=evidence / "crash_input.bin", bundle=evidence / "reproducer",
@@ -122,15 +124,15 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
     finally:
         docker.kill_run_containers(run_id)
         try:
-            result["evidence_sha256"] = evidence_fingerprint(root)
-        except (OSError, ValueError, ConfigError) as exc:
+            result["evidence_sha256"] = evidence_fingerprint(root, deadline=deadline)
+        except (OSError, ValueError, ConfigError, BudgetExpired) as exc:
             result["candidate_passes"] = False
             result["error"] = str(exc)
             result["reason"] = "The retained fix-verification evidence failed its integrity check."
         triage._json(root / "fix-verification.json", result)
 
 
-def inspect_saved(directory: Path, record: dict, environment: dict) -> dict:
+def inspect_saved(directory: Path, record: dict, environment: dict, *, deadline: float | None = None) -> dict:
     """Validate a local result before attaching it to a particular finding."""
     root = directory.resolve(strict=True)
     result = replay._read(root / "fix-verification.json")
@@ -148,10 +150,10 @@ def inspect_saved(directory: Path, record: dict, environment: dict) -> dict:
                 "reproducer_sha256": (record.get("production_review") or {}).get("bundle_sha256")}
     if any(not value or result.get(key) != value for key, value in expected.items()):
         raise ConfigError("fix verification used different source, input, or reviewed reproducer")
-    if (triage.sha256(root / "patch.diff") != result.get("patch_sha256") or
-            triage.sha256(root / "evidence/crash_input.bin") != result["input_sha256"] or
-            triage.bundle_fingerprint(root / "evidence/reproducer") != result["reproducer_sha256"] or
-            evidence_fingerprint(root) != result.get("evidence_sha256")):
+    if (triage.sha256(root / "patch.diff", deadline=deadline) != result.get("patch_sha256") or
+            triage.sha256(root / "evidence/crash_input.bin", deadline=deadline) != result["input_sha256"] or
+            triage.bundle_fingerprint(root / "evidence/reproducer", deadline=deadline) != result["reproducer_sha256"] or
+            evidence_fingerprint(root, deadline=deadline) != result.get("evidence_sha256")):
         raise ConfigError("fix-verification evidence changed after the runs completed")
     return result
 

@@ -36,16 +36,17 @@ def _safe_name(name: str) -> bool:
             ".." not in PurePosixPath(name).parts and "\\" not in name)
 
 
-def _tree_entries(root: Path) -> list[Path]:
+def _tree_entries(root: Path, *, deadline: float | None = None) -> list[Path]:
     entries = []
     for parent, directories, files in os.walk(root, followlinks=False):
+        remaining_timeout(1, deadline)
         entries.append(Path(parent))
         entries.extend(Path(parent) / name for name in sorted(files))
         entries.extend(Path(parent) / name for name in sorted(directories) if (Path(parent) / name).is_symlink())
     return entries
 
 
-def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bool) -> tuple[list[Path], dict[str, bytes]]:
+def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bool, *, deadline=None) -> tuple[list[Path], dict[str, bytes]]:
     finding = next((f for f in summary.get("triage", {}).get("findings", []) if f.get("id") == finding_id), None)
     directory = root / "results/findings" / finding_id
     if finding is None or not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
@@ -61,9 +62,9 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
                       "The archive includes the exact source snapshot and selected reproduction files.\n").encode()}
     from fbv3.html_report import render
     synthetic["report.html"] = render(envelope).encode()
-    entries = [root / "results", root / "results/findings", *_tree_entries(directory)]
+    entries = [root / "results", root / "results/findings", *_tree_entries(directory, deadline=deadline)]
     if (root / "results/environment").is_dir():
-        entries += _tree_entries(root / "results/environment")
+        entries += _tree_entries(root / "results/environment", deadline=deadline)
     if (root / "results/tool.json").is_file():
         entries.append(root / "results/tool.json")
     for item in finding.get("upstream_feedback", []):
@@ -72,6 +73,7 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
             entries += [path.parent, path]
     if include_history:
         for path in sorted((root / "results/history").glob("*")):
+            remaining_timeout(1, deadline)
             if not path.is_dir() or path.is_symlink():
                 continue
             try:
@@ -79,12 +81,13 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
             except (OSError, ValueError):
                 continue
             if previous.get("id") == finding_id:
-                entries += [path.parent, *_tree_entries(path)]
+                entries += [path.parent, *_tree_entries(path, deadline=deadline)]
     return list(dict.fromkeys(entries)), synthetic
 
 
 def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id: str = "", include_history: bool = False,
-                  require_reportable: bool = False) -> Path:
+                  require_reportable: bool = False, deadline: float | None = None) -> Path:
+    remaining_timeout(1, deadline)
     if finding_id and (not _safe_name(finding_id) or "/" in finding_id or ":" in finding_id
                        or any(ord(c) < 32 or ord(c) == 127 for c in finding_id)):
         raise ConfigError("--finding needs one saved finding ID")
@@ -109,15 +112,15 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
     if dest.resolve().is_relative_to(root):
         raise ConfigError("write the archive outside the run directory")
     if finding_id:
-        entries, synthetic = _one_finding(root, summary, finding_id, include_history)
+        entries, synthetic = _one_finding(root, summary, finding_id, include_history, deadline=deadline)
         if require_reportable:
             from fbv3.evidence import inspect_evidence
-            evidence = inspect_evidence(root / "results/findings" / finding_id)
+            evidence = inspect_evidence(root / "results/findings" / finding_id, deadline=deadline)
             if not evidence["ok"] or not evidence["reportable"]:
                 blocked = evidence["blocked_by"] + [key for key, check in evidence["checks"].items() if not check["ok"]]
                 raise ConfigError("finding is not ready for submission: " + ", ".join(blocked))
     else:
-        entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results")], {}
+        entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results", deadline=deadline)], {}
         for name in ("results.sarif", "report.html"):
             if (root / name).is_file():
                 entries.append(root / name)
@@ -128,11 +131,13 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
     try:
         with tarfile.open(temporary, "w:gz", dereference=False) as archive:
             for name, data in sorted(synthetic.items()):
+                remaining_timeout(1, deadline)
                 info = tarfile.TarInfo(name)
                 info.size, info.mode = len(data), 0o644
                 archive.addfile(info, io.BytesIO(data))
                 manifest["files"][name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
             for path in sorted(entries):
+                remaining_timeout(1, deadline)
                 name = path.relative_to(root).as_posix()
                 if path.is_symlink():
                     resolved = path.resolve(strict=True)
@@ -148,13 +153,13 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
                     manifest["files"][name] = {"directory": True}
                 elif path.is_file():
                     with path.open("rb") as stream:
-                        digest = _digest(stream)
+                        digest = _digest(stream, deadline)
                         stream.seek(0)
                         info = archive.gettarinfo(str(path), arcname=name)
                         # Do not encode inode-based hardlinks: each member has its own checksum.
                         info.type, info.linkname = tarfile.REGTYPE, ""
                         info.size = path.stat().st_size
-                        archive.addfile(info, stream)
+                        archive.addfile(info, _DeadlineReader(stream, deadline))
                     manifest["files"][name] = {"sha256": digest, "size": info.size}
                 else:
                     raise ConfigError(f"missing or unsupported archive file: {path}")
@@ -162,7 +167,7 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
             info = tarfile.TarInfo(MANIFEST)
             info.size, info.mode = len(data), 0o644
             archive.addfile(info, io.BytesIO(data))
-        verify_bundle(Path(temporary))
+        verify_bundle(Path(temporary), deadline=deadline)
         # Publish only a complete, verified archive, and never replace another export.
         os.link(temporary, dest)
     except (OSError, tarfile.TarError, ValueError) as exc:
@@ -170,6 +175,15 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
     finally:
         Path(temporary).unlink(missing_ok=True)
     return dest
+
+
+class _DeadlineReader:
+    def __init__(self, stream, deadline):
+        self.stream, self.deadline = stream, deadline
+
+    def read(self, size=-1):
+        remaining_timeout(1, self.deadline)
+        return self.stream.read(size)
 
 
 def verify_bundle(path: Path, *, deadline: float | None = None) -> dict:

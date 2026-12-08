@@ -120,17 +120,20 @@ def watch(args) -> int:
 def export(args) -> int:
     from fbv3.bundles import export_bundle
     from fbv3.locks import run_lock
+    from fbv3.cli import _budget_seconds
+    deadline = time.monotonic() + _budget_seconds(args.budget)
     with run_lock(Path(args.run_dir), "export"):
         path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
                              finding_id=args.finding or "", include_history=args.include_history,
-                             require_reportable=args.require_reportable)
+                             require_reportable=args.require_reportable, deadline=deadline)
     print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
     return 0
 
 
 def verify_bundle(args) -> int:
     from fbv3.bundles import verify_bundle as verify
-    result = verify(Path(args.archive))
+    from fbv3.cli import _budget_seconds
+    result = verify(Path(args.archive), deadline=time.monotonic() + _budget_seconds(args.budget))
     print(json.dumps(result, indent=2) if args.json else
           f"verified {result['files']} entries: {args.archive}")
     return 0
@@ -202,6 +205,7 @@ def add_commands(sub) -> None:
     p.add_argument("--finding", help="export only this finding and its reproduction environment")
     p.add_argument("--include-history", action="store_true", help="include previous revisions of the selected finding")
     p.add_argument("--require-reportable", action="store_true", help="require the selected finding's verification gates and saved evidence hashes to pass")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole export time limit (default 20)")
     p.set_defaults(func=export)
     from fbv3.sarif import command as sarif_command
     p = sub.add_parser("sarif", help="export current reportable findings in SARIF 2.1.0 format")
@@ -211,6 +215,7 @@ def add_commands(sub) -> None:
     p.set_defaults(func=sarif_command)
     p = sub.add_parser("verify-bundle", help="verify every archived file without extracting or running it")
     p.add_argument("archive")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=verify_bundle)
     from fbv3.evidence import command as audit_report
@@ -218,6 +223,7 @@ def add_commands(sub) -> None:
     p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
     p.add_argument("--finding", help="inspect one finding ID")
     p.add_argument("--require-reportable", action="store_true", help="also require every selected finding to pass the current submission gates")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=audit_report)
     p = sub.add_parser("reproduce", help="reproduce a saved finding or exported report without an agent login")

@@ -118,6 +118,28 @@ def test_selected_export_rejects_reference_to_excluded_finding(tmp_path):
     assert not (tmp_path / "run-f-report.tar.gz").exists()
 
 
+def test_export_budget_expiring_during_archive_write_never_publishes_partial_file(tmp_path, monkeypatch):
+    from fbv3 import bundles
+    from fbv3.budget import BudgetExpired
+    root = saved_run(tmp_path / "run")
+    destination = tmp_path / "bounded.tar.gz"
+    expired = [False]
+    original_digest = bundles._digest
+    def checked(*args, **kwargs):
+        if expired[0]:
+            raise BudgetExpired("test deadline")
+        return 1
+    def digest(stream, deadline=None):
+        result = original_digest(stream, deadline)
+        expired[0] = True
+        return result
+    monkeypatch.setattr(bundles, "remaining_timeout", checked)
+    monkeypatch.setattr(bundles, "_digest", digest)
+    with pytest.raises(BudgetExpired):
+        bundles.export_bundle(root, destination, deadline=123)
+    assert not destination.exists() and not list(tmp_path.glob(".fbv3-export-*"))
+
+
 @pytest.mark.parametrize("name", ["../escape", "/absolute", "./alias", "report.md", "C:/escape"])
 def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
     path = tmp_path / "bad.tar.gz"

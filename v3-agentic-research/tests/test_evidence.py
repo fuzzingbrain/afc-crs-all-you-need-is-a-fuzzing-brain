@@ -76,3 +76,13 @@ def test_harness_replay_rejects_modified_recorded_runtime(tmp_path, monkeypatch)
     (finding / "runtime/fuzz").write_bytes(b"changed")
     with pytest.raises(ConfigError, match="runtime changed"):
         replay.replay_report(root, harness=True, output=tmp_path / "out")
+
+
+def test_expired_offline_audit_budget_is_not_reported_as_an_integrity_result(tmp_path):
+    from fbv3.budget import BudgetExpired
+    root, _ = ready_report(tmp_path)
+    with pytest.raises(BudgetExpired):
+        evidence.audit_report(root, deadline=0)
+    with pytest.raises(BudgetExpired):
+        export_bundle(root, tmp_path / "partial.tar.gz", deadline=0)
+    assert not (tmp_path / "partial.tar.gz").exists()

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from pathlib import Path
 
 from fbv3 import report, triage
 from fbv3.config import ConfigError
+from fbv3.budget import remaining_timeout
 
 
 def _read(path: Path) -> dict:
@@ -20,9 +22,10 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"cannot read report metadata {path}: {exc}") from exc
 
 
-def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> dict:
+def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadline: float | None = None) -> dict:
     """Check recorded hashes without treating unrecorded hashes as verified."""
     directory = directory.resolve()
+    remaining_timeout(1, deadline)
     cache = digest_cache if digest_cache is not None else {}
     record = _read(directory / "triage.json")
     checks, warnings = {}, []
@@ -37,7 +40,7 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
     def digest(path):
         key = str(path.resolve())
         if key not in cache:
-            cache[key] = triage.sha256(path)
+            cache[key] = triage.sha256(path, deadline=deadline)
         return cache[key]
 
     checked("crash_input", lambda: bool(record.get("input_sha256")) and
@@ -60,14 +63,14 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
         checked("runtime", lambda: bool(binary) and Path(binary).name == binary and
                 (directory / "runtime" / binary).is_file())
         if recipe.get("runtime_sha256"):
-            checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime") == recipe["runtime_sha256"])
+            checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime", deadline=deadline) == recipe["runtime_sha256"])
         else:
             warnings.append("This older report has no recorded runtime hash; only binary presence was checked.")
     reviewed = (record.get("production_review") or {}).get("bundle_sha256")
     if reviewed or record.get("production_verified"):
         checked("reviewed_reproducer", lambda: bool(reviewed) and
                 (directory / "reproducer/reproduce.sh").is_file() and
-                triage.bundle_fingerprint(directory / "reproducer") == reviewed)
+                triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == reviewed)
     else:
         warnings.append("No independently reviewed production reproducer was recorded.")
     fix = (record.get("disclosure") or {}).get("fix") or {}
@@ -86,7 +89,7 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
             from fbv3.verify_fix import inspect_saved
             path = saved_path(fix["verification_file"])
             return (bool(fix.get("verification_sha256")) and digest(path) == fix["verification_sha256"] and
-                    bool(inspect_saved(path.parent, record, environment)))
+                    bool(inspect_saved(path.parent, record, environment, deadline=deadline)))
         checked("fix_verification", verify_fix)
     checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
     readiness = report.reportability(record)
@@ -99,16 +102,17 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
             "blocked_by": readiness["blocked_by"]}
 
 
-def audit_report(path: Path, *, finding_id: str = "", require_reportable: bool = False) -> dict:
+def audit_report(path: Path, *, finding_id: str = "", require_reportable: bool = False, deadline: float | None = None) -> dict:
+    remaining_timeout(1, deadline)
     path = path.resolve()
     if path.is_file():
         from fbv3.bundles import verify_bundle
         from fbv3.replay import _extract
-        verify_bundle(path)
+        verify_bundle(path, deadline=deadline)
         with tempfile.TemporaryDirectory(prefix="fbv3-audit-") as temporary:
             root = Path(temporary) / "report"
-            _extract(path, root)
-            return audit_report(root, finding_id=finding_id, require_reportable=require_reportable)
+            _extract(path, root, deadline=deadline)
+            return audit_report(root, finding_id=finding_id, require_reportable=require_reportable, deadline=deadline)
     if (path / "triage.json").is_file():
         directories = [path]
     else:
@@ -118,13 +122,15 @@ def audit_report(path: Path, *, finding_id: str = "", require_reportable: bool =
     if not directories:
         raise ConfigError("no matching saved findings; use `fbv3 findings RUN` to list their IDs")
     cache = {}
-    results = [inspect_evidence(directory, digest_cache=cache) for directory in directories]
+    results = [inspect_evidence(directory, digest_cache=cache, deadline=deadline) for directory in directories]
     return {"ok": all(item["ok"] and (item["reportable"] or not require_reportable) for item in results),
             "findings": results}
 
 
 def command(args) -> int:
-    result = audit_report(Path(args.report_path), finding_id=args.finding or "", require_reportable=args.require_reportable)
+    from fbv3.cli import _budget_seconds
+    result = audit_report(Path(args.report_path), finding_id=args.finding or "", require_reportable=args.require_reportable,
+                          deadline=time.monotonic() + _budget_seconds(args.budget))
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
