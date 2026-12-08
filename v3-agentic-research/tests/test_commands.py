@@ -61,6 +61,63 @@ def test_export_rejects_running_scan_and_recursive_destination(tmp_path):
         export_bundle(root)
 
 
+def test_selected_export_contains_only_requested_finding_and_optional_history(tmp_path):
+    root = saved_run(tmp_path / "run")
+    findings = [{"id": "f", "status": "needs_review", "upstream_feedback": [{"id": "note"}]},
+                {"id": "other", "status": "confirmed", "title": "unrelated private finding"}]
+    summary = json.loads((root / "result.json").read_text())
+    summary.update(triage={"findings": findings}, stages=[{"secret": "unrelated private finding"}])
+    (root / "result.json").write_text(json.dumps(summary))
+    (root / "report.md").write_text("unrelated private finding")
+    (root / "results.sarif").write_text("unrelated private finding")
+    for fid in ("f", "other"):
+        directory = root / "results/findings" / fid
+        directory.mkdir(exist_ok=True)
+        (directory / "triage.json").write_text(json.dumps(next(f for f in findings if f["id"] == fid)))
+        (directory / "report.md").write_text(fid)
+        history = root / "results/history" / (fid + "-old")
+        history.mkdir(parents=True)
+        (history / "triage.json").write_text(json.dumps({"id": fid}))
+        (history / "crash_input.bin").write_bytes(fid.encode())
+    (root / "results/feedback").mkdir()
+    (root / "results/feedback/note.json").write_text("selected feedback")
+    (root / "results/feedback/other.json").write_text("unrelated private finding")
+    (root / "results/tool.json").write_text('{"version":"test"}')
+    for history in (False, True):
+        out = export_bundle(root, tmp_path / f"selected-{history}.tar.gz", finding_id="f", include_history=history)
+        assert verify_bundle(out)["ok"]
+        with tarfile.open(out) as tar:
+            names = tar.getnames()
+            assert "results/findings/f/runtime/fuzz" in names
+            assert "results/environment/source.tar.gz" in names
+            assert "results/feedback/note.json" in names
+            assert "results/tool.json" in names
+            assert ("results/history/f-old/crash_input.bin" in names) == history
+            assert not any("other" in name for name in names)
+            assert "results.sarif" not in names
+            assert b"unrelated private finding" not in tar.extractfile("result.json").read()
+            assert b"unrelated private finding" not in tar.extractfile("report.md").read()
+
+
+@pytest.mark.parametrize("finding_id", [".", "..", "../escape", "a/b", "a\\b", "C:escape", "bad\nname"])
+def test_selected_export_rejects_invalid_id_before_creating_destination(tmp_path, finding_id):
+    root = saved_run(tmp_path / "run")
+    with pytest.raises(ConfigError, match="finding ID"):
+        export_bundle(root, tmp_path / "new-parent/archive.tar.gz", finding_id=finding_id)
+    assert not (tmp_path / "new-parent").exists()
+
+
+def test_selected_export_rejects_reference_to_excluded_finding(tmp_path):
+    root = saved_run(tmp_path / "run")
+    (root / "result.json").write_text(json.dumps({"status": "completed", "triage": {
+        "findings": [{"id": "f", "status": "needs_review"}]}}))
+    (root / "results/other").write_bytes(b"not selected")
+    (root / "results/findings/f/foreign").symlink_to("../../other")
+    with pytest.raises(ConfigError, match="target is missing"):
+        export_bundle(root, finding_id="f")
+    assert not (tmp_path / "run-f-report.tar.gz").exists()
+
+
 @pytest.mark.parametrize("name", ["../escape", "/absolute", "./alias", "report.md", "C:/escape"])
 def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
     path = tmp_path / "bad.tar.gz"

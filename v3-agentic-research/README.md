@@ -28,6 +28,7 @@ share a finished report together with every saved reproduction file:
 
 ```sh
 fbv3 export runs/my-library -o my-library-reports.tar.gz
+fbv3 export runs/my-library --finding FINDING_ID -o one-finding.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
@@ -41,6 +42,12 @@ Executable permissions and internal symbolic links are retained. The export
 is verified before it is published and never overwrites an existing file.
 Keep the original run directory if you also need agent sessions, the SQLite
 database, or want to rerun `fbv3 triage`.
+
+Use `export --finding ID` to share one finding with its exact source snapshot,
+reproduction files, tool provenance, and associated upstream feedback. The
+archive's summary contains only that finding. Add `--include-history` when
+the recipient also needs its previous report revisions. Other findings and
+the run-wide SARIF report are excluded from a selected export.
 
 It is the merge of two systems we already had:
 

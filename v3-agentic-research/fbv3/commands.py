@@ -121,7 +121,8 @@ def export(args) -> int:
     from fbv3.bundles import export_bundle
     from fbv3.locks import run_lock
     with run_lock(Path(args.run_dir), "export"):
-        path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None)
+        path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
+                             finding_id=args.finding or "", include_history=args.include_history)
     print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
     return 0
 
@@ -170,6 +171,8 @@ def add_commands(sub) -> None:
     p = sub.add_parser("export", help="archive a finished run's reports and complete reproduction packages")
     p.add_argument("run_dir")
     p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
+    p.add_argument("--finding", help="export only this finding and its reproduction environment")
+    p.add_argument("--include-history", action="store_true", help="include previous revisions of the selected finding")
     p.set_defaults(func=export)
     from fbv3.sarif import command as sarif_command
     p = sub.add_parser("sarif", help="export current reportable findings in SARIF 2.1.0 format")

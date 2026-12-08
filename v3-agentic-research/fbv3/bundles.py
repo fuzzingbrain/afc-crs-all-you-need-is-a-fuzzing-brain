@@ -31,7 +31,55 @@ def _safe_name(name: str) -> bool:
             ".." not in PurePosixPath(name).parts and "\\" not in name)
 
 
-def export_bundle(run_dir: Path, destination: Path | None = None) -> Path:
+def _tree_entries(root: Path) -> list[Path]:
+    entries = []
+    for parent, directories, files in os.walk(root, followlinks=False):
+        entries.append(Path(parent))
+        entries.extend(Path(parent) / name for name in sorted(files))
+        entries.extend(Path(parent) / name for name in sorted(directories) if (Path(parent) / name).is_symlink())
+    return entries
+
+
+def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bool) -> tuple[list[Path], dict[str, bytes]]:
+    finding = next((f for f in summary.get("triage", {}).get("findings", []) if f.get("id") == finding_id), None)
+    directory = root / "results/findings" / finding_id
+    if finding is None or not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
+        raise ConfigError(f"unknown or missing finding {finding_id}")
+    envelope = {key: summary.get(key) for key in ("run_id", "name", "status", "end_reason", "elapsed_minutes")}
+    envelope.update(exported_findings=[finding_id],
+        triage={"total": 1, "by_status": {finding["status"]: 1}, "findings": [finding]},
+        confirmed_bugs=int(finding["status"] == "confirmed"), reportable_bugs=int(report.is_reportable(finding)))
+    synthetic = {"result.json": (json.dumps(envelope, indent=2, ensure_ascii=False) + "\n").encode(),
+        "report.md": (f"# {summary.get('name', 'FBv3')} — {finding_id}\n\n"
+                      f"Status: **{finding['status']}**.\n\n"
+                      f"[Finding report](results/findings/{finding_id}/report.md)\n\n"
+                      "The archive includes the exact source snapshot and selected reproduction files.\n").encode()}
+    entries = [root / "results", root / "results/findings", *_tree_entries(directory)]
+    if (root / "results/environment").is_dir():
+        entries += _tree_entries(root / "results/environment")
+    if (root / "results/tool.json").is_file():
+        entries.append(root / "results/tool.json")
+    for item in finding.get("upstream_feedback", []):
+        path = root / "results/feedback" / (str(item.get("id", "")) + ".json")
+        if path.is_file() and path.parent == root / "results/feedback":
+            entries += [path.parent, path]
+    if include_history:
+        for path in sorted((root / "results/history").glob("*")):
+            if not path.is_dir() or path.is_symlink():
+                continue
+            try:
+                previous = json.loads((path / "triage.json").read_text())
+            except (OSError, ValueError):
+                continue
+            if previous.get("id") == finding_id:
+                entries += [path.parent, *_tree_entries(path)]
+    return list(dict.fromkeys(entries)), synthetic
+
+
+def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id: str = "", include_history: bool = False) -> Path:
+    if finding_id and (not _safe_name(finding_id) or "/" in finding_id or ":" in finding_id
+                       or any(ord(c) < 32 or ord(c) == 127 for c in finding_id)):
+        raise ConfigError("--finding needs one saved finding ID")
     root = run_dir.resolve()
     summary = report.load(root)
     if not summary or summary.get("status") == "running":
@@ -40,24 +88,31 @@ def export_bundle(run_dir: Path, destination: Path | None = None) -> Path:
         raise ConfigError("the saved results/report are missing; run `fbv3 triage RUN_DIR` first")
     if (root / "results").is_symlink():
         raise ConfigError("the results directory must not be a symbolic link")
-    dest = (destination or root.with_name(root.name + "-reports.tar.gz")).absolute()
+    if include_history and not finding_id:
+        raise ConfigError("--include-history is for a selected --finding; full exports already include all history")
+    suffix = f"-{finding_id}-report.tar.gz" if finding_id else "-reports.tar.gz"
+    dest = (destination or root.with_name(root.name + suffix)).absolute()
     if dest.exists() or dest.is_symlink():
         raise ConfigError(f"destination already exists: {dest}")
     if dest.resolve().is_relative_to(root):
         raise ConfigError("write the archive outside the run directory")
+    if finding_id:
+        entries, synthetic = _one_finding(root, summary, finding_id, include_history)
+    else:
+        entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results")], {}
+        if (root / "results.sarif").is_file():
+            entries.append(root / "results.sarif")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    entries = [root / "result.json", root / "report.md"]
-    if (root / "results.sarif").is_file():
-        entries.append(root / "results.sarif")
-    for parent, directories, files in os.walk(root / "results", followlinks=False):
-        entries.append(Path(parent))
-        entries.extend(Path(parent) / name for name in sorted(files))
-        entries.extend(Path(parent) / name for name in sorted(directories) if (Path(parent) / name).is_symlink())
     manifest = {"format": "fbv3-report-bundle-v1", "run_id": summary.get("run_id", ""), "files": {}}
     fd, temporary = tempfile.mkstemp(prefix=".fbv3-export-", dir=dest.parent)
     os.close(fd)
     try:
         with tarfile.open(temporary, "w:gz", dereference=False) as archive:
+            for name, data in sorted(synthetic.items()):
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(data), 0o644
+                archive.addfile(info, io.BytesIO(data))
+                manifest["files"][name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
             for path in sorted(entries):
                 name = path.relative_to(root).as_posix()
                 if path.is_symlink():
