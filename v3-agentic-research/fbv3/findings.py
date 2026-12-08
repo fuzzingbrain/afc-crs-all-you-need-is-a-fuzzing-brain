@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from fbv3 import report
@@ -25,7 +27,7 @@ CHECK_NAMES = {
 }
 
 
-def inspect_record(rec: dict, root: Path) -> dict:
+def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
     data = rec.get("analysis") or {}
     result = {"id": rec["id"], "title": data.get("title") or rec["id"],
               "status": rec.get("status", ""), "upstream_status": rec.get("upstream_status", ""),
@@ -38,22 +40,58 @@ def inspect_record(rec: dict, root: Path) -> dict:
     elif rec.get("status") in ("out_of_scope", "harness_issue", "not_reproduced", "unstable", "harness_only", "duplicate"):
         result["next_step"] = "Review the saved evidence and reason; retriage if you have new information."
     else:
-        result["next_step"] = f"fbv3 triage {root} --finding {rec['id']} --budget 20"
+        result["next_step"] = (f"fbv3 triage {root} --finding {rec['id']} --budget 20" if editable else
+            "Retriage the original saved run to finish these checks; this report copy can be inspected with verify-report and reproduce.")
     return result
 
 
+@contextmanager
+def saved_findings(path: Path):
+    """Yield the current records of a run, a finding, or a verified export."""
+    root = path.resolve()
+    if root.is_file():
+        from fbv3.bundles import verify_bundle
+        from fbv3.replay import _extract
+        verify_bundle(root)
+        with tempfile.TemporaryDirectory(prefix="fbv3-findings-") as temporary:
+            extracted = Path(temporary) / "report"
+            _extract(root, extracted)
+            with saved_findings(extracted) as (rows, _, _editable):
+                yield rows, root, False
+        return
+    if (root / "fbv3.sqlite").is_file():
+        store = Store(root)
+        try:
+            yield store.triages(), root, True
+        finally:
+            store.close()
+        return
+    paths = [root / "triage.json"] if (root / "triage.json").is_file() else sorted((root / "results/findings").glob("*/triage.json"))
+    if not paths:
+        summary = report.load(root)
+        if summary:
+            yield (summary.get("triage") or {}).get("findings", []), root, False
+            return
+        raise ConfigError(f"no saved findings found in {root}")
+    rows = []
+    for path in paths:
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(item, dict) or not item.get("id"):
+                raise ValueError("missing finding ID")
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"cannot read finding {path}: {exc}") from exc
+        rows.append(item)
+    yield rows, root, False
+
+
 def command(args) -> int:
-    root = Path(args.run_dir).resolve()
-    if not (root / "fbv3.sqlite").is_file():
-        raise ConfigError(f"no run found in {root}")
-    store = Store(root)
-    try:
-        rows = store.triages()
+    with saved_findings(Path(args.run_dir)) as (rows, root, editable):
         if args.finding:
             rows = [r for r in rows if r["id"] == args.finding]
             if not rows:
                 raise ConfigError(f"unknown finding {args.finding}")
-        records = [inspect_record(r, root) for r in rows]
+        records = [inspect_record(r, root, editable=editable) for r in rows]
         if args.status:
             records = [r for r in records if r["status"] in args.status]
         if args.reportable:
@@ -68,7 +106,9 @@ def command(args) -> int:
                 print(record["reason"])
             for key, passed in record["checks"].items():
                 print(f"[{'pass' if passed else 'pending':7}] {CHECK_NAMES[key]}")
-            print(f"report: {root / record['report']}\nnext: {record['next_step']}")
+            location = (str(root) + "!/" + record["report"] if root.is_file() else
+                        str(root / "report.md") if (root / "triage.json").is_file() else str(root / record["report"]))
+            print(f"report: {location}\nnext: {record['next_step']}")
         elif records:
             print(f"{'READY':5} {'STATUS':18} {'UPSTREAM':16} FINDING")
             for record in records:
@@ -77,14 +117,12 @@ def command(args) -> int:
             print(f"Inspect a finding: fbv3 findings {root} FINDING_ID")
         else:
             print("No matching triaged findings.")
-    finally:
-        store.close()
     return 0
 
 
 def add_command(sub) -> None:
-    parser = sub.add_parser("findings", help="list saved findings and explain their verification gates")
-    parser.add_argument("run_dir")
+    parser = sub.add_parser("findings", help="inspect a saved run, report archive, or finding and explain its verification gates")
+    parser.add_argument("run_dir", help="run directory, exported report archive, or finding directory")
     parser.add_argument("finding", nargs="?", help="finding ID to inspect")
     parser.add_argument("--status", action="append", help="only this triage status (repeatable)")
     parser.add_argument("--reportable", action="store_true", help="only findings ready for upstream review")

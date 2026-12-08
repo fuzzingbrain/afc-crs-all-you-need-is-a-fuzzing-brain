@@ -153,6 +153,7 @@ cannot silently switch to a different workspace while a scan is running.
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
 ./fbv3.sh verify-bundle microtar-reports.tar.gz
 ./fbv3.sh verify-report microtar-reports.tar.gz
+./fbv3.sh findings microtar-reports.tar.gz
 ./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/microtar
 ./fbv3.sh minimize microtar-reports.tar.gz --finding FINDING_ID --timeout 120 -o minimizations/microtar
 ./fbv3.sh verify-fix microtar-reports.tar.gz --finding FINDING_ID --patch candidate.diff -o fix-verifications/microtar
@@ -163,6 +164,8 @@ cannot silently switch to a different workspace while a scan is running.
 ```
 
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
+`findings` accepts those same inputs and explains every current submission gate
+without an agent login. Report archives are verified before inspection.
 It needs Docker but no agent subscription. By default it checks the saved input
 and reviewed reproducer, extracts the exact source snapshot, rebuilds in a fresh
 container, and compares the sanitizer class and located fault with the report.
