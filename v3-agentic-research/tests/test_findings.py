@@ -4,6 +4,19 @@ from fbv3 import cli, triage
 from fbv3.bundles import export_bundle
 
 
+def test_stale_individual_answer_is_visible_even_for_a_known_issue(tmp_path):
+    from fbv3 import findings, policy
+    statements = [{"id": "first", "message": "old", "source": "upstream"}]
+    responses = [{"feedback_id": "first", "response": "checked", "evidence": "source:12"}]
+    record = {"id": "f", "status": "confirmed", "upstream_status": "known_issue",
+        "upstream_feedback": statements, "analysis": {"feedback_responses": responses},
+        "feedback_resolution": policy.evaluate_feedback(statements, responses)}
+    statements[0]["message"] = "edited upstream question"
+    result = findings.inspect_record(record, tmp_path)
+    assert result["feedback"] == {"total": 1, "answered": 0, "unanswered": ["first"], "pending": True}
+    assert "fbv3 triage" in result["next_step"]
+
+
 def saved(root, records):
     (root / "results").mkdir(parents=True)
     triage._json(root / "result.json", {"run_id": "old", "status": "completed", "triage": {"findings": records}})

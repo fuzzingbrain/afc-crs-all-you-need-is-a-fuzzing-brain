@@ -29,7 +29,7 @@ def collect(directory: Path) -> dict:
             publishing = report.pending_refresh(path)
             ready = 0 if publishing else sum(report.is_reportable(finding) for finding in findings)
             pending = sum(finding.get("status") == "needs_review" for finding in findings)
-            feedback = sum(bool(finding.get("feedback_pending")) for finding in findings)
+            feedback = sum(not report.reportability(finding)["checks"]["maintainer_feedback"] for finding in findings)
             runs.append({"directory": str(path), "run_id": summary.get("run_id", ""),
                 "name": summary.get("name") or path.name, "status": summary.get("status", "unknown"),
                 "operation": summary.get("operation") or {}, "elapsed_minutes": summary.get("elapsed_minutes", 0),
