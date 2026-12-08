@@ -54,6 +54,8 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
                       f"Status: **{finding['status']}**.\n\n"
                       f"[Finding report](results/findings/{finding_id}/report.md)\n\n"
                       "The archive includes the exact source snapshot and selected reproduction files.\n").encode()}
+    from fbv3.html_report import render
+    synthetic["report.html"] = render(envelope).encode()
     entries = [root / "results", root / "results/findings", *_tree_entries(directory)]
     if (root / "results/environment").is_dir():
         entries += _tree_entries(root / "results/environment")
@@ -109,8 +111,9 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
                 raise ConfigError("finding is not ready for submission: " + ", ".join(blocked))
     else:
         entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results")], {}
-        if (root / "results.sarif").is_file():
-            entries.append(root / "results.sarif")
+        for name in ("results.sarif", "report.html"):
+            if (root / name).is_file():
+                entries.append(root / name)
     dest.parent.mkdir(parents=True, exist_ok=True)
     manifest = {"format": "fbv3-report-bundle-v1", "run_id": summary.get("run_id", ""), "files": {}}
     fd, temporary = tempfile.mkstemp(prefix=".fbv3-export-", dir=dest.parent)

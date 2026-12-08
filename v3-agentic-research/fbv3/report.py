@@ -461,6 +461,8 @@ def write_markdown(store, summary: dict, run_dir: Path) -> Path:
     path.write_text(markdown(store, summary, run_dir))
     from fbv3.sarif import write
     write(store, run_dir)
+    from fbv3.html_report import write as write_html
+    write_html(summary, run_dir)
     return path
 
 def load(run_dir: Path) -> dict:

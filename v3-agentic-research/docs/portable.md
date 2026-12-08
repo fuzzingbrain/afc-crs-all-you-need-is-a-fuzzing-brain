@@ -24,6 +24,7 @@ git clone https://github.com/rxi/microtar targets/microtar
 ./fbv3.sh doctor
 ./fbv3.sh scan targets/microtar --budget 20 --duration 600 -o runs/microtar
 ./fbv3.sh view runs/microtar --report
+./fbv3.sh view runs/microtar --html
 ```
 
 `./fbv3.sh --help` (or `.\fbv3.ps1 --help`) shows the launcher's top-level

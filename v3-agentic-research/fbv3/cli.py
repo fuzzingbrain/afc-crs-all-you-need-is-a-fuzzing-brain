@@ -330,6 +330,10 @@ def cmd_view(args) -> int:
     if args.json:
         print(json.dumps(summary, indent=2, default=str))
         return 0
+    if args.html:
+        from fbv3.html_report import write
+        print(f"wrote {write(summary, run_dir).resolve()}")
+        return 0
     if args.report or args.write:
         from fbv3.store import Store
 
@@ -515,6 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
     view = sub.add_parser("view", help="summarize a run directory")
     view.add_argument("run_dir")
     view.add_argument("--json", action="store_true")
+    view.add_argument("--html", action="store_true", help="write an offline, searchable <run>/report.html")
     view.add_argument("--report", action="store_true",
                       help="print the full report: every hypothesis with its verdict, every crash")
     view.add_argument("--write", action="store_true",

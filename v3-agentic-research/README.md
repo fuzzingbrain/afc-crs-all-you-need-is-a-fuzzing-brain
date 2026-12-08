@@ -16,11 +16,15 @@ After installation, the shortest path from a local library to a report is:
 fbv3 doctor
 fbv3 scan /path/to/library --duration 1200 -o runs/my-library
 fbv3 view runs/my-library --report
+fbv3 view runs/my-library --html
 ```
 
 The directory name becomes the project name; add `--project NAME` or
 `--function API_NAME` when you want to choose them. `scan` and `run` accept
 the same flags and task files. `--dry-run` prints the resolved task.
+Each completed run also writes `report.html`: an offline, searchable review
+page with triage status, upstream disposition, submission gates, and links to
+the complete evidence. Open that file in a browser on any supported platform.
 
 Use `fbv3 runs` to find recent runs and `fbv3 watch runs/my-library` to follow
 one until it finishes. Both have a `--json` option for scripts. To move or
