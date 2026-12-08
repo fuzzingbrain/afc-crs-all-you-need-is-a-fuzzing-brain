@@ -143,7 +143,8 @@ in with. Each step says what it costs you in time.
 **1. FBv3** (Python 3.11+, half a minute):
 
 ```sh
-git clone <this repo> && cd afc-crs-all-you-need-is-a-fuzzing-brain/v3-agentic-research
+git clone https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git
+cd afc-crs-all-you-need-is-a-fuzzing-brain/v3-agentic-research
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
 ```
@@ -340,7 +341,8 @@ backend. Every attempted session remains in the run history.
 **3. FBv3 itself.** Python 3.11+:
 
 ```sh
-git clone <this repo> && cd v3-agentic-research
+git clone https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git
+cd afc-crs-all-you-need-is-a-fuzzing-brain/v3-agentic-research
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
 ```
