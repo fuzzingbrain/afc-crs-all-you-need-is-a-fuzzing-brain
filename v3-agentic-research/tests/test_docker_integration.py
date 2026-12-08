@@ -3,7 +3,8 @@
 Excluded by default (``addopts = -m 'not docker and not agent'``); run them
 with ``pytest -m docker``. They need docker and one OSS-Fuzz project image:
 
-    IMAGE=gcr.io/oss-fuzz/qf-zlib-c1 OVERLAY=/src/compress_fuzzer.c pytest -m docker
+    docker build -f docker/test-zlib.Dockerfile -t fbv3-test-zlib .
+    FBV3_TEST_IMAGE=fbv3-test-zlib pytest -m docker
 
 No agent and no network: these cover the machinery an agent drives.
 """
@@ -21,7 +22,7 @@ from fbv3.build.builder import build_harness
 from fbv3.sandbox import docker, image
 from fbv3.sandbox.workspace import Workspace
 
-IMAGE = os.environ.get("FBV3_TEST_IMAGE", "gcr.io/oss-fuzz/qf-zlib-c1")
+IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 OVERLAY = os.environ.get("FBV3_TEST_OVERLAY", "/src/compress_fuzzer.c")
 RUN_ID = "test-" + uuid.uuid4().hex[:8]
 

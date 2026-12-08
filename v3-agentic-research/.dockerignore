@@ -5,6 +5,7 @@
 !fbv3/**
 !docker/entrypoint.sh
 !docker/requirements-*.txt
+!docker/test-zlib*
 !fbv3.sh
 !fbv3.ps1
 !compose.yaml

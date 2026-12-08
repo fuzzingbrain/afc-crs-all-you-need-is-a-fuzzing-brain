@@ -9,6 +9,8 @@ For Windows, macOS, or a fresh Linux machine, start with the
 CLIs, persistent login/image storage, and the Linux toolchain. The
 [upstream verification guide](docs/upstream-policy.md) explains Security Proxy
 rules, maintainer feedback, and report revision.
+See [testing FBv3](docs/testing.md) for the unit, portable, and real-container
+checks used before a release.
 
 After installation, the shortest path from a local library to a report is:
 

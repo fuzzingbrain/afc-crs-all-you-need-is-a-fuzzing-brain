@@ -62,3 +62,20 @@ jobs:
       - name: Cleanup
         if: always()
         run: v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci down
+  docker-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e "./v3-agentic-research[dev]"
+      - name: Build pinned upstream zlib fixture
+        working-directory: v3-agentic-research
+        run: docker build --platform linux/amd64 --memory 4g --memory-swap 4g --cpu-period 100000 --cpu-quota 200000 -f docker/test-zlib.Dockerfile -t fbv3-test-zlib .
+      - name: Exercise real compiler, fuzzer, mounts, and cancellation
+        working-directory: v3-agentic-research
+        env:
+          FBV3_TEST_IMAGE: fbv3-test-zlib
+        run: python -m pytest -q -m docker
