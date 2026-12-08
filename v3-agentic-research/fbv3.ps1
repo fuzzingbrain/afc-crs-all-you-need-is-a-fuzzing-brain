@@ -16,8 +16,8 @@ FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Reports: view RUN, findings RUN, triage RUN, export RUN, reproduce REPORT, sarif RUN
-Continue: resume RUN, feedback RUN FINDING, sync-feedback RUN, policy --help
+Reports: view RUN, findings RUN, triage RUN, export RUN, verify-report REPORT, reproduce REPORT, sarif RUN
+Continue: resume RUN, recover RUN, minimize REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. See docs/portable.md for
@@ -73,20 +73,23 @@ if ($action -ne 'setup') { $upArgs += '--no-recreate' }
 Invoke-Compose -Arguments $upArgs
 if ($action -eq 'start') { exit 0 }
 if ($action -eq 'import-login') {
-    if ($remaining.Count -ne 2 -or $remaining[1] -notin @('claude', 'codex')) { throw 'usage: import-login claude|codex' }
+    if (($remaining.Count -ne 2 -and ($remaining.Count -ne 4 -or $remaining[2] -ne '--from')) -or $remaining[1] -notin @('claude', 'codex')) { throw 'usage: import-login claude|codex [--from FILE]' }
     $backend = $remaining[1]
-    if ($backend -eq 'codex') {
-        $credentialRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+    $profileRoot = if ($env:USERPROFILE) { $env:USERPROFILE } else { [Environment]::GetFolderPath('UserProfile') }
+    if ($remaining.Count -eq 4) {
+        $credential = $remaining[3]
+    } elseif ($backend -eq 'codex') {
+        $credentialRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $profileRoot '.codex' }
         $credential = Join-Path $credentialRoot 'auth.json'
     } else {
-        $credentialRoot = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+        $credentialRoot = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $profileRoot '.claude' }
         $credential = Join-Path $credentialRoot '.credentials.json'
     }
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "No file-based login found; use login $backend." }
     $previousEncoding = $OutputEncoding
     try {
         $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        Get-Content -Raw -LiteralPath $credential | & docker @compose exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login $backend
+        Get-Content -Raw -Encoding UTF8 -LiteralPath $credential | & docker @compose exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login $backend
         $result = $LASTEXITCODE
     } finally { $OutputEncoding = $previousEncoding }
     exit $result

@@ -30,6 +30,9 @@ elif a and a[0] == "inspect":
 elif a[:1] == ["exec"] and "label=fbv3.run" in a:
     print(os.environ.get("FBV3_TEST_ACTIVE", ""))
 elif "exec" in a:
+    if "import-login" in a and os.environ.get("FBV3_TEST_STDIN"):
+        with open(os.environ["FBV3_TEST_STDIN"], "wb") as f:
+            f.write(sys.stdin.buffer.read())
     sys.exit(int(os.environ.get("FBV3_TEST_EXIT", "0")))
 ''')
     if os.name == "nt":
@@ -113,3 +116,23 @@ def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
     result = subprocess.run([*prefix, "--help"], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and "scan SOURCE" in result.stdout
     assert not commands.exists()
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_import_login_reads_selected_unicode_file_through_stdin(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else (shutil.which("pwsh") or shutil.which("powershell")) if launcher == "powershell" else None
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    credential = workspace / "登录 文件.json"
+    payload = '{"token":"fake-only-秘密"}'
+    credential.write_text(payload, encoding="utf-8")
+    captured = workspace / "stdin.bin"
+    env["FBV3_TEST_STDIN"] = str(captured)
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "import-login", "codex", "--from", str(credential)], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert captured.read_text(encoding="utf-8").rstrip("\r\n") == payload
+    assert "fake-only-" not in commands.read_text() + result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    assert next(a for a in calls if "fbv3-container" in a)[-2:] == ["import-login", "codex"]

@@ -17,8 +17,8 @@ FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Reports: view RUN, findings RUN, triage RUN, export RUN, reproduce REPORT, sarif RUN
-Continue: resume RUN, feedback RUN FINDING, sync-feedback RUN, policy --help
+Reports: view RUN, findings RUN, triage RUN, export RUN, verify-report REPORT, reproduce REPORT, sarif RUN
+Continue: resume RUN, recover RUN, minimize REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. Windows uses fbv3.ps1 with the
@@ -67,11 +67,15 @@ if [[ "$action" == setup ]]; then recreate=(); fi
 "${compose[@]}" up --detach --wait --wait-timeout 180 --no-build "${recreate[@]}"
 if [[ "$action" == start ]]; then exit 0; fi
 if [[ "$action" == import-login ]]; then
+    if [[ $# != 2 && ! ( $# == 4 && "${3:-}" == --from ) ]]; then
+        echo "usage: import-login claude|codex [--from FILE]" >&2; exit 2
+    fi
     case "${2:-}" in
         codex) credential="${CODEX_HOME:-$HOME/.codex}/auth.json" ;;
         claude) credential="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" ;;
-        *) echo "usage: import-login claude|codex" >&2; exit 2 ;;
+        *) echo "usage: import-login claude|codex [--from FILE]" >&2; exit 2 ;;
     esac
+    if [[ $# == 4 ]]; then credential="$4"; fi
     [[ -f "$credential" ]] || { echo "No file-based login found; use login ${2}." >&2; exit 2; }
     exec "${compose[@]}" exec -T --user fbv3 --workdir /workspace toolbox fbv3-container import-login "$2" < "$credential"
 fi

@@ -41,6 +41,9 @@ If the host CLI is already logged in and stores credentials in a file, use
 `import-login codex` or `import-login claude` instead. Only the selected login
 file is transferred through standard input; FBv3 verifies that it represents a
 subscription and restores the previous container login if verification fails.
+Use `import-login codex --from /path/to/auth.json` when the selected file is
+stored somewhere else. This works in both launchers, including paths with
+spaces or Unicode characters; credential contents never become command arguments.
 
 ## First run on Windows
 
