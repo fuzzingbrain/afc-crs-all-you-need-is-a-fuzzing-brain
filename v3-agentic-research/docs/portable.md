@@ -165,6 +165,24 @@ replacement toolchain. All build files, full output, and `reproduction.json`
 remain in the selected output directory. The same command works through
 `fbv3.ps1` on Windows.
 
+For an offline transfer, save the exact runner and toolchain images alongside
+the report, copy both directories to the destination workspace, then load them:
+
+```bash
+./fbv3.sh export-images microtar-reports.tar.gz --finding FINDING_ID -o image-bundles/microtar
+./fbv3.sh import-images image-bundles/microtar
+./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/offline
+```
+
+The image bundle contains a Docker archive and a SHA-256 manifest. It carries
+only content-addressed `fbv3-evidence` image tags; importing checks the archive
+before loading it, then verifies each image's execution content. Current
+reports find these aliases automatically even when Docker's image store changes
+the image ID. Older reports without a content fingerprint can use the printed
+alias with `reproduce --image ALIAS --allow-image-change`, which records both
+identities. Image bundles may be large and are kept outside the code checkout's
+tracked files, along with other default reproduction directories.
+
 Run `setup` again after updating the checkout to rebuild the toolbox. Credentials
 and images remain in their volumes. `shell` opens an interactive toolbox shell;
 `engine IMAGE_COMMAND...` addresses its private Docker Engine.

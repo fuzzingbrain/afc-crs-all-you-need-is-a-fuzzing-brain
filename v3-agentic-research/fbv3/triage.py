@@ -283,7 +283,7 @@ def _image_ref(tag: str, *, deadline: float | None = None) -> dict:
 def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False, deadline: float | None = None) -> dict:
     """Use a locally available exact image, preserving any explicit replacement."""
     refs = list(dict.fromkeys(filter(None, [saved.get("reference"), saved.get("id"),
-                                         *(saved.get("digests") or [])])))
+                                         *(saved.get("digests") or []), evidence_image_ref(saved)])))
     if not saved.get("id") and not saved.get("content_sha256"):
         # Older reports may contain only a requested reference.
         refs = list(dict.fromkeys([*refs, saved.get("requested") or fallback]))
@@ -307,6 +307,11 @@ def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False, dea
     raise ConfigError(f"saved image is unavailable: {saved.get('reference') or requested}; "
                       "load the original Docker image, or select an installed replacement and set "
                       "triage.allow_image_change=true to record the changed environment")
+
+
+def evidence_image_ref(saved: dict) -> str:
+    digest = saved.get("content_sha256", "")
+    return "fbv3-evidence:sha256-" + digest if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) else ""
 
 
 def preserve_environment(task, run_dir: Path, source: Path) -> dict:

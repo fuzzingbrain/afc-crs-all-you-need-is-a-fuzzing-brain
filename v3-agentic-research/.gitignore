@@ -5,4 +5,10 @@
 
 .venv/
 runs/
+reproductions/
+minimizations/
+fix-verifications/
+image-bundles/
+*-reports.tar.gz
+*-report.tar.gz
 *.egg-info/
