@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
+import posixpath
+import shutil
 import tarfile
+import tempfile
 import time
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fbv3 import triage
-from fbv3.bundles import verify_bundle
+from fbv3.bundles import _safe_name, verify_bundle
 from fbv3.config import ConfigError
 from fbv3.fuzz.fuzzer import is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
@@ -27,14 +31,56 @@ def _read(path: Path) -> dict:
 
 
 def _extract(path: Path, destination: Path) -> None:
-    destination.mkdir(parents=True, exist_ok=False)
+    if destination.exists() or destination.is_symlink():
+        raise ConfigError(f"extraction destination already exists: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".fbv3-extract-", dir=destination.parent))
     try:
         with tarfile.open(path, "r:gz") as archive:
-            # data_filter rejects links escaping the destination, special files,
-            # and unsafe ownership/modes while preserving executable scripts.
-            archive.extractall(destination, filter="data")
-    except (OSError, tarfile.TarError, ValueError) as exc:
+            # Python 3.11.2 (Debian 12) predates tarfile's extraction filters.
+            # Validate the entire layout and write files before creating links.
+            members = {}
+            for item in archive.getmembers():
+                name = item.name.rstrip("/") if item.isdir() else item.name
+                if not _safe_name(name) or (os.name == "nt" and ":" in name) or name in members or not (item.isfile() or item.isdir() or item.issym() or item.islnk()):
+                    raise ConfigError(f"unsafe or repeated archive entry: {name}")
+                members[name] = item
+            for name, item in members.items():
+                if any(parent.as_posix() in members and not members[parent.as_posix()].isdir() for parent in PurePosixPath(name).parents):
+                    raise ConfigError(f"archive entry has a non-directory parent: {name}")
+                if item.issym() or item.islnk():
+                    target = item.linkname
+                    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target) if item.issym() else target)
+                    if target.startswith("/") or "\\" in target or not _safe_name(resolved):
+                        raise ConfigError(f"unsafe archive link: {name}")
+                    if item.islnk() and (resolved not in members or not members[resolved].isfile()):
+                        raise ConfigError(f"archive hardlink does not name a regular file: {name}")
+            for name, item in members.items():
+                target = temporary / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if item.isdir():
+                    target.mkdir(exist_ok=True)
+                elif item.isfile():
+                    with archive.extractfile(item) as source, target.open("xb") as output:
+                        shutil.copyfileobj(source, output)
+                    target.chmod((item.mode & 0o755) | 0o600)
+            for name, item in members.items():
+                if item.islnk():
+                    os.link(temporary / posixpath.normpath(item.linkname), temporary / name)
+                elif item.issym():
+                    (temporary / name).symlink_to(item.linkname)
+            for name, item in members.items():
+                if item.issym() and not (temporary / name).resolve().is_relative_to(temporary):
+                    raise ConfigError(f"archive symlink leaves the extracted tree: {name}")
+            for name, item in members.items():
+                if item.isdir():
+                    (temporary / name).chmod((item.mode & 0o755) | 0o700)
+        temporary.rename(destination)
+    except (OSError, tarfile.TarError, ValueError, RuntimeError) as exc:
         raise ConfigError(f"cannot extract saved report data: {exc}") from exc
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)
 
 
 def _select(root: Path, finding_id: str) -> Path:

@@ -89,3 +89,30 @@ def test_source_extraction_rejects_escape_links(tmp_path):
     with pytest.raises(ConfigError, match="extract"):
         replay._extract(path, tmp_path / "out")
     assert not (tmp_path / "outside").exists()
+
+
+def test_source_extraction_supports_old_python_and_internal_hardlinks(tmp_path, monkeypatch):
+    path = tmp_path / "source.tar.gz"
+    with tarfile.open(path, "w:gz") as archive:
+        item = tarfile.TarInfo("src/file")
+        item.size, item.mode = 3, 0o755
+        archive.addfile(item, io.BytesIO(b"abc"))
+        item = tarfile.TarInfo("src/alias")
+        item.type, item.linkname = tarfile.LNKTYPE, "src/file"
+        archive.addfile(item)
+    monkeypatch.setattr(tarfile.TarFile, "extractall", lambda *a, **k: pytest.fail("uses version-specific extraction"))
+    replay._extract(path, tmp_path / "out")
+    assert (tmp_path / "out/src/alias").read_bytes() == b"abc"
+    assert (tmp_path / "out/src/file").stat().st_mode & 0o111
+
+
+def test_source_extraction_checks_link_resolution_after_all_links_exist(tmp_path):
+    path = tmp_path / "bad.tar.gz"
+    with tarfile.open(path, "w:gz") as archive:
+        for name, target in (("src/a", "b/../../outside"), ("src/b", ".")):
+            item = tarfile.TarInfo(name)
+            item.type, item.linkname = tarfile.SYMTYPE, target
+            archive.addfile(item)
+    with pytest.raises(ConfigError, match="leaves"):
+        replay._extract(path, tmp_path / "out")
+    assert not (tmp_path / "out").exists()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import ntpath
 import os
 import posixpath
 import tarfile
@@ -26,7 +27,8 @@ def _digest(stream) -> str:
 
 def _safe_name(name: str) -> bool:
     return (bool(name) and name != "." and posixpath.normpath(name) == name and
-            not name.startswith("/") and ".." not in PurePosixPath(name).parts and "\\" not in name)
+            not name.startswith("/") and not ntpath.splitdrive(name)[0] and
+            ".." not in PurePosixPath(name).parts and "\\" not in name)
 
 
 def export_bundle(run_dir: Path, destination: Path | None = None) -> Path:

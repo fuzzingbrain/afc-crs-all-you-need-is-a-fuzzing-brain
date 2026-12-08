@@ -61,7 +61,7 @@ def test_export_rejects_running_scan_and_recursive_destination(tmp_path):
         export_bundle(root)
 
 
-@pytest.mark.parametrize("name", ["../escape", "/absolute", "./alias", "report.md"])
+@pytest.mark.parametrize("name", ["../escape", "/absolute", "./alias", "report.md", "C:/escape"])
 def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
     path = tmp_path / "bad.tar.gz"
     with tarfile.open(path, "w:gz") as tar:
