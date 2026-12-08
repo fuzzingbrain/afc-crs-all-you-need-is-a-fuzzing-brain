@@ -64,9 +64,6 @@ def _cleanup_interrupted(store, run_id: str, *, force: bool) -> dict:
 def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> dict:
     """The scan already cleaned up; regenerate its saved reports without agents."""
     old = report.load(root)
-    if (root / "shared/src").is_dir() and not (root / "results/source.json").exists():
-        from fbv3.provenance import record_source
-        record_source(root, root / "shared/src", requested_revision=json.loads(run["task"]).get("revision", ""), recovered=True)
     from fbv3.operations import current as current_operation, finish as finish_operation
     operation = current_operation(store)
     cleanup = _cleanup_interrupted(store, run["id"], force=force) if operation else {"removed_containers": 0, "processes": []}
@@ -91,6 +88,9 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
             except (OSError, ValueError):
                 pass
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+    if (root / "shared/src").is_dir() and not (root / "results/source.json").exists():
+        from fbv3.provenance import record_source
+        record_source(root, root / "shared/src", requested_revision=json.loads(run["task"]).get("revision", ""), recovered=True)
     try:
         from fbv3.triage import package_pending
         package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src", logic_groups=groups)
