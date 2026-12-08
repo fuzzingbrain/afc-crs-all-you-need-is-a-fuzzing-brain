@@ -58,8 +58,9 @@ def test_parse_export_survives_empty_input():
 
 def test_the_export_script_is_bounded_and_isolated():
     script = coverage.export_script("/ws/out/coverage/fuzz", "/ws/fuzz/global/corpus", "/ws/coverage/prof-a")
-    assert "timeout 30" in script  # one slow input cannot hang the export
-    assert "/ws/coverage/prof-a" in script and "rm -rf /ws/coverage/prof-a" in script
+    assert 'remaining=2' in script and 'timeout -k 1 "$remaining"' in script
+    assert "/ws/coverage/prof-a" in script and 'rm -rf "$prof"' in script
+    assert 'LLVMFuzzerRunDriver' in script and '-runs=0' in script
     assert "PATH=/ws/out/llvm" in script  # the tools that match the build
     assert "empty_input" in script  # always at least one profile
 
@@ -113,6 +114,20 @@ def test_collect_functions_parses_a_good_export(tmp_path):
     ws = FakeWS(tmp_path, stdout=json.dumps(EXPORT).encode())
     rows, err = coverage.collect_functions(ws, coverage_binary="/ws/b", corpus_dir="/ws/c")
     assert not err and len(rows) == 3
+
+
+def test_coverage_timeout_runs_inside_the_workspace(tmp_path):
+    calls = []
+    class WS(FakeWS):
+        def exec(self, argv, *, timeout=600, **kw):
+            calls.append((argv, timeout))
+            return super().exec(argv, timeout=timeout, **kw)
+    rows, error = coverage.collect_functions(WS(tmp_path, stdout=json.dumps(EXPORT).encode()),
+        coverage_binary="/ws/a 'quoted' $name", corpus_dir="/ws/corpus", timeout_s=17)
+    assert not error and rows
+    assert calls[0][0][:4] == ["timeout", "-k", "5", "17"]
+    assert calls[0][1] == 27
+    assert "binary='/ws/a " in calls[0][0][-1]
 
 
 # -- the symbol fallback -----------------------------------------------------------------------

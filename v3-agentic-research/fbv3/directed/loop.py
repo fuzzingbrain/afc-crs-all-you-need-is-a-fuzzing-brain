@@ -346,19 +346,26 @@ class DirectedRun:
     def _collect_coverage(self, timeout_s: int = 600) -> tuple[list[coverage.FunctionRow], str]:
         if not self._has_coverage():
             return [], "no coverage build"
+        remaining = int(self._left())
+        if remaining <= 0:
+            return [], "stage deadline exhausted"
         return coverage.collect_functions(
             self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
-            corpus_dir="/ws/fuzz/global/corpus", timeout_s=timeout_s)
+            corpus_dir="/ws/fuzz/global/corpus", timeout_s=min(timeout_s, remaining))
 
     def _build_function_index(self) -> dict:
-        rows, err = self._collect_coverage(timeout_s=self.task.agents.roles["mapper"].timeout_s)
+        allowance = max(1, min(120, int(max(0, self._left()) * 0.25)))
+        logger.info("%s: collecting initial function coverage (up to %ds)", self.lg.name, allowance)
+        rows, err = self._collect_coverage(timeout_s=min(self.task.agents.roles["mapper"].timeout_s, allowance))
         if err:
             # No coverage build (a prebuilt target, or the coverage build failed):
             # fall back to the ASan binary's symbols. Linked, not executed, so
             # there is no A set and the mapper's list drives the queue.
             logger.warning("%s: coverage index unavailable (%s); using the binary's symbols",
                            self.lg.name, err)
-            rows, sym_err = symbols.linked_functions(self.ws, binary="/ws/out/address/" + self.lg.binary)
+            rows, sym_err = (symbols.linked_functions(self.ws, binary="/ws/out/address/" + self.lg.binary,
+                timeout_s=max(1, min(60, int(self._left() * 0.25)))) if self._left() > 0 else
+                ([], "stage deadline exhausted"))
             if sym_err:
                 logger.warning("%s: symbol index also unavailable: %s", self.lg.name, sym_err)
             self.store.emit("function_index", lg=self.lg.name, source="symbols", functions=len(rows),
@@ -366,6 +373,7 @@ class DirectedRun:
             self.index_source = "symbols" if rows else "none"
             self.index_error = sym_err or err
         self._fn_rows = rows
+        logger.info("%s: indexed %d functions from %s", self.lg.name, len(rows), self.index_source)
         coverage.write_index(rows, self.function_index)
         return coverage.snapshot(rows, self.ws.path("coverage/snapshot_initial.json"))
 
@@ -793,6 +801,8 @@ class DirectedRun:
             summary["function_index"] = {"source": self.index_source,
                                          "functions": len(self._fn_rows),
                                          "error": self.index_error}
+            if self._left() <= 0:
+                return summary
             if not self._fn_rows:
                 logger.error("%s: there is no function index at all (%s) -- the finder queue will be "
                              "the mapper's list only and nothing can verify its names",
@@ -942,6 +952,7 @@ class DirectedRun:
             "artifacts_skipped": dict(self._monitor.skipped) if self._monitor else {},
             "seeds": self.store.seed_count(self.lg.name),
             "coverage_final": final,
+            "coverage_final_error": err,
             "elapsed_s": round(time.monotonic() - self._t0, 1),
         }
         used = report["elapsed_s"]

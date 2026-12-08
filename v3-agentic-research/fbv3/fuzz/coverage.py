@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -37,28 +39,52 @@ class FunctionRow:
         return asdict(self)
 
 
-def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000) -> str:
+def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
+                  replay_seconds: int = 300) -> str:
     return f"""
 set -e
 export PATH=/ws/out/llvm:$PATH
-rm -rf {prof_dir} && mkdir -p {prof_dir}
-trap 'rm -rf {prof_dir}' EXIT
-: > {prof_dir}/empty_input
-i=0
-if [ -d "{corpus_dir}" ]; then
-  for f in "{corpus_dir}"/*; do
+binary={shlex.quote(coverage_binary)}
+corpus={shlex.quote(corpus_dir)}
+prof={shlex.quote(prof_dir)}
+rm -rf "$prof" && mkdir -p "$prof"
+trap 'rm -rf "$prof"' EXIT
+: > "$prof/empty_input"
+deadline=$((SECONDS + {max(1, int(replay_seconds))}))
+# A libFuzzer coverage binary can replay its initial corpus in one process.
+# This avoids thousands of startup/loader costs on a resumed hunt.
+batch_ok=false
+if [ -d "$corpus" ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
+  mkdir "$prof/batch-corpus"
+  n=0
+  for f in "$corpus"/*; do
     [ -f "$f" ] || continue
-    LLVM_PROFILE_FILE="{prof_dir}/$i.profraw" timeout 30 "{coverage_binary}" "$f" >/dev/null 2>&1 || true
+    ln -s "$f" "$prof/batch-corpus/$n"
+    n=$((n+1))
+    [ "$n" -ge {max(1, int(max_inputs))} ] && break
+  done
+  if LLVM_PROFILE_FILE="$prof/batch-%p.profraw" timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
+    batch_ok=true
+  fi
+fi
+i=0
+if [ "$batch_ok" = false ] && [ -d "$corpus" ]; then
+  for f in "$corpus"/*; do
+    [ -f "$f" ] || continue
+    remaining=$((deadline - SECONDS))
+    [ "$remaining" -gt 0 ] || break
+    [ "$remaining" -le 2 ] || remaining=2
+    LLVM_PROFILE_FILE="$prof/$i.profraw" timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1 || true
     i=$((i+1))
-    [ $i -ge {max_inputs} ] && break
+    [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
-LLVM_PROFILE_FILE="{prof_dir}/empty.profraw" timeout 30 "{coverage_binary}" {prof_dir}/empty_input >/dev/null 2>&1 || true
-llvm-profdata merge -sparse {prof_dir}/*.profraw -o {prof_dir}/merged.profdata
-llvm-cov export -instr-profile={prof_dir}/merged.profdata -skip-expansions -Xdemangler=c++filt \\
-  "{coverage_binary}" 2>{prof_dir}/export.err \\
-  || {{ echo "demangling export failed:" >&2; cat {prof_dir}/export.err >&2; \\
-       llvm-cov export -instr-profile={prof_dir}/merged.profdata "{coverage_binary}"; }}
+LLVM_PROFILE_FILE="$prof/empty.profraw" timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
+llvm-profdata merge -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
+llvm-cov export -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\
+  "$binary" 2>"$prof/export.err" \\
+  || {{ echo "demangling export failed:" >&2; cat "$prof/export.err" >&2; \\
+       llvm-cov export -instr-profile="$prof/merged.profdata" "$binary"; }}
 """
 
 DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
@@ -121,7 +147,10 @@ def parse_export(data: dict) -> list[FunctionRow]:
 def collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int = 900) -> tuple[list[FunctionRow], str]:
     """(rows, error). Each call uses its own profile dir, so concurrent exports never clash."""
     prof_dir = f"/ws/coverage/prof-{uuid.uuid4().hex[:12]}"
-    res = ws.exec(["bash", "-lc", export_script(coverage_binary, corpus_dir, prof_dir)], timeout=timeout_s)
+    timeout_s = max(1, int(timeout_s))
+    started = time.monotonic()
+    script = export_script(coverage_binary, corpus_dir, prof_dir, replay_seconds=max(1, int(timeout_s * 0.7)))
+    res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     if res.returncode != 0:
         return [], f"coverage export failed (exit {res.returncode}): {res.stderr.decode('utf-8', 'replace')[-1500:]}"
     try:
@@ -129,7 +158,8 @@ def collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: i
     except ValueError as exc:
         return [], f"llvm-cov export did not produce JSON: {exc}"
     rows = parse_export(data)
-    return demangle(ws, rows), ""
+    remaining = int(timeout_s - (time.monotonic() - started))
+    return (demangle(ws, rows, timeout_s=min(120, remaining)) if remaining > 0 else rows), ""
 
 
 def demangle(ws, rows: list[FunctionRow], timeout_s: int = 120) -> list[FunctionRow]:
@@ -143,7 +173,7 @@ def demangle(ws, rows: list[FunctionRow], timeout_s: int = 120) -> list[Function
     mangled = sorted({r.name for r in rows if r.name.startswith("_Z")})
     if not mangled:
         return rows
-    res = ws.exec(["bash", "-lc", DEMANGLE], timeout=timeout_s,
+    res = ws.exec(["timeout", "-k", "5", str(max(1, timeout_s)), "bash", "-lc", DEMANGLE], timeout=timeout_s + 10,
                   stdin=("\n".join(mangled) + "\n").encode())
     out = res.stdout.decode("utf-8", "replace").splitlines()
     if len(out) != len(mangled):

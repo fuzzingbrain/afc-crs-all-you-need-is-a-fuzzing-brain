@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shlex
 from pathlib import Path
 
 from fbv3.fuzz.coverage import NON_PROJECT, FunctionRow
@@ -54,7 +55,9 @@ def _end_line(path: Path, start: int, limit: int = 2000) -> int:
 
 def linked_functions(ws, *, binary: str, timeout_s: int = 600) -> tuple[list[FunctionRow], str]:
     """(rows, error) for the functions linked into ``binary`` (a container path)."""
-    res = ws.exec(["bash", "-lc", SCRIPT.format(binary=binary)], timeout=timeout_s)
+    timeout_s = max(1, int(timeout_s))
+    script = SCRIPT.format(binary="__FBV3_BINARY__").replace('"__FBV3_BINARY__"', shlex.quote(binary))
+    res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     text = res.stdout.decode("utf-8", "replace")
     if "==FBV3-SPLIT==" not in text:
         return [], (f"symbol listing failed (exit {res.returncode}): "

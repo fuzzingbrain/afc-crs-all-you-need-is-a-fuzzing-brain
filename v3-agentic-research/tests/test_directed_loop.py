@@ -608,6 +608,20 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     assert out["function_index"] == {"source": "none", "functions": 0, "error": "no debug info"}
 
 
+def test_coverage_cannot_consume_the_remaining_stage_budget(tmp_path, monkeypatch):
+    run, _, store = make(tmp_path)
+    run._deadline = time.monotonic() + 60
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
+    calls = []
+    monkeypatch.setattr("fbv3.directed.loop.coverage.collect_functions",
+        lambda ws, **kw: (calls.append(kw["timeout_s"]) or [FunctionRow("f", "/src/f.c", 1, 2, 1)], ""))
+    run._build_function_index()
+    assert 1 <= calls[0] <= 15
+    run._deadline = time.monotonic() - 1
+    assert run._collect_coverage() == ([], "stage deadline exhausted")
+    assert len(calls) == 1
+
+
 def test_the_summary_counts_functions_a_finder_reached_not_queued(tmp_path):
     """A 900s stage can queue forty functions and reach two; saying 40 is a lie."""
     run, pool, store = make(tmp_path)
