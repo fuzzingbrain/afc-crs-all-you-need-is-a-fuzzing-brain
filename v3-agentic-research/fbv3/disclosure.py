@@ -74,8 +74,9 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", finding_id):
         raise ConfigError("select one saved finding ID")
     schema = {"status": None, "date_submitted": None, "date_confirmed": None, "date_fixed": None,
+              "severity": None, "cwe": None, "affected_versions": None, "discoverer": None, "notes": None,
               "submission": {"channel", "link", "response"}, "advisory": {"cve", "link"},
-              "fix": {"status", "commit", "link", "fixed_version"}}
+              "fix": {"status", "commit", "link", "fixed_version", "fix_description"}}
     if set(changes) - schema.keys() or any(
         (not isinstance(value, str) if schema[key] is None else
          not isinstance(value, dict) or set(value) - schema[key] or any(not isinstance(item, str) for item in value.values()))
@@ -83,6 +84,10 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
         raise ConfigError("unknown or invalid disclosure metadata fields")
     if changes.get("status") not in (None, "recorded", "submitted", "confirmed"):
         raise ConfigError("disclosure status must be recorded, submitted, or confirmed")
+    if changes.get("severity") not in (None, "", "critical", "high", "medium", "low", "info"):
+        raise ConfigError("invalid disclosure severity")
+    if changes.get("cwe") and not re.fullmatch(r"CWE-[1-9][0-9]*", changes["cwe"]):
+        raise ConfigError("CWE must use CWE-NNN format")
     if (changes.get("fix") or {}).get("status") not in (None, "fixed", "pending"):
         raise ConfigError("fix status must be fixed or pending")
     for key in ("date_submitted", "date_confirmed", "date_fixed"):
@@ -174,6 +179,8 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
 def command(args) -> int:
     changes = {}
     for argument, path in (("status", "status"), ("submitted_at", "date_submitted"),
+            ("severity", "severity"), ("cwe", "cwe"), ("affected_versions", "affected_versions"),
+            ("discoverer", "discoverer"), ("fix_description", "fix.fix_description"),
             ("confirmed_at", "date_confirmed"), ("fixed_at", "date_fixed"),
             ("channel", "submission.channel"), ("url", "submission.link"),
             ("cve", "advisory.cve"), ("advisory_url", "advisory.link"),
@@ -191,6 +198,11 @@ def command(args) -> int:
             changes.setdefault("submission", {})["response"] = Path(args.response_file).read_text(encoding="utf-8")
         except OSError as exc:
             raise ConfigError(f"cannot read response file: {exc}") from exc
+    if args.notes_file:
+        try:
+            changes["notes"] = Path(args.notes_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(f"cannot read notes file: {exc}") from exc
     result = update(Path(args.run_dir), args.finding, changes, patch=Path(args.patch) if args.patch else None,
                     verification=Path(args.verification) if args.verification else None)
     print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -202,6 +214,11 @@ def add_command(sub) -> None:
     p.add_argument("run_dir")
     p.add_argument("finding")
     p.add_argument("--status", choices=("recorded", "submitted", "confirmed"))
+    p.add_argument("--severity", choices=("critical", "high", "medium", "low", "info"))
+    p.add_argument("--cwe", help="reviewed weakness identifier, such as CWE-787")
+    p.add_argument("--affected-versions", help="reviewed affected release range; the tested commit remains in the report")
+    p.add_argument("--discoverer", help="researcher credit for this finding")
+    p.add_argument("--notes-file", help="UTF-8 file containing additional report notes")
     p.add_argument("--channel")
     p.add_argument("--url", help="existing submission URL")
     p.add_argument("--response-file", help="file containing the maintainer response")
@@ -214,6 +231,7 @@ def add_command(sub) -> None:
     p.add_argument("--fix-commit")
     p.add_argument("--fix-url")
     p.add_argument("--fixed-version")
+    p.add_argument("--fix-description")
     p.add_argument("--patch", help="local patch to retain with the report")
     p.add_argument("--verification", help="completed verify-fix directory to retain with this finding")
     p.set_defaults(func=command)

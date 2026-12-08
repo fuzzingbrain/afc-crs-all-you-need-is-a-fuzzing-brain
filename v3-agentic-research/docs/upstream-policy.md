@@ -181,11 +181,16 @@ fbv3 disclosure runs/mylib FINDING_ID --status submitted \
   --channel GitHub --url https://github.com/OWNER/REPO/issues/123 --submitted-at 2026-12-01
 fbv3 disclosure runs/mylib FINDING_ID --cve CVE-2026-12345 \
   --fix-status fixed --fix-commit COMMIT --fixed-version 1.2.3 --patch fix.diff
+fbv3 disclosure runs/mylib FINDING_ID --affected-versions '1.0 through 1.2' \
+  --severity high --cwe CWE-787 --discoverer 'Researcher Name' --notes-file notes.txt
 ```
 
 These commands update the O2-compatible `vuln.yaml` and report, preserve the
 previous revision, and retain an optional patch with its SHA-256. With no
-options the command prints the current metadata. Retriage retains disclosure
+options the command prints the current metadata. `--fix-description` records
+the actual upstream fix separately from the triager's suggested fix. Reviewed
+release ranges and researcher credit can be added after the initial scan;
+these edits do not satisfy or bypass any technical verification gate. Retriage retains disclosure
 metadata and patch files. Verified maintainer feedback marked `accepted` or
 `fixed` also supplies the official acknowledgement in `vuln.yaml`; dates,
 release versions, and advisory IDs are never guessed. Recording a disclosure

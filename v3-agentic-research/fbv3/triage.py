@@ -559,6 +559,8 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     if record.get("disclosure") or disclosure["status"] != "recorded":
         lines += ["", "## Disclosure", "", f"Record status: **{disclosure['status']}**."]
         for label, value in (("Submission", disclosure["submission"].get("link")),
+                ("Affected versions", disclosure.get("affected_versions")), ("Severity", disclosure.get("severity")),
+                ("CWE", disclosure.get("cwe")), ("Discoverer", disclosure.get("discoverer")),
                 ("Submitted", disclosure.get("date_submitted")), ("Confirmed", disclosure.get("date_confirmed")),
                 ("Advisory", disclosure["advisory"].get("cve")), ("Advisory URL", disclosure["advisory"].get("link")),
                 ("Fix", disclosure["fix"].get("link") or disclosure["fix"].get("commit")),
@@ -567,6 +569,10 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                 ("Local fix verification", disclosure["fix"].get("verification_file"))):
             if value:
                 lines.append(f"- {label}: {value}")
+        if disclosure["fix"].get("fix_description"):
+            lines += ["", "### Recorded fix", "", disclosure["fix"]["fix_description"]]
+        if disclosure.get("notes"):
+            lines += ["", "### Additional notes", "", disclosure["notes"]]
     lines.append("")
     text = "\n".join(lines)
     atomic_text(dest / "report.md", text)

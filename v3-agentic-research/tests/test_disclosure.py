@@ -77,3 +77,23 @@ def test_only_verified_maintainer_feedback_sets_official_record_status():
 def test_disclosure_parser_preserves_file_paths():
     args = cli.build_parser().parse_args(["disclosure", "run", "f-one", "--response-file", "reply.txt", "--patch", "fix.diff"])
     assert args.response_file == "reply.txt" and args.patch == "fix.diff"
+
+
+def test_reviewed_report_fields_update_o2_yaml_without_changing_technical_gates(tmp_path, capsys):
+    root = tmp_path / "run"
+    dest = finding(root)
+    notes = tmp_path / "notes 中文.txt"
+    notes.write_text("Release range checked against upstream tags.\n", encoding="utf-8")
+    assert cli.main(["disclosure", str(root), "f-one", "--severity", "high", "--cwe", "CWE-787",
+        "--affected-versions", "1.0 through 1.2", "--discoverer", "Researcher",
+        "--fix-description", "Bound the destination copy.", "--notes-file", str(notes)]) == 0
+    capsys.readouterr()
+    meta = yaml.safe_load((dest / "vuln.yaml").read_text())
+    assert meta["affected_versions"] == "1.0 through 1.2" and meta["cwe"] == "CWE-787"
+    assert meta["discoverer"] == "Researcher" and meta["severity"] == "high"
+    assert meta["fix"]["fix_description"] == "Bound the destination copy."
+    assert meta["notes"] == notes.read_text()
+    assert "1.0 through 1.2" in (dest / "report.md").read_text()
+    assert not report.load(root)["reportable_bugs"]
+    with pytest.raises(ConfigError, match="CWE"):
+        disclosure.update(root, "f-one", {"cwe": "787"})
