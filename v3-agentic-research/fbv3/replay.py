@@ -148,7 +148,8 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             raise ConfigError(f"requested reproduction image is not installed: {image}")
         exact = bool(actual["id"] == saved.get("id") or
                      (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"]) or
-                     image in [saved.get("reference"), *(saved.get("digests") or [])])
+                     (("@sha256:" in image or image.startswith("sha256:")) and
+                      image in [saved.get("reference"), *(saved.get("digests") or [])]))
         if not exact and not allow_image_change:
             raise ConfigError("--image differs from the saved environment; use --allow-image-change to record the replacement")
         actual = {**actual, "original": saved, "changed": not exact}

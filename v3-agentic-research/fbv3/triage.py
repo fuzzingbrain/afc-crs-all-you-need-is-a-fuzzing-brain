@@ -289,7 +289,11 @@ def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False, dea
     options = {"deadline": deadline} if deadline is not None else {}
     for ref in refs:
         actual = _image_ref(ref, **options)
-        if actual.get("id"):
+        immutable = "@sha256:" in ref or ref.startswith("sha256:")
+        exact = bool(actual.get("id") and (actual["id"] == saved.get("id") or
+                     (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"]) or
+                     immutable or not (saved.get("id") or saved.get("content_sha256"))))
+        if exact:
             return {**actual, "reference": ref, "original": saved, "changed": False}
     requested = fallback or saved.get("requested", "")
     actual = _image_ref(requested, **options)

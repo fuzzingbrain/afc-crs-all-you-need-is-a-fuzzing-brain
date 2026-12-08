@@ -165,6 +165,15 @@ def test_saved_image_resolution_requires_exact_content_or_explicit_change(monkey
     assert triage.resolve_image(saved, "repo:tag")["reference"] == "old-id"
 
 
+def test_mutable_saved_tag_cannot_silently_change_the_toolchain(monkeypatch):
+    saved = {"id": "old-id", "reference": "repo:tag", "requested": "repo:tag", "content_sha256": "original"}
+    replacement = {"id": "new-id", "reference": "repo:tag", "content_sha256": "replacement"}
+    monkeypatch.setattr(triage, "_image_ref", lambda ref: replacement if ref == "repo:tag" else {})
+    with pytest.raises(triage.ConfigError, match="saved image is unavailable"):
+        triage.resolve_image(saved, "repo:tag")
+    assert triage.resolve_image(saved, "repo:tag", allow_change=True)["changed"]
+
+
 def test_image_identity_normalizes_classic_and_containerd_metadata(monkeypatch):
     base = {"Architecture": "amd64", "Os": "linux", "RootFS": {"Layers": ["sha256:layer"]},
             "Config": {"Env": ["PATH=/bin"], "Cmd": ["bash"]}}

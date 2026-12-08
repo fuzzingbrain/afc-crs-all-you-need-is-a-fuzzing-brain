@@ -91,6 +91,17 @@ def test_source_extraction_rejects_escape_links(tmp_path):
     assert not (tmp_path / "outside").exists()
 
 
+def test_explicit_same_tag_requires_unchanged_image_content(tmp_path, monkeypatch):
+    root, finding, image = saved_report(tmp_path)
+    manifest_path = root / "results/environment/manifest.json"
+    manifest = replay._read(manifest_path)
+    manifest["toolchain"]["reference"] = "image:tag"
+    triage._json(manifest_path, manifest)
+    monkeypatch.setattr(triage, "_image_ref", lambda ref: {"id": "replacement", "reference": ref, "content_sha256": "different"})
+    with pytest.raises(ConfigError, match="differs from"):
+        replay.replay_report(root, image="image:tag", output=tmp_path / "out")
+
+
 def test_source_extraction_supports_old_python_and_internal_hardlinks(tmp_path, monkeypatch):
     path = tmp_path / "source.tar.gz"
     with tarfile.open(path, "w:gz") as archive:
