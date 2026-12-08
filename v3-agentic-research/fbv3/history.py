@@ -11,6 +11,7 @@ from pathlib import Path
 from fbv3 import report
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
+from fbv3.budget import remaining_timeout
 
 
 def record_revision(directory: Path, *, cause: str, feedback_id: str = "") -> None:
@@ -45,22 +46,24 @@ def _changes(before: dict, after: dict) -> dict:
     return changes
 
 
-def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", diff: bool = False) -> dict:
+def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", diff: bool = False, deadline: float | None = None) -> dict:
     from fbv3.bundles import verify_bundle
     from fbv3.replay import _extract, _select
     path = path.resolve()
+    remaining_timeout(1, deadline)
     if path.is_file():
-        verify_bundle(path)
+        verify_bundle(path, deadline=deadline)
         with tempfile.TemporaryDirectory(prefix="fbv3-history-") as temporary:
             root = Path(temporary) / "report"
-            _extract(path, root)
-            return inspect_history(root, finding_id=finding_id, revision=revision, diff=diff)
+            _extract(path, root, deadline=deadline)
+            return inspect_history(root, finding_id=finding_id, revision=revision, diff=diff, deadline=deadline)
     current = _select(path, finding_id)
     record = _read(current / "triage.json")
     root = current.parent.parent.parent
     fid = record.get("id", current.name)
     saved = []
     for directory in (root / "results/history").glob("*"):
+        remaining_timeout(1, deadline)
         if directory.is_symlink() or not directory.is_dir() or not (directory / "triage.json").is_file():
             continue
         previous = _read(directory / "triage.json")
@@ -73,6 +76,7 @@ def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", dif
     saved.append((0, "current", current, record, {"cause": "current"}))
     revisions = []
     for stamp, name, directory, item, metadata in saved:
+        remaining_timeout(1, deadline)
         revisions.append({"revision": name, "directory": directory.relative_to(root).as_posix(),
             "archived_at": metadata.get("archived_at", ""), "cause": metadata.get("cause", "legacy revision"),
             "feedback_id": metadata.get("feedback_id", ""), "status": item.get("status", ""),
@@ -97,7 +101,9 @@ def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", dif
 
 
 def command(args) -> int:
-    result = inspect_history(Path(args.report_path), finding_id=args.finding or "", revision=args.revision or "", diff=args.diff)
+    from fbv3.cli import _budget_seconds
+    result = inspect_history(Path(args.report_path), finding_id=args.finding or "", revision=args.revision or "", diff=args.diff,
+                             deadline=time.monotonic() + _budget_seconds(args.budget))
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -119,4 +125,5 @@ def add_command(sub) -> None:
     p.add_argument("--revision", help="compare this saved revision with the current report")
     p.add_argument("--diff", action="store_true", help="show a Markdown diff (default: most recent saved revision)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole history inspection time limit (default 20)")
     p.set_defaults(func=command)

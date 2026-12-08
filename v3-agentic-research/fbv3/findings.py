@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from fbv3 import report
 from fbv3.config import ConfigError
 from fbv3.store import Store
+from fbv3.budget import remaining_timeout
 
 CHECK_NAMES = {
     "current_policy": "current verification policy",
@@ -59,17 +61,18 @@ def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
 
 
 @contextmanager
-def saved_findings(path: Path):
+def saved_findings(path: Path, *, deadline: float | None = None):
     """Yield the current records of a run, a finding, or a verified export."""
     root = path.resolve()
+    remaining_timeout(1, deadline)
     if root.is_file():
         from fbv3.bundles import verify_bundle
         from fbv3.replay import _extract
-        verify_bundle(root)
+        verify_bundle(root, deadline=deadline)
         with tempfile.TemporaryDirectory(prefix="fbv3-findings-") as temporary:
             extracted = Path(temporary) / "report"
-            _extract(root, extracted)
-            with saved_findings(extracted) as (rows, _, _editable):
+            _extract(root, extracted, deadline=deadline)
+            with saved_findings(extracted, deadline=deadline) as (rows, _, _editable):
                 yield rows, root, False
         return
     if (root / "fbv3.sqlite").is_file():
@@ -88,6 +91,7 @@ def saved_findings(path: Path):
         raise ConfigError(f"no saved findings found in {root}")
     rows = []
     for path in paths:
+        remaining_timeout(1, deadline)
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(item, dict) or not item.get("id"):
@@ -99,7 +103,9 @@ def saved_findings(path: Path):
 
 
 def command(args) -> int:
-    with saved_findings(Path(args.run_dir)) as (rows, root, editable):
+    from fbv3.cli import _budget_seconds
+    deadline = time.monotonic() + _budget_seconds(args.budget)
+    with saved_findings(Path(args.run_dir), deadline=deadline) as (rows, root, editable):
         if args.finding:
             rows = [r for r in rows if r["id"] == args.finding]
             if not rows:
@@ -144,4 +150,5 @@ def add_command(sub) -> None:
     parser.add_argument("--status", action="append", help="only this triage status (repeatable)")
     parser.add_argument("--reportable", action="store_true", help="only findings ready for upstream review")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole inspection time limit (default 20)")
     parser.set_defaults(func=command)

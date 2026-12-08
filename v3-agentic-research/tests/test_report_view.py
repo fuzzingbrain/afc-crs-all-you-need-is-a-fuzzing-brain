@@ -1,4 +1,7 @@
 import json
+import time
+
+import pytest
 
 from fbv3 import cli, triage
 from fbv3.bundles import export_bundle
@@ -46,3 +49,17 @@ def test_unpacked_markdown_keeps_the_saved_report_without_creating_a_store(tmp_p
     assert cli.main(["view", str(root), "--write"]) == 0
     assert "saved report:" in capsys.readouterr().out
     assert not (root / "fbv3.sqlite").exists()
+
+
+def test_offline_archive_readers_honor_an_expired_shared_deadline(tmp_path):
+    from fbv3 import compare, findings, history
+    from fbv3.budget import BudgetExpired
+    root, archive = package(tmp_path)
+    deadline = time.monotonic() - 1
+    with pytest.raises(BudgetExpired):
+        with findings.saved_findings(archive, deadline=deadline):
+            pytest.fail("expired archive was opened")
+    with pytest.raises(BudgetExpired):
+        history.inspect_history(archive, deadline=deadline)
+    with pytest.raises(BudgetExpired):
+        compare.compare(root, archive, deadline=deadline)

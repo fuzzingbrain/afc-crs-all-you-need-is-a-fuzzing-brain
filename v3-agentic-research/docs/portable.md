@@ -194,7 +194,7 @@ without an agent login. Report archives are verified before inspection.
 whole operation, including archive and evidence checks. `--timeout SECONDS`
 still bounds the individual execution or minimizer. An unfinished minimization
 keeps its candidate and logs without publishing it as a verified smaller input.
-`export`, `verify-bundle`, and `verify-report` use the same whole-operation
+`export`, `verify-bundle`, `verify-report`, `findings`, `history`, and `compare` use the same whole-operation
 budget. Increase it for large source/runtime archives. An interrupted export
 never publishes a partial destination archive.
 It needs Docker but no agent subscription. By default it checks the saved input

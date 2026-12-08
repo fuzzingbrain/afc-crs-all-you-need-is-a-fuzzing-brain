@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
 from fbv3 import report, triage
 from fbv3.config import ConfigError
+from fbv3.budget import remaining_timeout
 
 
 def _read(path: Path) -> dict:
@@ -21,16 +23,17 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"cannot read comparison evidence {path}: {exc}") from exc
 
 
-def _load(path: Path, stack: ExitStack) -> tuple[dict, list[dict]]:
+def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tuple[dict, list[dict]]:
+    remaining_timeout(1, deadline)
     original = path.resolve()
     root = original
     if root.is_file():
         from fbv3.bundles import verify_bundle
         from fbv3.replay import _extract
-        verify_bundle(root)
+        verify_bundle(root, deadline=deadline)
         temporary = stack.enter_context(tempfile.TemporaryDirectory(prefix="fbv3-compare-"))
         root = Path(temporary) / "report"
-        _extract(original, root)
+        _extract(original, root, deadline=deadline)
     summary = report.load(root)
     if not summary:
         raise ConfigError(f"no saved report found in {original}")
@@ -84,10 +87,10 @@ def _brief(item: dict) -> dict:
             "report": item.get("report", "")}
 
 
-def compare(before_path: Path, after_path: Path) -> dict:
+def compare(before_path: Path, after_path: Path, *, deadline: float | None = None) -> dict:
     with ExitStack() as stack:
-        before, left = _load(before_path, stack)
-        after, right = _load(after_path, stack)
+        before, left = _load(before_path, stack, deadline=deadline)
+        after, right = _load(after_path, stack, deadline=deadline)
         if before["project"] and after["project"] and before["project"] != after["project"]:
             raise ConfigError("comparison needs reports for the same project")
         # A connected component represents observed overlap, including one old
@@ -105,15 +108,18 @@ def compare(before_path: Path, after_path: Path) -> dict:
         for side, findings in ((0, left), (1, right)):
             by_id = {item["id"]: (side, i) for i, item in enumerate(findings)}
             for i, item in enumerate(findings):
+                remaining_timeout(1, deadline)
                 target = by_id.get(item.get("duplicate_of")) if item.get("status") == "duplicate" else None
                 if target is not None and target != (side, i):
                     union(target, (side, i))
                     matched_evidence[(target, (side, i))] = {"duplicate_of:" + item["duplicate_of"]}
         index = {}
         for i, item in enumerate(left):
+            remaining_timeout(1, deadline)
             for key in _keys(item):
                 index.setdefault(key, []).append((0, i))
         for j, item in enumerate(right):
+            remaining_timeout(1, deadline)
             for key in _keys(item):
                 for other in index.get(key, []):
                     union(other, (1, j))
@@ -123,6 +129,7 @@ def compare(before_path: Path, after_path: Path) -> dict:
             components.setdefault(find(node), []).append(node)
         common, only_before, only_after = [], [], []
         for members in components.values():
+            remaining_timeout(1, deadline)
             old = [left[i] for side, i in members if side == 0]
             new = [right[i] for side, i in members if side == 1]
             if old and new:
@@ -145,7 +152,8 @@ def compare(before_path: Path, after_path: Path) -> dict:
 
 
 def command(args) -> int:
-    result = compare(Path(args.before), Path(args.after))
+    from fbv3.cli import _budget_seconds
+    result = compare(Path(args.before), Path(args.after), deadline=time.monotonic() + _budget_seconds(args.budget))
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -169,4 +177,5 @@ def add_command(sub) -> None:
     parser.add_argument("before")
     parser.add_argument("after")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole comparison time limit (default 20)")
     parser.set_defaults(func=command)
