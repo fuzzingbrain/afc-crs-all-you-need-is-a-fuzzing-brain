@@ -903,6 +903,30 @@ def test_the_stage_length_bounds_each_session_in_it(tmp_path):
     assert short._bar("mapper") == 150  # so a finder can follow it
     assert short._bar("verifier") == 150  # and a verifier can follow that
 
+    very_short = make(tmp_path / "c", duration_seconds=145)[0]
+    assert very_short._bar("mapper") == 50
+    assert very_short._enough_time("finder")
+
+
+def test_short_directed_window_keeps_real_fuzzers_working_when_no_analysis_fits(tmp_path, monkeypatch):
+    run, pool, _ = make(tmp_path, duration_seconds=30)
+    _stub_stage(run, monkeypatch)
+    monkeypatch.setattr(run, "_seed_agent", lambda: None)
+    monkeypatch.setattr(run, "_mapper", lambda: [])
+    run._fuzzers = [object()]
+    left = [30.0]
+    waits = []
+    monkeypatch.setattr(run, "_left", lambda: left[0])
+
+    def wait(seconds):
+        waits.append(seconds)
+        left[0] -= seconds
+
+    monkeypatch.setattr(run.stop_flag, "wait", wait)
+    run.run()
+    assert left[0] == 5 and sum(waits) == 25
+    assert pool.calls == []
+
 
 def test_no_session_may_take_more_than_its_share_of_the_stage(tmp_path):
     """The seed agent ran 900s of a 1800s stage. Nothing gets 40%+ of a stage."""

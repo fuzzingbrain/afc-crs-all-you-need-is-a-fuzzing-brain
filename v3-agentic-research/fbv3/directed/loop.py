@@ -190,7 +190,7 @@ class DirectedRun:
         here, with a margin. Measurement can only lower the bar, never raise
         it, so a role that really is slow keeps its protection.
         """
-        guess = max(150.0, self._budget(role) / 3.0)
+        guess = max(BAR_FLOOR, min(150.0, self._stage_budget / 3.0), self._budget(role) / 3.0)
         with self._lock:
             seen = sorted(self._cost.get(role, ()))
         if len(seen) < BAR_SAMPLES:
@@ -858,6 +858,11 @@ class DirectedRun:
                 self._fill_queue(self._mapper())
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
+                if self._fuzzers and not self._analysed_fns and self._left() > 5:
+                    logger.info("%s: no directed analysis fit; using the remaining %.0fs for baseline fuzzing",
+                                self.lg.name, self._left())
+                    while self._left() > 5:
+                        self.stop_flag.wait(min(1.0, max(0.0, self._left() - 5)))
             else:
                 while self._left() > 5:  # baseline / legacy: just let the fuzzer work
                     time.sleep(min(30.0, max(1.0, self._left())))
