@@ -97,6 +97,10 @@ so scanning `.` with output under `runs/` does not recursively copy old results.
 `--duration` limits the fuzzing stage per target in seconds. When the whole-run
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
+Use `cancel RUN_DIR` from another terminal to request a graceful stop and wait
+up to 30 seconds for the saved reports. It signals only the recorded scan owner
+after checking its process identity in the original toolbox. `--wait 0` returns
+immediately; `watch RUN_DIR` shows the remaining cleanup.
 If the report lists raw inputs awaiting replay, run
 `collect-crashes RUN_DIR --budget 20` first. It also recovers the final crash
 files left by stopped fuzzers and agent sessions, verifies the saved runtime,

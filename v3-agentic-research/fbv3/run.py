@@ -281,9 +281,13 @@ class Runner:
     def _run(self) -> dict:
         task = self.task
         self.run_id = self.store.start_run(task.name, task.to_dict())
+        self._handle_signals()
+        from fbv3.runtime.process import identity
+        import os
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('orchestrator_process',?)",
+                      (json.dumps(identity(os.getpid())),))
         if task.parent_run_id:
             self.store.emit("continued_from", parent_run_id=task.parent_run_id)
-        self._handle_signals()
         timer = None
         if task.limits.wall_time_seconds:
             self.pool.deadline = time.monotonic() + task.limits.wall_time_seconds

@@ -37,3 +37,31 @@ def stop_owned(saved: dict, *, stop: bool = True) -> str:
         except PermissionError:
             return "unverified"
     return "stopped" if stop else "owned"
+
+
+def terminate_owner(saved: dict) -> str:
+    """Ask one verified orchestrator PID to stop through its SIGTERM handler."""
+    current = identity(os.getpid())
+    if not saved or not current or any(saved.get(key) != current.get(key) for key in ("boot_id", "pid_namespace", "uid")):
+        return "foreign"
+    pid = saved.get("pid", 0)
+    if type(pid) is not int or pid <= 1 or pid == os.getpid():
+        return "unverified"
+    descriptor = None
+    try:
+        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+            descriptor = os.pidfd_open(pid)
+        if identity(pid) != saved:
+            return "gone"
+        if descriptor is not None:
+            signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+        else:
+            os.kill(pid, signal.SIGTERM)
+        return "requested"
+    except ProcessLookupError:
+        return "gone"
+    except (PermissionError, OSError):
+        return "unverified"
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)

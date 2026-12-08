@@ -187,6 +187,15 @@ metadata and patch files. Verified maintainer feedback marked `accepted` or
 release versions, and advisory IDs are never guessed. Recording a disclosure
 does not bypass any technical verification gate or post anything upstream.
 
+Test a candidate source patch with `verify-fix REPORT --patch fix.diff`. The
+original reviewed production reproduction must first trigger its saved fault;
+the same reproducer must then run cleanly against three fresh patched builds.
+Use `disclosure RUN FINDING_ID --verification FIX_VERIFICATION_DIRECTORY` to
+attach the result, exact patch, source copies and logs to the report. The import
+checks the original source/input/reproducer hashes and complete result evidence.
+`verify-report` rechecks attached fix evidence after export or relocation.
+This local test does not declare that an upstream fix has been accepted or released.
+
 Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON
 distinguishes confirmed technical findings from `reportable_bugs` that satisfy

@@ -179,6 +179,8 @@ def add_commands(sub) -> None:
     p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
     p.set_defaults(func=watch)
     from fbv3.recovery import command as recover_command
+    from fbv3.cancellation import add_command as add_cancel
+    add_cancel(sub)
     p = sub.add_parser("recover", help="finish an interrupted run after its orchestrator has exited")
     p.add_argument("run_dir")
     p.add_argument("--force", action="store_true", help="recover an older or moved run after manually confirming its unverifiable processes have stopped")
