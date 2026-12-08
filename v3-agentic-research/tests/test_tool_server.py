@@ -410,16 +410,23 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     def execute(**kw):
         seen.append(kw["bundle"])
         assert kw["bundle"] != bundle
+        assert kw["timeout_s"] == 5
         result = {"matched": False, "exit_code": 0}
         (kw["out"] / "result.json").write_text(json.dumps(result))
         return result
 
     monkeypatch.setattr(triage, "run_reproducer", execute)
+    monkeypatch.setattr(server.time, "monotonic", lambda: 100.0)
+    server.CTX["repro_deadline"] = 105.5
     result = server.verify_reproducer("reproducer")
     assert result["ok"] and len(result["reproduction_id"]) == 32
     (bundle / "reproduce.sh").write_text("changed\n")
     assert (seen[0] / "reproduce.sh").read_text() == "exit 0\n"
     assert not server.verify_reproducer("../../other-session")["ok"]
+    server.CTX["repro_deadline"] = 99.0
+    result = server.verify_reproducer("reproducer")
+    assert not result["ok"] and "budget exhausted" in result["error"]
+    assert len(seen) == 1
 
 
 def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):

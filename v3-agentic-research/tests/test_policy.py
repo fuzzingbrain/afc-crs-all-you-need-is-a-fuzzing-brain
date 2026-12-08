@@ -207,6 +207,21 @@ def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contr
     assert policy.find_existing_issues(path, "owner/lib", crash)["cache_hit"]
 
 
+def test_existing_issue_search_cannot_continue_after_its_deadline(contract, monkeypatch):
+    source, path, rule = contract
+    clock, calls = [100.0], []
+    monkeypatch.setattr(policy.time, "monotonic", lambda: clock[0])
+    def fetch(endpoint, *, timeout):
+        calls.append((endpoint, timeout))
+        clock[0] += 6
+        return {"items": []}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse_schema", "parser.c", 20]]}, deadline=105.0)
+    assert len(calls) == 1 and calls[0][1] == 5
+    assert "budget exhausted" in result["error"]
+    assert not list((path.parent / "search-cache").glob("*.json"))
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report

@@ -250,8 +250,27 @@ def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, mo
     assert summary["reportable_bugs"] == 0
 
 
+def test_stopping_during_stability_replays_retains_the_incomplete_report(tmp_path, monkeypatch):
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", stop_after_replay=2)
+    assert "wall-clock budget" in records[0]["reason"]
+    assert not records[0]["production_verified"] and summary["reportable_bugs"] == 0
+    replays = tmp_path / "run/results/findings" / records[0]["id"] / "replays"
+    assert sorted(p.name for p in replays.iterdir()) == ["1.log"]
+
+
+def test_triage_container_timeout_uses_the_remaining_wall_clock(monkeypatch, tmp_path):
+    monkeypatch.setattr(triage.time, "monotonic", lambda: 100.25)
+    pool = SimpleNamespace(stopped=threading.Event(), deadline=105.5)
+    stage = triage.TriageStage(None, None, pool, run_id="r", run_dir=tmp_path, source=tmp_path)
+    assert stage._timeout(600) == 5
+    assert stage._timeout(2) == 2
+    pool.stopped.set()
+    with pytest.raises(triage._BudgetExpired):
+        stage._timeout(600)
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
-                    production_verdict="pass", mutate_bundle=False, existing_issues=None):
+                    production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -280,8 +299,11 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                           "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]})
     monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x, "id": x})
     original_replays = []
+    stopped = threading.Event()
     def reproduce(**kw):
         original_replays.append(kw)
+        if stop_after_replay and len(original_replays) == stop_after_replay:
+            stopped.set()
         return (TRACE.replace("parse_record", "other_fault") if flaky and len(original_replays) == 3 else TRACE, 1)
     monkeypatch.setattr(triage, "reproduce", reproduce)
     monkeypatch.setattr(triage.Workspace, "start", lambda self, *a, **k: setattr(self, "container", "test"))
@@ -297,7 +319,6 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
 
     class Pool:
         n = 0
-        stopped = threading.Event()
 
         def run(self, *args, **kw):
             self.n += 1
@@ -323,12 +344,14 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")
 
     lg = LogicGroup("fuzz", "fuzz", out, harness_sources=[harness])
-    records = triage.TriageStage(task, store, Pool(), run_id=store.run_id,
+    pool = Pool()
+    pool.stopped = stopped
+    records = triage.TriageStage(task, store, pool, run_id=store.run_id,
                                 run_dir=run_dir, source=src).run(lg)
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky
+    early = audit != "pass" or flaky or bool(stop_after_replay)
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()

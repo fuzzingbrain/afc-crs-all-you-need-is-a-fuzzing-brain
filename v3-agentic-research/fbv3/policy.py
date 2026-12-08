@@ -398,7 +398,8 @@ def sync_upstream_statements(proxy: Path, url: str, *, repository: str, deadline
 
 
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
-                         cache_seconds: int = 300, refresh: bool = False) -> dict:
+                         cache_seconds: int = 300, refresh: bool = False,
+                         deadline: float | None = None) -> dict:
     """Search only the selected upstream repository for the located fault."""
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
@@ -430,7 +431,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         for kind in ("issue", "pull-request"):
             query = f'repo:{repository} is:{kind} "{function}"'
             result["queries"].append(query)
-            data = _github_json("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}))
+            data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)
             if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                 raise ConfigError("upstream search response has no issue list")
             lists.append(data["items"])
@@ -442,7 +443,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             _issue_reference(url, repository)
             if url in seen:
                 continue
-            document = import_upstream_statement(proxy, url, repository=repository)
+            document = import_upstream_statement(proxy, url, repository=repository, deadline=deadline)
             result["candidates"].append({"url": url, "title": item.get("title", ""),
                 "state": item.get("state", ""), "body": document["body"],
                 "author": document["author"], "verified_maintainer": document["verified_maintainer"],

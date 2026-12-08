@@ -847,10 +847,15 @@ def verify_reproducer(bundle_dir: str) -> dict:
     attempt.mkdir(parents=True)
     snapshot_bundle(path, attempt / "bundle")
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
+    timeout_s = int(CTX.get("repro_timeout_s", 600))
+    if CTX.get("repro_deadline") is not None:
+        timeout_s = min(timeout_s, int(float(CTX["repro_deadline"]) - time.monotonic()))
+    if timeout_s < 1:
+        return {"ok": False, "reproduction_id": rid, "error": "triage reproduction budget exhausted"}
     result = run_reproducer(image=CTX["repro_image"], source=Path(CTX["repro_source"]),
         artifact=Path(CTX["repro_input"]), bundle=attempt / "bundle", out=attempt,
         expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""),
-        timeout_s=int(CTX.get("repro_timeout_s", 600)), memory_mb=int(CTX.get("repro_memory_mb", 4096)),
+        timeout_s=timeout_s, memory_mb=int(CTX.get("repro_memory_mb", 4096)),
         cpus=float(CTX.get("repro_cpus", 2.0)))
     return {"ok": True, "reproduction_id": rid, **result}
 
