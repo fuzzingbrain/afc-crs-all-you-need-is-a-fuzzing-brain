@@ -30,9 +30,13 @@ def archive_superseded_verification(record: dict, directory: Path, environment: 
     if not isinstance(name, str) or not _safe_name(name):
         return False
     path = directory / name
-    if not path.resolve().is_relative_to(directory.resolve()) or not path.is_file():
+    try:
+        if not path.resolve().is_relative_to(directory.resolve()) or not path.is_file():
+            return False
+        result = _read(path)
+        intact = bool(fix.get("verification_sha256")) and sha256(path) == fix["verification_sha256"]
+    except (OSError, ValueError, RuntimeError):
         return False
-    result = _read(path)
     def matches(binding):
         old, env = binding.get("record") or {}, binding.get("environment") or {}
         return (old.get("id") == record.get("id") == result.get("finding_id") and
@@ -43,7 +47,7 @@ def archive_superseded_verification(record: dict, directory: Path, environment: 
     patch_matches = not fix.get("patch_sha256") or fix["patch_sha256"] == result.get("patch_sha256")
     if patch_matches and matches(verification_binding(record, environment)):
         return False
-    if sha256(path) != fix.get("verification_sha256"):
+    if not intact:
         return False
     binding = fix.get("verification_binding") or {}
     if not matches(binding):
