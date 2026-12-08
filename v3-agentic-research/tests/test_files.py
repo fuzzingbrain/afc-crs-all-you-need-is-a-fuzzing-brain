@@ -28,3 +28,19 @@ def test_atomic_metadata_replaces_a_link_without_touching_its_target(tmp_path):
     files.atomic_text(target, "new 中文\n")
     assert outside.read_text() == "original"
     assert not target.is_symlink() and target.read_text() == "new 中文\n"
+
+
+def test_immutable_publication_is_exclusive_and_never_exposes_partial_text(tmp_path, monkeypatch):
+    target = tmp_path / "feedback.json"
+    original_link = files.os.link
+    def publish(source, destination):
+        assert not target.exists()
+        assert open(source, encoding="utf-8").read() == "complete 中文\n"
+        original_link(source, destination)
+    monkeypatch.setattr(files.os, "link", publish)
+    files.atomic_create_text(target, "complete 中文\n")
+    monkeypatch.setattr(files.os, "link", original_link)
+    with pytest.raises(FileExistsError):
+        files.atomic_create_text(target, "replacement")
+    assert target.read_text(encoding="utf-8") == "complete 中文\n"
+    assert list(tmp_path.iterdir()) == [target]

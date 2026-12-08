@@ -12,7 +12,6 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -23,6 +22,7 @@ from pathlib import Path
 import yaml
 
 from fbv3.config import ConfigError
+from fbv3.files import atomic_create_text, atomic_text
 
 POLICY_VERSION = 1
 VERIFICATION_VERSION = 3
@@ -68,14 +68,7 @@ def read_proxy(path: Path, project: str = "") -> dict:
 
 
 def write_proxy(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".proxy-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w") as stream:
-            yaml.safe_dump(data, stream, sort_keys=False, allow_unicode=True)
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    atomic_text(path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
 
 def repository_name(source: Path) -> str:
@@ -101,20 +94,27 @@ def _save_document(proxy: Path, document: dict) -> None:
     digest = _hash(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode())
     history = path.parent / "history" / path.stem / (digest + ".json")
     history.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
     try:
-        with os.fdopen(os.open(history, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
-            json.dump(document, stream, indent=2, ensure_ascii=False)
-            stream.write("\n")
+        atomic_create_text(history, text)
     except FileExistsError:
-        pass
-    fd, temporary = tempfile.mkstemp(prefix=".document-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(document, stream, indent=2, ensure_ascii=False)
-            stream.write("\n")
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+        from fbv3.locks import file_lock
+        with file_lock(path.parent / ".document-history.lock", "repair document history", wait_s=10):
+            try:
+                existing = json.loads(history.read_text(encoding="utf-8"))
+                if not isinstance(existing, dict):
+                    raise ValueError("history is not an object")
+            except (FileNotFoundError, ValueError):
+                if history.exists():
+                    incomplete = history.parent / "incomplete" / (history.stem + "-" + uuid.uuid4().hex + ".bin")
+                    incomplete.parent.mkdir(exist_ok=True)
+                    history.rename(incomplete)
+                atomic_create_text(history, text)
+            else:
+                old_identity = {key: value for key, value in existing.items() if key not in ("fetched_at", "checked_at")}
+                if _hash(json.dumps(old_identity, sort_keys=True, ensure_ascii=False).encode()) != digest:
+                    raise ConfigError(f"upstream document history has conflicting content: {history}")
+    atomic_text(path, text)
 
 
 def citation(rule: dict, source: Path, proxy: Path, repository: str = "") -> dict:
@@ -454,14 +454,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
         result["error"] = str(exc)
     if not result["error"] and cache_seconds:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix=".search-", dir=cache.parent)
-        try:
-            with os.fdopen(fd, "w") as stream:
-                json.dump({"fetched_at": time.time(), "result": result}, stream, ensure_ascii=False)
-            os.replace(temporary, cache)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        atomic_text(cache, json.dumps({"fetched_at": time.time(), "result": result}, ensure_ascii=False) + "\n")
     return result
 
 
@@ -488,17 +481,21 @@ def new_feedback(*, project: str, finding_id: str, decision: str, message: str, 
 
 
 def save_feedback(proxy: Path, feedback: dict) -> None:
+    if not re.fullmatch(r"[0-9a-f]{32}", str(feedback.get("id", ""))):
+        raise ConfigError("feedback ID must be a 32-character lowercase hexadecimal identifier")
     dest = proxy.parent / "feedback" / (feedback["id"] + ".json")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with os.fdopen(os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
-        json.dump(feedback, stream, indent=2, ensure_ascii=False)
-        stream.write("\n")
+    atomic_create_text(dest, json.dumps(feedback, indent=2, ensure_ascii=False) + "\n")
 
 
 def feedback_for(proxy: Path, finding_id: str = "") -> list[dict]:
     found = []
     for path in sorted((proxy.parent / "feedback").glob("*.json")):
-        item = json.loads(path.read_text())
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(item, dict):
+                raise ValueError("feedback is not an object")
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"cannot read maintainer feedback {path}: {exc}") from exc
         if not finding_id or item.get("finding_id") == finding_id:
             found.append(item)
     return sorted(found, key=lambda item: (item.get("created_at", ""), item.get("recorded_at_ns", 0), item.get("id", "")))

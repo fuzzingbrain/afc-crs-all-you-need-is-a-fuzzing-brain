@@ -7,6 +7,36 @@ from fbv3 import cli, policy
 from fbv3.config import ConfigError
 
 
+def test_legacy_partial_document_history_is_preserved_and_repaired(tmp_path):
+    proxy = tmp_path / "security_proxy.yaml"
+    document = {"url": "https://github.com/owner/lib/issues/7", "body": "完整文本", "fetched_at": "first"}
+    policy._save_document(proxy, document)
+    history = next((tmp_path / "documents/history").rglob("*.json"))
+    history.write_bytes(b'{"url":')
+    policy._save_document(proxy, {**document, "fetched_at": "second"})
+    assert json.loads(history.read_text())["body"] == document["body"]
+    assert next((history.parent / "incomplete").iterdir()).read_bytes() == b'{"url":'
+    assert json.loads(policy._document_path(proxy, document["url"]).read_text())["fetched_at"] == "second"
+    history.write_text(json.dumps({**document, "body": "conflicting"}))
+    with pytest.raises(ConfigError, match="conflicting"):
+        policy._save_document(proxy, document)
+
+
+def test_feedback_is_exclusive_and_corruption_is_actionable(tmp_path):
+    proxy = tmp_path / "security_proxy.yaml"
+    feedback = policy.new_feedback(project="lib", finding_id="one", decision="accepted", message="confirmed", source="upstream")
+    policy.save_feedback(proxy, feedback)
+    with pytest.raises(FileExistsError):
+        policy.save_feedback(proxy, {**feedback, "message": "overwrite"})
+    assert policy.feedback_for(proxy) == [feedback]
+    with pytest.raises(ConfigError, match="feedback ID"):
+        policy.save_feedback(proxy, {**feedback, "id": "../escape"})
+    path = tmp_path / "feedback" / (feedback["id"] + ".json")
+    path.write_text("{")
+    with pytest.raises(ConfigError, match="cannot read maintainer feedback"):
+        policy.feedback_for(proxy)
+
+
 @pytest.fixture()
 def contract(tmp_path):
     source = tmp_path / "src"
