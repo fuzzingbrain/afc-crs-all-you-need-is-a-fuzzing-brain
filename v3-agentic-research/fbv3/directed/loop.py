@@ -591,14 +591,19 @@ class DirectedRun:
         res = self._session("finder", system=system, task=task, subject=fn["name"], function=fn)
         if res.status == "skipped":
             return
-        self._analysed_fns.add(fn["name"])
         raws = list(_jsonl(res.out_dir / "vhs.jsonl")) if res.session_id else []
+        if res.status == "completed":
+            self._analysed_fns.add(fn["name"])
+        else:
+            self.store.emit("finder_incomplete", lg=self.lg.name, function=fn["name"],
+                            session=res.session_id, status=res.status, hypotheses=len(raws))
         # 23 functions came back "no bug, and here is why" on libyaml and the
         # log said nothing at all for thirteen minutes. The verdict per
         # function is the stage's actual output, so it is the stage's log.
         scores = ", ".join(f"{float(r.get('finder_score', 0.5)):.2f}" for r in raws)
         logger.info("%s: finder %s -> %s  (%.0fs, %d turns, %d/%d functions)", self.lg.name, fn["name"],
-                    f"{len(raws)} hypothesis(es) at {scores}" if raws else "no bug",
+                    (f"{len(raws)} hypothesis(es) at {scores}" if raws else "no bug")
+                    if res.status == "completed" else f"incomplete ({res.status}); {len(raws)} partial hypothesis(es)",
                     res.duration_s, res.turns, len(self._analysed_fns), len(self._queued_fns))
         for raw in raws:
             score = float(raw.get("finder_score", 0.5))

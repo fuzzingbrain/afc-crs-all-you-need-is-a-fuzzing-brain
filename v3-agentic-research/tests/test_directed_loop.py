@@ -656,6 +656,29 @@ def test_a_skipped_finder_is_not_counted_as_analysed(tmp_path):
     assert run._finish()["functions_analysed"] == 0
 
 
+@pytest.mark.parametrize("status", ["content_filtered", "timeout", "max_turns", "error"])
+def test_incomplete_finders_are_not_reported_as_no_bug(tmp_path, caplog, status):
+    run, pool, store = make(tmp_path)
+    run._monitor = FakeMonitor()
+    pool.status["finder"] = status
+    pool.files["finder"] = {"vhs.jsonl": []}
+    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+        run._finder(dict(FN))
+    assert run._finish()["functions_analysed"] == 0
+    assert f"incomplete ({status})" in caplog.text and "-> no bug" not in caplog.text
+    events = [json.loads(line) for line in store.events.read_text().splitlines()]
+    assert any(e["event"] == "finder_incomplete" and e["status"] == status for e in events)
+
+
+def test_partial_finder_hypotheses_still_receive_verification(tmp_path):
+    run, pool, store = make(tmp_path)
+    pool.status["finder"] = "max_turns"
+    pool.files["finder"] = {"vhs.jsonl": [VH_ROW]}
+    run._finder(dict(FN))
+    assert FN["name"] not in run._analysed_fns
+    assert store.vhs()[0]["status"] == "pending_verify"
+
+
 def test_each_role_tells_the_pool_how_much_time_it_needs(tmp_path):
     run, pool, store = make(tmp_path)
     run._monitor = FakeMonitor()
