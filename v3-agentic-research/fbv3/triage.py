@@ -91,6 +91,7 @@ def current_verification(record: dict) -> bool:
                 and (record.get("stable_replay") or {}).get("passed")
                 and production_review_passed(record.get("production_review") or {})
                 and (record.get("security_gate") or {}).get("decision") == "in_scope"
+                and not (record.get("upstream_lookup") or {}).get("error")
                 and not upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
                     (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]
                 and not record.get("feedback_pending"))
@@ -665,11 +666,15 @@ class TriageStage:
                 security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
                 rec["security_gate"] = security
                 existing = upstream.evaluate_existing_issues(lookup, data.get("existing_issues") or [])
+                if lookup.get("error"):
+                    existing["lookup_error"] = lookup["error"]
                 rec["existing_issue_gate"] = existing
                 rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
                 rec["reason"] = security["reason"]
                 if rec["status"] == "confirmed" and existing["unresolved"]:
                     rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
+                if rec["status"] == "confirmed" and lookup.get("error"):
+                    rec["status"], rec["reason"] = "needs_review", "Existing upstream reports could not be checked: " + lookup["error"]
                 if existing["matched"] and rec.get("upstream_status") not in ("accepted", "fixed", "duplicate", "not_security", "rejected"):
                     rec["upstream_status"] = "known_issue"
                 if rec["feedback_pending"]:

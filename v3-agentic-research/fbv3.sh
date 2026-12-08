@@ -53,4 +53,11 @@ if [[ "$action" == import-login ]]; then
 fi
 tty=()
 if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
-exec "${compose[@]}" exec "${tty[@]}" --user fbv3 --workdir /workspace toolbox fbv3-container "$@"
+policy_env=()
+case "$action" in
+    scan|run|check|triage|feedback|policy|resume)
+        [[ -z "${GH_TOKEN:-}" ]] || policy_env+=(--env GH_TOKEN)
+        [[ -z "${GITHUB_TOKEN:-}" ]] || policy_env+=(--env GITHUB_TOKEN)
+        ;;
+esac
+exec "${compose[@]}" exec "${tty[@]}" "${policy_env[@]}" --user fbv3 --workdir /workspace toolbox fbv3-container "$@"

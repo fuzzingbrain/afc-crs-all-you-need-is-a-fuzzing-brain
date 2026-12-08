@@ -58,6 +58,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
     if not prefix:
         pytest.skip(f"{launcher} is unavailable")
     env["FBV3_TEST_EXIT"] = "7"
+    env["GH_TOKEN"] = "test-secret-not-for-argv"
     p = subprocess.run([*prefix, "--workspace", str(workspace), "--instance", "portable-test",
         "scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"],
         env=env, capture_output=True, text=True, timeout=30)
@@ -70,6 +71,8 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         forwarded = json.loads(base64.b64decode(forwarded[1]))
     assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"]
     assert any("up" in a and "--no-build" in a for a in calls)
+    assert invocation[invocation.index("--env") + 1] == "GH_TOKEN"
+    assert "test-secret-not-for-argv" not in commands.read_text()
 
 
 def test_shell_launcher_refuses_to_reassign_an_existing_workspace(fake_docker):

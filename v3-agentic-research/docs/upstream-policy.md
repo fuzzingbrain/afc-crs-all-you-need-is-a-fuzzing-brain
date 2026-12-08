@@ -29,8 +29,14 @@ fbv3 triage runs/mylib --finding FINDING_ID --budget 20
 `triage --budget` bounds the complete retry, including agent sessions and
 reproduction containers. It defaults to the saved scan's time limit. Offline
 users can set `--set triage.upstream_lookup=false`; the resulting report records
-that the lookup was disabled. Network failures are also recorded, without
-claiming the upstream tracker was checked successfully.
+that the lookup was disabled. A network or rate-limit failure keeps the finding
+in `needs_review` until the lookup can be completed or explicitly disabled.
+
+For private upstream repositories or authenticated GitHub rate limits, set
+`GH_TOKEN` or `GITHUB_TOKEN` in the shell that launches FBv3. Both portable
+launchers pass the variable by name only to commands that need upstream access.
+It is not stored in the Compose service configuration, and reasoning sessions
+receive an environment with these credentials removed.
 
 A finished run can be moved to another workspace and retriaged there. Saved
 crash paths resolve inside the moved run. Image identities include a digest of

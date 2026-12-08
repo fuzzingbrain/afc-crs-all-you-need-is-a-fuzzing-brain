@@ -67,6 +67,11 @@ if ($action -eq 'import-login') {
 }
 $execArgs = @('exec')
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
+if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'policy', 'resume')) {
+    foreach ($tokenName in @('GH_TOKEN', 'GITHUB_TOKEN')) {
+        if ([Environment]::GetEnvironmentVariable($tokenName)) { $execArgs += @('--env', $tokenName) }
+    }
+}
 $execArgs += @('--user', 'fbv3', '--workdir', '/workspace', 'toolbox', 'fbv3-container')
 if (-not $remaining.Count) { $remaining.Add('--help') }
 # Windows PowerShell 5.1's native argument binder removes embedded quotes.

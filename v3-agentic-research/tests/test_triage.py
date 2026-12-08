@@ -218,6 +218,14 @@ def test_existing_upstream_reports_are_compared_before_reporting(tmp_path, monke
     assert (records[0].get("upstream_status") == "known_issue") == (same_defect is True)
 
 
+def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, monkeypatch):
+    monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda *a, **k:
+                        {"queries": ["repo:o/p is:issue parse_record"], "candidates": [], "error": "rate limit"})
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review")
+    assert records[0]["existing_issue_gate"]["lookup_error"] == "rate limit"
+    assert summary["reportable_bugs"] == 0
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None):
     src = tmp_path / "source"

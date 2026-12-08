@@ -441,9 +441,11 @@ def _cmd_triage(args) -> int:
             except ValueError:
                 pass  # embedded use outside the main thread
         from fbv3.policy import VERIFICATION_VERSION
+        from fbv3.triage import current_verification
         skip = (set() if args.all else {r["id"] for r in store.triages()
                                        if r.get("verification_version") == VERIFICATION_VERSION and not r.get("feedback_pending")
-                                       and r["status"] in ("confirmed", "duplicate", "harness_issue", "out_of_scope", "harness_only", "unstable")})
+                                       and (r["status"] in ("harness_issue", "out_of_scope", "harness_only", "unstable") or
+                                            (r["status"] in ("confirmed", "duplicate") and current_verification(r)))})
         if args.finding:
             known = {r["id"] for r in store.triages()}
             if args.finding not in known:
