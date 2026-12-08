@@ -51,7 +51,7 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
     directory = root / "results/findings" / finding_id
     if finding is None or not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
         raise ConfigError(f"unknown or missing finding {finding_id}")
-    envelope = {key: summary.get(key) for key in ("run_id", "name", "status", "end_reason", "elapsed_minutes", "source")}
+    envelope = {key: summary.get(key) for key in ("run_id", "name", "project", "status", "end_reason", "elapsed_minutes", "source")}
     envelope.update(exported_findings=[finding_id],
         triage={"total": 1, "by_status": {finding["status"]: 1}, "findings": [finding]},
         confirmed_bugs=int(finding["status"] == "confirmed"), reportable_bugs=int(report.is_reportable(finding)))

@@ -39,6 +39,9 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
         raise ConfigError(f"no saved report found in {original}")
     environment = root / "results/environment/manifest.json"
     environment = _read(environment) if environment.is_file() else {}
+    source_info = summary.get("source") or {}
+    if not source_info and (root / "results/source.json").is_file():
+        source_info = _read(root / "results/source.json")
     paths = sorted((root / "results/findings").glob("*/triage.json"))
     findings = ([_read(path) for path in paths] if paths and not report.pending_refresh(root)
                 else (summary.get("triage") or {}).get("findings", []))
@@ -48,13 +51,17 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
     if len(ids) != len(set(ids)):
         raise ConfigError(f"repeated finding IDs in {original}")
     projects = {item.get("project") for item in findings if item.get("project")}
+    if summary.get("project"):
+        projects.add(summary["project"])
     if environment.get("project"):
         projects.add(environment["project"])
     if len(projects) > 1:
         raise ConfigError(f"inconsistent project identities in {original}")
     info = {"path": str(original), "run_id": summary.get("run_id", ""),
             "project": next(iter(projects), ""), "status": summary.get("status", ""),
-            "source_commit": environment.get("source_commit", ""),
+            "source_commit": source_info.get("source_commit") or environment.get("source_commit", ""),
+            "source_repository": source_info.get("source_repository") or environment.get("source_repository", ""),
+            "source_dirty": source_info.get("source_dirty", environment.get("source_dirty")),
             "source_sha256": environment.get("source_sha256", ""),
             "elapsed_minutes": summary.get("elapsed_minutes", 0),
             "findings": len(findings), "reportable": sum(report.is_reportable(item) for item in findings),
@@ -93,6 +100,8 @@ def compare(before_path: Path, after_path: Path, *, deadline: float | None = Non
         after, right = _load(after_path, stack, deadline=deadline)
         if before["project"] and after["project"] and before["project"] != after["project"]:
             raise ConfigError("comparison needs reports for the same project")
+        if before["source_repository"] and after["source_repository"] and before["source_repository"] != after["source_repository"]:
+            raise ConfigError("comparison needs reports for the same upstream repository")
         # A connected component represents observed overlap, including one old
         # recursion group splitting into several new sanitizer signatures.
         nodes = [(0, index) for index in range(len(left))] + [(1, index) for index in range(len(right))]
@@ -158,6 +167,8 @@ def command(args) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         print(f"{result['before']['run_id']} -> {result['after']['run_id']}")
+        if result["before"]["source_commit"] or result["after"]["source_commit"]:
+            print(f"Source: {result['before']['source_commit'] or 'unknown'} -> {result['after']['source_commit'] or 'unknown'}")
         print(f"Seen in both: {len(result['seen_in_both'])} group(s); only before: {len(result['only_before'])}; only after: {len(result['only_after'])}")
         for group in result["seen_in_both"]:
             old = ", ".join(item["id"] + " (" + item["status"] + ")" for item in group["before"])

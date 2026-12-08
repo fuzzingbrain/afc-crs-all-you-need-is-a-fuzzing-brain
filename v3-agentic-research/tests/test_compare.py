@@ -42,6 +42,22 @@ def test_same_located_fault_matches_different_callers_but_not_other_projects(tmp
         compare.compare(before, other)
 
 
+def test_clean_runs_compare_their_saved_source_identity(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    for root, commit in ((before, "a" * 40), (after, "b" * 40)):
+        triage._json(root / "result.json", {"run_id": root.name, "project": "lib", "status": "completed",
+            "source": {"source_repository": "owner/lib", "source_commit": commit, "source_dirty": False}})
+    result = compare.compare(before, after)
+    assert result["before"]["source_commit"] == "a" * 40
+    assert result["after"]["source_commit"] == "b" * 40
+    assert not result["seen_in_both"] and not result["only_after"]
+    data = json.loads((after / "result.json").read_text())
+    data["source"]["source_repository"] = "another/lib"
+    triage._json(after / "result.json", data)
+    with pytest.raises(ConfigError, match="same upstream repository"):
+        compare.compare(before, after)
+
+
 def test_exported_comparison_is_offline_and_cleans_temporary_paths(tmp_path, capsys):
     from fbv3.bundles import export_bundle
     root = saved(tmp_path / "old", [{"id": "a", "signatures": ["heap-buffer-overflow|parse@parse.c:42"]}])

@@ -90,6 +90,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "name": run.get("name", ""),
+        "project": json.loads(run.get("task") or "{}").get("project", ""),
         "source": source_info,
         "status": status or run.get("status", "running"),
         **({"operation": operation} if operation else {}),
