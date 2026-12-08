@@ -42,6 +42,13 @@ Windows, macOS, and Linux users can use the
 [portable Docker toolbox](v3-agentic-research/docs/portable.md). It packages
 the runtime and agent CLIs, retains logins and build caches, and writes reports
 directly into the chosen host workspace. The native installation follows.
+From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
+`./fbv3.sh scan /path/to/library --budget 20` in `v3-agentic-research/`.
+Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
+`doctor --no-agent --smoke` to verify the real compiler and fuzzer before a hunt.
+The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream-policy.md)
+explains the strict report gates and retained history; the
+[testing guide](v3-agentic-research/docs/testing.md) covers reproducible release checks.
 
 Every reasoning step is a session on a subscription CLI you are already logged
 in with. FBv3 never handles a credential: it runs `claude` and `codex` as you,
