@@ -98,6 +98,16 @@ def _select(root: Path, finding_id: str) -> Path:
     return findings[0].parent
 
 
+def saved_fault(finding: Path) -> dict:
+    expected = _read(finding / "crash.json") if (finding / "crash.json").is_file() else {}
+    if not expected.get("top_frames"):
+        signature = compute_signature((finding / "sanitizer.log").read_text(errors="replace"))
+        expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames)}
+    if not expected.get("crash_class") or not expected.get("top_frames"):
+        raise ConfigError("the report has no located sanitizer fault to compare")
+    return expected
+
+
 def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = False,
                   image: str = "", allow_image_change: bool = False, timeout_s: int = 600,
                   output: Path | None = None) -> dict:
@@ -124,15 +134,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     artifact = finding / "crash_input.bin"
     if not artifact.is_file() or (record.get("input_sha256") and triage.sha256(artifact) != record["input_sha256"]):
         raise ConfigError("the saved crash input is missing or its SHA-256 does not match")
-    if (finding / "crash.json").is_file():
-        expected = _read(finding / "crash.json")
-    else:
-        expected = {}
-    if not expected.get("top_frames"):
-        signature = compute_signature((finding / "sanitizer.log").read_text(errors="replace"))
-        expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames)}
-    if not expected.get("crash_class") or not expected.get("top_frames"):
-        raise ConfigError("the report has no located sanitizer fault to compare")
+    expected = saved_fault(finding)
     saved = environment["runner" if harness else "toolchain"]
     if image:
         actual = triage._image_ref(image)

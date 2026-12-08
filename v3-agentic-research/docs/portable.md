@@ -5,6 +5,8 @@ Engine in one persistent service. Windows, macOS, and Linux use the same build,
 fuzzing, triage, and report code. You only install Docker and clone this
 repository on the host. A Claude or ChatGPT subscription is needed for agent
 work; a prebuilt baseline scan can run without either login.
+Use `doctor --no-agent` when preparing a machine only for baseline fuzzing or
+replaying saved reports.
 
 Use Docker Desktop in Linux-container mode on Windows or macOS. Docker Engine
 with the Compose v2 plugin also works on Linux. Allocate at least 8 GiB of RAM
@@ -104,6 +106,7 @@ cannot silently switch to a different workspace while a scan is running.
 ./fbv3.sh verify-bundle microtar-reports.tar.gz
 ./fbv3.sh verify-report microtar-reports.tar.gz
 ./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/microtar
+./fbv3.sh minimize microtar-reports.tar.gz --finding FINDING_ID --timeout 120 -o minimizations/microtar
 ./fbv3.sh status
 ./fbv3.sh logs --tail 100
 ./fbv3.sh stop

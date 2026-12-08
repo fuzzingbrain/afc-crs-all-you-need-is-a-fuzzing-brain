@@ -1,0 +1,74 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from fbv3 import cli, minimize, triage
+from fbv3.config import ConfigError
+from test_replay import TRACE, saved_report
+
+
+def runner(monkeypatch, *, candidate=b"x", fail_replay=False):
+    calls = []
+    monkeypatch.setattr(triage, "resolve_image", lambda *a, **k: {"reference": "image-id"})
+    monkeypatch.setattr(minimize.docker, "kill_run_containers", lambda value: 0)
+    def replay(**kw):
+        calls.append(kw["artifact"])
+        trace = TRACE.replace(":42:3", ":43:3") if fail_replay and len(calls) > 1 else TRACE
+        return trace, 1
+    def execute(argv, **kwargs):
+        assert "-minimize_crash=1" in argv and "--network" in argv
+        mount = next(arg for arg in argv if arg.endswith(":/minimized"))
+        (Path(mount.removesuffix(":/minimized")) / "candidate.bin").write_bytes(candidate)
+        return subprocess.CompletedProcess(argv, 0, b"", b"minimized")
+    monkeypatch.setattr(minimize, "reproduce", replay)
+    monkeypatch.setattr(minimize.docker, "run_container", execute)
+    return calls
+
+
+def test_minimizer_preserves_original_and_requires_three_matching_replays(tmp_path, monkeypatch, capsys):
+    root, finding, _ = saved_report(tmp_path)
+    calls = runner(monkeypatch)
+    output = tmp_path / "smaller"
+    assert cli.main(["minimize", str(root), "--timeout", "10", "-o", str(output), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["reduced"] and result["matched"] and not result["production_verified"]
+    assert len(calls) == 4
+    assert (output / "original.bin").read_bytes() == (finding / "crash_input.bin").read_bytes() == b"input"
+    assert (output / "minimized.bin").read_bytes() == b"x"
+    assert (output / "candidate-replay-3.log").is_file()
+    with pytest.raises(ConfigError, match="already exists"):
+        minimize.minimize_report(root, output=output)
+
+
+def test_minimizer_retains_but_does_not_accept_a_different_fault(tmp_path, monkeypatch):
+    root, _, _ = saved_report(tmp_path)
+    runner(monkeypatch, fail_replay=True)
+    result = minimize.minimize_report(root, output=tmp_path / "smaller")
+    assert not result["matched"] and not result["reduced"]
+    assert (tmp_path / "smaller/candidate.bin").read_bytes() == b"x"
+    assert not (tmp_path / "smaller/minimized.bin").exists()
+
+
+def test_no_smaller_input_is_reported_without_claiming_reproduction(tmp_path, monkeypatch):
+    root, _, _ = saved_report(tmp_path)
+    calls = runner(monkeypatch, candidate=b"input")
+    result = minimize.minimize_report(root, output=tmp_path / "smaller")
+    assert not result["reduced"] and len(calls) == 1
+    assert "No smaller" in result["reason"]
+
+
+def test_minimized_replays_must_keep_identical_top_frames(tmp_path, monkeypatch):
+    root, _, _ = saved_report(tmp_path)
+    runner(monkeypatch)
+    counter = 0
+    def replay(**kw):
+        nonlocal counter
+        counter += 1
+        caller = "first" if counter < 3 else "second"
+        return TRACE + f"    #1 0x456 in {caller} /src/caller.c:15:1\n", 1
+    monkeypatch.setattr(minimize, "reproduce", replay)
+    result = minimize.minimize_report(root, output=tmp_path / "smaller")
+    assert not result["reduced"] and len(result["attempts"]) == 2
+    assert result["attempts"][0]["matched"] and not result["attempts"][1]["matched"]

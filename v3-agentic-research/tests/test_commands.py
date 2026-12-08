@@ -144,6 +144,9 @@ def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["ok"]
     monkeypatch.setattr(auth, "CHECKS", {"claude": missing, "codex": missing})
     assert cli.main(["doctor", "--json"]) == 2
+    capsys.readouterr()
+    assert cli.main(["doctor", "--no-agent", "--json"]) == 0
+    assert not next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["name"] == "subscription")["required"]
 
 
 def test_runs_lists_only_saved_runs(tmp_path, capsys):

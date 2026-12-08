@@ -48,7 +48,7 @@ def doctor(args) -> int:
     for backend, fn in auth.CHECKS.items():
         check(backend, fn, "Run `claude` and /login." if backend == "claude" else "Run `codex login`.", False)
         login_ok |= checks[-1]["ok"]
-    checks.append(dict(name="subscription", ok=login_ok, required=True,
+    checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
                        detail="At least one subscription login is available." if login_ok else "No subscription login works.",
                        fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
     free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
@@ -157,6 +157,7 @@ def add_commands(sub) -> None:
     add_findings(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
+    p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=doctor)
     p = sub.add_parser("runs", help="list recent runs and confirmed findings")
@@ -203,3 +204,11 @@ def add_commands(sub) -> None:
     p.add_argument("-o", "--output", help="new directory for build files, logs, and reproduction.json")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=reproduce_report)
+    from fbv3.minimize import command as minimize_report
+    p = sub.add_parser("minimize", help="produce a smaller, independently replayed libFuzzer crash input")
+    p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
+    p.add_argument("--finding", help="finding ID when the report has multiple findings")
+    p.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="minimizer time limit (each verification replay is also bounded)")
+    p.add_argument("-o", "--output", help="new directory for original/candidate inputs, logs and minimization.json")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=minimize_report)

@@ -36,6 +36,7 @@ fbv3 export runs/my-library --finding FINDING_ID -o one-finding.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
 fbv3 verify-report one-finding.tar.gz
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
+fbv3 minimize one-finding.tar.gz --timeout 120 -o minimizations/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
 mkdir extracted
 tar -xzf my-library-reports.tar.gz -C extracted
@@ -57,6 +58,12 @@ the run-wide SARIF report are excluded from a selected export.
 independently reviewed reproducer without starting Docker or an agent.
 Use `export --finding ID --require-reportable` to require both intact evidence
 and the current upstream submission gates before creating a report package.
+
+`minimize` uses the saved libFuzzer runtime and exact image to search for a
+smaller crash input. It preserves the original, every candidate and full logs;
+`minimized.bin` appears only after three fresh harness replays match the saved
+fault. The original reviewed report remains unchanged. A smaller input still
+needs its own production verification before it replaces a submission PoC.
 
 It is the merge of two systems we already had:
 
