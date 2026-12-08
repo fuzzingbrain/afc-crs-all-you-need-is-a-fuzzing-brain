@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -481,13 +482,29 @@ def write_markdown(store, summary: dict, run_dir: Path) -> Path:
     write_html(summary, run_dir)
     return path
 
+def pending_refresh(run_dir: Path) -> bool:
+    database = (Path(run_dir) / "fbv3.sqlite").resolve()
+    if not database.is_file():
+        return False
+    try:
+        connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+        try:
+            row = connection.execute("SELECT value FROM run_metadata WHERE key='finalization_state'").fetchone()
+            return bool(row and row[0] == "pending")
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return False
+
+
 def load(run_dir: Path) -> dict:
     """The summary of a finished (or running) run directory."""
     path = Path(run_dir) / "result.json"
+    result = {}
     if path.is_file():
         try:
             result = json.loads(path.read_text())
-            if isinstance(result, dict):
+            if isinstance(result, dict) and not pending_refresh(run_dir):
                 return result
         except (OSError, ValueError):
             pass  # An older interrupted writer may have left a partial file.
@@ -501,7 +518,8 @@ def load(run_dir: Path) -> dict:
         if rows:
             store.run_id = rows[0]["id"]
             elapsed = (rows[0]["ended_at"] or time.time()) - rows[0]["started_at"]
-            return summarize(store, elapsed_s=elapsed)
+            context = result if isinstance(result, dict) else {}
+            return summarize(store, elapsed_s=elapsed, stages=context.get("stages"), logic_groups=context.get("logic_groups"))
         return {}
     finally:
         store.close()

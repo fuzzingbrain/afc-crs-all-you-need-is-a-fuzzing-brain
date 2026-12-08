@@ -89,6 +89,8 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
                        or any(ord(c) < 32 or ord(c) == 127 for c in finding_id)):
         raise ConfigError("--finding needs one saved finding ID")
     root = run_dir.resolve()
+    if report.pending_refresh(root):
+        raise ConfigError(f"the saved report has unpublished updates; run `fbv3 recover {root}` before exporting")
     summary = report.load(root)
     if not summary or summary.get("status") == "running":
         raise ConfigError("export requires a finished run")

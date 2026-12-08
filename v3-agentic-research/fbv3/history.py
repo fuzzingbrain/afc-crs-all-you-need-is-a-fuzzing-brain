@@ -10,12 +10,13 @@ from pathlib import Path
 
 from fbv3 import report
 from fbv3.config import ConfigError
+from fbv3.files import atomic_text
 
 
 def record_revision(directory: Path, *, cause: str, feedback_id: str = "") -> None:
     metadata = {"archived_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "archived_at_ns": time.time_ns(), "cause": cause, "feedback_id": feedback_id}
-    (directory / "revision.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    atomic_text(directory / "revision.json", json.dumps(metadata, indent=2) + "\n")
 
 
 def _read(path: Path) -> dict:

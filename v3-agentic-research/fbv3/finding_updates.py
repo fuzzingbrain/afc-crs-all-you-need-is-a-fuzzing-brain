@@ -25,6 +25,35 @@ def pending(root: Path) -> bool:
     return any((root / "results/triage-transactions").glob("*.json"))
 
 
+def refresh_metadata(store, root: Path) -> list[str]:
+    """Publish metadata committed to SQLite before an interrupted file write."""
+    from fbv3.triage import _json, _read, write_finding
+    root = root.resolve()
+    crashes = {item["id"]: item for item in store.crashes()}
+    environment = _read(root / "results/environment/manifest.json")
+    refreshed = []
+    for item in store.feedback():
+        if not re.fullmatch(r"[0-9a-f]{32}", str(item.get("id", ""))):
+            raise ConfigError("saved feedback has an invalid ID")
+        path = root / "results/feedback" / (item["id"] + ".json")
+        if _read(path) != item:
+            _json(path, item)
+    for record in store.triages():
+        fid = record.get("id", "")
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", fid):
+            raise ConfigError("saved finding has an invalid ID")
+        dest = root / "results/findings" / fid
+        if dest.is_symlink() or not dest.resolve().is_relative_to(root / "results/findings"):
+            raise ConfigError("saved finding metadata leaves the results directory")
+        if not dest.is_dir() or _read(dest / "triage.json") == record:
+            continue
+        crash = crashes.get((record.get("crash_ids") or [None])[0])
+        if crash is not None:
+            write_finding(dest, record, crash, environment)
+            refreshed.append(fid)
+    return refreshed
+
+
 def recover(store, root: Path) -> list[dict]:
     from fbv3.evidence import inspect_evidence
     from fbv3.history import record_revision

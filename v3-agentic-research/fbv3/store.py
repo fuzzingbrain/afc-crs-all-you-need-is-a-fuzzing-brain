@@ -338,17 +338,50 @@ class Store:
         return Path(value)
 
     def set_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
-        self._x("INSERT OR REPLACE INTO triage VALUES (?,?,?,?,?)",
-                (finding_id, lg, status, json.dumps(data), _now()))
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._save_triage(finding_id, lg, status, data)
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
         self.emit("triage", finding_id=finding_id, lg=lg, status=status)
+
+    def _save_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
+        self._db.execute("INSERT OR REPLACE INTO triage VALUES (?,?,?,?,?)",
+                         (finding_id, lg, status, json.dumps(data), _now()))
+        self._db.execute("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
 
     def triages(self) -> list[dict]:
         return [json.loads(r["data"]) for r in self._rows("SELECT data FROM triage ORDER BY id")]
 
-    def add_feedback(self, data: dict) -> None:
-        self._x("INSERT INTO upstream_feedback VALUES (?,?,?,?)",
-                (data["id"], data["finding_id"], json.dumps(data), _now()))
+    def add_feedback(self, data: dict) -> dict | None:
+        """Retain a reply and reopen its finding in the same SQLite commit."""
+        record = None
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("INSERT INTO upstream_feedback VALUES (?,?,?,?)",
+                                 (data["id"], data["finding_id"], json.dumps(data), _now()))
+                row = self._db.execute("SELECT data FROM triage WHERE id=?", (data["finding_id"],)).fetchone()
+                if row:
+                    record = json.loads(row["data"])
+                    record["upstream_feedback"] = self.feedback(data["finding_id"])
+                    record["upstream_status"] = data["decision"]
+                    record["feedback_pending"] = True
+                    if data["decision"] in ("needs_information", "not_security", "rejected", "duplicate", "known_issue"):
+                        record["status"] = "needs_review"
+                        record["reason"] = "Upstream feedback requires review: " + data["decision"]
+                    self._save_triage(record["id"], record["lg"], record["status"], record)
+                else:
+                    self._db.execute("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
         self.emit("upstream_feedback", feedback_id=data["id"], finding_id=data["finding_id"], decision=data["decision"])
+        return record
 
     def feedback(self, finding_id: str = "") -> list[dict]:
         rows = self._rows("SELECT data FROM upstream_feedback" + (" WHERE finding_id=?" if finding_id else "")

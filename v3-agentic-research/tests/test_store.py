@@ -60,6 +60,24 @@ def test_run_lifecycle_and_event_stream(store, tmp_path):
     assert [e["event"] for e in events] == ["run_started", "run_ended"]
 
 
+def test_feedback_and_reopened_finding_commit_or_roll_back_together(store, monkeypatch):
+    from fbv3 import policy
+    original = {"id": "f", "lg": "parser", "status": "confirmed"}
+    store.set_triage("f", "parser", "confirmed", original)
+    item = policy.new_feedback(project="lib", finding_id="f", decision="rejected", message="contract", source="upstream")
+    save = store._save_triage
+    def fail(*args):
+        raise RuntimeError("interrupted transaction")
+    monkeypatch.setattr(store, "_save_triage", fail)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        store.add_feedback(item)
+    assert store.feedback("f") == [] and store.triages() == [original]
+    monkeypatch.setattr(store, "_save_triage", save)
+    changed = store.add_feedback(item)
+    assert changed["feedback_pending"] and changed["status"] == "needs_review"
+    assert store.feedback("f") == changed["upstream_feedback"] == [item]
+
+
 def test_sessions_are_recorded_by_scope(store):
     store.record_session(FakeResult(), "directed", "lg/compress2")
     store.record_session(FakeResult("s2", role="poc", backend="claude"), "directed", "lg/x")

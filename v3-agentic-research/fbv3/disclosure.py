@@ -158,17 +158,27 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
                     verification_sha256=sha256(target / "fix-verification.json"),
                     verification_passed=True)
             if patch is not None:
-                target = dest / "disclosure/patch.diff"
-                if target.is_symlink() or target.parent.is_symlink():
+                patch_digest = sha256(patch)
+                target = dest / "disclosure/patches" / (patch_digest + ".diff")
+                if any(parent.is_symlink() for parent in (target, target.parent, target.parent.parent)):
                     raise ConfigError("saved disclosure files must not be symbolic links")
-                target.parent.mkdir(exist_ok=True)
-                if patch.resolve() != target.resolve():
-                    shutil.copyfile(patch, target)
-                values.setdefault("fix", {}).update(patch_file="disclosure/patch.diff", patch_sha256=sha256(target))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists() and sha256(target) != patch_digest:
+                    raise ConfigError("saved content-addressed patch has changed")
+                if not target.exists():
+                    temporary = target.parent / (".patch-" + uuid.uuid4().hex)
+                    try:
+                        shutil.copyfile(patch, temporary)
+                        if sha256(temporary) != patch_digest:
+                            raise ConfigError("patch changed while it was being copied")
+                        temporary.replace(target)
+                    finally:
+                        temporary.unlink(missing_ok=True)
+                values.setdefault("fix", {}).update(patch_file=target.relative_to(dest).as_posix(), patch_sha256=patch_digest)
             rec["disclosure"] = values
             rec["disclosure_updated_at_ns"] = time.time_ns()
-            write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
             store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+            write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
             store.emit("disclosure_updated", finding_id=finding_id, fields=sorted(changes), patch=patch is not None)
             refresh_report(store, root)
             return metadata(rec)

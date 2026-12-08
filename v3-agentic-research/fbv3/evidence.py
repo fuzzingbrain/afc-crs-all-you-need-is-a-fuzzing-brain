@@ -90,6 +90,10 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
         checked("fix_verification", verify_fix)
     checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
     readiness = report.reportability(record)
+    if report.pending_refresh(directory.parent.parent.parent):
+        readiness["reportable"] = False
+        readiness["blocked_by"].append("report_publication")
+        warnings.append("The saved run has unpublished report updates; run recover before submission or export.")
     return {"finding_id": record.get("id", directory.name), "ok": all(item["ok"] for item in checks.values()),
             "checks": checks, "warnings": warnings, "reportable": readiness["reportable"],
             "blocked_by": readiness["blocked_by"]}

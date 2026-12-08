@@ -37,7 +37,7 @@ def test_local_disclosure_updates_o2_metadata_without_promoting_verification(tmp
     assert result["status"] == "submitted" and result["fix"]["patch_sha256"] == triage.sha256(patch)
     meta = yaml.safe_load((dest / "vuln.yaml").read_text())
     assert meta["id"] == meta["advisory"]["cve"] == "CVE-2026-12345"
-    assert meta["fix"]["patch_file"] == "disclosure/patch.diff"
+    assert meta["fix"]["patch_file"] == "disclosure/patches/" + triage.sha256(patch) + ".diff"
     assert (dest / meta["fix"]["patch_file"]).read_bytes() == patch.read_bytes()
     assert json.loads((dest / "triage.json").read_text())["status"] == "needs_review"
     assert not report.load(root)["reportable_bugs"]
@@ -97,3 +97,27 @@ def test_reviewed_report_fields_update_o2_yaml_without_changing_technical_gates(
     assert not report.load(root)["reportable_bugs"]
     with pytest.raises(ConfigError, match="CWE"):
         disclosure.update(root, "f-one", {"cwe": "787"})
+
+
+def test_interrupted_disclosure_preserves_old_patch_and_recovers_committed_metadata(tmp_path, monkeypatch):
+    from fbv3 import recovery
+    root = tmp_path / "run"
+    dest = finding(root)
+    first, second = tmp_path / "first.diff", tmp_path / "second.diff"
+    first.write_text("first patch\n")
+    second.write_text("second patch\n")
+    old = disclosure.update(root, "f-one", {}, patch=first)
+    write = triage.write_finding
+    def interrupted(*args, **kwargs):
+        raise OSError("report publication interrupted")
+    monkeypatch.setattr(triage, "write_finding", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        disclosure.update(root, "f-one", {"affected_versions": "1.0"}, patch=second)
+    assert (dest / old["fix"]["patch_file"]).read_bytes() == first.read_bytes()
+    monkeypatch.setattr(triage, "write_finding", write)
+    monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline recovery")))
+    assert recovery.recover(root)["report_repaired"]
+    meta = yaml.safe_load((dest / "vuln.yaml").read_text())
+    assert meta["affected_versions"] == "1.0"
+    assert (dest / meta["fix"]["patch_file"]).read_bytes() == second.read_bytes()
+    assert (dest / old["fix"]["patch_file"]).read_bytes() == first.read_bytes()

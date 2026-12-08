@@ -105,21 +105,22 @@ def _open_run(run_dir: Path):
 
 
 def refresh_report(store: Store, run_dir: Path) -> dict:
+    store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+    from fbv3.finding_updates import refresh_metadata
+    refresh_metadata(store, run_dir)
     old = report.load(run_dir)
     summary = report.summarize(store, stages=old.get("stages", []),
         logic_groups=old.get("logic_groups", []), elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
     summary.update(error=old.get("error", ""), packaged=old.get("packaged", []), run_dir=str(run_dir))
     summary["report"] = str(report.write_markdown(store, summary, run_dir))
     report.write_result(summary, run_dir)
+    store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
     return summary
 
 
 def _record_feedback(store, task, root, rec, proxy, item, *, announce=True) -> None:
     from fbv3.triage import _json, _read, write_finding
 
-    policy.save_feedback(proxy, item)
-    store.add_feedback(item)
-    _json(root / "results/feedback" / (item["id"] + ".json"), item)
     dest = root / "results/findings" / rec["id"]
     if dest.is_dir():
         history = root / "results/history" / f"{rec['id']}-feedback-{item['id'][:12]}"
@@ -127,17 +128,17 @@ def _record_feedback(store, task, root, rec, proxy, item, *, announce=True) -> N
         shutil.copytree(dest, history, symlinks=True)
         from fbv3.history import record_revision
         record_revision(history, cause="upstream feedback: " + item["decision"], feedback_id=item["id"])
-    rec["upstream_feedback"] = store.feedback(rec["id"])
-    rec["upstream_status"] = item["decision"]
-    rec["feedback_pending"] = True
-    if item["decision"] in ("needs_information", "not_security", "rejected", "duplicate", "known_issue"):
-        rec["status"] = "needs_review"
-        rec["reason"] = "Upstream feedback requires review: " + item["decision"]
+    policy.save_feedback(proxy, item)
+    updated = store.add_feedback(item)
+    if updated is None:
+        raise ConfigError("the feedback finding disappeared during its update")
+    rec.clear()
+    rec.update(updated)
+    _json(root / "results/feedback" / (item["id"] + ".json"), item)
     crashes = {c["id"]: c for c in store.crashes()}
     crash = crashes.get((rec.get("crash_ids") or [None])[0])
     if crash and dest.is_dir():
         write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
-    store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
     if announce:
         print(f"recorded feedback {item['id']} for {rec['id']}")
 

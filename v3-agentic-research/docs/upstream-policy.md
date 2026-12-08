@@ -159,8 +159,12 @@ statements and detects changed text. File-based citations are checked against
 the exact source tree supplied with `--src`.
 
 Feedback is stored in the run database, the report package, and the project's
-shared policy directory. A challenged finding is reopened. Retriage receives
-the feedback, must address it in the new report, and can propose additional
+shared policy directory. A challenged finding is reopened. Recording a reply
+and reopening its finding is one database
+transaction. If publication of the report files is interrupted, `recover RUN`
+rewrites them from that committed state; exports wait until the saved report
+is consistent. Retriage receives the feedback, must address it in the new
+report, and can propose additional
 cited rules for review. Every replaced report package is retained in
 `results/history/`; the crash inputs and reproducer files are not discarded.
 Finding replacements are journaled before the previous directory moves. If a

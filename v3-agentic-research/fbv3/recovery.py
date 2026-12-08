@@ -33,8 +33,9 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
 def _repair_finished(store, root: Path, run: dict) -> dict:
     """The scan already cleaned up; regenerate its saved reports without agents."""
     old = report.load(root)
-    from fbv3.finding_updates import recover as recover_updates
+    from fbv3.finding_updates import recover as recover_updates, refresh_metadata
     recovered_findings = recover_updates(store, root)
+    refresh_metadata(store, root)
     context_rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
     try:
         context = json.loads(context_rows[0]["value"]) if context_rows else {}
@@ -113,8 +114,9 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
                      (time.time(), "orchestrator exited before recording the session result"))
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
             store.end_run("incomplete", "recovered after interrupted orchestrator")
-            from fbv3.finding_updates import recover as recover_updates
+            from fbv3.finding_updates import recover as recover_updates, refresh_metadata
             recovered_findings = recover_updates(store, root)
+            refresh_metadata(store, root)
             try:
                 from fbv3.triage import package_pending
                 package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src")

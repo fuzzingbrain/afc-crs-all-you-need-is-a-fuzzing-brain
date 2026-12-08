@@ -270,6 +270,7 @@ def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
         "status": "confirmed", "crash_ids": [cid], "report": "results/findings/f-one/report.md"})
     store.end_run("completed")
     refresh_report(store, root)
+    original_report = (dest / "report.md").read_text()
     store.close()
     assert cli.main(["feedback", str(root), "f-one", "--decision", "needs_information",
         "--source", "DOC:SECURITY.md#L2", "--message", "Please show the validated public API path.",
@@ -281,7 +282,7 @@ def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     finally:
         store.close()
     history = next((root / "results/history").iterdir())
-    assert (history / "report.md").read_text() == "old report"
+    assert (history / "report.md").read_text() == original_report
     assert (dest / "crash_input.bin").read_bytes() == b"saved input"
     assert "Please show" in (dest / "report.md").read_text()
     assert json.loads((root / "result.json").read_text())["confirmed_bugs"] == 0

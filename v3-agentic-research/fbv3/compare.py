@@ -37,7 +37,8 @@ def _load(path: Path, stack: ExitStack) -> tuple[dict, list[dict]]:
     environment = root / "results/environment/manifest.json"
     environment = _read(environment) if environment.is_file() else {}
     paths = sorted((root / "results/findings").glob("*/triage.json"))
-    findings = [_read(path) for path in paths] if paths else (summary.get("triage") or {}).get("findings", [])
+    findings = ([_read(path) for path in paths] if paths and not report.pending_refresh(root)
+                else (summary.get("triage") or {}).get("findings", []))
     if any(not isinstance(item, dict) or not item.get("id") for item in findings):
         raise ConfigError(f"invalid findings in {original}")
     ids = [item["id"] for item in findings]
