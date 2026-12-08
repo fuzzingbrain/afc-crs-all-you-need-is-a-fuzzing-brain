@@ -4,16 +4,17 @@ $remaining = [System.Collections.Generic.List[string]]::new()
 foreach ($arg in $args) { $remaining.Add([string]$arg) }
 $workspace = if ($env:FBV3_WORKSPACE) { $env:FBV3_WORKSPACE } else { (Get-Location).Path }
 $instance = if ($env:FBV3_INSTANCE) { $env:FBV3_INSTANCE } else { 'fbv3' }
-while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instance')) {
+$profile = if ($env:FBV3_RESOURCE_PROFILE) { $env:FBV3_RESOURCE_PROFILE } else { 'auto' }
+while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instance', '--profile')) {
     if ($remaining.Count -lt 2) { throw "$($remaining[0]) requires a value" }
-    if ($remaining[0] -eq '--workspace') { $workspace = $remaining[1] } else { $instance = $remaining[1] }
+    if ($remaining[0] -eq '--workspace') { $workspace = $remaining[1] } elseif ($remaining[0] -eq '--instance') { $instance = $remaining[1] } else { $profile = $remaining[1] }
     $remaining.RemoveRange(0, 2)
 }
 $action = if ($remaining.Count) { $remaining[0] } else { '--help' }
 if ($action -in @('--help', '-h', 'help')) {
     @'
 FBv3 portable toolbox
-Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
+Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
 Reports: dashboard, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
@@ -52,6 +53,38 @@ switch ($action) {
     'status' { Invoke-Compose -Arguments @('ps'); exit 0 }
     'logs' { $remaining.RemoveAt(0); Invoke-Compose -Arguments (@('logs') + $remaining.ToArray()); exit 0 }
 }
+if ($profile -notin @('auto', 'small', 'standard')) { throw '--profile must be auto, small, or standard' }
+$capacity = (& docker info --format '{{.MemTotal}} {{.NCPU}}') -split ' '
+if ($LASTEXITCODE -ne 0 -or $capacity.Count -ne 2 -or $capacity[0] -notmatch '^\d+$' -or $capacity[1] -notmatch '^\d+$' -or [int]$capacity[1] -lt 1) { throw 'Docker did not report valid memory and CPU capacity.' }
+$engineMB = [Math]::Floor([double]$capacity[0] / 1048576)
+$engineCPUs = [int]$capacity[1]
+if ($engineMB -lt 2048) { throw "FBv3 needs at least 2 GiB assigned to Docker; increase Docker's memory allocation." }
+$requestedProfile = $profile
+if ($profile -eq 'auto') { $profile = if ($engineMB -lt 8192 -or $engineCPUs -lt 2) { 'small' } else { 'standard' } }
+$reserveMB = if ($engineMB -lt 4096) { 512 } else { 1024 }
+if ($profile -eq 'small') { $defaultMB = 3072; $defaultCPUs = 1; $jobMB = 1024 } else { $defaultMB = 8192; $defaultCPUs = 2; $jobMB = 4096 }
+$defaultMB = [Math]::Min($defaultMB, $engineMB - $reserveMB)
+$defaultCPUs = [Math]::Min($defaultCPUs, $engineCPUs)
+$env:FBV3_RESOURCE_PROFILE = $profile
+if (-not $env:FBV3_MEMORY) { $env:FBV3_MEMORY = "${defaultMB}m" }
+if (-not $env:FBV3_CPUS) { $env:FBV3_CPUS = [string]$defaultCPUs }
+if ($env:FBV3_MEMORY -notmatch '^([0-9]+(?:\.[0-9]+)?)([bkmg]?)$') { throw 'Invalid FBV3_MEMORY.' }
+$outerMB = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+switch ($Matches[2].ToLowerInvariant()) { 'g' { $outerMB *= 1024 }; 'm' {}; 'k' { $outerMB /= 1024 }; default { $outerMB /= 1048576 } }
+$outerMB = [Math]::Floor($outerMB)
+if ($outerMB -lt 512) { throw 'FBV3_MEMORY must be at least 512 MiB.' }
+$nestedMB = if ($profile -eq 'small') { [Math]::Floor($outerMB / 3) } else { $outerMB - 512 }
+$jobMB = [Math]::Min($jobMB, $nestedMB)
+if (-not $env:FBV3_DOCKER_MEMORY_MB) { $env:FBV3_DOCKER_MEMORY_MB = [string]$jobMB }
+if (-not $env:FBV3_DOCKER_CPUS) { $env:FBV3_DOCKER_CPUS = $env:FBV3_CPUS }
+if ($env:FBV3_DOCKER_MEMORY_MB -notmatch '^\d+$' -or [long]$env:FBV3_DOCKER_MEMORY_MB -lt 6) { throw 'Invalid FBV3_DOCKER_MEMORY_MB.' }
+$setupMB = if ($env:FBV3_SETUP_MEMORY_MB) { $env:FBV3_SETUP_MEMORY_MB } elseif ($profile -eq 'small') { '1024' } else { '4096' }
+if ([string]$setupMB -notmatch '^\d+$' -or [long]$setupMB -lt 6) { throw 'Invalid FBV3_SETUP_MEMORY_MB.' }
+$setupMB = [Math]::Min([long]$setupMB, $engineMB - $reserveMB)
+if ($env:FBV3_DOCKER_CPUS -notmatch '^[0-9]+(?:\.[0-9]+)?$') { throw 'Invalid FBV3_DOCKER_CPUS.' }
+$setupCPU = [double]::Parse($env:FBV3_DOCKER_CPUS, [Globalization.CultureInfo]::InvariantCulture)
+if ($setupCPU -lt 0.01) { throw 'Invalid FBV3_DOCKER_CPUS.' }
+$setupQuota = [Math]::Ceiling([Math]::Min($setupCPU, $defaultCPUs) * 100000)
 $existing = & docker @compose ps -aq toolbox
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($existing) {
@@ -63,9 +96,13 @@ if ($existing) {
         $labelsJSON = & docker inspect --format '{{json .Config.Labels}}' $existing
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } finally { [Console]::OutputEncoding = $previousConsoleEncoding }
-    $mounted = ($labelsJSON | ConvertFrom-Json).'org.fuzzingbrain.workspace'
+    $labels = $labelsJSON | ConvertFrom-Json
+    $mounted = $labels.'org.fuzzingbrain.workspace'
     if ($mounted -ne $env:FBV3_WORKSPACE) {
         throw "Instance $instance belongs to $mounted. Use that --workspace or choose another --instance."
+    }
+    if ($action -ne 'setup' -and $labels.'org.fuzzingbrain.resource-profile' -ne $profile -and ($requestedProfile -ne 'auto' -or $profile -eq 'small')) {
+        throw "Instance $instance uses a different resource profile. Run --profile $profile setup after its jobs finish, or choose another --instance."
     }
     if ($action -eq 'setup') {
         $running = & docker inspect --format '{{.State.Running}}' $existing
@@ -81,7 +118,21 @@ if ($existing) {
     }
 }
 & docker image inspect $env:FBV3_IMAGE *> $null
-if ($action -eq 'setup' -or $LASTEXITCODE -ne 0) { Invoke-Compose -Arguments @('build') }
+if ($action -eq 'setup' -or $LASTEXITCODE -ne 0) {
+    [Console]::Error.WriteLine("FBv3 profile: $profile; toolbox $env:FBV3_MEMORY / $env:FBV3_CPUS CPU; jobs $env:FBV3_DOCKER_MEMORY_MB MiB / $env:FBV3_DOCKER_CPUS CPU.")
+    $buildHelp = & docker buildx build --help 2>$null
+    $buildArgs = @('--platform', 'linux/amd64', '--target', 'toolbox')
+    if ($LASTEXITCODE -eq 0 -and ($buildHelp -join "`n") -match '--resource') {
+        & docker buildx build --load @buildArgs --resource "memory=${setupMB}m" --resource "memory-swap=${setupMB}m" --resource 'cpu-period=100000' --resource "cpu-quota=$setupQuota" -t $env:FBV3_IMAGE $PSScriptRoot
+    } else {
+        $previousBuildkit = $env:DOCKER_BUILDKIT
+        try {
+            $env:DOCKER_BUILDKIT = '0'
+            & docker build @buildArgs --memory "${setupMB}m" --memory-swap "${setupMB}m" --cpu-period 100000 --cpu-quota $setupQuota -t $env:FBV3_IMAGE $PSScriptRoot
+        } finally { $env:DOCKER_BUILDKIT = $previousBuildkit }
+    }
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 $upArgs = @('up', '--detach', '--wait', '--wait-timeout', '180', '--no-build')
 if ($action -ne 'setup') { $upArgs += '--no-recreate' }
 Invoke-Compose -Arguments $upArgs

@@ -197,12 +197,13 @@ def build_harness(
     marker = "FBV3MARK-" + uuid.uuid4().hex
     src_file = build_dir / ("harness" + (Path(overlay).suffix or ".c"))
     src_file.write_text(inject_marker(source, marker))
-    script = ("compile > /out/.fbv3_build.log 2>&1; rc=$?; "
+    script = (docker.BUILD_PREFIX + "compile > /out/.fbv3_build.log 2>&1; rc=$?; "
               f"chown -R {docker.uid_gid()} /out /work 2>/dev/null; exit $rc")
     argv = [
         "docker", "run", "--rm", "--entrypoint", "bash",
         *docker.label_args(run_id, "build", session_id),
         *docker.resource_args(memory_mb, cpus, 4096),
+        *docker.build_environment(memory_mb, cpus),
         "-e", f"FUZZING_ENGINE={engine}", "-e", f"SANITIZER={sanitizer}",
         "-e", "ARCHITECTURE=x86_64", "-e", f"FUZZING_LANGUAGE={'c++' if language == 'c++' else 'c'}",
         *docker.bind_mount(src_file, overlay, "ro"),

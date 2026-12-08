@@ -27,7 +27,8 @@ The real Docker integration suite compiles and executes unchanged upstream
 zlib. Its fixture pins both the compiler image and the source commit. It also
 checks compiler diagnostics, rejected overlays, read-only source mounts,
 unusual path characters, generated inputs, runtime bundles, and cancellation
-of a live container:
+of a live container. The suite also builds and runs zlib with the `small`
+profile and checks that compiler parallelism respects its one-CPU limit:
 
 ```bash
 docker build -f docker/test-zlib.Dockerfile -t fbv3-test-zlib .

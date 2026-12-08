@@ -165,6 +165,7 @@ class Workspace:
             *docker.label_args(self.run_id, "workspace"),
             "--user", docker.uid_gid(), "-e", "HOME=/tmp",
             *docker.resource_args(memory_mb, cpus, pids),
+            *docker.build_environment(memory_mb, cpus),
             "--cap-add", "SYS_PTRACE", "--security-opt", "seccomp=unconfined",  # gdb
             *([] if network else ["--network", "none"]),
             *docker.bind_mount(r, "/ws"),

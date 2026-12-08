@@ -1,0 +1,42 @@
+import json
+
+from fbv3 import cli
+from fbv3.config import Task
+from fbv3.sandbox import docker
+
+
+def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):
+    original = Task.from_dict({"name": "p", "project": "p", "source_dir": "/src",
+        "stages": ["integrate", "directed"], "agents": {"max_sessions": 5},
+        "harness": {"build_memory_mb": 256}, "triage": {"replay_attempts": 5}}).to_dict()
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    task = Task.from_dict(original)
+    assert task.resource_profile == "small" and task.agents.max_sessions == 1
+    assert task.harness.build_memory_mb == 256 and task.integrate.build_memory_mb == 1024
+    assert task.directed.fuzzer_memory_mb == 768 and task.directed.rss_limit_mb == 384
+    assert task.triage.enabled and task.triage.replay_attempts == 5
+    assert original["agents"]["max_sessions"] == 5
+
+
+def test_small_profile_applies_to_every_native_command_and_restores_environment(monkeypatch, capsys):
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+    monkeypatch.setattr(docker, "engine_info", lambda: {"memory_bytes": 4 * 1024 ** 3, "cpus": 2})
+    assert cli.main(["--profile", "small", "resources", "--json"]) == 0
+    value = json.loads(capsys.readouterr().out)
+    assert value["profile"] == "small" and value["container_memory_mb"] == 1024
+    assert value["container_cpus"] == 1
+    assert docker.effective_limits(4096, 2)[0] == 4096
+
+
+def test_scan_profile_is_saved_and_compiler_parallelism_uses_effective_limits(monkeypatch):
+    args = cli.build_parser().parse_args(["scan", "--project", "p", "--image", "i", "--profile", "small"])
+    task = cli.task_from_args(args)
+    assert task.to_dict()["resource_profile"] == "small"
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "512")
+    assert docker.effective_limits(8192, 4) == (512, 1)
+    assert "MAKEFLAGS=-j1" in docker.build_environment(8192, 4)
+    assert "CMAKE_BUILD_PARALLEL_LEVEL=1" in docker.build_environment(8192, 4)
+    assert docker.rss_limit(4096, 2048) == 384
+    from fbv3.harness.smoke import script
+    assert "-rss_limit_mb=384" in script("/out/fuzz", "/corpus", 10)

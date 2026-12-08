@@ -95,6 +95,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--corpus", action="append", default=[], metavar="DIR",
                    help="seed corpus directory (repeatable; copied into each target's corpus)")
     g = p.add_argument_group("how much")
+    g.add_argument("--profile", choices=("standard", "small"), default=argparse.SUPPRESS,
+                   help="resource ceiling profile (small uses one worker and less memory)")
     g.add_argument("--stage", action="append", default=[], choices=("policy", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
@@ -144,6 +146,8 @@ def task_from_args(args) -> Task:
             if not isinstance(data, dict):
                 raise ConfigError("the task file must contain a JSON object")
     import os
+    if getattr(args, "profile", None):
+        data["resource_profile"] = args.profile
     host_workspace = os.environ.get("FBV3_HOST_WORKSPACE", "")
     if host_workspace:
         from fbv3.container_cli import map_task_config
@@ -399,6 +403,12 @@ def cmd_triage(args) -> int:
 
 
 def _cmd_triage(args) -> int:
+    from contextlib import ExitStack
+    with ExitStack() as resources:
+        return _triage(args, resources)
+
+
+def _triage(args, resources) -> int:
     from fbv3.directed.loop import LogicGroup
     from fbv3.run import preflight
     from fbv3.runtime.pool import AgentPool
@@ -432,6 +442,8 @@ def _cmd_triage(args) -> int:
             data["triage"] = map_task_config({"triage": data.get("triage", {})},
                 os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())["triage"]
         task = Task.from_dict(data)
+        from fbv3.resources import environment
+        resources.enter_context(environment(task.resource_profile))
         if args.budget is not None:
             task.limits.wall_time_seconds = _budget_seconds(args.budget)
         deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
@@ -530,6 +542,8 @@ def build_parser() -> argparse.ArgumentParser:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     p.add_argument("-q", "--quiet", action="store_true", help="warnings and errors only")
+    p.add_argument("--profile", choices=("standard", "small"), default=None,
+                   help="resource profile for this command")
     from fbv3.provenance import package_version
     p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
     sub = p.add_subparsers(dest="command", required=True)
@@ -595,7 +609,9 @@ def dispatch(args) -> int:
     level = logging.DEBUG if args.verbose else (logging.WARNING if args.quiet else logging.INFO)
     logging.basicConfig(level=level, format=LOG_FORMAT, datefmt="%H:%M:%S")
     try:
-        return args.func(args)
+        from fbv3.resources import environment
+        with environment(getattr(args, "profile", None)):
+            return args.func(args)
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2

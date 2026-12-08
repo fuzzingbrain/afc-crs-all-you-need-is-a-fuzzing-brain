@@ -77,6 +77,23 @@ def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
     assert res.binary in res.binaries
 
 
+def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "1024")
+    monkeypatch.setenv("FBV3_DOCKER_CPUS", "1")
+    checked = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+        *docker.label_args(RUN_ID, "build"), *docker.resource_args(1024, 1), *docker.build_environment(8192, 4),
+        IMAGE, "-c", docker.BUILD_PREFIX + 'test "$(nproc)" = 1 && test "$(nproc --all)" = 1 && test "$MAKEFLAGS" = -j1'], timeout=60)
+    assert checked.returncode == 0, checked.stderr.decode(errors="replace")
+    res = build(tmp_path, HARNESS)
+    assert res.ok, res.feedback()
+    replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "",
+        *docker.label_args(RUN_ID, "fuzzer"), *docker.resource_args(768, 1),
+        *docker.bind_mount(res.out_dir, "/out", "ro"), IMAGE, "/out/" + res.binary,
+        "-runs=20", "-rss_limit_mb=384"], timeout=60)
+    assert replay.returncode == 0 and b"DONE" in replay.stdout + replay.stderr
+
+
 def test_a_compile_error_keeps_the_line_numbers_the_agent_wrote(tmp_path):
     broken = HARNESS.replace("free(dest);\n  return 0;", "no_such_function(dest);\n  return 0;")
     res = build(tmp_path, broken)

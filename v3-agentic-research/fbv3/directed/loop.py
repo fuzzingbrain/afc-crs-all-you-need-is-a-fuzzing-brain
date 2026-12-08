@@ -240,7 +240,7 @@ class DirectedRun:
             "harness_files": list(self._harness_src),
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
-            "poc_corpus": str(self.ws.path("fuzz/poc/corpus")),
+            "poc_corpus": str(self._poc_corpus()),
             **extra,
         }
 
@@ -278,7 +278,7 @@ class DirectedRun:
             rec = self._monitor.handle(f"{result.role}_agent", blob, vh_id=vh_id)
             if rec is not None:
                 found += 1
-                poc_corpus = self.ws.path("fuzz/poc/corpus")
+                poc_corpus = self._poc_corpus()
                 if poc_corpus.is_dir():  # let the PoC fuzzer mutate around it
                     shutil.copyfile(blob, poc_corpus / f"{result.role}-{blob.name}")
         return found
@@ -396,6 +396,10 @@ class DirectedRun:
 
     # -- fuzzers ----------------------------------------------------------------------------
 
+    def _poc_corpus(self) -> Path:
+        name = "global" if self.task.resource_profile == "small" else "poc"
+        return self.ws.path(f"fuzz/{name}/corpus")
+
     def _spec(self, name: str, fork: int) -> FuzzerSpec:
         return FuzzerSpec(
             name=f"{self.lg.name}-{name}", image=self.runner_image, build_out=self.ws.path("out/address"),
@@ -422,7 +426,7 @@ class DirectedRun:
         glob.start()
         self._fuzzers.append(glob)
         self._monitor.watch("global", glob.spec.crashes)
-        if self.cfg.mode == "directed":
+        if self.cfg.mode == "directed" and self.task.resource_profile != "small":
             poc = Fuzzer(self._spec("poc", self.cfg.poc_fork), run_id=self.run_id)
             poc.start()
             self._fuzzers.append(poc)

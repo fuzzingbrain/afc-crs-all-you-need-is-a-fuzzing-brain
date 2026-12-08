@@ -18,6 +18,12 @@ from fbv3.store import Store
 
 
 def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> dict:
+    from contextlib import ExitStack
+    with ExitStack() as resources:
+        return _collect(run_dir, budget=budget, retry_all=retry_all, resources=resources)
+
+
+def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dict:
     from fbv3.cli import _budget_seconds
     from fbv3.policy_cli import refresh_report
     from fbv3.triage import bundle_fingerprint, package_pending, preserve_environment, resolve_image
@@ -37,6 +43,8 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
                 raise ConfigError("collect-crashes requires a finished or recovered run")
             store.run_id = rows[0]["id"]
             task = Task.from_dict(json.loads(rows[0]["task"]))
+            from fbv3.resources import environment
+            resources.enter_context(environment(task.resource_profile))
             old = report.load(root)
             for sig in (signal.SIGINT, signal.SIGTERM):
                 try:

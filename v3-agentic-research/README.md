@@ -7,6 +7,8 @@ session on a **subscription** CLI (`claude` / `codex`), not metered API calls.
 For Windows, macOS, or a fresh Linux machine, start with the
 [portable Docker toolbox](docs/portable.md). It includes Python, both agent
 CLIs, persistent login/image storage, and the Linux toolchain.
+The toolbox automatically selects a smaller resource profile on modest machines;
+see [small computers](docs/portable.md#small-computers) for the one-CPU workflow.
 The [upstream verification guide](docs/upstream-policy.md) explains Security Proxy
 rules, maintainer feedback, and report revision.
 See [testing FBv3](docs/testing.md) for the unit, portable, and real-container

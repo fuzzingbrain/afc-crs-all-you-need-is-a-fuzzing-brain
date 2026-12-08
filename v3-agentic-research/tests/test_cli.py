@@ -86,12 +86,13 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     from fbv3 import run as runmod, triage
     from fbv3.store import Store
 
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
     root = tmp_path / "run"
     runtime = root / "lg/f/out/address"
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"binary")
     (root / "shared/src").mkdir(parents=True)
-    task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image",
+    task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image", "resource_profile": "small",
             "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone"}]}
     store = Store(root)
     store.start_run("t", task)
@@ -100,10 +101,14 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     store.close()
     calls = []
     monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
-    monkeypatch.setattr(triage.TriageStage, "run", lambda self, lg, **kw: calls.append((lg.name, lg.asan_out)))
+    def retry(self, lg, **kw):
+        assert runmod.docker.effective_limits(4096, 2) == (1024, 1)
+        calls.append((lg.name, lg.asan_out))
+    monkeypatch.setattr(triage.TriageStage, "run", retry)
     monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
     assert cli.main(["triage", str(root)]) == 0
     assert calls == [("f", runtime)]
+    assert runmod.docker.effective_limits(4096, 2)[0] == 4096
     result = json.loads((root / "result.json").read_text())
     assert result["status"] == "incomplete" and "triage" in result["stages"]
     assert result["operation"]["status"] == "completed"

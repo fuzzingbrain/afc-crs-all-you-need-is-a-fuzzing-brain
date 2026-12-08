@@ -87,10 +87,13 @@ def script(binary: str, corpus: str, seconds: int) -> str:
     it and the "cov: N ft: M" lines are gone, which reads as a harness that
     covered nothing. The counters are grepped out separately first.
     """
+    from fbv3.sandbox import docker
+    from fbv3.resources import selected
+    rss_mb = docker.rss_limit(768, 384) if selected() == "small" else docker.rss_limit(4096, 2048)
     log = f"{corpus}.log"
     qlog, qcorpus = shlex.quote(log), shlex.quote(corpus)
     return (f"mkdir -p {qcorpus}; timeout {seconds + 30} {shlex.quote(binary)} {qcorpus} -max_total_time={seconds} "
-            f"-timeout=10 -rss_limit_mb=2048 -detect_leaks=0 -print_final_stats=1 "
+            f"-timeout=10 -rss_limit_mb={rss_mb} -detect_leaks=0 -print_final_stats=1 "
             f"{shlex.quote('-artifact_prefix=' + corpus + '/')} > {qlog} 2>&1; "
             f"grep -aE '\\bcov: [0-9]+' {qlog} | tail -3; "
             f"grep -aE 'ERROR: |SUMMARY: ' {qlog} | head -4; "

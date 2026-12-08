@@ -14,9 +14,9 @@ SUMMARY: AddressSanitizer: heap-buffer-overflow /src/parse.c:42:9
 """
 
 
-def previous(root, monkeypatch):
+def previous(root, monkeypatch, profile="standard"):
     task = Task.from_dict({"name": "parse", "project": "p", "source_dir": str(root / "shared/src"),
-        "stages": ["integrate", "directed"], "runner_image": "builder",
+        "stages": ["integrate", "directed"], "runner_image": "builder", "resource_profile": profile,
         "integrate": {"base_image": "builder"}})
     store = Store(root)
     store.start_run(task.name, task.to_dict())
@@ -38,6 +38,19 @@ def previous(root, monkeypatch):
     monkeypatch.setattr(triage, "_image_ref", lambda image, **kw: {"id": "image-id", "reference": "image-id", "requested": image})
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: (ASAN, 1))
     return group, runtime
+
+
+def test_saved_small_profile_applies_during_raw_crash_collection(tmp_path, monkeypatch):
+    from fbv3.sandbox import docker
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+    root = tmp_path / "run"
+    previous(root, monkeypatch, profile="small")
+    def replay(**kw):
+        assert docker.effective_limits(4096, 2) == (1024, 1)
+        return ASAN, 1
+    monkeypatch.setattr(fuzzer, "reproduce", replay)
+    assert collect_crashes.collect(root, budget=1)["replayed"] == 1
+    assert docker.effective_limits(4096, 2)[0] == 4096
 
 
 def test_collects_late_inputs_and_preserves_a_complete_report_bundle(tmp_path, monkeypatch):

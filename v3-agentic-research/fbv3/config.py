@@ -285,6 +285,7 @@ class LimitsConfig:
 class Task:
     name: str
     project: str
+    resource_profile: str = "standard"
     parent_run_id: str = ""  # previous run whose builds/corpus this run continues
     builder_image: str = ""  # OSS-Fuzz project image (has /src and build.sh)
     runner_image: str = "gcr.io/oss-fuzz-base/base-runner:latest"
@@ -348,6 +349,9 @@ class Task:
             task = cls(**kw)
         except TypeError as exc:
             raise ConfigError(f"invalid task: {exc}") from exc
+        _validate_types(task)
+        from fbv3.resources import apply
+        apply(task)
         task.validate()
         return task
 

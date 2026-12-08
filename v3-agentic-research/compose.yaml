@@ -14,10 +14,12 @@ services:
     stop_grace_period: 90s
     labels:
       org.fuzzingbrain.workspace: ${FBV3_WORKSPACE:?Set FBV3_WORKSPACE to your workspace directory}
+      org.fuzzingbrain.resource-profile: ${FBV3_RESOURCE_PROFILE:-standard}
     environment:
       FBV3_UID: ${FBV3_UID:-10001}
       FBV3_GID: ${FBV3_GID:-10001}
       FBV3_HOST_WORKSPACE: ${FBV3_WORKSPACE}
+      FBV3_RESOURCE_PROFILE: ${FBV3_RESOURCE_PROFILE:-standard}
       FBV3_DOCKER_MEMORY_MB: ${FBV3_DOCKER_MEMORY_MB:-4096}
       FBV3_DOCKER_CPUS: ${FBV3_DOCKER_CPUS:-2}
     volumes:

@@ -41,15 +41,22 @@ def fake_docker(tmp_path):
 a = sys.argv[1:]
 with open(os.environ["FBV3_TEST_COMMANDS"], "a") as f:
     f.write(json.dumps(a) + "\\n")
+if "up" in a and os.environ.get("FBV3_TEST_RESOURCE_LOG"):
+    with open(os.environ["FBV3_TEST_RESOURCE_LOG"], "w") as f:
+        json.dump({key: os.environ.get(key) for key in ("FBV3_RESOURCE_PROFILE", "FBV3_MEMORY", "FBV3_CPUS", "FBV3_DOCKER_MEMORY_MB", "FBV3_DOCKER_CPUS")}, f)
 if a[:2] == ["compose", "version"]:
     print("Docker Compose version v2.test")
 elif a[:2] == ["info", "--format"]:
-    print(os.environ.get("FBV3_TEST_ENGINE_OS", "linux"))
+    print(os.environ.get("FBV3_TEST_CAPACITY", "68719476736 32") if "MemTotal" in a[-1] else os.environ.get("FBV3_TEST_ENGINE_OS", "linux"))
+elif a[:3] == ["buildx", "build", "--help"]:
+    print("--resource" if os.environ.get("FBV3_TEST_BUILDX_RESOURCE") else "")
 elif "ps" in a and "-aq" in a:
     print(os.environ.get("FBV3_TEST_EXISTING", ""))
 elif a and a[0] == "inspect":
     if "{{json .Config.Labels}}" in a:
-        print(json.dumps({"org.fuzzingbrain.workspace": os.environ.get("FBV3_TEST_MOUNTED", "")}))
+        print(json.dumps({"org.fuzzingbrain.workspace": os.environ.get("FBV3_TEST_MOUNTED", ""), "org.fuzzingbrain.resource-profile": os.environ.get("FBV3_TEST_PROFILE", "standard")}))
+    elif "resource-profile" in " ".join(a):
+        print(os.environ.get("FBV3_TEST_PROFILE", "standard"))
     else:
         print(os.environ.get("FBV3_TEST_RUNNING", "false") if "{{.State.Running}}" in a else os.environ.get("FBV3_TEST_MOUNTED", ""))
 elif a[:1] == ["exec"] and "label=fbv3.run" in a:
@@ -75,7 +82,49 @@ elif "exec" in a:
            "FBV3_TEST_COMMANDS": str(commands), "XDG_CACHE_HOME": str(tmp_path / "cache"),
            "XDG_CONFIG_HOME": str(tmp_path / "config"), "XDG_DATA_HOME": str(tmp_path / "data")}
     env.pop("FBV3_WORKSPACE", None)
+    for key in ("FBV3_RESOURCE_PROFILE", "FBV3_MEMORY", "FBV3_CPUS", "FBV3_DOCKER_MEMORY_MB", "FBV3_DOCKER_CPUS", "FBV3_SETUP_MEMORY_MB"):
+        env.pop(key, None)
     return workspace, commands, env
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+@pytest.mark.parametrize("capacity,profile,memory,nested,cpus", [
+    ("2147483648 1", "small", "1536m", "512", "1"),
+    ("4294967296 2", "small", "3072m", "1024", "1"),
+    ("17179869184 8", "standard", "8192m", "4096", "2"),
+])
+def test_launchers_adapt_to_docker_capacity(fake_docker, launcher, capacity, profile, memory, nested, cpus):
+    workspace, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env["FBV3_TEST_CAPACITY"] = capacity
+    env["FBV3_TEST_RESOURCE_LOG"] = str(workspace / "resources.json")
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "start"], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    actual = json.loads((workspace / "resources.json").read_text())
+    assert actual == {"FBV3_RESOURCE_PROFILE": profile, "FBV3_MEMORY": memory, "FBV3_CPUS": cpus,
+        "FBV3_DOCKER_MEMORY_MB": nested, "FBV3_DOCKER_CPUS": cpus}
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+@pytest.mark.parametrize("modern", [False, True])
+def test_small_setup_caps_the_image_build(fake_docker, launcher, modern):
+    workspace, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    if modern:
+        env["FBV3_TEST_BUILDX_RESOURCE"] = "1"
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "--profile", "small", "setup"], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    built = next(call for call in calls if "build" in call and "--target" in call)
+    assert "toolbox" in built
+    assert ("cpu-quota=100000" in built) if modern else ("100000" in built)
+    assert ("memory=1024m" in built and "--load" in built) if modern else ("--memory" in built and "1024m" in built)
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])

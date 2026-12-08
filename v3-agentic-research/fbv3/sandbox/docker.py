@@ -30,6 +30,28 @@ BASH_BIND_MOUNT = r'''fbv3_mount() {
 '''
 
 
+BUILD_PREFIX = r'''fbv3_build_tools=$(mktemp -d /tmp/fbv3-build-tools.XXXXXX) || exit 1
+cat > "$fbv3_build_tools/nproc" <<'FBV3_NPROC'
+#!/bin/sh
+if [ "$#" -eq 0 ] || [ "$1" = --all ]; then
+    printf '%s\n' "$FBV3_BUILD_JOBS"
+else
+    exec /usr/bin/nproc "$@"
+fi
+FBV3_NPROC
+chmod 755 "$fbv3_build_tools/nproc" || exit 1
+export FBV3_REAL_NINJA="$(command -v ninja || true)"
+if [ -n "$FBV3_REAL_NINJA" ]; then
+    cat > "$fbv3_build_tools/ninja" <<'FBV3_NINJA'
+#!/bin/sh
+exec "$FBV3_REAL_NINJA" "$@" -j "$FBV3_BUILD_JOBS"
+FBV3_NINJA
+    chmod 755 "$fbv3_build_tools/ninja" || exit 1
+fi
+export PATH="$fbv3_build_tools:$PATH"
+'''
+
+
 def uid_gid() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
@@ -42,9 +64,25 @@ def effective_limits(memory_mb: int, cpus: float) -> tuple[int, float]:
         cpu_cap = float(os.environ.get("FBV3_DOCKER_CPUS", cpus))
     except ValueError as exc:
         raise ConfigError("FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS must be numeric") from exc
+    from fbv3.resources import selected
+    if selected() == "small":
+        memory_cap, cpu_cap = min(memory_cap, 1024), min(cpu_cap, 1.0)
     if min(memory_mb, memory_cap) < 6 or not all(math.isfinite(v) and v >= 0.01 for v in (cpus, cpu_cap)):
         raise ConfigError("Docker limits require at least 6 MiB of memory and 0.01 CPU")
     return min(memory_mb, memory_cap), min(cpus, cpu_cap, float(os.cpu_count() or 1))
+
+
+def build_environment(memory_mb: int, cpus: float) -> list[str]:
+    """Keep common compiler drivers within the container's actual limits."""
+    memory_mb, cpus = effective_limits(memory_mb, cpus)
+    jobs = max(1, min(int(cpus), memory_mb // 512))
+    values = {"FBV3_BUILD_JOBS": str(jobs), "NPROC": str(jobs), "MAKEFLAGS": f"-j{jobs}",
+              "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs), "CARGO_BUILD_JOBS": str(jobs), "OMP_NUM_THREADS": str(jobs)}
+    return [arg for key, value in values.items() for arg in ("-e", f"{key}={value}")]
+
+
+def rss_limit(memory_mb: int, requested: int) -> int:
+    return min(requested, max(1, effective_limits(memory_mb, 1.0)[0] * 3 // 4))
 
 
 def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:

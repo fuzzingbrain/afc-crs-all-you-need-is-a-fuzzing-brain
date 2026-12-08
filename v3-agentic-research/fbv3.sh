@@ -3,10 +3,12 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 workspace="${FBV3_WORKSPACE:-$PWD}"
 instance="${FBV3_INSTANCE:-fbv3}"
+profile="${FBV3_RESOURCE_PROFILE:-auto}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --workspace) workspace="${2:?--workspace needs a directory}"; shift 2 ;;
         --instance) instance="${2:?--instance needs a name}"; shift 2 ;;
+        --profile) profile="${2:?--profile needs auto, small, or standard}"; shift 2 ;;
         *) break ;;
     esac
 done
@@ -14,7 +16,7 @@ action="${1:---help}"
 if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
     cat <<'HELP'
 FBv3 portable toolbox
-Usage: fbv3.sh [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
+Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
 Reports: dashboard, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
@@ -46,12 +48,48 @@ case "$action" in
     status) exec "${compose[@]}" ps ;;
     logs) shift; exec "${compose[@]}" logs "$@" ;;
 esac
+case "$profile" in auto|small|standard) ;; *) echo "--profile must be auto, small, or standard" >&2; exit 2 ;; esac
+read -r engine_bytes engine_cpus <<< "$(docker info --format '{{.MemTotal}} {{.NCPU}}')"
+if [[ ! "$engine_bytes" =~ ^[0-9]+$ || ! "$engine_cpus" =~ ^[0-9]+$ || "$engine_cpus" -lt 1 ]]; then
+    echo "Docker did not report valid memory and CPU capacity." >&2; exit 2
+fi
+engine_mb=$((engine_bytes / 1048576))
+if (( engine_mb < 2048 )); then echo "FBv3 needs at least 2 GiB assigned to Docker; increase Docker's memory allocation." >&2; exit 2; fi
+requested_profile="$profile"
+if [[ "$profile" == auto ]]; then
+    if (( engine_mb < 8192 || engine_cpus < 2 )); then profile=small; else profile=standard; fi
+fi
+reserve_mb=1024
+if (( engine_mb < 4096 )); then reserve_mb=512; fi
+available_mb=$((engine_mb - reserve_mb))
+if [[ "$profile" == small ]]; then default_mb=3072; default_cpus=1; job_mb=1024; else default_mb=8192; default_cpus=2; job_mb=4096; fi
+(( default_mb <= available_mb )) || default_mb=$available_mb
+(( default_cpus <= engine_cpus )) || default_cpus=$engine_cpus
+export FBV3_RESOURCE_PROFILE="$profile"
+export FBV3_MEMORY="${FBV3_MEMORY:-${default_mb}m}" FBV3_CPUS="${FBV3_CPUS:-$default_cpus}"
+# Resolve explicit Docker memory units before deriving nested-job defaults.
+outer_mb="$(awk -v value="$FBV3_MEMORY" 'BEGIN {v=tolower(value); if(v !~ /^[0-9]+([.][0-9]+)?[bkmg]?$/) exit 1; unit=substr(v,length(v)); n=v+0; if(unit=="g") n*=1024; else if(unit=="k") n/=1024; else if(unit!="m") n/=1048576; printf "%.0f", int(n)}')" || { echo "Invalid FBV3_MEMORY." >&2; exit 2; }
+(( outer_mb >= 512 )) || { echo "FBV3_MEMORY must be at least 512 MiB." >&2; exit 2; }
+if [[ "$profile" == small ]]; then nested_mb=$((outer_mb / 3)); else nested_mb=$((outer_mb - 512)); fi
+(( job_mb <= nested_mb )) || job_mb=$nested_mb
+export FBV3_DOCKER_MEMORY_MB="${FBV3_DOCKER_MEMORY_MB:-$job_mb}" FBV3_DOCKER_CPUS="${FBV3_DOCKER_CPUS:-$FBV3_CPUS}"
+[[ "$FBV3_DOCKER_MEMORY_MB" =~ ^[0-9]+$ && "$FBV3_DOCKER_MEMORY_MB" -ge 6 ]] || { echo "Invalid FBV3_DOCKER_MEMORY_MB." >&2; exit 2; }
+setup_mb=4096
+[[ "$profile" != small ]] || setup_mb=1024
+setup_mb="${FBV3_SETUP_MEMORY_MB:-$setup_mb}"
+[[ "$setup_mb" =~ ^[0-9]+$ && "$setup_mb" -ge 6 ]] || { echo "Invalid FBV3_SETUP_MEMORY_MB." >&2; exit 2; }
+(( setup_mb <= available_mb )) || setup_mb=$available_mb
+setup_quota="$(awk -v cpu="$FBV3_DOCKER_CPUS" -v cap="$default_cpus" 'BEGIN {if(cpu !~ /^[0-9]+([.][0-9]+)?$/ || cpu+0<0.01) exit 1; if(cpu>cap) cpu=cap; printf "%.0f", cpu*100000}')" || { echo "Invalid FBV3_DOCKER_CPUS." >&2; exit 2; }
 existing="$("${compose[@]}" ps -aq toolbox)"
 if [[ -n "$existing" ]]; then
     mounted="$(docker inspect --format '{{index .Config.Labels "org.fuzzingbrain.workspace"}}' "$existing")"
     if [[ "$mounted" != "$FBV3_WORKSPACE" ]]; then
         echo "Instance $instance belongs to $mounted. Use --workspace '$mounted' or a different --instance." >&2
         exit 2
+    fi
+    saved_profile="$(docker inspect --format '{{index .Config.Labels "org.fuzzingbrain.resource-profile"}}' "$existing")"
+    if [[ "$action" != setup && "$saved_profile" != "$profile" && ( "$requested_profile" != auto || "$profile" == small ) ]]; then
+        echo "Instance $instance uses a different resource profile. Run --profile $profile setup after its jobs finish, or choose another --instance." >&2; exit 2
     fi
     if [[ "$action" == setup && "$(docker inspect --format '{{.State.Running}}' "$existing")" == true ]]; then
         active="$(docker exec "$existing" docker ps -q --filter label=fbv3.run)"
@@ -67,7 +105,13 @@ if [[ -n "$existing" ]]; then
     fi
 fi
 if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2>&1; then
-    "${compose[@]}" build
+    echo "FBv3 profile: $profile; toolbox $FBV3_MEMORY / $FBV3_CPUS CPU; jobs $FBV3_DOCKER_MEMORY_MB MiB / $FBV3_DOCKER_CPUS CPU." >&2
+    build_help="$(docker buildx build --help 2>/dev/null || true)"
+    if [[ "$build_help" == *--resource* ]]; then
+        docker buildx build --load --platform linux/amd64 --target toolbox --resource "memory=${setup_mb}m" --resource "memory-swap=${setup_mb}m" --resource cpu-period=100000 --resource "cpu-quota=$setup_quota" -t "$FBV3_IMAGE" "$script_dir"
+    else
+        DOCKER_BUILDKIT=0 docker build --platform linux/amd64 --target toolbox --memory "${setup_mb}m" --memory-swap "${setup_mb}m" --cpu-period 100000 --cpu-quota "$setup_quota" -t "$FBV3_IMAGE" "$script_dir"
+    fi
 fi
 recreate=(--no-recreate)
 if [[ "$action" == setup ]]; then recreate=(); fi

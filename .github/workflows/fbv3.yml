@@ -58,9 +58,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/fbv3-workspace/target"
           printf 'int example(void) { return 0; }\n' > "$RUNNER_TEMP/fbv3-workspace/target/example.c"
-          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci start
-          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci scan target --dry-run
-          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci engine run --rm --network none --memory=128m --memory-swap=128m --cpus=1 --pids-limit=64 busybox:1.36 true
+          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci --profile small start
+          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci --profile small resources --json | python -c 'import json,sys; r=json.load(sys.stdin); assert r["profile"] == "small" and r["container_memory_mb"] <= 1024 and r["container_cpus"] <= 1'
+          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci --profile small scan target --dry-run
+          v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci --profile small engine run --rm --network none --memory=128m --memory-swap=128m --cpus=1 --pids-limit=64 busybox:1.36 true
       - name: Cleanup
         if: always()
         run: |

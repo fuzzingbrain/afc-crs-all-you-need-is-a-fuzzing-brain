@@ -128,7 +128,7 @@ class Fuzzer:
                  *docker.bind_mount(s.crashes, "/crashes"), s.image,
                  f"/out/{s.binary}", "/corpus", "-artifact_prefix=/crashes/", f"-fork={s.fork}",
                  "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1", "-detect_leaks=0", "-reload=1",
-                 f"-rss_limit_mb={s.rss_limit_mb}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
+                 f"-rss_limit_mb={docker.rss_limit(s.memory_mb, s.rss_limit_mb)}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
         if s.dict_file:
             base.append(f"-dict={s.dict_file}")
         if s.max_total_time > 0:

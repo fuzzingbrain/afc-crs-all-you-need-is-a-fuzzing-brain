@@ -55,6 +55,8 @@ def doctor(args) -> int:
         return tag
 
     check("Python", lambda: sys.version.split()[0])
+    from fbv3.resources import selected
+    check("resource profile", selected, "Choose --profile small or --profile standard.")
     check("Docker", daemon, "Start Docker and check that `docker ps` works for your user.")
     engine = {}
     def platform_info():
@@ -66,11 +68,12 @@ def doctor(args) -> int:
     def engine_resources():
         memory, cpus = _effective_engine_resources(engine)
         detail = f"{memory / 1024 ** 3:.1f} GiB RAM; {cpus:g} CPUs available to the engine/toolbox"
-        if memory < 4 * 1024 ** 3 or cpus < 1:
+        minimum = 1536 * 1024 ** 2 if selected() == "small" else 4 * 1024 ** 3
+        if memory < minimum or cpus < 1:
             raise RuntimeError(detail)
         return detail
     if engine:
-        check("engine resources", engine_resources, "Allocate at least 8 GiB of RAM and 2 CPUs in Docker Desktop or the toolbox configuration.", False)
+        check("engine resources", engine_resources, "Use --profile small for a small project, or increase Docker's memory/CPU allocation.", False)
     check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
     base = args.image or IntegrateConfig().base_image
@@ -194,6 +197,10 @@ def reproduce_report(args) -> int:
 
 
 def add_commands(sub) -> None:
+    from fbv3.resources import command as resource_command
+    resources = sub.add_parser("resources", help="show effective Docker capacity and resource ceilings")
+    resources.add_argument("--json", action="store_true")
+    resources.set_defaults(func=resource_command)
     from fbv3.dashboard import add_command as add_dashboard
     add_dashboard(sub)
     from fbv3.unpack import add_command as add_unpack

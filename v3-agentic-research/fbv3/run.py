@@ -51,6 +51,12 @@ class Preflight:
 
 
 def preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
+    from fbv3.resources import environment, selected
+    with environment("small" if selected() == "small" else task.resource_profile):
+        return _preflight(task, build_image=build_image, deadline=deadline)
+
+
+def _preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
     """Everything that must hold before a run spends an agent session."""
     checks: list[tuple[str, bool, str]] = []
 
@@ -283,10 +289,12 @@ class Runner:
         return now + max(0.0, share - reserve)
 
     def run(self) -> dict:
+        from fbv3.resources import environment, selected
         from fbv3.locks import file_lock
-        with file_lock(self.run_dir / ".fbv3-edit.lock", "scan"):
-            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
-            return self._run()
+        with environment("small" if selected() == "small" else self.task.resource_profile):
+            with file_lock(self.run_dir / ".fbv3-edit.lock", "scan"):
+                self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
+                return self._run()
 
     def _run(self) -> dict:
         task = self.task

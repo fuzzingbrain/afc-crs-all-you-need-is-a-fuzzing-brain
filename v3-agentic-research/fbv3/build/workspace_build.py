@@ -98,13 +98,14 @@ def build_workspace(
         target = PurePosixPath("/src") / rel
         copies.append("mkdir -p " + shlex.quote(str(target.parent)) + " && cp " +
                       shlex.quote("/fbv3/" + name) + " " + shlex.quote(str(target)))
-    script = SCRIPT.format(harness_copies="\n".join(copies), uid_gid=docker.uid_gid())
+    script = docker.BUILD_PREFIX + SCRIPT.format(harness_copies="\n".join(copies), uid_gid=docker.uid_gid())
     (build_dir / "script.sh").write_text(script)
 
     argv = [
         "docker", "run", "--rm", "--entrypoint", "bash",
         *docker.label_args(run_id, "build", session_id),
         *docker.resource_args(memory_mb, cpus, 4096),
+        *docker.build_environment(memory_mb, cpus),
         "-e", f"FUZZING_ENGINE={engine}", "-e", f"SANITIZER={sanitizer}",
         "-e", "ARCHITECTURE=x86_64",
         "-e", f"FUZZING_LANGUAGE={'c++' if language == 'c++' else 'c'}",

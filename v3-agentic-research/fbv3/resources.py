@@ -1,0 +1,73 @@
+"""Resource profiles shared by native and portable FBv3 commands."""
+
+from __future__ import annotations
+
+import os
+from contextlib import contextmanager
+
+PROFILES = ("standard", "small")
+
+
+def selected(value: str | None = None) -> str:
+    from fbv3.config import ConfigError
+    name = value or os.environ.get("FBV3_RESOURCE_PROFILE", "standard")
+    if name not in PROFILES:
+        raise ConfigError("resource profile must be standard or small")
+    return name
+
+
+@contextmanager
+def environment(value: str | None):
+    if value is None:
+        yield
+        return
+    name = selected(value)
+    old = os.environ.get("FBV3_RESOURCE_PROFILE")
+    os.environ["FBV3_RESOURCE_PROFILE"] = name
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("FBV3_RESOURCE_PROFILE", None)
+        else:
+            os.environ["FBV3_RESOURCE_PROFILE"] = old
+
+
+def apply(task) -> None:
+    """The small profile is a ceiling; keep any stricter task limits."""
+    task.resource_profile = selected(task.resource_profile)
+    if selected() != "small" and task.resource_profile != "small":
+        return
+    task.resource_profile = "small"
+    caps = {
+        "integrate": {"build_memory_mb": 1024, "build_cpus": 1.0},
+        "harness": {"build_memory_mb": 1024, "build_cpus": 1.0},
+        "discovery": {"max_targets": 1},
+        "agents": {"max_sessions": 1},
+        "limits": {"ws_memory_mb": 768, "ws_cpus": 1.0, "ws_pids": 512},
+        "directed": {"fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 384,
+            "global_fork": 1, "poc_fork": 1, "finder_slots": 1, "verifier_slots": 1,
+            "poc_slots": 1, "fp_seed_slots": 1},
+        "triage": {"memory_mb": 1024, "cpus": 1.0},
+    }
+    for section, values in caps.items():
+        target = getattr(task, section)
+        for key, limit in values.items():
+            setattr(target, key, min(getattr(target, key), limit))
+
+
+def command(args) -> int:
+    import json
+    from fbv3.commands import _effective_engine_resources
+    from fbv3.sandbox import docker
+    memory, cpus = _effective_engine_resources(docker.engine_info())
+    limit_mb, limit_cpus = docker.effective_limits(4096, 2.0)
+    value = {"profile": selected(), "available_memory_mb": memory // 1048576,
+             "available_cpus": cpus, "container_memory_mb": limit_mb,
+             "container_cpus": limit_cpus, "suggested_profile": "small" if memory < 8 * 1024 ** 3 or cpus < 2 else "standard"}
+    if args.json:
+        print(json.dumps(value, indent=2))
+    else:
+        print(f"Profile: {value['profile']}\nAvailable: {value['available_memory_mb']} MiB, {cpus:g} CPU\n"
+              f"Job ceiling: {limit_mb} MiB, {limit_cpus:g} CPU\nSuggested profile: {value['suggested_profile']}")
+    return 0

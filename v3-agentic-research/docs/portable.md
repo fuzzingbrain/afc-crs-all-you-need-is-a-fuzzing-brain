@@ -13,8 +13,10 @@ workspace mounts actually work, without starting an agent. The check runs
 without network access and removes its temporary files and container.
 
 Use Docker Desktop in Linux-container mode on Windows or macOS. Docker Engine
-with the Compose v2 plugin also works on Linux. Allocate at least 8 GiB of RAM
-and enough disk for the target's toolchain and builds. The toolbox runs as
+with the Compose v2 plugin also works on Linux. Assign at least 2 GiB to Docker
+for lightweight targets, or 8 GiB or more for larger projects, and keep enough
+disk for the target's toolchain and builds. See [Small computers](#small-computers)
+for the automatic resource profile. The toolbox runs as
 `linux/amd64` so existing OSS-Fuzz images also work on Apple Silicon; emulation
 can make builds and fuzzing slower.
 The launchers check the engine's container mode before building. `doctor`
@@ -255,12 +257,54 @@ the shipped lock. Native Python installs continue to use the compatibility
 ranges in `pyproject.toml`.
 
 The toolbox needs Docker's privileged mode to run nested containers. It does
-not mount the host Docker socket or expose a Docker TCP listener. The service
-has an 8 GiB/2 CPU cap by default, with 4 GiB/2 CPU caps on nested jobs. Set
+not mount the host Docker socket or expose a Docker TCP listener. The launchers
+select `small` when Docker has less than 8 GiB or two CPUs. Otherwise they use
+`standard`, with an 8 GiB/2 CPU maximum and 4 GiB/2 CPU ceilings on nested jobs.
+They reserve memory outside the toolbox. Set
 `FBV3_MEMORY`, `FBV3_CPUS`, `FBV3_DOCKER_MEMORY_MB`, and `FBV3_DOCKER_CPUS` before
 starting it to change these limits. The nested-job settings are upper bounds;
 a task asking for less memory or CPU keeps its smaller limit. `FBV3_IMAGE`, `FBV3_WORKSPACE`, and
 `FBV3_INSTANCE` can also be supplied as environment variables.
+
+## Small computers
+
+Use the same commands and report format on a machine with fewer resources:
+
+```bash
+./fbv3.sh --profile small setup
+./fbv3.sh --profile small resources
+./fbv3.sh --profile small doctor --no-agent --smoke
+./fbv3.sh --profile small scan targets/tinyexpr --budget 20 -o runs/tinyexpr
+```
+
+On Windows, replace `./fbv3.sh` with `.\fbv3.ps1`. The default `auto` selection
+also chooses this profile on smaller Docker installations. An existing toolbox
+keeps its configuration; use `--profile small setup` after its jobs finish to
+apply the profile, or choose another `--instance`.
+
+`small` caps the toolbox at 3 GiB and one CPU, reduces that further when Docker
+has only 2 GiB, and uses at most 1 GiB for each nested job. Builds receive a
+one-job parallelism limit, one agent session runs at a time, and one live fuzzer consumes
+both ordinary seeds and directed PoC seeds. Review, repeated reproduction,
+upstream triage, and report preservation still run. The resolved task records
+the profile and limits; `resources --json` shows the effective allocation.
+
+Two GiB assigned to Docker is the minimum launcher configuration for lightweight
+targets. Larger C++ projects can still exceed these limits. Use a larger Docker
+allocation or move the saved task/source to a stronger Linux worker, then bring
+back the exported report. Interrupted runs retain their evidence and can be
+continued with `resume` or `triage`. Keep enough free disk for the toolchain,
+Docker images, source snapshot, and retained reports; `doctor` checks available
+workspace space.
+
+Native Linux users can run `fbv3 --profile small scan SOURCE --budget 20`.
+The same global option works with `doctor`, `resources`, `reproduce`, and
+`minimize`. A task file may set `"resource_profile": "small"`; the profile is a
+ceiling and preserves stricter task limits. `FBV3_RESOURCE_PROFILE=small` applies
+it to all native commands. `FBV3_SETUP_MEMORY_MB` controls the initial toolbox
+image-build ceiling (1024 MiB for `small`, 4096 MiB for `standard`). The launchers
+use Buildx resource controls when available and otherwise use Docker's bounded
+classic builder.
 
 ## Troubleshooting
 
