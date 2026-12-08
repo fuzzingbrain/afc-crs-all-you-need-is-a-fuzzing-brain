@@ -10,17 +10,20 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fbv3 import report
+from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 
 
-def collect(directory: Path) -> dict:
+def collect(directory: Path, *, deadline: float | None = None) -> dict:
+    remaining_timeout(1, deadline)
     root = directory.resolve()
     if not root.is_dir():
         raise ConfigError(f"run directory does not exist: {root}")
-    paths, errors = report.run_directories(root)
+    paths, errors = report.run_directories(root, deadline=deadline)
     runs = []
     for path in paths:
+        remaining_timeout(1, deadline)
         try:
             summary = report.load(path)
             if not summary:
@@ -39,6 +42,7 @@ def collect(directory: Path) -> dict:
                           str(path / "report.md") if (path / "report.md").is_file() else ""})
         except (OSError, ValueError) as exc:
             errors.append({"directory": str(path), "error": str(exc)})
+    remaining_timeout(1, deadline)
     return {"directory": str(root), "generated_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
             "runs": runs, "errors": errors}
 
@@ -54,9 +58,10 @@ def _href(path: str, output: Path) -> str:
         return Path(path).resolve().as_uri()
 
 
-def render(data: dict, output: Path) -> str:
+def render(data: dict, output: Path, *, deadline: float | None = None) -> str:
     rows = []
     for run in data["runs"]:
+        remaining_timeout(1, deadline)
         active = run["status"] == "running" or bool(run["operation"].get("running"))
         state = (run["operation"].get("kind", "operation") + " running") if run["operation"].get("running") else run["status"]
         name = _text(run["name"])
@@ -90,11 +95,15 @@ def render(data: dict, output: Path) -> str:
 
 
 def command(args) -> int:
-    data = collect(Path(args.directory))
+    from fbv3.cli import _budget_seconds
+    deadline = time.monotonic() + _budget_seconds(args.budget)
+    data = collect(Path(args.directory), deadline=deadline)
     output = Path(args.output_file).resolve() if args.output_file else Path(data["directory"]) / "fbv3-dashboard.html"
     if output.suffix.lower() not in (".html", ".htm"):
         raise ConfigError("dashboard output must be an HTML file")
-    atomic_text(output, render(data, output))
+    content = render(data, output, deadline=deadline)
+    remaining_timeout(1, deadline)
+    atomic_text(output, content)
     print(json.dumps({**data, "output": str(output)}, indent=2, ensure_ascii=False) if args.json else f"wrote {output}")
     return 0
 
@@ -104,4 +113,5 @@ def add_command(sub) -> None:
     parser.add_argument("directory", nargs="?", default="runs")
     parser.add_argument("-o", "--output", dest="output_file", metavar="FILE.html")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole dashboard generation time limit (default 20)")
     parser.set_defaults(func=command)

@@ -50,10 +50,11 @@ The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream
 explains the strict report gates and retained history; the
 [testing guide](v3-agentic-research/docs/testing.md) covers reproducible release checks.
 
-Every reasoning step is a session on a subscription CLI you are already logged
-in with. FBv3 never handles a credential: it runs `claude` and `codex` as you,
-and strips every API-key variable out of a session's environment so neither can
-fall back to metered billing.
+Every reasoning step uses a logged-in subscription CLI. Native FBv3 runs
+`claude` and `codex` as your user; the toolbox keeps their login state in its
+persistent home volume. The optional `import-login` command transfers only the
+selected login file through standard input. API-key variables are removed from
+reasoning sessions so the CLIs cannot fall back to metered billing.
 
 **1. The agent CLIs**, logged in as yourself. **One of the two is enough** --
 the preflight moves every role to whichever is logged in. With both, the

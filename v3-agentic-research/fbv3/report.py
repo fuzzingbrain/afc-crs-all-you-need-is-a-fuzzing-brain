@@ -517,11 +517,13 @@ def pending_refresh(run_dir: Path) -> bool:
     return _metadata_value(run_dir, "finalization_state") == "pending"
 
 
-def run_directories(root: Path) -> tuple[list[Path], list[dict]]:
+def run_directories(root: Path, *, deadline: float | None = None) -> tuple[list[Path], list[dict]]:
     """List local run candidates without letting one stale link hide the rest."""
+    from fbv3.budget import remaining_timeout
     root = root.resolve()
     paths, errors = [], []
     for path in root.iterdir():
+        remaining_timeout(1, deadline)
         try:
             if not path.resolve().is_relative_to(root) or not path.is_dir():
                 continue

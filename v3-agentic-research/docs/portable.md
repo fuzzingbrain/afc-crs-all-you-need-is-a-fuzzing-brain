@@ -185,7 +185,9 @@ work before replacing the instance.
 with search and filters for active hunts, ready reports, and findings that need
 review or a response to maintainer feedback. Each row opens the saved run's
 report. Regenerate the page to refresh its snapshot; use `--json` for the same
-index in scripts or `-o FILE.html` to choose another location.
+index in scripts or `-o FILE.html` to choose another location. `--budget MINUTES`
+bounds generation across the workspace (20 by default). If it expires, the
+previous dashboard remains intact.
 
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
 You can inspect an exported `.tar.gz` directly with `view ARCHIVE --report`

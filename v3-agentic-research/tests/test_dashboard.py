@@ -79,3 +79,25 @@ def test_run_list_shows_active_retriage_and_blocks_unpublished_count(tmp_path, m
     assert value["reportable_bugs"] == 0 and value["publication_pending"]
     assert cli.main(["runs", str(root)]) == 0
     assert "triage running" in capsys.readouterr().out
+
+
+def test_dashboard_budget_keeps_previous_complete_page(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "runs"
+    for name in ("one", "two"):
+        (root / name).mkdir(parents=True)
+    output = root / "fbv3-dashboard.html"
+    output.write_text("previous complete page")
+    now = [100.0]
+    visited = []
+    monkeypatch.setattr(dashboard.time, "monotonic", lambda: now[0])
+
+    def slow_load(path):
+        visited.append(path)
+        now[0] += 61
+        return {"name": path.name, "status": "completed"}
+
+    monkeypatch.setattr(dashboard.report, "load", slow_load)
+    assert cli.main(["dashboard", str(root), "--budget", "1"]) != 0
+    assert len(visited) == 1
+    assert output.read_text() == "previous complete page"
+    assert "wall-clock budget" in capsys.readouterr().err
