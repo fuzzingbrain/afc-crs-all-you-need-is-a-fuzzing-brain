@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build toolbox
-        run: docker build --platform linux/amd64 --memory 6g --memory-swap 6g --cpu-period 100000 --cpu-quota 200000 -t fbv3-toolbox:local v3-agentic-research
+        run: docker build --platform linux/amd64 --target toolbox --memory 6g --memory-swap 6g --cpu-period 100000 --cpu-quota 200000 -t fbv3-toolbox:local v3-agentic-research
       - name: Test the actual toolbox Python and dependencies
         run: |
           docker build --platform linux/amd64 --target test --memory 6g --memory-swap 6g --cpu-period 100000 --cpu-quota 200000 -t fbv3-toolbox:test v3-agentic-research

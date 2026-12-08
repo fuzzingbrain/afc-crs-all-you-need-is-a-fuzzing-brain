@@ -3,6 +3,7 @@ services:
     image: ${FBV3_IMAGE:-fbv3-toolbox:local}
     build:
       context: .
+      target: toolbox
     platform: linux/amd64
     privileged: true
     init: true
