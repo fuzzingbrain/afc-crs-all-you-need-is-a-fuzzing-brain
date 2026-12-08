@@ -234,6 +234,7 @@ def add_commands(sub) -> None:
     p = sub.add_parser("recover", help="finish an interrupted run after its orchestrator has exited")
     p.add_argument("run_dir")
     p.add_argument("--force", action="store_true", help="recover an older or moved run after manually confirming its unverifiable processes have stopped")
+    p.add_argument("--refresh-reports", action="store_true", help="also regenerate a finished run's reports with current metadata handling")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=recover_command)
     p = sub.add_parser("export", help="archive a finished run's reports and complete reproduction packages")

@@ -88,9 +88,23 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
         def verify_fix():
             from fbv3.verify_fix import inspect_saved
             path = saved_path(fix["verification_file"])
-            return (bool(fix.get("verification_sha256")) and digest(path) == fix["verification_sha256"] and
-                    bool(inspect_saved(path.parent, record, environment, deadline=deadline)))
+            if not fix.get("verification_sha256") or digest(path) != fix["verification_sha256"]:
+                return False
+            result = inspect_saved(path.parent, record, environment, deadline=deadline)
+            return not fix.get("patch_sha256") or result.get("patch_sha256") == fix["patch_sha256"]
         checked("fix_verification", verify_fix)
+    for number, item in enumerate(fix.get("verification_history") or [], 1):
+        def verify_historical_fix(item=item):
+            from fbv3.verify_fix import inspect_saved
+            path = saved_path(item.get("verification_file"))
+            binding = item.get("verification_binding") or {}
+            old = binding.get("record") or {}
+            return (old.get("id") == record.get("id") and bool(item.get("verification_sha256")) and
+                digest(path) == item["verification_sha256"] and
+                bool(inspect_saved(path.parent, old, binding.get("environment") or {}, deadline=deadline)))
+        checked(f"historical_fix_verification_{number}", verify_historical_fix)
+    if fix.get("verification_history"):
+        warnings.append("Earlier fix tests are retained with their original reviewed reproducer; they do not verify the current reproducer.")
     checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
     readiness = report.reportability(record)
     if report.pending_refresh(directory.parent.parent.parent):

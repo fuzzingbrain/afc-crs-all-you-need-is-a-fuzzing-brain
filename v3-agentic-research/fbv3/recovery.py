@@ -104,7 +104,7 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
             "reason": "Regenerated the finished run's saved reports."}
 
 
-def recover(run_dir: Path, *, force: bool = False) -> dict:
+def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False) -> dict:
     root = run_dir.resolve()
     with run_lock(root, "recover"):
         store = Store(root)
@@ -115,7 +115,7 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
             run = rows[0]
             store.run_id = run["id"]
             if run["status"] != "running":
-                if _finished_report_needs_repair(store, root):
+                if refresh_reports or _finished_report_needs_repair(store, root):
                     return _repair_finished(store, root, run, force=force)
                 return {"recovered": False, "run_id": run["id"], "status": run["status"], "directory": str(root),
                         "reason": "The run has already finished."}
@@ -146,7 +146,7 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
 
 
 def command(args) -> int:
-    result = recover(Path(args.run_dir), force=args.force)
+    result = recover(Path(args.run_dir), force=args.force, refresh_reports=args.refresh_reports)
     if args.json:
         print(json.dumps(result, indent=2))
     else:

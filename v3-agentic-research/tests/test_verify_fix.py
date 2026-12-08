@@ -136,3 +136,38 @@ def test_exported_multi_finding_input_does_not_leak_into_fix_result(tmp_path, mo
     assert result["candidate_passes"]
     assert not (tmp_path / "out/baseline/report").exists()
     assert not list((tmp_path / "out").rglob("private.txt"))
+
+
+def test_retriage_keeps_old_fix_evidence_bound_to_its_original_review(tmp_path, monkeypatch):
+    import copy
+    import shutil
+    from fbv3 import disclosure, evidence
+    root, patch, _ = setup_report(tmp_path, monkeypatch)
+    out = tmp_path / "verified"
+    verify_fix.verify_fix(root, patch, output=out)
+    directory = root / "results/findings/f"
+    previous = replay._read(directory / "triage.json")
+    environment = replay._read(root / "results/environment/manifest.json")
+    destination = directory / "disclosure/fix-verifications/old"
+    shutil.copytree(out, destination)
+    previous["disclosure"] = {"fix": {"verification_file": "disclosure/fix-verifications/old/fix-verification.json",
+        "verification_sha256": triage.sha256(destination / "fix-verification.json"), "verification_passed": True}}
+    changed_patch = copy.deepcopy(previous)
+    changed_patch["disclosure"]["fix"]["patch_sha256"] = "different patch"
+    assert disclosure.archive_superseded_verification(changed_patch, directory, environment, previous=previous)
+    assert "verification_file" not in changed_patch["disclosure"]["fix"]
+    current = copy.deepcopy(previous)
+    (directory / "reproducer/new-review.txt").write_text("new reproducer revision")
+    current["production_review"]["bundle_sha256"] = triage.bundle_fingerprint(directory / "reproducer")
+    triage._json(root / "results/history/previous/triage.json", previous)
+    assert disclosure.archive_superseded_verification(current, directory, environment)
+    fix = current["disclosure"]["fix"]
+    assert "verification_file" not in fix and len(fix["verification_history"]) == 1
+    assert "verification_file" in previous["disclosure"]["fix"]
+    assert not disclosure.archive_superseded_verification(current, directory, environment)
+    triage._json(directory / "triage.json", current)
+    inspected = evidence.inspect_evidence(directory)
+    assert inspected["checks"]["historical_fix_verification_1"]["ok"]
+    assert any("do not verify the current" in warning for warning in inspected["warnings"])
+    (destination / "patch.diff").write_text("changed after verification")
+    assert not evidence.inspect_evidence(directory)["checks"]["historical_fix_verification_1"]["ok"]

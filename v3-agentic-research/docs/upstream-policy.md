@@ -233,6 +233,11 @@ attach the result, exact patch, source copies and logs to the report. The import
 checks the original source/input/reproducer hashes and complete result evidence.
 `verify-report` rechecks attached fix evidence after export or relocation.
 This local test does not declare that an upstream fix has been accepted or released.
+If retriage changes the reviewed reproducer, earlier fix tests move into the
+finding's verification history. Their original review, hashes, patch, source,
+and logs remain in the package and are audited independently. They do not prove
+that the new reproducer passes. Use `recover RUN --refresh-reports` to regenerate
+older saved reports with this metadata handling, without running agents again.
 
 Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON

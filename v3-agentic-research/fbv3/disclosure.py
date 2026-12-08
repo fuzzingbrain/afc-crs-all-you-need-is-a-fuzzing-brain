@@ -15,6 +15,56 @@ from urllib.parse import urlparse
 from fbv3.config import ConfigError
 
 
+def verification_binding(record: dict, environment: dict) -> dict:
+    return {"record": {key: copy.deepcopy(record.get(key)) for key in
+            ("id", "input_sha256", "production_verified", "production_review")},
+            "environment": {"source_sha256": environment.get("source_sha256")}}
+
+
+def archive_superseded_verification(record: dict, directory: Path, environment: dict, *, previous: dict | None = None) -> bool:
+    """Keep a fix test bound to the reviewed reproducer it actually exercised."""
+    from fbv3.triage import _read, sha256, production_review_passed
+    from fbv3.bundles import _safe_name
+    fix = (record.get("disclosure") or {}).get("fix") or {}
+    name = fix.get("verification_file")
+    if not isinstance(name, str) or not _safe_name(name):
+        return False
+    path = directory / name
+    if not path.resolve().is_relative_to(directory.resolve()) or not path.is_file():
+        return False
+    result = _read(path)
+    def matches(binding):
+        old, env = binding.get("record") or {}, binding.get("environment") or {}
+        return (old.get("id") == record.get("id") == result.get("finding_id") and
+            old.get("production_verified") and production_review_passed(old.get("production_review") or {}) and
+            old.get("input_sha256") == result.get("input_sha256") and
+            env.get("source_sha256") == result.get("source_archive_sha256") and
+            (old.get("production_review") or {}).get("bundle_sha256") == result.get("reproducer_sha256"))
+    patch_matches = not fix.get("patch_sha256") or fix["patch_sha256"] == result.get("patch_sha256")
+    if patch_matches and matches(verification_binding(record, environment)):
+        return False
+    if sha256(path) != fix.get("verification_sha256"):
+        return False
+    binding = fix.get("verification_binding") or {}
+    if not matches(binding):
+        candidates = [previous or {}]
+        candidates.extend(_read(p) for p in (directory.parent.parent / "history").glob("*/triage.json"))
+        binding = next((value for item in candidates
+                        if matches(value := verification_binding(item, environment))), {})
+    if not binding:
+        return False
+    archived = {key: copy.deepcopy(fix[key]) for key in
+        ("verification_file", "verification_sha256", "verification_passed") if key in fix}
+    archived.update(verification_binding=binding, archived_at=time.time(),
+                    reason="The current finding uses a different patch, independently reviewed reproducer, or evidence.")
+    history = fix.setdefault("verification_history", [])
+    if not any(item.get("verification_sha256") == archived.get("verification_sha256") for item in history):
+        history.append(archived)
+    for key in ("verification_file", "verification_sha256", "verification_passed", "verification_binding"):
+        fix.pop(key, None)
+    return True
+
+
 def _field_values(value: dict, prefix: str = "") -> dict:
     result = {}
     for key, item in value.items():
@@ -138,6 +188,7 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
             dest = root / "results/findings" / finding_id
             if rec is None or not dest.is_dir() or dest.is_symlink():
                 raise ConfigError(f"unknown or missing finding {finding_id}")
+            previous_record = copy.deepcopy(rec)
             verification_result = None
             if verification is not None:
                 from fbv3.verify_fix import inspect_saved
@@ -180,7 +231,8 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
                 values.setdefault("fix", {}).update(
                     verification_file=(target / "fix-verification.json").relative_to(dest).as_posix(),
                     verification_sha256=sha256(target / "fix-verification.json"),
-                    verification_passed=True)
+                    verification_passed=True,
+                    verification_binding=verification_binding(rec, _read(root / "results/environment/manifest.json")))
             if patch is not None:
                 patch_digest = sha256(patch)
                 target = dest / "disclosure/patches" / (patch_digest + ".diff")
@@ -209,6 +261,7 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
                 if field in explicit or field not in old_values or value != old_values[field]:
                     times[field] = updated_at
             rec["disclosure"] = values
+            archive_superseded_verification(rec, dest, _read(root / "results/environment/manifest.json"), previous=previous_record)
             rec["disclosure_updated_at_ns"] = updated_at
             rec["disclosure_fields_updated_at_ns"] = times
             store.set_triage(rec["id"], rec["lg"], rec["status"], rec)

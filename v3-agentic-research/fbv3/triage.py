@@ -585,6 +585,8 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                 lines.append(f"- {label}: {value}")
         if disclosure["fix"].get("fix_description"):
             lines += ["", "### Recorded fix", "", disclosure["fix"]["fix_description"]]
+        for item in disclosure["fix"].get("verification_history") or []:
+            lines += ["", "Earlier local fix verification: `" + item.get("verification_file", "") + "`. " + item.get("reason", "")]
         if disclosure.get("notes"):
             lines += ["", "### Additional notes", "", disclosure["notes"]]
     lines.append("")
@@ -671,7 +673,8 @@ class TriageStage:
         if previous.get("tracked_upstream"):
             rec["tracked_upstream"] = previous["tracked_upstream"]
         if previous.get("disclosure"):
-            rec["disclosure"] = previous["disclosure"]
+            import copy
+            rec["disclosure"] = copy.deepcopy(previous["disclosure"])
             if previous.get("disclosure_updated_at_ns"):
                 rec["disclosure_updated_at_ns"] = previous["disclosure_updated_at_ns"]
             if previous.get("disclosure_fields_updated_at_ns"):
@@ -899,6 +902,8 @@ class TriageStage:
             logger.exception("triage failed for %s", fid)
             rec["reason"] = f"{type(exc).__name__}: {exc}"
         finally:
+            from fbv3.disclosure import archive_superseded_verification
+            archive_superseded_verification(rec, dest, env, previous=previous)
             write_finding(dest, rec, crash, env)
             record_drop(self.run_dir, rec, crash)
             self.store.set_triage(fid, lg.name, rec["status"], rec)

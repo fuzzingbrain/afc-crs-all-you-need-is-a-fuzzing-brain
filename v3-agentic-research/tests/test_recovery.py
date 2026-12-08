@@ -61,6 +61,17 @@ def test_legacy_recovery_requires_explicit_force(tmp_path, engine):
     assert recovery.recover(tmp_path, force=True)["recovered"]
 
 
+def test_explicit_report_refresh_preserves_finished_status_without_docker(tmp_path, engine, capsys):
+    store, _ = interrupted(tmp_path)
+    store.end_run("completed")
+    store.close()
+    recovery.recover(tmp_path)
+    assert not recovery.recover(tmp_path)["recovered"]
+    assert cli.main(["recover", str(tmp_path), "--refresh-reports", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["report_repaired"] and result["status"] == "completed" and not engine
+
+
 def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp_path, engine):
     store, run_id = interrupted(tmp_path)
     store._x("INSERT INTO run_metadata (key,value) VALUES ('finalization_state','pending')")

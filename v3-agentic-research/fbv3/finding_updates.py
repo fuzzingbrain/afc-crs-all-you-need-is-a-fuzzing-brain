@@ -45,7 +45,12 @@ def refresh_metadata(store, root: Path) -> list[str]:
         dest = root / "results/findings" / fid
         if dest.is_symlink() or not dest.resolve().is_relative_to(root / "results/findings"):
             raise ConfigError("saved finding metadata leaves the results directory")
-        if not dest.is_dir() or _read(dest / "triage.json") == record:
+        if not dest.is_dir():
+            continue
+        from fbv3.disclosure import archive_superseded_verification
+        if archive_superseded_verification(record, dest, environment):
+            store.set_triage(fid, record["lg"], record["status"], record)
+        if _read(dest / "triage.json") == record:
             continue
         crash = crashes.get((record.get("crash_ids") or [None])[0])
         if crash is not None:
