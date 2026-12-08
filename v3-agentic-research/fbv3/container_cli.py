@@ -18,7 +18,7 @@ from fbv3.runtime import auth
 from fbv3.sandbox import docker, image
 
 PATH_ARGUMENTS = ("task", "src", "prebuilt", "coverage_build", "harness", "output",
-                  "output_file", "run_dir", "directory", "archive", "file", "message_file", "policy_dir", "report_path")
+                  "output_file", "run_dir", "directory", "archive", "file", "message_file", "policy_dir", "report_path", "corpus")
 
 
 def workspace_path(value: str, host_workspace: str) -> str:
@@ -71,6 +71,10 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
                 prebuilt[key] = convert(prebuilt[key])
         if prebuilt.get("harness_sources"):
             prebuilt["harness_sources"] = [convert(value) for value in prebuilt["harness_sources"]]
+        if prebuilt.get("corpus_dirs"):
+            prebuilt["corpus_dirs"] = [convert(value) for value in prebuilt["corpus_dirs"]]
+    if (result.get("directed") or {}).get("corpus_dirs"):
+        result["directed"]["corpus_dirs"] = [convert(value) for value in result["directed"]["corpus_dirs"]]
     for key in ("policy_dir", "security_proxy"):
         if (result.get("triage") or {}).get(key):
             result["triage"][key] = convert(result["triage"][key])

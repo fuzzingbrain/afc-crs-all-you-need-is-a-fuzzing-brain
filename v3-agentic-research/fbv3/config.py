@@ -131,6 +131,7 @@ class Prebuilt:
     coverage_out: str = ""  # host dir holding the coverage build
     source_dir: str = ""  # host /src/<project> tree the builds were made from
     harness_sources: tuple[str, ...] = ()
+    corpus_dirs: tuple[str, ...] = ()
     description: str = ""
     entries: tuple[str, ...] = ()
     engine: str = "libfuzzer"
@@ -180,6 +181,7 @@ class HarnessConfig:
 @dataclass
 class DirectedConfig:
     duration_seconds: int = 1800
+    corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
     mode: str = "directed"  # directed | legacy (seed agent + fuzz) | baseline (fuzz only)
     # Which of the harness's builds to fuzz. The others are still produced (the
     # coverage one is needed for the function index), but only this one is run,
@@ -239,6 +241,7 @@ class LimitsConfig:
 class Task:
     name: str
     project: str
+    parent_run_id: str = ""  # previous run whose builds/corpus this run continues
     builder_image: str = ""  # OSS-Fuzz project image (has /src and build.sh)
     runner_image: str = "gcr.io/oss-fuzz-base/base-runner:latest"
     language: str = "c"

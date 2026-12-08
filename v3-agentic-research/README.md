@@ -30,6 +30,7 @@ share a finished report together with every saved reproduction file:
 fbv3 export runs/my-library -o my-library-reports.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
+fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
 mkdir extracted
 tar -xzf my-library-reports.tar.gz -C extracted
 ```

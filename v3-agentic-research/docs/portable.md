@@ -77,6 +77,14 @@ so scanning `.` with output under `runs/` does not recursively copy old results.
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
 
+Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
+run. It reuses the saved source, accepted builds, coverage builds, harnesses,
+and accumulated global/PoC corpus. The new report links to its parent run.
+`--target LOGIC_GROUP` chooses individual targets and `--dry-run` prints the
+resolved continuation task. Add `scan ... --corpus DIR` to start a new hunt
+with your own seeds; repeat the flag to import multiple directories. Seed
+contents are copied and deduplicated without modifying their originals.
+
 Each instance has named Docker volumes for its login state and private image
 cache. `stop` stops the service; `start` restarts it. `down` removes the service
 and network while retaining those volumes and your host files. Use

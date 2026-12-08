@@ -54,6 +54,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     triages = store.triages()
     return {
         "run_id": run.get("id", store.run_id),
+        "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "name": run.get("name", ""),
         "status": status or run.get("status", "running"),
         "end_reason": end_reason or run.get("end_reason") or "",
@@ -139,6 +140,8 @@ def render(summary: dict) -> str:
     lines = [f"run {s['run_id'][:12]}  {s['name']}",
              f"status: {s['status']}" + (f" ({s['end_reason']})" if s["end_reason"] else "")
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
+    if s.get("parent_run_id"):
+        lines.append("continued from: " + s["parent_run_id"])
     if s["harnesses"]:
         lines.append("\nharnesses")
         for h in s["harnesses"]:
@@ -247,6 +250,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append(f"- {summary.get('elapsed_minutes', 0):.1f} min  ·  stages: "
              + ", ".join(summary.get("stages", [])))
     L.append(f"- run directory: `{run_dir}`")
+    if summary.get("parent_run_id"):
+        L.append(f"- continued from run: `{summary['parent_run_id']}`")
     L.append("")
 
     crashes = store.crashes()

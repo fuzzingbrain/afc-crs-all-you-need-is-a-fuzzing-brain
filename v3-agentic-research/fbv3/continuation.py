@@ -1,0 +1,147 @@
+"""Continue a finished hunt from its preserved builds and accumulated corpus."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+from fbv3 import report
+from fbv3.config import ConfigError, Task
+from fbv3.store import Store
+
+
+def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), output: str = "",
+            duration: int | None = None, budget: float = 20, mode: str = "", backend: str = "",
+            no_triage: bool = False) -> Task:
+    from fbv3.cli import _apply_set, _budget_seconds
+    from fbv3.config import ROLES
+    root = run_dir.resolve()
+    if not (root / "fbv3.sqlite").is_file():
+        raise ConfigError(f"no run found in {root}")
+    old = report.load(root)
+    store = Store(root)
+    try:
+        rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
+        if not rows or rows[0]["status"] == "running":
+            raise ConfigError("resume requires a finished run; stop the active scan first")
+        data = json.loads(rows[0]["task"])
+        original = Task.from_dict(data)
+        source = root / "shared/src"
+        if not source.is_dir():
+            raise ConfigError("the saved source snapshot is missing")
+        metadata = {p.name: {"target": p.name, "binary": p.binary, "sanitizer": p.sanitizer,
+                            "entries": p.entries, "notes": p.description} for p in original.prebuilt}
+        metadata.update({h["target"]: h for h in store.harnesses() if h["status"] in ("accepted", "integrated")})
+        for group in old.get("logic_groups", []):
+            metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
+        # An improved harness supersedes the integrator's initial binary.
+        if "integrate" not in (targets or []) and any(name != "integrate" and info.get("binary") for name, info in metadata.items()):
+            metadata.pop("integrate", None)
+        selected = set(targets or metadata)
+        unknown = selected - metadata.keys()
+        if unknown:
+            raise ConfigError("unknown saved target(s): " + ", ".join(sorted(unknown)))
+        prebuilt = []
+        for name in sorted(selected):
+            info = metadata[name]
+            directory = (root / "lg" / name).resolve()
+            if not directory.is_relative_to(root):
+                raise ConfigError(f"invalid saved logic group: {name}")
+            binary = info.get("binary") or ""
+            if not binary or Path(binary).name != binary:
+                continue
+            builds = info.get("builds") or {}
+            sanitizer = info.get("sanitizer") or original.directed.sanitizer
+            runtime = directory / "out/address"
+            if not (runtime / binary).is_file() and builds.get(sanitizer):
+                runtime = store.resolve_saved_path(builds[sanitizer])
+            if not (runtime / binary).is_file():
+                if targets:
+                    raise ConfigError(f"the saved build is missing for {name}")
+                continue
+            coverage = directory / "out/coverage"
+            if not (coverage / binary).is_file() and builds.get("coverage"):
+                coverage = store.resolve_saved_path(builds["coverage"])
+            harness = sorted(str(p) for p in (directory / "harness").glob("*") if p.is_file())
+            if not harness and info.get("source_path"):
+                candidate = store.resolve_saved_path(info["source_path"])
+                if candidate.is_file():
+                    harness = [str(candidate)]
+            corpora = [str(p) for p in (directory / "fuzz/global/corpus", directory / "fuzz/poc/corpus") if p.is_dir()]
+            prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
+                coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
+                harness_sources=harness, corpus_dirs=corpora, entries=info.get("entries") or [],
+                description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
+                engine=original.engine))
+        if not prebuilt:
+            raise ConfigError("this run has no preserved usable build; start a new source scan")
+        destination = Path(output).resolve() if output else root.with_name(root.name + "-continue-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
+        if destination.is_relative_to(root):
+            raise ConfigError("write the continuation outside the previous run directory")
+        data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"], output=str(destination),
+                    stages=["directed"], targets=[], prebuilt=prebuilt, source_dir=str(source),
+                    builder_image=original.builder_image or original.integrate.base_image)
+        data.setdefault("agents", {})["max_sessions"] = 1
+        data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(budget)
+        data.setdefault("directed", {})["corpus_dirs"] = []
+        if duration is not None:
+            data["directed"]["duration_seconds"] = duration
+        if mode:
+            data["directed"]["mode"] = mode
+        if no_triage:
+            data.setdefault("triage", {})["enabled"] = False
+        if backend:
+            for role in ROLES:
+                data["agents"].setdefault("roles", {}).setdefault(role, {})["backend"] = backend
+        for item in overrides:
+            _apply_set(data, item)
+        import os
+        if os.environ.get("FBV3_HOST_WORKSPACE"):
+            from fbv3.container_cli import map_task_config
+            data["triage"] = map_task_config({"triage": data.get("triage", {})},
+                os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())["triage"]
+        return Task.from_dict(data)
+    finally:
+        store.close()
+
+
+def command(args) -> int:
+    from fbv3.run import Runner, preflight
+    task = prepare(Path(args.run_dir), targets=args.target, overrides=args.set, output=args.output or "",
+                   duration=args.duration, budget=args.budget, mode=args.mode or "", backend=args.backend or "",
+                   no_triage=args.no_triage)
+    if args.dry_run:
+        print(json.dumps(task.to_dict(), indent=2))
+        return 0
+    manifest = Path(args.run_dir) / "results/environment/manifest.json"
+    if manifest.is_file():
+        from fbv3.triage import resolve_image
+        environment = json.loads(manifest.read_text())
+        task.builder_image = resolve_image(environment["toolchain"], task.builder_image,
+            allow_change=task.triage.allow_image_change)["reference"]
+        task.runner_image = resolve_image(environment["runner"], task.runner_image,
+            allow_change=task.triage.allow_image_change)["reference"]
+    check = preflight(task)
+    print("preflight:\n" + check.text())
+    if not check.ok:
+        return 2
+    summary = Runner(task).run()
+    print(report.render(summary))
+    print("\nrun directory: " + summary["run_dir"])
+    return 0 if summary["status"] == "completed" else 1
+
+
+def add_command(sub) -> None:
+    parser = sub.add_parser("resume", help="continue a finished hunt in a new run using its saved builds and corpus")
+    parser.add_argument("run_dir")
+    parser.add_argument("--target", action="append", default=[], help="saved logic group to continue (repeatable; default all)")
+    parser.add_argument("--duration", type=int, help="fuzzing seconds per target")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
+    parser.add_argument("--mode", choices=("directed", "legacy", "baseline"))
+    parser.add_argument("--backend", choices=("claude", "codex"))
+    parser.add_argument("--no-triage", action="store_true")
+    parser.add_argument("--set", action="append", default=[], metavar="a.b=value")
+    parser.add_argument("-o", "--output", help="new run directory")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.set_defaults(func=command)

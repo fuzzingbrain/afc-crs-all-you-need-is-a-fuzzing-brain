@@ -78,6 +78,7 @@ class LogicGroup:
     asan_out: Path
     coverage_out: Path | None = None
     harness_sources: list[Path] = field(default_factory=list)
+    corpus_dirs: list[Path] = field(default_factory=list)
     description: str = ""
     entries: tuple[str, ...] = ()
     sanitizer: str = "address"
@@ -310,6 +311,11 @@ class DirectedRun:
         """
         corpus = self.ws.path("fuzz/global/corpus")
         corpus.mkdir(parents=True, exist_ok=True)
+        from fbv3.fuzz.corpus import import_directories
+        for directory in [*map(Path, self.task.directed.corpus_dirs), *self.lg.corpus_dirs]:
+            added = import_directories([directory], corpus)
+            self.store.emit("seed_corpus", lg=self.lg.name, inputs=added, source=str(directory))
+            logger.info("%s: %d input(s) from %s", self.lg.name, added, directory)
         name = f"{self.lg.binary}_seed_corpus.zip"
         candidates = [p for p in (self.lg.seed_corpus_zip, self.ws.path("out/address") / name,
                                   self.lg.asan_out / name) if p is not None]

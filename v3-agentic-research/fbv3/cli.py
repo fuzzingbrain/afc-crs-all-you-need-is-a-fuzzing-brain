@@ -89,6 +89,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                    help="the harness source file(s) of that target (repeatable)")
     g.add_argument("--entry", action="append", default=[], metavar="FN",
                    help="API entry point(s) the target drives (repeatable)")
+    g.add_argument("--corpus", action="append", default=[], metavar="DIR",
+                   help="seed corpus directory (repeatable; copied into each target's corpus)")
     g = p.add_argument_group("how much")
     g.add_argument("--stage", action="append", default=[], choices=("discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
@@ -215,6 +217,8 @@ def task_from_args(args) -> Task:
             data["stages"] = ["discovery", *data["stages"]]
     if args.duration:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
+    if args.corpus:
+        data.setdefault("directed", {})["corpus_dirs"] = [str(Path(p).resolve()) for p in args.corpus]
     if args.budget is not None:
         data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(args.budget)
     if args.sanitizer:

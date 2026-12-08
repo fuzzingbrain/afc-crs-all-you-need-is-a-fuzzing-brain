@@ -31,13 +31,16 @@ def test_outside_paths_are_rejected(host, value):
 
 def test_windows_authored_task_paths_are_mapped_and_relative_to_task_file():
     data = {"source_dir": r"C:\work\lib", "output": "runs/result", "prebuilt": [{
-        "asan_out": "../build", "harness_sources": [r"C:\work\harness.c"]}],
+        "asan_out": "../build", "harness_sources": [r"C:\work\harness.c"], "corpus_dirs": ["../seeds"]}],
+        "directed": {"corpus_dirs": [r"C:\work\more-seeds"]},
         "triage": {"security_proxy": "policy.yaml"}}
     got = container_cli.map_task_config(data, r"C:\work", Path("/workspace/config"))
     assert got["source_dir"] == "/workspace/lib"
     assert got["output"] == "/workspace/config/runs/result"
     assert got["prebuilt"][0]["asan_out"] == "/workspace/build"
     assert got["prebuilt"][0]["harness_sources"] == ["/workspace/harness.c"]
+    assert got["prebuilt"][0]["corpus_dirs"] == ["/workspace/seeds"]
+    assert got["directed"]["corpus_dirs"] == ["/workspace/more-seeds"]
     assert got["triage"]["security_proxy"] == "/workspace/config/policy.yaml"
     assert data["source_dir"] == r"C:\work\lib"
 

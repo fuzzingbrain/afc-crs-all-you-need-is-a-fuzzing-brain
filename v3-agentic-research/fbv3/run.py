@@ -98,6 +98,9 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
             checks.append((f"{backend} login", good, detail))
     for p in task.prebuilt:
         check(f"prebuilt {p.name}", lambda p=p: _check_prebuilt(p))
+    for path in [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]:
+        check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
+              else (_ for _ in ()).throw(PreflightError(f"seed corpus directory does not exist: {p}")))
     return Preflight(all(good for _, good, _ in checks), checks)
 
 
@@ -235,6 +238,7 @@ class Runner:
                 name=p.name, binary=p.binary, asan_out=Path(p.asan_out),
                 coverage_out=Path(p.coverage_out) if p.coverage_out else None,
                 harness_sources=[Path(s) for s in p.harness_sources],
+                corpus_dirs=[Path(s) for s in p.corpus_dirs],
                 description=p.description, entries=tuple(p.entries), sanitizer=p.sanitizer))
         return groups
 
@@ -243,6 +247,8 @@ class Runner:
     def run(self) -> dict:
         task = self.task
         self.run_id = self.store.start_run(task.name, task.to_dict())
+        if task.parent_run_id:
+            self.store.emit("continued_from", parent_run_id=task.parent_run_id)
         self._handle_signals()
         timer = None
         if task.limits.wall_time_seconds:
