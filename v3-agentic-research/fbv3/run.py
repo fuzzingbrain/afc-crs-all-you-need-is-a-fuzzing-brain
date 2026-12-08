@@ -79,6 +79,10 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
     images = [("builder image", task.builder_image), ("runner image", task.runner_image)]
     if "integrate" in task.stages:
         images.append(("toolchain image", task.integrate.base_image))
+    elif task.triage.enabled and "directed" in task.stages:
+        toolchain = task.builder_image or task.integrate.base_image
+        if toolchain not in {tag for _, tag in images}:
+            images.append(("triage toolchain image", toolchain))
     for name, tag in images:
         if not tag:
             continue
@@ -310,6 +314,13 @@ class Runner:
                         runner_image=task.runner_image or task.builder_image, src_dir=src,
                         llvm_dir=llvm, stop=self.stop)
                     self._groups.append(directed.run())
+                    if task.triage.enabled and not self.stop.is_set():
+                        from fbv3.triage import TriageStage
+
+                        if "triage" not in self._stages:
+                            self._stages.append("triage")
+                        TriageStage(task, self.store, self.pool, run_id=self.run_id,
+                                    run_dir=self.run_dir, source=src).run(lg)
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except Exception as exc:  # noqa: BLE001 -- recorded, then re-raised after the result
@@ -327,16 +338,19 @@ class Runner:
             pass
         docker.kill_run_containers(self.run_id)
         self.store.end_run(status, end_reason, error)
+        from fbv3.triage import reconcile_duplicates
+
+        reconcile_duplicates(self.store, self.run_dir)
         pocs = report.package(self.store, self.run_dir)
         summary = report.summarize(self.store, status=status, end_reason=end_reason, stages=self._stages,
                                    logic_groups=self._groups, elapsed_s=time.monotonic() - self._t0)
         summary["error"] = error
         summary["packaged"] = pocs
         summary["run_dir"] = str(self.run_dir)
-        report.write_result(summary, self.run_dir)
         try:
             summary["report"] = str(report.write_markdown(self.store, summary, self.run_dir))
         except Exception as exc:  # noqa: BLE001 -- a report is not worth losing a run over
             logger.warning("the report could not be written: %s", exc)
+        report.write_result(summary, self.run_dir)
         self.store.close()
         return summary

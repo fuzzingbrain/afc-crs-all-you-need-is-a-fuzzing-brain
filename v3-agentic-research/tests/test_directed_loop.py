@@ -41,7 +41,9 @@ class FakePool:
         self._n = 0
 
     def run(self, role, *, scope, system, task, tools, ctx, session_root, subject="", deadline=None,
-            min_runtime=0.0, budget_s=0.0):
+            min_runtime=0.0, budget_s=0.0, cancel_event=None):
+        if cancel_event is not None and cancel_event.is_set():
+            return SessionResult("", role, "claude", "skipped")
         self.min_runtimes.append((role, min_runtime))
         self.budgets.append((role, budget_s))
         self._n += 1
@@ -81,7 +83,10 @@ class FakeMonitor:
                 "crash_class": "heap-buffer-overflow", "describe": "wpng_byte at wpng.c:712",
                 "artifact": str(art)}
 
-    def stop(self):
+    def stop(self, *, drain=True):
+        pass
+
+    def request_stop(self, *, drain=True):
         pass
 
 
@@ -348,8 +353,12 @@ def test_the_stage_stops_when_enough_crashes_are_found(tmp_path):
     run, _, _ = make(tmp_path, stop_on_crashes=1)
     run._monitor = FakeMonitor()
     run._monitor.new_crashes = 1
+    stopped = []
+    run._fuzzers = [type("F", (), {"stop": lambda self: stopped.append(True)})()]
     run._on_crash({"new": True})
-    assert run.stop_flag.is_set() and run._left() == 0.0
+    run._on_crash({"new": True})
+    assert not run.stop_flag.is_set() and run._left() == 0.0
+    assert stopped == [True]
 
 
 def test_a_stop_ends_the_time_budget_immediately(tmp_path):

@@ -37,6 +37,7 @@ ROLES = (
     "integrator",  # writes build.sh for a plain source tree
     "discoverer", "researcher", "harness", "reviewer",  # harness generation
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
+    "triager",  # root cause, harness validity, production reproduction
 )
 STAGES = ("integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
@@ -84,6 +85,7 @@ def _default_roles() -> dict[str, RoleConfig]:
         "verifier": RoleConfig("claude", timeout_s=1200, max_turns=60),
         "poc": RoleConfig("claude", timeout_s=1500, max_turns=80),
         "fp_seed": RoleConfig("claude", timeout_s=900, max_turns=40),
+        "triager": RoleConfig("claude", timeout_s=1200, max_turns=80),
     }
 
 
@@ -207,6 +209,16 @@ class DirectedConfig:
 
 
 @dataclass
+class TriageConfig:
+    enabled: bool = True
+    max_rounds: int = 3
+    reproduce_timeout_s: int = 600
+    memory_mb: int = 4096
+    cpus: float = 2.0
+    discoverer: str = ""
+
+
+@dataclass
 class LimitsConfig:
     ws_memory_mb: int = 6144
     ws_cpus: float = 4.0
@@ -230,6 +242,7 @@ class Task:
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     harness: HarnessConfig = field(default_factory=HarnessConfig)
     directed: DirectedConfig = field(default_factory=DirectedConfig)
+    triage: TriageConfig = field(default_factory=TriageConfig)
     agents: AgentsConfig = field(default_factory=AgentsConfig)
     limits: LimitsConfig = field(default_factory=LimitsConfig)
 
@@ -245,7 +258,7 @@ class Task:
         data = dict(data)
         sub = {
             "integrate": IntegrateConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
-            "directed": DirectedConfig, "limits": LimitsConfig,
+            "directed": DirectedConfig, "triage": TriageConfig, "limits": LimitsConfig,
         }
         kw = {}
         for key, value in data.items():
@@ -303,6 +316,8 @@ class Task:
             raise ConfigError("directed.mode must be directed, legacy or baseline")
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
+        if self.triage.max_rounds < 1 or self.triage.reproduce_timeout_s <= 0 or self.triage.memory_mb <= 0 or self.triage.cpus <= 0:
+            raise ConfigError("triage time and resource limits must be positive")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
         for role, rc in self.agents.roles.items():

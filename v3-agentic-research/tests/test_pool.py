@@ -263,3 +263,12 @@ def test_stopping_the_pool_interrupts_a_slot_wait():
         assert len(results) == 1 and FakeSession.calls == []
     finally:
         p._slots.release()
+
+
+def test_a_stage_can_cancel_its_work_without_stopping_the_pool():
+    p, _ = pool()
+    stage_stop = threading.Event()
+    stage_stop.set()
+    assert go(p, cancel_event=stage_stop).status == "skipped"
+    assert not p.stopped.is_set() and FakeSession.calls == []
+    assert go(p).status == "completed"

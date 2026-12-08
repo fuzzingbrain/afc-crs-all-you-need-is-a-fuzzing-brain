@@ -27,6 +27,14 @@ from fbv3.runtime.session import Session, SessionResult, default_tool_python
 logger = logging.getLogger(__name__)
 
 
+class _CombinedStop:
+    def __init__(self, run_stop: threading.Event, stage_stop: threading.Event):
+        self.run_stop, self.stage_stop = run_stop, stage_stop
+
+    def is_set(self) -> bool:
+        return self.run_stop.is_set() or self.stage_stop.is_set()
+
+
 class AgentPool:
     def __init__(self, cfg: AgentsConfig, store, *, tool_python: Path | None = None,
                  session_factory: Callable[..., Session] = Session, sleep=None,
@@ -54,7 +62,8 @@ class AgentPool:
 
     def run(self, role: str, *, scope: str, system: str, task: str, tools: tuple[str, ...], ctx: dict,
             session_root: Path, subject: str = "", deadline: float | None = None,
-            min_runtime: float = 0.0, budget_s: float = 0.0) -> SessionResult:
+            min_runtime: float = 0.0, budget_s: float = 0.0,
+            cancel_event: threading.Event | None = None) -> SessionResult:
         """Run one session of ``role``; blocks for a free slot first.
 
         ``min_runtime`` is re-checked after the slot is granted, not only
@@ -72,7 +81,8 @@ class AgentPool:
         backoff = float(self.cfg.rate_limit_backoff_s)
         last: SessionResult | None = None
         tried_filtered: set[str] = set()  # refused the content, or died before doing anything
-        while not self.stopped.is_set():
+        stopped = _CombinedStop(self.stopped, cancel_event) if cancel_event is not None else self.stopped
+        while not stopped.is_set():
             candidates = [b for b in order if self._available(b) and b not in tried_filtered]
             if not candidates:
                 if len(tried_filtered) == len(order):
@@ -83,11 +93,17 @@ class AgentPool:
                 if wait <= 0:
                     break
                 logger.warning("every backend is rate limited; waiting %.0fs (role %s)", wait, role)
-                self._sleep(wait)
+                if cancel_event is None:
+                    self._sleep(wait)
+                else:
+                    while wait > 0 and not stopped.is_set():
+                        step = min(0.2, wait)
+                        self._sleep(step)
+                        wait -= step
                 backoff *= 2
                 continue
             backend = candidates[0]
-            while not self.stopped.is_set():
+            while not stopped.is_set():
                 if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
                     return SessionResult("", role, backend, "skipped",
                                          error="not enough time left after waiting for a slot")
@@ -96,7 +112,7 @@ class AgentPool:
             else:
                 break
             try:
-                if self.stopped.is_set():
+                if stopped.is_set():
                     break
                 if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
                     logger.info("%s: %.0fs left after waiting for a slot, less than the %.0fs this role "
@@ -108,7 +124,7 @@ class AgentPool:
                     task_prompt=task, tools=tools, ctx=ctx, tool_python=self.tool_python,
                     model=rc.model if backend == rc.backend else "",
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
-                    stop_event=self.stopped,
+                    stop_event=stopped,
                 )
                 last = session.run()
             finally:
@@ -130,7 +146,8 @@ class AgentPool:
                 continue
             return last
         if last is None:
-            last = SessionResult("", role, first, "error", error="no session ran (stopped or out of time)")
+            last = SessionResult("", role, first, "skipped" if cancel_event is not None and cancel_event.is_set() else "error",
+                                 error="no session ran (stopped or out of time)")
         return last
 
     def _timeout(self, timeout_s: int, deadline: float | None) -> int:

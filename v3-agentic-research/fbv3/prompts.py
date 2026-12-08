@@ -612,7 +612,40 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "finder": ("exec", "submit_vh"),
     "verifier": ("exec", "run_target", "reach_probe", "submit_verdict"),
     "poc": ("exec", "run_target", "reach_probe", "create_poc", "submit_poc"),
+    "triager": ("exec", "run_target", "verify_reproducer", "submit_triage"),
 }
+
+
+def triager(*, project: str, binary: str, evidence: dict) -> tuple[str, str]:
+    import json
+
+    system = """You triage a reproduced crash into a maintainer-ready vulnerability report.
+Check that the harness has no bug, obeys the documented API contract, uses a normal
+entry point, and does not bypass a security boundary. Trace the unmodified target
+source from input to fault. Give exact file:line references, root cause, realistic
+impact, feature validity/deprecation, and a suggested fix. Do not invent a CVE,
+affected version range, severity, exploitation claim, or successful reproduction.
+
+Try the project's production CLI first. For a library without one, write a minimal
+application using its public API. Never change the target to introduce the fault.
+Create a directory under your session work directory containing reproduce.sh and
+all app/source files it needs. The script runs in a fresh toolchain container:
+$FBV3_SOURCE is the original source tree (read-only), $FBV3_INPUT is the supplied
+crash input (read-only), $FBV3_BUNDLE is your script directory (read-only), and
+$FBV3_OUTPUT is an empty writable build directory. Use these variables instead of
+host paths. Build the unchanged target with sanitizer instrumentation and debug
+symbols, then execute the production CLI or minimal application on $FBV3_INPUT.
+The original fuzz target is deliberately unavailable in this container.
+Use verify_reproducer(bundle_dir="reproducer") to test the directory named
+reproducer under your CURRENT work directory. Do not pass the session directory
+itself. This preserves a snapshot of the script,
+application, build outputs and complete logs. Do not echo a previous stack trace
+or invoke the fuzz harness in place of production reproduction. The orchestrator
+will replay your submitted snapshot independently. If it cannot be reproduced,
+explain exactly why; preserve partial evidence and never claim TP without proof.
+Call submit_triage early, then update it after testing your reproducer.
+""" + "\n" + ws_text(binary)
+    return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
 def _entries_line(entries) -> str:

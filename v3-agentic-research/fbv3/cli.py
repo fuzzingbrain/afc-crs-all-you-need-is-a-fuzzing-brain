@@ -97,6 +97,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--no-review", action="store_true", help="skip the harness reviewer agent")
     g.add_argument("--no-research", action="store_true", help="skip the API research agent")
     g.add_argument("--no-breaker", action="store_true", help="skip the frontier (breaker) agent")
+    g.add_argument("--no-triage", action="store_true", help="keep raw crashes without running report triage")
     g.add_argument("--allow-build-network", action="store_true",
                    help="let the build fetch dependencies (a build that downloads is not reproducible)")
     g.add_argument("--base-image", metavar="IMAGE",
@@ -152,6 +153,8 @@ def task_from_args(args) -> Task:
                                 or IntegrateConfig().base_image)
     if args.allow_build_network:
         data.setdefault("integrate", {})["allow_network"] = True
+    if args.no_triage:
+        data.setdefault("triage", {})["enabled"] = False
 
     if args.prebuilt:
         if not args.binary:
@@ -314,6 +317,91 @@ def cmd_clean(args) -> int:
     return 0
 
 
+def cmd_triage(args) -> int:
+    """Retry saved findings without rebuilding harnesses or rerunning the hunt."""
+    from fbv3.directed.loop import LogicGroup
+    from fbv3.run import preflight
+    from fbv3.runtime.pool import AgentPool
+    from fbv3.sandbox import docker
+    from fbv3.store import Store
+    from fbv3.triage import TriageStage, reconcile_duplicates
+    import signal
+
+    run_dir = Path(args.run_dir).resolve()
+    if not (run_dir / "fbv3.sqlite").is_file():
+        raise ConfigError(f"no run found in {run_dir}")
+    old = report.load(run_dir)
+    store = Store(run_dir)
+    pool = None
+    handlers = {}
+    try:
+        rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
+        if not rows or rows[0]["status"] == "running":
+            raise ConfigError("triage requires a finished run")
+        store.run_id = rows[0]["id"]
+        data = json.loads(rows[0]["task"])
+        for item in args.set:
+            _apply_set(data, item)
+        task = Task.from_dict(data)
+        task.agents.max_sessions = 1
+        source = run_dir / "shared/src"
+        if not source.is_dir():
+            raise ConfigError(f"saved source tree is missing: {source}")
+        if "integrate" in task.stages:
+            task.source_dir = str(source)
+        metadata = {h["target"]: h for h in store.harnesses()}
+        metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
+        metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
+        groups = []
+        for name in sorted({c["lg"] for c in store.crashes()}):
+            info = metadata.get(name, {})
+            binary = info.get("binary", "")
+            root = (run_dir / "lg" / name).resolve()
+            if not root.is_relative_to(run_dir) or not binary or not (root / "out/address" / binary).is_file():
+                raise ConfigError(f"saved build is missing for logic group {name}")
+            groups.append(LogicGroup(name, binary, root / "out/address",
+                harness_sources=sorted(p for p in (root / "harness").glob("*") if p.is_file()),
+                sanitizer=info.get("sanitizer") or task.directed.sanitizer))
+        # Saved runtime bundles replace potentially moved external prebuilt paths.
+        for p in task.prebuilt:
+            saved = run_dir / "lg" / p.name
+            p.asan_out, p.source_dir = str(saved / "out/address"), str(source)
+            p.harness_sources = tuple(str(h) for h in (saved / "harness").glob("*") if h.is_file())
+        pre = preflight(task, build_image=False)
+        print("preflight:\n" + pre.text())
+        if not pre.ok:
+            return 2
+        pool = AgentPool(task.agents, store)
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                handlers[sig] = signal.signal(sig, lambda signum, frame: pool.stopped.set())
+            except ValueError:
+                pass  # embedded use outside the main thread
+        skip = (set() if args.all else {r["id"] for r in store.triages()
+                                       if r["status"] in ("confirmed", "duplicate", "harness_issue")})
+        stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir, source=source)
+        for lg in groups:
+            if pool.stopped.is_set():
+                break
+            stage.run(lg, skip_ids=skip)
+        reconcile_duplicates(store, run_dir)
+        stages = list(dict.fromkeys([*old.get("stages", []), "triage"]))
+        summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
+                                   elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
+        summary.update(error=old.get("error", ""), packaged=report.package(store, run_dir), run_dir=str(run_dir))
+        summary["report"] = str(report.write_markdown(store, summary, run_dir))
+        report.write_result(summary, run_dir)
+        print(report.render(summary))
+        return 1 if pool.stopped.is_set() else 0
+    finally:
+        if pool is not None:
+            pool.stopped.set()
+            docker.kill_run_containers(store.run_id)
+        store.close()
+        for sig, previous in handlers.items():
+            signal.signal(sig, previous)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fbv3", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -355,6 +443,12 @@ def build_parser() -> argparse.ArgumentParser:
     clean = sub.add_parser("clean", help="remove the containers of a run (after a hard crash)")
     clean.add_argument("run_id")
     clean.set_defaults(func=cmd_clean)
+
+    triage = sub.add_parser("triage", help="retry triage and regenerate reports for a finished run")
+    triage.add_argument("run_dir")
+    triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
+    triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")
+    triage.set_defaults(func=cmd_triage)
     return p
 
 

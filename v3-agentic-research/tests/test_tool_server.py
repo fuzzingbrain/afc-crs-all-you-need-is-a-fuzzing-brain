@@ -342,3 +342,40 @@ def test_a_clean_run_keeps_nothing(ctx):
     (ctx["session"] / "work" / "in.bin").write_bytes(b"x")
     server.run_target(input_path="/ws/sessions/finder-abc/work/in.bin")
     assert not (ctx["session"] / "out" / "crashing").exists()
+
+
+def test_triage_submissions_require_preserved_reproduction_ids(ctx):
+    args = dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="file.c:10",
+                harness_review="public API", impact="crash", suggested_fix="validate input",
+                production_notes="attempted")
+    assert not server.submit_triage(**args, reproduction_id="../other")["ok"]
+    assert not server.submit_triage(**{**args, "root_cause": ""})["ok"]
+    assert not server.submit_triage(**args, severity="unknown")["ok"]
+    assert server.submit_triage(**args)["ok"]
+    assert out(ctx, "triage.json")["verdict"] == "library_bug"
+
+
+def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):
+    from fbv3 import triage
+
+    bundle = ctx["session"] / "work" / "reproducer"
+    bundle.mkdir()
+    (bundle / "reproduce.sh").write_text("exit 0\n")
+    server.CTX.update(repro_image="image", repro_source=str(ctx["ws"] / "src"),
+                      repro_input=str(bundle / "input.bin"), repro_expected={})
+    (bundle / "input.bin").write_bytes(b"input")
+    seen = []
+
+    def execute(**kw):
+        seen.append(kw["bundle"])
+        assert kw["bundle"] != bundle
+        result = {"matched": False, "exit_code": 0}
+        (kw["out"] / "result.json").write_text(json.dumps(result))
+        return result
+
+    monkeypatch.setattr(triage, "run_reproducer", execute)
+    result = server.verify_reproducer("reproducer")
+    assert result["ok"] and len(result["reproduction_id"]) == 32
+    (bundle / "reproduce.sh").write_text("changed\n")
+    assert (seen[0] / "reproduce.sh").read_text() == "exit 0\n"
+    assert not server.verify_reproducer("../../other-session")["ok"]

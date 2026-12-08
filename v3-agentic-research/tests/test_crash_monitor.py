@@ -346,3 +346,36 @@ def test_a_timeout_deadly_signal_is_not_a_crash(tmp_path):
     assert m.handle("poc_agent", artifact(tmp_path, "real"), output=ASAN + output,
                     exit_code=134)["crash_class"] == "heap-buffer-overflow"
     assert m.skipped == {"timeout": 1}
+
+
+def test_stopping_at_the_crash_limit_preserves_unreplayed_inputs(tmp_path, monkeypatch):
+    import threading
+    from fbv3.fuzz import fuzzer
+
+    found = threading.Event()
+    m, store = monitor(tmp_path, poll_s=0.01)
+    watched = tmp_path / "watched"
+    watched.mkdir()
+    for name in ("crash-a", "crash-b", "crash-c"):
+        artifact(watched, name)
+    calls = []
+
+    def replay(**kw):
+        calls.append(kw["artifact"].name)
+        return ASAN, 1
+
+    def stop_after_one(rec):
+        m.request_stop(drain=False)
+        found.set()
+
+    monkeypatch.setattr(fuzzer, "reproduce", replay)
+    m.on_new = stop_after_one
+    m.watch("global", watched)
+    m.start()
+    try:
+        assert found.wait(2)
+    finally:
+        m.stop(drain=False)
+    assert calls == ["crash-a"]
+    assert len(list(watched.iterdir())) == 3
+    assert len(store.crashes()) == 1 and not m._thread.is_alive()

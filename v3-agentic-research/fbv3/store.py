@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS coverage (
   lg TEXT NOT NULL, t REAL NOT NULL, edges INTEGER, features INTEGER, exec_s INTEGER,
   corpus INTEGER, functions_covered INTEGER
 );
+CREATE TABLE IF NOT EXISTS triage (
+  id TEXT PRIMARY KEY, lg TEXT NOT NULL, status TEXT NOT NULL,
+  data TEXT NOT NULL, updated_at REAL NOT NULL
+);
 """
 
 
@@ -283,6 +287,14 @@ class Store:
             r["top_frames"] = json.loads(r.get("top_frames") or "[]")
             r["cycle"] = json.loads(r.get("cycle") or "[]")
         return rows
+
+    def set_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
+        self._x("INSERT OR REPLACE INTO triage VALUES (?,?,?,?,?)",
+                (finding_id, lg, status, json.dumps(data), _now()))
+        self.emit("triage", finding_id=finding_id, lg=lg, status=status)
+
+    def triages(self) -> list[dict]:
+        return [json.loads(r["data"]) for r in self._rows("SELECT data FROM triage ORDER BY id")]
 
     # -- seeds and coverage ---------------------------------------------------------------------
 

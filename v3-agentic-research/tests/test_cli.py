@@ -34,6 +34,32 @@ def test_run_exit_code_reflects_whether_the_scan_completed(monkeypatch, status, 
     assert cli.main(["run", "--project", "p", "--image", "i"]) == exit_code
 
 
+def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch):
+    from fbv3 import run as runmod, triage
+    from fbv3.store import Store
+
+    root = tmp_path / "run"
+    runtime = root / "lg/f/out/address"
+    runtime.mkdir(parents=True)
+    (runtime / "fuzz").write_bytes(b"binary")
+    (root / "shared/src").mkdir(parents=True)
+    task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image",
+            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone"}]}
+    store = Store(root)
+    store.start_run("t", task)
+    store.add_crash("f", "key", "short", artifact="/gone")
+    store.end_run("incomplete", "previous scan was incomplete")
+    store.close()
+    calls = []
+    monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
+    monkeypatch.setattr(triage.TriageStage, "run", lambda self, lg, **kw: calls.append((lg.name, lg.asan_out)))
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
+    assert cli.main(["triage", str(root)]) == 0
+    assert calls == [("f", runtime)]
+    result = json.loads((root / "result.json").read_text())
+    assert result["status"] == "incomplete" and "triage" in result["stages"]
+
+
 def test_naming_a_function_skips_discovery():
     t = task("--project", "zlib", "--image", "img", "--function", "compress2",
              "--describe", "the compression entry", "--overlay", "/src/compress_fuzzer.c")

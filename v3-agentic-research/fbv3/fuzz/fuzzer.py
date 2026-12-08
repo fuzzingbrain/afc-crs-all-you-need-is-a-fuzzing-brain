@@ -94,6 +94,7 @@ class Fuzzer:
         self._afl_stop = threading.Event()
         self._afl_thread: threading.Thread | None = None
         self._afl_seen: set[str] = set()
+        self._stop_lock = threading.Lock()
 
     def argv(self) -> list[str]:
         s = self.spec
@@ -175,6 +176,10 @@ class Fuzzer:
         return {}
 
     def stop(self) -> None:
+        with self._stop_lock:
+            self._stop()
+
+    def _stop(self) -> None:
         if self._afl_thread is not None:
             self._afl_stop.set()
             self._afl_thread.join(timeout=15)
@@ -223,6 +228,7 @@ class CrashMonitor:
         self._watch: list[tuple[str, Path]] = []
         self._seen: set[str] = set()
         self._stop = threading.Event()
+        self._abort_scan = threading.Event()
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self.new_crashes = 0
@@ -240,7 +246,8 @@ class CrashMonitor:
     def _loop(self) -> None:
         while not self._stop.wait(self.poll_s):
             self.scan()
-        self.scan()
+        if not self._abort_scan.is_set():
+            self.scan()
 
     def scan(self) -> None:
         with self._lock:
@@ -249,6 +256,8 @@ class CrashMonitor:
             if not d.is_dir():
                 continue
             for art in sorted(d.iterdir()):
+                if self._abort_scan.is_set():
+                    return
                 key = f"{source}:{art.name}"
                 if not art.is_file() or key in self._seen:
                     continue
@@ -289,6 +298,7 @@ class CrashMonitor:
         saved = self.save_dir / f"{sig.short}-{art.name}"
         if not saved.exists():
             shutil.copyfile(art, saved)
+        (self.save_dir / f"{saved.name}.log").write_text(output)
         cycle = (sigmod.recursion_cycle(output, self.harness_names)
                  if sig.crash_class in ("stack-overflow", "segv") else [])
         crash_id, new = self.store.add_crash(
@@ -299,12 +309,19 @@ class CrashMonitor:
                "crash_class": sig.crash_class, "describe": sig.describe(), "artifact": str(saved)}
         if new:
             self.new_crashes += 1
-            (self.save_dir / f"{sig.short}.txt").write_text(output[-20000:])
+            (self.save_dir / f"{sig.short}.txt").write_text(output)
             logger.info("new crash [%s] %s from %s", sig.short, sig.describe(), source)
             self.on_new(rec)
         return rec
 
-    def stop(self) -> None:
+    def request_stop(self, *, drain: bool = True) -> None:
+        if not drain:
+            self._abort_scan.set()
         self._stop.set()
+
+    def stop(self, *, drain: bool = True) -> None:
+        self.request_stop(drain=drain)
         if self._thread is not None:
-            self._thread.join(timeout=60)
+            # Reproduction is bounded; do not close the store while its final
+            # write is still in flight. Unreplayed files stay in the fuzz dirs.
+            self._thread.join()

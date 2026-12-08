@@ -50,6 +50,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     vhs = store.vhs()
     crashes = store.crashes()
     harnesses = store.harnesses()
+    triages = store.triages()
     return {
         "run_id": run.get("id", store.run_id),
         "name": run.get("name", ""),
@@ -70,6 +71,8 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
             for h in harnesses
         ],
         "logic_groups": logic_groups or [],
+        "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
+        "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
         "vhs": {
             "total": len(vhs),
             "by_status": _bucket(vhs, "status"),
@@ -146,7 +149,8 @@ def render(summary: dict) -> str:
     lines.append(f"\nVHs: {v['total']} total, {v['with_poc']} with a PoC"
                  + (f"  ({', '.join(f'{k} {n}' for k, n in v['by_status'].items())})" if v["by_status"] else ""))
     if s["crashes"]:
-        head = f"\n{s['distinct_bugs']} distinct bug(s)"
+        head = (f"\n{s.get('confirmed_bugs', 0)} confirmed bug(s), {s['distinct_bugs']} crash group(s)"
+                if s.get("triage", {}).get("total") else f"\n{s['distinct_bugs']} distinct bug(s)")
         if s.get("distinct_signatures", 0) > s["distinct_bugs"]:
             head += (f" from {s['distinct_signatures']} signatures "
                      f"({len(s.get('recursion_groups') or [])} group(s) share a recursion cycle)")
@@ -155,6 +159,10 @@ def render(summary: dict) -> str:
             lines.append(f"  [{c['signature']}] {c['class'] or '?'}  {c['where']}  (via {c['source']})")
     else:
         lines.append("\nno crashes")
+    if s.get("triage", {}).get("total"):
+        lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
+        for finding in s["triage"]["findings"]:
+            lines.append(f"  {finding['id']}: {finding['status']} — {finding['report']}")
     ses = s["sessions"]
     lines.append(f"\n{ses['total']} agent session(s), {ses['agent_minutes']} agent-min: "
                  + ", ".join(f"{k} {n}" for k, n in ses["by_backend"].items()))
@@ -244,6 +252,12 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         L.append("**No crash was reproduced.** The hypotheses below say what was examined and why "
                  "each was set aside, which is the part worth reading when nothing crashed.")
     L.append("")
+    findings = summary.get("triage", {}).get("findings", [])
+    if findings:
+        L.extend(["## Bug reports", "", "Each report records harness validity, root cause, and independent production reproduction.", ""])
+        for finding in findings:
+            L.append(f"- [{finding['id']}]({finding['report']}) — **{finding['status']}**")
+        L.append("")
 
     L.append("## Harnesses")
     L.append("")

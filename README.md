@@ -95,7 +95,14 @@ ones, which say what was examined and why it was set aside -- and every crash
 with the input that causes it. Nothing is reported that has not crashed a real
 build.
 
-**Full documentation, including the one-subscription setup, the eleven agent
+Reproduced crashes now enter triage automatically. Each candidate gets a
+maintainer-style report, a harness review, and an attempt to reproduce the same
+fault through a production CLI or a minimal application. Keep the whole
+`results/` directory: it contains the source snapshot, tested binaries, crash
+inputs, metadata, complete logs, and replay scripts. Only independently
+reproduced findings are marked `confirmed`; FBv3 does not submit reports upstream.
+
+**Full documentation, including the one-subscription setup, the agent
 roles, the harness principles and what it found on repositories it had never
 seen: [`v3-agentic-research/README.md`](v3-agentic-research/README.md).**
 

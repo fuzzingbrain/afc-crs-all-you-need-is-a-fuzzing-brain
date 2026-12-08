@@ -130,6 +130,7 @@ class DirectedRun:
         self.ws = Workspace(root=lg_root.resolve(), run_id=run_id)
         self.ws_image = ws_image
         self.stop_flag = stop or threading.Event()
+        self._crash_limit = threading.Event()
         self.function_index = self.ws.path("functions/index.json")
         self.index_source, self.index_error = "coverage", ""
         self._deadline = deadline or (time.monotonic() + self.cfg.duration_seconds)
@@ -153,7 +154,7 @@ class DirectedRun:
     # -- time and bookkeeping ----------------------------------------------------------
 
     def _left(self) -> float:
-        if self.stop_flag.is_set():
+        if self.stop_flag.is_set() or self._crash_limit.is_set():
             return 0.0
         return self._deadline - time.monotonic()
 
@@ -237,7 +238,7 @@ class DirectedRun:
                             session_root=self.ws.path("sessions"),
                             subject=f"{self.lg.name}/{subject}" if subject else self.lg.name,
                             deadline=self._deadline, min_runtime=self._bar(role),
-                            budget_s=self._budget(role))
+                            budget_s=self._budget(role), cancel_event=self._crash_limit)
         self._observe(role, res)
         return res
 
@@ -260,6 +261,8 @@ class DirectedRun:
             return 0
         found = 0
         for blob in sorted((result.out_dir / "crashing").glob("*.bin"))[:12]:
+            if self._crash_limit.is_set():
+                break
             rec = self._monitor.handle(f"{result.role}_agent", blob, vh_id=vh_id)
             if rec is not None:
                 found += 1
@@ -396,9 +399,18 @@ class DirectedRun:
     def _on_crash(self, rec: dict) -> None:
         if self.cfg.stop_on_crashes and self._monitor and \
                 self._monitor.new_crashes >= self.cfg.stop_on_crashes:
+            with self._lock:
+                if self._crash_limit.is_set():
+                    return
+                self._crash_limit.set()
             logger.info("%s: %d distinct crashes found; stopping the stage", self.lg.name,
                         self._monitor.new_crashes)
-            self.stop_flag.set()
+            self._monitor.request_stop(drain=False)
+            for fuzzer in list(self._fuzzers):
+                try:
+                    fuzzer.stop()
+                except Exception as exc:  # noqa: BLE001 -- final cleanup will retry
+                    logger.warning("%s: stopping fuzzer after crash limit: %s", self.lg.name, exc)
 
     def _sampler(self) -> None:
         """Coverage over time, for comparing runs: libFuzzer's own counters often,
@@ -901,7 +913,7 @@ class DirectedRun:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("%s: stopping fuzzer %s: %s", self.lg.name, fuzzer.spec.name, exc)
         if self._monitor is not None:
-            self._monitor.stop()
+            self._monitor.stop(drain=not self._crash_limit.is_set())
         rows, err = self._collect_coverage()
         final = {}
         if not err:

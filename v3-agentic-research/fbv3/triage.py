@@ -1,0 +1,443 @@
+"""Independent crash triage and durable, relocatable reproduction packages."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import shlex
+import shutil
+import subprocess
+import tarfile
+import time
+import uuid
+from pathlib import Path
+
+from fbv3 import prompts
+from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
+from fbv3.fuzz.signature import compute_signature
+from fbv3.sandbox import docker
+from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
+
+logger = logging.getLogger(__name__)
+
+
+def _json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+def _read(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("._")[:100] or "finding"
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *, allow_unlocated=False) -> bool:
+    """A different crash in the reproducer does not verify the submitted defect."""
+    actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
+    if not actual.crash_class or actual.crash_class != expected.get("crash_class"):
+        return False
+    frames = expected.get("top_frames") or []
+    if not frames:
+        return allow_unlocated
+    if not actual.frames:
+        return False
+    got, want = actual.frames[0], frames[0]
+    if got[0] != want[0] or Path(got[1]).name != Path(want[1]).name:
+        return False
+    return not (int(got[2]) > 0 and int(want[2]) > 0 and int(got[2]) != int(want[2]))
+
+
+def fault_locations(signatures) -> set[str]:
+    """The same faulting instruction reached through another caller is one defect."""
+    locations = set()
+    for signature in signatures:
+        parts = signature.split("|")
+        if len(parts) > 1 and re.search(r":[1-9][0-9]*$", parts[1]):
+            locations.add("|".join(parts[:2]))
+    return locations
+
+
+def reconcile_duplicates(store, run_dir: Path) -> None:
+    """Reconcile previously confirmed reports after additional evidence arrives."""
+    canonical = []
+    crashes = {c["id"]: c for c in store.crashes()}
+    environment = _read(Path(run_dir) / "results/environment/manifest.json")
+    for rec in store.triages():
+        if rec.get("status") != "confirmed":
+            continue
+        for prior in canonical:
+            if (set(rec.get("signatures", [])) & set(prior.get("signatures", [])) or
+                    fault_locations(rec.get("signatures", [])) & fault_locations(prior.get("signatures", [])) or
+                    set(rec.get("recursion_cycle", [])) & set(prior.get("recursion_cycle", []))):
+                crash = crashes.get((rec.get("crash_ids") or [None])[0])
+                if crash is None:
+                    break
+                rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
+                rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
+                write_finding(Path(run_dir) / "results/findings" / rec["id"], rec, crash, environment)
+                store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+                break
+        else:
+            canonical.append(rec)
+
+
+def snapshot_bundle(source: Path, destination: Path) -> None:
+    """Preserve submitted source files without importing files outside the bundle."""
+    source = source.resolve(strict=True)
+    script = source / "reproduce.sh"
+    if not script.is_file():
+        raise ValueError("bundle_dir must contain reproduce.sh")
+    for path in source.rglob("*"):
+        if path.is_symlink() and not path.resolve().is_relative_to(source):
+            raise ValueError(f"reproducer symlink leaves bundle: {path.name}")
+    shutil.copytree(source, destination, symlinks=False)
+
+
+def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
+                   out: Path, expected: dict, run_id: str = "", timeout_s: int = 600,
+                   memory_mb: int = 4096, cpus: float = 2.0) -> dict:
+    """Build and execute the submitted reproduction in a fresh bounded container."""
+    out.mkdir(parents=True, exist_ok=True)
+    work = out / "build"
+    work.mkdir(exist_ok=True)
+    argv = ["docker", "run", "--rm", "--entrypoint", "bash", *docker.label_args(run_id, "triage"),
+            "--user", docker.uid_gid(), "--network", "none", *docker.resource_args(memory_mb, cpus),
+            "-e", "HOME=/tmp", "-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input",
+            "-e", "FBV3_BUNDLE=/reproducer", "-e", "FBV3_OUTPUT=/work",
+            "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
+            "-e", "MSAN_OPTIONS=halt_on_error=1:print_stats=0",
+            "-v", f"{source.resolve()}:/source:ro", "-v", f"{artifact.resolve()}:/input:ro",
+            "-v", f"{bundle.resolve()}:/reproducer:ro", "-v", f"{work.resolve()}:/work",
+            "-w", "/work", image, "/reproducer/reproduce.sh"]
+    _json(out / "command.json", {"argv": argv, "timeout_s": timeout_s,
+                                  "input_sha256": sha256(artifact)})
+    proc = docker.run_container(argv, timeout=timeout_s)
+    output = (proc.stderr + proc.stdout).decode("utf-8", "replace")
+    (out / "stdout.log").write_bytes(proc.stdout)
+    (out / "stderr.log").write_bytes(proc.stderr)
+    (out / "output.log").write_text(output)
+    sig = compute_signature(output, exit_code=proc.returncode)
+    result = {"matched": same_fault(expected, output, proc.returncode),
+              "exit_code": proc.returncode, "crash_class": sig.crash_class,
+              "signature": sig.key, "top_frames": list(sig.frames),
+              "output_tail": output[-6000:], "directory": str(out)}
+    _json(out / "result.json", result)
+    return result
+
+
+def _image_ref(tag: str) -> dict:
+    if not tag:
+        return {}
+    proc = docker.run(["docker", "image", "inspect", "--format", "{{json .}}", tag], timeout=60)
+    try:
+        obj = json.loads(proc.stdout)
+    except (ValueError, TypeError):
+        return {"requested": tag}
+    digests = obj.get("RepoDigests") or []
+    return {"requested": tag, "id": obj.get("Id", ""), "digests": digests,
+            "reference": digests[0] if digests else obj.get("Id") or tag}
+
+
+def preserve_environment(task, run_dir: Path, source: Path) -> dict:
+    """One exact source snapshot and toolchain identity, shared by every finding."""
+    dest = run_dir / "results" / "environment"
+    existing = _read(dest / "manifest.json")
+    if existing:
+        return existing
+    dest.mkdir(parents=True, exist_ok=True)
+    info = {"project": task.project, "source_commit": "", "source_dirty": None,
+            "runner": _image_ref(task.runner_image or task.builder_image),
+            "toolchain": _image_ref(task.builder_image or task.integrate.base_image)}
+    if source.is_dir():
+        def git(*args):
+            p = subprocess.run(["git", "-C", str(source), *args], capture_output=True,
+                               text=True, timeout=30, check=False)
+            return p.stdout.strip() if p.returncode == 0 else ""
+        info["source_commit"] = git("rev-parse", "HEAD")
+        if info["source_commit"]:
+            info["source_dirty"] = bool(git("status", "--porcelain"))
+        archive = dest / "source.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            # Some real build systems derive versions from Git. Keep that
+            # metadata along with the exact working tree used for verification.
+            tar.add(source, arcname="src")
+        info["source_archive"] = "source.tar.gz"
+        info["source_sha256"] = sha256(archive)
+    _json(dest / "task.json", task.to_dict())
+    _json(dest / "manifest.json", info)
+    return info
+
+
+def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
+    args = [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
+    script = ('#!/usr/bin/env bash\nset -euo pipefail\n'
+              'here="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
+              'name="fbv3-replay-$$-$RANDOM"\n'
+              'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
+              'timeout 120 docker run --rm --name "$name" --entrypoint "" --network none '
+              + shlex.join(docker.resource_args(4096, 2.0))
+              + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
+              + shlex.join(["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}"])
+              + ' -v "$here/runtime:/out:ro" -v "$here/crash_input.bin:/input:ro" '
+              + shlex.join([image, *args]) + "\n")
+    (dest / "replay.sh").write_text(script)
+    (dest / "replay.sh").chmod(0o755)
+
+
+def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> None:
+    """O2-compatible metadata, exact verification lines, and the maintainer report."""
+    data = record.get("analysis") or {}
+    title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
+    basic = "TP" if record.get("basic_verified") else "FP"
+    binary = "TP" if record.get("production_verified") else "FP"
+    (dest / "VERIFY.md").write_text(f"basic_verification={basic}\nbinary_reproduction={binary}\n")
+    steps = "Run ./replay.sh from this directory. The supplied runtime and crash_input.bin are preserved."
+    if (dest / "reproducer" / "reproduce.sh").is_file():
+        steps += "\nRun ./reproduce.sh to rebuild and execute the standalone reproducer."
+    fields = {"id": "", "title": title, "status": "recorded", "severity": data.get("severity", ""),
+              "type": crash.get("crash_class", ""), "affected_versions": environment.get("source_commit", ""),
+              "description": data.get("summary", ""), "reproduction_steps": steps,
+              "poc": "crash_input.bin (sha256: " + record.get("input_sha256", "") + ")",
+              "date_discovered": time.strftime("%Y-%m-%d", time.gmtime(crash.get("created_at") or time.time())),
+              "date_submitted": "", "date_confirmed": "", "date_fixed": "",
+              "submission": {"channel": "", "link": "", "response": ""},
+              "advisory": {"cve": "", "link": ""},
+              "fix": {"status": "", "commit": "", "link": "", "fix_description": data.get("suggested_fix", "")},
+              "notes": f"triage_status={record['status']}; {record.get('reason', '')}",
+              "discoverer": record.get("discoverer", ""), "cwe": data.get("cwe", "")}
+    # JSON values are valid YAML scalars/collections; no runtime YAML dependency is needed.
+    (dest / "vuln.yaml").write_text("\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items()) + "\n")
+    trace = (dest / "sanitizer.log").read_text(errors="replace") if (dest / "sanitizer.log").is_file() else crash.get("output_tail", "")
+    lines = [f"# {title}", "", f"Triage status: **{record['status']}**", "", "## Summary", "",
+             data.get("summary") or "A crash was observed; the security impact still needs review.",
+             "", "## Details", "", "### Root Cause", "", data.get("root_cause") or "Not established.",
+             "", "### Harness and entry-point validity", "", data.get("harness_review") or "Not reviewed.",
+             "", "### Affected code and version", "", f"Commit: `{environment.get('source_commit') or 'unknown'}`.",
+             data.get("affected_component") or "", data.get("feature_validity") or "", "", "## PoC", "",
+             steps, "", f"Input SHA-256: `{record.get('input_sha256', '')}`", "",
+             f"Basic verification: **{basic}**. Production reproduction: **{binary}**.",
+             record.get("reason", ""), data.get("production_notes") or "",
+             "An FP verification line means that step is not verified; see triage status and notes for the reason.",
+             "", "### Stack Trace", "", "```text", trace, "```", "", "## Impact", "",
+             data.get("impact") or "Not established beyond the observed crash.", "", "## Suggested Fix", "",
+             data.get("suggested_fix") or "Requires root-cause analysis.", "",
+             "## Evidence", "", "- `triage.json`: analysis and independent verification results",
+             "- `sanitizer.log`: complete replay output", "- `runtime/`: tested fuzzer and runtime dependencies",
+             "- `build_recipe.json`: original build settings and harness provenance",
+             "- `inputs/`: preserved crash variants", "- `../../environment/`: source snapshot and image identities", ""]
+    text = "\n".join(lines)
+    (dest / "report.md").write_text(text)
+    (dest / "issue.md").write_text(text)
+    _json(dest / "triage.json", record)
+
+
+class TriageStage:
+    def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path):
+        self.task, self.store, self.pool = task, store, pool
+        self.run_id, self.run_dir, self.source = run_id, Path(run_dir), Path(source)
+
+    def run(self, lg, *, skip_ids=frozenset()) -> list[dict]:
+        from fbv3.directed.loop import link_tree
+        from fbv3.report import merge_recursions
+
+        groups = [g for g in merge_recursions(self.store.crashes(lg.name))
+                  if f"{_slug(lg.name)}-{g[0]['signature_short']}" not in skip_ids]
+        if not groups:
+            return []
+        env = preserve_environment(self.task, self.run_dir, self.source)
+        image = env["toolchain"].get("reference") or self.task.builder_image or self.task.integrate.base_image
+        runner_image = env["runner"].get("reference") or self.task.runner_image or image
+        ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id).layout()
+        link_tree(self.source, ws.path("src"))
+        copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
+        for h in lg.harness_sources:
+            if h.is_file():
+                shutil.copy2(h, ws.path("harness") / h.name)
+        records = []
+        try:
+            ws.start(image, memory_mb=self.task.limits.ws_memory_mb,
+                     cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
+            for crashes in groups:
+                if self.pool.stopped.is_set():
+                    break
+                records.append(self._finding(lg, crashes, ws, env, image, runner_image))
+        finally:
+            ws.stop()
+        return records
+
+    def _finding(self, lg, crashes: list[dict], ws: Workspace, env: dict,
+                 image: str, runner_image: str) -> dict:
+        crash = crashes[0]
+        fid = f"{_slug(lg.name)}-{crash['signature_short']}"
+        dest = self.run_dir / "results" / "findings" / fid
+        if dest.exists():
+            history = self.run_dir / "results" / "history"
+            history.mkdir(parents=True, exist_ok=True)
+            dest.rename(history / f"{fid}-{uuid.uuid4().hex[:12]}")
+        dest.mkdir(parents=True, exist_ok=True)
+        rec = {"id": fid, "project": self.task.project, "lg": lg.name, "status": "needs_review",
+               "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
+               "signatures": [c["signature"] for c in crashes],
+               "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
+               "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
+               "discoverer": self.task.triage.discoverer,
+               "report": str((dest / "report.md").relative_to(self.run_dir))}
+        try:
+            art = Path(crash["artifact"])
+            shutil.copy2(art, dest / "crash_input.bin")
+            rec["input_sha256"] = sha256(dest / "crash_input.bin")
+            for c in crashes:
+                variants = dest / "inputs" / c["signature_short"]
+                variants.mkdir(parents=True, exist_ok=True)
+                original = Path(c["artifact"])
+                for p in original.parent.glob(c["signature_short"] + "-*"):
+                    if p.is_file():
+                        shutil.copy2(p, variants / p.name)
+                if original.is_file():
+                    shutil.copy2(original, variants / original.name)
+            copy_runtime_bundle(lg.asan_out, dest / "runtime", lg.binary)
+            harness = dest / "harness"
+            harness.mkdir(exist_ok=True)
+            for h in lg.harness_sources:
+                if h.is_file():
+                    shutil.copy2(h, harness / h.name)
+            if lg.harness_sources and lg.harness_sources[0].is_file():
+                h = lg.harness_sources[0]
+                shutil.copy2(h, dest / ("fuzzer" + (h.suffix or ".cpp")))
+            recipe = {"binary": lg.binary, "engine": self.task.engine, "sanitizer": lg.sanitizer,
+                      "language": self.task.language, "original_build_directory": str(lg.asan_out),
+                      "toolchain": env["toolchain"], "runner": env["runner"],
+                      "harnesses": [h for h in self.store.harnesses()
+                                    if h["target"] == lg.name or h["binary"] == lg.binary]}
+            _json(dest / "build_recipe.json", recipe)
+            generated_build = self.run_dir / "shared/builds/integrate/build.sh"
+            if generated_build.is_file():
+                shutil.copy2(generated_build, dest / "build.sh")
+            for name in ("build.log", "script.sh"):
+                path = lg.asan_out.parent / name
+                if path.is_file():
+                    shutil.copy2(path, dest / name)
+            afl = is_afl_target(dest / "runtime", lg.binary)
+            _write_replay(dest, runner_image, lg.binary, afl)
+            output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                                     artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id)
+            (dest / "sanitizer.log").write_text(output)
+            replayed = same_fault(crash, output, code, lg.names(), allow_unlocated=True)
+            expected = crash
+            if replayed and not crash.get("top_frames"):
+                located = compute_signature(output, harness_names=lg.names(), exit_code=code)
+                expected = {**crash, "signature": located.key, "top_frames": list(located.frames)}
+                if located.frames and located.key not in rec["signatures"]:
+                    rec["signatures"].append(located.key)
+            rec["replay"] = {"matched": replayed, "exit_code": code}
+            rec["reason"] = "The original fault did not reproduce." if not replayed else "Production reproduction is not verified."
+            if not replayed:
+                rec["status"] = "not_reproduced"
+                return rec
+            state = ws.path("state") / f"{fid}.bin"
+            shutil.copy2(dest / "crash_input.bin", state)
+            evidence = {"crash": expected, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
+                        "harness_files": ["/ws/harness/" + p.name for p in lg.harness_sources],
+                        "replay_output": output[-16000:]}
+            if crash.get("vh_id"):
+                evidence["hypothesis"] = self.store.get_vh(crash["vh_id"])
+            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
+            cfg = self.task.triage
+            feedback, data = "", {}
+            for attempt_no in range(1, cfg.max_rounds + 1):
+                result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback,
+                    tools=prompts.ROLE_TOOLS["triager"], session_root=ws.path("sessions"), subject=fid,
+                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                         "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
+                         "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
+                         "repro_expected": expected, "repro_timeout_s": cfg.reproduce_timeout_s,
+                         "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus})
+                data = _read(result.out_dir / "triage.json") if result.session_id else {}
+                rid = data.get("reproduction_id", "")
+                attempted = (_read(result.out_dir / "reproductions" / rid / "result.json")
+                             if re.fullmatch(r"[0-9a-f]{32}", rid) else {})
+                if data.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
+                    break
+                previous = ws.to_container(result.out_dir.parent)
+                feedback = (f"\n\nPrevious attempt {attempt_no} ({result.status}) did not submit a verified "
+                            f"reproduction. Its files remain at {previous}; inspect its mcp_calls.jsonl "
+                            "and copy useful files from its work directory into your own work/reproducer. "
+                            "Call verify_reproducer('reproducer'), then submit_triage even if it fails.\n"
+                            f"Previous answer: {result.final_text}\n"
+                            f"Previous submission: {json.dumps(data)}\n")
+            rec["analysis"], rec["session_id"] = data, result.session_id
+            if result.session_id:
+                rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
+            rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"
+                                         and data.get("root_cause") and data.get("harness_review"))
+            if data.get("verdict") == "harness_issue":
+                rec["status"], rec["reason"] = "harness_issue", data.get("harness_review", "")
+            rid = data.get("reproduction_id", "")
+            if re.fullmatch(r"[0-9a-f]{32}", rid):
+                attempt = result.out_dir / "reproductions" / rid
+                if (attempt / "bundle" / "reproduce.sh").is_file():
+                    shutil.copytree(attempt / "bundle", dest / "reproducer", dirs_exist_ok=True)
+                    verified = run_reproducer(image=image, source=self.source, artifact=dest / "crash_input.bin",
+                        bundle=dest / "reproducer", out=dest / "production", expected=expected, run_id=self.run_id,
+                        timeout_s=cfg.reproduce_timeout_s, memory_mb=cfg.memory_mb, cpus=cfg.cpus)
+                    rec["production_replay"] = verified
+                    rec["production_verified"] = bool(verified["matched"] and rec["basic_verified"])
+                    self._production_script(dest, image)
+            if rec["production_verified"]:
+                rec["status"], rec["reason"] = "confirmed", "The original fault and standalone reproduction both matched."
+                for prior in self.store.triages():
+                    if prior.get("status") != "confirmed" or prior.get("id") == fid:
+                        continue
+                    if (set(rec["signatures"]) & set(prior.get("signatures", [])) or
+                            fault_locations(rec["signatures"]) & fault_locations(prior.get("signatures", [])) or
+                            set(rec["recursion_cycle"]) & set(prior.get("recursion_cycle", []))):
+                        rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
+                        rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
+                        break
+            elif data.get("production_notes"):
+                rec["reason"] = data["production_notes"]
+        except Exception as exc:  # noqa: BLE001 -- preserve the report even if one finding fails
+            logger.exception("triage failed for %s", fid)
+            rec["reason"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            write_finding(dest, rec, crash, env)
+            self.store.set_triage(fid, lg.name, rec["status"], rec)
+            logger.info("triage %s: %s", fid, rec["status"])
+        return rec
+
+    def _production_script(self, dest: Path, image: str) -> None:
+        cfg = self.task.triage
+        script = ('#!/usr/bin/env bash\nset -euo pipefail\n'
+                  'here="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
+                  'work="$(mktemp -d "$here/reproduction.XXXXXX")"\n'
+                  'tar -xzf "$here/../../environment/source.tar.gz" -C "$work"\n'
+                  'mkdir "$work/build"\nname="fbv3-production-$$-$RANDOM"\n'
+                  'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
+                  f'timeout {cfg.reproduce_timeout_s} docker run --rm --name "$name" --entrypoint bash --network none '
+                  + shlex.join(docker.resource_args(cfg.memory_mb, cfg.cpus))
+                  + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
+                  + shlex.join(["-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input", "-e", "FBV3_BUNDLE=/reproducer",
+                                "-e", "FBV3_OUTPUT=/work", "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
+                                "-e", "MSAN_OPTIONS=halt_on_error=1:print_stats=0"])
+                  + ' -v "$work/src:/source:ro" -v "$here/crash_input.bin:/input:ro" '
+                  + ' -v "$here/reproducer:/reproducer:ro" -v "$work/build:/work" -w /work '
+                  + shlex.join([image, "/reproducer/reproduce.sh"]) + "\n")
+        (dest / "reproduce.sh").write_text(script)
+        (dest / "reproduce.sh").chmod(0o755)

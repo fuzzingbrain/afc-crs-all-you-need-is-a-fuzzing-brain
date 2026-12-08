@@ -12,7 +12,7 @@ import subprocess
 import pytest
 
 from fbv3 import report, run as runmod
-from fbv3.config import ConfigError, Task
+from fbv3.config import ConfigError, IntegrateConfig, Task
 from fbv3.store import Store
 
 
@@ -32,7 +32,7 @@ def task(tmp_path, **kw) -> Task:
 @pytest.fixture()
 def stub(monkeypatch):
     """Docker and both logins succeed unless a test says otherwise."""
-    state = {"images": {"img", "runner"}, "logins": {"claude": "claude: max", "codex": "codex: ChatGPT"},
+    state = {"images": {"img", "runner", IntegrateConfig().base_image}, "logins": {"claude": "claude: max", "codex": "codex: ChatGPT"},
              "docker": (0, b"27.0", b"")}
 
     def fake_run(argv, *, timeout, input=None):
@@ -65,6 +65,15 @@ def test_preflight_passes_when_everything_is_in_place(tmp_path, stub):
 def test_preflight_fails_on_a_missing_image(tmp_path, stub):
     pre = runmod.preflight(task(tmp_path, builder_image="nope"))
     assert not pre.ok and "docker pull nope" in pre.text()
+
+
+def test_prebuilt_triage_checks_its_toolchain_before_spending_sessions(tmp_path, stub):
+    stub["images"].remove(IntegrateConfig().base_image)
+    t = task(tmp_path, runner_image="runner")
+    assert "triage toolchain image" in runmod.preflight(t).text()
+    assert not runmod.preflight(t).ok
+    t.triage.enabled = False
+    assert runmod.preflight(t).ok
 
 
 def test_one_subscription_is_enough_and_moves_every_role_to_it(tmp_path, stub):

@@ -708,10 +708,63 @@ def submit_targets(targets: list[dict]) -> dict:
     return {"ok": True, "accepted": good, "rejected": bad}
 
 
+@recorded
+def verify_reproducer(bundle_dir: str) -> dict:
+    """Preserve and run a production CLI/minimal-app reproducer. The directory must
+    be under your session work directory and contain reproduce.sh; use FBV3_SOURCE,
+    FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT inside that script. Returns a reproduction_id
+    to pass to submit_triage. All inputs, build outputs and full logs are retained."""
+    from fbv3.triage import run_reproducer, snapshot_bundle
+
+    path = (_to_host(bundle_dir) if bundle_dir.startswith("/") else _sdir() / "work" / bundle_dir).resolve()
+    if not path.is_relative_to((_sdir() / "work").resolve()):
+        return {"ok": False, "error": "bundle_dir must be inside your session work directory; "
+                "pass the relative directory containing reproduce.sh, e.g. 'reproducer' or 'repro'"}
+    rid = uuid.uuid4().hex
+    attempt = _out() / "reproductions" / rid
+    attempt.mkdir(parents=True)
+    snapshot_bundle(path, attempt / "bundle")
+    result = run_reproducer(image=CTX["repro_image"], source=Path(CTX["repro_source"]),
+        artifact=Path(CTX["repro_input"]), bundle=attempt / "bundle", out=attempt,
+        expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""),
+        timeout_s=int(CTX.get("repro_timeout_s", 600)), memory_mb=int(CTX.get("repro_memory_mb", 4096)),
+        cpus=float(CTX.get("repro_cpus", 2.0)))
+    return {"ok": True, "reproduction_id": rid, **result}
+
+
+@recorded
+def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harness_review: str,
+                  impact: str, suggested_fix: str, production_notes: str,
+                  reproduction_id: str = "", severity: str = "", cwe: str = "",
+                  affected_component: str = "", feature_validity: str = "") -> dict:
+    """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
+    Describe all four harness validity principles and cite exact source locations.
+    reproduction_id must come from verify_reproducer; success is independently checked."""
+    if verdict not in ("library_bug", "harness_issue", "needs_review"):
+        return {"ok": False, "error": "invalid triage verdict"}
+    if severity not in ("", "critical", "high", "medium", "low", "info"):
+        return {"ok": False, "error": "invalid severity"}
+    if not all(str(x).strip() for x in (title, summary, harness_review)):
+        return {"ok": False, "error": "title, summary and harness_review are required"}
+    if verdict == "library_bug" and not root_cause.strip():
+        return {"ok": False, "error": "a library bug needs a documented root cause"}
+    if reproduction_id and (not re.fullmatch(r"[0-9a-f]{32}", reproduction_id) or
+            not (_out() / "reproductions" / reproduction_id / "result.json").is_file()):
+        return {"ok": False, "error": "unknown reproduction_id"}
+    data = {"verdict": verdict, "title": title, "summary": summary, "root_cause": root_cause,
+            "harness_review": harness_review, "impact": impact, "suggested_fix": suggested_fix,
+            "production_notes": production_notes, "reproduction_id": reproduction_id,
+            "severity": severity, "cwe": cwe, "affected_component": affected_component,
+            "feature_validity": feature_validity}
+    (_out() / "triage.json").write_text(json.dumps(data, indent=2) + "\n")
+    return {"ok": True, "recorded": True}
+
+
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build)}
+    submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build,
+    verify_reproducer, submit_triage)}
 
 
 def main() -> None:

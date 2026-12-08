@@ -148,6 +148,33 @@ hypothesis the finder raised with the verifier's answer to it -- including the
 rejected ones, which say what was examined and why it was set aside -- and
 every crash with the input that causes it.
 
+Each reproduced crash also enters triage automatically. A triager checks the
+harness's API contract and entry point, traces the root cause, and attempts a
+production-CLI or minimal-application reproduction. The orchestrator replays
+the submitted reproducer in a fresh container. Only matching independent
+reproductions become `confirmed`; other candidates retain their evidence and
+an explicit `needs_review`, `harness_issue`, or `not_reproduced` status. A
+confirmed fault already recorded through another harness is marked `duplicate`;
+its files stay available without increasing the confirmed-bug count.
+
+The resulting `results/findings/<finding>/report.md` and `issue.md` cover
+Summary, Details/Root Cause, PoC, Impact, and Suggested Fix. `vuln.yaml` records
+the metadata; `VERIFY.md` records basic and production verification. Run
+`./replay.sh` inside a finding directory to replay its original fuzzer, or
+`./reproduce.sh` to rebuild its standalone reproducer when one was produced.
+Keep the complete `results/` directory: it includes the exact source archive,
+image identities, tested binaries, crash inputs, build outputs, and logs.
+Nothing is submitted to upstream projects automatically.
+
+Use `--no-triage` to retain raw crash results without agent triage, or configure
+`triage.max_rounds`, `triage.reproduce_timeout_s`, `triage.memory_mb`, `triage.cpus`, and
+`triage.discoverer` through the task file or `--set`.
+
+Retry unfinished triage without repeating the scan with `fbv3 triage runs/<run>`.
+Use `--all` to revisit resolved findings as well. Earlier finding bundles are
+moved into `results/history/` before replacement, so their reports and inputs
+remain available.
+
 Use a fresh output directory for each run. FBv3 rejects nonempty directories so
 an earlier run's findings cannot enter a new report. A run whose discovery,
 integration, or harness stage fails to produce its requested targets is marked
@@ -347,6 +374,10 @@ runs/<name>-<stamp>/
   fbv3.sqlite            sessions, harness rounds, VHs, crashes, seeds, coverage
   events.jsonl           the same history as a stream (tail -f it)
   results/
+    environment/        exact source archive, resolved image identities, task
+    findings/<finding>/ report.md, issue.md, vuln.yaml, VERIFY.md, triage.json
+                         crash_input.bin, inputs/, harness/, runtime/, replay.sh
+                         reproducer/, production/, reproduce.sh when available
     pocs/<lg>-<sig>.bin  the input that crashed the target
     <lg>-<sig>.md        the sanitizer report + the hypothesis it confirms
   shared/src/            the project source, as the build saw it
@@ -363,7 +394,7 @@ Every agent session is on disk in full: the prompts it got, the command line,
 its streamed trajectory, every tool call with its result, and what it
 submitted. A run is auditable after the fact without re-running anything.
 
-## The eleven roles
+## The agent roles
 
 | stage | role | does | tools |
 | --- | --- | --- | --- |
@@ -377,6 +408,7 @@ submitted. A run is auditable after the fact without re-running anything.
 | directed | `finder` | vulnerability hypotheses in one function | `submit_vh` |
 | directed | `verifier` | is it real, and can this harness show it | `reach_probe`, `submit_verdict` |
 | directed | `poc` | an input that makes the sanitizer report it | `create_poc`, `submit_poc` |
+| triage | `triager` | harness validity, root cause, impact, standalone reproduction | `exec`, `verify_reproducer`, `submit_triage` |
 | directed | `fp_seed` | seeds around a hypothesis the verifier rejected | `create_seed` |
 
 Roles get only their own tools. Each role's default backend is in
