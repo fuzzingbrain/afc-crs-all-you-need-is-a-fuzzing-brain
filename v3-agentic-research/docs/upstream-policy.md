@@ -1,6 +1,10 @@
 # Upstream verification and feedback
 
 FBv3 follows the project's [upstream verification policy](https://fuzzingbrain.github.io/posts/how-we-verify-fuzzer-crashes.html).
+GitHub upstream identity is resolved from the actual remote hostname and its
+owner/repository path. New evidence manifests retain that canonical identity;
+lookalike hosts and extra URL path components cannot redirect issue searches
+or maintainer attribution to a different project.
 A report moves through a crash-path audit, repeated stable harness execution,
 an independent production reproduction and bundle review, and an upstream security-scope
 decision. A reproducible crash alone is insufficient for a reportable security

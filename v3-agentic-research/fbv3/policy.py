@@ -71,14 +71,35 @@ def write_proxy(path: Path, data: dict) -> None:
     atomic_text(path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
 
+def github_repository(remote: str) -> str:
+    """The selected GitHub repository, never a lookalike hostname or URL path."""
+    value = remote.strip()
+    scp = re.fullmatch(r"(?:[^@/\s]+@)?github\.com:([^\s]+)", value, re.I)
+    if scp:
+        path = scp.group(1)
+    else:
+        try:
+            parsed = urllib.parse.urlsplit(value)
+            default_port = {"https": 443, "ssh": 22, "git": 9418}.get(parsed.scheme)
+            standard = parsed.hostname == "github.com" and default_port and parsed.port in (None, default_port)
+            ssh_443 = parsed.scheme == "ssh" and parsed.hostname == "ssh.github.com" and parsed.port == 443
+            if not (standard or ssh_443) or parsed.query or parsed.fragment:
+                return ""
+            path = parsed.path.lstrip("/")
+        except ValueError:
+            return ""
+    path = path.rstrip("/").removesuffix(".git")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", path):
+        return ""
+    return path.lower() if all(part not in (".", "..") for part in path.split("/")) else ""
+
+
 def repository_name(source: Path) -> str:
     from fbv3.source import git_environment
     try:
         p = subprocess.run(["git", "-C", str(source), "remote", "get-url", "origin"],
                            capture_output=True, text=True, timeout=15, check=False, env=git_environment())
-        value = p.stdout.strip().removesuffix(".git")
-        match = re.search(r"github\.com[:/]([^/]+/[^/]+)$", value)
-        return match.group(1).lower() if match else ""
+        return github_repository(p.stdout) if p.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
 

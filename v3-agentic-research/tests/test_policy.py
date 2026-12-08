@@ -7,6 +7,21 @@ from fbv3 import cli, policy
 from fbv3.config import ConfigError
 
 
+@pytest.mark.parametrize("remote", ["https://github.com/Owner/Library.git", "git@github.com:Owner/Library.git",
+    "ssh://git@github.com/Owner/Library", "git://github.com/Owner/Library.git",
+    "ssh://git@ssh.github.com:443/Owner/Library.git"])
+def test_upstream_identity_accepts_actual_github_remote_forms(remote):
+    assert policy.github_repository(remote) == "owner/library"
+
+
+@pytest.mark.parametrize("remote", ["https://evilgithub.com/owner/library", "https://github.com.evil.test/owner/library",
+    "https://example.test/github.com/owner/library", "https://github.com/owner/library/extra",
+    "https://github.com/owner/library?other", "https://github.com:22/owner/library",
+    "ssh://git@ssh.github.com:22/owner/library", "github.com:../library", "https://github.com/owner%2frepo/library"])
+def test_upstream_identity_rejects_lookalikes_and_ambiguous_routes(remote):
+    assert policy.github_repository(remote) == ""
+
+
 def test_legacy_partial_document_history_is_preserved_and_repaired(tmp_path):
     proxy = tmp_path / "security_proxy.yaml"
     document = {"url": "https://github.com/owner/lib/issues/7", "body": "完整文本", "fetched_at": "first"}
