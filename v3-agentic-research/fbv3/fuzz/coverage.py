@@ -143,6 +143,18 @@ def function_aliases(name: str) -> set[str]:
     return {alias for alias in aliases if alias and not alias.startswith("_Z")}
 
 
+def is_harness_function(name: str, file: str = "", harness_files=()) -> bool:
+    """Recognize generated driver code without guessing from binary names."""
+    entries = {"LLVMFuzzerTestOneInput", "LLVMFuzzerInitialize", "LLVMFuzzerCustomMutator",
+               "LLVMFuzzerCustomCrossOver", "LLVMFuzzerRunDriver"}
+    if function_aliases(name) & entries:
+        return True
+    normalized = str(file).replace("\\", "/")
+    basename = normalized.rsplit("/", 1)[-1]
+    return bool(basename and any(basename == str(path).replace("\\", "/").rsplit("/", 1)[-1]
+                                 for path in harness_files))
+
+
 def parse_export(data: dict) -> list[FunctionRow]:
     rows: list[FunctionRow] = []
     for export in data.get("data", []):

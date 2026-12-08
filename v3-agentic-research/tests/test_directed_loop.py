@@ -338,6 +338,17 @@ def test_a_function_the_mapper_named_is_not_queued_twice(tmp_path):
     assert len(queued(run)) == 1
 
 
+def test_generated_harness_code_never_enters_the_analysis_queue(tmp_path):
+    run, _, _ = make(tmp_path)
+    run._fn_rows = [FunctionRow("LLVMFuzzerTestOneInput", "/src/generated.cc", 1, 9, 900),
+                    FunctionRow("driver_helper", "/src/h.c", 10, 20, 800),
+                    FunctionRow("parse", "/src/library/parse.c", 1, 20, 10)]
+    run._fill_queue([{"name": "driver_helper", "file": "/src/h.c"},
+                     {"name": "LLVMFuzzerInitialize", "file": "/src/generated.cc"}])
+    assert [item[3][0]["name"] for item in queued(run)] == ["parse"]
+    assert [row.name for row in run._project_functions(run._fn_rows)] == ["parse"]
+
+
 # -- seeds and the stage summary ------------------------------------------------------------------
 
 

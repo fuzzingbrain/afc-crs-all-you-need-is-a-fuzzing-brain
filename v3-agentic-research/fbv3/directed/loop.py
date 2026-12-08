@@ -236,6 +236,7 @@ class DirectedRun:
             "coverage_bin": "/ws/out/coverage/" + self.lg.binary,
             "union_corpus": "/ws/fuzz/global/corpus",
             "function_index": str(self.function_index),
+            "harness_files": list(self._harness_src),
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
             "poc_corpus": str(self.ws.path("fuzz/poc/corpus")),
@@ -358,9 +359,14 @@ class DirectedRun:
         remaining = int(self._left())
         if remaining <= 0:
             return [], "stage deadline exhausted"
-        return coverage.collect_functions(
+        rows, error = coverage.collect_functions(
             self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
             corpus_dir="/ws/fuzz/global/corpus", timeout_s=min(timeout_s, remaining))
+        return self._project_functions(rows), error
+
+    def _project_functions(self, rows):
+        return [row for row in rows if not coverage.is_harness_function(
+            row.name, row.file, self._harness_src)]
 
     def _build_function_index(self) -> dict:
         allowance = max(1, min(120, int(max(0, self._left()) * 0.25)))
@@ -381,6 +387,7 @@ class DirectedRun:
                             coverage_error=err, symbol_error=sym_err or None)
             self.index_source = "symbols" if rows else "none"
             self.index_error = sym_err or err
+        rows = self._project_functions(rows)
         self._fn_rows = rows
         logger.info("%s: indexed %d functions from %s", self.lg.name, len(rows), self.index_source)
         coverage.write_index(rows, self.function_index)
@@ -519,6 +526,8 @@ class DirectedRun:
     def _fill_queue(self, mapped: list[dict]) -> None:
         """The mapper's ranked list first, then A (executed functions), most used first."""
         for fn in mapped:
+            if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
+                continue
             if fn["name"] not in self._queued_fns:
                 self._queued_fns.add(fn["name"])
                 self._enqueue(PRIO_FINDER, self._finder, fn)
@@ -527,6 +536,8 @@ class DirectedRun:
     def _queue_covered(self, reason: str = "covered by the fuzzer") -> int:
         added = 0
         for row in sorted(self._fn_rows, key=lambda r: -r.execution_count):
+            if coverage.is_harness_function(row.name, row.file, self._harness_src):
+                continue
             if row.execution_count <= 0 or row.name in self._queued_fns:
                 continue
             if len(self._queued_fns) >= self.cfg.max_functions:

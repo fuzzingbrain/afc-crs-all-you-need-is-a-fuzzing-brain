@@ -346,6 +346,8 @@ def coverage_frontier(max_targets: int = 25) -> dict:
                                            corpus_dir=CTX["union_corpus"], timeout_s=600)
     if err:
         return {"ok": False, "error": err}
+    rows = [row for row in rows if not coverage.is_harness_function(
+        row.name, row.file, CTX.get("harness_files", []))]
     covered = [r for r in rows if r.execution_count > 0]
     uncovered = [r for r in rows if r.execution_count == 0]
     aliases = {}

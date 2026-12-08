@@ -56,6 +56,14 @@ def test_parse_export_survives_empty_input():
     assert coverage.parse_export({"data": [{"functions": []}]}) == []
 
 
+def test_harness_filter_uses_exact_files_and_entry_symbols():
+    assert coverage.is_harness_function("LLVMFuzzerTestOneInput", "/src/project/entry.cc")
+    assert coverage.is_harness_function("driver_helper(int)", "/src/fuzz driver.cc", ["fuzz driver.cc"])
+    assert coverage.is_harness_function("helper", r"C:\src\fuzz.cc", ["fuzz.cc"])
+    assert not coverage.is_harness_function("parse", "/src/library/parse.c", ["parse_fuzzer.c"])
+    assert not coverage.is_harness_function("main", "/src/library/tool.c", [])
+
+
 def test_the_export_script_is_bounded_and_isolated():
     script = coverage.export_script("/ws/out/coverage/fuzz", "/ws/fuzz/global/corpus", "/ws/coverage/prof-a")
     assert 'remaining=2' in script and 'timeout -k 1 "$remaining"' in script

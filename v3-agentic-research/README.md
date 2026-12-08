@@ -585,7 +585,8 @@ Per fuzz target:
   crash monitor reproduces, signs and de-duplicates everything they find;
 * the **function queue** is the mapper's ranked list, then the functions the
   coverage build shows executed, refreshed every few minutes as the breaker and
-  the fuzzers open up new ground;
+  the fuzzers open up new ground. Generated harness source files and standard
+  libFuzzer entry points are excluded from this analysis queue;
 * **priority**: verify and PoC before new finders, false-positive seeds last,
   so hypotheses in flight finish instead of piling up;
 * a hypothesis walks `pending_verify → verifying → rejected | pending_poc →
