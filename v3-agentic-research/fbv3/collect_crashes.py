@@ -63,6 +63,11 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
                 pending = [(p, rec) for p, rec in pending if retry_all or rec.get("state") != "replayed"]
                 if not pending:
                     continue
+                if not manifest:
+                    environment = crash_inputs.read(root / "results/environment/manifest.json")
+                    reference = (environment.get("runner") or {}).get("reference") or task.runner_image or task.builder_image or task.integrate.base_image
+                    manifest = crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=reference)
+                    runtime = raw / "runtime"
                 try:
                     remaining_timeout(1, deadline)
                 except BudgetExpired:
@@ -76,9 +81,6 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
                 environment = crash_inputs.read(root / "results/environment/manifest.json")
                 saved_image = manifest.get("runner") or environment.get("runner") or {}
                 image = resolve_image(saved_image, task.runner_image or task.builder_image or task.integrate.base_image)["reference"]
-                if not manifest:
-                    crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=image)
-                    runtime = raw / "runtime"
                 monitor = CrashMonitor(lg=name, store=store, image=image, build_out=runtime, binary=binary,
                     harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
                     afl=is_afl_target(runtime, binary), deadline=deadline, raw_dir=raw)
