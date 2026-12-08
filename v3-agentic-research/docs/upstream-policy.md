@@ -12,6 +12,26 @@ against the original source. Public entry, API contract, unchanged target, and
 authentic sanitizer failure must all pass with source citations. The report
 retains `production_review.json` and the reviewed bundle's SHA-256 fingerprint.
 
+Before writing a security report, FBv3 searches the selected project's GitHub
+issues and pull requests for the located faulting function. The triager must
+compare each candidate's root cause with the actual reproduction. Matching
+reports receive `upstream_status: known_issue`: their technical evidence remains
+confirmed, but they do not count as new reportable findings. An unresolved
+comparison stays `needs_review`. Public issue authors are not automatically
+treated as maintainers. Queries, cited text, hashes, and comparisons remain in
+`upstream_lookup.json` and the report package.
+
+```bash
+fbv3 policy search --project mylib --src ./mylib --function parse_record
+fbv3 triage runs/mylib --finding FINDING_ID --budget 20
+```
+
+`triage --budget` bounds the complete retry, including agent sessions and
+reproduction containers. It defaults to the saved scan's time limit. Offline
+users can set `--set triage.upstream_lookup=false`; the resulting report records
+that the lookup was disabled. Network failures are also recorded, without
+claiming the upstream tracker was checked successfully.
+
 ## Per-project Security Proxy
 
 Policies live in `~/.local/share/fbv3/policies/<project>/security_proxy.yaml` by

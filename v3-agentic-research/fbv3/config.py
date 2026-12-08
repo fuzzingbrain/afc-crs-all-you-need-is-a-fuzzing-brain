@@ -223,6 +223,7 @@ class TriageConfig:
     discoverer: str = ""
     policy_dir: str = ""
     security_proxy: str = ""
+    upstream_lookup: bool = True
 
 
 @dataclass
@@ -328,8 +329,8 @@ class Task:
             raise ConfigError("triage time and resource limits must be positive")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
-        if self.limits.wall_time_seconds < 0:
-            raise ConfigError("limits.wall_time_seconds must be nonnegative")
+        if type(self.limits.wall_time_seconds) is not int or self.limits.wall_time_seconds < 0:
+            raise ConfigError("limits.wall_time_seconds must be a nonnegative integer")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
         for role, rc in self.agents.roles.items():

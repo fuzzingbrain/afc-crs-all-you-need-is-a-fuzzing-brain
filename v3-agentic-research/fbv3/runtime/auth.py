@@ -28,6 +28,10 @@ API_ENV_VARS = (
     "OPENAI_ORG_ID",
     "CODEX_API_KEY",
     "AZURE_OPENAI_API_KEY",
+    # Upstream policy lookups may use these on the orchestrator. They are not
+    # needed by reasoning sessions or workspace commands.
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
 )
 
 

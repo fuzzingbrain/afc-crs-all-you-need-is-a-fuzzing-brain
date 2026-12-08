@@ -65,6 +65,15 @@ def cmd_policy(args) -> int:
         repository = data.get("repository") or policy.repository_name(Path(args.src))
         document = policy.import_upstream_statement(path, args.url, repository=repository)
         print(json.dumps({k: document[k] for k in ("url", "author", "verified_maintainer", "updated_at")}, indent=2))
+    elif args.policy_command == "search":
+        data = policy.read_proxy(path, args.project)
+        repository = data.get("repository") or policy.repository_name(Path(args.src))
+        if not repository:
+            raise ConfigError("configure the upstream owner/repository with `policy init --repository`")
+        result = policy.find_existing_issues(path, repository, {"top_frames": [[args.function, "", 0]]}, limit=args.limit)
+        print(json.dumps({**result, "candidates": [{k: v for k, v in item.items() if k != "body"}
+                         for item in result["candidates"]]}, indent=2, ensure_ascii=False))
+        return 1 if result["error"] else 0
     return 0
 
 
@@ -104,7 +113,7 @@ def _record_feedback(store, task, root, rec, proxy, item) -> None:
     rec["upstream_feedback"] = store.feedback(rec["id"])
     rec["upstream_status"] = item["decision"]
     rec["feedback_pending"] = True
-    if item["decision"] in ("needs_information", "not_security", "rejected", "duplicate"):
+    if item["decision"] in ("needs_information", "not_security", "rejected", "duplicate", "known_issue"):
         rec["status"] = "needs_review"
         rec["reason"] = "Upstream feedback requires review: " + item["decision"]
     crashes = {c["id"]: c for c in store.crashes()}
@@ -195,7 +204,8 @@ def add_commands(sub) -> None:
                               ("check", "validate citations and detect stale rules"),
                               ("propose", "import proposed rules for review"),
                               ("review", "accept or deactivate one rule"),
-                              ("import", "save a read-only upstream issue/comment citation")):
+                              ("import", "save a read-only upstream issue/comment citation"),
+                              ("search", "find existing upstream reports for a faulting function")):
         c = commands.add_parser(action, help=help_text)
         c.add_argument("--project", required=True)
         c.add_argument("--policy-dir", default="", help="shared policy directory")
@@ -214,6 +224,9 @@ def add_commands(sub) -> None:
             choice.add_argument("--deactivate", action="store_true")
         if action == "import":
             c.add_argument("url")
+        if action == "search":
+            c.add_argument("--function", required=True)
+            c.add_argument("--limit", type=int, default=5)
         c.set_defaults(func=cmd_policy)
     p = sub.add_parser("feedback", help="record upstream feedback and optionally retriage a finding")
     p.add_argument("run_dir")

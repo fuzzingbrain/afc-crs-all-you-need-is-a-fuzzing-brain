@@ -56,6 +56,13 @@ class SecurityAssessment(BaseModel):
     rules: list[RuleAssessment] = Field(default_factory=list)
 
 
+class ExistingIssueAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    url: str = Field(min_length=1)
+    same_defect: bool | None
+    evidence: str = Field(min_length=1)
+
+
 # -- plumbing -------------------------------------------------------------------------
 
 
@@ -815,7 +822,8 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
                   reproduction_id: str = "", severity: str = "", cwe: str = "",
                   affected_component: str = "", feature_validity: str = "",
                   security_assessment: SecurityAssessment | None = None, policy_candidates: list[dict] | None = None,
-                  production_exhausted: bool = False, feedback_response: str = "") -> dict:
+                  production_exhausted: bool = False, feedback_response: str = "",
+                  existing_issues: list[ExistingIssueAssessment] | None = None) -> dict:
     """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
     Describe all four harness validity principles and cite exact source locations.
     reproduction_id must come from verify_reproducer; success is independently checked."""
@@ -839,6 +847,16 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
     known_rules = CTX.get("security_rule_ids")
     if known_rules is not None and any(r["rule_id"] not in known_rules for r in assessment.get("rules", [])):
         return {"ok": False, "error": "security_assessment references an unknown or inactive rule"}
+    try:
+        issue_assessments = [ExistingIssueAssessment.model_validate(item).model_dump() for item in existing_issues or []]
+    except ValueError as exc:
+        return {"ok": False, "error": "invalid existing_issues: " + str(exc)}
+    urls = [item["url"] for item in issue_assessments]
+    known_urls = CTX.get("existing_issue_urls")
+    if len(urls) != len(set(urls)) or (known_urls is not None and set(urls) - set(known_urls)):
+        return {"ok": False, "error": "existing_issues contains a repeated or unknown upstream URL"}
+    if verdict == "library_bug" and known_urls is not None and set(urls) != set(known_urls):
+        return {"ok": False, "error": "assess every supplied existing issue with same_defect and evidence"}
     if reproduction_id and (not re.fullmatch(r"[0-9a-f]{32}", reproduction_id) or
             not (_out() / "reproductions" / reproduction_id / "result.json").is_file()):
         return {"ok": False, "error": "unknown reproduction_id"}
@@ -848,7 +866,7 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
             "severity": severity, "cwe": cwe, "affected_component": affected_component,
             "feature_validity": feature_validity, "security_assessment": assessment,
             "policy_candidates": policy_candidates or [], "production_exhausted": production_exhausted,
-            "feedback_response": feedback_response}
+            "feedback_response": feedback_response, "existing_issues": issue_assessments}
     (_out() / "triage.json").write_text(json.dumps(data, indent=2) + "\n")
     return {"ok": True, "recorded": True}
 

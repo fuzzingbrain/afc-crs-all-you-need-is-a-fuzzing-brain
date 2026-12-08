@@ -25,9 +25,9 @@ import yaml
 from fbv3.config import ConfigError
 
 POLICY_VERSION = 1
-VERIFICATION_VERSION = 2
+VERIFICATION_VERSION = 3
 PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
-DECISIONS = ("accepted", "fixed", "duplicate", "needs_information", "not_security", "rejected")
+DECISIONS = ("accepted", "fixed", "duplicate", "known_issue", "needs_information", "not_security", "rejected")
 MEMORY_SAFETY = frozenset(("heap-buffer-overflow", "stack-buffer-overflow", "global-buffer-overflow",
     "heap-use-after-free", "stack-use-after-return", "stack-use-after-scope", "double-free",
     "alloc-dealloc-mismatch", "new-delete-type-mismatch", "bad-free", "negative-size-param",
@@ -371,6 +371,56 @@ def sync_upstream_statements(proxy: Path, url: str, *, repository: str) -> list[
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
         raise ConfigError(f"could not sync upstream comments: {exc}") from exc
     return [doc for doc in found if doc["verified_maintainer"] and doc["body"].strip()]
+
+
+def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5) -> dict:
+    """Search only the selected upstream repository for the located fault."""
+    if not 1 <= limit <= 20:
+        raise ConfigError("upstream lookup limit must be between 1 and 20")
+    result = {"repository": repository, "queries": [], "candidates": [], "error": ""}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
+        return result
+    frames = crash.get("top_frames") or []
+    function = str(frames[0][0]).split("(", 1)[0].strip() if frames else ""
+    if not re.fullmatch(r"[A-Za-z_~][A-Za-z0-9_:~]*", function):
+        return result
+    seen = set()
+    try:
+        for kind in ("issue", "pull-request"):
+            query = f'repo:{repository} is:{kind} "{function}"'
+            result["queries"].append(query)
+            data = _github_json("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}))
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise ConfigError("upstream search response has no issue list")
+            for item in data["items"]:
+                url = item.get("html_url", "")
+                _issue_reference(url, repository)
+                if url in seen:
+                    continue
+                document = import_upstream_statement(proxy, url, repository=repository)
+                result["candidates"].append({"url": url, "title": item.get("title", ""),
+                    "state": item.get("state", ""), "body": document["body"],
+                    "author": document["author"], "verified_maintainer": document["verified_maintainer"],
+                    "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())})
+                seen.add(url)
+                if len(seen) >= limit:
+                    return result
+    except (OSError, ValueError, urllib.error.HTTPError) as exc:
+        result["error"] = str(exc)
+    return result
+
+
+def evaluate_existing_issues(lookup: dict, assessments: list[dict]) -> dict:
+    observations = {item.get("url"): item for item in assessments if isinstance(item, dict)}
+    matched, unresolved = [], []
+    for candidate in lookup.get("candidates", []):
+        item = observations.get(candidate["url"], {})
+        if type(item.get("same_defect")) is not bool or not str(item.get("evidence", "")).strip():
+            unresolved.append(candidate["url"])
+        elif item["same_defect"]:
+            matched.append({"url": candidate["url"], "title": candidate["title"],
+                            "body_sha256": candidate["body_sha256"], "evidence": item["evidence"]})
+    return {"matched": matched, "unresolved": unresolved}
 
 
 def new_feedback(*, project: str, finding_id: str, decision: str, message: str, source: str,

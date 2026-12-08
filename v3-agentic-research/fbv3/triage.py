@@ -90,6 +90,8 @@ def current_verification(record: dict) -> bool:
                 and (record.get("stable_replay") or {}).get("passed")
                 and production_review_passed(record.get("production_review") or {})
                 and (record.get("security_gate") or {}).get("decision") == "in_scope"
+                and not upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
+                    (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]
                 and not record.get("feedback_pending"))
 
 
@@ -331,6 +333,18 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     lines.append(f"Decision: **{security.get('decision', 'not established')}**. {security.get('reason', '')}")
     for rule in security.get("rules", []):
         lines.append(f"- `{rule['id']}` ({rule['decision']}): `{rule['source']}`")
+    lookup = record.get("upstream_lookup") or {}
+    if lookup.get("queries") or lookup.get("disabled"):
+        lines += ["", "### Existing upstream reports", ""]
+        assessments = {item.get("url"): item for item in data.get("existing_issues", []) if isinstance(item, dict)}
+        for candidate in lookup.get("candidates", []):
+            item = assessments.get(candidate["url"], {})
+            verdict = {True: "same defect", False: "different defect"}.get(item.get("same_defect"), "not established")
+            lines.append(f"- [{candidate['title']}]({candidate['url']}) — **{verdict}**. {item.get('evidence', '')}")
+        if not lookup.get("candidates"):
+            lines.append("No matching candidates were returned." if not lookup.get("disabled") else "Upstream lookup was disabled for this run.")
+        if lookup.get("error"):
+            lines.append("Lookup error: " + lookup["error"])
     for feedback in record.get("upstream_feedback", []):
         lines += ["", f"### Upstream feedback: {feedback['decision']}", "", f"Source: {feedback['source']}", "", feedback["message"]]
     if data.get("feedback_response"):
@@ -524,6 +538,11 @@ class TriageStage:
                 rec["status"], rec["reason"] = "unstable", "The original input did not reproduce identical located top frames on every replay."
                 return rec
             evidence["stable_replay"] = rec["stable_replay"]
+            repository = contract.get("repository") or upstream.repository_name(self.source)
+            lookup = (upstream.find_existing_issues(proxy, repository, expected) if cfg.upstream_lookup else
+                      {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
+            rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
+            _json(dest / "upstream_lookup.json", lookup)
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
             feedback, data = "", {}
             for attempt_no in range(1, cfg.max_rounds + 1):
@@ -534,7 +553,8 @@ class TriageStage:
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": cfg.reproduce_timeout_s,
                          "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
-                         "security_rule_ids": [r["id"] for r in contract["active_rules"]]})
+                         "security_rule_ids": [r["id"] for r in contract["active_rules"]],
+                         "existing_issue_urls": [item["url"] for item in lookup["candidates"]]})
                 data = _read(result.out_dir / "triage.json") if result.session_id else {}
                 rid = data.get("reproduction_id", "")
                 attempted = (_read(result.out_dir / "reproductions" / rid / "result.json")
@@ -602,8 +622,14 @@ class TriageStage:
             if rec["production_verified"]:
                 security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
                 rec["security_gate"] = security
+                existing = upstream.evaluate_existing_issues(lookup, data.get("existing_issues") or [])
+                rec["existing_issue_gate"] = existing
                 rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
                 rec["reason"] = security["reason"]
+                if rec["status"] == "confirmed" and existing["unresolved"]:
+                    rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
+                if existing["matched"] and rec.get("upstream_status") not in ("accepted", "fixed", "duplicate", "not_security", "rejected"):
+                    rec["upstream_status"] = "known_issue"
                 if rec["feedback_pending"]:
                     rec["status"], rec["reason"] = "needs_review", "The new analysis did not address the recorded upstream feedback."
                 if rec["status"] != "confirmed":

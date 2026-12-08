@@ -158,6 +158,30 @@ def test_deleted_statement_invalidates_rule_without_losing_evidence(contract, mo
     assert list((path.parent / "documents/history").rglob("*.json"))
 
 
+def test_existing_issue_lookup_stays_in_the_selected_repository(contract, monkeypatch):
+    source, path, rule = contract
+    url = "https://github.com/owner/lib/issues/9"
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            assert query.startswith("repo:owner/lib is:") and '"parse_schema"' in query
+            return {"items": [{"html_url": url, "title": "Parser fault", "state": "open"}]}
+        return {"html_url": url, "body": "The schema parser copies past the buffer.", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    crash = {"top_frames": [["parse_schema", "parser.c", 20]]}
+    lookup = policy.find_existing_issues(path, "owner/lib", crash)
+    assert len(lookup["candidates"]) == 1 and not lookup["error"]
+    assert not lookup["candidates"][0]["verified_maintainer"]
+    assert policy.evaluate_existing_issues(lookup, [])["unresolved"] == [url]
+    assessments = [{"url": url, "same_defect": True, "evidence": "Same copy at parser.c:20."}]
+    assert policy.evaluate_existing_issues(lookup, assessments)["matched"][0]["url"] == url
+    monkeypatch.setattr(policy, "_github_json", lambda endpoint: {"items": [{"html_url": "https://github.com/other/lib/issues/9"}]})
+    rejected = policy.find_existing_issues(path, "owner/lib", crash)
+    assert rejected["error"] and not rejected["candidates"]
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report

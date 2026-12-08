@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 from pathlib import Path
 
@@ -52,6 +53,12 @@ the knobs: --duration (directed seconds per target), --rounds (harness rounds),
 --no-research / --no-review / --no-breaker, and --set a.b=value for any other
 task field. --dry-run prints the task the flags resolved to and starts nothing.
 """
+
+
+def _budget_seconds(minutes: float) -> int:
+    if not math.isfinite(minutes) or minutes <= 0:
+        raise ConfigError("--budget must be a finite positive number")
+    return max(1, int(minutes * 60))
 
 
 def _add_task_args(p: argparse.ArgumentParser) -> None:
@@ -209,9 +216,7 @@ def task_from_args(args) -> Task:
     if args.duration:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
     if args.budget is not None:
-        if args.budget <= 0:
-            raise ConfigError("--budget must be positive")
-        data.setdefault("limits", {})["wall_time_seconds"] = max(1, int(args.budget * 60))
+        data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(args.budget)
     if args.sanitizer:
         data.setdefault("directed", {})["sanitizer"] = args.sanitizer
         sans = list(data.setdefault("harness", {}).get("sanitizers") or ["address"])
@@ -358,6 +363,8 @@ def _cmd_triage(args) -> int:
     from fbv3.store import Store
     from fbv3.triage import TriageStage, reconcile_duplicates
     import signal
+    import threading
+    import time
 
     run_dir = Path(args.run_dir).resolve()
     if not (run_dir / "fbv3.sqlite").is_file():
@@ -365,6 +372,7 @@ def _cmd_triage(args) -> int:
     old = report.load(run_dir)
     store = Store(run_dir)
     pool = None
+    timer = None
     handlers = {}
     try:
         rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
@@ -380,6 +388,8 @@ def _cmd_triage(args) -> int:
             data["triage"] = map_task_config({"triage": data.get("triage", {})},
                 os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())["triage"]
         task = Task.from_dict(data)
+        if args.budget is not None:
+            task.limits.wall_time_seconds = _budget_seconds(args.budget)
         task.triage.enabled = True
         task.agents.max_sessions = 1
         source = run_dir / "shared/src"
@@ -410,6 +420,15 @@ def _cmd_triage(args) -> int:
         if not pre.ok:
             return 2
         pool = AgentPool(task.agents, store)
+        if task.limits.wall_time_seconds:
+            pool.deadline = time.monotonic() + task.limits.wall_time_seconds
+            def expired():
+                pool.stopped.set()
+                store.emit("triage_budget_expired", seconds=task.limits.wall_time_seconds)
+                docker.kill_run_containers(store.run_id)
+            timer = threading.Timer(task.limits.wall_time_seconds, expired)
+            timer.daemon = True
+            timer.start()
         for sig in (signal.SIGINT, signal.SIGTERM):
             try:
                 handlers[sig] = signal.signal(sig, lambda signum, frame: pool.stopped.set())
@@ -440,6 +459,9 @@ def _cmd_triage(args) -> int:
         print(report.render(summary))
         return 1 if pool.stopped.is_set() else 0
     finally:
+        if timer is not None:
+            timer.cancel()
+            timer.join()
         if pool is not None:
             pool.stopped.set()
             docker.kill_run_containers(store.run_id)
@@ -491,6 +513,7 @@ def build_parser() -> argparse.ArgumentParser:
     clean.set_defaults(func=cmd_clean)
 
     triage = sub.add_parser("triage", help="retry triage and regenerate reports for a finished run")
+    triage.add_argument("--budget", type=float, metavar="MINUTES", help="whole-operation time limit (default: saved scan limit)")
     triage.add_argument("run_dir")
     triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
     triage.add_argument("--finding", help="retriage only this finding ID")

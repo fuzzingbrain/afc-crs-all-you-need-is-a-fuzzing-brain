@@ -356,6 +356,13 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
     assert server.submit_triage(**args)["ok"]
     assert out(ctx, "triage.json")["verdict"] == "library_bug"
     assert not server.submit_triage(**{**args, "security_assessment": {"rationale": "wrong shape"}})["ok"]
+    url = "https://github.com/owner/lib/issues/1"
+    server.CTX["existing_issue_urls"] = [url]
+    assert not server.submit_triage(**args)["ok"]
+    assessment = {"url": url, "same_defect": False, "evidence": "Different source operation."}
+    assert server.submit_triage(**args, existing_issues=[assessment])["ok"]
+    assert not server.submit_triage(**args, existing_issues=[assessment, assessment])["ok"]
+    assert not server.submit_triage(**args, existing_issues=[{**assessment, "url": url + "2"}])["ok"]
 
 
 def test_path_audit_requires_all_principles_and_real_source_lines(ctx):

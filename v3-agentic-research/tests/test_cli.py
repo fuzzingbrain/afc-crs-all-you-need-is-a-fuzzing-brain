@@ -108,6 +108,9 @@ def test_the_budget_flags_land_where_they_belong():
     assert task("--project", "p", "--image", "i", "--budget", "20").limits.wall_time_seconds == 1200
     with pytest.raises(ConfigError, match="positive"):
         task("--project", "p", "--image", "i", "--budget", "0")
+    for invalid in ("nan", "inf", "-inf"):
+        with pytest.raises(ConfigError, match="finite"):
+            task("--project", "p", "--image", "i", "--budget=" + invalid)
 
 
 @pytest.mark.parametrize("backend", ["claude", "codex"])

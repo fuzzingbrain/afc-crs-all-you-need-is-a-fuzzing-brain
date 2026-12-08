@@ -178,8 +178,21 @@ def test_invalid_or_changed_production_bundle_cannot_confirm(tmp_path, monkeypat
                     production_verdict=review, mutate_bundle=mutate)
 
 
+@pytest.mark.parametrize("same_defect,expected,reportable", [(True, "confirmed", 0),
+    (False, "confirmed", 1), (None, "needs_review", 0)])
+def test_existing_upstream_reports_are_compared_before_reporting(tmp_path, monkeypatch, same_defect, expected, reportable):
+    candidate = {"url": "https://github.com/o/p/issues/12", "title": "Parser fault",
+                 "body_sha256": "abc", "body": "The faulty parser reads past a record."}
+    monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda *a, **k:
+                        {"queries": ["repo:o/p is:issue parse_record"], "candidates": [candidate]})
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, expected,
+        existing_issues=[{"url": candidate["url"], "same_defect": same_defect, "evidence": "Compared the root cause."}])
+    assert summary["reportable_bugs"] == reportable
+    assert (records[0].get("upstream_status") == "known_issue") == (same_defect is True)
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
-                    production_verdict="pass", mutate_bundle=False):
+                    production_verdict="pass", mutate_bundle=False, existing_issues=None):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -246,6 +259,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
                 "production_notes": "attempted", "reproduction_id": "a" * 32,
                 "feedback_response": feedback_response or "",
+                "existing_issues": existing_issues or [],
                 "security_assessment": {"attacker_controlled": True, "evidence": "public parser consumes the input"}})
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")
 
@@ -279,3 +293,4 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
         dropped = run_dir / "results/dropped_crashes" / (records[0]["id"] + ".yaml")
         assert json.loads(dropped.read_text())["status"] == expected
     store.close()
+    return records, summary
