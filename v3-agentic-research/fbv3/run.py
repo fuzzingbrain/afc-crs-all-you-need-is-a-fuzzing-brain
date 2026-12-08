@@ -419,6 +419,9 @@ class Runner:
         from fbv3.triage import package_pending, reconcile_duplicates
 
         try:
+            if any((self.run_dir / "results/raw-crashes").glob("*/*.bin")):
+                from fbv3.triage import preserve_environment
+                preserve_environment(self.task, self.run_dir, self.run_dir / "shared/src")
             package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src", logic_groups=self._groups)
         except Exception as exc:  # noqa: BLE001 -- a partial package must not hide the run result
             logger.warning("pending crash packaging failed: %s", exc)

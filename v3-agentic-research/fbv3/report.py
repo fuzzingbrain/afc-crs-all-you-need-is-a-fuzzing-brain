@@ -72,6 +72,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
+    from fbv3.crash_inputs import read as read_raw_input
+    raw_inputs = [read_raw_input(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*/*.json")
+                  if path.name != "runtime.json"]
     return {
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
@@ -93,6 +96,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
             for h in harnesses
         ],
         "logic_groups": logic_groups or [],
+        "raw_crashes": {"total": len(raw_inputs), "pending": sum(item.get("state") != "replayed" for item in raw_inputs)},
         "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
         "policy": policy_result,
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
@@ -192,6 +196,8 @@ def render(summary: dict) -> str:
             lines.append(f"  [{c['signature']}] {c['class'] or '?'}  {c['where']}  (via {c['source']})")
     else:
         lines.append("\nno crashes")
+    if s.get("raw_crashes", {}).get("pending"):
+        lines.append(f"\n{s['raw_crashes']['pending']} raw input(s) await replay; run `fbv3 collect-crashes RUN --budget 20`")
     if s.get("triage", {}).get("total"):
         lines.append(f"\nreportable security findings: {s.get('reportable_bugs', 0)}")
         lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
@@ -301,6 +307,9 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                  "each was set aside, which is the part worth reading when nothing crashed.")
     L.append("")
     findings = summary.get("triage", {}).get("findings", [])
+    if summary.get("raw_crashes", {}).get("pending"):
+        L.extend([f"**{summary['raw_crashes']['pending']} raw input(s) await replay.** Their original bytes and runtime are preserved in `results/raw-crashes/`.",
+                  f"Run `fbv3 collect-crashes {run_dir} --budget 20`, then `fbv3 triage {run_dir} --budget 20`.", ""])
     if findings:
         L.extend(["## Bug reports", "", f"**{summary.get('reportable_bugs', 0)} reportable security finding(s).** "
                   "Each report records harness validity, root cause, production reproduction, and upstream scope.", ""])

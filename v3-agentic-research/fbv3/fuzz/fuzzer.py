@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from fbv3.fuzz import signature as sigmod
+from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.sandbox import docker
 
 logger = logging.getLogger(__name__)
@@ -221,11 +222,13 @@ class CrashMonitor:
 
     def __init__(self, *, lg: str, store, image: str, build_out: Path, binary: str,
                  harness_names: list[str], save_dir: Path, run_id: str = "", afl: bool = False,
-                 poll_s: float = 5.0, on_new: Callable[[dict], None] | None = None):
+                 poll_s: float = 5.0, on_new: Callable[[dict], None] | None = None,
+                 deadline: float | None = None, stopped=None, raw_dir: Path | None = None):
         self.lg, self.store, self.image = lg, store, image
         self.build_out, self.binary, self.harness_names = build_out, binary, harness_names
         self.save_dir, self.run_id, self.afl, self.poll_s = save_dir, run_id, afl, poll_s
         self.on_new = on_new or (lambda rec: None)
+        self.deadline, self.stopped, self.raw_dir = deadline, stopped, raw_dir
         self._watch: list[tuple[str, Path]] = []
         self._seen: set[str] = set()
         self._stop = threading.Event()
@@ -277,10 +280,32 @@ class CrashMonitor:
 
     def handle(self, source: str, art: Path, vh_id: str | None = None, output: str | None = None,
                exit_code: int | None = None) -> dict | None:
+        raw = None
+        if self.raw_dir is not None:
+            from fbv3 import crash_inputs
+            with self._lock:
+                crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
+                                              binary=self.binary, image=self.image)
+                raw, _ = crash_inputs.preserve(self.raw_dir, art, source=source, lg=self.lg,
+                                               binary=self.binary, vh_id=vh_id)
+            art = raw
         if output is None:
+            try:
+                timeout = remaining_timeout(120, self.deadline, self.stopped)
+            except BudgetExpired:
+                self.store.emit("artifact_deferred", lg=self.lg, source=source, artifact=str(art), vh_id=vh_id)
+                return None
             output, exit_code = reproduce(
                 image=self.image, build_out=self.build_out, binary=self.binary, artifact=art,
-                afl=self.afl, run_id=self.run_id)
+                afl=self.afl, run_id=self.run_id, timeout_s=timeout)
+        if raw is not None:
+            from fbv3 import crash_inputs
+            with self._lock:
+                metadata = raw.with_suffix(".json")
+                record = crash_inputs.read(metadata)
+                record.update(exit_code=exit_code)
+                crash_inputs.write(metadata, record)
+                raw.with_suffix(".log").write_text(output, encoding="utf-8")
         sig = sigmod.compute_signature(output, harness_names=self.harness_names, exit_code=exit_code)
         # A timeout or an out-of-memory prints a stack too, so frames alone do not
         # make a bug: without a sanitizer class this artifact is a slow or greedy
@@ -294,6 +319,8 @@ class CrashMonitor:
             self.skipped[why] = self.skipped.get(why, 0) + 1
             self.store.emit("artifact_skipped", lg=self.lg, source=source, reason=why,
                             artifact=str(art), vh_id=vh_id)
+            if raw is not None and exit_code not in (124, 125, 126, 127, 137):
+                self._complete_raw(raw, reason=why)
             logger.info("%s from %s is a %s, not a crash", art.name, source, why)
             return None
         # Agent sessions can reuse names such as crash.bin for different bytes.
@@ -333,7 +360,17 @@ class CrashMonitor:
             (self.save_dir / f"{sig.short}.txt").write_text(output)
             logger.info("new crash [%s] %s from %s", sig.short, sig.describe(), source)
             self.on_new(rec)
+        if raw is not None:
+            self._complete_raw(raw, crash_id=crash_id, signature=sig.short)
         return rec
+
+    def _complete_raw(self, raw: Path, **fields) -> None:
+        from fbv3 import crash_inputs
+        with self._lock:
+            metadata = raw.with_suffix(".json")
+            record = crash_inputs.read(metadata)
+            record.update(state="replayed", **fields)
+            crash_inputs.write(metadata, record)
 
     def request_stop(self, *, drain: bool = True) -> None:
         if not drain:
@@ -346,3 +383,15 @@ class CrashMonitor:
             # Reproduction is bounded; do not close the store while its final
             # write is still in flight. Unreplayed files stay in the fuzz dirs.
             self._thread.join()
+        if self.raw_dir is not None:
+            from fbv3 import crash_inputs
+            # Inputs written in the final fuzzer batch survive even when a
+            # crash limit or deadline deliberately disabled further replays.
+            for source, directory in self._watch:
+                if not directory.is_dir():
+                    continue
+                for artifact in directory.iterdir():
+                    if artifact.is_file() and not artifact.is_symlink() and artifact.name.startswith(CRASH_PREFIXES):
+                        crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
+                                                      binary=self.binary, image=self.image)
+                        crash_inputs.preserve(self.raw_dir, artifact, source=source, lg=self.lg, binary=self.binary)

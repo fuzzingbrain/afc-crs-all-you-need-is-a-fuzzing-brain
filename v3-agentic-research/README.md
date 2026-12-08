@@ -32,6 +32,11 @@ have a `--json` option for scripts. If an orchestrator was killed or its host
 restarted, use `fbv3 recover runs/my-library` before resuming. Recovery refuses
 a live scan, stops only verified process groups and containers belonging to
 that run, preserves all saved evidence, and writes an incomplete report.
+Run `fbv3 collect-crashes runs/my-library --budget 20` to replay the last raw
+inputs left by the fuzzers or agent sessions. This command needs Docker but no
+model login. It preserves content-addressed inputs, complete replay logs and
+the exact runtime in `results/raw-crashes/`; unfinished inputs remain pending
+for the next invocation. Follow it with `fbv3 triage runs/my-library --budget 20`.
 To move or
 share a finished report together with every saved reproduction file:
 

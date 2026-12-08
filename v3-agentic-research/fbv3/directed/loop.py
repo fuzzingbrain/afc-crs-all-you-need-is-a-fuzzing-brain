@@ -407,7 +407,9 @@ class DirectedRun:
         self._monitor = CrashMonitor(
             lg=self.lg.name, store=self.store, image=self.runner_image,
             build_out=self.ws.path("out/address"), binary=self.lg.binary, harness_names=self.lg.names(),
-            save_dir=self.ws.path("crashes"), run_id=self.run_id, afl=self._afl, on_new=self._on_crash)
+            save_dir=self.ws.path("crashes"), run_id=self.run_id, afl=self._afl, on_new=self._on_crash,
+            deadline=self._hard_deadline, stopped=self.stop_flag,
+            raw_dir=self.ws.root.parent.parent / "results/raw-crashes" / self.lg.name)
         glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id)
         glob.start()
         self._fuzzers.append(glob)

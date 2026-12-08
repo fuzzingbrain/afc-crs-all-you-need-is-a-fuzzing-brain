@@ -1,0 +1,129 @@
+"""Replay raw inputs left by an interrupted hunt without launching agents."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+from fbv3 import crash_inputs, report
+from fbv3.budget import BudgetExpired, remaining_timeout
+from fbv3.config import ConfigError, Task
+from fbv3.fuzz.fuzzer import CRASH_PREFIXES, CrashMonitor, is_afl_target
+from fbv3.locks import run_lock
+from fbv3.store import Store
+
+
+def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> dict:
+    from fbv3.cli import _budget_seconds
+    from fbv3.policy_cli import refresh_report
+    from fbv3.triage import bundle_fingerprint, package_pending, preserve_environment, resolve_image
+
+    deadline = time.monotonic() + _budget_seconds(budget)
+    root = run_dir.resolve()
+    if not (root / "fbv3.sqlite").is_file():
+        raise ConfigError(f"no run found in {root}")
+    with run_lock(root, "collect-crashes"):
+        store = Store(root)
+        try:
+            rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
+            if not rows or rows[0]["status"] == "running":
+                raise ConfigError("collect-crashes requires a finished or recovered run")
+            store.run_id = rows[0]["id"]
+            task = Task.from_dict(json.loads(rows[0]["task"]))
+            old = report.load(root)
+            metadata = {h["target"]: h for h in store.harnesses()}
+            metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
+            metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
+            for path in (root / "results/raw-crashes").glob("*/runtime.json"):
+                metadata[path.parent.name] = {**metadata.get(path.parent.name, {}), **crash_inputs.read(path)}
+            replayed = 0
+            exhausted = False
+            for name, info in sorted(metadata.items()):
+                directory = (root / "lg" / name).resolve()
+                raw = (root / "results/raw-crashes" / name).resolve()
+                binary = info.get("binary") or ""
+                if not directory.is_relative_to(root / "lg") or not raw.is_relative_to(root / "results/raw-crashes"):
+                    raise ConfigError(f"invalid saved logic group: {name}")
+                if not binary or Path(binary).name != binary:
+                    continue
+                manifest = crash_inputs.read(raw / "runtime.json")
+                runtime = raw / "runtime" if manifest else directory / "out/address"
+                if not (runtime / binary).is_file():
+                    continue
+                # Import the last files that arrived after the monitor stopped.
+                candidates = [(p.parent.parent.name, p) for p in sorted((directory / "fuzz").glob("*/crashes/*"))
+                              if p.name.startswith(CRASH_PREFIXES)]
+                candidates += [("recovered_agent", p) for p in sorted((directory / "sessions").glob("*/out/crashing/*.bin"))]
+                for source, artifact in candidates:
+                    if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
+                        crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
+                pending = [(p, crash_inputs.read(p.with_suffix(".json"))) for p in sorted(raw.glob("*.bin"))]
+                pending = [(p, rec) for p, rec in pending if retry_all or rec.get("state") != "replayed"]
+                if not pending:
+                    continue
+                try:
+                    remaining_timeout(1, deadline)
+                except BudgetExpired:
+                    exhausted = True
+                    continue
+                if manifest and bundle_fingerprint(runtime) != manifest.get("runtime_sha256"):
+                    raise ConfigError(f"saved raw-crash runtime changed for {name}")
+                original_runtime = directory / "out/address"
+                if manifest and (original_runtime / binary).is_file() and bundle_fingerprint(original_runtime) != manifest.get("runtime_sha256"):
+                    raise ConfigError(f"saved logic-group runtime changed for {name}")
+                environment = crash_inputs.read(root / "results/environment/manifest.json")
+                saved_image = manifest.get("runner") or environment.get("runner") or {}
+                image = resolve_image(saved_image, task.runner_image or task.builder_image or task.integrate.base_image)["reference"]
+                if not manifest:
+                    crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=image)
+                    runtime = raw / "runtime"
+                monitor = CrashMonitor(lg=name, store=store, image=image, build_out=runtime, binary=binary,
+                    harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
+                    afl=is_afl_target(runtime, binary), deadline=deadline, raw_dir=raw)
+                monitor.save_dir.mkdir(parents=True, exist_ok=True)
+                for artifact, record in pending:
+                    try:
+                        remaining_timeout(1, deadline)
+                    except BudgetExpired:
+                        exhausted = True
+                        break
+                    with artifact.open("rb") as stream:
+                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    if artifact.is_symlink() or digest != artifact.stem or digest != record.get("sha256"):
+                        raise ConfigError(f"saved raw crash input changed: {artifact.name}")
+                    origin = next(iter(record.get("origins") or []), {})
+                    monitor.handle(origin.get("source") or "recovered", artifact, vh_id=origin.get("vh_id"))
+                    replayed += 1
+            if any((root / "results/raw-crashes").glob("*/*.bin")):
+                preserve_environment(task, root, root / "shared/src")
+            packaged = package_pending(task, store, root, root / "shared/src", logic_groups=old.get("logic_groups", []))
+            summary = refresh_report(store, root)
+            summary["packaged"] = report.package(store, root)
+            report.write_result(summary, root)
+            remaining = sum(crash_inputs.read(path).get("state") != "replayed"
+                            for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
+            result = {"run_id": store.run_id, "replayed": replayed, "pending": remaining,
+                      "new_findings": packaged, "budget_exhausted": exhausted, "directory": str(root)}
+            store.emit("crash_collection", **result)
+            return result
+        finally:
+            store.close()
+
+
+def command(args) -> int:
+    result = collect(Path(args.run_dir), budget=args.budget, retry_all=args.all)
+    print(json.dumps(result, indent=2) if args.json else
+          f"Replayed {result['replayed']} input(s); {result['pending']} pending; "
+          f"{result['new_findings']} new finding(s).\n{result['directory']}")
+    return 1 if result["budget_exhausted"] else 0
+
+
+def add_command(sub) -> None:
+    parser = sub.add_parser("collect-crashes", help="replay preserved raw crash inputs without an agent login")
+    parser.add_argument("run_dir")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
+    parser.add_argument("--all", action="store_true", help="also replay inputs already collected")
+    parser.add_argument("--json", action="store_true")
+    parser.set_defaults(func=command)
