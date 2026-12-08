@@ -46,8 +46,6 @@ From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
 `./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20` in `v3-agentic-research/`.
 Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
 `doctor --no-agent --smoke` to verify the real compiler and fuzzer before a hunt.
-See the [中文快速上手](v3-agentic-research/docs/quickstart.zh-CN.md) for the
-installation, scan, report, and recovery workflow in Chinese.
 The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream-policy.md)
 explains the strict report gates and retained history; the
 [testing guide](v3-agentic-research/docs/testing.md) covers reproducible release checks.
