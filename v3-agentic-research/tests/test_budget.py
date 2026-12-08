@@ -30,7 +30,11 @@ def test_stopping_a_subprocess_removes_its_isolated_children(tmp_path):
     pid = int(child_pid.read_text())
     status = Path(f"/proc/{pid}/stat")
     for _ in range(20):
-        if not status.exists() or status.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+        try:
+            state = status.read_text().rsplit(")", 1)[1].split()[0]
+        except (FileNotFoundError, ProcessLookupError):
+            break
+        if state == "Z":
             break
         time.sleep(0.05)
     else:
