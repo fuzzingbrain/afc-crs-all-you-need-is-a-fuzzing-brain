@@ -26,7 +26,9 @@ if a[:2] == ["compose", "version"]:
 elif "ps" in a and "-aq" in a:
     print(os.environ.get("FBV3_TEST_EXISTING", ""))
 elif a and a[0] == "inspect":
-    print(os.environ.get("FBV3_TEST_MOUNTED", ""))
+    print(os.environ.get("FBV3_TEST_RUNNING", "false") if "{{.State.Running}}" in a else os.environ.get("FBV3_TEST_MOUNTED", ""))
+elif a[:1] == ["exec"] and "label=fbv3.run" in a:
+    print(os.environ.get("FBV3_TEST_ACTIVE", ""))
 elif "exec" in a:
     sys.exit(int(os.environ.get("FBV3_TEST_EXIT", "0")))
 ''')
@@ -70,7 +72,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         assert forwarded[0] == "--encoded-argv"
         forwarded = json.loads(base64.b64decode(forwarded[1]))
     assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"]
-    assert any("up" in a and "--no-build" in a for a in calls)
+    assert any("up" in a and "--no-build" in a and "--no-recreate" in a for a in calls)
     assert invocation[invocation.index("--env") + 1] == "GH_TOKEN"
     assert "test-secret-not-for-argv" not in commands.read_text()
 
@@ -84,3 +86,18 @@ def test_shell_launcher_refuses_to_reassign_an_existing_workspace(fake_docker):
                        env=env, capture_output=True, text=True, timeout=30)
     assert p.returncode == 2 and "belongs to" in p.stderr
     assert not any("up" in json.loads(line) for line in commands.read_text().splitlines())
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_setup_does_not_replace_an_instance_with_active_jobs(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env.update(FBV3_TEST_EXISTING="container-id", FBV3_TEST_MOUNTED=str(workspace), FBV3_TEST_RUNNING="true", FBV3_TEST_ACTIVE="job-id")
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "setup"], env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "active FBv3 jobs" in result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    assert not any("build" in call or "up" in call for call in calls)

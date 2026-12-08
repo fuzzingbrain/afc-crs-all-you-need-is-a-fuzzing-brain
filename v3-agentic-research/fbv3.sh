@@ -36,11 +36,20 @@ if [[ -n "$existing" ]]; then
         echo "Instance $instance belongs to $mounted. Use --workspace '$mounted' or a different --instance." >&2
         exit 2
     fi
+    if [[ "$action" == setup && "$(docker inspect --format '{{.State.Running}}' "$existing")" == true ]]; then
+        active="$(docker exec "$existing" docker ps -q --filter label=fbv3.run)"
+        if [[ -n "$active" ]]; then
+            echo "Instance $instance has active FBv3 jobs. Wait for them to finish before setup." >&2
+            exit 2
+        fi
+    fi
 fi
 if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2>&1; then
     "${compose[@]}" build
 fi
-"${compose[@]}" up --detach --wait --wait-timeout 180 --no-build
+recreate=(--no-recreate)
+if [[ "$action" == setup ]]; then recreate=(); fi
+"${compose[@]}" up --detach --wait --wait-timeout 180 --no-build "${recreate[@]}"
 if [[ "$action" == start ]]; then exit 0; fi
 if [[ "$action" == import-login ]]; then
     case "${2:-}" in

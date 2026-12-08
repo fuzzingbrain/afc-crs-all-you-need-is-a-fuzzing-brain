@@ -41,10 +41,21 @@ if ($existing) {
     if ($mounted -ne $env:FBV3_WORKSPACE) {
         throw "Instance $instance belongs to $mounted. Use that --workspace or choose another --instance."
     }
+    if ($action -eq 'setup') {
+        $running = & docker inspect --format '{{.State.Running}}' $existing
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($running -eq 'true') {
+            $activeJobs = & docker exec $existing docker ps -q --filter label=fbv3.run
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($activeJobs) { throw "Instance $instance has active FBv3 jobs. Wait for them to finish before setup." }
+        }
+    }
 }
 & docker image inspect $env:FBV3_IMAGE *> $null
 if ($action -eq 'setup' -or $LASTEXITCODE -ne 0) { Invoke-Compose -Arguments @('build') }
-Invoke-Compose -Arguments @('up', '--detach', '--wait', '--wait-timeout', '180', '--no-build')
+$upArgs = @('up', '--detach', '--wait', '--wait-timeout', '180', '--no-build')
+if ($action -ne 'setup') { $upArgs += '--no-recreate' }
+Invoke-Compose -Arguments $upArgs
 if ($action -eq 'start') { exit 0 }
 if ($action -eq 'import-login') {
     if ($remaining.Count -ne 2 -or $remaining[1] -notin @('claude', 'codex')) { throw 'usage: import-login claude|codex' }
