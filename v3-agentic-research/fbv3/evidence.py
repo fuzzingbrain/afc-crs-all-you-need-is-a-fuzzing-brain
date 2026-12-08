@@ -67,10 +67,13 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
         else:
             warnings.append("This older report has no recorded runtime hash; only binary presence was checked.")
     reviewed = (record.get("production_review") or {}).get("bundle_sha256")
-    if reviewed or record.get("production_verified"):
+    if reviewed or (record.get("production_verified") and record.get("verification_version") is not None):
         checked("reviewed_reproducer", lambda: bool(reviewed) and
                 (directory / "reproducer/reproduce.sh").is_file() and
                 triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == reviewed)
+    elif record.get("production_verified"):
+        checked("legacy_production_reproducer", lambda: (directory / "reproducer/reproduce.sh").is_file())
+        warnings.append("This legacy report has no independent production-review fingerprint; retriage it before submission.")
     else:
         warnings.append("No independently reviewed production reproducer was recorded.")
     fix = (record.get("disclosure") or {}).get("fix") or {}

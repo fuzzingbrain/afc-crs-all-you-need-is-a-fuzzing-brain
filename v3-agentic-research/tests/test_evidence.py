@@ -67,6 +67,22 @@ def test_old_reports_explicitly_disclose_unrecorded_runtime_hash(tmp_path):
     assert "no recorded runtime hash" in result["findings"][0]["warnings"][0]
 
 
+def test_legacy_reproducer_without_a_review_hash_is_distinguished_from_current_corruption(tmp_path):
+    root, finding = ready_report(tmp_path)
+    rec = json.loads((finding / "triage.json").read_text())
+    rec.pop("verification_version")
+    rec.pop("production_review")
+    triage._json(finding / "triage.json", rec)
+    result = evidence.audit_report(root)
+    assert result["ok"] and not result["findings"][0]["reportable"]
+    assert result["findings"][0]["checks"]["legacy_production_reproducer"]["ok"]
+    assert any("no independent production-review fingerprint" in value for value in result["findings"][0]["warnings"])
+    rec["verification_version"] = current_evidence()["verification_version"]
+    triage._json(finding / "triage.json", rec)
+    result = evidence.audit_report(root)
+    assert not result["ok"] and not result["findings"][0]["checks"]["reviewed_reproducer"]["ok"]
+
+
 def test_harness_replay_rejects_modified_recorded_runtime(tmp_path, monkeypatch):
     from fbv3 import replay
     root, finding = ready_report(tmp_path)
