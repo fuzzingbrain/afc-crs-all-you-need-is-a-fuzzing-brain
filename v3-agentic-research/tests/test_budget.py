@@ -49,6 +49,24 @@ def test_remaining_budget_keeps_a_positive_subsecond_window(monkeypatch):
         budget.remaining_timeout(30, 100)
 
 
+@pytest.mark.parametrize("cancel", [False, True])
+def test_interrupted_subprocess_retains_complete_partial_output(cancel):
+    stopped = threading.Event()
+    timer = threading.Timer(0.5, stopped.set)
+    if cancel:
+        timer.start()
+    try:
+        with pytest.raises(budget.BudgetExpired if cancel else subprocess.TimeoutExpired) as caught:
+            budget.run_process([sys.executable, "-u", "-c",
+                "import sys,time; print('started'); print('diagnostic',file=sys.stderr); time.sleep(30)"],
+                timeout=5 if cancel else 0.5, stopped=stopped)
+        assert caught.value.stdout == b"started\n" and caught.value.stderr == b"diagnostic\n"
+    finally:
+        if cancel:
+            timer.cancel()
+            timer.join()
+
+
 def test_llvm_extraction_stops_and_cleans_its_labeled_container(tmp_path, monkeypatch):
     clock, calls = [100.0], []
     monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])

@@ -669,7 +669,7 @@ class TriageStage:
             afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
             output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
                                      artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
-                                     timeout_s=self._timeout(120))
+                                     timeout_s=self._timeout(120), stopped=self.pool.stopped)
             (dest / "sanitizer.log").write_text(output)
             replayed = same_fault(crash, output, code, lg.names(), allow_unlocated=True)
             expected = crash
@@ -741,7 +741,7 @@ class TriageStage:
             for replay_no in range(1, cfg.replay_attempts + 1):
                 replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
                     artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
-                    timeout_s=self._timeout(120))
+                    timeout_s=self._timeout(120), stopped=self.pool.stopped)
                 replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code)
                 located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
                 identity = (replay_sig.crash_class, replay_sig.frames)

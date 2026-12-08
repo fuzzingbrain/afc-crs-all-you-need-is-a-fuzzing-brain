@@ -69,7 +69,7 @@ def command(args) -> int:
 
 
 def add_command(sub) -> None:
-    parser = sub.add_parser("cancel", help="gracefully stop the verified owner of a scan or retriage")
+    parser = sub.add_parser("cancel", help="gracefully stop the verified owner of a scan or saved-run operation")
     parser.add_argument("run_dir")
     parser.add_argument("--wait", type=float, default=30, metavar="SECONDS", help="wait for saved reports (default 30; 0 returns immediately)")
     parser.add_argument("--json", action="store_true")

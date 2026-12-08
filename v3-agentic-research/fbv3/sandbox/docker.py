@@ -100,7 +100,7 @@ def run(argv: list[str], *, timeout: float, input: bytes | None = None) -> subpr
         return subprocess.CompletedProcess(argv, 124, exc.stdout or b"", (exc.stderr or b"") + b"\n[timeout]")
 
 
-def run_container(argv: list[str], *, timeout: float, input: bytes | None = None) -> subprocess.CompletedProcess:
+def run_container(argv: list[str], *, timeout: float, input: bytes | None = None, stopped=None) -> subprocess.CompletedProcess:
     """Run one foreground container and remove it immediately if the client is interrupted."""
     if argv[:2] != ["docker", "run"]:
         raise ValueError("run_container expects docker run")
@@ -108,7 +108,15 @@ def run_container(argv: list[str], *, timeout: float, input: bytes | None = None
     command = [*argv[:2], "--name", name, *argv[2:]]
     result = None
     try:
-        result = run(command, timeout=timeout, **({"input": input} if input is not None else {}))
+        if stopped is not None and input is None:
+            from fbv3.budget import BudgetExpired, run_process
+            try:
+                result = run_process(command, timeout=timeout, stopped=stopped)
+            except (BudgetExpired, subprocess.TimeoutExpired) as exc:
+                result = subprocess.CompletedProcess(command, 124, getattr(exc, "stdout", None) or b"",
+                    (getattr(exc, "stderr", None) or b"") + b"\n[stopped or timed out]")
+        else:
+            result = run(command, timeout=timeout, **({"input": input} if input is not None else {}))
         return result
     finally:
         # A timed-out docker client does not stop the daemon's container.

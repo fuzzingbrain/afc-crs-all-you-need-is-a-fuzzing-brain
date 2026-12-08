@@ -200,7 +200,7 @@ class Fuzzer:
 
 
 def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: bool = False,
-              run_id: str = "", timeout_s: int = 120) -> tuple[str, int]:
+              run_id: str = "", timeout_s: int = 120, stopped=None) -> tuple[str, int]:
     """Run the target once on an input; its combined output and its exit code.
 
     The exit code is returned because the output alone can be silent: a crash
@@ -213,7 +213,7 @@ def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: 
             *docker.resource_args(4096, 2.0),
             *docker.bind_mount(build_out, "/out", "ro"), *docker.bind_mount(artifact, "/input", "ro"), image]
     argv += [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
-    proc = docker.run_container(argv, timeout=timeout_s)
+    proc = docker.run_container(argv, timeout=timeout_s, **({"stopped": stopped} if stopped is not None else {}))
     return (proc.stderr + proc.stdout).decode("utf-8", "replace"), proc.returncode
 
 
@@ -297,7 +297,8 @@ class CrashMonitor:
                 return None
             output, exit_code = reproduce(
                 image=self.image, build_out=self.build_out, binary=self.binary, artifact=art,
-                afl=self.afl, run_id=self.run_id, timeout_s=timeout)
+                afl=self.afl, run_id=self.run_id, timeout_s=timeout,
+                **({"stopped": self.stopped} if self.stopped is not None else {}))
         if raw is not None:
             from fbv3 import crash_inputs
             with self._lock:

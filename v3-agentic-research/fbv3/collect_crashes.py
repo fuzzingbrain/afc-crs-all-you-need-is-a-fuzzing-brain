@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import signal
+import threading
 import time
 from pathlib import Path
 
@@ -26,6 +28,9 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
         raise ConfigError(f"no run found in {root}")
     with run_lock(root, "collect-crashes"):
         store = Store(root)
+        stopped = threading.Event()
+        handlers, operation = {}, None
+        operation_status = "failed"
         try:
             rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
             if not rows or rows[0]["status"] == "running":
@@ -33,6 +38,13 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
             store.run_id = rows[0]["id"]
             task = Task.from_dict(json.loads(rows[0]["task"]))
             old = report.load(root)
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                try:
+                    handlers[sig] = signal.signal(sig, lambda signum, frame: stopped.set())
+                except ValueError:
+                    pass
+            from fbv3.operations import start as start_operation
+            operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget))
             metadata = {h["target"]: h for h in store.harnesses()}
             metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
             metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
@@ -69,27 +81,32 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
                     manifest = crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=reference)
                     runtime = raw / "runtime"
                 try:
-                    remaining_timeout(1, deadline)
+                    remaining_timeout(1, deadline, stopped)
                 except BudgetExpired:
-                    exhausted = True
+                    exhausted = exhausted or time.monotonic() >= deadline
                     continue
-                if manifest and bundle_fingerprint(runtime) != manifest.get("runtime_sha256"):
-                    raise ConfigError(f"saved raw-crash runtime changed for {name}")
-                original_runtime = directory / "out/address"
-                if manifest and (original_runtime / binary).is_file() and bundle_fingerprint(original_runtime) != manifest.get("runtime_sha256"):
-                    raise ConfigError(f"saved logic-group runtime changed for {name}")
-                environment = crash_inputs.read(root / "results/environment/manifest.json")
-                saved_image = manifest.get("runner") or environment.get("runner") or {}
-                image = resolve_image(saved_image, task.runner_image or task.builder_image or task.integrate.base_image)["reference"]
+                try:
+                    if manifest and bundle_fingerprint(runtime, deadline=deadline) != manifest.get("runtime_sha256"):
+                        raise ConfigError(f"saved raw-crash runtime changed for {name}")
+                    original_runtime = directory / "out/address"
+                    if manifest and (original_runtime / binary).is_file() and bundle_fingerprint(original_runtime, deadline=deadline) != manifest.get("runtime_sha256"):
+                        raise ConfigError(f"saved logic-group runtime changed for {name}")
+                    environment = crash_inputs.read(root / "results/environment/manifest.json")
+                    saved_image = manifest.get("runner") or environment.get("runner") or {}
+                    image = resolve_image(saved_image, task.runner_image or task.builder_image or task.integrate.base_image,
+                                          deadline=deadline)["reference"]
+                except BudgetExpired:
+                    exhausted = exhausted or time.monotonic() >= deadline
+                    continue
                 monitor = CrashMonitor(lg=name, store=store, image=image, build_out=runtime, binary=binary,
                     harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
-                    afl=is_afl_target(runtime, binary), deadline=deadline, raw_dir=raw)
+                    afl=is_afl_target(runtime, binary), deadline=deadline, stopped=stopped, raw_dir=raw)
                 monitor.save_dir.mkdir(parents=True, exist_ok=True)
                 for artifact, record in pending:
                     try:
-                        remaining_timeout(1, deadline)
+                        remaining_timeout(1, deadline, stopped)
                     except BudgetExpired:
-                        exhausted = True
+                        exhausted = exhausted or time.monotonic() >= deadline
                         break
                     with artifact.open("rb") as stream:
                         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -101,17 +118,26 @@ def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> di
             if any((root / "results/raw-crashes").glob("*/*.bin")):
                 preserve_environment(task, root, root / "shared/src")
             packaged = package_pending(task, store, root, root / "shared/src", logic_groups=old.get("logic_groups", []))
+            operation_status = "cancelled" if stopped.is_set() else "budget_exhausted" if exhausted else "completed"
+            from fbv3.operations import finish as finish_operation
+            finish_operation(store, operation, operation_status)
             summary = refresh_report(store, root)
             summary["packaged"] = report.package(store, root)
             report.write_result(summary, root)
             remaining = sum(crash_inputs.read(path).get("state") != "replayed"
                             for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
             result = {"run_id": store.run_id, "replayed": replayed, "pending": remaining,
-                      "new_findings": packaged, "budget_exhausted": exhausted, "directory": str(root)}
+                      "new_findings": packaged, "budget_exhausted": exhausted,
+                      "cancelled": stopped.is_set(), "directory": str(root)}
             store.emit("crash_collection", **result)
             return result
         finally:
+            if operation is not None:
+                from fbv3.operations import finish as finish_operation
+                finish_operation(store, operation, operation_status)
             store.close()
+            for sig, previous in handlers.items():
+                signal.signal(sig, previous)
 
 
 def command(args) -> int:
@@ -119,7 +145,7 @@ def command(args) -> int:
     print(json.dumps(result, indent=2) if args.json else
           f"Replayed {result['replayed']} input(s); {result['pending']} pending; "
           f"{result['new_findings']} new finding(s).\n{result['directory']}")
-    return 1 if result["budget_exhausted"] else 0
+    return 1 if result["budget_exhausted"] or result["cancelled"] else 0
 
 
 def add_command(sub) -> None:

@@ -105,6 +105,8 @@ up to 30 seconds for the saved reports. It signals only the recorded scan owner
 after checking its process identity in the original toolbox. `--wait 0` returns
 immediately; `watch RUN_DIR` shows the remaining cleanup.
 The same commands monitor and cancel a later `triage RUN_DIR` operation.
+They also monitor and cancel `collect-crashes RUN_DIR`; an interrupted replay
+keeps its input and partial log pending for the next collection.
 Its live agent and operation timer are shown separately from the original
 scan's completed/incomplete status. Cancellation preserves that scan status
 and publishes the evidence gathered by the interrupted retriage.

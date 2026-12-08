@@ -29,6 +29,7 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
     remaining_timeout(1, deadline, stopped)
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
                             env=env, start_new_session=os.name != "nt")
+    failure = None
     try:
         while True:
             if stopped is not None and stopped.is_set():
@@ -41,8 +42,12 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
                 return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
             except subprocess.TimeoutExpired:
                 pass
+    except (BudgetExpired, subprocess.TimeoutExpired) as exc:
+        failure = exc
+        raise
     finally:
-        if proc.poll() is None:
+        running = proc.poll() is None
+        if running:
             try:
                 if os.name == "nt":
                     proc.kill()
@@ -50,4 +55,7 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
                     os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.communicate()
+        if running or failure is not None:
+            stdout, stderr = proc.communicate()
+            if failure is not None:
+                failure.stdout, failure.stderr = stdout, stderr

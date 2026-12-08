@@ -35,7 +35,7 @@ def previous(root, monkeypatch):
     store.set_harness("parser", "accepted", binary="fuzz", builds={"address": str(runtime)})
     store.end_run("incomplete", "budget exhausted")
     store.close()
-    monkeypatch.setattr(triage, "_image_ref", lambda image: {"id": "image-id", "reference": "image-id", "requested": image})
+    monkeypatch.setattr(triage, "_image_ref", lambda image, **kw: {"id": "image-id", "reference": "image-id", "requested": image})
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: (ASAN, 1))
     return group, runtime
 
@@ -112,3 +112,29 @@ def test_collect_rejects_changed_pending_input(tmp_path, monkeypatch):
 def test_collect_command_has_a_budget_and_needs_no_backend():
     args = cli.build_parser().parse_args(["collect-crashes", "run", "--budget", "2", "--json"])
     assert args.budget == 2 and args.func is collect_crashes.command
+
+
+def test_cancelled_collection_retains_pending_input_and_original_run_status(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    previous(root, monkeypatch)
+    def interrupted(**kwargs):
+        current = Store(root)
+        try:
+            from fbv3.operations import current as operation
+            assert operation(current)["kind"] == "collect-crashes"
+        finally:
+            current.close()
+        kwargs["stopped"].set()
+        return "[stopped]", 124
+    monkeypatch.setattr(fuzzer, "reproduce", interrupted)
+    result = collect_crashes.collect(root, budget=1)
+    assert result["cancelled"] and not result["budget_exhausted"] and result["pending"] == 1
+    assert report.load(root)["status"] == "incomplete" and not report.pending_refresh(root)
+    current = Store(root)
+    try:
+        assert not current._rows("SELECT value FROM run_metadata WHERE key='active_operation'")
+        assert json.loads(current._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]["value"])["status"] == "cancelled"
+    finally:
+        current.close()
+    monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: (ASAN, 1))
+    assert collect_crashes.collect(root, budget=1)["pending"] == 0

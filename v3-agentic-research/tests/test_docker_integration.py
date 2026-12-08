@@ -11,6 +11,8 @@ No agent and no network: these cover the machinery an agent drives.
 from __future__ import annotations
 
 import os
+import threading
+import time
 import uuid
 
 import pytest
@@ -126,6 +128,34 @@ def test_session_cleanup_leaves_other_work_in_the_same_run_running():
     finally:
         if containers:
             docker.run(["docker", "rm", "-f", *containers], timeout=60)
+
+
+def test_cancelling_a_foreground_replay_removes_its_real_container():
+    tag = image.ensure_image()
+    stopped = threading.Event()
+    observed = []
+    def cancel_when_started():
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            found = docker.run(["docker", "ps", "-q", "--filter", f"label=fbv3.run={RUN_ID}",
+                                "--filter", "label=fbv3.session=cancel-probe"], timeout=5)
+            if found.stdout.strip():
+                observed.append(found.stdout.decode().strip())
+                break
+            time.sleep(0.1)
+        stopped.set()
+    watcher = threading.Thread(target=cancel_when_started, daemon=True)
+    watcher.start()
+    try:
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            *docker.resource_args(128, 1, 64), *docker.label_args(RUN_ID, "repro", "cancel-probe"),
+            tag, "sleep", "120"], timeout=30, stopped=stopped)
+        assert observed and result.returncode == 124
+        assert docker.run(["docker", "inspect", observed[0]], timeout=10).returncode != 0
+    finally:
+        stopped.set()
+        watcher.join(timeout=20)
+        docker.kill_session_containers(RUN_ID, "cancel-probe")
 
 
 def test_real_bind_mount_accepts_colons_commas_quotes_and_unicode(tmp_path):

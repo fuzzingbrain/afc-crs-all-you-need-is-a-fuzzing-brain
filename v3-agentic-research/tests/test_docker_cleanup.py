@@ -61,6 +61,27 @@ def test_normal_container_exits_need_no_extra_removal(monkeypatch):
     assert result.returncode == 1 and len(calls) == 1
 
 
+def test_cancelled_foreground_container_removes_only_its_generated_name(monkeypatch):
+    import threading
+    from fbv3 import budget
+    calls = []
+    def interrupted(argv, **kwargs):
+        calls.append(argv)
+        assert kwargs["stopped"].is_set()
+        raise budget.BudgetExpired("cancelled")
+    def cleanup(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(budget, "run_process", interrupted)
+    monkeypatch.setattr(docker, "run", cleanup)
+    stopped = threading.Event()
+    stopped.set()
+    result = docker.run_container(["docker", "run", "--rm", "image"], timeout=120, stopped=stopped)
+    assert result.returncode == 124
+    name = calls[0][calls[0].index("--name") + 1]
+    assert calls[1] == ["docker", "rm", "-f", name]
+
+
 def test_session_cleanup_requires_both_identity_labels(monkeypatch):
     calls = []
     def invoke(argv, **kwargs):
