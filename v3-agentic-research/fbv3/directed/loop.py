@@ -134,7 +134,12 @@ class DirectedRun:
         self._crash_limit = threading.Event()
         self.function_index = self.ws.path("functions/index.json")
         self.index_source, self.index_error = "coverage", ""
-        self._deadline = deadline or (time.monotonic() + self.cfg.duration_seconds)
+        now = time.monotonic()
+        self._deadline = deadline if deadline is not None else now + self.cfg.duration_seconds
+        self._hard_deadline = getattr(pool, "deadline", None)
+        if self._hard_deadline is not None:
+            self._deadline = min(self._deadline, self._hard_deadline)
+        self._stage_budget = min(float(self.cfg.duration_seconds), max(0.0, self._deadline - now))
         self._fuzzers: list[Fuzzer] = []
         self._monitor: CrashMonitor | None = None
         self._afl = False
@@ -170,7 +175,7 @@ class DirectedRun:
         stage, which is also what stopped the seed agent from eating half of it.
         """
         configured = float(self.task.agents.roles[role].timeout_s)
-        return min(configured, max(150.0, self.cfg.duration_seconds * SESSION_SHARE))
+        return min(configured, max(150.0, self._stage_budget * SESSION_SHARE))
 
     def _bar(self, role: str) -> float:
         """How much time a session of this role needs to be worth starting.
@@ -907,6 +912,11 @@ class DirectedRun:
                     self._grace_used = True
                     extra = min(grace, self._bar(role) + 30)
                     self._deadline = time.monotonic() + extra
+                    if self._hard_deadline is not None:
+                        self._deadline = min(self._deadline, self._hard_deadline)
+                        if not self._enough_time(role):
+                            deferred.append(item)
+                            continue
                     logger.info("%s: extending the stage by %.0fs (directed.grace_seconds) to finish "
                                 "the %s it already has", self.lg.name, extra, role)
                 sem[role].acquire(blocking=False)
@@ -954,10 +964,11 @@ class DirectedRun:
             "coverage_final": final,
             "coverage_final_error": err,
             "elapsed_s": round(time.monotonic() - self._t0, 1),
+            "available_seconds": round(self._stage_budget, 1),
         }
         used = report["elapsed_s"]
-        asked = float(self.cfg.duration_seconds)
-        logger.info("%s: stage done in %.0fs of the %.0fs asked (%.0f%%); %d/%d functions, %d VH, "
+        asked = self._stage_budget
+        logger.info("%s: stage done in %.0fs of the %.0fs available (%.0f%%); %d/%d functions, %d VH, "
                     "%d PoC, %d crash", self.lg.name, used, asked, 100.0 * used / max(1.0, asked),
                     report["functions_analysed"], report["functions_queued"], report["vhs"],
                     report["pocs"], report["crashes"])

@@ -1010,3 +1010,27 @@ def test_the_heartbeat_says_where_the_stage_is(tmp_path, caplog):
         run._progress()
         run._progress()  # once a minute, not once a sample
     assert caplog.text.count("1/3 functions, 1 VH (1 open), 0 PoC, 0 crash, 3m0") == 1
+
+
+def test_whole_run_deadline_bounds_the_stage_and_each_session(tmp_path):
+    previous, pool, store = make(tmp_path)
+    pool.deadline = time.monotonic() + 600
+    run = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
+        lg_root=tmp_path / "bounded", ws_image="img", runner_image="img", src_dir=tmp_path / "src")
+    assert 590 < run._left() <= 600
+    assert 230 < run._budget("mapper") <= 240
+    assert run._deadline == pool.deadline
+
+
+def test_grace_cannot_extend_past_the_whole_run_deadline(tmp_path, monkeypatch):
+    run, pool_, store = make(tmp_path, grace_seconds=600)
+    run._monitor = FakeMonitor()
+    seen = []
+    monkeypatch.setattr(run, "_verify", lambda vh: seen.append(vh))
+    run._enqueue(0, run._verify, store.create_vh("fuzz", function_name="late", finder_score=0.75))
+    run._deadline = time.monotonic() + 200
+    run._hard_deadline = time.monotonic() + 210
+    pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
+    run._drain(pool, sem, role_of, inflight)
+    assert not seen
+    assert run._deadline <= run._hard_deadline
