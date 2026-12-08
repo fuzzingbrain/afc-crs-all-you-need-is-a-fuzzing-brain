@@ -128,6 +128,8 @@ class DirectedRun:
         self.cfg = task.directed
         self.run_id, self.runner_image = run_id, runner_image
         self.src_dir, self.llvm_dir = src_dir, llvm_dir
+        from fbv3.policy import generation_context
+        self.policy_context = generation_context(task, src_dir)
         self.ws = Workspace(root=lg_root.resolve(), run_id=run_id)
         self.ws_image = ws_image
         self.stop_flag = stop or threading.Event()
@@ -239,7 +241,7 @@ class DirectedRun:
         }
 
     def _session(self, role: str, *, system: str, task: str, subject: str = "", **ctx_extra):
-        res = self.pool.run(role, scope="directed", system=system, task=task,
+        res = self.pool.run(role, scope="directed", system=system, task=task + self.policy_context,
                             tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(**ctx_extra),
                             session_root=self.ws.path("sessions"),
                             subject=f"{self.lg.name}/{subject}" if subject else self.lg.name,

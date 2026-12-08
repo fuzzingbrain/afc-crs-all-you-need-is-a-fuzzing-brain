@@ -420,3 +420,19 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     (bundle / "reproduce.sh").write_text("changed\n")
     assert (seen[0] / "reproduce.sh").read_text() == "exit 0\n"
     assert not server.verify_reproducer("../../other-session")["ok"]
+
+
+def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):
+    from fbv3 import policy
+    proxy = tmp_path / "policies/lib/security_proxy.yaml"
+    server.CTX.update(security_proxy=str(proxy), repository="owner/lib")
+    (ctx["ws"] / "src/SECURITY.md").write_text("# Security\nCallers must validate trusted schemas.\n")
+    rule = {"id": "TB-1", "decision": "out_of_scope", "statement": "Schemas are caller-trusted.",
+        "source": "DOC:SECURITY.md#L2", "quote": "Callers must validate trusted schemas.",
+        "match": {"functions": ["parse_schema*"]}}
+    assert not server.submit_policy_candidates([{**rule, "quote": "invented"}], "read security docs")["ok"]
+    assert not (ctx["session"] / "out/policy_candidates.json").exists()
+    result = server.submit_policy_candidates([rule], "read SECURITY.md")
+    assert result["ok"] and result["requires_human_review"]
+    assert out(ctx, "policy_candidates.json")["rules"] == [rule]
+    assert not proxy.exists()

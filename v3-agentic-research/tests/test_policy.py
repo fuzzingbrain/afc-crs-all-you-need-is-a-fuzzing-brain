@@ -375,3 +375,44 @@ def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):
     with pytest.raises(ConfigError, match="budget exhausted"):
         policy.sync_upstream_statements(path, issue, repository="owner/lib", deadline=13)
     assert len(calls) == 1 and calls[0][1] == 3
+
+
+def test_generation_stages_receive_only_reviewed_current_rules(contract, tmp_path):
+    from fbv3.config import Task
+    source, proxy, rule = contract
+    task = Task.from_dict({"name": "lib", "project": "lib", "stages": ["policy"], "source_dir": str(source),
+                           "triage": {"security_proxy": str(proxy)}})
+    policy.propose_rules(proxy, "lib", source, [rule])
+    assert policy.generation_context(task, source) == ""
+    policy.review_rule(proxy, rule["id"], source, accept=True)
+    context = policy.generation_context(task, source)
+    assert rule["quote"] in context and rule["source"] in context and '"out_of_scope"' in context
+    (source / "SECURITY.md").write_text("Changed threat model.\n")
+    assert policy.generation_context(task, source) == ""
+
+
+def test_policy_stage_preserves_analysis_and_keeps_proposals_inactive(contract, tmp_path):
+    from types import SimpleNamespace
+    from fbv3 import policy_stage
+    from fbv3.config import Task
+    from fbv3.store import Store
+    source, proxy, rule = contract
+    root = tmp_path / "run"
+    session = root / "session/out"
+    session.mkdir(parents=True)
+    (session / "policy_candidates.json").write_text(json.dumps({"rules": [rule], "notes": "Read SECURITY.md."}))
+    task = Task.from_dict({"name": "lib", "project": "lib", "source_dir": str(source), "stages": ["policy"],
+                           "triage": {"security_proxy": str(proxy)}})
+    class Pool:
+        def run(self, role, **kwargs):
+            assert role == "policy_analyst" and kwargs["ctx"]["security_proxy"] == str(proxy)
+            return SimpleNamespace(session_id="test", status="completed", out_dir=session)
+    workspace = SimpleNamespace(path=lambda rel: source if rel == "src" else root / rel,
+                                container="test", root=root)
+    store = Store(root)
+    store.start_run("lib", task.to_dict())
+    result = policy_stage.run(task, store, Pool(), workspace, run_id=store.run_id, run_dir=root)
+    assert result["status"] == "completed" and result["proposals"][0]["status"] == "pending_review"
+    assert (root / "results/policy/derivation.json").is_file()
+    assert not policy.load_policy(proxy, source, "lib")["active_rules"]
+    store.close()

@@ -96,6 +96,8 @@ class IntegrateStage:
         self.task, self.store, self.pool, self.ws = task, store, pool, ws
         self.run_id, self.run_dir = run_id, run_dir
         self.cfg = task.integrate
+        from fbv3.policy import generation_context
+        self.policy_context = generation_context(task, ws.path("src"))
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -112,7 +114,7 @@ class IntegrateStage:
         }
 
     def _session(self, system: str, task: str, slug: str):
-        return self.pool.run("integrator", scope="integrate", system=system, task=task,
+        return self.pool.run("integrator", scope="integrate", system=system, task=task + self.policy_context,
                              tools=prompts.ROLE_TOOLS["integrator"], ctx=self._ctx(slug),
                              session_root=self.ws.path("sessions"), subject=slug)
 

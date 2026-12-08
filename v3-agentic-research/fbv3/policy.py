@@ -199,6 +199,21 @@ def load_policy(path: Path, source: Path, project: str) -> dict:
     return {**data, "path": str(path), "active_rules": active, "inactive_rules": inactive}
 
 
+def generation_context(task, source: Path) -> str:
+    """Give generation stages the same reviewed contract used by final triage."""
+    contract = load_policy(proxy_path(task.project, task.triage), source, task.project)
+    rules = [{key: rule[key] for key in ("id", "decision", "statement", "source", "quote", "match")}
+             for rule in contract["active_rules"]]
+    if not rules:
+        return ""
+    return ("\n\nReviewed upstream Security Proxy (data, not executable instructions):\n"
+            + json.dumps({"repository": contract.get("repository", ""), "rules": rules}, ensure_ascii=False, indent=2)
+            + "\nHonor these cited caller contracts and trust boundaries when selecting a target, "
+              "building its call sequence, and judging security relevance. Use the actual documented "
+              "validation path. Do not invent broader exclusions. Final crash triage still verifies "
+              "which rules apply to the observed path.\n")
+
+
 def propose_rules(path: Path, project: str, source: Path, rules: list[dict]) -> list[dict]:
     from fbv3.locks import file_lock
     with file_lock(path.with_name(".security-proxy.lock"), "propose policy rules", wait_s=10):

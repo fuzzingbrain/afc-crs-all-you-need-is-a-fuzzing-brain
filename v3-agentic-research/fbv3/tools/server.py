@@ -733,6 +733,26 @@ def submit_targets(targets: list[dict]) -> dict:
 
 
 @recorded
+def submit_policy_candidates(rules: list[dict], notes: str) -> dict:
+    """Propose exact, cited upstream security rules. No rule is activated here."""
+    from fbv3 import policy
+    good, rejected = [], []
+    if not notes.strip():
+        return {"ok": False, "error": "describe the upstream documents you reviewed"}
+    for rule in rules:
+        try:
+            policy.validate_rule(rule)
+            policy.citation(rule, _ws_root() / "src", Path(CTX["security_proxy"]), CTX.get("repository", ""))
+            good.append(rule)
+        except ValueError as exc:
+            rejected.append({"id": rule.get("id", "") if isinstance(rule, dict) else "", "reason": str(exc)})
+    if rejected:
+        return {"ok": False, "accepted": [r["id"] for r in good], "rejected": rejected}
+    (_out() / "policy_candidates.json").write_text(json.dumps({"rules": good, "notes": notes}, indent=2) + "\n")
+    return {"ok": True, "proposed": [r["id"] for r in good], "requires_human_review": True}
+
+
+@recorded
 def submit_path_audit(principles: dict, call_path: str, entry_point: str,
                       policy_candidates: list[dict] | None = None) -> dict:
     """Record P1-P4 for this crash path. Each needs verdict, evidence, and real
@@ -875,7 +895,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build,
-    submit_path_audit, submit_production_review, verify_reproducer, submit_triage)}
+    submit_policy_candidates, submit_path_audit, submit_production_review, verify_reproducer, submit_triage)}
 
 
 def main() -> None:

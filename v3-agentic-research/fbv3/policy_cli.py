@@ -29,6 +29,17 @@ def _path(args) -> Path:
 
 def cmd_policy(args) -> int:
     path = _path(args)
+    if args.policy_command == "derive":
+        from fbv3.cli import main
+        argv = ["run", "--project", args.project, "--src", args.src, "--stage", "policy",
+                "--budget", str(args.budget), "--sessions", "1", "--set", 'runner_image=""']
+        if args.policy_dir:
+            argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
+        if args.output:
+            argv += ["--output", args.output]
+        if args.backend:
+            argv += ["--backend", args.backend]
+        return main(argv)
     if args.policy_command == "init":
         from fbv3.locks import file_lock
         with file_lock(path.with_name(".security-proxy.lock"), "initialize policy"):
@@ -317,6 +328,7 @@ def add_commands(sub) -> None:
     p = sub.add_parser("policy", help="manage cited upstream Security Proxy rules")
     commands = p.add_subparsers(dest="policy_command", required=True)
     for action, help_text in (("init", "create an empty per-project proxy"), ("show", "show all rules"),
+                              ("derive", "extract cited upstream rules for human review"),
                               ("check", "validate citations and detect stale rules"),
                               ("propose", "import proposed rules for review"),
                               ("review", "accept or deactivate one rule"),
@@ -329,6 +341,10 @@ def add_commands(sub) -> None:
             c.add_argument("--src", required=True, help="exact upstream source tree")
         if action == "init":
             c.add_argument("--repository", default="", help="upstream owner/repository")
+        if action == "derive":
+            c.add_argument("--budget", type=float, default=20, metavar="MINUTES")
+            c.add_argument("--backend", choices=("claude", "codex"))
+            c.add_argument("-o", "--output", help="new run directory preserving source and analysis")
         if action == "propose":
             c.add_argument("--file", required=True, help="YAML or JSON rule file")
         if action == "check":

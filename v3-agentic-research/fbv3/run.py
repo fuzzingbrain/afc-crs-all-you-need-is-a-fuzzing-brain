@@ -64,14 +64,14 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
         return "server " + proc.stdout.decode().strip()
 
     check("docker", docker_ok)
-    if "integrate" in task.stages:
+    if task.source_dir and {"integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
             if not p.is_dir():
                 raise PreflightError(f"source_dir {p} is not a directory")
             n = sum(1 for _ in p.rglob("*.c")) + sum(1 for _ in p.rglob("*.cc")) \
                 + sum(1 for _ in p.rglob("*.cpp")) + sum(1 for _ in p.rglob("*.cxx"))
-            if n == 0:
+            if n == 0 and "integrate" in task.stages:
                 raise PreflightError(f"{p} holds no C/C++ sources")
             return f"{p} ({n} C/C++ source files)"
 
@@ -280,7 +280,7 @@ class Runner:
             llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
             integration = None
-            needs_container = bool({"integrate", "discovery", "harness"} & set(task.stages))
+            needs_container = bool({"policy", "integrate", "discovery", "harness"} & set(task.stages))
             if needs_container:
                 # The exploration container matches the build: an agent told the
                 # build may fetch must be able to try that while exploring.
@@ -289,6 +289,13 @@ class Runner:
                                   network=("integrate" in task.stages
                                            and task.integrate.allow_network))
                 targets = list(task.targets)
+                if "policy" in task.stages and not self.stop.is_set():
+                    from fbv3 import policy_stage
+                    self._stages.append("policy")
+                    derived = policy_stage.run(task, self.store, self.pool, self.shared,
+                                               run_id=self.run_id, run_dir=self.run_dir)
+                    if derived["status"] != "completed":
+                        status, end_reason = "incomplete", "the upstream policy analysis did not finish"
                 if "integrate" in task.stages and not self.stop.is_set():
                     self._stages.append("integrate")
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,

@@ -37,6 +37,7 @@ from typing import get_args, get_origin, get_type_hints
 
 BACKENDS = ("claude", "codex")
 ROLES = (
+    "policy_analyst",  # extracts cited upstream contracts for human review
     "integrator",  # writes build.sh for a plain source tree
     "discoverer", "researcher", "harness", "reviewer",  # harness generation
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
@@ -44,7 +45,7 @@ ROLES = (
     "crash_auditor",  # four-principles audit of the specific crash path
     "production_reviewer",  # independent review of the submitted reproduction
 )
-STAGES = ("integrate", "discovery", "harness", "directed")
+STAGES = ("policy", "integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
 LANGUAGES = ("c", "c++")
@@ -78,6 +79,7 @@ def _default_roles() -> dict[str, RoleConfig]:
     # to the other backend -- is what actually handles it. This default only
     # saves the seed role one wasted attempt.
     return {
+        "policy_analyst": RoleConfig("codex", timeout_s=900, max_turns=60),
         "integrator": RoleConfig("claude", timeout_s=3600, max_turns=120),
         "discoverer": RoleConfig("codex", timeout_s=1200, max_turns=60),
         "researcher": RoleConfig("codex", timeout_s=1200, max_turns=60),
@@ -333,6 +335,8 @@ class Task:
             raise ConfigError(f"engine must be one of {ENGINES}")
         if "integrate" in self.stages and not self.source_dir:
             raise ConfigError("the integrate stage needs source_dir (a C/C++ source tree)")
+        if "policy" in self.stages and not (self.source_dir or self.builder_image or any(p.source_dir for p in self.prebuilt)):
+            raise ConfigError("the policy stage needs source_dir or builder_image")
         needs_image = {"harness", "discovery"} & set(self.stages)
         if needs_image and not self.builder_image and "integrate" not in self.stages:
             raise ConfigError(f"the {'/'.join(sorted(needs_image))} stage(s) need builder_image (an "

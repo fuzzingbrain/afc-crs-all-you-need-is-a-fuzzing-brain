@@ -61,10 +61,18 @@ location. `triage.security_proxy` selects one explicit policy file.
 
 ```bash
 fbv3 policy init --project mylib --src ./mylib
+fbv3 policy derive --project mylib --src ./mylib --budget 20 -o runs/mylib-policy
 fbv3 policy propose --project mylib --src ./mylib --file proposed-rule.yaml
 fbv3 policy review --project mylib --src ./mylib TB-1 --accept
 fbv3 policy check --project mylib --src ./mylib
 ```
+
+`policy derive` reads the saved upstream source and imported maintainer feedback,
+then proposes only rules whose exact quotes and source locations validate. The
+source snapshot, agent session, and derivation result are retained in the run.
+Use `scan ... --prepare-policy` to include this step before harness generation.
+Proposals stay inactive until reviewed. Existing reviewed rules are supplied to
+target discovery, API research, harness generation/review, and directed analysis.
 
 A proposed rule contains an ID, `in_scope` or `out_of_scope`, its meaning,
 the exact upstream source and quote, and nonempty match patterns:

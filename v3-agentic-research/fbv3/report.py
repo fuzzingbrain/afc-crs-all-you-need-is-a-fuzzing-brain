@@ -68,6 +68,10 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     crashes = store.crashes()
     harnesses = store.harnesses()
     triages = store.triages()
+    try:
+        policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
+    except (OSError, ValueError, AttributeError):
+        policy_result = {}
     return {
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
@@ -90,6 +94,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         ],
         "logic_groups": logic_groups or [],
         "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
+        "policy": policy_result,
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
         "reportable_bugs": sum(is_reportable(t) for t in triages),
         "vhs": {
@@ -155,6 +160,10 @@ def render(summary: dict) -> str:
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
     if s.get("parent_run_id"):
         lines.append("continued from: " + s["parent_run_id"])
+    if s.get("policy"):
+        policy_result = s["policy"]
+        lines.append(f"upstream policy: {policy_result['status']}; "
+                     f"{sum(p.get('status') == 'pending_review' for p in policy_result.get('proposals', []))} proposal(s) awaiting review")
     if s["harnesses"]:
         lines.append("\nharnesses")
         for h in s["harnesses"]:
@@ -268,6 +277,15 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append("")
 
     crashes = store.crashes()
+    if summary.get("policy"):
+        derived = summary["policy"]
+        L.extend(["## Upstream policy preparation", "", derived.get("notes", ""), "",
+                  "New rules remain inactive until human review. Full evidence: "
+                  "[derivation.json](results/policy/derivation.json).", ""])
+        for item in derived.get("proposals", []):
+            L.append(f"- `{item.get('id', '?')}`: {item.get('status', 'unknown')}" +
+                     (f" — {item['reason']}" if item.get("reason") else ""))
+        L.append("")
     L.append("## Verdict")
     L.append("")
     if crashes:

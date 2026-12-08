@@ -128,6 +128,8 @@ class HarnessStage:
         # When the tree was integrated in this run, every build goes through the
         # build.sh the integrator wrote instead of a project image's own.
         self.integration = integration
+        from fbv3.policy import generation_context
+        self.policy_context = generation_context(task, ws.path("src"))
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -153,7 +155,7 @@ class HarnessStage:
         }
 
     def _session(self, role: str, target: Target, slug: str, system: str, task: str, **ctx_extra):
-        return self.pool.run(role, scope="harness", system=system, task=task,
+        return self.pool.run(role, scope="harness", system=system, task=task + self.policy_context,
                              tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(target, slug, **ctx_extra),
                              session_root=self.ws.path("sessions"), subject=slug)
 
@@ -162,7 +164,7 @@ class HarnessStage:
     def discover(self) -> list[Target]:
         n = self.task.discovery.max_targets
         system, task = prompts.discoverer(project=self.task.project, max_targets=n)
-        res = self.pool.run("discoverer", scope="discovery", system=system, task=task,
+        res = self.pool.run("discoverer", scope="discovery", system=system, task=task + self.policy_context,
                             tools=prompts.ROLE_TOOLS["discoverer"], ctx=self._ctx(Target("discovery"), "discovery"),
                             session_root=self.ws.path("sessions"), subject="discovery")
         path = res.out_dir / "targets.jsonl" if res.session_id else None

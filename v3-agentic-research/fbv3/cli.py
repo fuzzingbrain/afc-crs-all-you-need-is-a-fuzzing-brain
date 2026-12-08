@@ -94,8 +94,9 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--corpus", action="append", default=[], metavar="DIR",
                    help="seed corpus directory (repeatable; copied into each target's corpus)")
     g = p.add_argument_group("how much")
-    g.add_argument("--stage", action="append", default=[], choices=("discovery", "harness", "directed"),
+    g.add_argument("--stage", action="append", default=[], choices=("policy", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
+    g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
     g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target")
     g.add_argument("--budget", type=float, metavar="MINUTES", help="wall-clock limit for the whole scan (partial reports are preserved)")
     g.add_argument("--rounds", type=int, metavar="N", help="harness generate/review rounds per target")
@@ -217,6 +218,8 @@ def task_from_args(args) -> Task:
         data.setdefault("discovery", {})["max_targets"] = args.discover
         if "discovery" not in data["stages"]:
             data["stages"] = ["discovery", *data["stages"]]
+    if args.prepare_policy and "policy" not in data["stages"]:
+        data["stages"] = ["policy", *data["stages"]]
     if args.duration is not None:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
     if args.corpus:
