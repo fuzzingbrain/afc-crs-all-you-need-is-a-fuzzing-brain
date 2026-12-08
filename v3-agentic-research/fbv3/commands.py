@@ -155,6 +155,8 @@ def add_commands(sub) -> None:
     add_command(sub)
     from fbv3.findings import add_command as add_findings
     add_findings(sub)
+    from fbv3.history import add_command as add_history
+    add_history(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
     p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")

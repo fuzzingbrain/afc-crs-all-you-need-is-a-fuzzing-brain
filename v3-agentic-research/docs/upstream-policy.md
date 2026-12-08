@@ -163,6 +163,12 @@ shared policy directory. A challenged finding is reopened. Retriage receives
 the feedback, must address it in the new report, and can propose additional
 cited rules for review. Every replaced report package is retained in
 `results/history/`; the crash inputs and reproducer files are not discarded.
+Inspect the retained versions with `fbv3 history RUN --finding FINDING_ID`.
+Add `--diff` to compare the latest archived Markdown report with the current
+one, or `--revision REVISION_ID --json` for the precise changed fields and
+submission gates. New revisions record when and why they were archived.
+The command also reads an exported archive created with `--include-history`;
+it does not need Docker, an agent login, or upstream network access.
 
 Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON

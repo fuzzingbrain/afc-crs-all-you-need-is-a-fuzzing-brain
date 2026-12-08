@@ -40,6 +40,7 @@ fbv3 export runs/my-library -o my-library-reports.tar.gz
 fbv3 export runs/my-library --finding FINDING_ID -o one-finding.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
 fbv3 verify-report one-finding.tar.gz
+fbv3 history runs/my-library --finding FINDING_ID --diff
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
 fbv3 minimize one-finding.tar.gz --timeout 120 -o minimizations/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued

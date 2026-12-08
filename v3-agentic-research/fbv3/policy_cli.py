@@ -125,6 +125,8 @@ def _record_feedback(store, task, root, rec, proxy, item, *, announce=True) -> N
         history = root / "results/history" / f"{rec['id']}-feedback-{item['id'][:12]}"
         history.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(dest, history, symlinks=True)
+        from fbv3.history import record_revision
+        record_revision(history, cause="upstream feedback: " + item["decision"], feedback_id=item["id"])
     rec["upstream_feedback"] = store.feedback(rec["id"])
     rec["upstream_status"] = item["decision"]
     rec["feedback_pending"] = True

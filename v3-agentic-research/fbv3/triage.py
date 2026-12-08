@@ -496,6 +496,8 @@ class TriageStage:
             history.mkdir(parents=True, exist_ok=True)
             previous_dir = history / f"{fid}-{uuid.uuid4().hex[:12]}"
             dest.rename(previous_dir)
+            from fbv3.history import record_revision
+            record_revision(previous_dir, cause="retriage")
         dest.mkdir(parents=True, exist_ok=True)
         rec = {"id": fid, "project": self.task.project, "lg": lg.name, "status": "needs_review",
                "policy_version": upstream.POLICY_VERSION,
