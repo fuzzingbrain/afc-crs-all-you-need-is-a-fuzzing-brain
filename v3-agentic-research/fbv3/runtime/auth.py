@@ -16,6 +16,21 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+from fbv3.budget import remaining_timeout
+
+_DEADLINE = ContextVar("fbv3_auth_deadline", default=None)
+
+
+@contextmanager
+def deadline_scope(deadline):
+    token = _DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        _DEADLINE.reset(token)
 
 API_ENV_VARS = (
     "ANTHROPIC_API_KEY",
@@ -55,7 +70,7 @@ def _run(argv: list[str]) -> tuple[int, str]:
     try:
         proc = subprocess.run(
             argv, env=scrubbed_env(), capture_output=True, text=True,
-            timeout=60, check=False, stdin=subprocess.DEVNULL,
+            timeout=remaining_timeout(60, _DEADLINE.get()), check=False, stdin=subprocess.DEVNULL,
         )
     except FileNotFoundError:
         return 127, f"{argv[0]}: not installed"

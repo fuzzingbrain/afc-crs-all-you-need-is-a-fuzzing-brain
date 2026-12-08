@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import signal
 import threading
 import time
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.budget import BudgetExpired, pool_timeout
+from fbv3.budget import BudgetExpired, pool_timeout, remaining_timeout
 from fbv3.config import ConfigError, Prebuilt, Target, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
@@ -49,18 +50,19 @@ class Preflight:
                          for name, good, detail in self.checks)
 
 
-def preflight(task: Task, *, build_image: bool = True) -> Preflight:
+def preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
     """Everything that must hold before a run spends an agent session."""
     checks: list[tuple[str, bool, str]] = []
 
     def check(name: str, fn) -> None:
         try:
+            remaining_timeout(1, deadline)
             checks.append((name, True, fn() or "ok"))
         except Exception as exc:  # noqa: BLE001 -- every failure is reported, none raises
             checks.append((name, False, f"{type(exc).__name__}: {exc}"))
 
     def docker_ok() -> str:
-        proc = docker.run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=60)
+        proc = docker.run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=remaining_timeout(60, deadline))
         if proc.returncode != 0:
             raise PreflightError(proc.stderr.decode()[-200:] or "docker is not usable")
         return "server " + proc.stdout.decode().strip()
@@ -69,14 +71,17 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     if task.repository_url and not task.source_dir:
         from fbv3.source import check_repository
-        check("Git repository", lambda: check_repository(task.repository_url, task.revision))
+        check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
     if task.source_dir and {"integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
             if not p.is_dir():
                 raise PreflightError(f"source_dir {p} is not a directory")
-            n = sum(1 for _ in p.rglob("*.c")) + sum(1 for _ in p.rglob("*.cc")) \
-                + sum(1 for _ in p.rglob("*.cpp")) + sum(1 for _ in p.rglob("*.cxx"))
+            n = 0
+            for _, directories, files in os.walk(p):
+                remaining_timeout(1, deadline)
+                directories[:] = [name for name in directories if name != ".git"]
+                n += sum(Path(name).suffix.lower() in (".c", ".cc", ".cpp", ".cxx") for name in files)
             if n == 0 and "integrate" in task.stages:
                 raise PreflightError(f"{p} holds no C/C++ sources")
             return f"{p} ({n} C/C++ source files)"
@@ -95,35 +100,39 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
     for name, tag in images:
         if not tag:
             continue
-        check(name, lambda t=tag: f"{t} present" if docker.image_exists(t)
+        check(name, lambda t=tag: f"{t} present" if docker.image_exists(t, timeout=remaining_timeout(60, deadline))
               else (_ for _ in ()).throw(PreflightError(f"{t} is not pulled: docker pull {t}")))
     if build_image:
-        check("workspace image", lambda: image.ensure_image())
+        check("workspace image", lambda: image.ensure_image(timeout_s=remaining_timeout(3600, deadline)))
     # A prebuilt baseline replay needs no reasoning session. This is also a
     # useful installation test before the user connects a subscription.
     needs_agents = not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
     if needs_agents:
-        for backend, good, detail in _backends(task):
+        for backend, good, detail in _backends(task, deadline=deadline):
             checks.append((f"{backend} login", good, detail))
     for p in task.prebuilt:
         check(f"prebuilt {p.name}", lambda p=p: _check_prebuilt(p))
     for path in [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]:
         check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
               else (_ for _ in ()).throw(PreflightError(f"seed corpus directory does not exist: {p}")))
+    if deadline is not None:
+        check("time budget", lambda: f"{remaining_timeout(task.limits.wall_time_seconds or 3600, deadline)} seconds remain")
     return Preflight(all(good for _, good, _ in checks), checks)
 
 
-def _logins(task: Task) -> dict[str, tuple[bool, str]]:
+def _logins(task: Task, *, deadline=None) -> dict[str, tuple[bool, str]]:
     out: dict[str, tuple[bool, str]] = {}
     for backend in sorted(task.backends_used()):
         try:
-            out[backend] = (True, auth.CHECKS[backend]())
+            remaining_timeout(1, deadline)
+            with auth.deadline_scope(deadline):
+                out[backend] = (True, auth.CHECKS[backend]())
         except Exception as exc:  # noqa: BLE001
             out[backend] = (False, str(exc))
     return out
 
 
-def _backends(task: Task) -> list[tuple[str, bool, str]]:
+def _backends(task: Task, *, deadline=None) -> list[tuple[str, bool, str]]:
     """Check the logins, and make one subscription enough.
 
     Two backends is a default, not a requirement: the analysis roles go to
@@ -136,7 +145,7 @@ def _backends(task: Task) -> list[tuple[str, bool, str]]:
     actually logged in, which is what the user with one plan would have had
     to write out by hand (``--backend claude --set agents.fallback=false``).
     """
-    logins = _logins(task)
+    logins = _logins(task, deadline=deadline)
     out = [(b, good, detail) for b, (good, detail) in sorted(logins.items())]
     working = [b for b, (good, _) in logins.items() if good]
     if len(working) != 1 or all(good for _, good, _ in out):
@@ -166,7 +175,7 @@ def _check_prebuilt(p: Prebuilt) -> str:
 
 
 class Runner:
-    def __init__(self, task: Task, *, out_dir: Path | None = None):
+    def __init__(self, task: Task, *, out_dir: Path | None = None, deadline: float | None = None):
         self.task = task
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.run_dir = Path(out_dir or task.output or f"runs/{task.name}-{stamp}").resolve()
@@ -184,6 +193,7 @@ class Runner:
         self.run_id = ""
         self.shared: Workspace | None = None
         self._t0 = time.monotonic()
+        self._deadline = deadline
         self._groups: list[dict] = []
         self._stages: list[str] = []
         self._handlers = {}
@@ -290,7 +300,7 @@ class Runner:
             self.store.emit("continued_from", parent_run_id=task.parent_run_id)
         timer = None
         if task.limits.wall_time_seconds:
-            self.pool.deadline = time.monotonic() + task.limits.wall_time_seconds
+            self.pool.deadline = self._deadline if self._deadline is not None else time.monotonic() + task.limits.wall_time_seconds
             def expired():
                 self._budget_expired.set()
                 self.stop.set()
@@ -298,7 +308,7 @@ class Runner:
                 self.store.emit("budget_expired", seconds=task.limits.wall_time_seconds)
                 logger.warning("whole-run budget expired after %ss; preserving partial results", task.limits.wall_time_seconds)
                 docker.kill_run_containers(self.run_id)
-            timer = threading.Timer(task.limits.wall_time_seconds, expired)
+            timer = threading.Timer(max(0, self.pool.deadline - time.monotonic()), expired)
             timer.daemon = True
             timer.start()
         status, end_reason, error = "completed", "", ""

@@ -93,7 +93,7 @@ out submodules retain their commit/tag metadata, while local hooks, credential
 configuration, and transient Git operation files are omitted. Source symlinks
 must stay within the selected tree. Existing FBv3 run directories are excluded,
 so scanning `.` with output under `runs/` does not recursively copy old results.
-`--budget` limits the whole scan in minutes, including agent stages and triage;
+`--budget` limits the whole scan in minutes, including preflight, agent stages and triage;
 `--duration` limits the fuzzing stage per target in seconds. When the whole-run
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.

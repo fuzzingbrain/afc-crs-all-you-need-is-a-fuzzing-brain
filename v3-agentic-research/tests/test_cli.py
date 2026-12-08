@@ -62,6 +62,26 @@ def test_run_exit_code_reflects_whether_the_scan_completed(monkeypatch, status, 
     assert cli.main(["run", "--project", "p", "--image", "i"]) == exit_code
 
 
+def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch):
+    from fbv3 import run as runmod
+    now = [100.0]
+    observed = []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: now[0])
+    def preflight(task, *, deadline):
+        observed.append(deadline)
+        now[0] += 8
+        return runmod.Preflight(True, [])
+    def runner(task, **kwargs):
+        observed.append(kwargs["deadline"])
+        assert task.limits.wall_time_seconds == 1200
+        return type("R", (), {"run": lambda self: {"status": "completed", "run_dir": "/tmp/run"}})()
+    monkeypatch.setattr(runmod, "preflight", preflight)
+    monkeypatch.setattr(runmod, "Runner", runner)
+    monkeypatch.setattr(cli.report, "render", lambda result: result["status"])
+    assert cli.main(["scan", "--project", "p", "--image", "i", "--budget", "20"]) == 0
+    assert observed == [1300.0, 1300.0]
+
+
 def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch):
     from fbv3 import run as runmod, triage
     from fbv3.store import Store

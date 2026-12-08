@@ -295,18 +295,20 @@ def _apply_set(data: dict, item: str) -> None:
 
 def cmd_run(args) -> int:
     from fbv3.run import Runner, preflight
+    import time
 
     task = task_from_args(args)
     if args.dry_run:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
-    pre = preflight(task)
+    deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
+    pre = preflight(task, **({"deadline": deadline} if deadline is not None else {}))
     print("preflight:")
     print(pre.text())
     if not pre.ok:
         print("\npreflight failed; nothing was started.", file=sys.stderr)
         return 2
-    summary = Runner(task, out_dir=Path(args.output) if args.output else None).run()
+    summary = Runner(task, out_dir=Path(args.output) if args.output else None, deadline=deadline).run()
     print()
     print(report.render(summary))
     print(f"\nrun directory: {summary['run_dir']}")
@@ -419,6 +421,7 @@ def _cmd_triage(args) -> int:
         task = Task.from_dict(data)
         if args.budget is not None:
             task.limits.wall_time_seconds = _budget_seconds(args.budget)
+        deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
         task.triage.enabled = True
         task.agents.max_sessions = 1
         source = run_dir / "shared/src"
@@ -444,18 +447,18 @@ def _cmd_triage(args) -> int:
             saved = run_dir / "lg" / p.name
             p.asan_out, p.source_dir = str(saved / "out/address"), str(source)
             p.harness_sources = tuple(str(h) for h in (saved / "harness").glob("*") if h.is_file())
-        pre = preflight(task, build_image=False)
+        pre = preflight(task, build_image=False, deadline=deadline)
         print("preflight:\n" + pre.text())
         if not pre.ok:
             return 2
         pool = AgentPool(task.agents, store)
         if task.limits.wall_time_seconds:
-            pool.deadline = time.monotonic() + task.limits.wall_time_seconds
+            pool.deadline = deadline
             def expired():
                 pool.stopped.set()
                 store.emit("triage_budget_expired", seconds=task.limits.wall_time_seconds)
                 docker.kill_run_containers(store.run_id)
-            timer = threading.Timer(task.limits.wall_time_seconds, expired)
+            timer = threading.Timer(max(0, deadline - time.monotonic()), expired)
             timer.daemon = True
             timer.start()
         for sig in (signal.SIGINT, signal.SIGTERM):

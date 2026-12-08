@@ -118,6 +118,23 @@ def test_preflight_fails_without_docker(tmp_path, stub):
     assert not pre.ok and "Cannot connect" in pre.text()
 
 
+def test_preflight_stops_starting_checks_when_its_shared_budget_expires(tmp_path, stub, monkeypatch):
+    now = [100.0]
+    calls = []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: now[0])
+    def version(argv, *, timeout, **kwargs):
+        calls.append((argv, timeout))
+        now[0] = 102.0
+        return subprocess.CompletedProcess(argv, 0, b"27.0", b"")
+    monkeypatch.setattr(runmod.docker, "run", version)
+    monkeypatch.setattr(runmod.image, "ensure_image", lambda **kw: pytest.fail("image build started after deadline"))
+    monkeypatch.setattr(runmod.auth, "CHECKS", {"codex": lambda: pytest.fail("login started after deadline"),
+                                               "claude": lambda: pytest.fail("login started after deadline")})
+    pre = runmod.preflight(task(tmp_path), deadline=101.0)
+    assert not pre.ok and "BudgetExpired" in pre.text()
+    assert len(calls) == 1 and calls[0][1] == 1
+
+
 def test_preflight_checks_the_prebuilt_paths(tmp_path, stub):
     t = task(tmp_path)
     t.prebuilt[0].binary = "missing"

@@ -136,21 +136,22 @@ def command(args) -> int:
     if args.dry_run:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
+    deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     manifest = Path(args.run_dir) / "results/environment/manifest.json"
     if manifest.is_file():
         from fbv3.triage import resolve_image
         environment = json.loads(manifest.read_text())
         task.builder_image = resolve_image(environment["toolchain"], task.builder_image,
-            allow_change=task.triage.allow_image_change)["reference"]
+            allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
         if "integrate" in task.stages:
             task.integrate.base_image = task.builder_image
         task.runner_image = resolve_image(environment["runner"], task.runner_image,
-            allow_change=task.triage.allow_image_change)["reference"]
-    check = preflight(task)
+            allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
+    check = preflight(task, deadline=deadline)
     print("preflight:\n" + check.text())
     if not check.ok:
         return 2
-    summary = Runner(task).run()
+    summary = Runner(task, deadline=deadline).run()
     print(report.render(summary))
     print("\nrun directory: " + summary["run_dir"])
     return 0 if summary["status"] == "completed" else 1

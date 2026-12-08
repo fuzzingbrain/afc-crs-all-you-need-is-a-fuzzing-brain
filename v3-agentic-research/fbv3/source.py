@@ -36,9 +36,9 @@ def _repository_git(*arguments: str, timeout: int = 60, stopped=None) -> subproc
         text=True, timeout=timeout, stopped=stopped, env=git_environment())
 
 
-def check_repository(url: str, revision: str = "") -> str:
+def check_repository(url: str, revision: str = "", *, deadline=None) -> str:
     validate_repository(url, revision)
-    result = _repository_git("ls-remote", "--exit-code", "--", url, "HEAD", timeout=60)
+    result = _repository_git("ls-remote", "--exit-code", "--", url, "HEAD", timeout=remaining_timeout(60, deadline))
     if result.returncode:
         raise ConfigError("cannot access the selected Git repository: " + result.stderr.strip()[-600:])
     return url + (" at " + revision if revision else " at remote HEAD")
