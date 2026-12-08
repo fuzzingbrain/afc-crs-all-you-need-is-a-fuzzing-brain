@@ -1,4 +1,5 @@
 import json
+import csv
 import subprocess
 from pathlib import Path
 
@@ -19,8 +20,9 @@ def runner(monkeypatch, *, candidate=b"x", fail_replay=False):
         return trace, 1
     def execute(argv, **kwargs):
         assert "-minimize_crash=1" in argv and "--network" in argv
-        mount = next(arg for arg in argv if arg.endswith(":/minimized"))
-        (Path(mount.removesuffix(":/minimized")) / "candidate.bin").write_bytes(candidate)
+        mount = next(arg for arg in argv if arg.endswith(",target=/minimized"))
+        fields = dict(field.split("=", 1) for field in next(csv.reader([mount])) if "=" in field)
+        (Path(fields["source"]) / "candidate.bin").write_bytes(candidate)
         return subprocess.CompletedProcess(argv, 0, b"", b"minimized")
     monkeypatch.setattr(minimize, "reproduce", replay)
     monkeypatch.setattr(minimize.docker, "run_container", execute)

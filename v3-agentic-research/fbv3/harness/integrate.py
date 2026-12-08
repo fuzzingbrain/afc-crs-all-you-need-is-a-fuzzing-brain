@@ -79,8 +79,8 @@ class _OneOff:
         cmd = ["docker", "run", "--rm", *(["-i"] if stdin is not None else []), "--entrypoint", argv[0],
                *docker.label_args(self.run_id, "probe"), "--user", docker.uid_gid(),
                "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(4096, 2.0),
-               "-v", f"{self.cov_out}:/cov:ro", "-v", f"{self.prof}:/ws/coverage",
-               "-v", f"{self.corpus}:/corpus:ro", self.image, *argv[1:]]
+               *docker.bind_mount(self.cov_out, "/cov", "ro"), *docker.bind_mount(self.prof, "/ws/coverage"),
+               *docker.bind_mount(self.corpus, "/corpus", "ro"), self.image, *argv[1:]]
         return docker.run_container(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}))
 
     def cleanup(self) -> None:

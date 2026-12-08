@@ -109,9 +109,9 @@ def build_workspace(
         "-e", "ARCHITECTURE=x86_64",
         "-e", f"FUZZING_LANGUAGE={'c++' if language == 'c++' else 'c'}",
         *([] if allow_network else ["--network", "none"]),
-        "-v", f"{source_dir}:/src_ro:ro",
-        "-v", f"{stage}:/fbv3:ro",
-        "-v", f"{out_dir}:/out",
+        *docker.bind_mount(source_dir, "/src_ro", "ro"),
+        *docker.bind_mount(stage, "/fbv3", "ro"),
+        *docker.bind_mount(out_dir, "/out"),
         base_image, "-c", script,
     ]
     proc = docker.run_container(argv, timeout=timeout_s)

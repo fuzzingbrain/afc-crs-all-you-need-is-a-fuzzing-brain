@@ -159,7 +159,7 @@ class Workspace:
         """
         self.image = image
         name = f"fbv3-ws-{uuid.uuid4().hex[:10]}"
-        r = str(self.root)
+        r = self.root
         argv = [
             "docker", "run", "-d", "--name", name,
             *docker.label_args(self.run_id, "workspace"),
@@ -167,16 +167,16 @@ class Workspace:
             *docker.resource_args(memory_mb, cpus, pids),
             "--cap-add", "SYS_PTRACE", "--security-opt", "seccomp=unconfined",  # gdb
             *([] if network else ["--network", "none"]),
-            "-v", f"{r}:/ws",
-            "-v", f"{r}/src:/ws/src:ro", "-v", f"{r}/src:/src:ro",
-            "-v", f"{r}/out:/ws/out:ro",
-            "-v", f"{r}/harness:/ws/harness:ro",
-            "-v", f"{r}/state:/ws/state:ro",
-            "-v", f"{r}/crashes:/ws/crashes:ro",
-            "-v", f"{TOOLS_DIR}:{CONTAINER_TOOLS}:ro",
+            *docker.bind_mount(r, "/ws"),
+            *docker.bind_mount(r / "src", "/ws/src", "ro"), *docker.bind_mount(r / "src", "/src", "ro"),
+            *docker.bind_mount(r / "out", "/ws/out", "ro"),
+            *docker.bind_mount(r / "harness", "/ws/harness", "ro"),
+            *docker.bind_mount(r / "state", "/ws/state", "ro"),
+            *docker.bind_mount(r / "crashes", "/ws/crashes", "ro"),
+            *docker.bind_mount(TOOLS_DIR, CONTAINER_TOOLS, "ro"),
         ]
         for host, cpath, mode in self.extra_mounts:
-            argv += ["-v", f"{host}:{cpath}:{mode}"]
+            argv += docker.bind_mount(host, cpath, mode)
         argv += ["-w", "/ws", image, "sleep", "infinity"]
         proc = docker.run(argv, timeout=remaining_timeout(300, self.deadline))
         if proc.returncode != 0:

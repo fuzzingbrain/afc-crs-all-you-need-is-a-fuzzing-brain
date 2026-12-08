@@ -128,6 +128,20 @@ def test_session_cleanup_leaves_other_work_in_the_same_run_running():
             docker.run(["docker", "rm", "-f", *containers], timeout=60)
 
 
+def test_real_bind_mount_accepts_colons_commas_quotes_and_unicode(tmp_path):
+    tag = image.ensure_image()
+    root = tmp_path / 'workspace:comma," 中文'
+    ws = Workspace(root=root, run_id=RUN_ID).layout()
+    ws.path("src/input.txt").write_text("exact input\n")
+    ws.start(tag, memory_mb=256, cpus=1, pids=64)
+    try:
+        result = ws.exec(["cat", "/src/input.txt"], timeout=10)
+        assert result.returncode == 0 and result.stdout == b"exact input\n"
+        assert ws.exec(["bash", "-c", "echo bad > /src/input.txt"], timeout=10).returncode != 0
+    finally:
+        ws.stop()
+
+
 def test_a_generated_input_is_produced_inside_the_container(tmp_path):
     """The path create_seed / create_poc take: generator code -> bytes on disk."""
     tag = image.ensure_image()

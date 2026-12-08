@@ -235,8 +235,8 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
             "-e", "FBV3_BUNDLE=/reproducer", "-e", "FBV3_OUTPUT=/work",
             "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
             "-e", "MSAN_OPTIONS=halt_on_error=1:print_stats=0",
-            "-v", f"{source.resolve()}:/source:ro", "-v", f"{artifact.resolve()}:/input:ro",
-            "-v", f"{bundle.resolve()}:/reproducer:ro", "-v", f"{work.resolve()}:/work",
+            *docker.bind_mount(source, "/source", "ro"), *docker.bind_mount(artifact, "/input", "ro"),
+            *docker.bind_mount(bundle, "/reproducer", "ro"), *docker.bind_mount(work, "/work"),
             "-w", "/work", image, "/reproducer/reproduce.sh"]
     _json(out / "command.json", {"argv": argv, "timeout_s": timeout_s,
                                   "input_sha256": sha256(artifact)})
@@ -332,6 +332,7 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
 def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
     args = [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
     script = ('#!/usr/bin/env bash\nset -euo pipefail\n'
+              + docker.BASH_BIND_MOUNT +
               'here="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
               'name="fbv3-replay-$$-$RANDOM"\n'
               'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
@@ -339,7 +340,7 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
               + shlex.join(docker.resource_args(4096, 2.0))
               + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
               + shlex.join(["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}"])
-              + ' -v "$here/runtime:/out:ro" -v "$here/crash_input.bin:/input:ro" '
+              + ' --mount "$(fbv3_mount "$here/runtime" /out ro)" --mount "$(fbv3_mount "$here/crash_input.bin" /input ro)" '
               + shlex.join([image, *args]) + "\n")
     (dest / "replay.sh").write_text(script)
     (dest / "replay.sh").chmod(0o755)
@@ -858,6 +859,7 @@ class TriageStage:
     def _production_script(self, dest: Path, image: str) -> None:
         cfg = self.task.triage
         script = ('#!/usr/bin/env bash\nset -euo pipefail\n'
+                  + docker.BASH_BIND_MOUNT +
                   'here="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
                   'work="$(mktemp -d "$here/reproduction.XXXXXX")"\n'
                   'tar -xzf "$here/../../environment/source.tar.gz" -C "$work"\n'
@@ -869,8 +871,8 @@ class TriageStage:
                   + shlex.join(["-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input", "-e", "FBV3_BUNDLE=/reproducer",
                                 "-e", "FBV3_OUTPUT=/work", "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
                                 "-e", "MSAN_OPTIONS=halt_on_error=1:print_stats=0"])
-                  + ' -v "$work/src:/source:ro" -v "$here/crash_input.bin:/input:ro" '
-                  + ' -v "$here/reproducer:/reproducer:ro" -v "$work/build:/work" -w /work '
+                  + ' --mount "$(fbv3_mount "$work/src" /source ro)" --mount "$(fbv3_mount "$here/crash_input.bin" /input ro)" '
+                  + ' --mount "$(fbv3_mount "$here/reproducer" /reproducer ro)" --mount "$(fbv3_mount "$work/build" /work)" -w /work '
                   + shlex.join([image, "/reproducer/reproduce.sh"]) + "\n")
         (dest / "reproduce.sh").write_text(script)
         (dest / "reproduce.sh").chmod(0o755)

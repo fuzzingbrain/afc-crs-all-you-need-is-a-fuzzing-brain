@@ -1,10 +1,23 @@
 """A dead Docker client must not leave its foreground container running."""
 
 import subprocess
+import csv
+import os
 
 import pytest
 
 from fbv3.sandbox import docker
+
+
+def test_bind_mount_preserves_csv_metacharacters_and_colons(tmp_path):
+    source = tmp_path / 'drive:part, "quoted" 中文\nline'
+    flag, argument = docker.bind_mount(source, "/target", "ro")
+    assert flag == "--mount"
+    assert next(csv.reader([argument])) == ["type=bind", "source=" + str(source), "target=/target", "readonly"]
+    if os.name != "nt":
+        result = subprocess.run(["bash", "-c", docker.BASH_BIND_MOUNT + 'fbv3_mount "$1" /target ro', "mount", str(source)],
+                                check=True, capture_output=True, text=True)
+        assert next(csv.reader([result.stdout])) == next(csv.reader([argument]))
 
 
 @pytest.mark.parametrize("failure", ["timeout", "interrupted", "error"])

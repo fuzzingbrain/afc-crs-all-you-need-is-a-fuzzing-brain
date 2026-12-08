@@ -71,8 +71,8 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
         argv = ["docker", "run", "--rm", "--entrypoint", "", *docker.label_args(run_id, "minimize"),
                 "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(4096, 1.0),
                 "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
-                "-v", f"{runtime.resolve()}:/out:ro", "-v", f"{artifact.resolve()}:/input:ro",
-                "-v", f"{work}:/minimized", "-w", "/minimized", image["reference"], f"/out/{binary}",
+                *docker.bind_mount(runtime, "/out", "ro"), *docker.bind_mount(artifact, "/input", "ro"),
+                *docker.bind_mount(work, "/minimized"), "-w", "/minimized", image["reference"], f"/out/{binary}",
                 "-minimize_crash=1", f"-max_total_time={timeout_s}", "-timeout=10", "-rss_limit_mb=2048",
                 "-exact_artifact_path=/minimized/candidate.bin", "/input"]
         triage._json(root / "command.json", {"argv": argv, "timeout_s": timeout_s})

@@ -10,6 +10,8 @@ build / repro). Nothing here ever touches a container it did not label.
 from __future__ import annotations
 
 import logging
+import csv
+import io
 import math
 import os
 import subprocess
@@ -20,6 +22,11 @@ logger = logging.getLogger(__name__)
 RUN_LABEL = "fbv3.run"
 KIND_LABEL = "fbv3.kind"
 SESSION_LABEL = "fbv3.session"
+BASH_BIND_MOUNT = r'''fbv3_mount() {
+    local source=${1//\"/\"\"}
+    printf 'type=bind,"source=%s",target=%s%s' "$source" "$2" "${3:+,readonly}"
+}
+'''
 
 
 def uid_gid() -> str:
@@ -70,6 +77,19 @@ def label_args(run_id: str, kind: str, session_id: str = "") -> list[str]:
     if session_id:
         args += ["--label", f"{SESSION_LABEL}={session_id}"]
     return args
+
+
+def bind_mount(source, destination: str, mode: str = "rw") -> list[str]:
+    """One bind mount, with Docker's CSV quoting for arbitrary host paths."""
+    from pathlib import Path
+    if mode not in ("ro", "rw") or not destination.startswith("/") or "\0" in destination:
+        raise ValueError("a bind mount needs an absolute target and ro/rw mode")
+    fields = ["type=bind", "source=" + str(Path(source).resolve()), "target=" + destination]
+    if mode == "ro":
+        fields.append("readonly")
+    output = io.StringIO(newline="")
+    csv.writer(output, lineterminator="\r\n").writerow(fields)
+    return ["--mount", output.getvalue().removesuffix("\r\n")]
 
 
 def run(argv: list[str], *, timeout: float, input: bytes | None = None) -> subprocess.CompletedProcess:
@@ -132,5 +152,5 @@ def kill_session_containers(run_id: str, session_id: str) -> int:
 
 def chown_tree(path: str, image: str) -> None:
     """Give a tree a root container wrote back to the host user."""
-    run(["docker", "run", "--rm", "--entrypoint", "", "-v", f"{path}:/t", image,
+    run(["docker", "run", "--rm", "--entrypoint", "", *resource_args(4096, 2.0), *bind_mount(path, "/t"), image,
          "chown", "-R", uid_gid(), "/t"], timeout=600)

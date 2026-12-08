@@ -162,8 +162,10 @@ def test_a_successful_build_prunes_and_can_be_told_not_to(tmp_path, monkeypatch)
             elf(out, name, b"..LLVMFuzzerTestOneInput..")
 
     def run(argv, **kw):
-        out = Path([argv[i + 1].split(":")[0] for i, a in enumerate(argv)
-                    if a == "-v" and argv[i + 1].endswith(":/out")][0])
+        import csv
+        mounts = [dict(field.split("=", 1) for field in next(csv.reader([argv[i + 1]])) if "=" in field)
+                  for i, argument in enumerate(argv) if argument == "--mount"]
+        out = Path(next(item["source"] for item in mounts if item.get("target") == "/out"))
         fake_build(out)
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 

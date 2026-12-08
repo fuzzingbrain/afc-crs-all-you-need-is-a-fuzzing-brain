@@ -205,8 +205,8 @@ def build_harness(
         *docker.resource_args(memory_mb, cpus, 4096),
         "-e", f"FUZZING_ENGINE={engine}", "-e", f"SANITIZER={sanitizer}",
         "-e", "ARCHITECTURE=x86_64", "-e", f"FUZZING_LANGUAGE={'c++' if language == 'c++' else 'c'}",
-        "-v", f"{src_file}:{overlay}:ro",
-        "-v", f"{out_dir}:/out", "-v", f"{work_dir}:/work",
+        *docker.bind_mount(src_file, overlay, "ro"),
+        *docker.bind_mount(out_dir, "/out"), *docker.bind_mount(work_dir, "/work"),
         builder_image, "-c", script,
     ]
     proc = docker.run_container(argv, timeout=timeout_s)

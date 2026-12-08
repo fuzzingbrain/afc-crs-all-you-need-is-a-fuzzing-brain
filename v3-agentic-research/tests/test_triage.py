@@ -200,8 +200,8 @@ def test_reproducer_keeps_full_logs_and_uses_a_clean_bounded_container(tmp_path,
     assert kw["timeout"] == 17
     assert "none" == argv[argv.index("--network") + 1]
     assert any(a.startswith("--memory=") for a in argv)
-    assert str(source) + ":/source:ro" in argv
-    assert not any(":/out" in a for a in argv)
+    assert triage.docker.bind_mount(source, "/source", "ro")[1] in argv
+    assert not any("target=/out" in a for a in argv)
 
 
 @pytest.mark.parametrize("verdict,production,expected", [

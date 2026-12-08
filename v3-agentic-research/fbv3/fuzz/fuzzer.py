@@ -121,11 +121,11 @@ class Fuzzer:
                 cmd += ["-V", str(s.max_total_time)]
             cmd += ["-t", f"{s.per_input_timeout_s * 1000}+", "-m", "none", "-i", "/afl_in", "-o", "/afl_out",
                     "--", f"/out/{s.binary}"]
-            return base + ["-v", f"{s.build_out.resolve()}:/out:ro", "-v", f"{afl_in.resolve()}:/afl_in",
-                           "-v", f"{afl_out.resolve()}:/afl_out", s.image, *cmd]
+            return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
+                           *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
         base += ["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
-                 "-v", f"{s.build_out.resolve()}:/out:ro", "-v", f"{s.corpus.resolve()}:/corpus",
-                 "-v", f"{s.crashes.resolve()}:/crashes", s.image,
+                 *docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(s.corpus, "/corpus"),
+                 *docker.bind_mount(s.crashes, "/crashes"), s.image,
                  f"/out/{s.binary}", "/corpus", "-artifact_prefix=/crashes/", f"-fork={s.fork}",
                  "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1", "-detect_leaks=0", "-reload=1",
                  f"-rss_limit_mb={s.rss_limit_mb}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
@@ -211,7 +211,7 @@ def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: 
             "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none",
             "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
             *docker.resource_args(4096, 2.0),
-            "-v", f"{build_out.resolve()}:/out:ro", "-v", f"{artifact.resolve()}:/input:ro", image]
+            *docker.bind_mount(build_out, "/out", "ro"), *docker.bind_mount(artifact, "/input", "ro"), image]
     argv += [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
     proc = docker.run_container(argv, timeout=timeout_s)
     return (proc.stderr + proc.stdout).decode("utf-8", "replace"), proc.returncode
