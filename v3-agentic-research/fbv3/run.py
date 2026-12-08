@@ -12,6 +12,7 @@ Ctrl-C -- and always removes the containers it labelled.
 
 from __future__ import annotations
 
+import json
 import logging
 import signal
 import threading
@@ -267,6 +268,10 @@ class Runner:
         status, end_reason, error = "completed", "", ""
         logger.info("run %s in %s", self.run_id[:12], self.run_dir)
         try:
+            from fbv3.provenance import runtime_info
+            provenance = self.run_dir / "results/tool.json"
+            provenance.parent.mkdir(parents=True, exist_ok=True)
+            provenance.write_text(json.dumps(runtime_info(), indent=2) + "\n")
             ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log")
             self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id).layout()
             src = self._source()

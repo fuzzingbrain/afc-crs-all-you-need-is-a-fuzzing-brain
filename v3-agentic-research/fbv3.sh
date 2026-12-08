@@ -10,6 +10,22 @@ while [[ $# -gt 0 ]]; do
         *) break ;;
     esac
 done
+action="${1:---help}"
+if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
+    cat <<'HELP'
+FBv3 portable toolbox
+Usage: fbv3.sh [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
+
+Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
+Reports: view RUN, findings RUN, triage RUN, export RUN, reproduce REPORT, sarif RUN
+Continue: resume RUN, feedback RUN FINDING, sync-feedback RUN, policy --help
+Toolbox: start, stop, down, status, logs, shell, engine, import-login
+
+Run COMMAND --help for its complete options. Windows uses fbv3.ps1 with the
+same arguments. See docs/portable.md for installation and workspace examples.
+HELP
+    exit 0
+fi
 if [[ ! "$instance" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
     echo "--instance must contain lowercase letters, digits, underscores or hyphens" >&2; exit 2
 fi
@@ -22,7 +38,6 @@ export FBV3_IMAGE="${FBV3_IMAGE:-fbv3-toolbox:local}"
 command -v docker >/dev/null || { echo "Install Docker Desktop or Docker Engine first." >&2; exit 2; }
 docker compose version >/dev/null || { echo "Docker Compose v2 is required." >&2; exit 2; }
 compose=(docker compose --project-name "$instance" --file "$script_dir/compose.yaml")
-action="${1:---help}"
 case "$action" in
     stop) exec "${compose[@]}" stop ;;
     down) exec "${compose[@]}" down ;;

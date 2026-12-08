@@ -9,6 +9,22 @@ while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instanc
     if ($remaining[0] -eq '--workspace') { $workspace = $remaining[1] } else { $instance = $remaining[1] }
     $remaining.RemoveRange(0, 2)
 }
+$action = if ($remaining.Count) { $remaining[0] } else { '--help' }
+if ($action -in @('--help', '-h', 'help')) {
+    @'
+FBv3 portable toolbox
+Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] COMMAND [ARGS...]
+
+Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
+Reports: view RUN, findings RUN, triage RUN, export RUN, reproduce REPORT, sarif RUN
+Continue: resume RUN, feedback RUN FINDING, sync-feedback RUN, policy --help
+Toolbox: start, stop, down, status, logs, shell, engine, import-login
+
+Run COMMAND --help for its complete options. See docs/portable.md for
+installation and workspace examples.
+'@
+    exit 0
+}
 if ($instance -notmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid --instance name' }
 if (-not (Test-Path -LiteralPath $workspace -PathType Container)) { throw "Workspace is not a directory: $workspace" }
 $env:FBV3_WORKSPACE = (Resolve-Path -LiteralPath $workspace).Path
@@ -27,7 +43,6 @@ function Invoke-Compose([string[]]$Arguments) {
     & docker @compose @Arguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-$action = if ($remaining.Count) { $remaining[0] } else { '--help' }
 switch ($action) {
     'stop' { Invoke-Compose -Arguments @('stop'); exit 0 }
     'down' { Invoke-Compose -Arguments @('down'); exit 0 }

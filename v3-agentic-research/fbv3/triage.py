@@ -281,6 +281,8 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
     info = {"project": task.project, "source_commit": "", "source_dirty": None,
             "runner": _image_ref(task.runner_image or task.builder_image),
             "toolchain": _image_ref(task.builder_image or task.integrate.base_image)}
+    from fbv3.provenance import runtime_info
+    info["fbv3"] = runtime_info()
     if source.is_dir():
         from fbv3.source import git_metadata
         info.update(git_metadata(source))

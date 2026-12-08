@@ -101,3 +101,15 @@ def test_setup_does_not_replace_an_instance_with_active_jobs(fake_docker, launch
     assert result.returncode != 0 and "active FBv3 jobs" in result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     assert not any("build" in call or "up" in call for call in calls)
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    result = subprocess.run([*prefix, "--help"], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0 and "scan SOURCE" in result.stdout
+    assert not commands.exists()

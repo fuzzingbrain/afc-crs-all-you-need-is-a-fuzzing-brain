@@ -26,6 +26,11 @@ git clone https://github.com/rxi/microtar targets/microtar
 ./fbv3.sh view runs/microtar --report
 ```
 
+`./fbv3.sh --help` (or `.\fbv3.ps1 --help`) shows the launcher's top-level
+usage without contacting Docker. `version --json` shows the installed code
+fingerprint and key dependency versions. Every new run saves the same
+information in `results/tool.json`; reproduction attempts retain it too.
+
 `setup` builds the toolbox and prepares the toolchain. The first run downloads
 several images; subsequent runs reuse them. Login prints a URL/code that you
 open in your normal browser. One subscription is enough.

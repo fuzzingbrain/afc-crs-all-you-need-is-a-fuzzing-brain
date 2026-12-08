@@ -145,6 +145,10 @@ def reproduce_report(args) -> int:
 
 
 def add_commands(sub) -> None:
+    from fbv3.provenance import command as version_command
+    p = sub.add_parser("version", help="show the installed code fingerprint and dependency versions")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=version_command)
     from fbv3.continuation import add_command
     add_command(sub)
     from fbv3.findings import add_command as add_findings

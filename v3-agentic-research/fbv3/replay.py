@@ -150,6 +150,8 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     run_id = "replay-" + uuid.uuid4().hex
     result = {"finding_id": record.get("id", finding.name), "mode": "harness" if harness else "production",
               "input_sha256": triage.sha256(artifact), "image": actual, "output": str(root), "matched": False}
+    from fbv3.provenance import runtime_info
+    result["fbv3"] = runtime_info()
     try:
         if harness:
             binary = recipe.get("binary", "")

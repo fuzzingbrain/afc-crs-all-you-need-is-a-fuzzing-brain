@@ -486,6 +486,8 @@ def build_parser() -> argparse.ArgumentParser:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     p.add_argument("-q", "--quiet", action="store_true", help="warnings and errors only")
+    from fbv3.provenance import package_version
+    p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
     sub = p.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", aliases=["scan"], help="scan a source directory or run a task",
