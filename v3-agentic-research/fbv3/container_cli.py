@@ -80,13 +80,15 @@ def import_login(backend: str, *, encoded_stdin: bool = False) -> int:
     if backend not in auth.CHECKS:
         raise ConfigError("import-login expects claude or codex")
     limit = 1024 * 1024
-    transport_limit = 4 * ((limit + 2) // 3) + 2 if encoded_stdin else limit
+    transport_limit = 4 * ((limit + 2) // 3) + 5 if encoded_stdin else limit
     raw = sys.stdin.buffer.read(transport_limit + 1)
     if len(raw) > transport_limit:
         raise ConfigError("credential file is too large")
     if encoded_stdin:
         try:
-            raw = base64.b64decode(raw.rstrip(b"\r\n"), validate=True)
+            # Windows PowerShell 5.1 may add a UTF-8 BOM even to an ASCII
+            # native-command pipeline. It belongs to the transport only.
+            raw = base64.b64decode(raw.removeprefix(b"\xef\xbb\xbf").rstrip(b"\r\n"), validate=True)
         except (ValueError, binascii.Error) as exc:
             raise ConfigError("credential input is not valid base64") from exc
     if len(raw) > limit:

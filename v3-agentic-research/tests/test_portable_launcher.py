@@ -249,7 +249,7 @@ def test_import_login_reads_selected_unicode_file_through_stdin(fake_docker, lau
     assert result.returncode == 0, result.stdout + result.stderr
     transferred = captured.read_bytes()
     if launcher == "powershell":
-        transferred = base64.b64decode(transferred.rstrip(b"\r\n"), validate=True)
+        transferred = base64.b64decode(transferred.removeprefix(b"\xef\xbb\xbf").rstrip(b"\r\n"), validate=True)
     assert transferred.decode("utf-8").rstrip("\r\n") == payload
     assert "fake-only-" not in commands.read_text() + result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]

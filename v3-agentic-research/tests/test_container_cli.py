@@ -152,6 +152,8 @@ def test_encoded_login_restores_exact_bytes_and_rejects_bad_transport(tmp_path, 
         return container_cli.main(["import-login", "codex", "--encoded-stdin"])
     assert imported(base64.b64encode(payload) + b"\r\n") == 0
     assert destination.read_bytes() == payload
+    assert imported(b"\xef\xbb\xbf" + base64.b64encode(payload) + b"\r\n") == 0
+    assert destination.read_bytes() == payload
     for malformed in (b"not base64?", base64.b64encode(b"[]"), base64.b64encode(b"x" * (1024 * 1024 + 1))):
         assert imported(malformed) == 2
         assert destination.read_bytes() == payload
