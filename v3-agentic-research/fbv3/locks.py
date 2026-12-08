@@ -3,12 +3,40 @@
 from __future__ import annotations
 
 import json
+import errno
 import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from fbv3.config import ConfigError
+
+
+def lock_held(path: Path) -> bool | None:
+    """Observe an existing lock without changing its owner metadata."""
+    if path.is_symlink():
+        return None
+    try:
+        descriptor = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            return False
+        except OSError as exc:
+            return True if exc.errno in (errno.EACCES, errno.EAGAIN) else None
+    finally:
+        os.close(descriptor)
 
 
 @contextmanager

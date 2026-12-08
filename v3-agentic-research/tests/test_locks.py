@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from fbv3.config import ConfigError
-from fbv3.locks import file_lock, run_lock
+from fbv3.locks import file_lock, run_lock, lock_held
 
 
 def test_second_process_cannot_edit_the_same_run_and_exit_releases_lock(tmp_path):
@@ -19,6 +19,9 @@ def test_second_process_cannot_edit_the_same_run_and_exit_releases_lock(tmp_path
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     try:
         assert process.stdout.readline().strip() == "locked"
+        before = lock.read_bytes()
+        assert lock_held(lock) is True
+        assert lock.read_bytes() == before
         with pytest.raises(ConfigError, match="another operation"):
             with file_lock(lock, "second editor"):
                 pytest.fail("overlapping writer acquired the lock")
@@ -28,9 +31,11 @@ def test_second_process_cannot_edit_the_same_run_and_exit_releases_lock(tmp_path
     with file_lock(lock, "after crash"):
         assert lock.is_file()
     assert lock.is_file()
+    assert lock_held(lock) is False
 
 
 def test_run_lock_does_not_create_an_unknown_run(tmp_path):
+    assert lock_held(tmp_path / "absent" / "edit.lock") is False
     with pytest.raises(ConfigError, match="no run found"):
         with run_lock(tmp_path / "absent", "triage"):
             pass

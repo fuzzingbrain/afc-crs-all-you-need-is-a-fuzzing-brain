@@ -6,6 +6,7 @@ import json
 import os
 import time
 import uuid
+from pathlib import Path
 
 from fbv3.runtime.process import identity, owner_state
 
@@ -35,7 +36,10 @@ def current(store) -> dict:
     except (ValueError, TypeError):
         return {}
     state = owner_state(value.get("owner") or {})
-    return {**value, "owner_state": state, "running": state == "owned",
+    from fbv3.locks import lock_held
+    held = lock_held(Path(store.run_dir) / ".fbv3-edit.lock") if state == "foreign" else None
+    return {**value, "owner_state": state, "running": state == "owned" or held is True,
+            "activity_evidence": "owner_identity" if state == "owned" else "run_lock" if held else "unverified",
             "elapsed_seconds": round(max(0, time.time() - value.get("started_at", time.time())), 1)}
 
 
