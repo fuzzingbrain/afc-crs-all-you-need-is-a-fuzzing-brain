@@ -70,7 +70,8 @@ def cmd_policy(args) -> int:
         repository = data.get("repository") or policy.repository_name(Path(args.src))
         if not repository:
             raise ConfigError("configure the upstream owner/repository with `policy init --repository`")
-        result = policy.find_existing_issues(path, repository, {"top_frames": [[args.function, "", 0]]}, limit=args.limit)
+        result = policy.find_existing_issues(path, repository, {"top_frames": [[args.function, "", 0]]},
+                                             limit=args.limit, refresh=args.refresh)
         print(json.dumps({**result, "candidates": [{k: v for k, v in item.items() if k != "body"}
                          for item in result["candidates"]]}, indent=2, ensure_ascii=False))
         return 1 if result["error"] else 0
@@ -227,6 +228,7 @@ def add_commands(sub) -> None:
         if action == "search":
             c.add_argument("--function", required=True)
             c.add_argument("--limit", type=int, default=5)
+            c.add_argument("--refresh", action="store_true", help="bypass the short-lived upstream search cache")
         c.set_defaults(func=cmd_policy)
     p = sub.add_parser("feedback", help="record upstream feedback and optionally retriage a finding")
     p.add_argument("run_dir")

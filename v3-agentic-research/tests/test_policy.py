@@ -177,9 +177,34 @@ def test_existing_issue_lookup_stays_in_the_selected_repository(contract, monkey
     assert policy.evaluate_existing_issues(lookup, [])["unresolved"] == [url]
     assessments = [{"url": url, "same_defect": True, "evidence": "Same copy at parser.c:20."}]
     assert policy.evaluate_existing_issues(lookup, assessments)["matched"][0]["url"] == url
+    count = len(calls)
+    assert policy.find_existing_issues(path, "owner/lib", crash)["cache_hit"]
+    assert len(calls) == count
     monkeypatch.setattr(policy, "_github_json", lambda endpoint: {"items": [{"html_url": "https://github.com/other/lib/issues/9"}]})
-    rejected = policy.find_existing_issues(path, "owner/lib", crash)
+    rejected = policy.find_existing_issues(path, "owner/lib", crash, refresh=True)
     assert rejected["error"] and not rejected["candidates"]
+
+
+def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contract, monkeypatch):
+    source, path, rule = contract
+    clock = [1000]
+    monkeypatch.setattr(policy.time, "time", lambda: clock[0])
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        return {"items": []}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    crash = {"top_frames": [["parse_schema", "parser.c", 20]]}
+    policy.find_existing_issues(path, "owner/lib", crash)
+    assert len(calls) == 2
+    clock[0] += 301
+    assert not policy.find_existing_issues(path, "owner/lib", crash).get("cache_hit")
+    assert len(calls) == 4
+    def failed(endpoint):
+        raise OSError("offline")
+    monkeypatch.setattr(policy, "_github_json", failed)
+    assert policy.find_existing_issues(path, "owner/lib", crash, refresh=True)["error"] == "offline"
+    assert policy.find_existing_issues(path, "owner/lib", crash)["cache_hit"]
 
 
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
@@ -252,3 +277,19 @@ def test_feedback_sync_imports_each_text_revision_once(tmp_path, monkeypatch):
     finally:
         store.close()
     assert len(list((root / "results/history").iterdir())) == 2
+
+
+def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract, monkeypatch):
+    _, path, _ = contract
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            kind = "pull" if "pull-request" in endpoint else "issues"
+            return {"items": [{"html_url": f"https://github.com/owner/lib/{kind}/{i}"} for i in (range(11, 16) if kind == "pull" else range(1, 6))]}
+        number = endpoint.rsplit("/", 1)[-1]
+        kind = "pull" if int(number) > 10 else "issues"
+        return {"html_url": f"https://github.com/owner/lib/{kind}/{number}", "body": "parser fix", "user": {"login": "author"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert not result["error"]
+    assert len(result["candidates"]) == 5
+    assert any("/pull/" in item["url"] for item in result["candidates"])

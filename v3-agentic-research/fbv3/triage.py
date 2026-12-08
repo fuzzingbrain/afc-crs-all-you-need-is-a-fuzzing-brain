@@ -582,7 +582,8 @@ class TriageStage:
                 return rec
             evidence["stable_replay"] = rec["stable_replay"]
             repository = contract.get("repository") or upstream.repository_name(self.source)
-            lookup = (upstream.find_existing_issues(proxy, repository, expected) if cfg.upstream_lookup else
+            lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
+                        cache_seconds=cfg.upstream_cache_seconds) if cfg.upstream_lookup else
                       {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)

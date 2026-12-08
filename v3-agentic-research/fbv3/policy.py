@@ -102,7 +102,7 @@ def _save_document(proxy: Path, document: dict) -> None:
     history = path.parent / "history" / path.stem / (digest + ".json")
     history.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with history.open("x") as stream:
+        with os.fdopen(os.open(history, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
             json.dump(document, stream, indent=2, ensure_ascii=False)
             stream.write("\n")
     except FileExistsError:
@@ -373,7 +373,8 @@ def sync_upstream_statements(proxy: Path, url: str, *, repository: str) -> list[
     return [doc for doc in found if doc["verified_maintainer"] and doc["body"].strip()]
 
 
-def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5) -> dict:
+def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
+                         cache_seconds: int = 300, refresh: bool = False) -> dict:
     """Search only the selected upstream repository for the located fault."""
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
@@ -384,29 +385,58 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     function = str(frames[0][0]).split("(", 1)[0].strip() if frames else ""
     if not re.fullmatch(r"[A-Za-z_~][A-Za-z0-9_:~]*", function):
         return result
+    if cache_seconds < 0:
+        raise ConfigError("upstream lookup cache duration must be nonnegative")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([2, repository.lower(), function, limit]).encode()) + ".json")
+    if cache_seconds and not refresh:
+        try:
+            saved = json.loads(cache.read_text())
+            cached = saved["result"]
+            valid = 0 <= time.time() - saved["fetched_at"] < cache_seconds and cached["repository"] == repository and not cached.get("error")
+            for candidate in cached["candidates"]:
+                _issue_reference(candidate["url"], repository)
+                valid &= _hash(candidate["body"].encode()) == candidate["body_sha256"]
+            if valid:
+                return {**cached, "cache_hit": True}
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
     seen = set()
     try:
+        lists = []
         for kind in ("issue", "pull-request"):
             query = f'repo:{repository} is:{kind} "{function}"'
             result["queries"].append(query)
             data = _github_json("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}))
             if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                 raise ConfigError("upstream search response has no issue list")
-            for item in data["items"]:
-                url = item.get("html_url", "")
-                _issue_reference(url, repository)
-                if url in seen:
-                    continue
-                document = import_upstream_statement(proxy, url, repository=repository)
-                result["candidates"].append({"url": url, "title": item.get("title", ""),
-                    "state": item.get("state", ""), "body": document["body"],
-                    "author": document["author"], "verified_maintainer": document["verified_maintainer"],
-                    "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())})
-                seen.add(url)
-                if len(seen) >= limit:
-                    return result
+            lists.append(data["items"])
+        # Alternate issue and PR hits so many duplicate issue reports cannot
+        # hide a matching fix pull request from the bounded review queue.
+        items = [items[i] for i in range(limit) for items in lists if i < len(items)]
+        for item in items:
+            url = item.get("html_url", "")
+            _issue_reference(url, repository)
+            if url in seen:
+                continue
+            document = import_upstream_statement(proxy, url, repository=repository)
+            result["candidates"].append({"url": url, "title": item.get("title", ""),
+                "state": item.get("state", ""), "body": document["body"],
+                "author": document["author"], "verified_maintainer": document["verified_maintainer"],
+                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())})
+            seen.add(url)
+            if len(seen) >= limit:
+                break
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
         result["error"] = str(exc)
+    if not result["error"] and cache_seconds:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=".search-", dir=cache.parent)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump({"fetched_at": time.time(), "result": result}, stream, ensure_ascii=False)
+            os.replace(temporary, cache)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
     return result
 
 
@@ -435,7 +465,7 @@ def new_feedback(*, project: str, finding_id: str, decision: str, message: str, 
 def save_feedback(proxy: Path, feedback: dict) -> None:
     dest = proxy.parent / "feedback" / (feedback["id"] + ".json")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with dest.open("x") as stream:
+    with os.fdopen(os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
         json.dump(feedback, stream, indent=2, ensure_ascii=False)
         stream.write("\n")
 

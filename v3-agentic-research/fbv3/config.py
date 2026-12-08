@@ -229,6 +229,8 @@ class TriageConfig:
     policy_dir: str = ""
     security_proxy: str = ""
     upstream_lookup: bool = True
+    upstream_cache_seconds: int = 300
+    upstream_lookup_limit: int = 5
     allow_image_change: bool = False  # retriage with an explicitly accepted replacement image
 
 
@@ -375,6 +377,10 @@ class Task:
             raise ConfigError("triage time and resource limits must be positive")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
+        if self.triage.upstream_cache_seconds < 0:
+            raise ConfigError("triage.upstream_cache_seconds must be nonnegative")
+        if not 1 <= self.triage.upstream_lookup_limit <= 20:
+            raise ConfigError("triage.upstream_lookup_limit must be between 1 and 20")
         if not 0 <= self.limits.wall_time_seconds <= TIMEOUT_MAX:
             raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
         if self.agents.max_sessions < 1:

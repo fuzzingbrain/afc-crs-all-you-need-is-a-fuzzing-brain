@@ -37,6 +37,11 @@ For private upstream repositories or authenticated GitHub rate limits, set
 launchers pass the variable by name only to commands that need upstream access.
 It is not stored in the Compose service configuration, and reasoning sessions
 receive an environment with these credentials removed.
+Successful searches are cached for five minutes per repository, function, and
+result limit. Use `policy search ... --refresh` to refetch immediately, or set
+`triage.upstream_cache_seconds=0` to disable the cache. Failed searches never
+replace a successful cached result. Imported private correspondence and search
+documents are written with owner-only file permissions.
 
 A finished run can be moved to another workspace and retriaged there. Saved
 crash paths resolve inside the moved run. Image identities include a digest of
