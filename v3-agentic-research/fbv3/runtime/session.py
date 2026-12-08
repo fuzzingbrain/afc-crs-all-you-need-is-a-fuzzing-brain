@@ -129,6 +129,7 @@ class Session:
             "tools": list(self.tools),
             "session_id": self.session_id,
             "session_dir": str(d),
+            "session_deadline": min(float(self.ctx.get("session_deadline") or float("inf")), time.monotonic() + self.timeout_s),
         }
         ctx_path = d / "ctx.json"
         ctx_path.write_text(json.dumps(ctx, indent=2, default=str) + "\n")
@@ -219,6 +220,12 @@ class Session:
             if proc.poll() is None:
                 _kill_group(proc)
                 proc.wait(timeout=10)
+            if self.ctx.get("run_id") and set(self.tools) & {"build_harness", "build_project", "verify_reproducer"}:
+                try:
+                    from fbv3.sandbox.docker import kill_session_containers
+                    kill_session_containers(self.ctx["run_id"], self.session_id)
+                except Exception as exc:  # noqa: BLE001 -- preserve the agent result
+                    logger.warning("session container cleanup failed for %s: %s", self.session_id, exc)
 
     def _collect(self, proc, res: SessionResult, done: threading.Event) -> SessionResult:
         stop_reason = {"why": ""}

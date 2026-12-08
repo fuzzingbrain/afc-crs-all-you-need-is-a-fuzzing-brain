@@ -109,6 +109,25 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
     assert "fbv3-ws" in (tmp_path / "ws" / "logs" / "container.json").read_text()
 
 
+def test_session_cleanup_leaves_other_work_in_the_same_run_running():
+    tag = image.ensure_image()
+    containers = []
+    try:
+        for session in ("one", "two"):
+            created = docker.run(["docker", "run", "-d", "--network", "none",
+                *docker.resource_args(128, 1, 64), *docker.label_args(RUN_ID, "build", session),
+                tag, "sleep", "120"], timeout=30)
+            assert created.returncode == 0, created.stderr.decode()
+            containers.append(created.stdout.decode().strip())
+        assert docker.kill_session_containers(RUN_ID, "one") == 1
+        assert docker.run(["docker", "inspect", containers[0]], timeout=30).returncode != 0
+        alive = docker.run(["docker", "inspect", "--format", "{{.State.Running}}", containers[1]], timeout=30)
+        assert alive.returncode == 0 and alive.stdout.strip() == b"true"
+    finally:
+        if containers:
+            docker.run(["docker", "rm", "-f", *containers], timeout=60)
+
+
 def test_a_generated_input_is_produced_inside_the_container(tmp_path):
     """The path create_seed / create_poc take: generator code -> bytes on disk."""
     tag = image.ensure_image()

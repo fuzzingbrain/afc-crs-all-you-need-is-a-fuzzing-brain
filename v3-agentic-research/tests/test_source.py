@@ -19,6 +19,30 @@ def test_snapshot_is_independent_of_later_checkout_edits(tmp_path):
     assert original.read_text() == "later edit\n"
 
 
+def test_cancelled_snapshot_never_publishes_a_partial_tree(tmp_path, monkeypatch):
+    import threading
+    from fbv3 import source as source_module
+    from fbv3.budget import BudgetExpired
+    source = tmp_path / "checkout"
+    source.mkdir()
+    (source / "one.c").write_text("one")
+    (source / "two.c").write_text("two")
+    destination = tmp_path / "saved"
+    destination.mkdir()
+    stopped = threading.Event()
+    real_copy = source_module._copy_file
+    def copy_and_stop(*args, **kwargs):
+        value = real_copy(*args, **kwargs)
+        stopped.set()
+        return value
+    monkeypatch.setattr(source_module, "_copy_file", copy_and_stop)
+    with pytest.raises(BudgetExpired):
+        snapshot_source(source, destination, stopped=stopped)
+    assert destination.is_dir() and not list(destination.iterdir())
+    assert not list(tmp_path.glob(".fbv3-source-*"))
+    assert (source / "one.c").read_text() == "one"
+
+
 def test_scanning_current_directory_excludes_current_and_previous_runs(tmp_path):
     source = tmp_path / "checkout"
     current = source / "runs/current"

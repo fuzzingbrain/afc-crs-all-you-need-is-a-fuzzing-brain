@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fbv3 import prompts
+from fbv3.budget import BudgetExpired, pool_timeout
 from fbv3.build.builder import build_harness
 from fbv3.config import Target, Task
 from fbv3.harness.principles import static_findings
@@ -206,6 +207,7 @@ class HarnessStage:
         best: dict | None = None  # the last candidate that passed the gate
         outcome = HarnessOutcome(slug, "failed")
         for round_no in range(1, hc.max_rounds + 1):
+            pool_timeout(self.pool, 1)
             outcome.rounds = round_no
             system, task = prompts.harness(
                 project=self.task.project, function=target.function, description=target.description,
@@ -293,7 +295,11 @@ class HarnessStage:
         shutil.copytree(best["build_out"], addr, symlinks=True)
         builds["address"] = str(addr)
         for san in ["coverage", *[s for s in hc.sanitizers if s != "address"]]:
-            res = self._build_final(best, san, final / f"_{san}")
+            try:
+                res = self._build_final(best, san, final / f"_{san}")
+            except BudgetExpired:
+                self.store.emit("final_build_deferred", target=slug, sanitizer=san, reason="wall-clock budget exhausted")
+                break
             if res.ok:
                 builds[san] = res.out_dir
             else:
@@ -318,13 +324,13 @@ class HarnessStage:
                 source_dir=Path(self.integration.source_dir), build_sh=self.integration.build_sh,
                 harness_files={self.integration.harness_path: best["code"]}, build_dir=build_dir,
                 sanitizer=sanitizer, engine=self.task.engine, language=self.task.language,
-                run_id=self.run_id, timeout_s=self.task.integrate.build_timeout_s,
+                run_id=self.run_id, timeout_s=pool_timeout(self.pool, self.task.integrate.build_timeout_s),
                 memory_mb=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus,
                 allow_network=self.task.integrate.allow_network, expected_binary=best["binary"])
         return build_harness(builder_image=self.task.builder_image, overlay=best["overlay"],
                              source=best["code"], build_dir=build_dir, sanitizer=sanitizer,
                              engine=self.task.engine, language=self.task.language, run_id=self.run_id,
-                             timeout_s=hc.build_timeout_s, memory_mb=hc.build_memory_mb,
+                             timeout_s=pool_timeout(self.pool, hc.build_timeout_s), memory_mb=hc.build_memory_mb,
                              cpus=hc.build_cpus, expected_binary=best["binary"])
 
     def run(self, targets: list[Target], deadline: float | None = None) -> list[HarnessOutcome]:
@@ -334,6 +340,9 @@ class HarnessStage:
                 break
             try:
                 out.append(self.run_target(t))
+            except BudgetExpired:
+                logger.info("harness stage stopped before %s completed: wall-clock budget exhausted", t.slug())
+                break
             except Exception as exc:  # noqa: BLE001 -- one target's failure must not end the run
                 logger.exception("harness stage failed for %s", t.slug())
                 self.store.set_harness(t.slug(), "failed", notes=f"{type(exc).__name__}: {exc}")

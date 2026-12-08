@@ -124,7 +124,7 @@ class AgentPool:
                                          error="not enough time left after waiting for a slot")
                 session = self._make(
                     role=role, backend=backend, session_root=session_root, system_prompt=system,
-                    task_prompt=task, tools=tools, ctx=ctx, tool_python=self.tool_python,
+                    task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline}, tool_python=self.tool_python,
                     model=rc.model if backend == rc.backend else "",
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=stopped,

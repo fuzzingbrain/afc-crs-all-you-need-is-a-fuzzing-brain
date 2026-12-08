@@ -209,6 +209,26 @@ def test_the_smoke_script_bounds_the_run():
     assert "-detect_leaks=0" in script  # no leak challenges: a leak is not the bug we want
 
 
+def test_smoke_paths_survive_shell_metacharacters_and_unicode(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
+        pytest.skip("requires a POSIX shell and timeout")
+    binary = tmp_path / "fuzz '$(touch INJECTED)' 中文"
+    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FBV3_TEST_ARGV"\nprintf "#2 INITED cov: 5 ft: 6\\n"\n')
+    binary.chmod(0o755)
+    corpus = tmp_path / "corpus '$(touch INJECTED)' 中文"
+    captured = tmp_path / "arguments.txt"
+    result = subprocess.run(["bash", "-c", smoke.script(str(binary), str(corpus), 5)], cwd=tmp_path,
+        env={**os.environ, "FBV3_TEST_ARGV": str(captured)}, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0 and "cov: 5 ft: 6" in result.stdout
+    args = captured.read_text().splitlines()
+    assert args[0] == str(corpus) and "-artifact_prefix=" + str(corpus) + "/" in args
+    assert not (tmp_path / "INJECTED").exists()
+
+
 def test_docker_failing_is_not_a_verdict_on_the_harness():
     for text in ("Error: No such container: fbv3-ws-abc",
                  "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",

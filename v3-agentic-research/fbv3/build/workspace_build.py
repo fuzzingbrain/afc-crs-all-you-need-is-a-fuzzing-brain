@@ -59,6 +59,7 @@ def build_workspace(
     engine: str = "libfuzzer",
     language: str = "c",
     run_id: str = "",
+    session_id: str = "",
     timeout_s: int = 3600,
     memory_mb: int = 8192,
     cpus: float = 4.0,
@@ -102,7 +103,7 @@ def build_workspace(
 
     argv = [
         "docker", "run", "--rm", "--entrypoint", "bash",
-        *docker.label_args(run_id, "build"),
+        *docker.label_args(run_id, "build", session_id),
         *docker.resource_args(memory_mb, cpus, 4096),
         "-e", f"FUZZING_ENGINE={engine}", "-e", f"SANITIZER={sanitizer}",
         "-e", "ARCHITECTURE=x86_64",

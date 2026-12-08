@@ -7,24 +7,36 @@ import json
 import shutil
 import subprocess
 import urllib.parse
+import uuid
 from pathlib import Path
 
 from fbv3.config import ConfigError
+from fbv3.budget import remaining_timeout
 
 
-def _copy_file(source: str, destination: str) -> str:
+def _copy_file(source: str, destination: str, *, deadline=None, stopped=None) -> str:
     """Use a copy-on-write clone where supported, never a shared hard link."""
+    remaining_timeout(1, deadline, stopped)
     try:
         import fcntl
         with open(source, "rb") as src, open(destination, "wb") as dst:
             fcntl.ioctl(dst.fileno(), 0x40049409, src.fileno())  # Linux FICLONE
-        shutil.copystat(source, destination)
-        return destination
     except (ImportError, OSError):
-        return shutil.copy2(source, destination)
+        if deadline is None and stopped is None:
+            return shutil.copy2(source, destination)
+        with open(source, "rb") as src, open(destination, "wb") as dst:
+            while True:
+                remaining_timeout(1, deadline, stopped)
+                block = src.read(8 * 1024 * 1024)
+                if not block:
+                    break
+                dst.write(block)
+    remaining_timeout(1, deadline, stopped)
+    shutil.copystat(source, destination)
+    return destination
 
 
-def _snapshot_tree(source: Path, destination: Path, *, exclude=()) -> Path:
+def _snapshot_tree(source: Path, destination: Path, *, exclude=(), deadline=None, stopped=None) -> Path:
     """Copy the working tree without following links beyond the selected tree.
 
     Excluding FBv3 output directories also makes `cd library; fbv3 scan .`
@@ -42,6 +54,7 @@ def _snapshot_tree(source: Path, destination: Path, *, exclude=()) -> Path:
     links: dict[Path, Path] = {}
 
     def ignored(directory, names):
+        remaining_timeout(1, deadline, stopped)
         skipped = set()
         for name in names:
             path = Path(directory) / name
@@ -67,8 +80,10 @@ def _snapshot_tree(source: Path, destination: Path, *, exclude=()) -> Path:
     if destination.exists():
         destination.rmdir()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, destination, symlinks=True, copy_function=_copy_file, ignore=ignored)
+    shutil.copytree(source, destination, symlinks=True,
+                    copy_function=lambda src, dst: _copy_file(src, dst, deadline=deadline, stopped=stopped), ignore=ignored)
     for relative, target in links.items():
+        remaining_timeout(1, deadline, stopped)
         path = destination / relative
         if path.is_symlink():
             path.unlink()
@@ -83,11 +98,11 @@ def git_environment() -> dict[str, str]:
     return env
 
 
-def _config_value(config: Path, name: str) -> str:
+def _config_value(config: Path, name: str, *, deadline=None, stopped=None) -> str:
     if not config.is_file() or not config.resolve().is_relative_to(config.parent.resolve()):
         return ""
     result = subprocess.run(["git", "config", "--file", str(config), "--no-includes", "--get", name],
-                            capture_output=True, text=True, timeout=30, check=False, env=git_environment())
+                            capture_output=True, text=True, timeout=remaining_timeout(30, deadline, stopped), check=False, env=git_environment())
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -129,14 +144,15 @@ def _git_metadata(source: Path) -> tuple[Path, Path] | None:
     return directory, common
 
 
-def _copy_git_metadata(directory: Path, common: Path, destination: Path) -> None:
+def _copy_git_metadata(directory: Path, common: Path, destination: Path, *, deadline=None, stopped=None) -> None:
     transient = {"config", "config.worktree", "hooks", "logs", "worktrees", "modules", "FETCH_HEAD",
         "ORIG_HEAD", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "CHERRY_PICK_HEAD", "REVERT_HEAD",
         "REBASE_HEAD", "AUTO_MERGE", "COMMIT_EDITMSG", "rebase-apply", "rebase-merge", "sequencer"}
     omitted = tuple(common / name for name in transient)
-    _snapshot_tree(common, destination, exclude=omitted)
+    _snapshot_tree(common, destination, exclude=omitted, deadline=deadline, stopped=stopped)
     if directory != common:
         for item in directory.iterdir():
+            remaining_timeout(1, deadline, stopped)
             if item.name in transient | {"commondir", "gitdir", "locked"} or item.name.endswith(".lock"):
                 continue
             target = destination / item.name
@@ -145,15 +161,15 @@ def _copy_git_metadata(directory: Path, common: Path, destination: Path) -> None
             if item.is_dir():
                 if target.exists():
                     shutil.rmtree(target)
-                _snapshot_tree(item, target)
+                _snapshot_tree(item, target, deadline=deadline, stopped=stopped)
             elif item.is_file():
-                _copy_file(str(item), str(target))
+                _copy_file(str(item), str(target), deadline=deadline, stopped=stopped)
     for path in destination.rglob("*.lock"):
         if path.is_file() or path.is_symlink():
             path.unlink()
-    origin = _safe_remote(_config_value(common / "config", "remote.origin.url"))
-    object_format = _config_value(common / "config", "extensions.objectFormat")
-    ref_storage = _config_value(common / "config", "extensions.refStorage")
+    origin = _safe_remote(_config_value(common / "config", "remote.origin.url", deadline=deadline, stopped=stopped))
+    object_format = _config_value(common / "config", "extensions.objectFormat", deadline=deadline, stopped=stopped)
+    ref_storage = _config_value(common / "config", "extensions.refStorage", deadline=deadline, stopped=stopped)
     extensions = {key: value for key, value in (("objectFormat", object_format), ("refStorage", ref_storage))
                   if value in ("sha256", "reftable")}
     config = "[core]\n\trepositoryformatversion = " + ("1" if extensions else "0") + "\n\tbare = false\n\tfilemode = false\n"
@@ -175,17 +191,18 @@ def _copy_git_metadata(directory: Path, common: Path, destination: Path) -> None
         alternates.write_text("\n".join(references) + "\n")
         result = subprocess.run(["git", "--git-dir", str(destination), "-c", "pack.threads=1",
             "-c", "pack.windowMemory=64m", "repack", "-a", "-d"], capture_output=True,
-            timeout=1800, check=False, env=git_environment())
+            timeout=remaining_timeout(1800, deadline, stopped), check=False, env=git_environment())
         if result.returncode:
             raise ConfigError("could not make the source Git object store self-contained")
         alternates.unlink()
 
 
-def snapshot_source(source: Path, destination: Path, *, exclude=()) -> Path:
+def _snapshot_source_into(source: Path, destination: Path, *, exclude=(), deadline=None, stopped=None) -> Path:
     """Freeze source and portable Git metadata without sharing writable inodes."""
     source = source.resolve(strict=True)
     repositories = {}
     for directory, directories, files in os.walk(source, followlinks=False):
+        remaining_timeout(1, deadline, stopped)
         root = Path(directory)
         if ".git" in directories or ".git" in files:
             try:
@@ -202,10 +219,30 @@ def snapshot_source(source: Path, destination: Path, *, exclude=()) -> Path:
             if not any((root / name).resolve() == Path(item).resolve() for item in exclude)
             and not ((root / name) / ".fbv3-run").is_file()]
     omissions = (*exclude, *(source / relative / ".git" for relative in repositories))
-    result = _snapshot_tree(source, destination, exclude=omissions)
+    result = _snapshot_tree(source, destination, exclude=omissions, deadline=deadline, stopped=stopped)
     for relative, metadata in repositories.items():
-        _copy_git_metadata(*metadata, result / relative / ".git")
+        _copy_git_metadata(*metadata, result / relative / ".git", deadline=deadline, stopped=stopped)
     return result
+
+
+def snapshot_source(source: Path, destination: Path, *, exclude=(), deadline=None, stopped=None) -> Path:
+    """Publish only a complete source snapshot; cancellation leaves no partial tree."""
+    source, destination = source.resolve(strict=True), destination.resolve()
+    if source == destination or source.is_relative_to(destination):
+        raise ConfigError("source snapshot destination must not contain the source tree")
+    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+        raise ConfigError(f"source snapshot destination is not empty: {destination}")
+    staging = destination.with_name(".fbv3-source-" + uuid.uuid4().hex)
+    try:
+        _snapshot_source_into(source, staging, exclude=(*exclude, destination), deadline=deadline, stopped=stopped)
+        remaining_timeout(1, deadline, stopped)
+        if destination.exists():
+            destination.rmdir()
+        staging.rename(destination)
+        return destination
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
 
 
 def git_metadata(source: Path) -> dict:

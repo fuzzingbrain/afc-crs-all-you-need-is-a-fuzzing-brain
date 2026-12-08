@@ -8,6 +8,7 @@ written into its own session directory.
 from __future__ import annotations
 
 import re
+import shlex
 import uuid
 from typing import Callable
 
@@ -87,12 +88,13 @@ def script(binary: str, corpus: str, seconds: int) -> str:
     covered nothing. The counters are grepped out separately first.
     """
     log = f"{corpus}.log"
-    return (f"mkdir -p {corpus}; timeout {seconds + 30} {binary} {corpus} -max_total_time={seconds} "
+    qlog, qcorpus = shlex.quote(log), shlex.quote(corpus)
+    return (f"mkdir -p {qcorpus}; timeout {seconds + 30} {shlex.quote(binary)} {qcorpus} -max_total_time={seconds} "
             f"-timeout=10 -rss_limit_mb=2048 -detect_leaks=0 -print_final_stats=1 "
-            f"-artifact_prefix={corpus}/ > {log} 2>&1; "
-            f"grep -aE '\\bcov: [0-9]+' {log} | tail -3; "
-            f"grep -aE 'ERROR: |SUMMARY: ' {log} | head -4; "
-            f"echo '{TAIL_MARK}'; tail -c 30000 {log}")
+            f"{shlex.quote('-artifact_prefix=' + corpus + '/')} > {qlog} 2>&1; "
+            f"grep -aE '\\bcov: [0-9]+' {qlog} | tail -3; "
+            f"grep -aE 'ERROR: |SUMMARY: ' {qlog} | head -4; "
+            f"echo '{TAIL_MARK}'; tail -c 30000 {qlog}")
 
 
 def infra_failure(text: str) -> str:

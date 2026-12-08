@@ -65,7 +65,7 @@ class FakeWorkspace:
                       "#512 NEW cov: 400 ft: 430 exec/s: 9000 rss: 35Mb\n")
 
     def layout(self):
-        for n in ("builds", "sessions", "out/address", "logs", "out/llvm"):
+        for n in ("src", "builds", "sessions", "out/address", "logs", "out/llvm"):
             (self.root / n).mkdir(parents=True, exist_ok=True)
         return self
 
@@ -155,10 +155,25 @@ def test_an_instrumented_build_passes_and_carries_both_builds(tmp_path, monkeypa
     assert out.status == "integrated" and out.usable
     assert out.binary == "mylib_fuzzer" and out.harness_path == "fuzz/h.c"
     assert set(out.builds) == {"address", "coverage"}  # the directed stage needs both
-    assert out.build_sh == GOOD_SH and out.source_dir == str(tmp_path / "src")
+    assert out.build_sh == GOOD_SH and out.source_dir == str(ws.path("src"))
     assert Path(out.source_path).read_text() == HARNESS
     assert [k["sanitizer"] for k in built] == ["coverage"]
     assert store.harnesses()[0]["status"] == "integrated"
+
+
+def test_integration_builds_use_the_saved_source_when_original_changes(tmp_path, monkeypatch):
+    stage, pool, _, ws, built = make(tmp_path, monkeypatch)
+    original = tmp_path / "src" / "mylib.c"
+    saved = ws.path("src/mylib.c")
+    original.write_text("original revision")
+    saved.write_text(original.read_text())
+    original.write_text("changed during the scan")
+    pool.files["integrator"] = submission(tmp_path)
+    outcome = stage.run(Target("mylib_parse"))
+    assert stage._ctx("integrate")["source_dir"] == str(saved.parent)
+    assert outcome.source_dir == str(saved.parent)
+    assert built and all(Path(item["source_dir"]) == saved.parent for item in built)
+    assert (Path(outcome.source_dir) / "mylib.c").read_text() == "original revision"
 
 
 def test_a_coverage_build_that_fails_is_reported_not_passed(tmp_path, monkeypatch):

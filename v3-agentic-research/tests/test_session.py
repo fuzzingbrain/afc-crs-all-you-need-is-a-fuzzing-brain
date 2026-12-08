@@ -171,6 +171,19 @@ def test_a_completed_session_counts_its_turns(tmp_path, path_guard):
     assert json.loads((Path(res.session_dir) / "cmd.json").read_text())["backend"] == "claude"
 
 
+def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch):
+    from fbv3.sandbox import docker
+    fake_cli(tmp_path, "claude", CLAUDE_OK)
+    s = session(tmp_path)
+    s.tools = ("build_project",)
+    s.ctx["run_id"] = "owned-run"
+    calls = []
+    monkeypatch.setattr(docker, "kill_session_containers", lambda run_id, session_id: calls.append((run_id, session_id)))
+    assert s.run().status == "completed"
+    assert calls == [("owned-run", s.session_id)]
+    assert json.loads((s.dir / "ctx.json").read_text())["session_deadline"] > 0
+
+
 def test_an_api_key_session_is_stopped(tmp_path, path_guard):
     fake_cli(tmp_path, "claude", 'echo \'{"type":"system","subtype":"init",'
                                  '"apiKeySource":"ANTHROPIC_API_KEY"}\'\nsleep 30\n')

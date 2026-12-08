@@ -29,6 +29,7 @@ from pathlib import Path
 from fbv3 import prompts
 from fbv3.build.workspace_build import build_workspace
 from fbv3.config import Target, Task
+from fbv3.budget import BudgetExpired, pool_timeout
 from fbv3.fuzz import coverage
 from fbv3.harness.pipeline import HarnessOutcome, gate
 from fbv3.runtime.pool import AgentPool
@@ -96,6 +97,7 @@ class IntegrateStage:
         self.task, self.store, self.pool, self.ws = task, store, pool, ws
         self.run_id, self.run_dir = run_id, run_dir
         self.cfg = task.integrate
+        self.source_dir = ws.path("src")
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, ws.path("src"))
 
@@ -104,7 +106,7 @@ class IntegrateStage:
     def _ctx(self, slug: str) -> dict:
         return {
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
-            "source_dir": self.task.source_dir, "base_image": self.cfg.base_image,
+            "source_dir": str(self.source_dir), "base_image": self.cfg.base_image,
             "language": self.task.language, "builds_dir": str(self.ws.path(f"builds/{slug}")),
             "allow_network": self.cfg.allow_network, "build_timeout_s": self.cfg.build_timeout_s,
             "build_memory_mb": self.cfg.build_memory_mb, "build_cpus": self.cfg.build_cpus,
@@ -131,10 +133,10 @@ class IntegrateStage:
         # The decisive check: a coverage build must know the project's own code.
         cov_dir = self.ws.path(f"builds/{slug}/coverage")
         cov = build_workspace(
-            base_image=self.cfg.base_image, source_dir=Path(self.task.source_dir),
+            base_image=self.cfg.base_image, source_dir=self.source_dir,
             build_sh=sub["build_sh"], harness_files={sub["harness_path"]: sub["harness_code"]},
             build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
-            language=self.task.language, run_id=self.run_id, timeout_s=self.cfg.build_timeout_s,
+            language=self.task.language, run_id=self.run_id, timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
             memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
             allow_network=self.cfg.allow_network, expected_binary=binary)
         if not cov.ok:
@@ -143,7 +145,7 @@ class IntegrateStage:
                     "which the bug-hunting stage needs. It failed:\n" + cov.feedback()[:2500])
 
         rows, err = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
-                                           binary=cov.binary, run_id=self.run_id)
+                                           binary=cov.binary, run_id=self.run_id, timeout_s=pool_timeout(self.pool, 900))
         if err:
             return ({"stage": "coverage_export", "error": err},
                     "The coverage build produced no usable coverage data: " + err[:1200])
@@ -194,6 +196,7 @@ class IntegrateStage:
         out = Integration(target=slug, status="failed")
         previous = ""
         for round_no in range(1, self.cfg.max_rounds + 1):
+            pool_timeout(self.pool, 1)
             out.rounds = round_no
             system, task = prompts.integrator(
                 project=self.task.project, function=target.function if target else "",
@@ -228,7 +231,7 @@ class IntegrateStage:
                 out.build_sh, out.source_path = sub["build_sh"], str(src)
                 out.overlay, out.notes = sub["harness_path"], sub.get("notes", "")
                 out.entry_function = sub.get("entry_function") or (target.function if target else "")
-                out.source_dir = self.task.source_dir
+                out.source_dir = str(self.source_dir)
                 out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
                               "coverage": record["coverage_out"]}
                 # Any other sanitizer the task wants fuzzed, built here too: the
@@ -238,13 +241,17 @@ class IntegrateStage:
                 for san in self.task.harness.sanitizers:
                     if san in ("address", "coverage") or san in out.builds:
                         continue
+                    try:
+                        timeout = pool_timeout(self.pool, self.cfg.build_timeout_s)
+                    except BudgetExpired:
+                        break
                     extra = build_workspace(
-                        base_image=self.cfg.base_image, source_dir=Path(self.task.source_dir),
+                        base_image=self.cfg.base_image, source_dir=self.source_dir,
                         build_sh=sub["build_sh"],
                         harness_files={sub["harness_path"]: sub["harness_code"]},
                         build_dir=self.ws.path(f"builds/{slug}/{san}"), sanitizer=san,
                         engine="libfuzzer", language=self.task.language, run_id=self.run_id,
-                        timeout_s=self.cfg.build_timeout_s, memory_mb=self.cfg.build_memory_mb,
+                        timeout_s=timeout, memory_mb=self.cfg.build_memory_mb,
                         cpus=self.cfg.build_cpus, allow_network=self.cfg.allow_network,
                         expected_binary=sub["binary"])
                     if extra.ok:

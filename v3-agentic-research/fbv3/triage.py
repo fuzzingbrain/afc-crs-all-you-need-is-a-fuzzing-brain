@@ -224,12 +224,12 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
 
 def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
                    out: Path, expected: dict, run_id: str = "", timeout_s: int = 600,
-                   memory_mb: int = 4096, cpus: float = 2.0) -> dict:
+                   memory_mb: int = 4096, cpus: float = 2.0, session_id: str = "") -> dict:
     """Build and execute the submitted reproduction in a fresh bounded container."""
     out.mkdir(parents=True, exist_ok=True)
     work = out / "build"
     work.mkdir(exist_ok=True)
-    argv = ["docker", "run", "--rm", "--entrypoint", "bash", *docker.label_args(run_id, "triage"),
+    argv = ["docker", "run", "--rm", "--entrypoint", "bash", *docker.label_args(run_id, "triage", session_id),
             "--user", docker.uid_gid(), "--network", "none", *docker.resource_args(memory_mb, cpus),
             "-e", "HOME=/tmp", "-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input",
             "-e", "FBV3_BUNDLE=/reproducer", "-e", "FBV3_OUTPUT=/work",
@@ -570,7 +570,8 @@ class TriageStage:
                "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
                                       allow_change=self.task.triage.allow_image_change)}
         image, runner_image = env["toolchain"]["reference"], env["runner"]["reference"]
-        ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id).layout()
+        ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id,
+                       deadline=getattr(self.pool, "deadline", None)).layout()
         link_tree(self.source, ws.path("src"))
         copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
         for h in lg.harness_sources:

@@ -176,6 +176,7 @@ def build_harness(
     engine: str = "libfuzzer",
     language: str = "c",
     run_id: str = "",
+    session_id: str = "",
     timeout_s: int = 1800,
     memory_mb: int = 8192,
     cpus: float = 4.0,
@@ -200,7 +201,7 @@ def build_harness(
               f"chown -R {docker.uid_gid()} /out /work 2>/dev/null; exit $rc")
     argv = [
         "docker", "run", "--rm", "--entrypoint", "bash",
-        *docker.label_args(run_id, "build"),
+        *docker.label_args(run_id, "build", session_id),
         *docker.resource_args(memory_mb, cpus, 4096),
         "-e", f"FUZZING_ENGINE={engine}", "-e", f"SANITIZER={sanitizer}",
         "-e", "ARCHITECTURE=x86_64", "-e", f"FUZZING_LANGUAGE={'c++' if language == 'c++' else 'c'}",

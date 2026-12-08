@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 RUN_LABEL = "fbv3.run"
 KIND_LABEL = "fbv3.kind"
+SESSION_LABEL = "fbv3.session"
 
 
 def uid_gid() -> str:
@@ -62,10 +63,12 @@ def build_resource_args(memory_mb: int = 4096, cpus: float = 2.0) -> list[str]:
             f"--cpu-quota={math.ceil(cpus * 100000)}"]
 
 
-def label_args(run_id: str, kind: str) -> list[str]:
+def label_args(run_id: str, kind: str, session_id: str = "") -> list[str]:
     args = ["--label", f"{KIND_LABEL}={kind}"]
     if run_id:
         args += ["--label", f"{RUN_LABEL}={run_id}"]
+    if session_id:
+        args += ["--label", f"{SESSION_LABEL}={session_id}"]
     return args
 
 
@@ -98,8 +101,8 @@ def run_container(argv: list[str], *, timeout: float, input: bytes | None = None
                 logger.warning("could not remove %s: %s", name, exc)
 
 
-def image_exists(tag: str) -> bool:
-    return run(["docker", "image", "inspect", tag], timeout=60).returncode == 0
+def image_exists(tag: str, *, timeout: int = 60) -> bool:
+    return run(["docker", "image", "inspect", tag], timeout=timeout).returncode == 0
 
 
 def kill_run_containers(run_id: str) -> int:
@@ -111,6 +114,19 @@ def kill_run_containers(run_id: str) -> int:
     if ids:
         run(["docker", "rm", "-f", *ids], timeout=120)
         logger.info("removed %d container(s) of run %s", len(ids), run_id)
+    return len(ids)
+
+
+def kill_session_containers(run_id: str, session_id: str) -> int:
+    """Remove only containers carrying both this run and session identity."""
+    if not run_id or not session_id:
+        return 0
+    listed = run(["docker", "ps", "-aq", "--filter", f"label={RUN_LABEL}={run_id}",
+                  "--filter", f"label={SESSION_LABEL}={session_id}"], timeout=30)
+    ids = listed.stdout.decode().split() if listed.returncode == 0 else []
+    if ids:
+        run(["docker", "rm", "-f", *ids], timeout=60)
+        logger.info("removed %d container(s) of session %s", len(ids), session_id)
     return len(ids)
 
 

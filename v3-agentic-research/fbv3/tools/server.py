@@ -116,14 +116,23 @@ def _env_run() -> dict:
     return env
 
 
+def _tool_timeout(limit: int) -> int:
+    deadline = CTX.get("session_deadline")
+    remaining = int(float(deadline) - time.monotonic()) if deadline is not None else limit
+    if remaining < 1:
+        raise TimeoutError("agent session budget exhausted")
+    return min(limit, remaining)
+
+
 def _dexec(argv: list[str], *, timeout: int, env: dict | None = None, workdir: str = "", stdin: bytes | None = None) -> dict:
+    timeout = _tool_timeout(timeout)
     cmd = ["docker", "exec", *(["-i"] if stdin is not None else []), "-u", docker.uid_gid(), "-w", workdir or _workdir()]
     for k, v in (env or {}).items():
         cmd += ["-e", f"{k}={v}"]
-    cmd += [CTX["container"], *argv]
+    cmd += [CTX["container"], "timeout", "--kill-after=2s", f"{max(1, timeout - 3)}s", *argv]
     t = time.monotonic()
     proc = docker.run(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}))
-    return {"exit_code": proc.returncode, "timed_out": proc.returncode == 124 and b"[timeout]" in proc.stderr,
+    return {"exit_code": proc.returncode, "timed_out": proc.returncode == 124,
             "stdout": proc.stdout.decode("utf-8", "replace"), "stderr": proc.stderr.decode("utf-8", "replace"),
             "duration_s": round(time.monotonic() - t, 2)}
 
@@ -562,8 +571,8 @@ def build_harness(code: str, overlay: str = "") -> dict:
         res = build_workspace(
             base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=CTX["build_sh"],
             harness_files={overlay: code}, build_dir=bdir, sanitizer="address", engine="libfuzzer",
-            language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""),
-            timeout_s=int(CTX.get("build_timeout_s", 3600)),
+            language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
+            timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))),
             memory_mb=int(CTX.get("build_memory_mb", 8192)), cpus=float(CTX.get("build_cpus", 4.0)),
             allow_network=bool(CTX.get("allow_network", False)),
             expected_binary=CTX.get("expected_binary", ""))
@@ -575,7 +584,7 @@ def build_harness(code: str, overlay: str = "") -> dict:
                                           "(list_build_targets shows which ones build.sh compiles)"}
         res = _build(builder_image=CTX["builder_image"], overlay=overlay, source=code, build_dir=bdir,
                      sanitizer="address", engine="libfuzzer", language=CTX.get("language", "c"),
-                     run_id=CTX.get("run_id", ""), timeout_s=int(CTX.get("build_timeout_s", 1800)),
+                     run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""), timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 1800))),
                      memory_mb=int(CTX.get("build_memory_mb", 8192)),
                      cpus=float(CTX.get("build_cpus", 4.0)),
                      expected_binary=CTX.get("expected_binary", ""))
@@ -662,8 +671,8 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     res = build_workspace(
         base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=build_sh,
         harness_files={harness_path: harness_code}, build_dir=bdir, sanitizer="address",
-        engine="libfuzzer", language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""),
-        timeout_s=int(CTX.get("build_timeout_s", 3600)), memory_mb=int(CTX.get("build_memory_mb", 8192)),
+        engine="libfuzzer", language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
+        timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))), memory_mb=int(CTX.get("build_memory_mb", 8192)),
         cpus=float(CTX.get("build_cpus", 4.0)), allow_network=bool(CTX.get("allow_network", False)),
         expected_binary=target_name or Path(harness_path).stem)
     rec = {"ts": _now(), "n": n, "ok": res.ok, "binary": res.binary, "binaries": res.binaries,
@@ -847,14 +856,14 @@ def verify_reproducer(bundle_dir: str) -> dict:
     attempt.mkdir(parents=True)
     snapshot_bundle(path, attempt / "bundle")
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
-    timeout_s = int(CTX.get("repro_timeout_s", 600))
+    timeout_s = _tool_timeout(int(CTX.get("repro_timeout_s", 600)))
     if CTX.get("repro_deadline") is not None:
         timeout_s = min(timeout_s, int(float(CTX["repro_deadline"]) - time.monotonic()))
     if timeout_s < 1:
         return {"ok": False, "reproduction_id": rid, "error": "triage reproduction budget exhausted"}
     result = run_reproducer(image=CTX["repro_image"], source=Path(CTX["repro_source"]),
         artifact=Path(CTX["repro_input"]), bundle=attempt / "bundle", out=attempt,
-        expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""),
+        expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
         timeout_s=timeout_s, memory_mb=int(CTX.get("repro_memory_mb", 4096)),
         cpus=float(CTX.get("repro_cpus", 2.0)))
     return {"ok": True, "reproduction_id": rid, **result}

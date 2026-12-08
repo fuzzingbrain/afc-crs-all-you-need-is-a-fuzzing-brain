@@ -429,6 +429,26 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     assert len(seen) == 1
 
 
+def test_tool_execution_is_bounded_inside_the_workspace(monkeypatch):
+    import subprocess
+    calls = []
+    clock = [100.0]
+    monkeypatch.setattr(server, "CTX", {"container": "owned", "session_deadline": 105.5})
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock[0])
+    def invoke(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 124, b"partial", b"")
+    monkeypatch.setattr(server.docker, "run", invoke)
+    result = server._dexec(["sleep", "100"], timeout=600, workdir="/ws")
+    assert result["timed_out"]
+    assert calls[0][0][-6:] == ["owned", "timeout", "--kill-after=2s", "2s", "sleep", "100"]
+    assert calls[0][1]["timeout"] == 5
+    clock[0] = 106
+    with pytest.raises(TimeoutError, match="budget exhausted"):
+        server._dexec(["sleep", "100"], timeout=600, workdir="/ws")
+    assert len(calls) == 1
+
+
 def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):
     from fbv3 import policy
     proxy = tmp_path / "policies/lib/security_proxy.yaml"

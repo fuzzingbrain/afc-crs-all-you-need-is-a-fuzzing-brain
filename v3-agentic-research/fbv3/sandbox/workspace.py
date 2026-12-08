@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fbv3.sandbox import docker
+from fbv3.budget import BudgetExpired, remaining_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class Workspace:
     container: str = ""
     image: str = ""
     extra_mounts: list[tuple[str, str, str]] = field(default_factory=list)  # (host, container, mode)
+    deadline: float | None = None
 
     def __post_init__(self):
         self.root = Path(self.root).resolve()
@@ -86,21 +88,33 @@ class Workspace:
         dest = self.root / "src"
         if any(dest.iterdir()) if dest.is_dir() else False:
             return dest
-        dest.mkdir(parents=True, exist_ok=True)
-        created = docker.run(["docker", "create", builder_image, "true"], timeout=300)
-        if created.returncode != 0:
-            raise RuntimeError(f"docker create {builder_image}: {created.stderr.decode()[-500:]}")
-        cid = created.stdout.decode().strip()
+        staging = self.root / (".source-image-" + uuid.uuid4().hex)
+        staging.mkdir(parents=True)
         try:
-            cp = docker.run(["docker", "cp", f"{cid}:/src/.", str(dest)], timeout=1800)
-            if cp.returncode != 0:
-                raise RuntimeError(f"docker cp /src from {builder_image}: {cp.stderr.decode()[-500:]}")
+            created = docker.run(["docker", "create", *docker.label_args(self.run_id, "source"),
+                                  *docker.resource_args(4096, 2.0), builder_image, "true"],
+                                 timeout=remaining_timeout(300, self.deadline))
+            if created.returncode != 0:
+                raise RuntimeError(f"docker create {builder_image}: {created.stderr.decode()[-500:]}")
+            cid = created.stdout.decode().strip()
+            try:
+                cp = docker.run(["docker", "cp", f"{cid}:/src/.", str(staging)], timeout=remaining_timeout(1800, self.deadline))
+                if cp.returncode != 0:
+                    raise RuntimeError(f"docker cp /src from {builder_image}: {cp.stderr.decode()[-500:]}")
+            finally:
+                docker.run(["docker", "rm", "-f", cid], timeout=120)
+            for name in ENGINE_DIRS:
+                shutil.rmtree(staging / name, ignore_errors=True)
+            subprocess.run(["chmod", "-R", "u+rwX", str(staging)], check=False,
+                           timeout=remaining_timeout(300, self.deadline))
+            remaining_timeout(1, self.deadline)
+            if dest.exists():
+                dest.rmdir()
+            staging.rename(dest)
+            return dest
         finally:
-            docker.run(["docker", "rm", "-f", cid], timeout=120)
-        for name in ENGINE_DIRS:
-            shutil.rmtree(dest / name, ignore_errors=True)
-        subprocess.run(["chmod", "-R", "u+rwX", str(dest)], check=False)
-        return dest
+            if staging.exists():
+                shutil.rmtree(staging)
 
     def extract_llvm_tools(self, builder_image: str) -> Path:
         """llvm-cov / llvm-profdata / llvm-symbolizer from the image that built
@@ -111,13 +125,16 @@ class Workspace:
         dest.mkdir(parents=True, exist_ok=True)
         if all((dest / t).is_file() for t in LLVM_TOOLS):
             return dest
-        created = docker.run(["docker", "create", builder_image, "true"], timeout=300)
+        created = docker.run(["docker", "create", *docker.label_args(self.run_id, "tools"),
+                              *docker.resource_args(4096, 2.0), builder_image, "true"],
+                             timeout=remaining_timeout(300, self.deadline))
         if created.returncode != 0:
             raise RuntimeError(f"docker create {builder_image}: {created.stderr.decode()[-500:]}")
         cid = created.stdout.decode().strip()
         try:
             for tool in LLVM_TOOLS:
-                docker.run(["docker", "cp", f"{cid}:/usr/local/bin/{tool}", str(dest / tool)], timeout=300)
+                docker.run(["docker", "cp", f"{cid}:/usr/local/bin/{tool}", str(dest / tool)],
+                           timeout=remaining_timeout(300, self.deadline))
         finally:
             docker.run(["docker", "rm", "-f", cid], timeout=120)
         return dest
@@ -161,7 +178,7 @@ class Workspace:
         for host, cpath, mode in self.extra_mounts:
             argv += ["-v", f"{host}:{cpath}:{mode}"]
         argv += ["-w", "/ws", image, "sleep", "infinity"]
-        proc = docker.run(argv, timeout=300)
+        proc = docker.run(argv, timeout=remaining_timeout(300, self.deadline))
         if proc.returncode != 0:
             raise RuntimeError(f"workspace container failed to start: {proc.stderr.decode()[-800:]}")
         self.container = name
@@ -170,10 +187,14 @@ class Workspace:
 
     def exec(self, argv: list[str], *, timeout: int = 600, env: dict | None = None,
              workdir: str = "/ws", stdin: bytes | None = None) -> subprocess.CompletedProcess:
+        try:
+            timeout = remaining_timeout(timeout, self.deadline)
+        except BudgetExpired:
+            return subprocess.CompletedProcess(argv, 124, b"", b"[timeout: workspace budget exhausted]")
         cmd = ["docker", "exec", "-i", "-u", docker.uid_gid(), "-w", workdir]
         for k, v in (env or {}).items():
             cmd += ["-e", f"{k}={v}"]
-        cmd += [self.container, *argv]
+        cmd += [self.container, "timeout", "--kill-after=2s", f"{max(1, timeout - 3)}s", *argv]
         return docker.run(cmd, timeout=timeout, input=stdin)
 
     def stop(self) -> None:

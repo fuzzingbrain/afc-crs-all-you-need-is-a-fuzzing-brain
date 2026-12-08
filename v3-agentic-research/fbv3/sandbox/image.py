@@ -17,9 +17,11 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from fbv3.sandbox.docker import build_resource_args, image_exists
+from fbv3.budget import remaining_timeout
 
 DOCKERFILE = """\
 FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
@@ -35,12 +37,13 @@ LLVM_TOOLS = ("llvm-cov", "llvm-profdata", "llvm-symbolizer")
 _LOCK = threading.Lock()
 
 
-def ensure_image(log_path: Path | None = None) -> str:
+def ensure_image(log_path: Path | None = None, *, timeout_s: int = 3600) -> str:
+    deadline = time.monotonic() + timeout_s
     with _LOCK:
-        if image_exists(TAG):
+        if image_exists(TAG, timeout=remaining_timeout(60, deadline)):
             return TAG
         proc = subprocess.run(["docker", "build", *build_resource_args(), "-t", TAG, "-"], input=DOCKERFILE, capture_output=True,
-                              text=True, timeout=3600, check=False)
+                              text=True, timeout=remaining_timeout(3600, deadline), check=False)
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_path.write_text(DOCKERFILE + "\n" + proc.stdout + proc.stderr)

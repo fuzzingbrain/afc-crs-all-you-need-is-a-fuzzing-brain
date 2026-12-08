@@ -46,3 +46,16 @@ def test_normal_container_exits_need_no_extra_removal(monkeypatch):
     monkeypatch.setattr(docker.subprocess, "run", invoke)
     result = docker.run_container(["docker", "run", "--rm", "image"], timeout=1)
     assert result.returncode == 1 and len(calls) == 1
+
+
+def test_session_cleanup_requires_both_identity_labels(monkeypatch):
+    calls = []
+    def invoke(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, b"owned-container\n" if argv[1] == "ps" else b"", b"")
+    monkeypatch.setattr(docker, "run", invoke)
+    assert docker.kill_session_containers("", "s1") == 0
+    assert docker.kill_session_containers("r1", "") == 0
+    assert docker.kill_session_containers("r1", "s1") == 1
+    assert calls == [["docker", "ps", "-aq", "--filter", "label=fbv3.run=r1", "--filter", "label=fbv3.session=s1"],
+                     ["docker", "rm", "-f", "owned-container"]]

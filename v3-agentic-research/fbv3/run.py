@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fbv3 import report
+from fbv3.budget import BudgetExpired, pool_timeout
 from fbv3.config import ConfigError, Prebuilt, Target, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
@@ -204,7 +205,8 @@ class Runner:
         if src_dir is not None:
             from fbv3.source import snapshot_source
 
-            snapshot_source(src_dir, self.shared.path("src"), exclude=(self.run_dir,))
+            snapshot_source(src_dir, self.shared.path("src"), exclude=(self.run_dir,),
+                            deadline=self.pool.deadline, stopped=self.stop)
         elif self.task.builder_image:
             self.shared.extract_source(self.task.builder_image)
         return self.shared.path("src")
@@ -292,8 +294,9 @@ class Runner:
             provenance = self.run_dir / "results/tool.json"
             provenance.parent.mkdir(parents=True, exist_ok=True)
             provenance.write_text(json.dumps(runtime_info(), indent=2) + "\n")
-            ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log")
-            self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id).layout()
+            ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log",
+                                          timeout_s=pool_timeout(self.pool, 3600))
+            self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id, deadline=self.pool.deadline).layout()
             src = self._source()
             # llvm-cov and llvm-symbolizer must match the clang that built the
             # targets, and they come out of that image. An integrated tree has
@@ -386,6 +389,9 @@ class Runner:
                                     run_dir=self.run_dir, source=src).run(lg)
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
+        except BudgetExpired as exc:
+            status, end_reason = ("cancelled" if self.stop.is_set() and not self._budget_expired.is_set() else "incomplete"), str(exc)
+            logger.info("run stopped: %s", exc)
         except Exception as exc:  # noqa: BLE001 -- recorded, then re-raised after the result
             status, error = "error", f"{type(exc).__name__}: {exc}"
             logger.exception("run failed")
