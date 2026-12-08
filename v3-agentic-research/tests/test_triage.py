@@ -316,9 +316,14 @@ def test_retriage_keeps_disclosure_metadata_and_saved_patch(tmp_path, monkeypatc
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed", prior_disclosure=True)
 
 
+def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, monkeypatch):
+    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "not_reproduced",
+                    feedback_response="", replay_matches=False)
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
-                    prior_disclosure=False):
+                    prior_disclosure=False, replay_matches=True):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -361,7 +366,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
         original_replays.append(kw)
         if stop_after_replay and len(original_replays) == stop_after_replay:
             stopped.set()
-        return (TRACE.replace("parse_record", "other_fault") if flaky and len(original_replays) == 3 else TRACE, 1)
+        return (TRACE.replace("parse_record", "other_fault") if not replay_matches or (flaky and len(original_replays) == 3) else TRACE, 1)
     monkeypatch.setattr(triage, "reproduce", reproduce)
     monkeypatch.setattr(triage.Workspace, "start", lambda self, *a, **k: setattr(self, "container", "test"))
     monkeypatch.setattr(triage.Workspace, "stop", lambda self: None)
@@ -408,7 +413,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky or bool(stop_after_replay)
+    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()

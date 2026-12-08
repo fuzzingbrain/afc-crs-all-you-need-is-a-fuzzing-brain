@@ -649,6 +649,11 @@ class TriageStage:
         dest.mkdir(parents=True, exist_ok=True)
         rec = _initial_record(self.task, lg, crashes, env)
         previous = next((r for r in self.store.triages() if r["id"] == fid), {})
+        upstream_feedback = self.store.feedback(fid)
+        rec["upstream_feedback"] = upstream_feedback
+        rec["feedback_pending"] = bool(upstream_feedback)
+        if upstream_feedback:
+            rec["upstream_status"] = upstream_feedback[-1]["decision"]
         if previous.get("tracked_upstream"):
             rec["tracked_upstream"] = previous["tracked_upstream"]
         if previous.get("disclosure"):
@@ -696,11 +701,6 @@ class TriageStage:
             policy_context = {"security_proxy": str(proxy),
                               "repository": contract.get("repository") or upstream.repository_name(self.source),
                               "existing_policy_rule_ids": [r.get("id", "") for r in contract["rules"] if isinstance(r, dict)]}
-            upstream_feedback = self.store.feedback(fid)
-            rec["upstream_feedback"] = upstream_feedback
-            rec["feedback_pending"] = bool(upstream_feedback)
-            if upstream_feedback:
-                rec["upstream_status"] = upstream_feedback[-1]["decision"]
             _json(dest / "security_proxy.yaml", contract)
             evidence["upstream_feedback"] = upstream_feedback
             evidence["project_feedback"] = upstream.feedback_for(proxy)[-30:]
