@@ -145,6 +145,8 @@ def reproduce_report(args) -> int:
 def add_commands(sub) -> None:
     from fbv3.continuation import add_command
     add_command(sub)
+    from fbv3.findings import add_command as add_findings
+    add_findings(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
     p.add_argument("--json", action="store_true")

@@ -85,16 +85,22 @@ def audit_passed(audit: dict) -> bool:
 
 def current_verification(record: dict) -> bool:
     """Whether a finding carries all evidence required by today's policy."""
-    return bool(record.get("verification_version") == upstream.VERIFICATION_VERSION
-                and record.get("basic_verified") and record.get("production_verified")
-                and audit_passed(record.get("path_audit") or {})
-                and (record.get("stable_replay") or {}).get("passed")
-                and production_review_passed(record.get("production_review") or {})
-                and (record.get("security_gate") or {}).get("decision") == "in_scope"
-                and not (record.get("upstream_lookup") or {}).get("error")
-                and not upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
-                    (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]
-                and not record.get("feedback_pending"))
+    return all(verification_checks(record).values())
+
+
+def verification_checks(record: dict) -> dict[str, bool]:
+    """Named gates shared by reportability and the finding inspector."""
+    return {"current_policy": record.get("verification_version") == upstream.VERIFICATION_VERSION,
+            "harness_replay": bool(record.get("basic_verified")),
+            "production_reproduction": bool(record.get("production_verified")),
+            "crash_path_audit": audit_passed(record.get("path_audit") or {}),
+            "stable_replay": bool((record.get("stable_replay") or {}).get("passed")),
+            "production_review": production_review_passed(record.get("production_review") or {}),
+            "security_scope": (record.get("security_gate") or {}).get("decision") == "in_scope",
+            "upstream_lookup": not bool((record.get("upstream_lookup") or {}).get("error")),
+            "upstream_comparisons": not bool(upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
+                (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]),
+            "maintainer_feedback": not bool(record.get("feedback_pending"))}
 
 
 def production_review_passed(review: dict) -> bool:

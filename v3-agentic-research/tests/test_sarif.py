@@ -24,7 +24,7 @@ def add(store, name, **updates):
     store.set_triage(name, name, finding["status"], finding)
 
 
-def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path):
+def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path, capsys):
     source = tmp_path / "shared/src/lib/parser.c"
     source.parent.mkdir(parents=True)
     source.write_text("source\n")
@@ -49,6 +49,17 @@ def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path):
     store.close()
     assert cli.main(["sarif", str(tmp_path)]) == 0
     assert json.loads((tmp_path / "results.sarif").read_text()) == result
+    capsys.readouterr()
+    assert cli.main(["findings", str(tmp_path), "known", "--json"]) == 0
+    known = json.loads(capsys.readouterr().out)[0]
+    assert known["blocked_by"] == ["new_upstream_issue"]
+    assert not known["reportable"] and "upstream disposition" in known["next_step"]
+    assert cli.main(["findings", str(tmp_path), "--reportable", "--json"]) == 0
+    assert [r["id"] for r in json.loads(capsys.readouterr().out)] == ["ready"]
+    assert cli.main(["findings", str(tmp_path), "pending", "--json"]) == 0
+    pending = json.loads(capsys.readouterr().out)[0]
+    assert pending["blocked_by"] == ["maintainer_feedback"]
+    assert "--finding pending" in pending["next_step"]
 
 
 def test_sarif_paths_are_unambiguous_relative_and_encoded(tmp_path):

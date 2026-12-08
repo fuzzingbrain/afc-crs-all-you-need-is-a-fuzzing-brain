@@ -45,11 +45,19 @@ def _bucket(rows: list[dict], key: str) -> dict[str, int]:
 
 def is_reportable(finding: dict) -> bool:
     """Use the same current verification gates for every report format."""
-    from fbv3.triage import current_verification
-    return bool(finding.get("status") == "confirmed" and current_verification(finding)
-                and finding.get("upstream_status") not in
-                ("accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected")
-                and not (finding.get("existing_issue_gate") or {}).get("matched"))
+    return reportability(finding)["reportable"]
+
+
+def reportability(finding: dict) -> dict:
+    """Explain exactly which verification or upstream gate blocks a report."""
+    from fbv3.triage import verification_checks
+    checks = verification_checks(finding)
+    checks["confirmed_status"] = finding.get("status") == "confirmed"
+    checks["new_upstream_issue"] = finding.get("upstream_status") not in (
+        "accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected") and not bool(
+        (finding.get("existing_issue_gate") or {}).get("matched"))
+    return {"reportable": all(checks.values()), "checks": checks,
+            "blocked_by": [key for key, passed in checks.items() if not passed]}
 
 
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
@@ -276,6 +284,10 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         for finding in findings:
             upstream_status = f"; upstream **{finding['upstream_status']}**" if finding.get("upstream_status") else ""
             L.append(f"- [{finding['id']}]({finding['report']}) — **{finding['status']}**{upstream_status}")
+            blocked = reportability(finding)["blocked_by"]
+            if blocked:
+                from fbv3.findings import CHECK_NAMES
+                L.append("  - Report held by: " + ", ".join(CHECK_NAMES[key] for key in blocked) + ".")
         L.append("")
 
     L.append("## Harnesses")

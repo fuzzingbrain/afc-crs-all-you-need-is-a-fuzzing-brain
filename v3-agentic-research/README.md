@@ -337,6 +337,7 @@ When it finishes:
 ```sh
 cat runs/libyaml/report.md        # written by every run
 fbv3 view runs/libyaml            # the counts
+fbv3 findings runs/libyaml        # report readiness and saved finding IDs
 fbv3 view runs/libyaml --report   # the same report on stdout
 fbv3 sarif runs/libyaml -o results.sarif  # verified, reportable findings for CI
 ```

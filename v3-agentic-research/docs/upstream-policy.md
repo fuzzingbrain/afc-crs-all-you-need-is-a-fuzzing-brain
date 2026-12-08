@@ -149,3 +149,9 @@ Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON
 distinguishes confirmed technical findings from `reportable_bugs` that satisfy
 the current upstream verification gates.
+
+Inspect the exact gate that holds a candidate back with
+`fbv3 findings RUN FINDING_ID`. The command reads the saved database without
+starting agents or Docker. `--reportable`, `--status STATUS`, and `--json`
+support local review queues and CI. The same named checks drive SARIF output
+and the `reportable_bugs` count.
