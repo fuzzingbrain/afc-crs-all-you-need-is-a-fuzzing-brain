@@ -207,3 +207,9 @@ def test_the_runtime_bundle_runs_the_built_target(tmp_path):
     assert "Running 1 inputs" in report or "Executed" in report
     assert "AddressSanitizer" not in report  # a correct harness on a valid input
     assert exit_code == 0
+
+
+def test_installation_smoke_checks_the_real_compiler_and_fuzzer(tmp_path):
+    from fbv3.installation import smoke_toolchain
+    assert "AddressSanitizer/libFuzzer" in smoke_toolchain(IMAGE, directory=tmp_path)
+    assert not list(tmp_path.glob(".fbv3-doctor-*"))

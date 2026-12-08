@@ -75,6 +75,10 @@ def doctor(args) -> int:
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
     base = args.image or IntegrateConfig().base_image
     check("toolchain", lambda: present(base), f"docker pull {base}")
+    if args.smoke:
+        from fbv3.installation import smoke_toolchain
+        check("toolchain smoke test", lambda: smoke_toolchain(base),
+              "Check the selected toolchain image, workspace mount permissions, and Docker resource allocation.")
     check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
     login_ok = False
     for backend, fn in auth.CHECKS.items():
@@ -216,6 +220,7 @@ def add_commands(sub) -> None:
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
     p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")
+    p.add_argument("--smoke", action="store_true", help="compile and run a small sanitizer/libFuzzer target in the selected image (no agent)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=doctor)
     p = sub.add_parser("runs", help="list recent runs and confirmed findings")

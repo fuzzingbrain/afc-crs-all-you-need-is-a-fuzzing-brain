@@ -7,6 +7,10 @@ repository on the host. A Claude or ChatGPT subscription is needed for agent
 work; a prebuilt baseline scan can run without either login.
 Use `doctor --no-agent` when preparing a machine only for baseline fuzzing or
 replaying saved reports.
+Add `--smoke` to compile and execute a small AddressSanitizer/libFuzzer target
+in the selected toolchain. This checks that the compiler, Linux execution, and
+workspace mounts actually work, without starting an agent. The check runs
+without network access and removes its temporary files and container.
 
 Use Docker Desktop in Linux-container mode on Windows or macOS. Docker Engine
 with the Compose v2 plugin also works on Linux. Allocate at least 8 GiB of RAM

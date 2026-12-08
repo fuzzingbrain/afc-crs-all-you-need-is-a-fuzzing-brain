@@ -44,7 +44,9 @@ For a complete source-to-report check, use a real checkout and the portable
 instructions in [portable.md](portable.md). Keep a finite whole-run budget:
 
 ```bash
-./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20 \
+./fbv3.sh doctor --no-agent --smoke
+./fbv3.sh scan https://github.com/zserge/jsmn.git \
+  --revision 25647e692c7906b96ffd2b05ca54c097948e879c --budget 20 \
   --duration 480 --sessions 1 -o runs/jsmn-check
 ./fbv3.sh view runs/jsmn-check --report
 ./fbv3.sh findings runs/jsmn-check --json
