@@ -156,7 +156,9 @@ def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
 def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
     from fbv3.runtime import auth
     from fbv3.sandbox import docker, image
-    monkeypatch.setattr(docker, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, b"27", b""))
+    monkeypatch.setattr(docker, "run", lambda argv, **k: subprocess.CompletedProcess([], 0,
+        json.dumps({"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 * 1024 ** 3,
+                    "storage_driver": "overlay2"}).encode() if argv[:2] == ["docker", "info"] else b"27", b""))
     monkeypatch.setattr(docker, "image_exists", lambda tag: tag != image.TAG)
     monkeypatch.setattr(image, "ensure_image", lambda: pytest.fail("doctor built an image"))
     def missing():
@@ -169,6 +171,19 @@ def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
     capsys.readouterr()
     assert cli.main(["doctor", "--no-agent", "--json"]) == 0
     assert not next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["name"] == "subscription")["required"]
+
+
+def test_engine_resource_diagnostics_respect_outer_toolbox_cgroups(monkeypatch):
+    from fbv3.commands import _effective_engine_resources
+    original = Path.read_text
+    def read(path, *args, **kwargs):
+        if str(path) == "/sys/fs/cgroup/memory.max":
+            return str(8 * 1024 ** 3)
+        if str(path) == "/sys/fs/cgroup/cpu.max":
+            return "200000 100000"
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", read)
+    assert _effective_engine_resources({"memory_bytes": 64 * 1024 ** 3, "cpus": 32}) == (8 * 1024 ** 3, 2.0)
 
 
 def test_runs_lists_only_saved_runs(tmp_path, capsys):

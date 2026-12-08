@@ -38,6 +38,9 @@ if (-not $env:FBV3_IMAGE) { $env:FBV3_IMAGE = 'fbv3-toolbox:local' }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first.' }
 & docker compose version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Docker Compose v2 is required.' }
+$engineOS = & docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0) { throw 'Start Docker Engine or Docker Desktop first.' }
+if ($engineOS -ne 'linux') { throw 'FBv3 requires Linux containers. Switch Docker Desktop to Linux-container mode.' }
 $compose = @('compose', '--project-name', $instance, '--file', (Join-Path $PSScriptRoot 'compose.yaml'))
 function Invoke-Compose([string[]]$Arguments) {
     & docker @compose @Arguments

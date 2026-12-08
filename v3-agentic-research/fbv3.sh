@@ -37,6 +37,8 @@ export FBV3_UID="${FBV3_UID:-$(id -u)}" FBV3_GID="${FBV3_GID:-$(id -g)}"
 export FBV3_IMAGE="${FBV3_IMAGE:-fbv3-toolbox:local}"
 command -v docker >/dev/null || { echo "Install Docker Desktop or Docker Engine first." >&2; exit 2; }
 docker compose version >/dev/null || { echo "Docker Compose v2 is required." >&2; exit 2; }
+engine_os="$(docker info --format '{{.OSType}}')" || { echo "Start Docker Engine or Docker Desktop first." >&2; exit 2; }
+[[ "$engine_os" == linux ]] || { echo "FBv3 requires Linux containers. Switch Docker Desktop to Linux-container mode." >&2; exit 2; }
 compose=(docker compose --project-name "$instance" --file "$script_dir/compose.yaml")
 case "$action" in
     stop) exec "${compose[@]}" stop ;;

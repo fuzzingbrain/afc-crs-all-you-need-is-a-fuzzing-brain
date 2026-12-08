@@ -23,6 +23,8 @@ with open(os.environ["FBV3_TEST_COMMANDS"], "a") as f:
     f.write(json.dumps(a) + "\\n")
 if a[:2] == ["compose", "version"]:
     print("Docker Compose version v2.test")
+elif a[:2] == ["info", "--format"]:
+    print(os.environ.get("FBV3_TEST_ENGINE_OS", "linux"))
 elif "ps" in a and "-aq" in a:
     print(os.environ.get("FBV3_TEST_EXISTING", ""))
 elif a and a[0] == "inspect":
@@ -131,6 +133,19 @@ def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
     result = subprocess.run([*prefix, "--help"], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and "scan SOURCE" in result.stdout
     assert not commands.exists()
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_launchers_explain_windows_container_mode_before_building(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env["FBV3_TEST_ENGINE_OS"] = "windows"
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "setup"], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "requires Linux containers" in result.stdout + result.stderr
+    assert not any("build" in call or "up" in call for call in map(json.loads, commands.read_text().splitlines()))
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])

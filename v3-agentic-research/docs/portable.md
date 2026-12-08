@@ -13,6 +13,9 @@ with the Compose v2 plugin also works on Linux. Allocate at least 8 GiB of RAM
 and enough disk for the target's toolchain and builds. The toolbox runs as
 `linux/amd64` so existing OSS-Fuzz images also work on Apple Silicon; emulation
 can make builds and fuzzing slower.
+The launchers check the engine's container mode before building. `doctor`
+shows the engine architecture, storage driver, effective memory/CPU allocation,
+and workspace disk space so setup problems are visible before a hunt starts.
 
 ## First run on macOS or Linux
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import csv
 import io
+import json
 import math
 import os
 import subprocess
@@ -123,6 +124,17 @@ def run_container(argv: list[str], *, timeout: float, input: bytes | None = None
 
 def image_exists(tag: str, *, timeout: int = 60) -> bool:
     return run(["docker", "image", "inspect", tag], timeout=timeout).returncode == 0
+
+
+def engine_info(*, timeout: int = 30) -> dict:
+    template = '{"os":{{json .OSType}},"architecture":{{json .Architecture}},"cpus":{{.NCPU}},"memory_bytes":{{.MemTotal}},"storage_driver":{{json .Driver}}}'
+    result = run(["docker", "info", "--format", template], timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode(errors="replace").strip()[-300:] or "Docker Engine is unavailable")
+    value = json.loads(result.stdout)
+    if not isinstance(value, dict):
+        raise RuntimeError("Docker Engine returned invalid system information")
+    return value
 
 
 def kill_run_containers(run_id: str) -> int:

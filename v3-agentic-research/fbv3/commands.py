@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 import time
@@ -11,6 +10,24 @@ from pathlib import Path
 
 from fbv3 import report
 from fbv3.config import ConfigError, IntegrateConfig
+
+
+def _effective_engine_resources(info: dict) -> tuple[int, float]:
+    memory, cpus = int(info.get("memory_bytes") or 0), float(info.get("cpus") or 0)
+    try:
+        limit = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())
+        if limit > 0:
+            memory = min(memory, limit) if memory else limit
+    except (OSError, ValueError):
+        pass
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        limit = int(quota) / int(period)
+        if limit > 0:
+            cpus = min(cpus, limit) if cpus else limit
+    except (OSError, ValueError, ZeroDivisionError):
+        pass
+    return memory, cpus
 
 
 def doctor(args) -> int:
@@ -39,6 +56,21 @@ def doctor(args) -> int:
 
     check("Python", lambda: sys.version.split()[0])
     check("Docker", daemon, "Start Docker and check that `docker ps` works for your user.")
+    engine = {}
+    def platform_info():
+        engine.update(docker.engine_info())
+        if engine.get("os") != "linux":
+            raise RuntimeError("the selected Docker Engine is not running Linux containers")
+        return f"Linux/{engine.get('architecture', '?')}; {engine.get('storage_driver', '?')} storage"
+    check("container platform", platform_info, "Switch Docker Desktop to Linux containers, then rerun doctor.")
+    def engine_resources():
+        memory, cpus = _effective_engine_resources(engine)
+        detail = f"{memory / 1024 ** 3:.1f} GiB RAM; {cpus:g} CPUs available to the engine/toolbox"
+        if memory < 4 * 1024 ** 3 or cpus < 1:
+            raise RuntimeError(detail)
+        return detail
+    if engine:
+        check("engine resources", engine_resources, "Allocate at least 8 GiB of RAM and 2 CPUs in Docker Desktop or the toolbox configuration.", False)
     check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
     base = args.image or IntegrateConfig().base_image
@@ -52,8 +84,9 @@ def doctor(args) -> int:
                        detail="At least one subscription login is available." if login_ok else "No subscription login works.",
                        fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
     free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
-    checks.append(dict(name="resources", ok=True, required=False,
-                       detail=f"{os.cpu_count() or 1} CPUs; {free:.1f} GiB free in {Path.cwd()}", fix=""))
+    checks.append(dict(name="workspace disk", ok=free >= 2, required=False,
+                       detail=f"{free:.1f} GiB free in {Path.cwd()}",
+                       fix="" if free >= 2 else "Free workspace disk space before building a target."))
     ok = all(c["ok"] for c in checks if c["required"])
     if args.json:
         print(json.dumps({"ok": ok, "checks": checks}, indent=2))
