@@ -29,6 +29,8 @@ elif a and a[0] == "inspect":
     print(os.environ.get("FBV3_TEST_RUNNING", "false") if "{{.State.Running}}" in a else os.environ.get("FBV3_TEST_MOUNTED", ""))
 elif a[:1] == ["exec"] and "label=fbv3.run" in a:
     print(os.environ.get("FBV3_TEST_ACTIVE", ""))
+elif a[:1] == ["exec"] and "active-jobs" in a:
+    print(os.environ.get("FBV3_TEST_COMMAND_ACTIVE", ""))
 elif "exec" in a:
     if "import-login" in a and os.environ.get("FBV3_TEST_STDIN"):
         with open(os.environ["FBV3_TEST_STDIN"], "wb") as f:
@@ -104,6 +106,19 @@ def test_setup_does_not_replace_an_instance_with_active_jobs(fake_docker, launch
     assert result.returncode != 0 and "active FBv3 jobs" in result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     assert not any("build" in call or "up" in call for call in calls)
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_setup_preserves_analysis_without_a_running_nested_container(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env.update(FBV3_TEST_EXISTING="container-id", FBV3_TEST_MOUNTED=str(workspace), FBV3_TEST_RUNNING="true", FBV3_TEST_COMMAND_ACTIVE="policy (pid 42, 10s)")
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "setup"], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "active FBv3 jobs" in result.stdout + result.stderr
+    assert not any("build" in call or "up" in call for call in map(json.loads, commands.read_text().splitlines()))
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])

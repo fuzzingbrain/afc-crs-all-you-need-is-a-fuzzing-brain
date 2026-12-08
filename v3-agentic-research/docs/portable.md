@@ -150,6 +150,9 @@ cache. `stop` stops the service; `start` restarts it. `down` removes the service
 and network while retaining those volumes and your host files. Use
 `--instance another-name` for a separate workspace/account/cache. An instance
 cannot silently switch to a different workspace while a scan is running.
+`setup` also checks active toolbox commands, including analysis or report work
+that temporarily has no running build/fuzzer container. Finish or cancel that
+work before replacing the instance.
 
 ```bash
 ./fbv3.sh runs

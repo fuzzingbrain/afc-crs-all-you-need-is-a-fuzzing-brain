@@ -130,6 +130,19 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if not argv:
         argv = ["--help"]
+    from fbv3 import instance_activity
+    if argv == ["active-jobs"]:
+        for job in instance_activity.active():
+            print(f"{job['command']} (pid {job['pid']}, {job['elapsed_seconds']}s)")
+        return 0
+    readonly = {"--help", "-h", "--version", "help", "version", "view", "watch", "runs", "findings", "history", "compare", "cancel"}
+    if argv[0] not in readonly and "--help" not in argv and "-h" not in argv and "--dry-run" not in argv:
+        with instance_activity.track(argv[0]):
+            return _dispatch(argv)
+    return _dispatch(argv)
+
+
+def _dispatch(argv: list[str]) -> int:
     if argv == ["setup"]:
         return setup()
     if argv and argv[0] == "import-login":

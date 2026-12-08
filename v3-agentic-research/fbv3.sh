@@ -57,6 +57,11 @@ if [[ -n "$existing" ]]; then
             echo "Instance $instance has active FBv3 jobs. Wait for them to finish before setup." >&2
             exit 2
         fi
+        active="$(docker exec --user fbv3 "$existing" fbv3-container active-jobs 2>/dev/null || true)"
+        if [[ -n "$active" ]]; then
+            echo "Instance $instance has active FBv3 jobs: $active. Wait for them to finish before setup." >&2
+            exit 2
+        fi
     fi
 fi
 if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2>&1; then

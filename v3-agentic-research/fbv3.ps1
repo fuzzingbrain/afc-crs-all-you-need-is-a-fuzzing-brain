@@ -63,6 +63,9 @@ if ($existing) {
             $activeJobs = & docker exec $existing docker ps -q --filter label=fbv3.run
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if ($activeJobs) { throw "Instance $instance has active FBv3 jobs. Wait for them to finish before setup." }
+            $activeCommands = @()
+            try { $activeCommands = & docker exec --user fbv3 $existing fbv3-container active-jobs 2>$null } catch { $activeCommands = @() }
+            if ($LASTEXITCODE -eq 0 -and $activeCommands) { throw "Instance $instance has active FBv3 jobs: $activeCommands. Wait for them to finish before setup." }
         }
     }
 }

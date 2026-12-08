@@ -10,6 +10,12 @@ from fbv3 import container_cli
 from fbv3.config import ConfigError
 
 
+@pytest.fixture(autouse=True)
+def command_registry(tmp_path, monkeypatch):
+    from fbv3 import instance_activity
+    monkeypatch.setattr(instance_activity, "directory", lambda: tmp_path / "activity")
+
+
 @pytest.mark.parametrize("host,value,expected", [
     ("/Users/me/work", "/Users/me/work/lib", "/workspace/lib"),
     ("/Users/me/work", "lib with spaces/src", "/workspace/lib with spaces/src"),
@@ -75,6 +81,19 @@ def test_repository_url_is_not_mapped_as_a_windows_file(monkeypatch):
     monkeypatch.setattr(container_cli.cli, "dispatch", lambda args: selected.append(args) or 0)
     assert container_cli.main(["scan", "https://github.com/rxi/microtar", "--revision", "main", "--dry-run"]) == 0
     assert selected[0].task == "https://github.com/rxi/microtar" and selected[0].revision == "main"
+
+
+def test_container_commands_register_activity_and_remove_it_on_failure(monkeypatch, capsys):
+    from fbv3 import instance_activity
+    monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
+    def failed(args):
+        assert instance_activity.active()[0]["command"] == "scan"
+        assert container_cli.main(["active-jobs"]) == 0
+        raise ConfigError("expected failure")
+    monkeypatch.setattr(container_cli.cli, "dispatch", failed)
+    assert container_cli.main(["scan", "project"]) == 2
+    assert "scan (pid " in capsys.readouterr().out
+    assert not list(instance_activity.directory().glob("*.json"))
 
 
 def test_comparison_maps_both_windows_report_paths(monkeypatch):
