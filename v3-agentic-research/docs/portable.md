@@ -127,6 +127,13 @@ resolved continuation task. Add `scan ... --corpus DIR` to start a new hunt
 with your own seeds; repeat the flag to import multiple directories. Seed
 contents are copied and deduplicated without modifying their originals.
 
+Use `compare OLD_RUN NEW_RUN` to compare observed findings, current verification
+status, and coverage after a continuation or a new source revision. Either
+argument can be an exported report archive; the comparison runs offline.
+`--json` includes the located sanitizer signatures, recursion cycles, or reviewed
+upstream issue text hashes that connected each group. A finding absent from the newer scan remains
+unresolved; use its reviewed reproducer with `verify-fix` to test a candidate fix.
+
 If the run stopped during initial integration and has no accepted executable,
 `resume` restarts its original source stages. The newest saved build attempt is
 supplied as a draft, including compiler feedback when available. It is rebuilt

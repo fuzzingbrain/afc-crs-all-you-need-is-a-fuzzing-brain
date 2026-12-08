@@ -147,6 +147,8 @@ def reproduce_report(args) -> int:
 
 
 def add_commands(sub) -> None:
+    from fbv3.compare import add_command as add_compare
+    add_compare(sub)
     from fbv3.image_transfer import add_commands as add_image_commands
     add_image_commands(sub)
     from fbv3.provenance import command as version_command

@@ -1,0 +1,79 @@
+import json
+
+import pytest
+
+from fbv3 import cli, compare, triage
+from fbv3.config import ConfigError
+
+
+def saved(root, findings, *, project="lib", covered=1):
+    triage._json(root / "result.json", {"run_id": root.name, "status": "completed",
+        "logic_groups": [{"lg": "parse", "coverage_final": {"functions_covered": covered}}]})
+    triage._json(root / "results/environment/manifest.json", {"project": project, "source_commit": root.name})
+    for item in findings:
+        triage._json(root / "results/findings" / item["id"] / "triage.json", {"project": project, **item})
+    return root
+
+
+def test_comparison_retains_split_groups_and_never_calls_absence_a_fix(tmp_path):
+    before = saved(tmp_path / "old", [
+        {"id": "recursive", "status": "needs_review", "signatures": ["stack-overflow|walk@parser.c:8"], "recursion_cycle": ["walk", "parse"]},
+        {"id": "gone", "status": "confirmed", "signatures": ["heap-buffer-overflow|copy@parser.c:12"]}])
+    after = saved(tmp_path / "new", [
+        {"id": "recursive-a", "status": "unstable", "recursion_cycle": ["walk"]},
+        {"id": "recursive-b", "status": "out_of_scope", "recursion_cycle": ["parse"]},
+        {"id": "new-fault", "status": "needs_review", "signatures": ["heap-buffer-overflow|copy@parser.c:99"]}], covered=4)
+    result = compare.compare(before, after)
+    assert len(result["seen_in_both"]) == 1
+    assert {item["id"] for item in result["seen_in_both"][0]["after"]} == {"recursive-a", "recursive-b"}
+    assert result["only_before"][0]["id"] == "gone"
+    assert result["only_after"][0]["id"] == "new-fault"
+    assert result["coverage"]["parse"]["delta"]["covered"] == 3
+    assert "not evidence" in result["note"]
+
+
+def test_same_located_fault_matches_different_callers_but_not_other_projects(tmp_path):
+    before = saved(tmp_path / "old", [{"id": "a", "signatures": ["heap-use-after-free|parse@parse.c:42|caller_a"]}])
+    after = saved(tmp_path / "new", [{"id": "b", "signatures": ["heap-use-after-free|parse@parse.c:42|caller_b"]}])
+    result = compare.compare(before, after)
+    assert result["seen_in_both"][0]["matched_by"] == ["location:heap-use-after-free|parse@parse.c:42"]
+    other = saved(tmp_path / "other", [], project="different")
+    with pytest.raises(ConfigError, match="same project"):
+        compare.compare(before, other)
+
+
+def test_exported_comparison_is_offline_and_cleans_temporary_paths(tmp_path, capsys):
+    from fbv3.bundles import export_bundle
+    root = saved(tmp_path / "old", [{"id": "a", "signatures": ["heap-buffer-overflow|parse@parse.c:42"]}])
+    (root / "report.md").write_text("# report\n")
+    archive = export_bundle(root)
+    assert cli.main(["compare", str(root), str(archive), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["after"]["path"] == str(archive)
+    assert len(result["seen_in_both"]) == 1
+    assert "fbv3-compare-" not in json.dumps(result)
+
+
+def test_unlocated_classes_do_not_match_but_reviewed_upstream_identity_can(tmp_path):
+    match = {"url": "https://github.com/owner/lib/issues/7", "body_sha256": "a" * 64,
+             "evidence": "Same bounded-copy operation."}
+    before = saved(tmp_path / "old", [{"id": "a", "signatures": ["stack-buffer-overflow"],
+        "existing_issue_gate": {"matched": [match]}}])
+    after = saved(tmp_path / "new", [{"id": "b", "signatures": ["stack-buffer-overflow"]},
+        {"id": "c", "signatures": ["heap-buffer-overflow|copy@parse.c:3"],
+         "existing_issue_gate": {"matched": [match]}}])
+    result = compare.compare(before, after)
+    assert result["seen_in_both"][0]["after"][0]["id"] == "c"
+    assert result["only_after"][0]["id"] == "b"
+    assert result["seen_in_both"][0]["matched_by"][0].startswith("upstream:")
+
+
+def test_existing_duplicate_relationship_follows_its_matched_canonical_finding(tmp_path):
+    signature = "heap-buffer-overflow|copy@parse.c:3"
+    before = saved(tmp_path / "old", [{"id": "canonical", "status": "confirmed", "signatures": [signature]},
+        {"id": "duplicate", "status": "duplicate", "duplicate_of": "canonical", "signatures": []}])
+    after = saved(tmp_path / "new", [{"id": "current", "status": "needs_review", "signatures": [signature]}])
+    result = compare.compare(before, after)
+    assert not result["only_before"]
+    assert {item["id"] for item in result["seen_in_both"][0]["before"]} == {"canonical", "duplicate"}
+    assert "duplicate_of:canonical" in result["seen_in_both"][0]["matched_by"]
