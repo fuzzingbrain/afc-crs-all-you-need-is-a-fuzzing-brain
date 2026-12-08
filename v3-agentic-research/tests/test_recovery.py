@@ -111,3 +111,27 @@ def test_foreign_processes_are_never_signalled(tmp_path, engine, monkeypatch):
     with pytest.raises(ConfigError, match="ownership"):
         recovery.recover(tmp_path)
     assert recovery.recover(tmp_path, force=True)["processes"][0]["state"] == "foreign"
+
+
+@pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
+def test_recovery_cleans_an_abandoned_retriage_without_changing_scan_status(tmp_path, engine):
+    from fbv3 import operations
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    try:
+        store, run_id = interrupted(tmp_path)
+        store.end_run("completed")
+        operations.start(store, "triage", subject="finding")
+        store.start_session("retriage", "triager", "codex", "triage")
+        store.record_session_process("retriage", child.pid)
+        store.close()
+        result = recovery.recover(tmp_path)
+        assert result["status"] == "completed" and result["removed_containers"] == 2
+        assert result["processes"] == [{"session_id": "retriage", "state": "stopped"}]
+        assert child.wait(timeout=5) < 0 and engine == [run_id]
+        assert not report._metadata_value(tmp_path, "active_operation")
+        assert json.loads(report._metadata_value(tmp_path, "last_operation"))["status"] == "interrupted"
+        assert not report.pending_refresh(tmp_path)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=5)

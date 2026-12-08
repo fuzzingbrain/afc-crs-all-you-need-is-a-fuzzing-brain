@@ -62,3 +62,43 @@ def test_cancel_wait_is_bounded_and_parser_maps_run_directory(tmp_path):
             cancellation.cancel(tmp_path, wait_s=bad)
     args = cli.build_parser().parse_args(["cancel", "runs/my library", "--wait", "0", "--json"])
     assert args.run_dir == "runs/my library" and args.wait == 0 and args.json
+
+
+@pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
+def test_finished_scan_can_watch_and_cancel_a_verified_retriage_owner(tmp_path):
+    from fbv3 import report
+    store = Store(tmp_path)
+    rid = store.start_run("test", {})
+    store.end_run("completed")
+    store.close()
+    script = """import signal,sys,time
+from pathlib import Path
+from fbv3 import operations
+from fbv3.store import Store
+store=Store(Path(sys.argv[1]))
+def stop(sig, frame):
+    store._x(\"INSERT OR REPLACE INTO run_metadata(key,value) VALUES ('finalization_state','complete')\")
+    operations.finish(store, operation, 'cancelled')
+    store.close()
+    raise SystemExit(0)
+signal.signal(signal.SIGTERM,stop)
+operation=operations.start(store,'triage',seconds=1200,subject='finding-one')
+print('ready',flush=True)
+while True: time.sleep(1)
+"""
+    child = subprocess.Popen([sys.executable, "-c", script, str(tmp_path)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline().strip() == "ready"
+        summary = report.load(tmp_path)
+        assert summary["status"] == "completed" and summary["operation"]["running"]
+        assert summary["operation"]["subject"] == "finding-one"
+        result = cancellation.cancel(tmp_path, wait_s=5)
+        assert result["requested"] and result["status"] == "completed"
+        assert result["operation"] == "triage" and result["operation_status"] == "stopped"
+        assert child.wait(timeout=5) == 0
+        assert not report._metadata_value(tmp_path, "active_operation")
+        assert json.loads(report._metadata_value(tmp_path, "last_operation"))["status"] == "cancelled"
+    finally:
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=5)

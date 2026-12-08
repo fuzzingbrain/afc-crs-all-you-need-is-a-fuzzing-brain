@@ -71,6 +71,8 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     crashes = store.crashes()
     harnesses = store.harnesses()
     triages = store.triages()
+    from fbv3.operations import current as current_operation
+    operation = current_operation(store)
     try:
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
@@ -83,6 +85,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "name": run.get("name", ""),
         "status": status or run.get("status", "running"),
+        **({"operation": operation} if operation else {}),
         "end_reason": end_reason or run.get("end_reason") or "",
         "elapsed_minutes": round(elapsed_s / 60.0, 2),
         "stages": stages or [],
@@ -170,6 +173,11 @@ def render(summary: dict) -> str:
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
     if s.get("parent_run_id"):
         lines.append("continued from: " + s["parent_run_id"])
+    if s.get("operation"):
+        operation = s["operation"]
+        lines.append(f"operation: {operation.get('kind', '?')} {operation.get('status', '')}"
+                     + (f" on {operation['subject']}" if operation.get("subject") else "")
+                     + (f" ({operation['elapsed_seconds']}s)" if "elapsed_seconds" in operation else ""))
     if s.get("policy"):
         policy_result = s["policy"]
         lines.append(f"upstream policy: {policy_result['status']}; "
@@ -482,19 +490,23 @@ def write_markdown(store, summary: dict, run_dir: Path) -> Path:
     write_html(summary, run_dir)
     return path
 
-def pending_refresh(run_dir: Path) -> bool:
+def _metadata_value(run_dir: Path, key: str) -> str:
     database = (Path(run_dir) / "fbv3.sqlite").resolve()
     if not database.is_file():
-        return False
+        return ""
     try:
         connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
         try:
-            row = connection.execute("SELECT value FROM run_metadata WHERE key='finalization_state'").fetchone()
-            return bool(row and row[0] == "pending")
+            row = connection.execute("SELECT value FROM run_metadata WHERE key=?", (key,)).fetchone()
+            return row[0] if row else ""
         finally:
             connection.close()
     except sqlite3.Error:
-        return False
+        return ""
+
+
+def pending_refresh(run_dir: Path) -> bool:
+    return _metadata_value(run_dir, "finalization_state") == "pending"
 
 
 def load(run_dir: Path) -> dict:
@@ -504,7 +516,7 @@ def load(run_dir: Path) -> dict:
     if path.is_file():
         try:
             result = json.loads(path.read_text())
-            if isinstance(result, dict) and not pending_refresh(run_dir):
+            if isinstance(result, dict) and not pending_refresh(run_dir) and not _metadata_value(run_dir, "active_operation"):
                 return result
         except (OSError, ValueError):
             pass  # An older interrupted writer may have left a partial file.

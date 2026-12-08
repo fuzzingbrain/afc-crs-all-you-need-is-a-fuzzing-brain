@@ -86,6 +86,9 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     assert calls == [("f", runtime)]
     result = json.loads((root / "result.json").read_text())
     assert result["status"] == "incomplete" and "triage" in result["stages"]
+    assert result["operation"]["status"] == "completed"
+    assert not cli.report.pending_refresh(root)
+    assert not cli.report._metadata_value(root, "active_operation")
 
 
 def test_naming_a_function_skips_discovery():

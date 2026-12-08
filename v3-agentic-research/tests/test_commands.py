@@ -167,6 +167,15 @@ def test_watch_exits_when_the_run_finishes(monkeypatch, capsys):
     assert [json.loads(line)["status"] for line in capsys.readouterr().out.splitlines()] == ["running", "completed"]
 
 
+def test_watch_keeps_following_a_retriage_on_a_finished_run(monkeypatch, capsys):
+    from fbv3 import commands
+    states = iter([{"status": "completed", "operation": {"running": True}}, {"status": "completed"}])
+    monkeypatch.setattr(report, "load", lambda path: next(states))
+    monkeypatch.setattr(commands.time, "sleep", lambda seconds: None)
+    assert cli.main(["watch", "unused", "--json", "--interval", "0.01"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2
+
+
 def test_version_identifies_installed_code_without_docker(capsys):
     assert cli.main(["version", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)

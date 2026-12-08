@@ -112,7 +112,7 @@ def watch(args) -> int:
             if sys.stdout.isatty():
                 print("\033[2J\033[H", end="")
             print(report.render(summary), flush=True)
-        if summary.get("status") != "running":
+        if summary.get("status") != "running" and not (summary.get("operation") or {}).get("running"):
             return 0
         time.sleep(args.interval)
 

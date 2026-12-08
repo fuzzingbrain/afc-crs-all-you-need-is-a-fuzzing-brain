@@ -402,6 +402,7 @@ def _cmd_triage(args) -> int:
     pool = None
     timer = None
     handlers = {}
+    operation, operation_status = None, "failed"
     try:
         rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
         if not rows or rows[0]["status"] == "running":
@@ -462,6 +463,8 @@ def _cmd_triage(args) -> int:
                 handlers[sig] = signal.signal(sig, lambda signum, frame: pool.stopped.set())
             except ValueError:
                 pass  # embedded use outside the main thread
+        from fbv3.operations import start as start_operation
+        operation = start_operation(store, "triage", seconds=task.limits.wall_time_seconds, subject=args.finding or "")
         from fbv3.policy import VERIFICATION_VERSION
         from fbv3.triage import current_verification
         skip = (set() if args.all else {r["id"] for r in store.triages()
@@ -484,8 +487,11 @@ def _cmd_triage(args) -> int:
         summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
                                    elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
         summary.update(error=old.get("error", ""), packaged=report.package(store, run_dir), run_dir=str(run_dir))
+        operation_status = "cancelled" if pool.stopped.is_set() else "completed"
+        summary["operation"] = {"kind": "triage", "status": operation_status, "running": False}
         summary["report"] = str(report.write_markdown(store, summary, run_dir))
         report.write_result(summary, run_dir)
+        store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
         print(report.render(summary))
         return 1 if pool.stopped.is_set() else 0
     finally:
@@ -495,6 +501,9 @@ def _cmd_triage(args) -> int:
         if pool is not None:
             pool.stopped.set()
             docker.kill_run_containers(store.run_id)
+        if operation is not None:
+            from fbv3.operations import finish as finish_operation
+            finish_operation(store, operation, operation_status)
         store.close()
         for sig, previous in handlers.items():
             signal.signal(sig, previous)

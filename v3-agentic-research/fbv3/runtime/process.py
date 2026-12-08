@@ -65,3 +65,14 @@ def terminate_owner(saved: dict) -> str:
     finally:
         if descriptor is not None:
             os.close(descriptor)
+
+
+def owner_state(saved: dict) -> str:
+    """Inspect an orchestrator identity without requiring an isolated group."""
+    current = identity(os.getpid())
+    if not saved or not current or any(saved.get(key) != current.get(key) for key in ("boot_id", "pid_namespace", "uid")):
+        return "foreign"
+    pid = saved.get("pid", 0)
+    if type(pid) is not int or pid <= 1:
+        return "unverified"
+    return "owned" if identity(pid) == saved else "gone"

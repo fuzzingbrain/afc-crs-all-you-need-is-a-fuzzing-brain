@@ -19,6 +19,8 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
     from fbv3.finding_updates import pending
     if pending(root):
         return True
+    if store._rows("SELECT value FROM run_metadata WHERE key='active_operation'"):
+        return True
     state = store._rows("SELECT value FROM run_metadata WHERE key='finalization_state'")
     if state and state[0]["value"] == "pending":
         return True
@@ -30,9 +32,43 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
         return True
 
 
-def _repair_finished(store, root: Path, run: dict) -> dict:
+def _cleanup_interrupted(store, run_id: str, *, force: bool) -> dict:
+    active = store._rows("SELECT s.id,p.data FROM sessions s LEFT JOIN session_processes p ON p.session_id=s.id WHERE s.status='running'")
+    processes = []
+    for item in active:
+        try:
+            identity = json.loads(item["data"] or "{}")
+        except ValueError:
+            identity = {}
+        state = stop_owned(identity, stop=False)
+        if state in ("foreign", "unverified") and not force:
+            raise ConfigError(f"session {item['id']} process ownership cannot be checked here; recover in the original toolbox, or confirm it has stopped and use --force")
+        processes.append({"session_id": item["id"], "state": state, "identity": identity})
+    daemon = docker.run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=30)
+    if daemon.returncode:
+        raise ConfigError("recovery needs the run's Docker engine: " + daemon.stderr.decode(errors="replace")[-400:])
+    for item in processes:
+        if item["state"] == "owned":
+            item["state"] = stop_owned(item["identity"])
+            if item["state"] not in ("stopped", "gone"):
+                raise ConfigError(f"could not stop owned session {item['session_id']}; retry recovery in its original environment")
+    removed = docker.kill_run_containers(run_id)
+    remaining = docker.run(["docker", "ps", "-aq", "--filter", f"label={docker.RUN_LABEL}={run_id}"], timeout=60)
+    if remaining.returncode or remaining.stdout.strip():
+        raise ConfigError("could not remove all containers belonging to this run; restore its Docker engine and retry")
+    store._x("UPDATE sessions SET status='interrupted',duration_s=MAX(0,?-created_at),error=? WHERE status='running'",
+             (time.time(), "orchestrator exited before recording the session result"))
+    return {"removed_containers": removed, "processes": [{"session_id": item["session_id"], "state": item["state"]} for item in processes]}
+
+
+def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> dict:
     """The scan already cleaned up; regenerate its saved reports without agents."""
     old = report.load(root)
+    from fbv3.operations import current as current_operation, finish as finish_operation
+    operation = current_operation(store)
+    cleanup = _cleanup_interrupted(store, run["id"], force=force) if operation else {"removed_containers": 0, "processes": []}
+    if operation:
+        finish_operation(store, operation, "interrupted")
     from fbv3.finding_updates import recover as recover_updates, refresh_metadata
     recovered_findings = recover_updates(store, root)
     refresh_metadata(store, root)
@@ -64,7 +100,7 @@ def _repair_finished(store, root: Path, run: dict) -> dict:
     report.write_result(summary, root)
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
     return {"recovered": True, "report_repaired": True, "run_id": run["id"], "status": run["status"],
-            "directory": str(root), "removed_containers": 0, "processes": [], "findings": recovered_findings,
+            "directory": str(root), **cleanup, "findings": recovered_findings,
             "reason": "Regenerated the finished run's saved reports."}
 
 
@@ -80,38 +116,14 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
             store.run_id = run["id"]
             if run["status"] != "running":
                 if _finished_report_needs_repair(store, root):
-                    return _repair_finished(store, root, run)
+                    return _repair_finished(store, root, run, force=force)
                 return {"recovered": False, "run_id": run["id"], "status": run["status"], "directory": str(root),
                         "reason": "The run has already finished."}
             marker = store._rows("SELECT value FROM run_metadata WHERE key='scan_lock_version'")
             if not marker or marker[0]["value"] != "1":
                 if not force:
                     raise ConfigError("this older run has no scan ownership lock; confirm its orchestrator has stopped and retry with --force")
-            active = store._rows("SELECT s.id,p.data FROM sessions s LEFT JOIN session_processes p ON p.session_id=s.id WHERE s.status='running'")
-            processes = []
-            for item in active:
-                try:
-                    identity = json.loads(item["data"] or "{}")
-                except ValueError:
-                    identity = {}
-                state = stop_owned(identity, stop=False)
-                if state in ("foreign", "unverified") and not force:
-                    raise ConfigError(f"session {item['id']} process ownership cannot be checked here; recover in the original toolbox, or confirm it has stopped and use --force")
-                processes.append({"session_id": item["id"], "state": state, "identity": identity})
-            daemon = docker.run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=30)
-            if daemon.returncode:
-                raise ConfigError("recovery needs the run's Docker engine: " + daemon.stderr.decode(errors="replace")[-400:])
-            for item in processes:
-                if item["state"] == "owned":
-                    item["state"] = stop_owned(item["identity"])
-                    if item["state"] not in ("stopped", "gone"):
-                        raise ConfigError(f"could not stop owned session {item['session_id']}; retry recovery in its original environment")
-            removed = docker.kill_run_containers(run["id"])
-            remaining = docker.run(["docker", "ps", "-aq", "--filter", f"label={docker.RUN_LABEL}={run['id']}"], timeout=60)
-            if remaining.returncode or remaining.stdout.strip():
-                raise ConfigError("could not remove all containers belonging to this run; restore its Docker engine and retry")
-            store._x("UPDATE sessions SET status='interrupted',duration_s=MAX(0,?-created_at),error=? WHERE status='running'",
-                     (time.time(), "orchestrator exited before recording the session result"))
+            cleanup = _cleanup_interrupted(store, run["id"], force=force)
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
             store.end_run("incomplete", "recovered after interrupted orchestrator")
             from fbv3.finding_updates import recover as recover_updates, refresh_metadata
@@ -123,8 +135,7 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
             except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
                 logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))
-            summary.update(packaged=report.package(store, root), run_dir=str(root), recovery={"removed_containers": removed, "findings": recovered_findings,
-                "processes": [{"session_id": item["session_id"], "state": item["state"]} for item in processes]})
+            summary.update(packaged=report.package(store, root), run_dir=str(root), recovery={**cleanup, "findings": recovered_findings})
             summary["report"] = str(report.write_markdown(store, summary, root))
             report.write_result(summary, root)
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
