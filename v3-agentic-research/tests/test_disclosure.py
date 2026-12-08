@@ -74,6 +74,29 @@ def test_only_verified_maintainer_feedback_sets_official_record_status():
                                 "disclosure_updated_at_ns": 10})["status"] == "confirmed"
 
 
+def test_unrelated_report_edit_does_not_hide_a_newer_verified_reply(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    dest = finding(root)
+    monkeypatch.setattr(disclosure.time, "time_ns", lambda: 100)
+    disclosure.update(root, "f-one", {"status": "submitted", "submission": {"response": "Initial reply"}})
+    store = Store(root)
+    url = "https://github.com/o/p/issues/1#issuecomment-2"
+    item = triage.upstream.new_feedback(project="lib", finding_id="f-one", decision="accepted",
+        message="Confirmed upstream.", source="DOC:" + url,
+        document={"verified_maintainer": True, "url": url})
+    item["recorded_at_ns"] = 200
+    store.add_feedback(item)
+    store.close()
+    monkeypatch.setattr(disclosure.time, "time_ns", lambda: 300)
+    result = disclosure.update(root, "f-one", {"severity": "high"})
+    assert result["status"] == "confirmed" and result["submission"]["response"] == "Confirmed upstream."
+    meta = yaml.safe_load((dest / "vuln.yaml").read_text())
+    assert meta["submission"]["link"].endswith("issuecomment-2")
+    monkeypatch.setattr(disclosure.time, "time_ns", lambda: 400)
+    result = disclosure.update(root, "f-one", {"submission": {"response": "Reviewed summary"}})
+    assert result["submission"]["response"] == "Reviewed summary" and result["status"] == "confirmed"
+
+
 def test_disclosure_parser_preserves_file_paths():
     args = cli.build_parser().parse_args(["disclosure", "run", "f-one", "--response-file", "reply.txt", "--patch", "fix.diff"])
     assert args.response_file == "reply.txt" and args.patch == "fix.diff"

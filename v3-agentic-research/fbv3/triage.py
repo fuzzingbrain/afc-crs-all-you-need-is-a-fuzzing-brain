@@ -661,6 +661,8 @@ class TriageStage:
             rec["disclosure"] = previous["disclosure"]
             if previous.get("disclosure_updated_at_ns"):
                 rec["disclosure_updated_at_ns"] = previous["disclosure_updated_at_ns"]
+            if previous.get("disclosure_fields_updated_at_ns"):
+                rec["disclosure_fields_updated_at_ns"] = previous["disclosure_fields_updated_at_ns"]
             if previous_dir is not None and (previous_dir / "disclosure").is_dir():
                 shutil.copytree(previous_dir / "disclosure", dest / "disclosure", symlinks=True)
         try:

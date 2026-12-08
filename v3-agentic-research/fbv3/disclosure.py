@@ -15,6 +15,17 @@ from urllib.parse import urlparse
 from fbv3.config import ConfigError
 
 
+def _field_values(value: dict, prefix: str = "") -> dict:
+    result = {}
+    for key, item in value.items():
+        path = prefix + key
+        if isinstance(item, dict):
+            result.update(_field_values(item, path + "."))
+        else:
+            result[path] = item
+    return result
+
+
 def metadata(record: dict) -> dict:
     result = {"id": "", "status": "recorded", "date_submitted": "", "date_confirmed": "", "date_fixed": "",
               "submission": {"channel": "", "link": "", "response": ""},
@@ -35,11 +46,24 @@ def metadata(record: dict) -> dict:
             result[key].update(value)
         else:
             result[key] = value
-    if verified and record.get("disclosure_updated_at_ns") and verified[-1].get("recorded_at_ns", 0) > record["disclosure_updated_at_ns"]:
-        if verified[-1].get("decision") in ("accepted", "fixed"):
-            result["status"] = "confirmed"
-        if verified[-1].get("decision") == "fixed":
-            result["fix"]["status"] = "fixed"
+    if verified:
+        latest = verified[-1]
+        updates = {"submission.channel": "GitHub", "submission.link": latest["document"].get("url", ""),
+                   "submission.response": latest.get("message", "")}
+        if latest.get("decision") in ("accepted", "fixed"):
+            updates["status"] = "confirmed"
+        if latest.get("decision") == "fixed":
+            updates["fix.status"] = "fixed"
+        times = record.get("disclosure_fields_updated_at_ns") or {}
+        for field, value in updates.items():
+            edited = times.get(field, record.get("disclosure_updated_at_ns"))
+            if edited is None or latest.get("recorded_at_ns", 0) <= edited:
+                continue
+            keys = field.split(".")
+            if len(keys) == 1:
+                result[field] = value
+            else:
+                result[keys[0]][keys[1]] = value
     return result
 
 
@@ -175,8 +199,18 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
                     finally:
                         temporary.unlink(missing_ok=True)
                 values.setdefault("fix", {}).update(patch_file=target.relative_to(dest).as_posix(), patch_sha256=patch_digest)
+            updated_at = time.time_ns()
+            old_values = _field_values(rec.get("disclosure") or {})
+            times = dict(rec.get("disclosure_fields_updated_at_ns") or {})
+            for field in old_values:
+                times.setdefault(field, rec.get("disclosure_updated_at_ns", updated_at))
+            explicit = _field_values(changes)
+            for field, value in _field_values(values).items():
+                if field in explicit or field not in old_values or value != old_values[field]:
+                    times[field] = updated_at
             rec["disclosure"] = values
-            rec["disclosure_updated_at_ns"] = time.time_ns()
+            rec["disclosure_updated_at_ns"] = updated_at
+            rec["disclosure_fields_updated_at_ns"] = times
             store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
             write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
             store.emit("disclosure_updated", finding_id=finding_id, fields=sorted(changes), patch=patch is not None)

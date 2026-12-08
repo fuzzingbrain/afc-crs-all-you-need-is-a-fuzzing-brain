@@ -202,7 +202,10 @@ release ranges and researcher credit can be added after the initial scan;
 these edits do not satisfy or bypass any technical verification gate. Retriage retains disclosure
 metadata and patch files. Verified maintainer feedback marked `accepted` or
 `fixed` also supplies the official acknowledgement in `vuln.yaml`; dates,
-release versions, and advisory IDs are never guessed. Recording a disclosure
+release versions, and advisory IDs are never guessed. Each manually edited
+field retains its own timestamp, so changing severity or researcher credit
+cannot hide a newer verified maintainer response. An explicit later edit to
+that response still takes precedence. Recording a disclosure
 does not bypass any technical verification gate or post anything upstream.
 
 Test a candidate source patch with `verify-fix REPORT --patch fix.diff`. The
