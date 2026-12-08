@@ -216,6 +216,23 @@ def test_environment_limits_never_increase_smaller_jobs(monkeypatch):
     assert "--cpu-quota=25000" in docker.build_resource_args(128, 0.25)
 
 
+def test_workspace_image_build_keeps_resource_limits_on_modern_docker(monkeypatch):
+    import subprocess
+    from fbv3.sandbox import image
+    calls = []
+    monkeypatch.setenv("DOCKER_BUILDKIT", "1")
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "4096")
+    monkeypatch.setenv("FBV3_DOCKER_CPUS", "2")
+    monkeypatch.setattr(docker.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(image, "image_exists", lambda *a, **k: False)
+    monkeypatch.setattr(image.subprocess, "run", lambda args, **kw:
+        calls.append((args, kw)) or subprocess.CompletedProcess(args, 0, "", ""))
+    assert image.ensure_image() == image.TAG
+    args, kw = calls[0]
+    assert "--memory=4096m" in args and "--cpu-quota=200000" in args
+    assert kw["env"]["DOCKER_BUILDKIT"] == "0"
+
+
 @pytest.mark.parametrize("name,value", [("FBV3_DOCKER_MEMORY_MB", "0"),
     ("FBV3_DOCKER_MEMORY_MB", "bad"), ("FBV3_DOCKER_CPUS", "nan"), ("FBV3_DOCKER_CPUS", "-1")])
 def test_invalid_environment_resource_limits_fail_clearly(monkeypatch, name, value):

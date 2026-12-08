@@ -15,6 +15,7 @@ and no agent CLI are in the image.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import threading
 import time
@@ -43,7 +44,8 @@ def ensure_image(log_path: Path | None = None, *, timeout_s: int = 3600) -> str:
         if image_exists(TAG, timeout=remaining_timeout(60, deadline)):
             return TAG
         proc = subprocess.run(["docker", "build", *build_resource_args(), "-t", TAG, "-"], input=DOCKERFILE, capture_output=True,
-                              text=True, timeout=remaining_timeout(3600, deadline), check=False)
+                              text=True, timeout=remaining_timeout(3600, deadline), check=False,
+                              env={**os.environ, "DOCKER_BUILDKIT": "0"})
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_path.write_text(DOCKERFILE + "\n" + proc.stdout + proc.stderr)
