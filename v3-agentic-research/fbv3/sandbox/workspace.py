@@ -42,7 +42,7 @@ ENGINE_DIRS = ("aflplusplus", "honggfuzz", "libfuzzer", "fuzztest", "centipede",
                "LPM", "libprotobuf-mutator")
 
 LAYOUT = ("src", "harness", "builds", "out/address", "out/coverage", "fuzz", "coverage",
-          "functions", "state", "sessions", "logs")
+          "functions", "state", "sessions", "logs", "crashes")
 
 
 @dataclass
@@ -155,6 +155,7 @@ class Workspace:
             "-v", f"{r}/out:/ws/out:ro",
             "-v", f"{r}/harness:/ws/harness:ro",
             "-v", f"{r}/state:/ws/state:ro",
+            "-v", f"{r}/crashes:/ws/crashes:ro",
             "-v", f"{TOOLS_DIR}:{CONTAINER_TOOLS}:ro",
         ]
         for host, cpath, mode in self.extra_mounts:

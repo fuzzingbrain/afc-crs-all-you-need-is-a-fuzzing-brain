@@ -410,7 +410,12 @@ class Runner:
             pass
         docker.kill_run_containers(self.run_id)
         self.store.end_run(status, end_reason, error)
-        from fbv3.triage import reconcile_duplicates
+        from fbv3.triage import package_pending, reconcile_duplicates
+
+        try:
+            package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src", logic_groups=self._groups)
+        except Exception as exc:  # noqa: BLE001 -- a partial package must not hide the run result
+            logger.warning("pending crash packaging failed: %s", exc)
 
         reconcile_duplicates(self.store, self.run_dir)
         pocs = report.package(self.store, self.run_dir)

@@ -269,6 +269,40 @@ def test_triage_container_timeout_uses_the_remaining_wall_clock(monkeypatch, tmp
         stage._timeout(600)
 
 
+def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    source = root / "shared/src"
+    source.mkdir(parents=True)
+    (source / "parse.c").write_text("/* original source */\n")
+    runtime = root / "lg/fuzz/out/address"
+    runtime.mkdir(parents=True)
+    (runtime / "fuzz").write_bytes(b"saved binary")
+    crash = root / "lg/fuzz/crashes/abc-first.bin"
+    crash.parent.mkdir()
+    crash.write_bytes(b"original")
+    (crash.parent / "abc-second.bin").write_bytes(b"variant")
+    (crash.parent / "abc-first.bin.log").write_text(TRACE)
+    task = Task.from_dict({"name": "pending", "project": "p", "stages": ["directed"],
+        "triage": {"enabled": False}, "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(runtime)}]})
+    store = Store(root)
+    store.start_run(task.name, task.to_dict())
+    store.add_crash("fuzz", "heap-buffer-overflow|parse_record@parse.c:42", "abc", artifact=str(crash),
+        crash_class="heap-buffer-overflow", top_frames=[["parse_record", "parse.c", 42]], output_tail="truncated")
+    monkeypatch.setattr(triage, "_image_ref", lambda tag: {"reference": tag, "id": tag})
+    monkeypatch.setattr(triage, "reproduce", lambda **kw: pytest.fail("pending packaging must not execute a target"))
+    assert triage.package_pending(task, store, root, source) == 1
+    assert triage.package_pending(task, store, root, source) == 0
+    rec = store.triages()[0]
+    dest = root / "results/findings" / rec["id"]
+    assert rec["status"] == "needs_review" and not report.is_reportable(rec)
+    assert (dest / "inputs/abc/abc-second.bin").read_bytes() == b"variant"
+    assert (dest / "sanitizer.log").read_text() == TRACE
+    assert (dest / "runtime/fuzz").read_bytes() == b"saved binary"
+    from fbv3.evidence import inspect_evidence
+    assert inspect_evidence(dest)["ok"]
+    store.close()
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0):
     src = tmp_path / "source"

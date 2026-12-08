@@ -100,6 +100,7 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
         assert ws.exec(["bash", "-lc", "echo x > /ws/logs/x && cat /ws/logs/x"],
                        timeout=60).returncode == 0
         assert ws.exec(["bash", "-lc", "echo x > /src/hello.c"], timeout=60).returncode != 0
+        assert ws.exec(["bash", "-lc", "echo x > /ws/crashes/rewrite.bin"], timeout=60).returncode != 0
         assert ws.exec(["bash", "-lc", "getent hosts github.com"], timeout=60).returncode != 0
         for tool in ("gdb", "rg", "python3", "nm"):
             assert ws.exec(["bash", "-lc", f"command -v {tool}"], timeout=60).returncode == 0, tool

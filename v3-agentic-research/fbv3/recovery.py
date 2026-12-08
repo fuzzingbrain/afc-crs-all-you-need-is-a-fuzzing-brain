@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError
+from fbv3.config import ConfigError, Task
 from fbv3.locks import run_lock
 from fbv3.runtime.process import stop_owned
 from fbv3.sandbox import docker
@@ -57,6 +58,11 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
             store._x("UPDATE sessions SET status='interrupted',duration_s=MAX(0,?-created_at),error=? WHERE status='running'",
                      (time.time(), "orchestrator exited before recording the session result"))
             store.end_run("incomplete", "recovered after interrupted orchestrator")
+            try:
+                from fbv3.triage import package_pending
+                package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src")
+            except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
+                logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))
             summary.update(packaged=report.package(store, root), run_dir=str(root), recovery={"removed_containers": removed,
                 "processes": [{"session_id": item["session_id"], "state": item["state"]} for item in processes]})

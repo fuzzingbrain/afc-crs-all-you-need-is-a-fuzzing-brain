@@ -14,6 +14,7 @@ the store.
 from __future__ import annotations
 
 import logging
+import hashlib
 import re
 import shutil
 import subprocess
@@ -295,10 +296,30 @@ class CrashMonitor:
                             artifact=str(art), vh_id=vh_id)
             logger.info("%s from %s is a %s, not a crash", art.name, source, why)
             return None
-        saved = self.save_dir / f"{sig.short}-{art.name}"
-        if not saved.exists():
-            shutil.copyfile(art, saved)
-        (self.save_dir / f"{saved.name}.log").write_text(output)
+        # Agent sessions can reuse names such as crash.bin for different bytes.
+        # Include the content hash so their reproduction inputs cannot collide.
+        with art.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            saved = self.save_dir / f"{sig.short}-{digest}.bin"
+            stream.seek(0)
+            with self._lock:
+                if saved.is_symlink():
+                    raise ValueError("saved crash input must not be a symbolic link")
+                try:
+                    with saved.open("xb") as destination:
+                        shutil.copyfileobj(stream, destination)
+                except FileExistsError:
+                    with saved.open("rb") as existing:
+                        if hashlib.file_digest(existing, "sha256").hexdigest() != digest:
+                            raise ValueError("saved crash input no longer matches its content hash")
+                log = saved.with_name(saved.name + ".log")
+                if log.exists():
+                    log = saved.with_name(f"{saved.stem}-{hashlib.sha256(output.encode()).hexdigest()}.log")
+                try:
+                    with log.open("x", encoding="utf-8") as destination:
+                        destination.write(output)
+                except FileExistsError:
+                    pass
         cycle = (sigmod.recursion_cycle(output, self.harness_names)
                  if sig.crash_class in ("stack-overflow", "segv") else [])
         crash_id, new = self.store.add_crash(

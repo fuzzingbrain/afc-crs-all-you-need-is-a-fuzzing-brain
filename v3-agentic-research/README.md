@@ -71,6 +71,12 @@ smaller crash input. It preserves the original, every candidate and full logs;
 fault. The original reviewed report remains unchanged. A smaller input still
 needs its own production verification before it replaces a submission PoC.
 
+Crashes still receive a pending report and complete harness replay package if
+the scan runs out of time or uses `--no-triage`. Their source snapshot, tested
+runtime, original input, additional crash variants, and sanitizer output remain
+exportable. Run `triage RUN --finding FINDING_ID --budget 20` to finish strict
+verification, or `reproduce REPORT --harness` to check the original fault.
+
 It is the merge of two systems we already had:
 
 * **AGF** (harness generation): write a harness for a chosen API entry point,

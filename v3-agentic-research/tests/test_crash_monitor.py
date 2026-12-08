@@ -108,6 +108,32 @@ def test_the_same_bug_found_twice_is_one_crash(tmp_path):
     assert m.new_crashes == 1
 
 
+def test_same_named_inputs_from_different_sessions_are_both_preserved(tmp_path):
+    m, store = monitor(tmp_path)
+    first = tmp_path / "first" / "crash.bin"
+    second = tmp_path / "second" / "crash.bin"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first.write_bytes(b"first triggering input")
+    second.write_bytes(b"different triggering input")
+    a = m.handle("finder_agent", first, output=ASAN)
+    b = m.handle("verifier_agent", second, output=ASAN)
+    assert a["crash_id"] == b["crash_id"]
+    assert a["artifact"] != b["artifact"]
+    assert Path(a["artifact"]).read_bytes() == first.read_bytes()
+    assert Path(b["artifact"]).read_bytes() == second.read_bytes()
+    assert len(store.crashes()) == 1
+
+
+def test_recorded_crash_bytes_cannot_silently_change(tmp_path):
+    m, _ = monitor(tmp_path)
+    original = artifact(tmp_path)
+    saved = m.handle("global", original, output=ASAN)
+    Path(saved["artifact"]).write_bytes(b"changed after recording")
+    with pytest.raises(ValueError, match="content hash"):
+        m.handle("poc", original, output=ASAN)
+
+
 def test_two_bugs_in_one_function_stay_apart(tmp_path):
     m, store = monitor(tmp_path)
     other = ASAN.replace("ACLoader.cpp:196:9", "ACLoader.cpp:402:11")

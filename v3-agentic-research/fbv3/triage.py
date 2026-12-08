@@ -345,6 +345,111 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
     (dest / "replay.sh").chmod(0o755)
 
 
+def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
+    fid = f"{_slug(lg.name)}-{crashes[0]['signature_short']}"
+    return {"id": fid, "project": task.project, "lg": lg.name, "status": "needs_review",
+            "policy_version": upstream.POLICY_VERSION, "verification_version": upstream.VERIFICATION_VERSION,
+            "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
+            "signatures": [c["signature"] for c in crashes],
+            "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
+            "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
+            "verification_environment": env, "discoverer": task.triage.discoverer,
+            "report": f"results/findings/{fid}/report.md"}
+
+
+def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], rec: dict,
+                         dest: Path, env: dict, runner_image: str) -> bool:
+    """Preserve a replayable package before spending any verification time."""
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(crashes[0]["artifact"]), dest / "crash_input.bin")
+    rec["input_sha256"] = sha256(dest / "crash_input.bin")
+    for crash in crashes:
+        variants = dest / "inputs" / crash["signature_short"]
+        variants.mkdir(parents=True, exist_ok=True)
+        original = Path(crash["artifact"])
+        for path in original.parent.glob(crash["signature_short"] + "-*"):
+            if path.is_file():
+                shutil.copy2(path, variants / path.name)
+        if original.is_file():
+            shutil.copy2(original, variants / original.name)
+    copy_runtime_bundle(lg.asan_out, dest / "runtime", lg.binary)
+    harness = dest / "harness"
+    harness.mkdir(exist_ok=True)
+    for path in lg.harness_sources:
+        if path.is_file():
+            shutil.copy2(path, harness / path.name)
+    if lg.harness_sources and lg.harness_sources[0].is_file():
+        path = lg.harness_sources[0]
+        shutil.copy2(path, dest / ("fuzzer" + (path.suffix or ".cpp")))
+    recipe = {"binary": lg.binary, "engine": task.engine, "sanitizer": lg.sanitizer,
+              "runtime_sha256": bundle_fingerprint(dest / "runtime"), "language": task.language,
+              "original_build_directory": str(lg.asan_out), "toolchain": env["toolchain"], "runner": env["runner"],
+              "harnesses": [h for h in store.harnesses() if h["target"] == lg.name or h["binary"] == lg.binary]}
+    _json(dest / "build_recipe.json", recipe)
+    generated_build = run_dir / "shared/builds/integrate/build.sh"
+    if generated_build.is_file():
+        shutil.copy2(generated_build, dest / "build.sh")
+    for name in ("build.log", "script.sh"):
+        path = lg.asan_out.parent / name
+        if path.is_file():
+            shutil.copy2(path, dest / name)
+    afl = is_afl_target(dest / "runtime", lg.binary)
+    _write_replay(dest, runner_image, lg.binary, afl)
+    original = Path(crashes[0]["artifact"])
+    log = original.with_name(original.name + ".log")
+    if not log.is_file():
+        log = original.parent / (crashes[0]["signature_short"] + ".txt")
+    (dest / "sanitizer.log").write_text(log.read_text(errors="replace") if log.is_file() else crashes[0].get("output_tail", ""))
+    return afl
+
+
+def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()) -> int:
+    """Exportable evidence for crashes that have not reached strict triage."""
+    from fbv3.directed.loop import LogicGroup
+    from fbv3.report import merge_recursions
+    metadata = {h["target"]: h for h in store.harnesses()}
+    metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
+    for group in logic_groups:
+        metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
+    known = {item["id"] for item in store.triages()}
+    pending = []
+    for name in sorted({c["lg"] for c in store.crashes()}):
+        info = metadata.get(name, {})
+        binary = info.get("binary") or ""
+        root = (run_dir / "lg" / name).resolve()
+        if not root.is_relative_to(run_dir.resolve()) or not binary or Path(binary).name != binary or not (root / "out/address" / binary).is_file():
+            continue
+        lg = LogicGroup(name, binary, root / "out/address",
+            harness_sources=sorted(p for p in (root / "harness").glob("*") if p.is_file()),
+            sanitizer=info.get("sanitizer") or task.directed.sanitizer)
+        for crashes in merge_recursions(store.crashes(name)):
+            if f"{_slug(name)}-{crashes[0]['signature_short']}" not in known:
+                pending.append((lg, crashes))
+    if not pending:
+        return 0
+    env = preserve_environment(task, run_dir, source)
+    runner_image = env["runner"].get("reference") or env["runner"].get("requested") or task.runner_image
+    for lg, crashes in pending:
+        rec = _initial_record(task, lg, crashes, env)
+        rec["reason"] = "The crash input and runtime are preserved; strict triage has not run."
+        dest = run_dir / "results/findings" / rec["id"]
+        if dest.exists():
+            from fbv3.history import record_revision
+            previous = run_dir / "results/history" / f"{rec['id']}-{uuid.uuid4().hex[:12]}"
+            previous.parent.mkdir(parents=True, exist_ok=True)
+            dest.rename(previous)
+            record_revision(previous, cause="preserve unfinished triage")
+        try:
+            _save_crash_evidence(task, store, run_dir, lg, crashes, rec, dest, env, runner_image)
+        except Exception as exc:  # noqa: BLE001 -- retain partial evidence and an actionable report
+            dest.mkdir(parents=True, exist_ok=True)
+            rec["reason"] += f" Packaging error: {type(exc).__name__}: {exc}"
+            logger.warning("could not package all pending evidence for %s: %s", rec["id"], exc)
+        write_finding(dest, rec, crashes[0], env)
+        store.set_triage(rec["id"], lg.name, rec["status"], rec)
+    return len(pending)
+
+
 def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> None:
     """O2-compatible metadata, exact verification lines, and the maintainer report."""
     data = record.get("analysis") or {}
@@ -499,57 +604,12 @@ class TriageStage:
             from fbv3.history import record_revision
             record_revision(previous_dir, cause="retriage")
         dest.mkdir(parents=True, exist_ok=True)
-        rec = {"id": fid, "project": self.task.project, "lg": lg.name, "status": "needs_review",
-               "policy_version": upstream.POLICY_VERSION,
-               "verification_version": upstream.VERIFICATION_VERSION,
-               "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
-               "signatures": [c["signature"] for c in crashes],
-               "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
-               "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
-               "verification_environment": env,
-               "discoverer": self.task.triage.discoverer,
-               "report": str((dest / "report.md").relative_to(self.run_dir))}
+        rec = _initial_record(self.task, lg, crashes, env)
         previous = next((r for r in self.store.triages() if r["id"] == fid), {})
         if previous.get("tracked_upstream"):
             rec["tracked_upstream"] = previous["tracked_upstream"]
         try:
-            art = Path(crash["artifact"])
-            shutil.copy2(art, dest / "crash_input.bin")
-            rec["input_sha256"] = sha256(dest / "crash_input.bin")
-            for c in crashes:
-                variants = dest / "inputs" / c["signature_short"]
-                variants.mkdir(parents=True, exist_ok=True)
-                original = Path(c["artifact"])
-                for p in original.parent.glob(c["signature_short"] + "-*"):
-                    if p.is_file():
-                        shutil.copy2(p, variants / p.name)
-                if original.is_file():
-                    shutil.copy2(original, variants / original.name)
-            copy_runtime_bundle(lg.asan_out, dest / "runtime", lg.binary)
-            harness = dest / "harness"
-            harness.mkdir(exist_ok=True)
-            for h in lg.harness_sources:
-                if h.is_file():
-                    shutil.copy2(h, harness / h.name)
-            if lg.harness_sources and lg.harness_sources[0].is_file():
-                h = lg.harness_sources[0]
-                shutil.copy2(h, dest / ("fuzzer" + (h.suffix or ".cpp")))
-            recipe = {"binary": lg.binary, "engine": self.task.engine, "sanitizer": lg.sanitizer,
-                      "runtime_sha256": bundle_fingerprint(dest / "runtime"),
-                      "language": self.task.language, "original_build_directory": str(lg.asan_out),
-                      "toolchain": env["toolchain"], "runner": env["runner"],
-                      "harnesses": [h for h in self.store.harnesses()
-                                    if h["target"] == lg.name or h["binary"] == lg.binary]}
-            _json(dest / "build_recipe.json", recipe)
-            generated_build = self.run_dir / "shared/builds/integrate/build.sh"
-            if generated_build.is_file():
-                shutil.copy2(generated_build, dest / "build.sh")
-            for name in ("build.log", "script.sh"):
-                path = lg.asan_out.parent / name
-                if path.is_file():
-                    shutil.copy2(path, dest / name)
-            afl = is_afl_target(dest / "runtime", lg.binary)
-            _write_replay(dest, runner_image, lg.binary, afl)
+            afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
             output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
                                      artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
                                      timeout_s=self._timeout(120))
