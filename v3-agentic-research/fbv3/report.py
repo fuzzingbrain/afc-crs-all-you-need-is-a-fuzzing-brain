@@ -168,6 +168,14 @@ def write_result(summary: dict, run_dir: Path) -> Path:
 
 def render(summary: dict) -> str:
     s = summary
+    if s.get("exported_findings"):
+        lines = [f"run {str(s.get('run_id') or '')[:12]}  {s.get('name') or 'FBv3'}",
+                 f"status: {s.get('status') or 'unknown'}; selected finding package",
+                 f"reportable security findings: {s.get('reportable_bugs', 0)}"]
+        for finding in (s.get("triage") or {}).get("findings", []):
+            disposition = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
+            lines.append(f"  {finding.get('id', '?')}: {finding.get('status', 'needs_review')}{disposition} — {finding.get('report', '')}")
+        return "\n".join(lines)
     lines = [f"run {s['run_id'][:12]}  {s['name']}",
              f"status: {s['status']}" + (f" ({s['end_reason']})" if s["end_reason"] else "")
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]

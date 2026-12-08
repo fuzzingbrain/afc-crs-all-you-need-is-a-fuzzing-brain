@@ -57,6 +57,7 @@ share a finished report together with every saved reproduction file:
 fbv3 export runs/my-library -o my-library-reports.tar.gz
 fbv3 export runs/my-library --finding FINDING_ID -o one-finding.tar.gz
 fbv3 verify-bundle my-library-reports.tar.gz
+fbv3 view one-finding.tar.gz --report
 fbv3 verify-report one-finding.tar.gz
 fbv3 export-images one-finding.tar.gz -o image-bundles/my-library
 fbv3 import-images image-bundles/my-library

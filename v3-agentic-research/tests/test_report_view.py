@@ -1,0 +1,48 @@
+import json
+
+from fbv3 import cli, triage
+from fbv3.bundles import export_bundle
+
+
+def package(tmp_path):
+    root = tmp_path / "run"
+    finding = {"id": "f", "status": "needs_review", "report": "results/findings/f/report.md"}
+    triage._json(root / "result.json", {"run_id": "old", "name": "lib", "status": "completed",
+        "triage": {"findings": [finding]}})
+    triage._json(root / "results/findings/f/triage.json", finding)
+    (root / "report.md").write_text("# Original saved report\n")
+    (root / "results/findings/f/report.md").write_text("# Finding\n")
+    return root, export_bundle(root, finding_id="f")
+
+
+def test_selected_archive_view_is_offline_and_database_free(tmp_path, capsys):
+    root, archive = package(tmp_path)
+    assert cli.main(["view", str(archive)]) == 0
+    assert "selected finding package" in capsys.readouterr().out
+    assert cli.main(["view", str(archive), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["exported_findings"] == ["f"]
+    assert cli.main(["view", str(archive), "--report"]) == 0
+    assert "Finding report" in capsys.readouterr().out
+    assert not list(tmp_path.rglob("fbv3.sqlite"))
+
+
+def test_archive_html_view_retains_the_linked_evidence(tmp_path, capsys):
+    root, archive = package(tmp_path)
+    assert cli.main(["view", str(archive), "--html"]) == 0
+    output = archive.with_name(archive.name.removesuffix(".tar.gz") + "-extracted")
+    assert str(output / "report.html") in capsys.readouterr().out
+    assert (output / "results/findings/f/report.md").is_file()
+    assert cli.main(["view", str(output), "--report"]) == 0
+    assert "Finding report" in capsys.readouterr().out
+    assert not (output / "fbv3.sqlite").exists()
+    assert cli.main(["view", str(archive), "--html"]) == 2
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_unpacked_markdown_keeps_the_saved_report_without_creating_a_store(tmp_path, capsys):
+    root, _ = package(tmp_path)
+    assert cli.main(["view", str(root), "--report"]) == 0
+    assert capsys.readouterr().out == "# Original saved report\n"
+    assert cli.main(["view", str(root), "--write"]) == 0
+    assert "saved report:" in capsys.readouterr().out
+    assert not (root / "fbv3.sqlite").exists()

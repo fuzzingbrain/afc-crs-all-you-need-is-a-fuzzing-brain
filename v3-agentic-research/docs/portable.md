@@ -184,6 +184,10 @@ report. Regenerate the page to refresh its snapshot; use `--json` for the same
 index in scripts or `-o FILE.html` to choose another location.
 
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
+You can inspect an exported `.tar.gz` directly with `view ARCHIVE --report`
+or `view ARCHIVE --json`. The archive is verified first. `view ARCHIVE --html`
+unpacks it into a new sibling `*-extracted` directory so its evidence links
+continue to work offline. It never replaces an existing extracted directory.
 `findings` accepts those same inputs and explains every current submission gate
 without an agent login. Report archives are verified before inspection.
 `reproduce` and `minimize` accept `--budget MINUTES` (20 by default) for the

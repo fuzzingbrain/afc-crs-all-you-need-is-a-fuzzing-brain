@@ -340,6 +340,9 @@ def cmd_init(args) -> int:
 
 def cmd_view(args) -> int:
     run_dir = Path(args.run_dir)
+    if run_dir.is_file():
+        from fbv3.report_view import archive_view
+        return archive_view(run_dir.resolve(), args)
     summary = report.load(run_dir)
     if not summary:
         print(f"no run found in {args.run_dir}", file=sys.stderr)
@@ -352,6 +355,15 @@ def cmd_view(args) -> int:
         print(f"wrote {write(summary, run_dir).resolve()}")
         return 0
     if args.report or args.write:
+        if not (run_dir / "fbv3.sqlite").is_file():
+            saved = run_dir / "report.md"
+            if not saved.is_file():
+                raise ConfigError("the saved report is missing; use the original run to regenerate it")
+            if args.write:
+                print(f"saved report: {saved.resolve()}")
+            else:
+                print(saved.read_text(encoding="utf-8"), end="")
+            return 0
         from fbv3.store import Store
 
         store = Store(run_dir)
@@ -543,9 +555,10 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("-f", "--output-file", metavar="FILE", help="write here instead of stdout")
     init.set_defaults(func=cmd_init)
 
-    view = sub.add_parser("view", help="summarize a run directory")
+    view = sub.add_parser("view", help="summarize a run directory or verified report archive")
     view.add_argument("run_dir")
     view.add_argument("--json", action="store_true")
+    view.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="archive verification time limit (default 20)")
     view.add_argument("--html", action="store_true", help="write an offline, searchable <run>/report.html")
     view.add_argument("--report", action="store_true",
                       help="print the full report: every hypothesis with its verdict, every crash")
