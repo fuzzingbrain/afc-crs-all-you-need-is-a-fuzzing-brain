@@ -22,6 +22,18 @@ def test_a_project_and_an_image_are_enough():
     assert t.runner_image == "gcr.io/oss-fuzz/libpng"  # not base-runner: it is too old for new builds
 
 
+@pytest.mark.parametrize("status,exit_code", [("completed", 0), ("incomplete", 1),
+                                              ("error", 1), ("cancelled", 1)])
+def test_run_exit_code_reflects_whether_the_scan_completed(monkeypatch, status, exit_code):
+    from fbv3 import run as runmod
+
+    summary = {"status": status, "run_dir": "/tmp/run"}
+    monkeypatch.setattr(runmod, "preflight", lambda task: runmod.Preflight(True, []))
+    monkeypatch.setattr(runmod, "Runner", lambda *a, **k: type("R", (), {"run": lambda self: summary})())
+    monkeypatch.setattr(cli.report, "render", lambda result: result["status"])
+    assert cli.main(["run", "--project", "p", "--image", "i"]) == exit_code
+
+
 def test_naming_a_function_skips_discovery():
     t = task("--project", "zlib", "--image", "img", "--function", "compress2",
              "--describe", "the compression entry", "--overlay", "/src/compress_fuzzer.c")

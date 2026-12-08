@@ -208,7 +208,7 @@ def build_harness(
         "-v", f"{out_dir}:/out", "-v", f"{work_dir}:/work",
         builder_image, "-c", script,
     ]
-    proc = docker.run(argv, timeout=timeout_s)
+    proc = docker.run_container(argv, timeout=timeout_s)
     log_file = out_dir / ".fbv3_build.log"
     log = log_file.read_text(errors="replace") if log_file.is_file() else ""
     log += proc.stderr.decode("utf-8", "replace")

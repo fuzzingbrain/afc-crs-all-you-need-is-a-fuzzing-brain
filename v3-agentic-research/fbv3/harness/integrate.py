@@ -68,7 +68,7 @@ class _OneOff:
                "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(4096, 2.0),
                "-v", f"{self.cov_out}:/cov:ro", "-v", f"{self.prof}:/ws/coverage",
                "-v", f"{self.corpus}:/corpus:ro", self.image, *argv[1:]]
-        return docker.run(cmd, timeout=timeout)
+        return docker.run_container(cmd, timeout=timeout)
 
     def cleanup(self) -> None:
         shutil.rmtree(self.prof, ignore_errors=True)

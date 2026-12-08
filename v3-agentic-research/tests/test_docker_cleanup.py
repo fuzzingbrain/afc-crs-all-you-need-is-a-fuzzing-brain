@@ -1,0 +1,48 @@
+"""A dead Docker client must not leave its foreground container running."""
+
+import subprocess
+
+import pytest
+
+from fbv3.sandbox import docker
+
+
+@pytest.mark.parametrize("failure", ["timeout", "interrupted", "error"])
+def test_an_interrupted_container_is_removed_by_its_own_name(monkeypatch, failure):
+    calls = []
+
+    def invoke(argv, **kwargs):
+        calls.append(argv)
+        if argv[:2] == ["docker", "run"]:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"], output=b"partial")
+            if failure == "interrupted":
+                raise KeyboardInterrupt
+            raise OSError("client disappeared")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(docker.subprocess, "run", invoke)
+    command = ["docker", "run", "--rm", *docker.label_args("run1", "build"), "image", "compile"]
+    if failure == "timeout":
+        result = docker.run_container(command, timeout=1)
+        assert result.returncode == 124 and result.stdout == b"partial"
+    else:
+        with pytest.raises(KeyboardInterrupt if failure == "interrupted" else OSError):
+            docker.run_container(command, timeout=1)
+    assert len(calls) == 2
+    name = calls[0][calls[0].index("--name") + 1]
+    assert name.startswith("fbv3-once-")
+    assert calls[1] == ["docker", "rm", "-f", name]
+    assert "--name" not in command
+
+
+def test_normal_container_exits_need_no_extra_removal(monkeypatch):
+    calls = []
+
+    def invoke(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 1, b"", b"compiler error")
+
+    monkeypatch.setattr(docker.subprocess, "run", invoke)
+    result = docker.run_container(["docker", "run", "--rm", "image"], timeout=1)
+    assert result.returncode == 1 and len(calls) == 1

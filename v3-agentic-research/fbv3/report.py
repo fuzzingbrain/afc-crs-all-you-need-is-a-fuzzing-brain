@@ -24,12 +24,15 @@ def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
         if not cycle:
             groups.append([c])
             continue
-        for g in groups:
-            if any(cycle & set(o.get("cycle") or []) for o in g):
-                g.append(c)
-                break
-        else:
+        matches = [i for i, g in enumerate(groups)
+                   if any(cycle & set(o.get("cycle") or []) for o in g)]
+        if not matches:
             groups.append([c])
+            continue
+        merged = [o for i in matches for o in groups[i]] + [c]
+        groups[matches[0]] = merged
+        for i in reversed(matches[1:]):
+            del groups[i]
     return groups
 
 

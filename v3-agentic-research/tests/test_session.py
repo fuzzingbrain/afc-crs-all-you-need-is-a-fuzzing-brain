@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import threading
 from pathlib import Path
 
 import pytest
@@ -221,6 +222,19 @@ def test_a_missing_cli_is_reported(tmp_path, path_guard):
     os.environ["PATH"] = str(tmp_path / "empty")
     res = session(tmp_path).run()
     assert res.status == "error" and "not installed" in res.error
+
+
+def test_stopping_the_run_terminates_a_running_session(tmp_path, path_guard):
+    fake_cli(tmp_path, "claude", "sleep 30\n")
+    stopped = threading.Event()
+    timer = threading.Timer(0.2, stopped.set)
+    timer.start()
+    try:
+        res = session(tmp_path, timeout_s=10, stop_event=stopped).run()
+    finally:
+        timer.cancel()
+    assert res.status == "cancelled" and not res.ok
+    assert res.duration_s < 5
 
 
 def test_codex_turns_are_counted_and_capped(tmp_path, path_guard):

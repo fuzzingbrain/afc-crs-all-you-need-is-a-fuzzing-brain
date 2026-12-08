@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,28 @@ def run(argv: list[str], *, timeout: float, input: bytes | None = None) -> subpr
         return subprocess.run(argv, input=input, capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         return subprocess.CompletedProcess(argv, 124, exc.stdout or b"", (exc.stderr or b"") + b"\n[timeout]")
+
+
+def run_container(argv: list[str], *, timeout: float) -> subprocess.CompletedProcess:
+    """Run one foreground container and remove it immediately if the client is interrupted."""
+    if argv[:2] != ["docker", "run"]:
+        raise ValueError("run_container expects docker run")
+    name = f"fbv3-once-{uuid.uuid4().hex}"
+    command = [*argv[:2], "--name", name, *argv[2:]]
+    result = None
+    try:
+        result = run(command, timeout=timeout)
+        return result
+    finally:
+        # A timed-out docker client does not stop the daemon's container.
+        # Only remove the unique container created by this invocation.
+        if result is None or result.returncode == 124:
+            try:
+                cleanup = run(["docker", "rm", "-f", name], timeout=60)
+                if cleanup.returncode and b"No such container" not in cleanup.stderr:
+                    logger.warning("could not remove %s: %s", name, cleanup.stderr.decode(errors="replace")[-400:])
+            except Exception as exc:  # noqa: BLE001 -- preserve the original failure
+                logger.warning("could not remove %s: %s", name, exc)
 
 
 def image_exists(tag: str) -> bool:

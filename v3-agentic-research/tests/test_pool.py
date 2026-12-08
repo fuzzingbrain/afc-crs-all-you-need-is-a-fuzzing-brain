@@ -199,3 +199,67 @@ def test_a_session_with_time_to_spare_still_runs():
     p, _ = pool()
     res = go(p, role="finder", deadline=p.clock() + 3600, min_runtime=300)
     assert res.status == "completed"
+
+
+def test_the_timeout_is_recomputed_after_waiting_for_a_slot():
+    p, _ = pool()
+    deadline = p.clock() + 100
+    entered = threading.Event()
+    release = threading.Event()
+    seen = []
+
+    class Blocking(FakeSession):
+        def run(self):
+            if self.kw["role"] == "poc":
+                entered.set()
+                assert release.wait(2)
+            else:
+                seen.append(self.kw["timeout_s"])
+            return super().run()
+
+    p._make = Blocking
+    first = threading.Thread(target=lambda: go(p, role="poc"))
+    second = threading.Thread(target=lambda: go(p, deadline=deadline, min_runtime=10))
+    first.start()
+    assert entered.wait(2)
+    slots = p._slots
+    waiting = threading.Event()
+
+    class ObservedSlots:
+        def acquire(self, **kw):
+            waiting.set()
+            return slots.acquire(**kw)
+
+        def release(self):
+            return slots.release()
+
+    p._slots = ObservedSlots()
+    second.start()
+    assert waiting.wait(2)
+    p.clock.t += 80
+    release.set()
+    first.join(2)
+    second.join(2)
+    assert not first.is_alive() and not second.is_alive()
+    assert seen == [20]
+
+
+def test_an_expired_deadline_never_starts_a_session():
+    p, _ = pool()
+    assert go(p, deadline=p.clock()).status == "skipped"
+    assert FakeSession.calls == []
+
+
+def test_stopping_the_pool_interrupts_a_slot_wait():
+    p, _ = pool()
+    p._slots.acquire()
+    results = []
+    waiter = threading.Thread(target=lambda: results.append(go(p)))
+    try:
+        waiter.start()
+        p.stopped.set()
+        waiter.join(2)
+        assert not waiter.is_alive()
+        assert len(results) == 1 and FakeSession.calls == []
+    finally:
+        p._slots.release()

@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 class AgentPool:
     def __init__(self, cfg: AgentsConfig, store, *, tool_python: Path | None = None,
-                 session_factory: Callable[..., Session] = Session, sleep=time.sleep,
+                 session_factory: Callable[..., Session] = Session, sleep=None,
                  clock=time.monotonic):
         self.cfg = cfg
         self.store = store
@@ -39,9 +39,9 @@ class AgentPool:
         self._lock = threading.Lock()
         self._limited_until: dict[str, float] = {}
         self._make = session_factory
-        self._sleep = sleep
         self._now = clock
         self.stopped = threading.Event()
+        self._sleep = sleep or self.stopped.wait
 
     def backend_for(self, role: str) -> str:
         if role in self.cfg.alternate:
@@ -87,21 +87,32 @@ class AgentPool:
                 backoff *= 2
                 continue
             backend = candidates[0]
-            session = self._make(
-                role=role, backend=backend, session_root=session_root, system_prompt=system,
-                task_prompt=task, tools=tools, ctx=ctx, tool_python=self.tool_python,
-                model=rc.model if backend == rc.backend else "",
-                timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
-            )
-            with self._slots:
+            while not self.stopped.is_set():
+                if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
+                    return SessionResult("", role, backend, "skipped",
+                                         error="not enough time left after waiting for a slot")
+                if self._slots.acquire(timeout=0.1):
+                    break
+            else:
+                break
+            try:
                 if self.stopped.is_set():
                     break
-                if min_runtime and deadline is not None and deadline - self._now() < min_runtime:
+                if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
                     logger.info("%s: %.0fs left after waiting for a slot, less than the %.0fs this role "
                                 "needs; not starting it", role, deadline - self._now(), min_runtime)
                     return SessionResult("", role, backend, "skipped",
                                          error="not enough time left after waiting for a slot")
+                session = self._make(
+                    role=role, backend=backend, session_root=session_root, system_prompt=system,
+                    task_prompt=task, tools=tools, ctx=ctx, tool_python=self.tool_python,
+                    model=rc.model if backend == rc.backend else "",
+                    timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
+                    stop_event=self.stopped,
+                )
                 last = session.run()
+            finally:
+                self._slots.release()
             self.store.record_session(last, scope, subject)
             if last.status == "rate_limited":
                 self._limited_until[backend] = self._now() + backoff
@@ -125,4 +136,4 @@ class AgentPool:
     def _timeout(self, timeout_s: int, deadline: float | None) -> int:
         if deadline is None:
             return timeout_s
-        return max(30, min(timeout_s, int(deadline - self._now())))
+        return max(0, min(timeout_s, int(deadline - self._now())))

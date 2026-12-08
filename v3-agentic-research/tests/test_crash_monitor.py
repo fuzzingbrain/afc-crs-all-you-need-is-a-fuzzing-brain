@@ -335,3 +335,14 @@ def test_an_aborting_timeout_is_still_a_timeout(tmp_path):
     assert m.handle("global", artifact(tmp_path), output=TIMEOUT, exit_code=134) is None
     assert m.handle("global", artifact(tmp_path, "crash-b"), output=OOM, exit_code=134) is None
     assert m.skipped == {"timeout": 1, "out-of-memory": 1}
+
+
+def test_a_timeout_deadly_signal_is_not_a_crash(tmp_path):
+    m, store = monitor(tmp_path)
+    output = "ERROR: libFuzzer: deadly signal (timeout)\n"
+    assert m.handle("poc_agent", artifact(tmp_path), output=output, exit_code=134) is None
+    assert store.crashes() == []
+    # Explicit sanitizer evidence still wins over an accompanying timeout message.
+    assert m.handle("poc_agent", artifact(tmp_path, "real"), output=ASAN + output,
+                    exit_code=134)["crash_class"] == "heap-buffer-overflow"
+    assert m.skipped == {"timeout": 1}

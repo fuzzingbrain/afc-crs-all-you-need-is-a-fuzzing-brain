@@ -61,7 +61,7 @@ REFUSAL_MARKERS = (
 )
 
 STATUSES = ("completed", "max_turns", "timeout", "rate_limited", "content_filtered", "auth_error",
-            "error", "skipped")
+            "error", "skipped", "cancelled")
 
 
 @dataclass
@@ -106,6 +106,7 @@ class Session:
     model: str = ""
     timeout_s: int = 900
     max_turns: int = 60
+    stop_event: threading.Event | None = field(default=None, repr=False)
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     # -- files ----------------------------------------------------------------
@@ -216,8 +217,17 @@ class Session:
             _kill_group(proc)
 
         def watchdog() -> None:
-            if not done.wait(self.timeout_s):
-                stop("timeout")
+            deadline = time.monotonic() + self.timeout_s
+            while not done.is_set():
+                if self.stop_event is not None and self.stop_event.is_set():
+                    stop("cancelled")
+                    return
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    stop("timeout")
+                    return
+                if done.wait(min(0.1, left)):
+                    return
 
         stderr_tail: list[str] = []
 
@@ -287,6 +297,8 @@ class Session:
 
         if auth_error:
             res.status, res.error = "auth_error", auth_error
+        elif stop_reason["why"] == "cancelled":
+            res.status, res.error = "cancelled", "session cancelled by the run"
         elif stop_reason["why"] == "timeout":
             res.status, res.error = "timeout", f"session exceeded {self.timeout_s}s"
         elif any(m in blob for m in CONTENT_FILTER_MARKERS) or \

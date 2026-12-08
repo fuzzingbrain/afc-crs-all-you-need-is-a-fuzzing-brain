@@ -12,7 +12,7 @@ import subprocess
 import pytest
 
 from fbv3 import report, run as runmod
-from fbv3.config import Task
+from fbv3.config import ConfigError, Task
 from fbv3.store import Store
 
 
@@ -245,8 +245,12 @@ def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
     assert summary["run_dir"] == str(tmp_path / "run2")
 
 
-def test_the_directed_stage_needs_a_target(tmp_path, stub, monkeypatch):
-    t = Task.from_dict({"name": "t", "project": "p", "stages": ["harness", "directed"],
+@pytest.mark.parametrize("stages,reason", [
+    (["harness", "directed"], "no usable fuzz target"),
+    (["harness"], "harness targets failed"),
+])
+def test_missing_harnesses_make_the_run_incomplete(tmp_path, stub, monkeypatch, stages, reason):
+    t = Task.from_dict({"name": "t", "project": "p", "stages": stages,
                         "builder_image": "img", "targets": [{"function": "f"}]})
     t.output = str(tmp_path / "run3")
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
@@ -256,8 +260,42 @@ def test_the_directed_stage_needs_a_target(tmp_path, stub, monkeypatch):
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
     monkeypatch.setattr(runmod.HarnessStage, "run", lambda self, targets, deadline=None: [])
     summary = runmod.Runner(t).run()
-    assert summary["status"] == "completed"
-    assert "no usable fuzz target" in summary["end_reason"]
+    assert summary["status"] == "incomplete"
+    assert reason in summary["end_reason"]
+
+
+def test_a_previous_run_directory_is_not_reused(tmp_path):
+    t = task(tmp_path, output=str(tmp_path / "run"))
+    first = runmod.Runner(t)
+    first.store.start_run("old", {})
+    first.store.create_vh("fuzz", function_name="old_function")
+    first.store.close()
+    before = (tmp_path / "run" / "fbv3.sqlite").read_bytes()
+    with pytest.raises(ConfigError, match="not empty"):
+        runmod.Runner(t)
+    assert (tmp_path / "run" / "fbv3.sqlite").read_bytes() == before
+
+
+def test_an_existing_empty_directory_can_be_claimed_only_once(tmp_path):
+    t = task(tmp_path, output=str(tmp_path / "run"))
+    (tmp_path / "run").mkdir()
+    first = runmod.Runner(t)
+    try:
+        with pytest.raises(ConfigError, match="not empty"):
+            runmod.Runner(t)
+    finally:
+        first.store.close()
+
+
+def test_recursion_groups_merge_transitively_in_every_order():
+    from itertools import permutations
+
+    crashes = [{"id": "a", "cycle": ["a"]}, {"id": "b", "cycle": ["b"]},
+               {"id": "bridge", "cycle": ["a", "b"]}, {"id": "other", "cycle": []}]
+    for ordering in permutations(crashes):
+        groups = report.merge_recursions(list(ordering))
+        assert {frozenset(c["id"] for c in g) for g in groups} == {
+            frozenset(("a", "b", "bridge")), frozenset(("other",))}
 
 
 def test_viewing_a_directory_with_no_run_creates_nothing(tmp_path):

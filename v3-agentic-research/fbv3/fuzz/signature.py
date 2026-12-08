@@ -211,12 +211,12 @@ def extract_class(output: str, exit_code: Optional[int] = None) -> str:
     m = _UBSAN_LINE.search(output)
     if m:
         return f"undefined-behavior: {m.group(1).strip()[:60]}"
-    if _LIBFUZZER_DEADLY.search(output):
-        return "segv"
     if _NOT_A_FAULT.search(output):
         # libFuzzer can end a timeout or an out-of-memory by aborting, and an
         # abort is a fatal signal. What it said it was outranks how it ended.
         return ""
+    if _LIBFUZZER_DEADLY.search(output):
+        return "segv"
     return signal_class(exit_code)
 
 

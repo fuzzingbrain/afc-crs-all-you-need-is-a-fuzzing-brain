@@ -206,7 +206,7 @@ def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: 
             *docker.resource_args(4096, 2.0),
             "-v", f"{build_out.resolve()}:/out:ro", "-v", f"{artifact.resolve()}:/input:ro", image]
     argv += [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
-    proc = docker.run(argv, timeout=timeout_s)
+    proc = docker.run_container(argv, timeout=timeout_s)
     return (proc.stderr + proc.stdout).decode("utf-8", "replace"), proc.returncode
 
 
@@ -276,7 +276,8 @@ class CrashMonitor:
         # make a bug: without a sanitizer class this artifact is a slow or greedy
         # input, worth knowing about but not a crash.
         if not sig or not sig.crash_class or sig.crash_class in NOT_A_BUG_CLASSES:
-            why = ("timeout" if "libFuzzer: timeout" in output else
+            why = ("timeout" if ("libFuzzer: timeout" in output or
+                                 "libFuzzer: deadly signal (timeout)" in output) else
                    sig.crash_class if sig and sig.crash_class in NOT_A_BUG_CLASSES else
                    "out-of-memory" if "out-of-memory" in output else
                    f"clean exit {exit_code}" if exit_code else "no sanitizer report")

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import Prebuilt, Task
+from fbv3.config import ConfigError, Prebuilt, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
 from fbv3.harness.pipeline import HarnessStage
@@ -151,6 +151,13 @@ class Runner:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.run_dir = Path(out_dir or task.output or f"runs/{task.name}-{stamp}").resolve()
         self.run_dir.mkdir(parents=True, exist_ok=True)
+        if any(self.run_dir.iterdir()):
+            raise ConfigError(f"run directory is not empty: {self.run_dir}; choose a new output directory")
+        try:
+            # Exclusive creation also excludes another runner claiming the same empty directory.
+            (self.run_dir / ".fbv3-run").touch(exist_ok=False)
+        except FileExistsError as exc:
+            raise ConfigError(f"run directory is already claimed: {self.run_dir}") from exc
         self.store = Store(self.run_dir)
         self.pool = AgentPool(task.agents, self.store)
         self.stop = threading.Event()
@@ -259,6 +266,7 @@ class Runner:
                                                  run_id=self.run_id, run_dir=self.run_dir).run(
                         targets[0] if targets else None)
                     if not integration.usable:
+                        status = "incomplete"
                         end_reason = "the source tree could not be made to build a fuzz target"
                         logger.error("%s", end_reason)
                         integration = None
@@ -272,11 +280,15 @@ class Runner:
                 if "discovery" in task.stages and not targets:
                     self._stages.append("discovery")
                     targets = stage.discover()
+                    if not targets:
+                        status, end_reason = "incomplete", "discovery found no target functions"
                     logger.info("discovery proposed: %s", ", ".join(t.function for t in targets) or "(none)")
                 if "harness" in task.stages and targets and not self.stop.is_set() and (
                         integration is not None or task.builder_image):
                     self._stages.append("harness")
                     improved = stage.run(targets)
+                    if not improved or any(not h.usable for h in improved):
+                        status, end_reason = "incomplete", "one or more harness targets failed"
                     harnesses = [h for h in improved if h.usable] or harnesses
                     for h in harnesses:
                         logger.info("harness %s: %s (%s)", h.target, h.status, h.binary or "no binary")
@@ -285,6 +297,7 @@ class Runner:
                 self._stages.append("directed")
                 groups = self._logic_groups(harnesses)
                 if not groups:
+                    status = "incomplete"
                     end_reason = "no usable fuzz target for the directed stage"
                 for lg in groups:
                     if self.stop.is_set():

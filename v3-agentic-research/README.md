@@ -148,6 +148,12 @@ hypothesis the finder raised with the verifier's answer to it -- including the
 rejected ones, which say what was examined and why it was set aside -- and
 every crash with the input that causes it.
 
+Use a fresh output directory for each run. FBv3 rejects nonempty directories so
+an earlier run's findings cannot enter a new report. A run whose discovery,
+integration, or harness stage fails to produce its requested targets is marked
+`incomplete` and exits with a nonzero status; any findings it did produce remain
+in the report.
+
 **On one subscription.** Nothing to do: the preflight sees which CLI is logged
 in and moves every role to it, saying which ones moved. Two is a default, not
 a requirement -- with both, a role that one backend rate-limits or refuses is
