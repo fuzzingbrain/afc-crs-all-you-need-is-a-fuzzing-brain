@@ -116,6 +116,14 @@ Run `setup` again after updating the checkout to rebuild the toolbox. Credential
 and images remain in their volumes. `shell` opens an interactive toolbox shell;
 `engine IMAGE_COMMAND...` addresses its private Docker Engine.
 
+The toolbox pins its base-image digests, subscription CLI versions, and Python
+packages. `requirements-toolbox.txt` and `docker/requirements-*.txt` include
+SHA-256 hashes and are installed with pip's hash-checking mode. Maintainers can
+regenerate the runtime lock with the command in its header, then rebuild the
+Docker `test` stage and run its complete ordinary test suite before updating
+the shipped lock. Native Python installs continue to use the compatibility
+ranges in `pyproject.toml`.
+
 The toolbox needs Docker's privileged mode to run nested containers. It does
 not mount the host Docker socket or expose a Docker TCP listener. The service
 has an 8 GiB/2 CPU cap by default, with 4 GiB/2 CPU caps on nested jobs. Set

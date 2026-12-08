@@ -18,13 +18,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && npm cache clean --force
 COPY --from=engine /usr/local/bin/ /usr/local/bin/
 WORKDIR /opt/fbv3
-COPY pyproject.toml ./
+COPY pyproject.toml requirements-toolbox.txt ./
+COPY docker/requirements-build.txt /tmp/fbv3-requirements-build.txt
 RUN python3 -m venv /opt/fbv3-venv \
-    && python -c 'import tomllib; print("\n".join(tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]))' > /tmp/fbv3-requirements.txt \
-    && pip install --no-cache-dir -r /tmp/fbv3-requirements.txt \
-    && rm /tmp/fbv3-requirements.txt
+    && pip install --disable-pip-version-check --no-cache-dir --require-hashes --only-binary=:all: \
+         -r requirements-toolbox.txt -r /tmp/fbv3-requirements-build.txt \
+    && rm /tmp/fbv3-requirements-build.txt
 COPY fbv3 ./fbv3
-RUN pip install --no-cache-dir --no-deps . \
+RUN pip install --disable-pip-version-check --no-cache-dir --no-build-isolation --no-deps . \
+    && pip check \
     && claude --version && codex --version && fbv3 --help >/dev/null
 COPY docker/entrypoint.sh /usr/local/bin/fbv3-entrypoint
 RUN chmod 755 /usr/local/bin/fbv3-entrypoint
@@ -34,7 +36,9 @@ ENTRYPOINT ["fbv3-entrypoint"]
 FROM toolbox AS test
 USER root
 WORKDIR /opt/fbv3
-RUN pip install --no-cache-dir 'pytest==9.2.0'
+COPY docker/requirements-test.txt /tmp/fbv3-requirements-test.txt
+RUN pip install --disable-pip-version-check --no-cache-dir --require-hashes --only-binary=:all: \
+      -r /tmp/fbv3-requirements-test.txt && pip check
 COPY fbv3.sh fbv3.ps1 compose.yaml ./
 COPY tests ./tests
 ENTRYPOINT ["python", "-m", "pytest"]

@@ -1,8 +1,10 @@
 **
 !Dockerfile
 !pyproject.toml
+!requirements-toolbox.txt
 !fbv3/**
 !docker/entrypoint.sh
+!docker/requirements-*.txt
 !fbv3.sh
 !fbv3.ps1
 !compose.yaml
