@@ -7,6 +7,8 @@ import shutil
 import time
 from pathlib import Path
 
+from fbv3.files import atomic_text
+
 
 def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
     """Group crashes that are one unbounded-recursion defect seen several ways.
@@ -149,14 +151,14 @@ def package(store, run_dir: Path) -> list[dict]:
             except KeyError:
                 pass
         report += ["", "## Sanitizer report", "```", (c["output_tail"] or "")[-6000:], "```"]
-        (results / f"{c['lg']}-{c['signature_short']}.md").write_text("\n".join(report) + "\n")
+        atomic_text(results / f"{c['lg']}-{c['signature_short']}.md", "\n".join(report) + "\n")
         out.append({"signature": c["signature_short"], "input": str(pocs / name), "lg": c["lg"]})
     return out
 
 
 def write_result(summary: dict, run_dir: Path) -> Path:
     path = Path(run_dir) / "result.json"
-    path.write_text(json.dumps(summary, indent=2, default=str) + "\n")
+    atomic_text(path, json.dumps(summary, indent=2, default=str) + "\n")
     return path
 
 
@@ -472,7 +474,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
 
 def write_markdown(store, summary: dict, run_dir: Path) -> Path:
     path = Path(run_dir) / "report.md"
-    path.write_text(markdown(store, summary, run_dir))
+    atomic_text(path, markdown(store, summary, run_dir))
     from fbv3.sarif import write
     write(store, run_dir)
     from fbv3.html_report import write as write_html
@@ -483,7 +485,12 @@ def load(run_dir: Path) -> dict:
     """The summary of a finished (or running) run directory."""
     path = Path(run_dir) / "result.json"
     if path.is_file():
-        return json.loads(path.read_text())
+        try:
+            result = json.loads(path.read_text())
+            if isinstance(result, dict):
+                return result
+        except (OSError, ValueError):
+            pass  # An older interrupted writer may have left a partial file.
     if not (Path(run_dir) / "fbv3.sqlite").is_file():
         return {}  # looking at a run must not create one
     from fbv3.store import Store

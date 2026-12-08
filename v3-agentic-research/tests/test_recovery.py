@@ -61,6 +61,24 @@ def test_legacy_recovery_requires_explicit_force(tmp_path, engine):
     assert recovery.recover(tmp_path, force=True)["recovered"]
 
 
+def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp_path, engine):
+    store, run_id = interrupted(tmp_path)
+    store._x("INSERT INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+    store._x("INSERT INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+             (json.dumps({"stages": ["directed"], "logic_groups": [{"lg": "parse", "seeds": 7}]}),))
+    store.end_run("completed")
+    store.close()
+    (tmp_path / "result.json").write_text('{"partial":')
+    assert report.load(tmp_path)["run_id"] == run_id
+    result = recovery.recover(tmp_path)
+    assert result["recovered"] and result["report_repaired"] and result["status"] == "completed"
+    assert not engine
+    summary = report.load(tmp_path)
+    assert summary["stages"] == ["directed"] and summary["logic_groups"][0]["seeds"] == 7
+    assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
+    assert not recovery.recover(tmp_path)["recovered"]
+
+
 @pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
 def test_recovery_stops_only_the_recorded_isolated_process(tmp_path, engine):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)

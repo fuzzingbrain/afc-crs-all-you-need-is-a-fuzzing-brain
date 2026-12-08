@@ -74,6 +74,7 @@ def render(summary: dict) -> str:
 
 
 def write(summary: dict, run_dir: Path) -> Path:
+    from fbv3.files import atomic_text
     path = Path(run_dir) / "report.html"
-    path.write_text(render(summary), encoding="utf-8")
+    atomic_text(path, render(summary))
     return path

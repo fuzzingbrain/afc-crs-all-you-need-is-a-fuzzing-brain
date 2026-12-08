@@ -425,6 +425,9 @@ class Runner:
         except Exception:  # noqa: BLE001
             pass
         docker.kill_run_containers(self.run_id)
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+            (json.dumps({"stages": self._stages, "logic_groups": self._groups}),))
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
         self.store.end_run(status, end_reason, error)
         from fbv3.triage import package_pending, reconcile_duplicates
 
@@ -448,5 +451,6 @@ class Runner:
         except Exception as exc:  # noqa: BLE001 -- a report is not worth losing a run over
             logger.warning("the report could not be written: %s", exc)
         report.write_result(summary, self.run_dir)
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
         self.store.close()
         return summary

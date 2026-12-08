@@ -17,6 +17,7 @@ from pathlib import Path
 from fbv3 import prompts
 from fbv3 import policy as upstream
 from fbv3.config import ConfigError
+from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
 from fbv3.sandbox import docker
@@ -31,7 +32,7 @@ class _BudgetExpired(Exception):
 
 def _json(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+    atomic_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
 
 
 def _read(path: Path) -> dict:
@@ -488,7 +489,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         else:
             fields[key] = value
     # JSON values are valid YAML scalars/collections; no runtime YAML dependency is needed.
-    (dest / "vuln.yaml").write_text("\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items()) + "\n")
+    atomic_text(dest / "vuln.yaml", "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items()) + "\n")
     trace = (dest / "sanitizer.log").read_text(errors="replace") if (dest / "sanitizer.log").is_file() else crash.get("output_tail", "")
     lines = [f"# {title}", "", f"Triage status: **{record['status']}**", "", "## Summary", "",
              data.get("summary") or "A crash was observed; the security impact still needs review.",
@@ -559,8 +560,8 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                 lines.append(f"- {label}: {value}")
     lines.append("")
     text = "\n".join(lines)
-    (dest / "report.md").write_text(text)
-    (dest / "issue.md").write_text(text)
+    atomic_text(dest / "report.md", text)
+    atomic_text(dest / "issue.md", text)
     _json(dest / "triage.json", record)
 
 

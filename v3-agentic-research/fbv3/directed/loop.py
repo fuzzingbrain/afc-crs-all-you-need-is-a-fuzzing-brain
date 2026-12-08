@@ -859,6 +859,8 @@ class DirectedRun:
                     logger.warning("%s: the seed agent is still running at the end of the stage; "
                                    "its remaining inputs are lost", self.lg.name)
             summary.update(self._finish())
+            from fbv3.files import atomic_text
+            atomic_text(self.ws.root / "report.json", json.dumps(summary, indent=2) + "\n")
         return summary
 
     def _close_open_vhs(self) -> int:
@@ -978,7 +980,8 @@ class DirectedRun:
                     "%d PoC, %d crash", self.lg.name, used, asked, 100.0 * used / max(1.0, asked),
                     report["functions_analysed"], report["functions_queued"], report["vhs"],
                     report["pocs"], report["crashes"])
-        (self.ws.root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        from fbv3.files import atomic_text
+        atomic_text(self.ws.root / "report.json", json.dumps(report, indent=2) + "\n")
         self.store.emit("lg_finished", lg=self.lg.name, **{k: report[k] for k in
                                                             ("vhs", "pocs", "crashes", "functions_analysed")})
         return report

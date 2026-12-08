@@ -1,0 +1,30 @@
+import os
+
+import pytest
+
+from fbv3 import files
+
+
+def test_failed_publication_preserves_previous_complete_file(tmp_path, monkeypatch):
+    target = tmp_path / "report.json"
+    target.write_text('{"complete":true}\n')
+    def fail(source, destination):
+        assert target.read_text() == '{"complete":true}\n'
+        raise OSError("interrupted replacement")
+    monkeypatch.setattr(files.os, "replace", fail)
+    with pytest.raises(OSError, match="interrupted"):
+        files.atomic_text(target, '{"new":true}\n')
+    assert target.read_text() == '{"complete":true}\n'
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_atomic_metadata_replaces_a_link_without_touching_its_target(tmp_path):
+    if os.name == "nt":
+        pytest.skip("Windows symlink privileges vary")
+    outside = tmp_path / "outside"
+    outside.write_text("original")
+    target = tmp_path / "report.json"
+    target.symlink_to(outside)
+    files.atomic_text(target, "new 中文\n")
+    assert outside.read_text() == "original"
+    assert not target.is_symlink() and target.read_text() == "new 中文\n"

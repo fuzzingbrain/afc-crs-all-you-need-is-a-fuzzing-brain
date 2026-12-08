@@ -110,6 +110,10 @@ Then `resume RUN_DIR` can continue from accepted builds. A live scan cannot be
 recovered. For an older or moved run without verifiable process ownership, stop
 its original process first and use `recover RUN_DIR --force`; this never sends
 signals to an unverified process.
+Report metadata is published by atomic replacement. If the run finished but
+report generation was interrupted, `recover RUN_DIR` regenerates Markdown,
+HTML, SARIF and JSON from the saved database without restarting agents or
+changing the completed run's status.
 
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
@@ -140,6 +144,8 @@ cannot silently switch to a different workspace while a scan is running.
 ./fbv3.sh verify-report microtar-reports.tar.gz
 ./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/microtar
 ./fbv3.sh minimize microtar-reports.tar.gz --finding FINDING_ID --timeout 120 -o minimizations/microtar
+./fbv3.sh verify-fix microtar-reports.tar.gz --finding FINDING_ID --patch candidate.diff -o fix-verifications/microtar
+./fbv3.sh disclosure runs/microtar FINDING_ID --verification fix-verifications/microtar
 ./fbv3.sh status
 ./fbv3.sh logs --tail 100
 ./fbv3.sh stop

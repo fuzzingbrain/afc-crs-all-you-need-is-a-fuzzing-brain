@@ -117,9 +117,10 @@ def generate(store, run_dir: Path, *, include_all: bool = False) -> dict:
 
 
 def write(store, run_dir: Path, output: Path | None = None, *, include_all: bool = False) -> Path:
+    from fbv3.files import atomic_text
     path = output or Path(run_dir) / "results.sarif"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(generate(store, run_dir, include_all=include_all), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_text(path, json.dumps(generate(store, run_dir, include_all=include_all), indent=2, ensure_ascii=False) + "\n")
     return path
 
 
