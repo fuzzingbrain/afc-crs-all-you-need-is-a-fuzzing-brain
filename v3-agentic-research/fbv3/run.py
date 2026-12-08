@@ -433,6 +433,11 @@ class Runner:
             (json.dumps({"stages": self._stages, "logic_groups": self._groups}),))
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
         self.store.end_run(status, end_reason, error)
+        from fbv3.finding_updates import recover as recover_updates
+        try:
+            recover_updates(self.store, self.run_dir)
+        except Exception as exc:
+            logger.warning("interrupted finding update recovery failed: %s", exc)
         from fbv3.triage import package_pending, reconcile_duplicates
 
         try:

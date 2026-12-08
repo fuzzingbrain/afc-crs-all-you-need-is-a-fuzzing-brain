@@ -627,11 +627,12 @@ class TriageStage:
         crash = crashes[0]
         fid = f"{_slug(lg.name)}-{crash['signature_short']}"
         dest = self.run_dir / "results" / "findings" / fid
-        previous_dir = None
+        previous_dir = self.run_dir / "results/history" / f"{fid}-{uuid.uuid4().hex[:12]}" if dest.exists() else None
+        from fbv3.finding_updates import begin
+        journal = begin(self.run_dir, fid, lg.name, previous_dir)
         if dest.exists():
             history = self.run_dir / "results" / "history"
             history.mkdir(parents=True, exist_ok=True)
-            previous_dir = history / f"{fid}-{uuid.uuid4().hex[:12]}"
             dest.rename(previous_dir)
             from fbv3.history import record_revision
             record_revision(previous_dir, cause="retriage")
@@ -866,6 +867,7 @@ class TriageStage:
             write_finding(dest, rec, crash, env)
             record_drop(self.run_dir, rec, crash)
             self.store.set_triage(fid, lg.name, rec["status"], rec)
+            journal.unlink(missing_ok=True)
             logger.info("triage %s: %s", fid, rec["status"])
         return rec
 

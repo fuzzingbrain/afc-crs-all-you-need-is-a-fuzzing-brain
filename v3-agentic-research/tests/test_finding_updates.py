@@ -1,0 +1,69 @@
+from pathlib import Path
+
+from fbv3 import finding_updates, recovery, replay, triage
+from fbv3.store import Store
+from test_replay import saved_report
+
+
+def prepared(tmp_path):
+    root, dest, image = saved_report(tmp_path)
+    record = replay._read(dest / "triage.json")
+    record.update(lg="f", status="needs_review", project="lib", report="results/findings/f/report.md")
+    triage._json(dest / "triage.json", record)
+    (dest / "report.md").write_text("# Saved finding\n")
+    store = Store(root)
+    store.start_run("test", {"project": "lib"})
+    store.set_triage("f", "f", record["status"], record)
+    store.end_run("completed")
+    return root, dest, record, store
+
+
+def test_interrupted_retriage_restores_the_complete_previous_report(tmp_path):
+    root, dest, record, store = prepared(tmp_path)
+    previous = root / "results/history/f-old"
+    journal = finding_updates.begin(root, "f", "f", previous)
+    previous.parent.mkdir(parents=True)
+    dest.rename(previous)
+    dest.mkdir()
+    (dest / "partial.log").write_text("unfinished production build")
+    result = finding_updates.recover(store, root)
+    assert result == [{"finding_id": "f", "action": "restored"}]
+    assert (dest / "crash_input.bin").read_bytes() == b"input"
+    assert (previous / "triage.json").is_file() and not journal.exists()
+    partial = next((root / "results/history").glob("f-interrupted-*"))
+    assert (partial / "partial.log").read_text() == "unfinished production build"
+    assert replay._read(partial / "previous-record.json") == record
+    store.close()
+
+
+def test_published_complete_finding_finishes_the_database_update(tmp_path):
+    root, dest, record, store = prepared(tmp_path)
+    journal = finding_updates.begin(root, "f", "f", None)
+    updated = {**record, "reason": "new evidence"}
+    triage._json(dest / "triage.json", updated)
+    assert finding_updates.recover(store, root) == [{"finding_id": "f", "action": "finished"}]
+    assert store.triages()[0]["reason"] == "new evidence" and not journal.exists()
+    store.close()
+
+
+def test_recover_repairs_a_finished_run_with_a_pending_finding_update(tmp_path, monkeypatch):
+    root, dest, record, store = prepared(tmp_path)
+    finding_updates.begin(root, "f", "f", None)
+    store.close()
+    monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Docker should not run")))
+    result = recovery.recover(root)
+    assert result["report_repaired"] and result["findings"] == [{"finding_id": "f", "action": "finished"}]
+
+
+def test_incomplete_first_report_is_archived_for_conservative_repackaging(tmp_path):
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("test", {})
+    dest = root / "results/findings/f"
+    finding_updates.begin(root, "f", "f", None)
+    dest.mkdir(parents=True)
+    (dest / "crash_input.bin").write_bytes(b"first attempt")
+    assert finding_updates.recover(store, root) == [{"finding_id": "f", "action": "pending"}]
+    assert not dest.exists() and store.triages() == []
+    assert next((root / "results/history").glob("f-interrupted-*/crash_input.bin")).read_bytes() == b"first attempt"
+    store.close()

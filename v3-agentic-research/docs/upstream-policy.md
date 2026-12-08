@@ -163,6 +163,10 @@ shared policy directory. A challenged finding is reopened. Retriage receives
 the feedback, must address it in the new report, and can propose additional
 cited rules for review. Every replaced report package is retained in
 `results/history/`; the crash inputs and reproducer files are not discarded.
+Finding replacements are journaled before the previous directory moves. If a
+retriage process is killed, `recover RUN` finishes a fully written replacement
+or restores the previous complete report, retaining the interrupted attempt in
+history. Recovery never promotes an incomplete evidence package.
 Inspect the retained versions with `fbv3 history RUN --finding FINDING_ID`.
 Add `--diff` to compare the latest archived Markdown report with the current
 one, or `--revision REVISION_ID --json` for the precise changed fields and

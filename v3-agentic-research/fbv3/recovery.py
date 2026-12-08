@@ -16,6 +16,9 @@ from fbv3.store import Store
 
 
 def _finished_report_needs_repair(store, root: Path) -> bool:
+    from fbv3.finding_updates import pending
+    if pending(root):
+        return True
     state = store._rows("SELECT value FROM run_metadata WHERE key='finalization_state'")
     if state and state[0]["value"] == "pending":
         return True
@@ -30,6 +33,8 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
 def _repair_finished(store, root: Path, run: dict) -> dict:
     """The scan already cleaned up; regenerate its saved reports without agents."""
     old = report.load(root)
+    from fbv3.finding_updates import recover as recover_updates
+    recovered_findings = recover_updates(store, root)
     context_rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
     try:
         context = json.loads(context_rows[0]["value"]) if context_rows else {}
@@ -58,7 +63,7 @@ def _repair_finished(store, root: Path, run: dict) -> dict:
     report.write_result(summary, root)
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
     return {"recovered": True, "report_repaired": True, "run_id": run["id"], "status": run["status"],
-            "directory": str(root), "removed_containers": 0, "processes": [],
+            "directory": str(root), "removed_containers": 0, "processes": [], "findings": recovered_findings,
             "reason": "Regenerated the finished run's saved reports."}
 
 
@@ -108,13 +113,15 @@ def recover(run_dir: Path, *, force: bool = False) -> dict:
                      (time.time(), "orchestrator exited before recording the session result"))
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
             store.end_run("incomplete", "recovered after interrupted orchestrator")
+            from fbv3.finding_updates import recover as recover_updates
+            recovered_findings = recover_updates(store, root)
             try:
                 from fbv3.triage import package_pending
                 package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src")
             except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
                 logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))
-            summary.update(packaged=report.package(store, root), run_dir=str(root), recovery={"removed_containers": removed,
+            summary.update(packaged=report.package(store, root), run_dir=str(root), recovery={"removed_containers": removed, "findings": recovered_findings,
                 "processes": [{"session_id": item["session_id"], "state": item["state"]} for item in processes]})
             summary["report"] = str(report.write_markdown(store, summary, root))
             report.write_result(summary, root)

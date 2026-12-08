@@ -1,0 +1,88 @@
+"""Recover a finding replacement interrupted between disk and SQLite writes."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import time
+import uuid
+from pathlib import Path
+
+from fbv3.config import ConfigError
+
+
+def begin(root: Path, finding_id: str, lg: str, previous: Path | None) -> Path:
+    from fbv3.triage import _json
+    journal = root / "results/triage-transactions" / (finding_id + ".json")
+    if journal.exists() or journal.is_symlink():
+        raise ConfigError(f"finding {finding_id} has an unfinished update; run `fbv3 recover {root}` first")
+    _json(journal, {"version": 1, "finding_id": finding_id, "lg": lg,
+        "previous": previous.relative_to(root).as_posix() if previous else "", "started_at": time.time()})
+    return journal
+
+
+def pending(root: Path) -> bool:
+    return any((root / "results/triage-transactions").glob("*.json"))
+
+
+def recover(store, root: Path) -> list[dict]:
+    from fbv3.evidence import inspect_evidence
+    from fbv3.history import record_revision
+    from fbv3.triage import _json, _read
+    actions = []
+    root = root.resolve()
+    previous_records = {item["id"]: item for item in store.triages()}
+    for journal in sorted((root / "results/triage-transactions").glob("*.json")):
+        data = _read(journal)
+        fid, lg = data.get("finding_id", ""), data.get("lg", "")
+        if (journal.is_symlink() or data.get("version") != 1 or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", fid)
+                or journal.name != fid + ".json" or not isinstance(lg, str) or not lg):
+            raise ConfigError(f"invalid interrupted finding update: {journal}")
+        dest = root / "results/findings" / fid
+        old = root / data["previous"] if data.get("previous") else None
+        if (not dest.resolve().is_relative_to(root / "results/findings") or dest.is_symlink() or
+                (old is not None and (not old.resolve().is_relative_to(root / "results/history") or old.is_symlink()))):
+            raise ConfigError("interrupted finding update leaves the saved results")
+        def complete(directory):
+            if directory is None or not directory.is_dir():
+                return None
+            record = _read(directory / "triage.json")
+            if record.get("id") != fid or record.get("lg") != lg or not isinstance(record.get("status"), str):
+                return None
+            try:
+                checks = inspect_evidence(directory)["checks"]
+                # Optional fix evidence can become stale after a new triage.
+                # That does not make the newly published crash package partial.
+                intact = all(item["ok"] for key, item in checks.items()
+                             if key not in ("disclosure_patch", "fix_verification"))
+                return record if intact else None
+            except (OSError, ValueError):
+                return None
+        current = complete(dest)
+        if current is not None:
+            store.set_triage(fid, lg, current["status"], current)
+            action = "finished"
+        else:
+            archived = root / "results/history" / (fid + "-interrupted-" + uuid.uuid4().hex[:12])
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists():
+                dest.rename(archived)
+            else:
+                archived.mkdir()
+            record_revision(archived, cause="interrupted finding update")
+            if fid in previous_records:
+                _json(archived / "previous-record.json", previous_records[fid])
+            previous = complete(old)
+            if previous is not None:
+                shutil.copytree(old, dest, symlinks=True)
+                store.set_triage(fid, lg, previous["status"], previous)
+                action = "restored"
+            else:
+                # The raw crash and any partial files remain available. Let
+                # package_pending rebuild a conservative current report.
+                store._x("DELETE FROM triage WHERE id=?", (fid,))
+                action = "pending"
+        journal.unlink()
+        actions.append({"finding_id": fid, "action": action})
+        store.emit("finding_update_recovered", finding_id=fid, action=action)
+    return actions
