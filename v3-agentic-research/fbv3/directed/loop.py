@@ -137,8 +137,9 @@ class DirectedRun:
         self.function_index = self.ws.path("functions/index.json")
         self.index_source, self.index_error = "coverage", ""
         now = time.monotonic()
-        self._deadline = deadline if deadline is not None else now + self.cfg.duration_seconds
-        self._hard_deadline = getattr(pool, "deadline", None)
+        self._deadline = now + self.cfg.duration_seconds
+        ceilings = [value for value in (deadline, getattr(pool, "deadline", None)) if value is not None]
+        self._hard_deadline = min(ceilings) if ceilings else None
         if self._hard_deadline is not None:
             self._deadline = min(self._deadline, self._hard_deadline)
         self._stage_budget = min(float(self.cfg.duration_seconds), max(0.0, self._deadline - now))

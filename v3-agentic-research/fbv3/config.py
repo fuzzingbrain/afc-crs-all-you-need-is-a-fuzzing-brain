@@ -222,6 +222,7 @@ class DirectedConfig:
 @dataclass
 class TriageConfig:
     enabled: bool = True
+    reserve_seconds: int = 300  # report verification share in a bounded scan (0: disabled)
     max_rounds: int = 3
     replay_attempts: int = 3
     reproduce_timeout_s: int = 600
@@ -387,6 +388,8 @@ class Task:
                 raise ConfigError(f"{section} Docker limits require at least 6 MiB and 0.01 CPU")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
+        if self.triage.reserve_seconds < 0:
+            raise ConfigError("triage.reserve_seconds must be nonnegative")
         if self.triage.upstream_cache_seconds < 0:
             raise ConfigError("triage.upstream_cache_seconds must be nonnegative")
         if not 1 <= self.triage.upstream_lookup_limit <= 20:

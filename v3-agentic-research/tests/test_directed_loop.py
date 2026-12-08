@@ -1034,3 +1034,18 @@ def test_grace_cannot_extend_past_the_whole_run_deadline(tmp_path, monkeypatch):
     run._drain(pool, sem, role_of, inflight)
     assert not seen
     assert run._deadline <= run._hard_deadline
+
+
+def test_explicit_target_deadline_is_a_hard_ceiling(tmp_path):
+    previous, pool, store = make(tmp_path, duration_seconds=300, grace_seconds=600)
+    now = time.monotonic()
+    pool.deadline = now + 1200
+    run = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
+        lg_root=tmp_path / "reserved", ws_image="img", runner_image="img", src_dir=tmp_path / "src",
+        deadline=now + 90)
+    assert run._hard_deadline == now + 90
+    assert run._deadline == now + 90
+    longer = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
+        lg_root=tmp_path / "short-duration", ws_image="img", runner_image="img", src_dir=tmp_path / "src",
+        deadline=now + 900)
+    assert 299 < longer._left() <= 300

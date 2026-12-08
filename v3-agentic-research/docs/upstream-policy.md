@@ -32,7 +32,13 @@ fbv3 triage runs/mylib --finding FINDING_ID --budget 20
 ```
 
 `triage --budget` bounds the complete retry, including agent sessions and
-reproduction containers. It defaults to the saved scan's time limit. Offline
+reproduction containers. It defaults to the saved scan's time limit. Users
+can inspect partial findings and rerun triage with a fresh budget. During
+a bounded scan, the remaining time is shared across remaining fuzz targets;
+each target leaves up to five minutes, and at most half its share, for report
+verification. Adjust this with `--set triage.reserve_seconds=SECONDS` (zero
+disables the reserve). This gives strict triage time to work without extending
+the whole-run deadline. Offline
 users can set `--set triage.upstream_lookup=false`; the resulting report records
 that the lookup was disabled. A network or rate-limit failure keeps the finding
 in `needs_review` until the lookup can be completed or explicitly disabled.

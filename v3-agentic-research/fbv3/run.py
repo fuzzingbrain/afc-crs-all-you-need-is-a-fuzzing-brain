@@ -246,6 +246,20 @@ class Runner:
 
     # -- the run -----------------------------------------------------------------------
 
+    def _directed_deadline(self, groups_left: int) -> float | None:
+        """Leave time to verify findings and let each remaining target run."""
+        if self.pool.deadline is None:
+            return None
+        now = time.monotonic()
+        share = max(0.0, self.pool.deadline - now) / max(1, groups_left)
+        reserve = min(float(self.task.triage.reserve_seconds), share / 2) if self.task.triage.enabled else 0.0
+        available = min(float(self.task.directed.duration_seconds), max(0.0, share - reserve))
+        self.store.emit("directed_budget", groups_left=groups_left,
+                        available_seconds=round(available, 2), triage_reserve_seconds=round(reserve, 2))
+        logger.info("directed budget: %.0fs available; %.0fs reserved for triage; %d target(s) remain",
+                    available, reserve, groups_left)
+        return now + max(0.0, share - reserve)
+
     def run(self) -> dict:
         from fbv3.locks import file_lock
         with file_lock(self.run_dir / ".fbv3-edit.lock", "scan"):
@@ -352,7 +366,7 @@ class Runner:
                 if not groups:
                     status = "incomplete"
                     end_reason = "no usable fuzz target for the directed stage"
-                for lg in groups:
+                for group_no, lg in enumerate(groups):
                     if self.stop.is_set():
                         end_reason = "stopped"
                         break
@@ -361,7 +375,7 @@ class Runner:
                         task, lg, self.store, self.pool, run_id=self.run_id,
                         lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
                         runner_image=task.runner_image or task.builder_image, src_dir=src,
-                        llvm_dir=llvm, stop=self.stop)
+                        llvm_dir=llvm, deadline=self._directed_deadline(len(groups) - group_no), stop=self.stop)
                     self._groups.append(directed.run())
                     if task.triage.enabled and not self.stop.is_set():
                         from fbv3.triage import TriageStage

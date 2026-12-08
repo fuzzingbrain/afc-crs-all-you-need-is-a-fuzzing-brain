@@ -267,6 +267,27 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
     assert {sig: signal.getsignal(sig) for sig in before} == before
 
 
+def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, monkeypatch):
+    t = task(tmp_path, output=str(tmp_path / "time-plan"), directed={"duration_seconds": 1800})
+    runner = runmod.Runner(t)
+    try:
+        monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
+        assert runner._directed_deadline(3) is None
+        runner.pool.deadline = 1300.0
+        assert runner._directed_deadline(1) == 1000.0
+        assert runner._directed_deadline(2) == 400.0
+        assert runner._directed_deadline(4) == 250.0
+        t.triage.enabled = False
+        assert runner._directed_deadline(2) == 700.0
+        t.triage.enabled = True
+        t.triage.reserve_seconds = 0
+        assert runner._directed_deadline(2) == 700.0
+        t.directed.duration_seconds = 30
+        assert runner._directed_deadline(1) == 1300.0
+    finally:
+        runner.store.close()
+
+
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
     t = task(tmp_path, output=str(tmp_path / "run2"))
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
