@@ -753,6 +753,39 @@ def submit_path_audit(principles: dict, call_path: str, entry_point: str,
 
 
 @recorded
+def submit_production_review(checks: dict, entry_point: str) -> dict:
+    """Independently assess the saved production bundle. Every check needs
+    verdict, evidence, and exact citations into /src or the supplied bundle."""
+    from fbv3.policy import PRODUCTION_CHECKS
+
+    if set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
+        return {"ok": False, "error": "public_entry, api_contract, unchanged_target, authentic_fault and entry_point are required"}
+    roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
+    cited = set()
+    for key, item in checks.items():
+        if not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown") or not str(item.get("evidence", "")).strip():
+            return {"ok": False, "error": f"{key} needs verdict and evidence"}
+        citations = item.get("citations") or []
+        if item["verdict"] != "unknown" and not citations:
+            return {"ok": False, "error": f"{key} needs source citations"}
+        for location in citations:
+            match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", str(location))
+            if not match:
+                return {"ok": False, "error": f"invalid citation {location!r}"}
+            path = _to_host(match.group(1)).resolve()
+            allowed = [i for i, root in enumerate(roots) if path.is_relative_to(root)]
+            if not allowed or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
+                return {"ok": False, "error": f"citation does not resolve in source or bundle: {location}"}
+            cited.update(allowed)
+    passed = all(item["verdict"] == "pass" for item in checks.values())
+    if passed and cited != {0, 1}:
+        return {"ok": False, "error": "a passing review must cite both the original target source and the reproducer bundle"}
+    data = {"checks": checks, "entry_point": entry_point}
+    (_out() / "production_review.json").write_text(json.dumps(data, indent=2) + "\n")
+    return {"ok": True, "passed": passed}
+
+
+@recorded
 def verify_reproducer(bundle_dir: str) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain reproduce.sh; use FBV3_SOURCE,
@@ -824,7 +857,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build,
-    submit_path_audit, verify_reproducer, submit_triage)}
+    submit_path_audit, submit_production_review, verify_reproducer, submit_triage)}
 
 
 def main() -> None:

@@ -233,6 +233,7 @@ fbv3 run --backend claude --set agents.fallback=false --project libyaml ...
 | flag | default | what it does |
 | --- | --- | --- |
 | `--duration SECONDS` | 1800 | the bug hunt's budget, a ceiling it sizes its sessions to fit |
+| `--budget MINUTES` | none | wall-clock limit for the entire scan; partial reports survive expiry |
 | `--sessions N` | 1 | agent sessions in flight at once, over the whole run |
 | `--discover N` | 1 | how many API entry points to find and write harnesses for |
 | `--function FN` | (discover) | fuzz this entry point instead of letting an agent choose |

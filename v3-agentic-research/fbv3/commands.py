@@ -78,6 +78,7 @@ def runs(args) -> int:
                 records.append({"directory": str(path), "run_id": result.get("run_id", ""),
                                 "name": result.get("name", path.name), "status": result.get("status", "unknown"),
                                 "confirmed_bugs": result.get("confirmed_bugs", 0),
+                                "reportable_bugs": result.get("reportable_bugs", 0),
                                 "crash_groups": result.get("distinct_bugs", 0),
                                 "elapsed_minutes": result.get("elapsed_minutes", 0)})
         except (OSError, ValueError) as exc:
@@ -89,9 +90,9 @@ def runs(args) -> int:
     elif not records:
         print(f"No runs found in {root}")
     else:
-        print(f"{'STATUS':12} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
+        print(f"{'STATUS':12} {'READY':>5} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
         for r in records:
-            print(f"{r['status']:12} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
+            print(f"{r['status']:12} {r['reportable_bugs']:5} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
     return 0
 
 
@@ -116,7 +117,9 @@ def watch(args) -> int:
 
 def export(args) -> int:
     from fbv3.bundles import export_bundle
-    path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None)
+    from fbv3.locks import run_lock
+    with run_lock(Path(args.run_dir), "export"):
+        path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None)
     print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
     return 0
 

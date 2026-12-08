@@ -121,6 +121,14 @@ def test_waiting_stops_at_the_deadline_when_everything_is_limited():
     assert p.clock() <= 1000.0 + 60  # it waited, but not past the deadline
 
 
+def test_whole_run_deadline_also_limits_a_role_without_its_own_deadline():
+    p, _ = pool()
+    p.deadline = p.clock() + 10
+    FakeSession.script = {("finder", "codex"): ["rate_limited"], ("finder", "claude"): ["rate_limited"]}
+    assert go(p).status == "rate_limited"
+    assert p.clock() <= 1010
+
+
 def test_without_fallback_the_same_backend_is_retried_after_the_backoff():
     p, _ = pool(fallback=False)
     FakeSession.script = {("finder", "codex"): ["rate_limited", "completed"]}

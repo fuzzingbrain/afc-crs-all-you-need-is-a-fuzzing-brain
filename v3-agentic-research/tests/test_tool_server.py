@@ -372,6 +372,23 @@ def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
     assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
 
 
+def test_production_review_cites_original_source_and_saved_bundle(ctx):
+    from fbv3.policy import PRODUCTION_CHECKS
+    source = ctx["ws"] / "src/parser.c"
+    source.write_text("int parse(void) { return 0; }\n")
+    bundle = ctx["ws"] / "state/reproducer"
+    bundle.mkdir(parents=True)
+    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
+    server.CTX["production_bundle"] = str(bundle)
+    checks = {key: {"verdict": "pass", "evidence": "checked original parser",
+                   "citations": ["/src/parser.c:1"]} for key in PRODUCTION_CHECKS}
+    assert not server.submit_production_review(checks, "parse")["ok"]
+    checks["authentic_fault"]["citations"].append("/ws/state/reproducer/reproduce.sh:1")
+    assert server.submit_production_review(checks, "parse")["passed"]
+    checks["authentic_fault"]["citations"] = ["/ws/state/reproducer/../../sessions/finder-abc/work/absent:1"]
+    assert not server.submit_production_review(checks, "parse")["ok"]
+
+
 def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):
     from fbv3 import triage
 

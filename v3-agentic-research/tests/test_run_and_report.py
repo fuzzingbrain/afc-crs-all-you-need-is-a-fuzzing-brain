@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import signal
 
 import pytest
 
@@ -241,6 +242,29 @@ def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkey
     assert summary["status"] == "error" and "container died" in summary["error"]
     assert (tmp_path / "run" / "result.json").is_file()
     assert json.loads((tmp_path / "run" / "result.json").read_text())["status"] == "error"
+
+
+def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_path, stub, monkeypatch):
+    t = task(tmp_path, output=str(tmp_path / "limited"), limits={"wall_time_seconds": 1})
+    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
+    removed = []
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: removed.append(rid) or 0)
+    class WaitingStage:
+        def __init__(self, *a, **kw):
+            self.stop = kw["stop"]
+        def run(self):
+            assert self.stop.wait(5), "whole-run timer did not stop the stage"
+            return {"lg": "fuzz", "crashes": 0}
+    monkeypatch.setattr(runmod, "DirectedRun", WaitingStage)
+    before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    runner = runmod.Runner(t)
+    summary = runner.run()
+    assert summary["status"] == "incomplete" and "budget exhausted" in summary["end_reason"]
+    assert runner.pool.stopped.is_set() and runner.pool.deadline is not None
+    assert removed and set(removed) == {summary["run_id"]}
+    assert (tmp_path / "limited/report.md").is_file()
+    assert {sig: signal.getsignal(sig) for sig in before} == before
 
 
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):

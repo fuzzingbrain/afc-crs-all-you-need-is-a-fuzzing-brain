@@ -1,4 +1,5 @@
 import json
+import base64
 import io
 import os
 from pathlib import Path
@@ -50,6 +51,18 @@ def test_container_login_uses_subscription_authentication(monkeypatch):
     assert "OPENAI_API_KEY" not in calls[0][1]["env"]
     assert container_cli.main(["login", "claude"]) == 0
     assert calls[1][0] == ["claude", "auth", "login", "--claudeai"]
+
+
+def test_encoded_arguments_preserve_json_quotes_and_unicode(monkeypatch):
+    calls = []
+    monkeypatch.setattr(container_cli.subprocess, "call", lambda argv, **kw: calls.append(argv) or 0)
+    original = ["engine", "inspect", "a \"quoted\" 名称\nline"]
+    encoded = base64.b64encode(json.dumps(original).encode()).decode()
+    assert container_cli.main(["--encoded-argv", encoded]) == 0
+    assert calls == [["docker", "inspect", original[-1]]]
+    for bad in ("invalid?", base64.b64encode(b'{"not": "argv"}').decode(),
+                base64.b64encode(b'[1]').decode()):
+        assert container_cli.main(["--encoded-argv", bad]) == 2
 
 
 def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, monkeypatch):

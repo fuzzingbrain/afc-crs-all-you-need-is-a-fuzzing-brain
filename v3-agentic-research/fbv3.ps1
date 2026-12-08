@@ -12,6 +12,12 @@ while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instanc
 if ($instance -notmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid --instance name' }
 if (-not (Test-Path -LiteralPath $workspace -PathType Container)) { throw "Workspace is not a directory: $workspace" }
 $env:FBV3_WORKSPACE = (Resolve-Path -LiteralPath $workspace).Path
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    if (-not $env:FBV3_UID) { $env:FBV3_UID = [string](& id -u) }
+    if (-not $env:FBV3_GID) { $env:FBV3_GID = [string](& id -g) }
+    if ($env:FBV3_UID -eq '0') { $env:FBV3_UID = '10001' }
+    if ($env:FBV3_GID -eq '0') { $env:FBV3_GID = '10001' }
+}
 if (-not $env:FBV3_IMAGE) { $env:FBV3_IMAGE = 'fbv3-toolbox:local' }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first.' }
 & docker compose version | Out-Null
@@ -63,4 +69,8 @@ $execArgs = @('exec')
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
 $execArgs += @('--user', 'fbv3', '--workdir', '/workspace', 'toolbox', 'fbv3-container')
 if (-not $remaining.Count) { $remaining.Add('--help') }
-Invoke-Compose -Arguments ($execArgs + $remaining.ToArray())
+# Windows PowerShell 5.1's native argument binder removes embedded quotes.
+# Carry the user's argv as one shell-neutral value and decode it in Python.
+$jsonArguments = ConvertTo-Json -Compress -InputObject $remaining.ToArray()
+$encodedArguments = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($jsonArguments))
+Invoke-Compose -Arguments ($execArgs + @('--encoded-argv', $encodedArguments))

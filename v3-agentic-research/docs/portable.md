@@ -22,7 +22,7 @@ git clone https://github.com/rxi/microtar targets/microtar
 ./fbv3.sh setup
 ./fbv3.sh login codex       # or: ./fbv3.sh login claude
 ./fbv3.sh doctor
-./fbv3.sh scan targets/microtar --duration 1200 -o runs/microtar
+./fbv3.sh scan targets/microtar --budget 20 --duration 600 -o runs/microtar
 ./fbv3.sh view runs/microtar --report
 ```
 
@@ -44,7 +44,7 @@ git clone https://github.com/rxi/microtar targets/microtar
 .\fbv3.ps1 setup
 .\fbv3.ps1 login codex
 .\fbv3.ps1 doctor
-.\fbv3.ps1 scan .\targets\microtar --duration 1200 -o .\runs\microtar
+.\fbv3.ps1 scan .\targets\microtar --budget 20 --duration 600 -o .\runs\microtar
 .\fbv3.ps1 view .\runs\microtar --report
 ```
 
@@ -67,6 +67,10 @@ PowerShell uses the same option. Files outside that workspace are rejected with
 an actionable message; choose a workspace containing your source and output.
 The source is copied into each run, so a saved finding can retain its exact
 version. Reports appear directly in the host's `runs/` directory.
+`--budget` limits the whole scan in minutes, including agent stages and triage;
+`--duration` limits the fuzzing stage per target in seconds. When the whole-run
+budget expires, FBv3 stops its sessions and containers and preserves a partial
+report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
 
 Each instance has named Docker volumes for its login state and private image
 cache. `stop` stops the service; `start` restarts it. `down` removes the service

@@ -39,6 +39,7 @@ ROLES = (
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
     "triager",  # root cause, harness validity, production reproduction
     "crash_auditor",  # four-principles audit of the specific crash path
+    "production_reviewer",  # independent review of the submitted reproduction
 )
 STAGES = ("integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
@@ -88,6 +89,7 @@ def _default_roles() -> dict[str, RoleConfig]:
         "fp_seed": RoleConfig("claude", timeout_s=900, max_turns=40),
         "triager": RoleConfig("claude", timeout_s=1200, max_turns=80),
         "crash_auditor": RoleConfig("claude", timeout_s=900, max_turns=50),
+        "production_reviewer": RoleConfig("claude", timeout_s=900, max_turns=50),
     }
 
 
@@ -228,6 +230,7 @@ class LimitsConfig:
     ws_memory_mb: int = 6144
     ws_cpus: float = 4.0
     ws_pids: int = 2048
+    wall_time_seconds: int = 0  # 0: no whole-run deadline
 
 
 @dataclass
@@ -325,6 +328,8 @@ class Task:
             raise ConfigError("triage time and resource limits must be positive")
         if self.triage.replay_attempts < 2:
             raise ConfigError("triage.replay_attempts must be at least 2")
+        if self.limits.wall_time_seconds < 0:
+            raise ConfigError("limits.wall_time_seconds must be nonnegative")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
         for role, rc in self.agents.roles.items():

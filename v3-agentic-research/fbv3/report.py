@@ -45,6 +45,7 @@ def _bucket(rows: list[dict], key: str) -> dict[str, int]:
 
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
               logic_groups: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
+    from fbv3.triage import current_verification
     run = store.run()
     sessions = store.sessions()
     vhs = store.vhs()
@@ -73,9 +74,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "logic_groups": logic_groups or [],
         "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
-        "reportable_bugs": sum(t["status"] == "confirmed" and not t.get("feedback_pending")
+        "reportable_bugs": sum(t["status"] == "confirmed" and current_verification(t)
                                and t.get("upstream_status") not in ("accepted", "fixed", "duplicate", "not_security", "rejected")
-                               and (t.get("security_gate") or {}).get("decision") == "in_scope" for t in triages),
+                               for t in triages),
         "vhs": {
             "total": len(vhs),
             "by_status": _bucket(vhs, "status"),
@@ -163,9 +164,11 @@ def render(summary: dict) -> str:
     else:
         lines.append("\nno crashes")
     if s.get("triage", {}).get("total"):
+        lines.append(f"\nreportable security findings: {s.get('reportable_bugs', 0)}")
         lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
         for finding in s["triage"]["findings"]:
-            lines.append(f"  {finding['id']}: {finding['status']} — {finding['report']}")
+            upstream_status = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
+            lines.append(f"  {finding['id']}: {finding['status']}{upstream_status} — {finding['report']}")
     ses = s["sessions"]
     lines.append(f"\n{ses['total']} agent session(s), {ses['agent_minutes']} agent-min: "
                  + ", ".join(f"{k} {n}" for k, n in ses["by_backend"].items()))
@@ -257,9 +260,11 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append("")
     findings = summary.get("triage", {}).get("findings", [])
     if findings:
-        L.extend(["## Bug reports", "", "Each report records harness validity, root cause, and independent production reproduction.", ""])
+        L.extend(["## Bug reports", "", f"**{summary.get('reportable_bugs', 0)} reportable security finding(s).** "
+                  "Each report records harness validity, root cause, production reproduction, and upstream scope.", ""])
         for finding in findings:
-            L.append(f"- [{finding['id']}]({finding['report']}) — **{finding['status']}**")
+            upstream_status = f"; upstream **{finding['upstream_status']}**" if finding.get("upstream_status") else ""
+            L.append(f"- [{finding['id']}]({finding['report']}) — **{finding['status']}**{upstream_status}")
         L.append("")
 
     L.append("## Harnesses")

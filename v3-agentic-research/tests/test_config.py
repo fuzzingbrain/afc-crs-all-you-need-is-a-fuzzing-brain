@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from fbv3.config import ConfigError, Task
+from fbv3.config import ConfigError, ROLES, Task
 
 
 def base(**kw) -> dict:
@@ -77,8 +77,7 @@ def test_role_defaults_keep_the_refusing_roles_on_claude():
 def test_backends_used_covers_the_fallback():
     assert Task.from_dict(base()).backends_used() == {"claude", "codex"}
     one = Task.from_dict(base(agents={"fallback": False, "roles": {
-        r: {"backend": "claude"} for r in ("discoverer", "researcher", "harness", "reviewer", "seed",
-                                           "mapper", "breaker", "finder", "verifier", "poc", "fp_seed")}}))
+        r: {"backend": "claude"} for r in ROLES}}))
     assert one.backends_used() == {"claude"}
 
 

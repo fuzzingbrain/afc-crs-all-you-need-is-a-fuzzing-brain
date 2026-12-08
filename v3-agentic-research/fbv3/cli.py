@@ -86,6 +86,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--stage", action="append", default=[], choices=("discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target")
+    g.add_argument("--budget", type=float, metavar="MINUTES", help="wall-clock limit for the whole scan (partial reports are preserved)")
     g.add_argument("--rounds", type=int, metavar="N", help="harness generate/review rounds per target")
     g.add_argument("--sessions", type=int, metavar="N", help="agent sessions in flight (default 1)")
     g.add_argument("--sanitizer", choices=("address", "memory", "undefined"),
@@ -207,6 +208,10 @@ def task_from_args(args) -> Task:
             data["stages"] = ["discovery", *data["stages"]]
     if args.duration:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
+    if args.budget is not None:
+        if args.budget <= 0:
+            raise ConfigError("--budget must be positive")
+        data.setdefault("limits", {})["wall_time_seconds"] = max(1, int(args.budget * 60))
     if args.sanitizer:
         data.setdefault("directed", {})["sanitizer"] = args.sanitizer
         sans = list(data.setdefault("harness", {}).get("sanitizers") or ["address"])
@@ -340,6 +345,12 @@ def cmd_clean(args) -> int:
 
 def cmd_triage(args) -> int:
     """Retry saved findings without rebuilding harnesses or rerunning the hunt."""
+    from fbv3.locks import run_lock
+    with run_lock(Path(args.run_dir), "triage"):
+        return _cmd_triage(args)
+
+
+def _cmd_triage(args) -> int:
     from fbv3.directed.loop import LogicGroup
     from fbv3.run import preflight
     from fbv3.runtime.pool import AgentPool
@@ -404,9 +415,9 @@ def cmd_triage(args) -> int:
                 handlers[sig] = signal.signal(sig, lambda signum, frame: pool.stopped.set())
             except ValueError:
                 pass  # embedded use outside the main thread
-        from fbv3.policy import POLICY_VERSION
+        from fbv3.policy import VERIFICATION_VERSION
         skip = (set() if args.all else {r["id"] for r in store.triages()
-                                       if r.get("policy_version") == POLICY_VERSION and not r.get("feedback_pending")
+                                       if r.get("verification_version") == VERIFICATION_VERSION and not r.get("feedback_pending")
                                        and r["status"] in ("confirmed", "duplicate", "harness_issue", "out_of_scope", "harness_only", "unstable")})
         if args.finding:
             known = {r["id"] for r in store.triages()}

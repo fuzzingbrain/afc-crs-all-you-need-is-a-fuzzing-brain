@@ -2,10 +2,15 @@
 
 FBv3 follows the project's [upstream verification policy](https://fuzzingbrain.github.io/posts/how-we-verify-fuzzer-crashes.html).
 A report moves through a crash-path audit, repeated stable harness execution,
-an independent production reproduction, and an upstream security-scope
+an independent production reproduction and bundle review, and an upstream security-scope
 decision. A reproducible crash alone is insufficient for a reportable security
 finding. Rejected candidates remain inspectable under `results/findings/` and
 `results/dropped_crashes/`.
+
+The production reviewer examines the saved build script and minimal application
+against the original source. Public entry, API contract, unchanged target, and
+authentic sanitizer failure must all pass with source citations. The report
+retains `production_review.json` and the reviewed bundle's SHA-256 fingerprint.
 
 ## Per-project Security Proxy
 
@@ -59,6 +64,20 @@ repository and records the author's GitHub association. Only a verified
 maintainer statement can become an active issue-based rule. For private
 correspondence or an offline workflow, use `--source` and `--message-file`;
 that preserves the evidence without pretending it was independently fetched.
+
+To collect new or edited maintainer replies on an issue, run:
+
+```bash
+fbv3 feedback runs/mylib FINDING_ID \
+  --sync-url https://github.com/OWNER/REPO/issues/123 --retriage
+```
+
+Sync follows every comments page, verifies each reply's repository and issue,
+and ignores statements already recorded with identical text. New replies default
+to `needs_information`; use an explicit `--decision` when their disposition is
+known. Original and edited statements remain in the policy document history.
+Deleted or inaccessible-with-404 citations deactivate their reviewed rules when
+refreshed. Transient network errors are reported without inventing a new policy.
 
 Use `policy import` to save a maintainer statement before proposing a rule
 whose `source` is `DOC:https://github.com/...#issuecomment-...`. The `quote`

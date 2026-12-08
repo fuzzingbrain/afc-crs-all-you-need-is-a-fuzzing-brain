@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ntpath
+import base64
+import binascii
 import json
 import os
 import subprocess
@@ -128,6 +130,17 @@ def import_login(backend: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "--encoded-argv":
+        try:
+            if len(argv) != 2 or len(argv[1]) > 1400000:
+                raise ValueError("invalid size")
+            decoded = json.loads(base64.b64decode(argv[1], validate=True).decode("utf-8"))
+            if not isinstance(decoded, list) or any(not isinstance(value, str) or "\0" in value for value in decoded):
+                raise ValueError("expected a string array")
+            argv = decoded
+        except (ValueError, UnicodeError, binascii.Error) as exc:
+            print(f"configuration error: invalid encoded arguments: {exc}", file=sys.stderr)
+            return 2
     if not argv:
         argv = ["--help"]
     if argv == ["setup"]:

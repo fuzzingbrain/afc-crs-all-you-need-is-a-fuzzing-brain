@@ -1,6 +1,7 @@
 """Exercise the actual Bash/PowerShell launchers without starting a daemon."""
 
 import json
+import base64
 import os
 import shutil
 import subprocess
@@ -58,12 +59,16 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         pytest.skip(f"{launcher} is unavailable")
     env["FBV3_TEST_EXIT"] = "7"
     p = subprocess.run([*prefix, "--workspace", str(workspace), "--instance", "portable-test",
-        "scan", "target with spaces", "--describe", "a quoted value", "--dry-run"],
+        "scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"],
         env=env, capture_output=True, text=True, timeout=30)
     assert p.returncode == 7, p.stdout + p.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     invocation = next(a for a in calls if "fbv3-container" in a)
-    assert invocation[invocation.index("fbv3-container") + 1:] == ["scan", "target with spaces", "--describe", "a quoted value", "--dry-run"]
+    forwarded = invocation[invocation.index("fbv3-container") + 1:]
+    if launcher == "powershell":
+        assert forwarded[0] == "--encoded-argv"
+        forwarded = json.loads(base64.b64decode(forwarded[1]))
+    assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"]
     assert any("up" in a and "--no-build" in a for a in calls)
 
 

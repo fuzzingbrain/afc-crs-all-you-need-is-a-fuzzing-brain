@@ -27,11 +27,13 @@ def _path(args) -> Path:
 def cmd_policy(args) -> int:
     path = _path(args)
     if args.policy_command == "init":
-        if path.exists():
-            raise ConfigError(f"security proxy already exists: {path}")
-        data = policy.read_proxy(path, args.project)
-        data["repository"] = args.repository or policy.repository_name(Path(args.src))
-        policy.write_proxy(path, data)
+        from fbv3.locks import file_lock
+        with file_lock(path.with_name(".security-proxy.lock"), "initialize policy"):
+            if path.exists():
+                raise ConfigError(f"security proxy already exists: {path}")
+            data = policy.read_proxy(path, args.project)
+            data["repository"] = args.repository or policy.repository_name(Path(args.src))
+            policy.write_proxy(path, data)
         print(f"wrote {path}")
     elif args.policy_command == "show":
         print(yaml.safe_dump(policy.read_proxy(path, args.project), sort_keys=False), end="")
@@ -88,11 +90,35 @@ def refresh_report(store: Store, run_dir: Path) -> dict:
     return summary
 
 
-def cmd_feedback(args) -> int:
+def _record_feedback(store, task, root, rec, proxy, item) -> None:
     from fbv3.triage import _json, _read, write_finding
 
+    policy.save_feedback(proxy, item)
+    store.add_feedback(item)
+    _json(root / "results/feedback" / (item["id"] + ".json"), item)
+    dest = root / "results/findings" / rec["id"]
+    if dest.is_dir():
+        history = root / "results/history" / f"{rec['id']}-feedback-{item['id'][:12]}"
+        history.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(dest, history, symlinks=True)
+    rec["upstream_feedback"] = store.feedback(rec["id"])
+    rec["upstream_status"] = item["decision"]
+    rec["feedback_pending"] = True
+    if item["decision"] in ("needs_information", "not_security", "rejected", "duplicate"):
+        rec["status"] = "needs_review"
+        rec["reason"] = "Upstream feedback requires review: " + item["decision"]
+    crashes = {c["id"]: c for c in store.crashes()}
+    crash = crashes.get((rec.get("crash_ids") or [None])[0])
+    if crash and dest.is_dir():
+        write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
+    store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+    print(f"recorded feedback {item['id']} for {rec['id']}")
+
+
+def _collect_feedback(args) -> int:
     root = Path(args.run_dir).resolve()
     store, task = _open_run(root)
+    added = 0
     try:
         rec = next((r for r in store.triages() if r["id"] == args.finding), None)
         if rec is None:
@@ -100,52 +126,66 @@ def cmd_feedback(args) -> int:
         if args.list:
             print(json.dumps(store.feedback(args.finding), indent=2, ensure_ascii=False))
             return 0
-        if not args.decision:
+        if not args.decision and not args.sync_url:
             raise ConfigError("--decision is required when adding feedback")
         if args.policy_dir:
             task.triage.policy_dir = args.policy_dir
         proxy = policy.proxy_path(task.project, task.triage)
         source_tree = root / "shared/src"
-        document = None
-        if args.url:
+        if args.sync_url:
+            if args.message or args.message_file:
+                raise ConfigError("--sync-url reads the upstream messages; do not combine it with --message")
             data = policy.read_proxy(proxy, task.project)
             repository = data.get("repository") or policy.repository_name(source_tree)
-            document = policy.import_upstream_statement(proxy, args.url, repository=repository)
-        message = (Path(args.message_file).read_text() if args.message_file else args.message) or (document or {}).get("body", "")
-        source = "DOC:" + args.url if args.url else (args.source or "")
-        item = policy.new_feedback(project=task.project, finding_id=args.finding,
-                                   decision=args.decision, message=message, source=source, document=document)
-        policy.save_feedback(proxy, item)
-        store.add_feedback(item)
-        _json(root / "results/feedback" / (item["id"] + ".json"), item)
-        dest = root / "results/findings" / rec["id"]
-        if dest.is_dir():
-            history = root / "results/history" / f"{rec['id']}-feedback-{item['id'][:12]}"
-            history.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(dest, history, symlinks=True)
-        rec["upstream_feedback"] = store.feedback(args.finding)
-        rec["upstream_status"] = args.decision
-        rec["feedback_pending"] = True
-        if args.decision in ("needs_information", "not_security", "rejected", "duplicate"):
-            rec["status"] = "needs_review"
-            rec["reason"] = "Upstream feedback requires review: " + args.decision
-        crashes = {c["id"]: c for c in store.crashes()}
-        crash = crashes.get((rec.get("crash_ids") or [None])[0])
-        if crash and dest.is_dir():
-            write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
-        store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
-        refresh_report(store, root)
-        print(f"recorded feedback {item['id']} for {rec['id']}")
+            documents = policy.sync_upstream_statements(proxy, args.sync_url, repository=repository)
+            existing = {(f["source"], f["message"]) for f in store.feedback(args.finding)}
+            for document in documents:
+                source, message = "DOC:" + document["url"], document["body"]
+                if (source, message) in existing:
+                    continue
+                item = policy.new_feedback(project=task.project, finding_id=args.finding,
+                    decision=args.decision or "needs_information", message=message, source=source, document=document)
+                _record_feedback(store, task, root, rec, proxy, item)
+                existing.add((source, message))
+                added += 1
+            refresh_report(store, root)
+            print(f"synced {added} new or changed maintainer statement(s)")
+        else:
+            added = _add_manual_feedback(args, store, task, root, rec, proxy, source_tree)
+            refresh_report(store, root)
     finally:
         store.close()
-    if args.retriage:
+    return added
+
+
+def cmd_feedback(args) -> int:
+    from fbv3.locks import run_lock
+    root = Path(args.run_dir).resolve()
+    with run_lock(root, "feedback"):
+        added = _collect_feedback(args)
+    if args.retriage and added:
         from fbv3.cli import main
         argv = ["triage", str(root), "--finding", args.finding]
         if args.policy_dir:
             argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
         return main(argv)
-    print(f"retriage: fbv3 triage {root} --finding {args.finding}")
+    if added:
+        print(f"retriage: fbv3 triage {root} --finding {args.finding}")
     return 0
+
+
+def _add_manual_feedback(args, store, task, root, rec, proxy, source_tree) -> int:
+    document = None
+    if args.url:
+        data = policy.read_proxy(proxy, task.project)
+        repository = data.get("repository") or policy.repository_name(source_tree)
+        document = policy.import_upstream_statement(proxy, args.url, repository=repository)
+    message = (Path(args.message_file).read_text() if args.message_file else args.message) or (document or {}).get("body", "")
+    source = "DOC:" + args.url if args.url else (args.source or "")
+    item = policy.new_feedback(project=task.project, finding_id=args.finding,
+                               decision=args.decision, message=message, source=source, document=document)
+    _record_feedback(store, task, root, rec, proxy, item)
+    return 1
 
 
 def add_commands(sub) -> None:
@@ -182,6 +222,7 @@ def add_commands(sub) -> None:
     p.add_argument("--decision", choices=policy.DECISIONS)
     evidence = p.add_mutually_exclusive_group()
     evidence.add_argument("--url", help="upstream GitHub issue/comment permalink to read")
+    evidence.add_argument("--sync-url", help="read new or changed maintainer replies on this GitHub issue")
     evidence.add_argument("--source", help="upstream document or correspondence reference")
     content = p.add_mutually_exclusive_group()
     content.add_argument("--message", default="", help="maintainer feedback text")

@@ -25,6 +25,8 @@ import yaml
 from fbv3.config import ConfigError
 
 POLICY_VERSION = 1
+VERIFICATION_VERSION = 2
+PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
 DECISIONS = ("accepted", "fixed", "duplicate", "needs_information", "not_security", "rejected")
 MEMORY_SAFETY = frozenset(("heap-buffer-overflow", "stack-buffer-overflow", "global-buffer-overflow",
     "heap-use-after-free", "stack-use-after-return", "stack-use-after-scope", "double-free",
@@ -91,6 +93,29 @@ def _document_path(proxy: Path, url: str) -> Path:
     return proxy.parent / "documents" / (_hash(url.encode()) + ".json")
 
 
+def _save_document(proxy: Path, document: dict) -> None:
+    path = _document_path(proxy, document["url"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    identity = {key: value for key, value in document.items() if key not in ("fetched_at", "checked_at")}
+    digest = _hash(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode())
+    history = path.parent / "history" / path.stem / (digest + ".json")
+    history.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with history.open("x") as stream:
+            json.dump(document, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+    except FileExistsError:
+        pass
+    fd, temporary = tempfile.mkstemp(prefix=".document-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(document, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
 def citation(rule: dict, source: Path, proxy: Path, repository: str = "") -> dict:
     """Resolve an exact upstream citation and detect changes after review."""
     ref = str(rule.get("source", ""))
@@ -104,6 +129,8 @@ def citation(rule: dict, source: Path, proxy: Path, repository: str = "") -> dic
             doc = json.loads(path.read_text())
         except (OSError, ValueError) as exc:
             raise ConfigError("the upstream statement has not been imported") from exc
+        if doc.get("unavailable"):
+            raise ConfigError("the cited upstream statement is no longer available")
         if not doc.get("verified_maintainer") or doc.get("url") != url:
             raise ConfigError("the upstream statement is not verified as a maintainer reply")
         expected_repo = repository or repository_name(source)
@@ -172,6 +199,12 @@ def load_policy(path: Path, source: Path, project: str) -> dict:
 
 
 def propose_rules(path: Path, project: str, source: Path, rules: list[dict]) -> list[dict]:
+    from fbv3.locks import file_lock
+    with file_lock(path.with_name(".security-proxy.lock"), "propose policy rules", wait_s=10):
+        return _propose_rules(path, project, source, rules)
+
+
+def _propose_rules(path: Path, project: str, source: Path, rules: list[dict]) -> list[dict]:
     data = read_proxy(path, project)
     if not data.get("repository"):
         data["repository"] = repository_name(source)
@@ -196,6 +229,12 @@ def propose_rules(path: Path, project: str, source: Path, rules: list[dict]) -> 
 
 
 def review_rule(path: Path, rule_id: str, source: Path, *, accept: bool) -> dict:
+    from fbv3.locks import file_lock
+    with file_lock(path.with_name(".security-proxy.lock"), "review policy rule", wait_s=10):
+        return _review_rule(path, rule_id, source, accept=accept)
+
+
+def _review_rule(path: Path, rule_id: str, source: Path, *, accept: bool) -> dict:
     data = read_proxy(path)
     rule = next((r for r in data["rules"] if isinstance(r, dict) and r.get("id") == rule_id), None)
     if rule is None:
@@ -248,8 +287,7 @@ def evaluate(policy: dict, crash: dict, assessment: dict) -> dict:
             "inactive_rules": policy["inactive_rules"]}
 
 
-def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict:
-    """Read a cited GitHub issue/comment; never post or modify anything upstream."""
+def _issue_reference(url: str, repository: str) -> tuple[str, str, str, str]:
     parsed = urllib.parse.urlparse(url)
     match = re.fullmatch(r"/([^/]+)/([^/]+)/(?:issues|pull)/(\d+)", parsed.path.rstrip("/"))
     if parsed.scheme != "https" or parsed.netloc != "github.com" or not match or parsed.query:
@@ -258,36 +296,80 @@ def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict
     repo_name = f"{owner}/{repo}".lower()
     if not repository or repo_name != repository.removesuffix(".git").lower():
         raise ConfigError("feedback URL does not belong to the configured upstream repository")
-    if parsed.fragment:
-        comment = re.fullmatch(r"issuecomment-(\d+)", parsed.fragment)
-        if not comment:
-            raise ConfigError("use an #issuecomment-N permalink")
-        endpoint = f"repos/{owner}/{repo}/issues/comments/{comment.group(1)}"
-    else:
-        endpoint = f"repos/{owner}/{repo}/issues/{number}"
+    if parsed.fragment and not re.fullmatch(r"issuecomment-\d+", parsed.fragment):
+        raise ConfigError("use an #issuecomment-N permalink")
+    return owner, repo, number, parsed.fragment
+
+
+def _github_json(endpoint: str):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "FBv3-upstream-verification"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
-    try:
-        request = urllib.request.Request("https://api.github.com/" + endpoint, headers=headers)
-        with urllib.request.urlopen(request, timeout=30) as response:
-            raw = response.read(2 * 1024 * 1024 + 1)
-        if len(raw) > 2 * 1024 * 1024:
-            raise ConfigError("upstream response is too large")
-        item = json.loads(raw)
-    except (OSError, ValueError, urllib.error.HTTPError) as exc:
-        raise ConfigError(f"could not read upstream statement: {exc}") from exc
-    if item.get("html_url", "").rstrip("/") != url.rstrip("/"):
+    request = urllib.request.Request("https://api.github.com/" + endpoint, headers=headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        raw = response.read(2 * 1024 * 1024 + 1)
+    if len(raw) > 2 * 1024 * 1024:
+        raise ConfigError("upstream response is too large")
+    return json.loads(raw)
+
+
+def _statement(proxy: Path, url: str, repository: str, item: dict) -> dict:
+    if not isinstance(item, dict) or item.get("html_url", "").rstrip("/") != url.rstrip("/"):
         raise ConfigError("the upstream response does not match the cited permalink")
-    doc = {"url": url, "repository": repo_name, "author": item.get("user", {}).get("login", ""),
+    doc = {"url": url, "repository": repository, "author": item.get("user", {}).get("login", ""),
            "author_association": item.get("author_association", ""),
            "verified_maintainer": item.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR"),
            "body": item.get("body") or "", "fetched_at": _stamp(), "updated_at": item.get("updated_at", "")}
-    path = _document_path(proxy, url)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    _save_document(proxy, doc)
     return doc
+
+
+def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict:
+    """Read a cited GitHub issue/comment; never post or modify anything upstream."""
+    owner, repo, number, fragment = _issue_reference(url, repository)
+    repo_name = f"{owner}/{repo}".lower()
+    if fragment:
+        comment = re.fullmatch(r"issuecomment-(\d+)", fragment)
+        endpoint = f"repos/{owner}/{repo}/issues/comments/{comment.group(1)}"
+    else:
+        endpoint = f"repos/{owner}/{repo}/issues/{number}"
+    try:
+        item = _github_json(endpoint)
+    except (OSError, ValueError, urllib.error.HTTPError) as exc:
+        if isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 410):
+            previous = _document_path(proxy, url)
+            if previous.is_file():
+                doc = json.loads(previous.read_text())
+                _save_document(proxy, {**doc, "unavailable": True, "http_status": exc.code, "checked_at": _stamp()})
+        raise ConfigError(f"could not read upstream statement: {exc}") from exc
+    return _statement(proxy, url, repo_name, item)
+
+
+def sync_upstream_statements(proxy: Path, url: str, *, repository: str) -> list[dict]:
+    """Read the selected issue and its maintainer replies, retaining revisions."""
+    owner, repo, number, fragment = _issue_reference(url, repository)
+    if fragment:
+        raise ConfigError("--sync-url needs an issue URL without a comment fragment")
+    found = [import_upstream_statement(proxy, url, repository=repository)]
+    try:
+        for page in range(1, 101):
+            items = _github_json(f"repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}")
+            if not isinstance(items, list):
+                raise ConfigError("upstream comments response is not a list")
+            for item in items:
+                permalink = item.get("html_url", "") if isinstance(item, dict) else ""
+                target = _issue_reference(permalink, repository)
+                if target[:3] != (owner, repo, number) or not target[3]:
+                    raise ConfigError("upstream comment belongs to a different issue")
+                found.append(_statement(proxy, permalink, f"{owner}/{repo}".lower(), item))
+            if len(items) < 100:
+                break
+        else:
+            raise ConfigError("issue has more than 100 pages of comments; import specific permalinks")
+    except (OSError, ValueError, urllib.error.HTTPError) as exc:
+        raise ConfigError(f"could not sync upstream comments: {exc}") from exc
+    return [doc for doc in found if doc["verified_maintainer"] and doc["body"].strip()]
 
 
 def new_feedback(*, project: str, finding_id: str, decision: str, message: str, source: str,
@@ -296,7 +378,7 @@ def new_feedback(*, project: str, finding_id: str, decision: str, message: str, 
         raise ConfigError("feedback needs a valid decision, message, and upstream source")
     return {"id": uuid.uuid4().hex, "project": project, "finding_id": finding_id,
             "decision": decision, "message": message, "source": source,
-            "document": document or {}, "created_at": _stamp()}
+            "document": document or {}, "created_at": _stamp(), "recorded_at_ns": time.time_ns()}
 
 
 def save_feedback(proxy: Path, feedback: dict) -> None:
@@ -313,4 +395,4 @@ def feedback_for(proxy: Path, finding_id: str = "") -> list[dict]:
         item = json.loads(path.read_text())
         if not finding_id or item.get("finding_id") == finding_id:
             found.append(item)
-    return found
+    return sorted(found, key=lambda item: (item.get("created_at", ""), item.get("recorded_at_ns", 0), item.get("id", "")))

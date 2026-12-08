@@ -105,6 +105,59 @@ def test_imported_issue_statement_must_be_a_matching_maintainer(contract, monkey
         policy.import_upstream_statement(path, url, repository="other/lib")
 
 
+def test_sync_paginates_and_retains_changed_maintainer_statements(contract, monkeypatch):
+    source, path, rule = contract
+    issue = "https://github.com/owner/lib/issues/7"
+    url = issue + "#issuecomment-201"
+    def item(link, body, association="MEMBER"):
+        return {"html_url": link, "body": body, "author_association": association,
+                "user": {"login": "maintainer"}, "updated_at": "2026-01-01"}
+    statement = item(url, "Trusted schema.")
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        if endpoint.endswith("/issues/7"):
+            return item(issue, "Reporter description.", "NONE")
+        if endpoint.endswith("&page=1"):
+            return [item(issue + f"#issuecomment-{i}", "reader reply", "NONE") for i in range(1, 101)]
+        if endpoint.endswith("&page=2"):
+            return [statement]
+        if endpoint.endswith("/comments/201"):
+            return statement
+        raise AssertionError(endpoint)
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    documents = policy.sync_upstream_statements(path, issue, repository="owner/lib")
+    assert [doc["url"] for doc in documents] == [url]
+    assert any("page=2" in call for call in calls)
+    cited = {**rule, "source": "DOC:" + url, "quote": "Trusted schema."}
+    policy.propose_rules(path, "lib", source, [cited])
+    policy.review_rule(path, rule["id"], source, accept=True)
+    statement["body"] = "Trusted schema. This contract has changed."
+    policy.import_upstream_statement(path, url, repository="owner/lib")
+    loaded = policy.load_policy(path, source, "lib")
+    assert not loaded["active_rules"] and "changed" in loaded["inactive_rules"][0]["reason"]
+    history = list((path.parent / "documents/history").rglob("*.json"))
+    assert any(json.loads(p.read_text())["body"] == "Trusted schema." for p in history)
+
+
+def test_deleted_statement_invalidates_rule_without_losing_evidence(contract, monkeypatch):
+    source, path, rule = contract
+    url = "https://github.com/owner/lib/issues/7#issuecomment-42"
+    statement = {"html_url": url, "body": "Trusted schema.", "author_association": "OWNER", "user": {"login": "owner"}}
+    monkeypatch.setattr(policy, "_github_json", lambda endpoint: statement)
+    policy.import_upstream_statement(path, url, repository="owner/lib")
+    policy.propose_rules(path, "lib", source, [{**rule, "source": "DOC:" + url, "quote": statement["body"]}])
+    policy.review_rule(path, rule["id"], source, accept=True)
+    def missing(endpoint):
+        raise policy.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(policy, "_github_json", missing)
+    with pytest.raises(ConfigError, match="404"):
+        policy.import_upstream_statement(path, url, repository="owner/lib")
+    loaded = policy.load_policy(path, source, "lib")
+    assert not loaded["active_rules"] and "no longer available" in loaded["inactive_rules"][0]["reason"]
+    assert list((path.parent / "documents/history").rglob("*.json"))
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report
@@ -138,3 +191,40 @@ def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     assert (dest / "crash_input.bin").read_bytes() == b"saved input"
     assert "Please show" in (dest / "report.md").read_text()
     assert json.loads((root / "result.json").read_text())["confirmed_bugs"] == 0
+
+
+def test_feedback_sync_imports_each_text_revision_once(tmp_path, monkeypatch):
+    from fbv3.store import Store
+    from fbv3.policy_cli import refresh_report
+    root = tmp_path / "run"
+    (root / "shared/src").mkdir(parents=True)
+    dest = root / "results/findings/f-one"
+    dest.mkdir(parents=True)
+    (dest / "report.md").write_text("original report")
+    store = Store(root)
+    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
+        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
+    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow")
+    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "lg": "f",
+        "status": "confirmed", "crash_ids": [cid], "report": "results/findings/f-one/report.md"})
+    store.end_run("completed")
+    refresh_report(store, root)
+    store.close()
+    url = "https://github.com/owner/lib/issues/1#issuecomment-2"
+    document = {"url": url, "body": "Please explain the public API path.", "verified_maintainer": True}
+    monkeypatch.setattr(policy, "sync_upstream_statements", lambda *a, **k: [dict(document)])
+    argv = ["feedback", str(root), "f-one", "--sync-url", "https://github.com/owner/lib/issues/1",
+            "--policy-dir", str(tmp_path / "policies")]
+    assert cli.main(argv) == 0
+    assert cli.main(argv) == 0
+    document["body"] += " Include the supported call order."
+    assert cli.main(argv) == 0
+    store = Store(root)
+    try:
+        feedback = store.feedback("f-one")
+        assert len(feedback) == 2
+        assert all(item["decision"] == "needs_information" for item in feedback)
+        assert store.triages()[0]["feedback_pending"]
+    finally:
+        store.close()
+    assert len(list((root / "results/history").iterdir())) == 2

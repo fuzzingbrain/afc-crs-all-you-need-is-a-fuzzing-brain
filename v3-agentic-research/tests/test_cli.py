@@ -105,6 +105,9 @@ def test_the_budget_flags_land_where_they_belong():
     assert not t.directed.breaker
     assert t.harness.max_rounds == 2 and not t.harness.review and not t.harness.research
     assert t.agents.max_sessions == 3
+    assert task("--project", "p", "--image", "i", "--budget", "20").limits.wall_time_seconds == 1200
+    with pytest.raises(ConfigError, match="positive"):
+        task("--project", "p", "--image", "i", "--budget", "0")
 
 
 @pytest.mark.parametrize("backend", ["claude", "codex"])

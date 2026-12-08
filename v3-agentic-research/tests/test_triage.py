@@ -35,9 +35,17 @@ def path_audit(verdict="pass"):
 
 
 def current_evidence():
-    return {"policy_version": triage.upstream.POLICY_VERSION, "basic_verified": True,
+    return {"policy_version": triage.upstream.POLICY_VERSION,
+            "verification_version": triage.upstream.VERIFICATION_VERSION, "basic_verified": True,
             "production_verified": True, "path_audit": path_audit(),
+            "production_review": production_review(),
             "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"}}
+
+
+def production_review(verdict="pass"):
+    return {"checks": {key: {"verdict": verdict, "evidence": "checked original source and app",
+            "citations": ["/src/parse.c:1", "/ws/state/reproducer/reproduce.sh:1"]}
+            for key in triage.upstream.PRODUCTION_CHECKS}, "entry_point": "parse"}
 
 
 def test_production_reproduction_must_match_the_original_fault():
@@ -164,7 +172,14 @@ def test_policy_gates_and_maintainer_requests(tmp_path, monkeypatch, audit, flak
                     audit=audit, flaky=flaky, feedback_response=feedback_response)
 
 
-def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None):
+@pytest.mark.parametrize("review,mutate", [("fail", False), ("unknown", False), ("pass", True)])
+def test_invalid_or_changed_production_bundle_cannot_confirm(tmp_path, monkeypatch, review, mutate):
+    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
+                    production_verdict=review, mutate_bundle=mutate)
+
+
+def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
+                    production_verdict="pass", mutate_bundle=False):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -218,6 +233,11 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
             if args[0] == "crash_auditor":
                 triage._json(root / "path_audit.json", path_audit(audit))
                 return SimpleNamespace(session_id="audit", out_dir=root, status="completed", final_text="")
+            if args[0] == "production_reviewer":
+                triage._json(root / "production_review.json", production_review(production_verdict))
+                if mutate_bundle:
+                    (Path(kw["ctx"]["production_bundle"]) / "reproduce.sh").write_text("changed during review\n")
+                return SimpleNamespace(session_id="production-review", out_dir=root, status="completed", final_text="")
             bundle = root / "reproductions" / ("a" * 32) / "bundle"
             bundle.mkdir(parents=True)
             (bundle / "reproduce.sh").write_text("exit 0\n")
@@ -243,7 +263,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert (dest / "replay.sh").is_file()
     assert (dest / "reproduce.sh").is_file() == (not early)
     assert (dest / "VERIFY.md").read_text().splitlines()[-1] == (
-        "binary_reproduction=TP" if production and verdict == "library_bug" and not early else "binary_reproduction=FP")
+        "binary_reproduction=TP" if production and verdict == "library_bug" and not early
+        and production_verdict == "pass" and not mutate_bundle else "binary_reproduction=FP")
     assert all(section in (dest / "report.md").read_text() for section in
                ("## Summary", "Root Cause", "## PoC", "## Impact", "## Suggested Fix"))
     assert "status: \"recorded\"" in (dest / "vuln.yaml").read_text()

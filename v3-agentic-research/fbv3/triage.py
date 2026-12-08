@@ -84,12 +84,35 @@ def audit_passed(audit: dict) -> bool:
 
 def current_verification(record: dict) -> bool:
     """Whether a finding carries all evidence required by today's policy."""
-    return bool(record.get("policy_version") == upstream.POLICY_VERSION
+    return bool(record.get("verification_version") == upstream.VERIFICATION_VERSION
                 and record.get("basic_verified") and record.get("production_verified")
                 and audit_passed(record.get("path_audit") or {})
                 and (record.get("stable_replay") or {}).get("passed")
+                and production_review_passed(record.get("production_review") or {})
                 and (record.get("security_gate") or {}).get("decision") == "in_scope"
                 and not record.get("feedback_pending"))
+
+
+def production_review_passed(review: dict) -> bool:
+    checks = review.get("checks") or {}
+    return (set(checks) == upstream.PRODUCTION_CHECKS and all(
+        isinstance(item, dict) and item.get("verdict") == "pass" and item.get("evidence")
+        and item.get("citations") for item in checks.values()))
+
+
+def bundle_fingerprint(directory: Path) -> str:
+    manifest = []
+    for p in sorted(directory.rglob("*")):
+        name = p.relative_to(directory).as_posix()
+        if p.is_symlink():
+            manifest.append((name, "symlink", str(p.readlink())))
+        elif p.is_file():
+            manifest.append((name, "file", sha256(p)))
+        elif p.is_dir():
+            manifest.append((name, "directory"))
+        else:
+            manifest.append((name, "unsupported"))
+    return hashlib.sha256(json.dumps(manifest, separators=(",", ":")).encode()).hexdigest()
 
 
 def same_defect(left: dict, right: dict) -> bool:
@@ -299,7 +322,16 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
             lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
     stable = record.get("stable_replay") or {}
     lines += ["", "### Reproduction stability", "", f"Identical harness replays: **{sum(bool(a.get('matched')) for a in stable.get('attempts', []))}/{len(stable.get('attempts', []))}**.",
-              "", "### Upstream security scope", ""]
+              "", "### Independent production review", ""]
+    production_review = record.get("production_review") or {}
+    for key in sorted(upstream.PRODUCTION_CHECKS):
+        item = (production_review.get("checks") or {}).get(key, {})
+        lines.append(f"- {key}: **{item.get('verdict', 'not recorded')}** — {item.get('evidence', '')}")
+        if item.get("citations"):
+            lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
+    if production_review.get("bundle_sha256"):
+        lines += ["", f"Reviewed bundle SHA-256: `{production_review['bundle_sha256']}`."]
+    lines += ["", "### Upstream security scope", ""]
     security = record.get("security_gate") or {}
     lines.append(f"Decision: **{security.get('decision', 'not established')}**. {security.get('reason', '')}")
     for rule in security.get("rules", []):
@@ -364,6 +396,7 @@ class TriageStage:
         dest.mkdir(parents=True, exist_ok=True)
         rec = {"id": fid, "project": self.task.project, "lg": lg.name, "status": "needs_review",
                "policy_version": upstream.POLICY_VERSION,
+               "verification_version": upstream.VERIFICATION_VERSION,
                "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
                "signatures": [c["signature"] for c in crashes],
                "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
@@ -540,8 +573,37 @@ class TriageStage:
                         bundle=dest / "reproducer", out=dest / "production", expected=expected, run_id=self.run_id,
                         timeout_s=cfg.reproduce_timeout_s, memory_mb=cfg.memory_mb, cpus=cfg.cpus)
                     rec["production_replay"] = verified
-                    rec["production_verified"] = bool(verified["matched"] and rec["basic_verified"])
                     self._production_script(dest, image)
+                    if verified["matched"] and rec["basic_verified"]:
+                        review_bundle = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
+                        shutil.copytree(dest / "reproducer", review_bundle)
+                        fingerprint = bundle_fingerprint(review_bundle)
+                        review_evidence = {"crash": expected, "bundle": ws.to_container(review_bundle),
+                            "bundle_sha256": fingerprint, "replay": verified, "analysis": data,
+                            "path_audit": audit, "source_commit": env.get("source_commit")}
+                        review_system, review_prompt = prompts.production_reviewer(
+                            project=self.task.project, binary=lg.binary, evidence=review_evidence)
+                        review = {}
+                        for review_no in range(cfg.max_rounds):
+                            reviewed = self.pool.run("production_reviewer", scope="triage", system=review_system,
+                                task=review_prompt, tools=prompts.ROLE_TOOLS["production_reviewer"],
+                                session_root=ws.path("sessions"), subject=fid,
+                                ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                                     "production_bundle": str(review_bundle)})
+                            review = _read(reviewed.out_dir / "production_review.json") if reviewed.session_id else {}
+                            if review.get("checks") or not reviewed.session_id or self.pool.stopped.is_set():
+                                break
+                            review_prompt += "\nThe previous review did not submit its result. Call submit_production_review."
+                        if bundle_fingerprint(review_bundle) != fingerprint:
+                            review["error"] = "The review changed the submitted bundle."
+                            review["checks"] = {}
+                        review["bundle_sha256"] = fingerprint
+                        rec["production_review"] = review
+                        rec["production_review_session_id"] = reviewed.session_id
+                        _json(dest / "production_review.json", review)
+                        rec["production_verified"] = production_review_passed(review)
+                        if not rec["production_verified"]:
+                            rec["reason"] = "The standalone production reproducer did not pass independent validity review."
             if rec["production_verified"]:
                 security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
                 rec["security_gate"] = security
@@ -558,9 +620,9 @@ class TriageStage:
                         rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
                         rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
                         break
-            elif data.get("production_exhausted") and rec.get("production_replay") and data.get("production_notes"):
+            elif data.get("production_exhausted") and rec.get("production_replay") and not rec["production_replay"].get("matched") and data.get("production_notes"):
                 rec["status"], rec["reason"] = "harness_only", data["production_notes"]
-            elif data.get("production_notes"):
+            elif data.get("production_notes") and not rec.get("production_review"):
                 rec["reason"] = data["production_notes"]
         except Exception as exc:  # noqa: BLE001 -- preserve the report even if one finding fails
             logger.exception("triage failed for %s", fid)

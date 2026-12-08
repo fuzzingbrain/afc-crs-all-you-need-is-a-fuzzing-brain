@@ -174,6 +174,8 @@ class Runner:
         self._t0 = time.monotonic()
         self._groups: list[dict] = []
         self._stages: list[str] = []
+        self._handlers = {}
+        self._budget_expired = threading.Event()
 
     # -- plumbing ---------------------------------------------------------------------
 
@@ -184,7 +186,7 @@ class Runner:
             self.pool.stopped.set()
         for sig in (signal.SIGINT, signal.SIGTERM):
             try:
-                signal.signal(sig, handler)
+                self._handlers[sig] = signal.signal(sig, handler)
             except ValueError:
                 pass  # not the main thread (embedded use): the caller owns the signals
 
@@ -242,6 +244,19 @@ class Runner:
         task = self.task
         self.run_id = self.store.start_run(task.name, task.to_dict())
         self._handle_signals()
+        timer = None
+        if task.limits.wall_time_seconds:
+            self.pool.deadline = time.monotonic() + task.limits.wall_time_seconds
+            def expired():
+                self._budget_expired.set()
+                self.stop.set()
+                self.pool.stopped.set()
+                self.store.emit("budget_expired", seconds=task.limits.wall_time_seconds)
+                logger.warning("whole-run budget expired after %ss; preserving partial results", task.limits.wall_time_seconds)
+                docker.kill_run_containers(self.run_id)
+            timer = threading.Timer(task.limits.wall_time_seconds, expired)
+            timer.daemon = True
+            timer.start()
         status, end_reason, error = "completed", "", ""
         logger.info("run %s in %s", self.run_id[:12], self.run_dir)
         try:
@@ -336,7 +351,16 @@ class Runner:
             status, error = "error", f"{type(exc).__name__}: {exc}"
             logger.exception("run failed")
         finally:
-            summary = self._finish(status, end_reason, error)
+            if timer is not None:
+                timer.cancel()
+                timer.join()
+            if self._budget_expired.is_set():
+                status, end_reason = "incomplete", "whole-run wall-clock budget exhausted"
+            try:
+                summary = self._finish(status, end_reason, error)
+            finally:
+                for sig, previous in self._handlers.items():
+                    signal.signal(sig, previous)
         return summary
 
     def _finish(self, status: str, end_reason: str, error: str) -> dict:

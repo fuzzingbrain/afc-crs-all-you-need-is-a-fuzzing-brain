@@ -49,6 +49,7 @@ class AgentPool:
         self._make = session_factory
         self._now = clock
         self.stopped = threading.Event()
+        self.deadline: float | None = None
         self._sleep = sleep or self.stopped.wait
 
     def backend_for(self, role: str) -> str:
@@ -75,6 +76,8 @@ class AgentPool:
         stage is shorter than that timeout was written for.
         """
         rc = self.cfg.roles[role]
+        if self.deadline is not None:
+            deadline = min(deadline, self.deadline) if deadline is not None else self.deadline
         limit = int(budget_s) if budget_s else rc.timeout_s
         first = self.backend_for(role)
         order = [first] + ([b for b in BACKENDS if b != first] if self.cfg.fallback else [])
