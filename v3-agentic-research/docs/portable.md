@@ -167,6 +167,10 @@ cannot silently switch to a different workspace while a scan is running.
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
 `findings` accepts those same inputs and explains every current submission gate
 without an agent login. Report archives are verified before inspection.
+`reproduce` and `minimize` accept `--budget MINUTES` (20 by default) for the
+whole operation, including archive and evidence checks. `--timeout SECONDS`
+still bounds the individual execution or minimizer. An unfinished minimization
+keeps its candidate and logs without publishing it as a verified smaller input.
 It needs Docker but no agent subscription. By default it checks the saved input
 and reviewed reproducer, extracts the exact source snapshot, rebuilds in a fresh
 container, and compares the sanitizer class and located fault with the report.

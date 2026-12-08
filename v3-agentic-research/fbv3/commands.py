@@ -138,9 +138,11 @@ def verify_bundle(args) -> int:
 
 def reproduce_report(args) -> int:
     from fbv3.replay import replay_report
+    from fbv3.cli import _budget_seconds
+    deadline = time.monotonic() + _budget_seconds(args.budget)
     result = replay_report(Path(args.report_path), finding_id=args.finding or "", harness=args.harness,
         image=args.image or "", allow_image_change=args.allow_image_change, timeout_s=args.timeout,
-        output=Path(args.output) if args.output else None)
+        output=Path(args.output) if args.output else None, deadline=deadline)
     print(json.dumps(result, indent=2) if args.json else
           f"{'reproduced' if result['matched'] else 'not reproduced'} {result['finding_id']}: {result['output']}")
     return 0 if result["matched"] else 1
@@ -223,6 +225,7 @@ def add_commands(sub) -> None:
     p.add_argument("--image", help="installed Docker image to use")
     p.add_argument("--allow-image-change", action="store_true", help="record and permit a replacement Docker image")
     p.add_argument("--timeout", type=int, default=600, metavar="SECONDS")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole reproduction limit, including archive verification and rebuild")
     p.add_argument("-o", "--output", help="new directory for build files, logs, and reproduction.json")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=reproduce_report)
@@ -231,6 +234,7 @@ def add_commands(sub) -> None:
     p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
     p.add_argument("--finding", help="finding ID when the report has multiple findings")
     p.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="minimizer time limit (each verification replay is also bounded)")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole minimization limit, including evidence checks and replays")
     p.add_argument("-o", "--output", help="new directory for original/candidate inputs, logs and minimization.json")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=minimize_report)

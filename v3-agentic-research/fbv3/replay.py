@@ -140,7 +140,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     manifest_path = finding.parent.parent / "environment/manifest.json"
     environment = record.get("verification_environment") or _read(manifest_path)
     artifact = finding / "crash_input.bin"
-    if not artifact.is_file() or (record.get("input_sha256") and triage.sha256(artifact) != record["input_sha256"]):
+    if not artifact.is_file() or (record.get("input_sha256") and triage.sha256(artifact, deadline=deadline) != record["input_sha256"]):
         raise ConfigError("the saved crash input is missing or its SHA-256 does not match")
     expected = saved_fault(finding)
     saved = environment["runner" if harness else "toolchain"]
@@ -161,7 +161,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     root.mkdir(parents=True, exist_ok=True)
     run_id = "replay-" + uuid.uuid4().hex
     result = {"finding_id": record.get("id", finding.name), "mode": "harness" if harness else "production",
-              "input_sha256": triage.sha256(artifact), "image": actual, "output": str(root), "matched": False}
+              "input_sha256": triage.sha256(artifact, deadline=deadline), "image": actual, "output": str(root), "matched": False}
     from fbv3.provenance import runtime_info
     result["fbv3"] = runtime_info()
     try:
@@ -170,7 +170,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             runtime = finding / "runtime"
             if not binary or Path(binary).name != binary or not (runtime / binary).is_file():
                 raise ConfigError("the saved fuzzer binary is missing or invalid")
-            if recipe.get("runtime_sha256") and triage.bundle_fingerprint(runtime) != recipe["runtime_sha256"]:
+            if recipe.get("runtime_sha256") and triage.bundle_fingerprint(runtime, deadline=deadline) != recipe["runtime_sha256"]:
                 raise ConfigError("the saved fuzzer runtime changed after triage")
             text, code = reproduce(image=actual["reference"], build_out=runtime, binary=binary,
                 artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=remaining_timeout(timeout_s, deadline))
@@ -181,11 +181,11 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             if not (bundle / "reproduce.sh").is_file():
                 raise ConfigError("the finding has no production reproducer; use --harness for its saved fuzzer")
             reviewed = (record.get("production_review") or {}).get("bundle_sha256")
-            if reviewed and triage.bundle_fingerprint(bundle) != reviewed:
+            if reviewed and triage.bundle_fingerprint(bundle, deadline=deadline) != reviewed:
                 raise ConfigError("the production reproducer changed after its independent review")
             original = _read(manifest_path)
             archive = manifest_path.parent / "source.tar.gz"
-            if original.get("source_sha256") and triage.sha256(archive) != original["source_sha256"]:
+            if original.get("source_sha256") and triage.sha256(archive, deadline=deadline) != original["source_sha256"]:
                 raise ConfigError("the saved source archive SHA-256 does not match")
             _extract(archive, root / "source", deadline=deadline)
             result.update(triage.run_reproducer(image=actual["reference"], source=root / "source/src",

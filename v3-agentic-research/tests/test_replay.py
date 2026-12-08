@@ -42,7 +42,7 @@ def test_exported_report_can_reproduce_without_source_checkout_or_login(tmp_path
     from fbv3.bundles import export_bundle
     root, finding, image = saved_report(tmp_path)
     archive = export_bundle(root)
-    monkeypatch.setattr(triage, "_image_ref", lambda value: image)
+    monkeypatch.setattr(triage, "_image_ref", lambda value, **kw: image)
     monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
     def reproduce(**kw):
         assert (kw["source"] / "parse.c").read_text() == "/* unchanged source */\n"

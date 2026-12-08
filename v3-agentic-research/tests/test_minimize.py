@@ -74,3 +74,30 @@ def test_minimized_replays_must_keep_identical_top_frames(tmp_path, monkeypatch)
     result = minimize.minimize_report(root, output=tmp_path / "smaller")
     assert not result["reduced"] and len(result["attempts"]) == 2
     assert result["attempts"][0]["matched"] and not result["attempts"][1]["matched"]
+
+
+def test_whole_budget_keeps_unverified_candidate_and_stops_before_more_replays(tmp_path, monkeypatch):
+    from fbv3 import budget
+    root, _, _ = saved_report(tmp_path)
+    runner(monkeypatch)
+    clock = [0.0]
+    monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])
+    execute = minimize.docker.run_container
+    def replay(**kw):
+        assert kw["timeout_s"] <= 6
+        clock[0] += 2
+        return TRACE, 1
+    def bounded(argv, **kwargs):
+        assert kwargs["timeout"] == 4 and "-max_total_time=4" in argv
+        result = execute(argv, **kwargs)
+        clock[0] += 4
+        return result
+    monkeypatch.setattr(minimize, "reproduce", replay)
+    monkeypatch.setattr(minimize.docker, "run_container", bounded)
+    out = tmp_path / "expired"
+    with pytest.raises(budget.BudgetExpired):
+        minimize.minimize_report(root, budget=0.1, output=out)
+    result = json.loads((out / "minimization.json").read_text())
+    assert not result["reduced"] and result["attempts"] == [] and "budget" in result["error"]
+    assert (out / "candidate.bin").read_bytes() == b"x"
+    assert not (out / "minimized.bin").exists()

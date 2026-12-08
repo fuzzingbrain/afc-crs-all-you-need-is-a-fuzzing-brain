@@ -16,6 +16,7 @@ from pathlib import Path
 
 from fbv3 import prompts
 from fbv3 import policy as upstream
+from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
@@ -47,10 +48,12 @@ def _slug(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("._")[:100] or "finding"
 
 
-def sha256(path: Path) -> str:
+def sha256(path: Path, *, deadline: float | None = None) -> str:
+    remaining_timeout(1, deadline)
     h = hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
+            remaining_timeout(1, deadline)
             h.update(block)
     return h.hexdigest()
 
@@ -115,14 +118,15 @@ def production_review_passed(review: dict) -> bool:
         and item.get("citations") for item in checks.values()))
 
 
-def bundle_fingerprint(directory: Path) -> str:
+def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str:
     manifest = []
     for p in sorted(directory.rglob("*")):
+        remaining_timeout(1, deadline)
         name = p.relative_to(directory).as_posix()
         if p.is_symlink():
             manifest.append((name, "symlink", str(p.readlink())))
         elif p.is_file():
-            manifest.append((name, "file", sha256(p)))
+            manifest.append((name, "file", sha256(p, deadline=deadline)))
         elif p.is_dir():
             manifest.append((name, "directory"))
         else:
