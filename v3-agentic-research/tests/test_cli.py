@@ -15,6 +15,24 @@ def task(*argv):
     return cli.task_from_args(args)
 
 
+def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkeypatch):
+    config = tmp_path / "project/config/task.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"name": "p", "project": "p", "source_dir": "../src", "output": "../runs/result",
+        "stages": ["integrate", "directed"], "integrate": {"initial_build": "attempt.json"},
+        "directed": {"corpus_dirs": ["../seeds"]}, "triage": {"security_proxy": "policy.yaml"}}))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    result = task(str(config), "--set", "triage.policy_dir=../policies")
+    assert result.source_dir == str(tmp_path / "project/src")
+    assert result.output == str(tmp_path / "project/runs/result")
+    assert result.integrate.initial_build == str(config.parent / "attempt.json")
+    assert result.directed.corpus_dirs == (str(tmp_path / "project/seeds"),)
+    assert result.triage.security_proxy == str(config.parent / "policy.yaml")
+    assert result.triage.policy_dir == str(tmp_path / "project/policies")
+
+
 def test_a_project_and_an_image_are_enough():
     t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
     assert t.project == "libpng" and t.name == "libpng"

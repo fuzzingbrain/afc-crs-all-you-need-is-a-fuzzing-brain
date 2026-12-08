@@ -28,12 +28,46 @@ Every concurrency knob defaults to 1: this host is shared.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from threading import TIMEOUT_MAX
 from typing import get_args, get_origin, get_type_hints
+
+
+def map_task_paths(data: dict, convert) -> dict:
+    """Apply one path conversion consistently to every host-path task field."""
+    if not isinstance(data, dict):
+        raise ConfigError("task must be a JSON object")
+    result = copy.deepcopy(data)
+
+    def fields_in(section, scalars=(), arrays=()):
+        if not isinstance(section, dict):
+            return
+        for key in scalars:
+            if isinstance(section.get(key), str) and section[key]:
+                section[key] = convert(section[key])
+        for key in arrays:
+            if isinstance(section.get(key), (list, tuple)):
+                section[key] = [convert(value) if isinstance(value, str) and value else value for value in section[key]]
+
+    fields_in(result, ("source_dir", "output"))
+    prebuilt_items = result.get("prebuilt")
+    for prebuilt in prebuilt_items if isinstance(prebuilt_items, (list, tuple)) else []:
+        fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir"), ("harness_sources", "corpus_dirs"))
+    fields_in(result.get("directed"), arrays=("corpus_dirs",))
+    fields_in(result.get("integrate"), ("initial_build",))
+    fields_in(result.get("triage"), ("policy_dir", "security_proxy"))
+    return result
+
+
+def resolve_task_paths(data: dict, base: Path) -> dict:
+    def convert(value):
+        path = Path(value).expanduser()
+        return str((path if path.is_absolute() else base / path).resolve())
+    return map_task_paths(data, convert)
 
 BACKENDS = ("claude", "codex")
 ROLES = (
@@ -272,8 +306,9 @@ class Task:
 
     @classmethod
     def load(cls, path: str | Path) -> "Task":
-        data = json.loads(Path(path).read_text())
-        return cls.from_dict(data)
+        path = Path(path).resolve()
+        data = json.loads(path.read_text())
+        return cls.from_dict(resolve_task_paths(data, path.parent))
 
     @classmethod
     def from_dict(cls, data: dict) -> "Task":

@@ -119,8 +119,10 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         import os
         if os.environ.get("FBV3_HOST_WORKSPACE"):
             from fbv3.container_cli import map_task_config
-            data["triage"] = map_task_config({"triage": data.get("triage", {})},
-                os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())["triage"]
+            data = map_task_config(data, os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())
+        else:
+            from fbv3.config import resolve_task_paths
+            data = resolve_task_paths(data, Path.cwd())
         return Task.from_dict(data)
     finally:
         store.close()

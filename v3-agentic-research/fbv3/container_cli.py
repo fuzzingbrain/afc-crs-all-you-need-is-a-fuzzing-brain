@@ -53,8 +53,7 @@ def workspace_path(value: str, host_workspace: str) -> str:
 
 def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
     """Normalize path-valued task fields, including Windows-authored JSON."""
-    import copy
-    result = copy.deepcopy(data)
+    from fbv3.config import map_task_paths
 
     def convert(value):
         if not value:
@@ -62,25 +61,7 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
         absolute = ntpath.isabs(value) if ntpath.splitdrive(host_workspace)[0] else value.startswith("/")
         return workspace_path(value if absolute else str(base / value.replace("\\", "/")), host_workspace)
 
-    for key in ("source_dir", "output"):
-        if result.get(key):
-            result[key] = convert(result[key])
-    for prebuilt in result.get("prebuilt") or []:
-        for key in ("asan_out", "coverage_out", "source_dir"):
-            if prebuilt.get(key):
-                prebuilt[key] = convert(prebuilt[key])
-        if prebuilt.get("harness_sources"):
-            prebuilt["harness_sources"] = [convert(value) for value in prebuilt["harness_sources"]]
-        if prebuilt.get("corpus_dirs"):
-            prebuilt["corpus_dirs"] = [convert(value) for value in prebuilt["corpus_dirs"]]
-    if (result.get("directed") or {}).get("corpus_dirs"):
-        result["directed"]["corpus_dirs"] = [convert(value) for value in result["directed"]["corpus_dirs"]]
-    if (result.get("integrate") or {}).get("initial_build"):
-        result["integrate"]["initial_build"] = convert(result["integrate"]["initial_build"])
-    for key in ("policy_dir", "security_proxy"):
-        if (result.get("triage") or {}).get(key):
-            result["triage"][key] = convert(result["triage"][key])
-    return result
+    return map_task_paths(data, convert)
 
 
 def setup() -> int:

@@ -121,6 +121,19 @@ def test_round_trips_through_json(tmp_path):
     assert Task.from_dict(task.to_dict()).to_dict() == task.to_dict()
 
 
+def test_loading_task_resolves_relative_prebuilt_paths(tmp_path):
+    path = tmp_path / "config/task.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"name": "p", "project": "p", "stages": ["directed"],
+        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "../build", "coverage_out": "../cov",
+                      "source_dir": "../src", "harness_sources": ["../fuzz.c"], "corpus_dirs": ["../seeds"]}]}))
+    saved = Task.load(path).prebuilt[0]
+    assert saved.asan_out == str(tmp_path / "build") and saved.coverage_out == str(tmp_path / "cov")
+    assert saved.source_dir == str(tmp_path / "src")
+    assert saved.harness_sources == (str(tmp_path / "fuzz.c"),)
+    assert saved.corpus_dirs == (str(tmp_path / "seeds"),)
+
+
 def test_the_directed_stage_can_be_pointed_at_another_sanitizer():
     task = Task.from_dict(base(harness={"sanitizers": ["address", "undefined"]},
                                directed={"sanitizer": "undefined"}))

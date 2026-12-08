@@ -143,6 +143,9 @@ def task_from_args(args) -> Task:
     if host_workspace:
         from fbv3.container_cli import map_task_config
         data = map_task_config(data, host_workspace, task_base)
+    else:
+        from fbv3.config import resolve_task_paths
+        data = resolve_task_paths(data, task_base)
     if args.project:
         data["project"] = args.project
     if args.image:
@@ -255,6 +258,8 @@ def task_from_args(args) -> Task:
         _apply_set(data, item)
     if host_workspace:
         data = map_task_config(data, host_workspace, task_base)
+    else:
+        data = resolve_task_paths(data, task_base)
     return Task.from_dict(data)
 
 
