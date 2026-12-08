@@ -20,7 +20,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     result = pool.run("policy_analyst", scope="policy", system=system, task=prompt,
         tools=prompts.ROLE_TOOLS["policy_analyst"], session_root=workspace.path("sessions"), subject=task.project,
         ctx={"container": workspace.container, "ws_root": str(workspace.root), "run_id": run_id,
-             "security_proxy": str(proxy), "repository": repository})
+             "security_proxy": str(proxy), "repository": repository,
+             "existing_policy_rule_ids": evidence["existing_rule_ids"]})
     submitted = {}
     if result.session_id:
         try:

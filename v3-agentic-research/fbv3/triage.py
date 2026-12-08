@@ -683,6 +683,9 @@ class TriageStage:
             cfg = self.task.triage
             proxy = upstream.proxy_path(self.task.project, cfg)
             contract = upstream.load_policy(proxy, self.source, self.task.project)
+            policy_context = {"security_proxy": str(proxy),
+                              "repository": contract.get("repository") or upstream.repository_name(self.source),
+                              "existing_policy_rule_ids": [r.get("id", "") for r in contract["rules"] if isinstance(r, dict)]}
             upstream_feedback = self.store.feedback(fid)
             rec["upstream_feedback"] = upstream_feedback
             rec["feedback_pending"] = bool(upstream_feedback)
@@ -700,7 +703,7 @@ class TriageStage:
                 audit_result = self.pool.run("crash_auditor", scope="triage", system=audit_system,
                     task=audit_prompt, tools=prompts.ROLE_TOOLS["crash_auditor"],
                     session_root=ws.path("sessions"), subject=fid,
-                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                    ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
                          "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names()})
                 audit = _read(audit_result.out_dir / "path_audit.json") if audit_result.session_id else {}
                 if audit.get("principles") or not audit_result.session_id or self.pool.stopped.is_set():
@@ -711,6 +714,8 @@ class TriageStage:
             _json(dest / "path_audit.json", audit)
             rec["policy_proposals"] = upstream.propose_rules(proxy, self.task.project, self.source,
                                                               audit.get("policy_candidates") or [])
+            policy_context["existing_policy_rule_ids"].extend(item["id"] for item in rec["policy_proposals"]
+                                                             if item["status"] == "pending_review")
             if not audit_passed(audit):
                 failures = [key for key, value in (audit.get("principles") or {}).items()
                             if isinstance(value, dict) and value.get("verdict") == "fail"]
@@ -754,7 +759,7 @@ class TriageStage:
                 self._timeout(1)
                 result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback,
                     tools=prompts.ROLE_TOOLS["triager"], session_root=ws.path("sessions"), subject=fid,
-                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                    ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
                          "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": self._timeout(cfg.reproduce_timeout_s),

@@ -477,3 +477,23 @@ def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_pa
     assert result["ok"] and result["requires_human_review"]
     assert out(ctx, "policy_candidates.json")["rules"] == [rule]
     assert not proxy.exists()
+
+
+def test_crash_analysis_rejects_bad_policy_candidates_before_publication(ctx):
+    (ctx["ws"] / "src/SECURITY.md").write_text("Untrusted packets are in scope.\n")
+    rule = {"id": "TB-1", "decision": "in_scope", "statement": "Packets are untrusted.",
+            "source": "DOC:SECURITY.md#L1", "quote": "Untrusted packets are in scope.",
+            "match": {"functions": ["parse*"]}}
+    principles = {key: {"verdict": "pass", "evidence": "documented contract",
+                        "citations": ["/src/SECURITY.md:1"]} for key in ("P1", "P2", "P3", "P4")}
+    bad = {"rule": "Packets are untrusted", "source": "/src/SECURITY.md:1"}
+    result = server.submit_path_audit(principles, "entry -> parse", "parse", [bad])
+    assert not result["ok"] and result["rejected"]
+    assert not (ctx["session"] / "out/path_audit.json").exists()
+    assert server.submit_path_audit(principles, "entry -> parse", "parse", [rule])["ok"]
+    server.CTX["existing_policy_rule_ids"] = ["TB-1"]
+    args = dict(verdict="needs_review", title="Finding", summary="Summary", root_cause="",
+                harness_review="public API", impact="", suggested_fix="", production_notes="")
+    assert not server.submit_triage(**args, policy_candidates=[rule])["ok"]
+    assert not (ctx["session"] / "out/triage.json").exists()
+    assert server.submit_triage(**args, policy_candidates=[{**rule, "id": "TB-2"}])["ok"]

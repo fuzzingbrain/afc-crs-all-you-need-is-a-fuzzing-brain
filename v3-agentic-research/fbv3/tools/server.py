@@ -764,24 +764,32 @@ def submit_targets(targets: list[dict]) -> dict:
     return {"ok": True, "accepted": good, "rejected": bad}
 
 
-@recorded
-def submit_policy_candidates(rules: list[dict], notes: str) -> dict:
-    """Propose exact, cited upstream security rules. No rule is activated here."""
+def _validate_policy_candidates(rules: list[dict]) -> list[dict]:
     from fbv3 import policy
-    good, rejected = [], []
-    if not notes.strip():
-        return {"ok": False, "error": "describe the upstream documents you reviewed"}
+    rejected, seen = [], set()
     for rule in rules:
         try:
             policy.validate_rule(rule)
-            policy.citation(rule, _ws_root() / "src", Path(CTX["security_proxy"]), CTX.get("repository", ""))
-            good.append(rule)
+            if rule["id"] in seen or rule["id"] in CTX.get("existing_policy_rule_ids", []):
+                raise ValueError("rule id already exists")
+            seen.add(rule["id"])
+            proxy = Path(CTX.get("security_proxy") or _ws_root() / "security_proxy.yaml")
+            policy.citation(rule, _ws_root() / "src", proxy, CTX.get("repository", ""))
         except ValueError as exc:
             rejected.append({"id": rule.get("id", "") if isinstance(rule, dict) else "", "reason": str(exc)})
+    return rejected
+
+
+@recorded
+def submit_policy_candidates(rules: list[dict], notes: str) -> dict:
+    """Propose exact, cited upstream security rules. No rule is activated here."""
+    if not notes.strip():
+        return {"ok": False, "error": "describe the upstream documents you reviewed"}
+    rejected = _validate_policy_candidates(rules)
     if rejected:
-        return {"ok": False, "accepted": [r["id"] for r in good], "rejected": rejected}
-    (_out() / "policy_candidates.json").write_text(json.dumps({"rules": good, "notes": notes}, indent=2) + "\n")
-    return {"ok": True, "proposed": [r["id"] for r in good], "requires_human_review": True}
+        return {"ok": False, "rejected": rejected}
+    (_out() / "policy_candidates.json").write_text(json.dumps({"rules": rules, "notes": notes}, indent=2) + "\n")
+    return {"ok": True, "proposed": [r["id"] for r in rules], "requires_human_review": True}
 
 
 @recorded
@@ -789,6 +797,9 @@ def submit_path_audit(principles: dict, call_path: str, entry_point: str,
                       policy_candidates: list[dict] | None = None) -> dict:
     """Record P1-P4 for this crash path. Each needs verdict, evidence, and real
     /src/file:line or /ws/harness/file:line citations. Missing evidence is unknown."""
+    rejected = _validate_policy_candidates(policy_candidates or [])
+    if rejected:
+        return {"ok": False, "error": "invalid policy_candidates; correct them or submit an empty list", "rejected": rejected}
     if set(principles) != {"P1", "P2", "P3", "P4"} or not call_path.strip() or not entry_point.strip():
         return {"ok": False, "error": "P1-P4, call_path and entry_point are required"}
     for key, item in principles.items():
@@ -887,6 +898,9 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
     """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
     Describe all four harness validity principles and cite exact source locations.
     reproduction_id must come from verify_reproducer; success is independently checked."""
+    rejected = _validate_policy_candidates(policy_candidates or [])
+    if rejected:
+        return {"ok": False, "error": "invalid policy_candidates; correct them or submit an empty list", "rejected": rejected}
     if verdict not in ("library_bug", "harness_issue", "needs_review"):
         return {"ok": False, "error": "invalid triage verdict"}
     if severity not in ("", "critical", "high", "medium", "low", "info"):
