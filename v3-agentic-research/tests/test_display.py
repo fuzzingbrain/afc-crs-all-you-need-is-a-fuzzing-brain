@@ -13,16 +13,19 @@ def test_posix_command_hints_preserve_literal_arguments(monkeypatch):
     if os.name == "nt":
         pytest.skip("native Windows uses PowerShell command hints")
     monkeypatch.delenv("FBV3_HOST_WORKSPACE", raising=False)
+    monkeypatch.delenv("FBV3_COMMAND_SHELL", raising=False)
     arguments = ["triage", "/tmp/reports with 'quotes' 中文/$(touch unwanted)", "--finding", "id\nnext"]
     assert shlex.split(cli_command(*arguments)) == ["fbv3", *arguments]
 
 
-def test_windows_command_hints_round_trip_through_powershell(monkeypatch):
+@pytest.mark.parametrize("host,selected_shell", [(r"C:\work", ""), ("/tmp/work", "powershell")])
+def test_windows_command_hints_round_trip_through_powershell(monkeypatch, host, selected_shell):
     selected = os.environ.get("FBV3_TEST_POWERSHELL")
     shell = shutil.which(selected or "pwsh") or (None if selected else shutil.which("powershell"))
     if not shell:
         pytest.skip("PowerShell is not installed")
-    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", host)
+    monkeypatch.setenv("FBV3_COMMAND_SHELL", selected_shell)
     arguments = ["verify-bundle", "/workspace/reports with 'quotes' 中文/$(throw 'unexpected').tar.gz", ""]
     script = ("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
               "function fbv3 { ConvertTo-Json -InputObject @($args) -Compress }; " + cli_command(*arguments))

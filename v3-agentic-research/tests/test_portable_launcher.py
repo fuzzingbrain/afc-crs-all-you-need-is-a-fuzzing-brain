@@ -101,6 +101,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
     if launcher == "powershell":
         assert forwarded[0] == "--encoded-argv"
         forwarded = json.loads(base64.b64decode(forwarded[1]))
+        assert "FBV3_COMMAND_SHELL=powershell" in invocation
     assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"]
     assert any("up" in a and "--no-build" in a and "--no-recreate" in a for a in calls)
     assert invocation[invocation.index("--env") + 1] == "GH_TOKEN"
