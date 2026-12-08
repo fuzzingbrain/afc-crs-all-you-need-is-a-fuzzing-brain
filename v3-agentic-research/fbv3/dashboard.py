@@ -18,10 +18,9 @@ def collect(directory: Path) -> dict:
     root = directory.resolve()
     if not root.is_dir():
         raise ConfigError(f"run directory does not exist: {root}")
-    runs, errors = [], []
-    for path in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if not path.is_dir() or not path.resolve().is_relative_to(root):
-            continue
+    paths, errors = report.run_directories(root)
+    runs = []
+    for path in paths:
         try:
             summary = report.load(path)
             if not summary:

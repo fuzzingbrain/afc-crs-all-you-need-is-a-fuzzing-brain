@@ -509,6 +509,20 @@ def pending_refresh(run_dir: Path) -> bool:
     return _metadata_value(run_dir, "finalization_state") == "pending"
 
 
+def run_directories(root: Path) -> tuple[list[Path], list[dict]]:
+    """List local run candidates without letting one stale link hide the rest."""
+    root = root.resolve()
+    paths, errors = [], []
+    for path in root.iterdir():
+        try:
+            if not path.resolve().is_relative_to(root) or not path.is_dir():
+                continue
+            paths.append((path.stat().st_mtime, path))
+        except (OSError, RuntimeError) as exc:
+            errors.append({"directory": str(path), "error": str(exc)})
+    return [path for _, path in sorted(paths, key=lambda item: (-item[0], str(item[1])))], errors
+
+
 def load(run_dir: Path) -> dict:
     """The summary of a finished (or running) run directory."""
     path = Path(run_dir) / "result.json"

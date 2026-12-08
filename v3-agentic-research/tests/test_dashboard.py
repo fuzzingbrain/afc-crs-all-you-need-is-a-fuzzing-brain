@@ -52,3 +52,30 @@ def test_dashboard_does_not_promote_unpublished_reports(tmp_path, monkeypatch):
     rendered = dashboard.render(data, root / "index.html")
     assert 'data-attention="True"' in rendered and 'data-active="True"' in rendered
     assert "triage running" in rendered
+
+
+def test_run_lists_survive_broken_links_and_keep_external_runs_out(tmp_path, capsys):
+    root = tmp_path / "runs"
+    local = root / "local"
+    external = tmp_path / "external"
+    for path in (local, external):
+        path.mkdir(parents=True)
+        (path / "result.json").write_text(json.dumps({"name": path.name, "status": "completed"}))
+    (root / "broken").symlink_to(root / "missing", target_is_directory=True)
+    (root / "outside").symlink_to(external, target_is_directory=True)
+    assert [r["name"] for r in dashboard.collect(root)["runs"]] == ["local"]
+    assert cli.main(["runs", str(root), "--json"]) == 0
+    assert [r["name"] for r in json.loads(capsys.readouterr().out)] == ["local"]
+
+
+def test_run_list_shows_active_retriage_and_blocks_unpublished_count(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "runs"
+    (root / "active").mkdir(parents=True)
+    monkeypatch.setattr(dashboard.report, "load", lambda path: {"status": "completed", "reportable_bugs": 1,
+        "operation": {"kind": "triage", "running": True}})
+    monkeypatch.setattr(dashboard.report, "pending_refresh", lambda path: True)
+    assert cli.main(["runs", str(root), "--json"]) == 0
+    value = json.loads(capsys.readouterr().out)[0]
+    assert value["reportable_bugs"] == 0 and value["publication_pending"]
+    assert cli.main(["runs", str(root)]) == 0
+    assert "triage running" in capsys.readouterr().out

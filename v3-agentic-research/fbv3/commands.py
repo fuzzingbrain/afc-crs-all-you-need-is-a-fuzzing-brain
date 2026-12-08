@@ -103,17 +103,20 @@ def runs(args) -> int:
     root = Path(args.directory).resolve()
     if not root.is_dir():
         raise ConfigError(f"run directory does not exist: {root}")
+    paths, errors = report.run_directories(root)
+    for error in errors:
+        print(f"cannot read {error['directory']}: {error['error']}", file=sys.stderr)
     records = []
-    for path in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if not path.is_dir():
-            continue
+    for path in paths:
         try:
             result = report.load(path)
             if result:
                 records.append({"directory": str(path), "run_id": result.get("run_id", ""),
                                 "name": result.get("name", path.name), "status": result.get("status", "unknown"),
                                 "confirmed_bugs": result.get("confirmed_bugs", 0),
-                                "reportable_bugs": result.get("reportable_bugs", 0),
+                                "reportable_bugs": 0 if report.pending_refresh(path) else result.get("reportable_bugs", 0),
+                                "operation": result.get("operation") or {},
+                                "publication_pending": report.pending_refresh(path),
                                 "crash_groups": result.get("distinct_bugs", 0),
                                 "elapsed_minutes": result.get("elapsed_minutes", 0)})
         except (OSError, ValueError) as exc:
@@ -125,9 +128,10 @@ def runs(args) -> int:
     elif not records:
         print(f"No runs found in {root}")
     else:
-        print(f"{'STATUS':12} {'READY':>5} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
+        print(f"{'STATUS':18} {'READY':>5} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
         for r in records:
-            print(f"{r['status']:12} {r['reportable_bugs']:5} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
+            state = (r['operation'].get('kind', 'operation') + ' running') if r['operation'].get('running') else r['status']
+            print(f"{state:18} {r['reportable_bugs']:5} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
     return 0
 
 
