@@ -13,6 +13,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def powershell():
+    selected = os.environ.get("FBV3_TEST_POWERSHELL")
+    if selected:
+        executable = shutil.which(selected)
+        if not executable:
+            pytest.fail(f"required PowerShell is unavailable: {selected}")
+        return executable
+    return shutil.which("pwsh") or shutil.which("powershell")
+
+
 @pytest.fixture()
 def fake_docker(tmp_path):
     commands = tmp_path / "commands.jsonl"
@@ -28,7 +38,10 @@ elif a[:2] == ["info", "--format"]:
 elif "ps" in a and "-aq" in a:
     print(os.environ.get("FBV3_TEST_EXISTING", ""))
 elif a and a[0] == "inspect":
-    print(os.environ.get("FBV3_TEST_RUNNING", "false") if "{{.State.Running}}" in a else os.environ.get("FBV3_TEST_MOUNTED", ""))
+    if "{{json .Config.Labels}}" in a:
+        print(json.dumps({"org.fuzzingbrain.workspace": os.environ.get("FBV3_TEST_MOUNTED", "")}))
+    else:
+        print(os.environ.get("FBV3_TEST_RUNNING", "false") if "{{.State.Running}}" in a else os.environ.get("FBV3_TEST_MOUNTED", ""))
 elif a[:1] == ["exec"] and "label=fbv3.run" in a:
     print(os.environ.get("FBV3_TEST_ACTIVE", ""))
 elif a[:1] == ["exec"] and "active-jobs" in a:
@@ -62,7 +75,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         executable = shutil.which("bash") if os.name != "nt" else None
         prefix = [executable, str(ROOT / "fbv3.sh")] if executable else []
     else:
-        executable = shutil.which("pwsh") or shutil.which("powershell")
+        executable = powershell()
         prefix = [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")] if executable else []
     if not prefix:
         pytest.skip(f"{launcher} is unavailable")
@@ -95,10 +108,30 @@ def test_shell_launcher_refuses_to_reassign_an_existing_workspace(fake_docker):
     assert not any("up" in json.loads(line) for line in commands.read_text().splitlines())
 
 
+def test_powershell_legacy_argument_mode_reads_existing_workspace_labels(fake_docker):
+    executable = shutil.which("pwsh")
+    if not executable:
+        pytest.skip("PowerShell 7 legacy argument mode is unavailable")
+    workspace, commands, env = fake_docker
+    workspace = workspace.rename(workspace.with_name("workspace with spaces 中文"))
+    bootstrap = workspace.parent / "legacy.ps1"
+    script = str(ROOT / "fbv3.ps1").replace("'", "''")
+    bootstrap.write_text("$PSNativeCommandArgumentPassing = 'Legacy'\n& '" + script + "' @args\nexit $LASTEXITCODE\n", encoding="utf-8")
+    env.update(FBV3_TEST_EXISTING="container-id", FBV3_TEST_MOUNTED=str(workspace))
+    expected = ["scan", "target with spaces", "--describe", 'a "quoted" value', "--dry-run"]
+    result = subprocess.run([executable, "-NoProfile", "-File", str(bootstrap), "--workspace", str(workspace), *expected],
+                            env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    assert any("{{json .Config.Labels}}" in call for call in calls)
+    invocation = next(call for call in calls if "--encoded-argv" in call)
+    assert json.loads(base64.b64decode(invocation[-1])) == expected
+
+
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_setup_does_not_replace_an_instance_with_active_jobs(fake_docker, launcher):
     workspace, commands, env = fake_docker
-    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else powershell() if launcher == "powershell" else None
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
@@ -113,7 +146,7 @@ def test_setup_does_not_replace_an_instance_with_active_jobs(fake_docker, launch
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_setup_preserves_analysis_without_a_running_nested_container(fake_docker, launcher):
     workspace, commands, env = fake_docker
-    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else powershell() if launcher == "powershell" else None
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
@@ -126,7 +159,7 @@ def test_setup_preserves_analysis_without_a_running_nested_container(fake_docker
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
     workspace, commands, env = fake_docker
-    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else powershell() if launcher == "powershell" else None
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
@@ -138,7 +171,7 @@ def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_launchers_explain_windows_container_mode_before_building(fake_docker, launcher):
     workspace, commands, env = fake_docker
-    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else shutil.which("pwsh") if launcher == "powershell" else None
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else powershell() if launcher == "powershell" else None
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
@@ -151,7 +184,7 @@ def test_launchers_explain_windows_container_mode_before_building(fake_docker, l
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_import_login_reads_selected_unicode_file_through_stdin(fake_docker, launcher):
     workspace, commands, env = fake_docker
-    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else (shutil.which("pwsh") or shutil.which("powershell")) if launcher == "powershell" else None
+    executable = shutil.which("bash") if launcher == "bash" and os.name != "nt" else powershell() if launcher == "powershell" else None
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]

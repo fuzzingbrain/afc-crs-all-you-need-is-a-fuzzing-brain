@@ -55,7 +55,15 @@ switch ($action) {
 $existing = & docker @compose ps -aq toolbox
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($existing) {
-    $mounted = & docker inspect --format '{{index .Config.Labels "org.fuzzingbrain.workspace"}}' $existing
+    # Legacy native argument passing removes quotes inside Go templates.
+    # Read JSON labels without an embedded quoted key, then select it here.
+    $previousConsoleEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $labelsJSON = & docker inspect --format '{{json .Config.Labels}}' $existing
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally { [Console]::OutputEncoding = $previousConsoleEncoding }
+    $mounted = ($labelsJSON | ConvertFrom-Json).'org.fuzzingbrain.workspace'
     if ($mounted -ne $env:FBV3_WORKSPACE) {
         throw "Instance $instance belongs to $mounted. Use that --workspace or choose another --instance."
     }

@@ -20,6 +20,12 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e "./v3-agentic-research[dev]"
       - run: python -m pytest -q v3-agentic-research/tests/test_container_cli.py v3-agentic-research/tests/test_portable_launcher.py
+      - name: Exercise Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          FBV3_TEST_POWERSHELL: powershell.exe
+        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py
   unit:
     runs-on: ubuntu-latest
     steps:
