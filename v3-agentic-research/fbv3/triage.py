@@ -553,7 +553,8 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                 ("Advisory", disclosure["advisory"].get("cve")), ("Advisory URL", disclosure["advisory"].get("link")),
                 ("Fix", disclosure["fix"].get("link") or disclosure["fix"].get("commit")),
                 ("Fixed version", disclosure["fix"].get("fixed_version")), ("Fixed", disclosure.get("date_fixed")),
-                ("Patch", disclosure["fix"].get("patch_file"))):
+                ("Patch", disclosure["fix"].get("patch_file")),
+                ("Local fix verification", disclosure["fix"].get("verification_file"))):
             if value:
                 lines.append(f"- {label}: {value}")
     lines.append("")

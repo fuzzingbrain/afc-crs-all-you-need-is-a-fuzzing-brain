@@ -70,6 +70,24 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None) -> di
                 triage.bundle_fingerprint(directory / "reproducer") == reviewed)
     else:
         warnings.append("No independently reviewed production reproducer was recorded.")
+    fix = (record.get("disclosure") or {}).get("fix") or {}
+    def saved_path(name):
+        from fbv3.bundles import _safe_name
+        if not isinstance(name, str) or not _safe_name(name):
+            raise ConfigError("invalid saved disclosure path")
+        path = directory / name
+        if not path.resolve().is_relative_to(directory):
+            raise ConfigError("saved disclosure path leaves the finding")
+        return path
+    if fix.get("patch_sha256"):
+        checked("disclosure_patch", lambda: digest(saved_path(fix.get("patch_file"))) == fix["patch_sha256"])
+    if fix.get("verification_file"):
+        def verify_fix():
+            from fbv3.verify_fix import inspect_saved
+            path = saved_path(fix["verification_file"])
+            return (bool(fix.get("verification_sha256")) and digest(path) == fix["verification_sha256"] and
+                    bool(inspect_saved(path.parent, record, environment)))
+        checked("fix_verification", verify_fix)
     checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
     readiness = report.reportability(record)
     return {"finding_id": record.get("id", directory.name), "ok": all(item["ok"] for item in checks.values()),

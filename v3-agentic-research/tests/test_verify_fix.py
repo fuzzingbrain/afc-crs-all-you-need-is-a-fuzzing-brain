@@ -89,3 +89,50 @@ def test_expired_budget_never_starts_another_candidate(tmp_path, monkeypatch):
         verify_fix.verify_fix(root, patch, budget=1, output=tmp_path / "out")
     assert len(calls) == 1
     assert not (tmp_path / "out/patched-source").exists()
+
+
+def test_fix_result_can_be_attached_and_exported_without_changing_official_status(tmp_path, monkeypatch):
+    import tarfile
+    from fbv3 import disclosure
+    from fbv3.bundles import export_bundle, verify_bundle
+    from fbv3.store import Store
+    root, patch, calls = setup_report(tmp_path, monkeypatch)
+    out = tmp_path / "verified"
+    result = verify_fix.verify_fix(root, patch, output=out)
+    assert result["candidate_passes"]
+    directory = root / "results/findings/f"
+    record = replay._read(directory / "triage.json")
+    store = Store(root)
+    store.start_run("test", {"name": "test", "project": "lib"})
+    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@parse.c:42", "one", artifact=str(directory / "crash_input.bin"))
+    record.update(lg="f", project="lib", status="confirmed", crash_ids=[cid], report="results/findings/f/report.md")
+    store.set_triage("f", "f", "confirmed", record)
+    store.end_run("completed")
+    store.close()
+    attached = disclosure.update(root, "f", {}, verification=out)
+    assert attached["status"] == "recorded" and attached["fix"]["status"] == ""
+    assert attached["fix"]["verification_passed"]
+    saved = directory / attached["fix"]["verification_file"]
+    assert saved.is_file()
+    assert (saved.parent / "evidence/crash_input.bin").read_bytes() == b"input"
+    archive = export_bundle(root, finding_id="f")
+    verify_bundle(archive)
+    with tarfile.open(archive) as bundle:
+        assert "results/findings/f/" + attached["fix"]["verification_file"] in bundle.getnames()
+    (out / "patch.diff").write_text("changed")
+    with pytest.raises(ConfigError, match="changed"):
+        disclosure.update(root, "f", {}, verification=out)
+
+
+def test_exported_multi_finding_input_does_not_leak_into_fix_result(tmp_path, monkeypatch):
+    from fbv3.bundles import export_bundle
+    root, patch, calls = setup_report(tmp_path, monkeypatch)
+    other = root / "results/findings/other"
+    other.mkdir()
+    triage._json(other / "triage.json", {"id": "other"})
+    (other / "private.txt").write_text("unrelated finding")
+    archive = export_bundle(root)
+    result = verify_fix.verify_fix(archive, patch, finding_id="f", output=tmp_path / "out")
+    assert result["candidate_passes"]
+    assert not (tmp_path / "out/baseline/report").exists()
+    assert not list((tmp_path / "out").rglob("private.txt"))

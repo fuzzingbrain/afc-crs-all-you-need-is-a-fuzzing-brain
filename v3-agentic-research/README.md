@@ -57,6 +57,7 @@ fbv3 verify-report one-finding.tar.gz
 fbv3 history runs/my-library --finding FINDING_ID --diff
 fbv3 reproduce my-library-reports.tar.gz --finding FINDING_ID -o reproductions/my-library
 fbv3 verify-fix one-finding.tar.gz --patch candidate.diff --budget 20 -o fix-verifications/my-library
+fbv3 disclosure runs/my-library FINDING_ID --verification fix-verifications/my-library
 fbv3 minimize one-finding.tar.gz --timeout 120 -o minimizations/my-library
 fbv3 resume runs/my-library --budget 20 --duration 600 -o runs/my-library-continued
 mkdir extracted
@@ -92,7 +93,10 @@ Git patch to a separate source copy, then requires three fresh production builds
 and runs to finish without a sanitizer fault. Use `--expected-exit-code N` when
 the documented behavior is to reject the input with a nonzero status. The command
 retains the patch, exact source, build directories, complete logs and a JSON
-result. Passing this check does not change the report's upstream fix status;
+result. `disclosure --verification DIR` checks that the original source, input,
+reviewed reproducer, patch and complete evidence hashes still match, then
+attaches the result and all build/replay files to the finding's future exports.
+Passing this check does not change the report's upstream fix status;
 record the maintainer's confirmation with `disclosure` or `sync-feedback`.
 
 Crashes still receive a pending report and complete harness replay package if

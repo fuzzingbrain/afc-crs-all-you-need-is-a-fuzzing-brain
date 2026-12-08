@@ -60,7 +60,8 @@ def _url(value: str) -> str:
     return value
 
 
-def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None = None) -> dict:
+def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None = None,
+           verification: Path | None = None) -> dict:
     from fbv3.history import record_revision
     from fbv3.locks import run_lock
     from fbv3.policy_cli import refresh_report
@@ -108,6 +109,14 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
             dest = root / "results/findings" / finding_id
             if rec is None or not dest.is_dir() or dest.is_symlink():
                 raise ConfigError(f"unknown or missing finding {finding_id}")
+            verification_result = None
+            if verification is not None:
+                from fbv3.verify_fix import inspect_saved
+                verification = verification.resolve(strict=True)
+                verification_result = inspect_saved(verification, rec, _read(root / "results/environment/manifest.json"))
+                if patch is not None and sha256(patch) != verification_result["patch_sha256"]:
+                    raise ConfigError("--patch differs from the patch in --verification")
+                patch = verification / "patch.diff"
             if not changes and patch is None:
                 return metadata(rec)
             crash = next((item for item in store.crashes() if item["id"] in rec.get("crash_ids", [])), None)
@@ -123,6 +132,26 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
                     values.setdefault(key, {}).update(value)
                 else:
                     values[key] = value
+            if verification_result is not None:
+                target = dest / "disclosure/fix-verifications" / verification_result["evidence_sha256"]
+                if any(parent.is_symlink() for parent in (target, target.parent, target.parent.parent)):
+                    raise ConfigError("saved disclosure files must not be symbolic links")
+                if not target.exists():
+                    temporary = dest.parent / (".fix-verification-" + uuid.uuid4().hex)
+                    try:
+                        shutil.copytree(verification, temporary, symlinks=True)
+                        inspect_saved(temporary, rec, _read(root / "results/environment/manifest.json"))
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        temporary.rename(target)
+                    finally:
+                        if temporary.exists():
+                            shutil.rmtree(temporary)
+                else:
+                    inspect_saved(target, rec, _read(root / "results/environment/manifest.json"))
+                values.setdefault("fix", {}).update(
+                    verification_file=(target / "fix-verification.json").relative_to(dest).as_posix(),
+                    verification_sha256=sha256(target / "fix-verification.json"),
+                    verification_passed=True)
             if patch is not None:
                 target = dest / "disclosure/patch.diff"
                 if target.is_symlink() or target.parent.is_symlink():
@@ -162,7 +191,8 @@ def command(args) -> int:
             changes.setdefault("submission", {})["response"] = Path(args.response_file).read_text(encoding="utf-8")
         except OSError as exc:
             raise ConfigError(f"cannot read response file: {exc}") from exc
-    result = update(Path(args.run_dir), args.finding, changes, patch=Path(args.patch) if args.patch else None)
+    result = update(Path(args.run_dir), args.finding, changes, patch=Path(args.patch) if args.patch else None,
+                    verification=Path(args.verification) if args.verification else None)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 
@@ -185,4 +215,5 @@ def add_command(sub) -> None:
     p.add_argument("--fix-url")
     p.add_argument("--fixed-version")
     p.add_argument("--patch", help="local patch to retain with the report")
+    p.add_argument("--verification", help="completed verify-fix directory to retain with this finding")
     p.set_defaults(func=command)

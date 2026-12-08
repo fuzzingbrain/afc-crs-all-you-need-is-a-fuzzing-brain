@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import time
@@ -13,6 +14,27 @@ from fbv3 import replay, triage
 from fbv3.budget import remaining_timeout, run_process
 from fbv3.config import ConfigError
 from fbv3.sandbox import docker
+
+
+def evidence_fingerprint(root: Path) -> str:
+    """Fingerprint all retained files except the result that contains the hash."""
+    entries = []
+    for path in sorted(root.rglob("*")):
+        name = path.relative_to(root).as_posix()
+        if name == "fix-verification.json":
+            continue
+        if path.is_symlink():
+            target = path.resolve(strict=True)
+            if path.readlink().is_absolute() or not target.is_relative_to(root.resolve()):
+                raise ConfigError(f"fix verification symlink leaves its evidence directory: {name}")
+            entries.append((name, "symlink", os.path.relpath(target, path.parent.resolve())))
+        elif path.is_file():
+            entries.append((name, "file", triage.sha256(path)))
+        elif path.is_dir():
+            entries.append((name, "directory"))
+        else:
+            raise ConfigError(f"unsupported fix verification file: {name}")
+    return hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
 
 
 def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: float = 20,
@@ -40,7 +62,8 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
     run_id = "verify-fix-" + uuid.uuid4().hex
     result = {"finding_id": finding_id, "patch_sha256": triage.sha256(root / "patch.diff"),
               "output": str(root), "candidate_passes": False, "attempts": [],
-              "expected_exit_codes": sorted(set(expected_exit_codes)), "fbv3": runtime_info()}
+              "expected_exit_codes": sorted(set(expected_exit_codes)), "required_attempts": attempts,
+              "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fbv3": runtime_info()}
     try:
         # replay_report also checks the input, source archive, runtime image,
         # and reviewed reproducer hashes before executing the original source.
@@ -52,6 +75,21 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
         record = replay._read(finding / "triage.json")
         if not record.get("production_verified") or not triage.production_review_passed(record.get("production_review") or {}):
             raise ConfigError("fix verification requires an independently reviewed production reproducer; retriage this finding first")
+        evidence = root / "evidence"
+        evidence.mkdir()
+        shutil.copyfile(finding / "crash_input.bin", evidence / "crash_input.bin")
+        triage.snapshot_bundle(finding / "reproducer", evidence / "reproducer")
+        manifest = replay._read(finding.parent.parent / "environment/manifest.json")
+        result.update(input_sha256=triage.sha256(evidence / "crash_input.bin"),
+                      source_archive_sha256=manifest.get("source_sha256", ""),
+                      reproducer_sha256=triage.bundle_fingerprint(evidence / "reproducer"))
+        if result["reproducer_sha256"] != (record.get("production_review") or {}).get("bundle_sha256"):
+            raise ConfigError("the copied production reproducer differs from its independent review")
+        expected = replay.saved_fault(finding)
+        if path.is_file():
+            # The input archive is untouched. Keep only the selected evidence in
+            # this result so attaching it cannot disclose unrelated findings.
+            shutil.rmtree(root / "baseline/report")
         if not baseline["matched"]:
             result["reason"] = "The original source did not reproduce the saved fault."
             return result
@@ -65,10 +103,9 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
             if applied.returncode:
                 raise ConfigError("the patch does not apply to the saved source: " + applied.stderr.strip()[-600:])
         result["patched_source_sha256"] = triage.bundle_fingerprint(source)
-        expected = replay.saved_fault(finding)
         for number in range(1, attempts + 1):
             attempt = triage.run_reproducer(image=baseline["image"]["reference"], source=source,
-                artifact=finding / "crash_input.bin", bundle=finding / "reproducer",
+                artifact=evidence / "crash_input.bin", bundle=evidence / "reproducer",
                 out=root / f"patched-{number}", expected=expected, run_id=run_id,
                 timeout_s=remaining_timeout(timeout_s, deadline))
             attempt["clean"] = attempt["exit_code"] in expected_exit_codes and not attempt["crash_class"]
@@ -84,7 +121,39 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
         raise
     finally:
         docker.kill_run_containers(run_id)
+        try:
+            result["evidence_sha256"] = evidence_fingerprint(root)
+        except (OSError, ValueError, ConfigError) as exc:
+            result["candidate_passes"] = False
+            result["error"] = str(exc)
+            result["reason"] = "The retained fix-verification evidence failed its integrity check."
         triage._json(root / "fix-verification.json", result)
+
+
+def inspect_saved(directory: Path, record: dict, environment: dict) -> dict:
+    """Validate a local result before attaching it to a particular finding."""
+    root = directory.resolve(strict=True)
+    result = replay._read(root / "fix-verification.json")
+    attempts = result.get("attempts") or []
+    codes = result.get("expected_exit_codes") or []
+    if (not record.get("production_verified") or not triage.production_review_passed(record.get("production_review") or {}) or
+            result.get("finding_id") != record.get("id") or not result.get("candidate_passes") or
+            not (result.get("baseline") or {}).get("matched") or
+            not codes or any(type(code) is not int or not 0 <= code <= 125 for code in codes) or
+            len(attempts) != result.get("required_attempts") or not 1 <= len(attempts) <= 10 or
+            any(not item.get("clean") or item.get("crash_class") or item.get("exit_code") not in codes for item in attempts)):
+        raise ConfigError("fix verification did not pass for this finding")
+    expected = {"input_sha256": record.get("input_sha256"),
+                "source_archive_sha256": environment.get("source_sha256"),
+                "reproducer_sha256": (record.get("production_review") or {}).get("bundle_sha256")}
+    if any(not value or result.get(key) != value for key, value in expected.items()):
+        raise ConfigError("fix verification used different source, input, or reviewed reproducer")
+    if (triage.sha256(root / "patch.diff") != result.get("patch_sha256") or
+            triage.sha256(root / "evidence/crash_input.bin") != result["input_sha256"] or
+            triage.bundle_fingerprint(root / "evidence/reproducer") != result["reproducer_sha256"] or
+            evidence_fingerprint(root) != result.get("evidence_sha256")):
+        raise ConfigError("fix-verification evidence changed after the runs completed")
+    return result
 
 
 def command(args) -> int:
