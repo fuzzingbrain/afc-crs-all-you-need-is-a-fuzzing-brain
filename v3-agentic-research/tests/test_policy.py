@@ -397,7 +397,20 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
     body[0] += " Please attach the sanitizer trace."
     from fbv3 import policy_cli
     retriages = []
-    monkeypatch.setattr(cli, "main", lambda argv: retriages.append(argv) or print("triage progress") or 0)
+    def complete_retriage(argv):
+        retriages.append(argv)
+        finding = argv[argv.index("--finding") + 1]
+        current = Store(root)
+        try:
+            rec = next(rec for rec in current.triages() if rec["id"] == finding)
+            rec["feedback_pending"] = False
+            current.set_triage(finding, rec["lg"], rec["status"], rec)
+            refresh_report(current, root)
+        finally:
+            current.close()
+        print("triage progress")
+        return 0
+    monkeypatch.setattr(cli, "main", complete_retriage)
     args = cli.build_parser().parse_args([*argv, "--retriage"])
     assert policy_cli.cmd_sync_feedback(args) == 0
     captured = capsys.readouterr()
@@ -405,6 +418,20 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
     assert "triage progress" in captured.err
     assert {a[a.index("--finding") + 1] for a in retriages} == {"one", "two"}
     assert all(0 < float(a[a.index("--budget") + 1]) <= 20 for a in retriages)
+    # A previous invocation may have saved the reply and then run out of time.
+    # Identical upstream text must not prevent retrying that pending response.
+    current = Store(root)
+    rec = next(rec for rec in current.triages() if rec["id"] == "one")
+    rec["feedback_pending"] = True
+    current.set_triage("one", rec["lg"], rec["status"], rec)
+    refresh_report(current, root)
+    current.close()
+    retriages.clear()
+    assert policy_cli.cmd_sync_feedback(args) == 0
+    resumed = json.loads(capsys.readouterr().out)
+    assert resumed["added"] == 0 and resumed["changed_findings"] == []
+    assert resumed["retriage_attempted"] == ["one"] and resumed["pending_findings"] == []
+    assert len(retriages) == 1
 
 
 def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):

@@ -144,6 +144,11 @@ upstream issues. It fetches each discussion once, retains changed text, and
 reports individual network failures without discarding other updates. Repeat
 `--finding ID` to restrict the batch, or use `--json` for automation. No upstream
 messages are posted. Links survive report regeneration and retriage.
+If an earlier sync saved a reply but ran out of time during retriage, the next
+`sync-feedback --retriage` resumes findings with unanswered feedback even when
+the upstream text has not changed. Its JSON result lists attempted retriages
+and findings still pending; pending responses produce a nonzero exit status
+when retriage was requested.
 
 Sync follows every comments page, verifies each reply's repository and issue,
 and ignores statements already recorded with identical text. New replies default

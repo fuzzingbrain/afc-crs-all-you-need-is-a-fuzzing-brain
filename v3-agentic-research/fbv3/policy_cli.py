@@ -252,7 +252,8 @@ def cmd_sync_feedback(args) -> int:
     from fbv3.cli import _budget_seconds
     root = Path(args.run_dir).resolve()
     deadline = time.monotonic() + _budget_seconds(args.budget)
-    result = {"issues": 0, "added": 0, "changed_findings": [], "errors": [], "budget_exhausted": False}
+    result = {"issues": 0, "added": 0, "changed_findings": [], "pending_findings": [],
+              "retriage_attempted": [], "errors": [], "budget_exhausted": False}
     with run_lock(root, "sync feedback"):
         store, task = _open_run(root)
         try:
@@ -301,12 +302,14 @@ def cmd_sync_feedback(args) -> int:
                 if result["budget_exhausted"]:
                     break
             refresh_report(store, root)
+            result["pending_findings"] = [rec["id"] for rec in store.triages()
+                if rec.get("feedback_pending") and (not selected or rec["id"] in selected)]
         finally:
             store.close()
-    if args.retriage and result["changed_findings"]:
+    if args.retriage and result["pending_findings"]:
         from fbv3.cli import main
         result["retriage_exit"] = 0
-        for finding in result["changed_findings"]:
+        for finding in result["pending_findings"]:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 result["budget_exhausted"] = True
@@ -314,8 +317,15 @@ def cmd_sync_feedback(args) -> int:
             argv = ["triage", str(root), "--finding", finding, "--budget", str(remaining / 60)]
             if args.policy_dir:
                 argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
+            result["retriage_attempted"].append(finding)
             with redirect_stdout(sys.stderr) if args.json else nullcontext():
                 result["retriage_exit"] = main(argv) or result["retriage_exit"]
+        store, _ = _open_run(root)
+        try:
+            result["pending_findings"] = [rec["id"] for rec in store.triages()
+                if rec.get("feedback_pending") and (not selected or rec["id"] in selected)]
+        finally:
+            store.close()
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -324,7 +334,9 @@ def cmd_sync_feedback(args) -> int:
             print(f"{error['finding']}: {error['url']}: {error['error']}")
         if result["budget_exhausted"]:
             print("feedback budget exhausted; rerun sync-feedback to continue")
-    return 1 if result["errors"] or result["budget_exhausted"] or result.get("retriage_exit") else 0
+        if result["pending_findings"]:
+            print(f"{len(result['pending_findings'])} finding(s) still need a response to saved maintainer feedback")
+    return 1 if result["errors"] or result["budget_exhausted"] or result.get("retriage_exit") or (args.retriage and result["pending_findings"]) else 0
 
 
 def add_commands(sub) -> None:
