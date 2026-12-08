@@ -247,6 +247,12 @@ class Runner:
     # -- the run -----------------------------------------------------------------------
 
     def run(self) -> dict:
+        from fbv3.locks import file_lock
+        with file_lock(self.run_dir / ".fbv3-edit.lock", "scan"):
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
+            return self._run()
+
+    def _run(self) -> dict:
         task = self.task
         self.run_id = self.store.start_run(task.name, task.to_dict())
         if task.parent_run_id:

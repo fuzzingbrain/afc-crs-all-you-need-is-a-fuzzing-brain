@@ -85,6 +85,15 @@ so scanning `.` with output under `runs/` does not recursively copy old results.
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
 
+If the orchestrator disappears after a host restart or forced termination, run
+`recover RUN_DIR`. It acquires the scan's ownership lock, stops recorded agent
+process groups only when their original process identity still matches, removes
+that run's labeled containers, and writes the retained results as `incomplete`.
+Then `resume RUN_DIR` can continue from accepted builds. A live scan cannot be
+recovered. For an older or moved run without verifiable process ownership, stop
+its original process first and use `recover RUN_DIR --force`; this never sends
+signals to an unverified process.
+
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
 and accumulated global/PoC corpus. The new report links to its parent run.

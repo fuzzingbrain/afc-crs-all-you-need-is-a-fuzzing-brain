@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import threading
+import uuid
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,13 @@ from fbv3.runtime.session import SessionResult
 class RecordingStore:
     def __init__(self):
         self.recorded = []
+        self.started = []
+
+    def start_session(self, *args):
+        self.started.append(args)
+
+    def record_session_process(self, *args):
+        pass
 
     def record_session(self, result, scope, subject=""):
         self.recorded.append((result.role, result.backend, result.status, scope, subject))
@@ -30,6 +39,8 @@ class FakeSession:
 
     def __init__(self, **kw):
         self.kw = kw
+        self.session_id = uuid.uuid4().hex
+        self.dir = Path(kw["session_root"]) / self.session_id
 
     def run(self):
         role, backend = self.kw["role"], self.kw["backend"]
@@ -41,7 +52,7 @@ class FakeSession:
             outcomes = FakeSession.script.get((role, backend)) or ["completed"]
             n = sum(1 for c in FakeSession.calls if c == (role, backend)) - 1
             status = outcomes[min(n, len(outcomes) - 1)]
-            return SessionResult(f"{role}-{backend}-{n}", role, backend, status)
+            return SessionResult(self.session_id, role, backend, status)
         finally:
             with FakeSession._lock:
                 FakeSession.concurrent -= 1
@@ -197,7 +208,7 @@ def test_time_is_rechecked_after_the_slot_is_granted():
         clock.t += 480  # a long session ahead of us burns most of the budget
         return SessionResult("slow", "poc", "claude", "completed")
 
-    p._make = lambda **kw: type("S", (), {"run": slow})()
+    p._make = lambda **kw: type("S", (), {"run": slow, "session_id": "slow", "dir": Path("/tmp/slow")})()
     go(p, role="poc", deadline=deadline)
     res = go(p, role="finder", deadline=deadline, min_runtime=300)
     assert res.status == "skipped" and "not enough time" in res.error

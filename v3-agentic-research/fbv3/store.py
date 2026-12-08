@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   subject TEXT, status TEXT NOT NULL, turns INTEGER, duration_s REAL, error TEXT,
   usage TEXT, session_dir TEXT, created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS session_processes (session_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS harness_rounds (
   id TEXT PRIMARY KEY, target TEXT NOT NULL, round INTEGER NOT NULL,
   overlay TEXT, binary TEXT, source_path TEXT,
@@ -157,12 +158,24 @@ class Store:
 
     # -- sessions -----------------------------------------------------------------------
 
+    def start_session(self, session_id: str, role: str, backend: str, scope: str,
+                      subject: str = "", session_dir: str = "") -> None:
+        self._x("INSERT INTO sessions (id,scope,role,backend,subject,status,turns,duration_s,error,usage,session_dir,created_at) "
+                "VALUES (?,?,?,?,?,'running',0,0,'','{}',?,?)",
+                (session_id, scope, role, backend, subject, session_dir, _now()))
+        self.emit("session_started", session_id=session_id, role=role, backend=backend, scope=scope, subject=subject or None)
+
+    def record_session_process(self, session_id: str, pid: int) -> None:
+        from fbv3.runtime.process import identity
+        self._x("INSERT OR REPLACE INTO session_processes (session_id,data) VALUES (?,?)",
+                (session_id, json.dumps(identity(pid))))
+
     def record_session(self, result, scope: str, subject: str = "") -> None:
         self._x(
             "INSERT OR REPLACE INTO sessions (id, scope, role, backend, subject, status, turns, duration_s,"
-            " error, usage, session_dir, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " error, usage, session_dir, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT created_at FROM sessions WHERE id=?),?))",
             (result.session_id, scope, result.role, result.backend, subject, result.status, result.turns,
-             result.duration_s, result.error[:2000], json.dumps(result.usage), result.session_dir, _now()),
+             result.duration_s, result.error[:2000], json.dumps(result.usage), result.session_dir, result.session_id, _now()),
         )
         self.emit("session", session_id=result.session_id, scope=scope, role=result.role,
                   backend=result.backend, subject=subject or None, status=result.status,

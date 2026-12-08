@@ -108,6 +108,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
             "by_role": _bucket(sessions, "role"),
             "by_status": _bucket(sessions, "status"),
             "agent_minutes": round(sum(s["duration_s"] or 0 for s in sessions) / 60.0, 1),
+            "active": [{"id": s["id"], "role": s["role"], "backend": s["backend"], "subject": s.get("subject") or "",
+                        "elapsed_seconds": round(max(0, time.time() - s["created_at"]), 1)}
+                       for s in sessions if s["status"] == "running"],
         },
         # One unbounded recursion can produce several signatures; counting them
         # separately overstates what was found.
@@ -196,9 +199,11 @@ def render(summary: dict) -> str:
             upstream_status = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
             lines.append(f"  {finding['id']}: {finding['status']}{upstream_status} — {finding['report']}")
     ses = s["sessions"]
+    for active in ses.get("active", []):
+        lines.append(f"\nactive: {active['role']} on {active['backend']} ({active['subject'] or '-'}) — {active['elapsed_seconds']:.0f}s")
     lines.append(f"\n{ses['total']} agent session(s), {ses['agent_minutes']} agent-min: "
                  + ", ".join(f"{k} {n}" for k, n in ses["by_backend"].items()))
-    bad = {k: n for k, n in ses["by_status"].items() if k not in ("completed", "max_turns")}
+    bad = {k: n for k, n in ses["by_status"].items() if k not in ("completed", "max_turns", "running")}
     if bad:
         lines.append("  session failures: " + ", ".join(f"{k} {n}" for k, n in bad.items()))
     return "\n".join(lines)
@@ -445,7 +450,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append("| --- | --- | --- | --- | --- |")
     for role, xs in sorted(by_role.items()):
         backends = ", ".join(sorted({x["backend"] for x in xs}))
-        bad = sum(1 for x in xs if x["status"] not in ("completed", "skipped"))
+        bad = sum(1 for x in xs if x["status"] not in ("completed", "max_turns", "skipped", "running"))
         mins = sum(float(x.get("duration_s") or 0) for x in xs) / 60.0
         L.append(f"| {role} | {len(xs)} | {backends} | {bad} | {mins:.1f} |")
     L.append("")

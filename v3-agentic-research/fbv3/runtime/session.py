@@ -33,6 +33,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from fbv3.runtime import auth
 
@@ -107,6 +108,7 @@ class Session:
     timeout_s: int = 900
     max_turns: int = 60
     stop_event: threading.Event | None = field(default=None, repr=False)
+    on_spawn: Callable[[int], None] | None = field(default=None, repr=False)
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     # -- files ----------------------------------------------------------------
@@ -207,9 +209,19 @@ class Session:
         except FileNotFoundError as exc:
             res.error = f"{argv[0]} not installed: {exc}"
             return res
-
-        stop_reason = {"why": ""}
         done = threading.Event()
+        try:
+            if self.on_spawn is not None:
+                self.on_spawn(proc.pid)
+            return self._collect(proc, res, done)
+        finally:
+            done.set()
+            if proc.poll() is None:
+                _kill_group(proc)
+                proc.wait(timeout=10)
+
+    def _collect(self, proc, res: SessionResult, done: threading.Event) -> SessionResult:
+        stop_reason = {"why": ""}
 
         def stop(why: str) -> None:
             if not stop_reason["why"]:

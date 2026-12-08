@@ -129,7 +129,14 @@ class AgentPool:
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=stopped,
                 )
-                last = session.run()
+                self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
+                session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
+                try:
+                    last = session.run()
+                except BaseException as exc:
+                    self.store.record_session(SessionResult(session.session_id, role, backend, "error",
+                        error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
+                    raise
             finally:
                 self._slots.release()
             self.store.record_session(last, scope, subject)

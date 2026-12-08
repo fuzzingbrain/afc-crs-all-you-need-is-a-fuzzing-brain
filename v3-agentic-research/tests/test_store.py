@@ -69,6 +69,17 @@ def test_sessions_are_recorded_by_scope(store):
     assert json.loads(store.sessions("harness")[0]["usage"]) == {"input_tokens": 10}
 
 
+def test_running_session_is_visible_and_completion_preserves_start_time(store):
+    from fbv3 import report
+    store.start_session("live", "finder", "codex", "directed", "parser", "/tmp/session")
+    started = store.sessions()[0]["created_at"]
+    active = report.summarize(store)["sessions"]["active"]
+    assert active[0]["id"] == "live" and active[0]["subject"] == "parser"
+    store.record_session(FakeResult("live"), "directed", "parser")
+    assert store.sessions()[0]["created_at"] == started
+    assert report.summarize(store)["sessions"]["active"] == []
+
+
 def test_vh_lifecycle(store):
     vh = store.create_vh("lg", function_name="deflate", finder_score=0.75, description="oob")
     assert store.get_vh(vh)["status"] == "pending_verify"

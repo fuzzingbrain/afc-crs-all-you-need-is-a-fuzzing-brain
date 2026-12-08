@@ -1,0 +1,95 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from fbv3 import cli, recovery, report
+from fbv3.config import ConfigError
+from fbv3.locks import file_lock
+from fbv3.runtime import process
+from fbv3.store import Store
+
+
+def interrupted(root, *, legacy=False):
+    store = Store(root)
+    run_id = store.start_run("test", {})
+    if not legacy:
+        store._x("INSERT INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
+    return store, run_id
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    cleaned = []
+    monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, b"", b""))
+    monkeypatch.setattr(recovery.docker, "kill_run_containers", lambda run_id: cleaned.append(run_id) or 2)
+    return cleaned
+
+
+def test_recovery_refuses_an_active_owner_even_with_force(tmp_path, engine):
+    store, _ = interrupted(tmp_path)
+    store.close()
+    with file_lock(tmp_path / ".fbv3-edit.lock", "scan"):
+        with pytest.raises(ConfigError, match="another operation"):
+            recovery.recover(tmp_path, force=True)
+    assert not engine
+
+
+def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, engine, capsys):
+    store, run_id = interrupted(tmp_path)
+    artifact = tmp_path / "lg/f/artifacts/crash.bin"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_bytes(b"preserved")
+    store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "sig", artifact=str(artifact), crash_class="heap-buffer-overflow")
+    store.close()
+    assert cli.main(["recover", str(tmp_path), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["recovered"] and result["removed_containers"] == 2 and engine == [run_id]
+    assert artifact.read_bytes() == b"preserved"
+    assert report.load(tmp_path)["status"] == "incomplete"
+    assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
+    assert not recovery.recover(tmp_path)["recovered"]
+
+
+def test_legacy_recovery_requires_explicit_force(tmp_path, engine):
+    store, _ = interrupted(tmp_path, legacy=True)
+    store.close()
+    with pytest.raises(ConfigError, match="older run"):
+        recovery.recover(tmp_path)
+    assert recovery.recover(tmp_path, force=True)["recovered"]
+
+
+@pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
+def test_recovery_stops_only_the_recorded_isolated_process(tmp_path, engine):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    try:
+        saved = process.identity(child.pid)
+        assert saved and process.stop_owned({**saved, "start_ticks": "wrong"}) == "gone"
+        assert child.poll() is None
+        store, _ = interrupted(tmp_path)
+        store.start_session("active", "finder", "codex", "directed")
+        store.record_session_process("active", child.pid)
+        store.close()
+        result = recovery.recover(tmp_path)
+        assert result["processes"] == [{"session_id": "active", "state": "stopped"}]
+        assert child.wait(timeout=5) < 0
+        store = Store(tmp_path)
+        assert store.sessions()[0]["status"] == "interrupted"
+        store.close()
+    finally:
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=5)
+
+
+def test_foreign_processes_are_never_signalled(tmp_path, engine, monkeypatch):
+    store, _ = interrupted(tmp_path)
+    store.start_session("other", "finder", "codex", "directed")
+    store._x("INSERT INTO session_processes (session_id,data) VALUES (?,?)", ("other", json.dumps({"pid": 9999, "boot_id": "elsewhere"})))
+    store.close()
+    monkeypatch.setattr(process.os, "killpg", lambda *a: pytest.fail("foreign process signalled"))
+    with pytest.raises(ConfigError, match="ownership"):
+        recovery.recover(tmp_path)
+    assert recovery.recover(tmp_path, force=True)["processes"][0]["state"] == "foreign"
