@@ -135,7 +135,8 @@ def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str
 
 
 def same_defect(left: dict, right: dict) -> bool:
-    return bool(set(left.get("signatures", [])) & set(right.get("signatures", [])) or
+    shared = set(left.get("signatures", [])) & set(right.get("signatures", []))
+    return bool(fault_locations(shared) or
                 fault_locations(left.get("signatures", [])) & fault_locations(right.get("signatures", [])) or
                 set(left.get("recursion_cycle", [])) & set(right.get("recursion_cycle", [])))
 

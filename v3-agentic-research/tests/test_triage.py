@@ -68,6 +68,15 @@ def test_dedup_ignores_outer_callers_but_keeps_distinct_fault_lines():
     assert triage.fault_locations(["segv", "segv|parse@p.c"]) == set()
 
 
+def test_unlocated_signal_does_not_merge_later_distinct_production_faults():
+    first = {"signatures": ["segv", "segv|parse@p.c:12|caller_a@p.c"]}
+    other = {"signatures": ["segv", "segv|parse@p.c:13|caller_b@p.c"]}
+    same = {"signatures": ["segv|parse@p.c:12|caller_b@p.c"]}
+    assert not triage.same_defect(first, other)
+    assert not triage.same_defect({"signatures": ["segv"]}, {"signatures": ["segv"]})
+    assert triage.same_defect(first, same)
+
+
 def test_existing_confirmed_reports_are_reconciled_without_losing_inputs(tmp_path):
     store = Store(tmp_path)
     store.start_run("test", {})
