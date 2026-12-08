@@ -141,9 +141,10 @@ class DirectedRun:
         ceilings = [value for value in (deadline, getattr(pool, "deadline", None)) if value is not None]
         self._hard_deadline = min(ceilings) if ceilings else None
         self.ws.deadline = self._hard_deadline
+        self._stage_budget = float(self.cfg.duration_seconds)
         if self._hard_deadline is not None:
             self._deadline = min(self._deadline, self._hard_deadline)
-        self._stage_budget = min(float(self.cfg.duration_seconds), max(0.0, self._deadline - now))
+            self._stage_budget = min(self._stage_budget, max(0.0, self._hard_deadline - now))
         self._fuzzers: list[Fuzzer] = []
         self._monitor: CrashMonitor | None = None
         self._afl = False

@@ -937,6 +937,7 @@ def test_no_session_may_take_more_than_its_share_of_the_stage(tmp_path):
 
 
 def test_the_budget_reaches_the_pool_not_just_the_bar(tmp_path, monkeypatch):
+    monkeypatch.setattr(time, "monotonic", lambda: 3739.693274062431)
     run, pool, _store = make(tmp_path, duration_seconds=600)
     monkeypatch.setattr(run, "_prompt", lambda role, **kw: ("s", "t"))
     run._session("finder", system="s", task="t")

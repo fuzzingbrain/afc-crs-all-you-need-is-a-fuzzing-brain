@@ -63,7 +63,10 @@ jobs:
           v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci engine run --rm --network none --memory=128m --memory-swap=128m --cpus=1 --pids-limit=64 busybox:1.36 true
       - name: Cleanup
         if: always()
-        run: v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci down
+        run: |
+          if [ -d "$RUNNER_TEMP/fbv3-workspace" ]; then
+            v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci down
+          fi
   docker-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30
