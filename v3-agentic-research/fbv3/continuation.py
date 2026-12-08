@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from fbv3 import report
@@ -13,7 +14,7 @@ from fbv3.store import Store
 
 def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), output: str = "",
             duration: int | None = None, budget: float = 20, mode: str = "", backend: str = "",
-            no_triage: bool = False) -> Task:
+            no_triage: bool = False, restart: bool = False) -> Task:
     from fbv3.cli import _apply_set, _budget_seconds
     from fbv3.config import ROLES
     root = run_dir.resolve()
@@ -30,6 +31,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         source = root / "shared/src"
         if not source.is_dir():
             raise ConfigError("the saved source snapshot is missing")
+        if restart and ("integrate" not in original.stages or targets):
+            raise ConfigError("--restart needs a source integration run and cannot be combined with --target")
         metadata = {p.name: {"target": p.name, "binary": p.binary, "sanitizer": p.sanitizer,
                             "entries": p.entries, "notes": p.description} for p in original.prebuilt}
         metadata.update({h["target"]: h for h in store.harnesses() if h["status"] in ("accepted", "integrated")})
@@ -38,7 +41,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         # An improved harness supersedes the integrator's initial binary.
         if "integrate" not in (targets or []) and any(name != "integrate" and info.get("binary") for name, info in metadata.items()):
             metadata.pop("integrate", None)
-        selected = set(targets or metadata)
+        selected = set() if restart else set(targets or metadata)
         unknown = selected - metadata.keys()
         if unknown:
             raise ConfigError("unknown saved target(s): " + ", ".join(sorted(unknown)))
@@ -74,7 +77,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                 harness_sources=harness, corpus_dirs=corpora, entries=info.get("entries") or [],
                 description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
                 engine=original.engine))
-        if not prebuilt:
+        restart = restart or (not prebuilt and not targets and "integrate" in original.stages)
+        if not prebuilt and not restart:
             raise ConfigError("this run has no preserved usable build; start a new source scan")
         destination = Path(output).resolve() if output else root.with_name(root.name + "-continue-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
         if destination.is_relative_to(root):
@@ -82,6 +86,22 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"], output=str(destination),
                     stages=["directed"], targets=[], prebuilt=prebuilt, source_dir=str(source),
                     builder_image=original.builder_image or original.integrate.base_image)
+        if restart:
+            data.update(stages=list(original.stages), targets=[asdict(item) for item in original.targets], prebuilt=[],
+                        builder_image=original.builder_image)
+            from fbv3.harness.integrate import read_initial_build
+            candidates = [p for pattern in ("*/out/build.json", "*/out/last_build.json", "*/out/build_attempt.json")
+                          for p in (root / "shared/sessions").glob(pattern)
+                          if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(root)]
+            draft = ""
+            for candidate in sorted(candidates, key=lambda p: p.stat().st_mtime_ns, reverse=True):
+                try:
+                    read_initial_build(candidate)
+                except ConfigError:
+                    continue
+                draft = str(candidate)
+                break
+            data.setdefault("integrate", {})["initial_build"] = draft
         data.setdefault("agents", {})["max_sessions"] = 1
         data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(budget)
         data.setdefault("directed", {})["corpus_dirs"] = []
@@ -110,7 +130,7 @@ def command(args) -> int:
     from fbv3.run import Runner, preflight
     task = prepare(Path(args.run_dir), targets=args.target, overrides=args.set, output=args.output or "",
                    duration=args.duration, budget=args.budget, mode=args.mode or "", backend=args.backend or "",
-                   no_triage=args.no_triage)
+                   no_triage=args.no_triage, restart=args.restart)
     if args.dry_run:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
@@ -120,6 +140,8 @@ def command(args) -> int:
         environment = json.loads(manifest.read_text())
         task.builder_image = resolve_image(environment["toolchain"], task.builder_image,
             allow_change=task.triage.allow_image_change)["reference"]
+        if "integrate" in task.stages:
+            task.integrate.base_image = task.builder_image
         task.runner_image = resolve_image(environment["runner"], task.runner_image,
             allow_change=task.triage.allow_image_change)["reference"]
     check = preflight(task)
@@ -136,6 +158,7 @@ def add_command(sub) -> None:
     parser = sub.add_parser("resume", help="continue a finished hunt in a new run using its saved builds and corpus")
     parser.add_argument("run_dir")
     parser.add_argument("--target", action="append", default=[], help="saved logic group to continue (repeatable; default all)")
+    parser.add_argument("--restart", action="store_true", help="restart source integration from the latest saved build draft")
     parser.add_argument("--duration", type=int, help="fuzzing seconds per target")
     parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     parser.add_argument("--mode", choices=("directed", "legacy", "baseline"))

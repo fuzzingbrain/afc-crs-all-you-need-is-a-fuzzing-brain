@@ -83,6 +83,20 @@ def test_every_call_is_logged_with_its_result(ctx):
     assert "duration_s" in calls[0]
 
 
+def test_integration_draft_survives_an_interrupted_build(ctx, monkeypatch):
+    from fbv3.build import workspace_build
+    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"), base_image="builder")
+    def interrupted(**kwargs):
+        assert out(ctx, "build_attempt.json")["status"] == "building"
+        raise subprocess.TimeoutExpired("build", 1)
+    monkeypatch.setattr(workspace_build, "build_workspace", interrupted)
+    result = server.build_project("make", "fuzz/h.c", "void f() {}", "fuzz")
+    assert not result["ok"] and "TimeoutExpired" in result["error"]
+    draft = out(ctx, "build_attempt.json")
+    assert draft["build_sh"] == "make" and draft["harness_code"] == "void f() {}"
+    assert not (ctx["session"] / "out/last_build.json").exists()
+
+
 def test_a_tool_that_raises_answers_the_agent_and_is_logged(ctx):
     server.CTX.pop("pocs_dir")
     res = server.create_poc("def generate(v):\n    return b'A'\n")

@@ -75,6 +75,8 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
             prebuilt["corpus_dirs"] = [convert(value) for value in prebuilt["corpus_dirs"]]
     if (result.get("directed") or {}).get("corpus_dirs"):
         result["directed"]["corpus_dirs"] = [convert(value) for value in result["directed"]["corpus_dirs"]]
+    if (result.get("integrate") or {}).get("initial_build"):
+        result["integrate"]["initial_build"] = convert(result["integrate"]["initial_build"])
     for key in ("policy_dir", "security_proxy"):
         if (result.get("triage") or {}).get(key):
             result["triage"][key] = convert(result["triage"][key])

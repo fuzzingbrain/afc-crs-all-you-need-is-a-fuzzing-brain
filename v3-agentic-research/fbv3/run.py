@@ -79,6 +79,9 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
             return f"{p} ({n} C/C++ source files)"
 
         check("source tree", tree_ok)
+    if task.integrate.initial_build and "integrate" in task.stages:
+        from fbv3.harness.integrate import read_initial_build
+        check("integration draft", lambda: (read_initial_build(Path(task.integrate.initial_build)) and task.integrate.initial_build))
     images = [("builder image", task.builder_image), ("runner image", task.runner_image)]
     if "integrate" in task.stages:
         images.append(("toolchain image", task.integrate.base_image))

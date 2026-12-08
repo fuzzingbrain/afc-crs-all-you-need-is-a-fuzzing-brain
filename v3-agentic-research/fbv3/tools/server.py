@@ -665,6 +665,11 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     stem). The reply carries the compiler errors when it fails; fix and call again.
     """
     from fbv3.build.workspace_build import build_workspace
+    from fbv3.crash_inputs import write as write_json
+
+    attempt = {"build_sh": build_sh, "harness_path": harness_path, "harness_code": harness_code,
+               "target_name": target_name, "status": "building"}
+    write_json(_out() / "build_attempt.json", attempt)
 
     n = len(list(Path(CTX["builds_dir"]).glob("i*"))) + 1
     bdir = Path(CTX["builds_dir"]) / f"i{n:02d}-{CTX['session_id'][:6]}"
@@ -678,6 +683,8 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     rec = {"ts": _now(), "n": n, "ok": res.ok, "binary": res.binary, "binaries": res.binaries,
            "error": res.error, "infra": res.infra, "build_dir": str(bdir),
            "harness_path": harness_path, "target_name": target_name}
+    write_json(_out() / "build_attempt.json", {**attempt, **rec, "status": "built" if res.ok else "failed",
+                                               "build_log_excerpt": res.log_excerpt})
     if res.ok:
         (_out() / "last_build.json").write_text(json.dumps(
             {**rec, "build_sh": build_sh, "harness_code": harness_code}, indent=2) + "\n")

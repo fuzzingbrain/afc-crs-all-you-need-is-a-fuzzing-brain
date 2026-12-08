@@ -176,6 +176,19 @@ def test_integration_builds_use_the_saved_source_when_original_changes(tmp_path,
     assert (Path(outcome.source_dir) / "mylib.c").read_text() == "original revision"
 
 
+def test_saved_build_draft_is_recompiled_and_reaudited(tmp_path, monkeypatch):
+    draft = tmp_path / "attempt.json"
+    draft.write_text(json.dumps({"build_sh": GOOD_SH, "harness_path": "fuzz/h.c", "harness_code": HARNESS,
+                                 "ok": True, "build_dir": "/old/build"}))
+    stage, pool, _, ws, built = make(tmp_path, monkeypatch, initial_build=str(draft))
+    pool.files["integrator"] = submission(tmp_path)
+    assert stage.run().status == "integrated"
+    prompt = pool.prompts[0][2]
+    assert "Saved integration draft" in prompt and "not an approval" in prompt
+    assert "/old/build" not in prompt
+    assert built and json.loads(ws.path("builds/integrate/starting-point.json").read_text())["build_sh"] == GOOD_SH
+
+
 def test_a_coverage_build_that_fails_is_reported_not_passed(tmp_path, monkeypatch):
     stage, pool, store, ws, _ = make(tmp_path, monkeypatch, cov_ok=False, max_rounds=2)
     pool.files["integrator"] = submission(tmp_path)

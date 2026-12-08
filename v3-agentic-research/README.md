@@ -32,6 +32,10 @@ have a `--json` option for scripts. If an orchestrator was killed or its host
 restarted, use `fbv3 recover runs/my-library` before resuming. Recovery refuses
 a live scan, stops only verified process groups and containers belonging to
 that run, preserves all saved evidence, and writes an incomplete report.
+`resume` reuses accepted builds and corpus when available. If source integration
+was interrupted before any build passed, it restarts the original stages from
+the saved source and latest build draft. Use `resume RUN --restart` to request
+that fresh integration explicitly; all build and instrumentation gates run again.
 Run `fbv3 collect-crashes runs/my-library --budget 20` to replay the last raw
 inputs left by the fuzzers or agent sessions. This command needs Docker but no
 model login. It preserves content-addressed inputs, complete replay logs and

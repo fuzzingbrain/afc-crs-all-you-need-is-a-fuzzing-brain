@@ -29,6 +29,7 @@ from pathlib import Path
 from fbv3 import prompts
 from fbv3.build.workspace_build import build_workspace
 from fbv3.config import Target, Task
+from fbv3.config import ConfigError
 from fbv3.budget import BudgetExpired, pool_timeout
 from fbv3.fuzz import coverage
 from fbv3.harness.pipeline import HarnessOutcome, gate
@@ -51,9 +52,19 @@ class Integration(HarnessOutcome):
 
 def _read_json(path: Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def read_initial_build(path: Path) -> dict:
+    data = _read_json(path)
+    required = ("build_sh", "harness_path", "harness_code")
+    if not all(isinstance(data.get(key), str) and data[key].strip() for key in required):
+        raise ConfigError(f"saved integration draft is incomplete: {path}")
+    return {key: data[key] for key in (*required, "binary", "target_name", "error", "build_log_excerpt", "entry_function")
+            if isinstance(data.get(key), str)}
 
 
 class _OneOff:
@@ -195,6 +206,13 @@ class IntegrateStage:
         self.ws.path(f"builds/{slug}").mkdir(parents=True, exist_ok=True)
         out = Integration(target=slug, status="failed")
         previous = ""
+        if self.cfg.initial_build:
+            draft = read_initial_build(Path(self.cfg.initial_build))
+            (self.ws.path(f"builds/{slug}") / "starting-point.json").write_text(json.dumps(draft, indent=2) + "\n")
+            previous = ("\n\n## Saved integration draft\nA previous scan stopped while working on this build. "
+                        "Use its recipe as a starting point. Rebuild it with build_project and satisfy every "
+                        "current instrumentation and harness gate; the old result is not an approval.\n"
+                        + json.dumps(draft, ensure_ascii=False, indent=2))
         for round_no in range(1, self.cfg.max_rounds + 1):
             pool_timeout(self.pool, 1)
             out.rounds = round_no

@@ -109,6 +109,13 @@ resolved continuation task. Add `scan ... --corpus DIR` to start a new hunt
 with your own seeds; repeat the flag to import multiple directories. Seed
 contents are copied and deduplicated without modifying their originals.
 
+If the run stopped during initial integration and has no accepted executable,
+`resume` restarts its original source stages. The newest saved build attempt is
+supplied as a draft, including compiler feedback when available. It is rebuilt
+and checked under the current gates. `resume RUN_DIR --restart` requests this
+behavior even when an accepted build exists; it cannot be combined with
+`--target`. The parent run and its evidence remain available.
+
 Each instance has named Docker volumes for its login state and private image
 cache. `stop` stops the service; `start` restarts it. `down` removes the service
 and network while retaining those volumes and your host files. Use

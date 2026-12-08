@@ -75,6 +75,34 @@ def test_resume_can_use_a_completed_harness_before_directed_started(tmp_path):
     assert continuation.prepare(root).prebuilt[0].asan_out == str(root / "saved-build")
 
 
+def test_resume_restarts_interrupted_integration_from_its_latest_draft(tmp_path):
+    root = tmp_path / "old"
+    rid = previous_run(root)
+    shutil.rmtree(root / "lg")
+    store = Store(root)
+    store._x("DELETE FROM harnesses")
+    store.close()
+    draft = root / "shared/sessions/integrator/out/build_attempt.json"
+    draft.parent.mkdir(parents=True)
+    payload = {"build_sh": "make", "harness_path": "fuzz/h.c", "harness_code": "void f() {}", "status": "building"}
+    draft.write_text(json.dumps(payload))
+    task = continuation.prepare(root, budget=3, no_triage=True)
+    assert task.parent_run_id == rid and "integrate" in task.stages
+    assert task.integrate.initial_build == str(draft)
+    assert task.source_dir == str(root / "shared/src") and task.prebuilt == []
+    assert not task.triage.enabled and task.limits.wall_time_seconds == 180
+    assert json.loads(draft.read_text()) == payload
+
+
+def test_explicit_restart_retains_the_original_source_stages(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    task = continuation.prepare(root, restart=True)
+    assert task.stages == ("integrate", "harness", "directed") and not task.prebuilt
+    with pytest.raises(ConfigError, match="cannot be combined"):
+        continuation.prepare(root, restart=True, targets=["parser"])
+
+
 def test_imported_corpora_deduplicate_and_remain_independent(tmp_path):
     a, b, out = tmp_path / "a", tmp_path / "b", tmp_path / "out"
     a.mkdir(); b.mkdir()

@@ -154,6 +154,7 @@ class IntegrateConfig:
     """
 
     base_image: str = "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04"
+    initial_build: str = ""  # saved build-attempt JSON to recompile and re-audit
     max_rounds: int = 4
     # Coverage guards per function. Instrumented projects measure ~19-20; a
     # build that instrumented only the harness collapses below one.
