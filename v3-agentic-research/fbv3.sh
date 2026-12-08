@@ -55,7 +55,7 @@ tty=()
 if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
 policy_env=()
 case "$action" in
-    scan|run|check|triage|feedback|policy|resume)
+    scan|run|check|triage|feedback|sync-feedback|policy|resume)
         [[ -z "${GH_TOKEN:-}" ]] || policy_env+=(--env GH_TOKEN)
         [[ -z "${GITHUB_TOKEN:-}" ]] || policy_env+=(--env GITHUB_TOKEN)
         ;;

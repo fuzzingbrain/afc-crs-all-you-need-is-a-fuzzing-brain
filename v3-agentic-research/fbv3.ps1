@@ -67,7 +67,7 @@ if ($action -eq 'import-login') {
 }
 $execArgs = @('exec')
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
-if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'policy', 'resume')) {
+if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'sync-feedback', 'policy', 'resume')) {
     foreach ($tokenName in @('GH_TOKEN', 'GITHUB_TOKEN')) {
         if ([Environment]::GetEnvironmentVariable($tokenName)) { $execArgs += @('--env', $tokenName) }
     }

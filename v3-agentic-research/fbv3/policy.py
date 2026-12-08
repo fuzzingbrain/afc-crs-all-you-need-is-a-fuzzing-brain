@@ -302,17 +302,26 @@ def _issue_reference(url: str, repository: str) -> tuple[str, str, str, str]:
     return owner, repo, number, parsed.fragment
 
 
-def _github_json(endpoint: str):
+def _github_json(endpoint: str, *, timeout: float = 30):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "FBv3-upstream-verification"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request("https://api.github.com/" + endpoint, headers=headers)
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         raw = response.read(2 * 1024 * 1024 + 1)
     if len(raw) > 2 * 1024 * 1024:
         raise ConfigError("upstream response is too large")
     return json.loads(raw)
+
+
+def _fetch_github(endpoint: str, deadline: float | None = None):
+    if deadline is None:
+        return _github_json(endpoint)
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ConfigError("upstream lookup budget exhausted")
+    return _github_json(endpoint, timeout=min(30, remaining))
 
 
 def _statement(proxy: Path, url: str, repository: str, item: dict) -> dict:
@@ -326,7 +335,7 @@ def _statement(proxy: Path, url: str, repository: str, item: dict) -> dict:
     return doc
 
 
-def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict:
+def import_upstream_statement(proxy: Path, url: str, *, repository: str, deadline: float | None = None) -> dict:
     """Read a cited GitHub issue/comment; never post or modify anything upstream."""
     owner, repo, number, fragment = _issue_reference(url, repository)
     repo_name = f"{owner}/{repo}".lower()
@@ -336,7 +345,7 @@ def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict
     else:
         endpoint = f"repos/{owner}/{repo}/issues/{number}"
     try:
-        item = _github_json(endpoint)
+        item = _fetch_github(endpoint, deadline)
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
         if isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 410):
             previous = _document_path(proxy, url)
@@ -347,15 +356,15 @@ def import_upstream_statement(proxy: Path, url: str, *, repository: str) -> dict
     return _statement(proxy, url, repo_name, item)
 
 
-def sync_upstream_statements(proxy: Path, url: str, *, repository: str) -> list[dict]:
+def sync_upstream_statements(proxy: Path, url: str, *, repository: str, deadline: float | None = None) -> list[dict]:
     """Read the selected issue and its maintainer replies, retaining revisions."""
     owner, repo, number, fragment = _issue_reference(url, repository)
     if fragment:
         raise ConfigError("--sync-url needs an issue URL without a comment fragment")
-    found = [import_upstream_statement(proxy, url, repository=repository)]
+    found = [import_upstream_statement(proxy, url, repository=repository, deadline=deadline)]
     try:
         for page in range(1, 101):
-            items = _github_json(f"repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}")
+            items = _fetch_github(f"repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}", deadline)
             if not isinstance(items, list):
                 raise ConfigError("upstream comments response is not a list")
             for item in items:

@@ -455,6 +455,9 @@ class TriageStage:
                "verification_environment": env,
                "discoverer": self.task.triage.discoverer,
                "report": str((dest / "report.md").relative_to(self.run_dir))}
+        previous = next((r for r in self.store.triages() if r["id"] == fid), {})
+        if previous.get("tracked_upstream"):
+            rec["tracked_upstream"] = previous["tracked_upstream"]
         try:
             art = Path(crash["artifact"])
             shutil.copy2(art, dest / "crash_input.bin")

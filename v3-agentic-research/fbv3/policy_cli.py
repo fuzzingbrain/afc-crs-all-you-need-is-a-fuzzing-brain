@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
+import time
+from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
 
 import yaml
@@ -100,7 +103,7 @@ def refresh_report(store: Store, run_dir: Path) -> dict:
     return summary
 
 
-def _record_feedback(store, task, root, rec, proxy, item) -> None:
+def _record_feedback(store, task, root, rec, proxy, item, *, announce=True) -> None:
     from fbv3.triage import _json, _read, write_finding
 
     policy.save_feedback(proxy, item)
@@ -122,7 +125,37 @@ def _record_feedback(store, task, root, rec, proxy, item) -> None:
     if crash and dest.is_dir():
         write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
     store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
-    print(f"recorded feedback {item['id']} for {rec['id']}")
+    if announce:
+        print(f"recorded feedback {item['id']} for {rec['id']}")
+
+
+def _track_issue(store, rec, url: str, repository: str) -> str:
+    policy._issue_reference(url, repository)
+    issue = url.split("#", 1)[0].rstrip("/")
+    tracked = rec.setdefault("tracked_upstream", [])
+    if issue not in tracked:
+        tracked.append(issue)
+        store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+        dest = store.run_dir / "results/findings" / rec["id"]
+        if dest.is_dir():
+            from fbv3.triage import _json
+            _json(dest / "triage.json", rec)
+    return issue
+
+
+def _sync_documents(store, task, root, rec, proxy, documents, *, decision="needs_information", announce=True) -> int:
+    existing = {(f["source"], f["message"]) for f in store.feedback(rec["id"])}
+    added = 0
+    for document in documents:
+        source, message = "DOC:" + document["url"], document["body"]
+        if (source, message) in existing:
+            continue
+        item = policy.new_feedback(project=task.project, finding_id=rec["id"],
+            decision=decision, message=message, source=source, document=document)
+        _record_feedback(store, task, root, rec, proxy, item, announce=announce)
+        existing.add((source, message))
+        added += 1
+    return added
 
 
 def _collect_feedback(args) -> int:
@@ -136,28 +169,28 @@ def _collect_feedback(args) -> int:
         if args.list:
             print(json.dumps(store.feedback(args.finding), indent=2, ensure_ascii=False))
             return 0
-        if not args.decision and not args.sync_url:
+        if not args.decision and not args.sync_url and not args.track_url:
             raise ConfigError("--decision is required when adding feedback")
         if args.policy_dir:
             task.triage.policy_dir = args.policy_dir
         proxy = policy.proxy_path(task.project, task.triage)
         source_tree = root / "shared/src"
+        data = policy.read_proxy(proxy, task.project)
+        repository = data.get("repository") or policy.repository_name(source_tree)
+        if args.track_url:
+            if args.message or args.message_file or args.decision:
+                raise ConfigError("--track-url only associates an issue; do not combine it with feedback content")
+            issue = _track_issue(store, rec, args.track_url, repository)
+            refresh_report(store, root)
+            print(f"tracking {issue} for {rec['id']}")
+            return 0
         if args.sync_url:
             if args.message or args.message_file:
                 raise ConfigError("--sync-url reads the upstream messages; do not combine it with --message")
-            data = policy.read_proxy(proxy, task.project)
-            repository = data.get("repository") or policy.repository_name(source_tree)
             documents = policy.sync_upstream_statements(proxy, args.sync_url, repository=repository)
-            existing = {(f["source"], f["message"]) for f in store.feedback(args.finding)}
-            for document in documents:
-                source, message = "DOC:" + document["url"], document["body"]
-                if (source, message) in existing:
-                    continue
-                item = policy.new_feedback(project=task.project, finding_id=args.finding,
-                    decision=args.decision or "needs_information", message=message, source=source, document=document)
-                _record_feedback(store, task, root, rec, proxy, item)
-                existing.add((source, message))
-                added += 1
+            _track_issue(store, rec, args.sync_url, repository)
+            added = _sync_documents(store, task, root, rec, proxy, documents,
+                                    decision=args.decision or "needs_information")
             refresh_report(store, root)
             print(f"synced {added} new or changed maintainer statement(s)")
         else:
@@ -190,12 +223,94 @@ def _add_manual_feedback(args, store, task, root, rec, proxy, source_tree) -> in
         data = policy.read_proxy(proxy, task.project)
         repository = data.get("repository") or policy.repository_name(source_tree)
         document = policy.import_upstream_statement(proxy, args.url, repository=repository)
+        _track_issue(store, rec, args.url, repository)
     message = (Path(args.message_file).read_text() if args.message_file else args.message) or (document or {}).get("body", "")
     source = "DOC:" + args.url if args.url else (args.source or "")
     item = policy.new_feedback(project=task.project, finding_id=args.finding,
                                decision=args.decision, message=message, source=source, document=document)
     _record_feedback(store, task, root, rec, proxy, item)
     return 1
+
+
+def cmd_sync_feedback(args) -> int:
+    """Fetch each explicitly associated upstream discussion once per batch."""
+    from fbv3.locks import run_lock
+    from fbv3.cli import _budget_seconds
+    root = Path(args.run_dir).resolve()
+    deadline = time.monotonic() + _budget_seconds(args.budget)
+    result = {"issues": 0, "added": 0, "changed_findings": [], "errors": [], "budget_exhausted": False}
+    with run_lock(root, "sync feedback"):
+        store, task = _open_run(root)
+        try:
+            if args.policy_dir:
+                task.triage.policy_dir = args.policy_dir
+            proxy = policy.proxy_path(task.project, task.triage)
+            data = policy.read_proxy(proxy, task.project)
+            repository = data.get("repository") or policy.repository_name(root / "shared/src")
+            records = store.triages()
+            selected = set(args.finding or [])
+            missing = selected - {rec["id"] for rec in records}
+            if missing:
+                raise ConfigError("unknown finding(s): " + ", ".join(sorted(missing)))
+            fetched = {}
+            for rec in records:
+                if selected and rec["id"] not in selected:
+                    continue
+                urls = set(rec.get("tracked_upstream") or [])
+                urls.update(f["source"][4:].split("#", 1)[0] for f in store.feedback(rec["id"])
+                            if f.get("source", "").startswith("DOC:https://github.com/"))
+                urls.update(item["url"].split("#", 1)[0] for item in
+                            (rec.get("existing_issue_gate") or {}).get("matched", []) if item.get("url"))
+                added = 0
+                for url in sorted(urls):
+                    if time.monotonic() >= deadline:
+                        result["budget_exhausted"] = True
+                        break
+                    try:
+                        _track_issue(store, rec, url, repository)
+                        if url not in fetched:
+                            try:
+                                fetched[url] = policy.sync_upstream_statements(proxy, url, repository=repository, deadline=deadline)
+                            except (OSError, ValueError) as exc:
+                                fetched[url] = exc
+                            result["issues"] += 1
+                        if isinstance(fetched[url], Exception):
+                            raise ConfigError(str(fetched[url]))
+                        added += _sync_documents(store, task, root, rec, proxy, fetched[url], announce=not args.json)
+                    except (OSError, ValueError) as exc:
+                        result["errors"].append({"finding": rec["id"], "url": url, "error": str(exc)})
+                        if time.monotonic() >= deadline:
+                            result["budget_exhausted"] = True
+                if added:
+                    result["changed_findings"].append(rec["id"])
+                    result["added"] += added
+                if result["budget_exhausted"]:
+                    break
+            refresh_report(store, root)
+        finally:
+            store.close()
+    if args.retriage and result["changed_findings"]:
+        from fbv3.cli import main
+        result["retriage_exit"] = 0
+        for finding in result["changed_findings"]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                result["budget_exhausted"] = True
+                break
+            argv = ["triage", str(root), "--finding", finding, "--budget", str(remaining / 60)]
+            if args.policy_dir:
+                argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
+            with redirect_stdout(sys.stderr) if args.json else nullcontext():
+                result["retriage_exit"] = main(argv) or result["retriage_exit"]
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(f"synced {result['issues']} issue(s); {result['added']} new or changed maintainer statement(s)")
+        for error in result["errors"]:
+            print(f"{error['finding']}: {error['url']}: {error['error']}")
+        if result["budget_exhausted"]:
+            print("feedback budget exhausted; rerun sync-feedback to continue")
+    return 1 if result["errors"] or result["budget_exhausted"] or result.get("retriage_exit") else 0
 
 
 def add_commands(sub) -> None:
@@ -238,6 +353,7 @@ def add_commands(sub) -> None:
     evidence = p.add_mutually_exclusive_group()
     evidence.add_argument("--url", help="upstream GitHub issue/comment permalink to read")
     evidence.add_argument("--sync-url", help="read new or changed maintainer replies on this GitHub issue")
+    evidence.add_argument("--track-url", help="associate a GitHub issue for future sync-feedback runs")
     evidence.add_argument("--source", help="upstream document or correspondence reference")
     content = p.add_mutually_exclusive_group()
     content.add_argument("--message", default="", help="maintainer feedback text")
@@ -245,3 +361,11 @@ def add_commands(sub) -> None:
     p.add_argument("--policy-dir", default="")
     p.add_argument("--retriage", action="store_true")
     p.set_defaults(func=cmd_feedback)
+    p = sub.add_parser("sync-feedback", help="refresh associated upstream discussions across a finished run")
+    p.add_argument("run_dir")
+    p.add_argument("--finding", action="append", help="only this finding ID (repeatable)")
+    p.add_argument("--policy-dir", default="")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
+    p.add_argument("--retriage", action="store_true", help="retriage pending findings with the remaining budget")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_sync_feedback)

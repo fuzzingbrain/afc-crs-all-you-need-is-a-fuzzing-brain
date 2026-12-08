@@ -112,6 +112,20 @@ fbv3 feedback runs/mylib FINDING_ID \
   --sync-url https://github.com/OWNER/REPO/issues/123 --retriage
 ```
 
+To keep several findings up to date, associate their upstream discussions once
+and sync the run as a batch:
+
+```bash
+fbv3 feedback runs/mylib FINDING_ID --track-url https://github.com/OWNER/REPO/issues/123
+fbv3 sync-feedback runs/mylib --budget 20 --retriage
+```
+
+The batch also follows previously imported feedback and confirmed matching
+upstream issues. It fetches each discussion once, retains changed text, and
+reports individual network failures without discarding other updates. Repeat
+`--finding ID` to restrict the batch, or use `--json` for automation. No upstream
+messages are posted. Links survive report regeneration and retriage.
+
 Sync follows every comments page, verifies each reply's repository and issue,
 and ignores statements already recorded with identical text. New replies default
 to `needs_information`; use an explicit `--decision` when their disposition is

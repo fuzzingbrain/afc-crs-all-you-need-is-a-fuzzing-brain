@@ -259,6 +259,8 @@ def test_feedback_sync_imports_each_text_revision_once(tmp_path, monkeypatch):
     store.end_run("completed")
     refresh_report(store, root)
     store.close()
+    proxy = policy.proxy_path("lib", directory=str(tmp_path / "policies"))
+    policy.write_proxy(proxy, {**policy.read_proxy(proxy, "lib"), "repository": "owner/lib"})
     url = "https://github.com/owner/lib/issues/1#issuecomment-2"
     document = {"url": url, "body": "Please explain the public API path.", "verified_maintainer": True}
     monkeypatch.setattr(policy, "sync_upstream_statements", lambda *a, **k: [dict(document)])
@@ -293,3 +295,83 @@ def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract,
     assert not result["error"]
     assert len(result["candidates"]) == 5
     assert any("/pull/" in item["url"] for item in result["candidates"])
+
+
+def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path, monkeypatch, capsys):
+    from fbv3.store import Store
+    from fbv3.policy_cli import refresh_report
+    root = tmp_path / "run"
+    (root / "shared/src").mkdir(parents=True)
+    store = Store(root)
+    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
+        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
+    for name in ("one", "two"):
+        dest = root / "results/findings" / name
+        dest.mkdir(parents=True)
+        (dest / "report.md").write_text("original")
+        cid, _ = store.add_crash(name, "overflow|parse@p.c:1", name, crash_class="overflow")
+        store.set_triage(name, name, "confirmed", {"id": name, "project": "lib", "lg": name,
+            "status": "confirmed", "crash_ids": [cid], "report": f"results/findings/{name}/report.md"})
+    store.end_run("completed")
+    refresh_report(store, root)
+    store.close()
+    proxy = policy.proxy_path("lib", directory=str(tmp_path / "policies"))
+    policy.write_proxy(proxy, {**policy.read_proxy(proxy, "lib"), "repository": "owner/lib"})
+    url = "https://github.com/owner/lib/issues/1"
+    base = ["--policy-dir", str(tmp_path / "policies")]
+    for name in ("one", "two"):
+        assert cli.main(["feedback", str(root), name, "--track-url", url, *base]) == 0
+    calls = []
+    body = ["Please explain the public call path."]
+    def fetch(proxy, link, **kwargs):
+        calls.append(link)
+        return [{"url": url + "#issuecomment-2", "body": body[0], "verified_maintainer": True}]
+    monkeypatch.setattr(policy, "sync_upstream_statements", fetch)
+    capsys.readouterr()
+    argv = ["sync-feedback", str(root), "--json", *base]
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["issues"] == 1 and result["added"] == 2
+    assert set(result["changed_findings"]) == {"one", "two"}
+    assert calls == [url]
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["added"] == 0
+    body[0] += " Include the supported call order."
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["added"] == 2
+    store = Store(root)
+    try:
+        assert len(store.feedback("one")) == 2
+        assert all(r["tracked_upstream"] == [url] for r in store.triages())
+    finally:
+        store.close()
+    assert len(list((root / "results/history").iterdir())) == 4
+    assert cli.main(["feedback", str(root), "one", "--track-url", "https://github.com/other/lib/issues/1", *base]) == 2
+    capsys.readouterr()
+    body[0] += " Please attach the sanitizer trace."
+    from fbv3 import policy_cli
+    retriages = []
+    monkeypatch.setattr(cli, "main", lambda argv: retriages.append(argv) or print("triage progress") or 0)
+    args = cli.build_parser().parse_args([*argv, "--retriage"])
+    assert policy_cli.cmd_sync_feedback(args) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["retriage_exit"] == 0
+    assert "triage progress" in captured.err
+    assert {a[a.index("--finding") + 1] for a in retriages} == {"one", "two"}
+    assert all(0 < float(a[a.index("--budget") + 1]) <= 20 for a in retriages)
+
+
+def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):
+    _, path, _ = contract
+    now = [10.0]
+    calls = []
+    issue = "https://github.com/owner/lib/issues/7"
+    monkeypatch.setattr(policy.time, "monotonic", lambda: now[0])
+    def fetch(endpoint, *, timeout):
+        calls.append((endpoint, timeout))
+        now[0] += 4
+        return {"html_url": issue, "body": "statement", "user": {"login": "author"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    with pytest.raises(ConfigError, match="budget exhausted"):
+        policy.sync_upstream_statements(path, issue, repository="owner/lib", deadline=13)
+    assert len(calls) == 1 and calls[0][1] == 3
