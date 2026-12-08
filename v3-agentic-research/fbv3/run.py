@@ -197,9 +197,9 @@ class Runner:
         if src_dir is None:
             src_dir = next((Path(p.source_dir) for p in self.task.prebuilt if p.source_dir), None)
         if src_dir is not None:
-            from fbv3.directed.loop import link_tree
+            from fbv3.source import snapshot_source
 
-            link_tree(src_dir, self.shared.path("src"))
+            snapshot_source(src_dir, self.shared.path("src"), exclude=(self.run_dir,))
         elif self.task.builder_image:
             self.shared.extract_source(self.task.builder_image)
         return self.shared.path("src")

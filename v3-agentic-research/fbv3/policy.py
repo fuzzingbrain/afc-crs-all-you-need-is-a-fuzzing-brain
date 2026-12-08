@@ -79,9 +79,10 @@ def write_proxy(path: Path, data: dict) -> None:
 
 
 def repository_name(source: Path) -> str:
+    from fbv3.source import git_environment
     try:
         p = subprocess.run(["git", "-C", str(source), "remote", "get-url", "origin"],
-                           capture_output=True, text=True, timeout=15, check=False)
+                           capture_output=True, text=True, timeout=15, check=False, env=git_environment())
         value = p.stdout.strip().removesuffix(".git")
         match = re.search(r"github\.com[:/]([^/]+/[^/]+)$", value)
         return match.group(1).lower() if match else ""

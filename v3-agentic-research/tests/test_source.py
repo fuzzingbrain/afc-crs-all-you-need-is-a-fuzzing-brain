@@ -1,0 +1,128 @@
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from fbv3.config import ConfigError
+from fbv3.source import git_metadata, snapshot_source
+
+
+def test_snapshot_is_independent_of_later_checkout_edits(tmp_path):
+    source = tmp_path / "checkout"
+    source.mkdir()
+    original = source / "library.c"
+    original.write_text("original source\n")
+    saved = snapshot_source(source, tmp_path / "snapshot")
+    original.write_text("later edit\n")
+    assert (saved / "library.c").read_text() == "original source\n"
+    (saved / "library.c").write_text("saved edit\n")
+    assert original.read_text() == "later edit\n"
+
+
+def test_scanning_current_directory_excludes_current_and_previous_runs(tmp_path):
+    source = tmp_path / "checkout"
+    current = source / "runs/current"
+    previous = source / "runs/previous"
+    for path in (current, previous):
+        path.mkdir(parents=True)
+        (path / ".fbv3-run").touch()
+        (path / "fbv3.sqlite").write_bytes(b"not source")
+    (source / "library.c").write_text("source\n")
+    saved = snapshot_source(source, current / "shared/src", exclude=(current,))
+    assert (saved / "library.c").is_file()
+    assert not list(saved.rglob("fbv3.sqlite"))
+
+
+def test_internal_absolute_links_become_portable_relative_links(tmp_path):
+    source = tmp_path / "checkout"
+    source.mkdir()
+    (source / "real.c").write_text("source\n")
+    (source / "alias.c").symlink_to(source / "real.c")
+    saved = snapshot_source(source, tmp_path / "snapshot")
+    assert (saved / "alias.c").readlink() == Path("real.c")
+    assert (saved / "alias.c").read_text() == "source\n"
+
+
+def test_external_links_are_rejected_before_copying(tmp_path):
+    source = tmp_path / "checkout"
+    source.mkdir()
+    (tmp_path / "outside").write_text("outside scope")
+    (source / "escape").symlink_to(tmp_path / "outside")
+    with pytest.raises(ConfigError, match="leaves the selected tree"):
+        snapshot_source(source, tmp_path / "snapshot")
+    assert not (tmp_path / "snapshot").exists()
+
+
+def git(root, *args):
+    result = subprocess.run(["git", "-c", "core.hooksPath=" + str(root / "no-hooks"),
+        "-c", "user.name=OwenSanzas", "-c", "user.email=zesheng@tamu.edu", "-C", str(root), *args],
+        capture_output=True, text=True, timeout=30, check=True)
+    return result.stdout.strip()
+
+
+def repository(root):
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    (root / "library.c").write_text("original source\n")
+    git(root, "add", "library.c")
+    git(root, "commit", "-m", "Test source snapshot")
+    git(root, "tag", "v1")
+    git(root, "config", "remote.origin.url", "https://user:token@example.invalid/owner/lib.git?secret=token")
+    git(root, "config", "filter.example.clean", "untrusted-command")
+    return root
+
+
+def test_linked_worktree_keeps_commit_tags_and_local_edits_without_host_configuration(tmp_path):
+    repo = repository(tmp_path / "repo")
+    worktree = tmp_path / "worktree"
+    git(repo, "worktree", "add", "--detach", str(worktree), "HEAD")
+    (worktree / "library.c").write_text("uncommitted source\n")
+    saved = snapshot_source(worktree, tmp_path / "saved")
+    assert (saved / ".git").is_dir()
+    assert git(saved, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
+    assert git(saved, "describe", "--tags", "--always") == "v1"
+    assert "library.c" in git(saved, "status", "--porcelain")
+    assert git(saved, "config", "remote.origin.url") == "https://example.invalid/owner/lib.git"
+    config = (saved / ".git/config").read_text()
+    assert "token" not in config and "untrusted-command" not in config
+    assert not (saved / ".git/commondir").exists()
+    assert not (saved / ".git/worktrees").exists()
+
+
+def test_shared_clone_object_store_becomes_self_contained(tmp_path):
+    repo = repository(tmp_path / "repo")
+    clone = tmp_path / "clone"
+    git(repo, "clone", "--shared", str(repo), str(clone))
+    assert (clone / ".git/objects/info/alternates").is_file()
+    saved = snapshot_source(clone, tmp_path / "saved")
+    assert not (saved / ".git/objects/info/alternates").exists()
+    # Moving the original storage proves the saved checkout no longer relies on it.
+    repo.rename(tmp_path / "moved-repo")
+    assert git(saved, "show", "HEAD:library.c") == "original source"
+
+
+def test_reading_version_metadata_does_not_execute_repository_filters(tmp_path):
+    repo = repository(tmp_path / "repo")
+    marker = tmp_path / "filter-was-executed"
+    git(repo, "config", "filter.example.clean", f"touch '{marker}'; cat")
+    (repo / ".gitattributes").write_text("*.c filter=example\n")
+    (repo / "library.c").write_text("modified source\n")
+    data = git_metadata(repo)
+    assert data["source_commit"] == git(repo, "rev-parse", "HEAD")
+    assert data["source_dirty"] is True
+    assert not marker.exists()
+
+
+def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
+    dependency = repository(tmp_path / "dependency")
+    parent = repository(tmp_path / "parent")
+    git(parent, "-c", "protocol.file.allow=always", "submodule", "add", str(dependency), "deps/lib")
+    git(parent, "commit", "-m", "Add test dependency")
+    module = parent / "deps/lib"
+    git(module, "config", "remote.origin.url", "https://token@example.invalid/dependency.git")
+    saved = snapshot_source(parent, tmp_path / "saved")
+    assert (saved / "deps/lib/.git").is_dir()
+    assert not (saved / ".git/modules").exists()
+    assert git(saved / "deps/lib", "rev-parse", "HEAD") == git(dependency, "rev-parse", "HEAD")
+    assert git(saved / "deps/lib", "config", "remote.origin.url") == "https://example.invalid/dependency.git"
+    assert not git(saved, "status", "--porcelain")

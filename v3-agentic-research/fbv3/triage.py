@@ -237,13 +237,8 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
             "runner": _image_ref(task.runner_image or task.builder_image),
             "toolchain": _image_ref(task.builder_image or task.integrate.base_image)}
     if source.is_dir():
-        def git(*args):
-            p = subprocess.run(["git", "-C", str(source), *args], capture_output=True,
-                               text=True, timeout=30, check=False)
-            return p.stdout.strip() if p.returncode == 0 else ""
-        info["source_commit"] = git("rev-parse", "HEAD")
-        if info["source_commit"]:
-            info["source_dirty"] = bool(git("status", "--porcelain"))
+        from fbv3.source import git_metadata
+        info.update(git_metadata(source))
         archive = dest / "source.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
             # Some real build systems derive versions from Git. Keep that

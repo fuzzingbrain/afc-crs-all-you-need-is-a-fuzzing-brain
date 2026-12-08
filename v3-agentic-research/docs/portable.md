@@ -67,6 +67,11 @@ PowerShell uses the same option. Files outside that workspace are rejected with
 an actionable message; choose a workspace containing your source and output.
 The source is copied into each run, so a saved finding can retain its exact
 version. Reports appear directly in the host's `runs/` directory.
+The first copy is independent of later checkout edits. Git worktrees and checked
+out submodules retain their commit/tag metadata, while local hooks, credential
+configuration, and transient Git operation files are omitted. Source symlinks
+must stay within the selected tree. Existing FBv3 run directories are excluded,
+so scanning `.` with output under `runs/` does not recursively copy old results.
 `--budget` limits the whole scan in minutes, including agent stages and triage;
 `--duration` limits the fuzzing stage per target in seconds. When the whole-run
 budget expires, FBv3 stops its sessions and containers and preserves a partial
