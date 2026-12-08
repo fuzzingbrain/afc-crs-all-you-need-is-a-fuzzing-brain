@@ -22,6 +22,32 @@ def _link(path: str, label: str) -> str:
     return f'<a href="{quote(path, safe="/")}">{_text(label)}</a>'
 
 
+def _feedback(finding: dict) -> str:
+    statements = finding.get("upstream_feedback") or []
+    if not statements:
+        return ""
+    answers = {item.get("feedback_id"): item for item in
+               (finding.get("feedback_resolution") or {}).get("answered", [])}
+    parts = ['<h3>Maintainer feedback</h3>']
+    for item in statements:
+        message = str(item.get("message", ""))
+        answer = answers.get(item.get("id")) or {}
+        valid = answer.get("message_sha256") == hashlib.sha256(message.encode()).hexdigest()
+        parts.append(f'<div class="feedback"><p><strong>{_text(item.get("decision", "feedback"))}</strong>'
+                     f' · <code>{_text(item.get("id", ""))}</code><br><small>{_text(item.get("source", ""))}</small></p>'
+                     f'<div class="prose">{_text(message)}</div>')
+        if valid:
+            parts.append(f'<p><strong>Response</strong></p><div class="prose">{_text(answer.get("response"))}</div>'
+                         f'<p><strong>Evidence</strong></p><div class="prose">{_text(answer.get("evidence"))}</div>')
+        else:
+            parts.append('<p class="pending">No individually recorded response.</p>')
+        parts.append('</div>')
+    overall = (finding.get("analysis") or {}).get("feedback_response")
+    if overall:
+        parts.append(f'<p><strong>Overall response</strong></p><div class="prose">{_text(overall)}</div>')
+    return ''.join(parts)
+
+
 def render(summary: dict) -> str:
     findings = summary.get("triage", {}).get("findings", [])
     rows, details = [], []
@@ -33,7 +59,8 @@ def render(summary: dict) -> str:
         status = finding.get("status", "needs_review")
         ready = report.reportability(finding)
         search = _text(" ".join(str(v) for v in (fid, title, status, finding.get("upstream_status", ""))).lower())
-        attrs = f'data-finding="{anchor}" data-search="{search}" data-ready="{str(ready["reportable"]).lower()}"'
+        attrs = (f'data-finding="{anchor}" data-search="{search}" data-ready="{str(ready["reportable"]).lower()}"'
+                 f' data-feedback="{str(not ready["checks"]["maintainer_feedback"]).lower()}"')
         rows.append(f'<tr {attrs}><td data-label="Readiness">{"Ready" if ready["reportable"] else "Pending"}</td>'
                     f'<td data-label="Finding"><a href="#{anchor}">{_text(title)}</a><br><small>{_text(fid)}</small></td>'
                     f'<td data-label="Triage">{_text(status)}</td><td data-label="Upstream">{_text(finding.get("upstream_status") or "—")}</td></tr>')
@@ -47,11 +74,12 @@ def render(summary: dict) -> str:
         gates = "".join(f'<li class="{"pass" if passed else "pending"}">{"✓" if passed else "○"} {_text(name.replace("_", " "))}</li>'
                         for name, passed in ready["checks"].items())
         details.append(f'<details id="{anchor}" {attrs}><summary>{_text(title)} — {_text(status)}</summary>'
-                       f'<p>{links}</p><p class="prose">{_text(finding.get("reason", ""))}</p>{sections}'
+                       f'<p>{links}</p><p class="prose">{_text(finding.get("reason", ""))}</p>{sections}{_feedback(finding)}'
                        f'<h3>Submission gates</h3><ul class="gates">{gates}</ul></details>')
     counts = [("Reportable", sum(report.is_reportable(f) for f in findings)),
               ("Confirmed", sum(f.get("status") == "confirmed" for f in findings)),
-              ("Triaged", len(findings)), ("Crash groups", summary.get("distinct_bugs", "—"))]
+              ("Triaged", len(findings)), ("Crash groups", summary.get("distinct_bugs", "—")),
+              ("Awaiting response", sum(not report.reportability(f)["checks"]["maintainer_feedback"] for f in findings))]
     cards = "".join(f'<div class="card"><strong>{_text(value)}</strong><span>{label}</span></div>' for label, value in counts)
     title = _text(summary.get("name") or "FBv3 report")
     stages = ", ".join(str(s) for s in summary.get("stages", []) if isinstance(s, str))
@@ -61,13 +89,14 @@ def render(summary: dict) -> str:
             f'<p>{_text(summary.get("end_reason") or stages)}</p></header><main><div class="cards">{cards}</div>'
             '<p class="links"><a href="report.md">Complete Markdown report</a> · <a href="result.json">Result JSON</a></p>'
             '<h2>Findings</h2><div class="filters"><label>Search <input id="search" type="search" placeholder="Name, status or finding ID"></label>'
-            '<label><input id="ready" type="checkbox"> Ready for upstream review</label><span id="count" role="status"></span></div>'
+            '<label><input id="ready" type="checkbox"> Ready for upstream review</label>'
+            '<label><input id="feedback" type="checkbox"> Needs maintainer response</label><span id="count" role="status"></span></div>'
             '<div class="table"><table><thead><tr><th>Readiness</th><th>Finding</th><th>Triage</th><th>Upstream</th></tr></thead><tbody>'
             + ("".join(rows) or '<tr><td colspan="4">No triaged findings were recorded.</td></tr>') + '</tbody></table></div>'
             + "".join(details) + '<footer>Reports and inputs stay beside this file. No network connection is needed.</footer></main>')
     css = '''*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f5f7fb;color:#19283b;font:15px/1.6 system-ui,sans-serif}header,main{max-width:1120px;margin:auto;padding:28px}header{padding-bottom:8px}h1{font-size:clamp(25px,4vw,39px);line-height:1.2;margin:8px 0}header p{color:#51657c;margin:8px 0}a{color:#1454a3;overflow-wrap:anywhere}code,small{overflow-wrap:anywhere}small{color:#64758a}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.card{background:white;border:1px solid #dfe5ef;border-radius:12px;padding:18px}.card strong,.card span{display:block}.card strong{font-size:29px;line-height:1.2}.card span{color:#51657c}.links{margin:23px 0}.filters{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:15px 0}input[type=search]{font:inherit;border:1px solid #b7c5d8;border-radius:7px;padding:8px;min-width:260px;max-width:100%}.table{overflow-x:auto;background:white;border:1px solid #dfe5ef;border-radius:10px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 15px;border-bottom:1px solid #e6ebf2;vertical-align:top}th{background:#edf2f8;font-size:13px}details{margin-top:16px;padding:17px 20px;background:white;border:1px solid #dfe5ef;border-radius:10px;scroll-margin-top:12px}summary{cursor:pointer;font-weight:650;font-size:17px}h3{font-size:15px;margin-bottom:5px}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.gates{columns:2;list-style:none;padding:0}.pass{color:#176b44}.pending{color:#805600}footer{margin-top:30px;color:#64758a;font-size:13px}[hidden]{display:none!important}@media(max-width:600px){header,main{padding:18px}.gates{columns:1}.filters{align-items:flex-start;flex-direction:column}}'''
-    css += '@media(max-width:600px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:7px 14px}td[data-label]:before{content:attr(data-label);display:block;color:#64758a;font-size:12px;font-weight:650}tr{padding:9px 0;border-bottom:1px solid #e6ebf2}}'
-    script = '''const search=document.getElementById('search'),ready=document.getElementById('ready');function filter(){let count=0;const q=search.value.toLowerCase();document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(ready.checked&&e.dataset.ready!=='true');if(e.tagName==='TR'&&!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);ready.addEventListener('change',filter);filter();function reveal(){if(location.hash){const e=document.getElementById(location.hash.slice(1));if(e&&e.tagName==='DETAILS')e.open=true;}}window.addEventListener('hashchange',reveal);reveal();'''
+    css += '.feedback{border-left:3px solid #c8d6e8;padding:1px 14px;margin:12px 0}.feedback p{margin:8px 0}@media(max-width:600px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:7px 14px}td[data-label]:before{content:attr(data-label);display:block;color:#64758a;font-size:12px;font-weight:650}tr{padding:9px 0;border-bottom:1px solid #e6ebf2}}'
+    script = '''const search=document.getElementById('search'),ready=document.getElementById('ready'),feedback=document.getElementById('feedback');function filter(){let count=0;const q=search.value.toLowerCase();document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(ready.checked&&e.dataset.ready!=='true')||(feedback.checked&&e.dataset.feedback!=='true');if(e.tagName==='TR'&&!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);ready.addEventListener('change',filter);feedback.addEventListener('change',filter);filter();function reveal(){if(location.hash){const e=document.getElementById(location.hash.slice(1));if(e&&e.tagName==='DETAILS')e.open=true;}}window.addEventListener('hashchange',reveal);reveal();'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             f'<title>{title} — FBv3</title><style>{css}</style></head><body>{body}<script>{script}</script></body></html>\n')

@@ -163,6 +163,9 @@ SHA-256 beside each answer. A general summary cannot close missing answers;
 changed statements receive new IDs and reopen the finding. Earlier saved report
 revisions remain readable, and the next feedback-triggered retriage applies these
 checks.
+The offline HTML report shows each statement beside its saved response and
+evidence. Its “Needs maintainer response” filter isolates findings that still
+have unanswered or changed feedback.
 
 Sync follows every comments page, verifies each reply's repository and issue,
 and ignores statements already recorded with identical text. New replies default
