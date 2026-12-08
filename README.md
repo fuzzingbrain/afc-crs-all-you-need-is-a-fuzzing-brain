@@ -43,7 +43,7 @@ Windows, macOS, and Linux users can use the
 the runtime and agent CLIs, retains logins and build caches, and writes reports
 directly into the chosen host workspace. The native installation follows.
 From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
-`./fbv3.sh scan /path/to/library --budget 20` in `v3-agentic-research/`.
+`./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20` in `v3-agentic-research/`.
 Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
 `doctor --no-agent --smoke` to verify the real compiler and fuzzer before a hunt.
 The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream-policy.md)
