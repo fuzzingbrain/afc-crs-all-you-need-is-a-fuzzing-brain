@@ -172,7 +172,7 @@ def _sync_documents(store, task, root, rec, proxy, documents, *, decision="needs
     return added
 
 
-def _collect_feedback(args) -> int:
+def _collect_feedback(args, *, deadline: float | None = None) -> int:
     root = Path(args.run_dir).resolve()
     store, task = _open_run(root)
     added = 0
@@ -201,14 +201,14 @@ def _collect_feedback(args) -> int:
         if args.sync_url:
             if args.message or args.message_file:
                 raise ConfigError("--sync-url reads the upstream messages; do not combine it with --message")
-            documents = policy.sync_upstream_statements(proxy, args.sync_url, repository=repository)
+            documents = policy.sync_upstream_statements(proxy, args.sync_url, repository=repository, deadline=deadline)
             _track_issue(store, rec, args.sync_url, repository)
             added = _sync_documents(store, task, root, rec, proxy, documents,
                                     decision=args.decision or "needs_information")
             refresh_report(store, root)
             print(f"synced {added} new or changed maintainer statement(s)")
         else:
-            added = _add_manual_feedback(args, store, task, root, rec, proxy, source_tree)
+            added = _add_manual_feedback(args, store, task, root, rec, proxy, source_tree, deadline=deadline)
             refresh_report(store, root)
     finally:
         store.close()
@@ -217,26 +217,47 @@ def _collect_feedback(args) -> int:
 
 def cmd_feedback(args) -> int:
     from fbv3.locks import run_lock
+    from fbv3.cli import _budget_seconds
     root = Path(args.run_dir).resolve()
+    deadline = time.monotonic() + _budget_seconds(args.budget)
     with run_lock(root, "feedback"):
-        added = _collect_feedback(args)
-    if args.retriage and added:
+        added = _collect_feedback(args, deadline=deadline)
+        store, _ = _open_run(root)
+        try:
+            pending = any(rec["id"] == args.finding and rec.get("feedback_pending") for rec in store.triages())
+        finally:
+            store.close()
+    if args.list:
+        return 0
+    if args.retriage and (added or pending):
         from fbv3.cli import main
-        argv = ["triage", str(root), "--finding", args.finding]
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            print("feedback was saved; budget exhausted before retriage")
+            return 1
+        argv = ["triage", str(root), "--finding", args.finding, "--budget", str(remaining / 60)]
         if args.policy_dir:
             argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
-        return main(argv)
+        result = main(argv)
+        store, _ = _open_run(root)
+        try:
+            pending = any(rec["id"] == args.finding and rec.get("feedback_pending") for rec in store.triages())
+        finally:
+            store.close()
+        if pending:
+            print(f"{args.finding} still needs a response to saved maintainer feedback")
+        return result or int(pending)
     if added:
         print(f"retriage: fbv3 triage {root} --finding {args.finding}")
     return 0
 
 
-def _add_manual_feedback(args, store, task, root, rec, proxy, source_tree) -> int:
+def _add_manual_feedback(args, store, task, root, rec, proxy, source_tree, *, deadline=None) -> int:
     document = None
     if args.url:
         data = policy.read_proxy(proxy, task.project)
         repository = data.get("repository") or policy.repository_name(source_tree)
-        document = policy.import_upstream_statement(proxy, args.url, repository=repository)
+        document = policy.import_upstream_statement(proxy, args.url, repository=repository, deadline=deadline)
         _track_issue(store, rec, args.url, repository)
     message = (Path(args.message_file).read_text() if args.message_file else args.message) or (document or {}).get("body", "")
     source = "DOC:" + args.url if args.url else (args.source or "")
@@ -390,6 +411,7 @@ def add_commands(sub) -> None:
     content.add_argument("--message", default="", help="maintainer feedback text")
     content.add_argument("--message-file", help="file containing maintainer feedback")
     p.add_argument("--policy-dir", default="")
+    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     p.add_argument("--retriage", action="store_true")
     p.set_defaults(func=cmd_feedback)
     p = sub.add_parser("sync-feedback", help="refresh associated upstream discussions across a finished run")

@@ -432,6 +432,20 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
     assert resumed["added"] == 0 and resumed["changed_findings"] == []
     assert resumed["retriage_attempted"] == ["one"] and resumed["pending_findings"] == []
     assert len(retriages) == 1
+    # The per-finding command has the same resumable behavior and shares its
+    # wall-clock limit with the network fetch and subsequent triage.
+    current = Store(root)
+    rec = next(rec for rec in current.triages() if rec["id"] == "one")
+    rec["feedback_pending"] = True
+    current.set_triage("one", rec["lg"], rec["status"], rec)
+    refresh_report(current, root)
+    current.close()
+    retriages.clear()
+    single = cli.build_parser().parse_args(["feedback", str(root), "one", "--sync-url", url,
+                                           "--retriage", "--budget", "0.5", *base])
+    assert policy_cli.cmd_feedback(single) == 0
+    assert len(retriages) == 1
+    assert 0 < float(retriages[0][retriages[0].index("--budget") + 1]) <= 0.5
 
 
 def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):

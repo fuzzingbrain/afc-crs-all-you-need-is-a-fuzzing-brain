@@ -149,6 +149,10 @@ If an earlier sync saved a reply but ran out of time during retriage, the next
 the upstream text has not changed. Its JSON result lists attempted retriages
 and findings still pending; pending responses produce a nonzero exit status
 when retriage was requested.
+The single-finding `feedback --sync-url URL --retriage --budget 20` command
+also resumes an unanswered saved reply. Its budget covers the upstream fetch
+and retriage together, and it reports failure while a requested response remains
+unfinished.
 
 Sync follows every comments page, verifies each reply's repository and issue,
 and ignores statements already recorded with identical text. New replies default
