@@ -378,7 +378,8 @@ def cmd_view(args) -> int:
     print(report.render(summary))
     md = run_dir / "report.md"
     if md.is_file():
-        print(f"\nfull report: {md}   (fbv3 view {args.run_dir} --report to print it)")
+        from fbv3.display import cli_command
+        print(f"\nfull report: {md}   (" + cli_command("view", args.run_dir, "--report") + " to print it)")
     return 0
 
 

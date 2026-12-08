@@ -152,5 +152,7 @@ def command(args) -> int:
     else:
         print(f"{result['run_id'][:12]}: {result['reason']}\n{result['directory']}")
         if result["recovered"] and not result.get("report_repaired"):
-            print(f"Removed {result['removed_containers']} container(s). Continue with `fbv3 resume {result['directory']} --budget 20`.")
+            from fbv3.display import cli_command
+            print(f"Removed {result['removed_containers']} container(s). Continue with `" +
+                  cli_command("resume", result['directory'], "--budget", 20) + "`.")
     return 0

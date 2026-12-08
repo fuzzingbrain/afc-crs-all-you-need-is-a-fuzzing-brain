@@ -12,6 +12,7 @@ from fbv3 import report
 from fbv3.config import ConfigError
 from fbv3.store import Store
 from fbv3.budget import remaining_timeout
+from fbv3.display import cli_command
 
 CHECK_NAMES = {
     "current_policy": "current verification policy",
@@ -48,14 +49,14 @@ def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
     if result["reportable"]:
         result["next_step"] = "The report is ready for human review and upstream submission."
     elif result["feedback"]["pending"]:
-        result["next_step"] = (f"fbv3 triage {root} --finding {rec['id']} --budget 20" if editable else
+        result["next_step"] = (cli_command("triage", root, "--finding", rec['id'], "--budget", 20) if editable else
             "Retriage the original saved run to answer the recorded maintainer feedback.")
     elif "new_upstream_issue" in result["blocked_by"]:
         result["next_step"] = "Review the existing upstream disposition before submitting another report."
     elif rec.get("status") in ("out_of_scope", "harness_issue", "not_reproduced", "unstable", "harness_only", "duplicate"):
         result["next_step"] = "Review the saved evidence and reason; retriage if you have new information."
     else:
-        result["next_step"] = (f"fbv3 triage {root} --finding {rec['id']} --budget 20" if editable else
+        result["next_step"] = (cli_command("triage", root, "--finding", rec['id'], "--budget", 20) if editable else
             "Retriage the original saved run to finish these checks; this report copy can be inspected with verify-report and reproduce.")
     return result
 
@@ -137,7 +138,7 @@ def command(args) -> int:
             for record in records:
                 print(f"{'yes' if record['reportable'] else 'no':5} {record['status']:18} "
                       f"{record['upstream_status'] or '-':16} {record['id']}")
-            print(f"Inspect a finding: fbv3 findings {root} FINDING_ID")
+            print("Inspect a finding: " + cli_command("findings", root, "FINDING_ID"))
         else:
             print("No matching triaged findings.")
     return 0

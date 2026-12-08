@@ -160,6 +160,7 @@ def watch(args) -> int:
 
 def export(args) -> int:
     from fbv3.bundles import export_bundle
+    from fbv3.display import cli_command
     from fbv3.locks import run_lock
     from fbv3.cli import _budget_seconds
     deadline = time.monotonic() + _budget_seconds(args.budget)
@@ -167,7 +168,7 @@ def export(args) -> int:
         path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
                              finding_id=args.finding or "", include_history=args.include_history,
                              require_reportable=args.require_reportable, deadline=deadline)
-    print(f"wrote {path}\nverify: fbv3 verify-bundle {path}")
+    print(f"wrote {path}\nverify: " + cli_command("verify-bundle", path))
     return 0
 
 
