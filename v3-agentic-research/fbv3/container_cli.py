@@ -157,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
         if host:
             for name in PATH_ARGUMENTS:
                 value = getattr(args, name, None)
+                if name == "task" and isinstance(value, str) and value.startswith("https://"):
+                    continue
                 if isinstance(value, list):
                     setattr(args, name, [workspace_path(v, host) for v in value])
                 elif isinstance(value, str) and value:

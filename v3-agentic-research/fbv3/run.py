@@ -67,6 +67,9 @@ def preflight(task: Task, *, build_image: bool = True) -> Preflight:
 
     check("docker", docker_ok)
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
+    if task.repository_url and not task.source_dir:
+        from fbv3.source import check_repository
+        check("Git repository", lambda: check_repository(task.repository_url, task.revision))
     if task.source_dir and {"integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
@@ -203,13 +206,17 @@ class Runner:
         """The project source every agent reads, on the host."""
         assert self.shared is not None
         src_dir = Path(self.task.source_dir) if self.task.source_dir else None
-        if src_dir is None:
+        if src_dir is None and not self.task.repository_url:
             src_dir = next((Path(p.source_dir) for p in self.task.prebuilt if p.source_dir), None)
         if src_dir is not None:
             from fbv3.source import snapshot_source
 
             snapshot_source(src_dir, self.shared.path("src"), exclude=(self.run_dir,),
                             deadline=self.pool.deadline, stopped=self.stop)
+        elif self.task.repository_url:
+            from fbv3.source import checkout_repository
+            checkout_repository(self.task.repository_url, self.task.revision, self.shared.path("src"),
+                                deadline=self.pool.deadline, stopped=self.stop)
         elif self.task.builder_image:
             self.shared.extract_source(self.task.builder_image)
         return self.shared.path("src")

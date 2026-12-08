@@ -69,6 +69,14 @@ def test_encoded_arguments_preserve_json_quotes_and_unicode(monkeypatch):
         assert container_cli.main(["--encoded-argv", bad]) == 2
 
 
+def test_repository_url_is_not_mapped_as_a_windows_file(monkeypatch):
+    selected = []
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")
+    monkeypatch.setattr(container_cli.cli, "dispatch", lambda args: selected.append(args) or 0)
+    assert container_cli.main(["scan", "https://github.com/rxi/microtar", "--revision", "main", "--dry-run"]) == 0
+    assert selected[0].task == "https://github.com/rxi/microtar" and selected[0].revision == "main"
+
+
 def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(Path, "home", lambda: tmp_path)

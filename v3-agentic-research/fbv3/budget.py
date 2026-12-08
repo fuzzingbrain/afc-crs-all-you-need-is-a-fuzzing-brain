@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import time
+import os
+import signal
+import subprocess
 
 
 class BudgetExpired(RuntimeError):
@@ -18,3 +21,33 @@ def remaining_timeout(limit: int, deadline: float | None = None, stopped=None) -
 
 def pool_timeout(pool, limit: int) -> int:
     return remaining_timeout(limit, getattr(pool, "deadline", None), getattr(pool, "stopped", None))
+
+
+def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = False, env=None) -> subprocess.CompletedProcess:
+    """Cancel the isolated subprocess group, including Git transport helpers."""
+    deadline = time.monotonic() + timeout
+    remaining_timeout(1, deadline, stopped)
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+                            env=env, start_new_session=os.name != "nt")
+    try:
+        while True:
+            if stopped is not None and stopped.is_set():
+                raise BudgetExpired("the operation was stopped")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise subprocess.TimeoutExpired(argv, timeout)
+            try:
+                stdout, stderr = proc.communicate(timeout=min(0.25, left))
+                return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+            except subprocess.TimeoutExpired:
+                pass
+    finally:
+        if proc.poll() is None:
+            try:
+                if os.name == "nt":
+                    proc.kill()
+                else:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()

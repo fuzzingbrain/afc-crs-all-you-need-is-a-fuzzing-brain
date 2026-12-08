@@ -67,6 +67,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("task", nargs="?", help="a source directory or task JSON file")
     g = p.add_argument_group("the project")
     g.add_argument("--project", help="project name, e.g. libpng")
+    g.add_argument("--revision", help="branch, tag, or commit when scanning an HTTPS Git repository")
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
     g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
     g.add_argument("--language", choices=("c", "c++"), default=None)
@@ -124,7 +125,11 @@ def task_from_args(args) -> Task:
     """A Task from a JSON file, from the flags, or from a file the flags override."""
     data: dict = {}
     task_base = Path.cwd()
-    if args.task:
+    if args.task and args.task.startswith("https://"):
+        if args.src or args.prebuilt:
+            raise ConfigError("a repository URL cannot be combined with --src or --prebuilt")
+        data["repository_url"] = args.task
+    elif args.task:
         path = Path(args.task).resolve()
         if path.is_dir():
             if args.src and Path(args.src).resolve() != path:
@@ -148,6 +153,8 @@ def task_from_args(args) -> Task:
         data = resolve_task_paths(data, task_base)
     if args.project:
         data["project"] = args.project
+    if args.revision:
+        data["revision"] = args.revision
     if args.image:
         data["builder_image"] = args.image
     if args.runner_image:
@@ -160,6 +167,9 @@ def task_from_args(args) -> Task:
         data["language"] = args.language
     if not data.get("project") and (args.src or data.get("source_dir")):
         data["project"] = Path(args.src or data["source_dir"]).resolve().name
+    if not data.get("project") and data.get("repository_url"):
+        from urllib.parse import urlsplit
+        data["project"] = urlsplit(data["repository_url"]).path.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
     if not data.get("project"):
         raise ConfigError("--project is required (or give a task file)")
     data.setdefault("name", args.name or data.get("project"))
@@ -180,7 +190,7 @@ def task_from_args(args) -> Task:
         data["source_dir"] = str(Path(args.src).resolve())
     if args.base_image:
         data.setdefault("integrate", {})["base_image"] = args.base_image
-    if data.get("source_dir") and not data.get("runner_image") and not args.runner_image:
+    if (data.get("source_dir") or data.get("repository_url")) and not data.get("runner_image") and not args.runner_image:
         # The fuzzers must run where the build's glibc lives: base-runner:latest
         # is older than the toolchain image and would refuse the binaries.
         from fbv3.config import IntegrateConfig
@@ -208,7 +218,7 @@ def task_from_args(args) -> Task:
         data["stages"] = list(dict.fromkeys(args.stage))
     elif "stages" not in data:
         stages = []
-        if data.get("source_dir"):
+        if data.get("source_dir") or data.get("repository_url"):
             # A plain tree: teach it to build, then improve the harness, then hunt.
             stages.append("integrate")
         elif not targets and not data.get("prebuilt"):

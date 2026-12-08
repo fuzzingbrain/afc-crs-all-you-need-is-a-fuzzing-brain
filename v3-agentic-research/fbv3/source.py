@@ -11,7 +11,61 @@ import uuid
 from pathlib import Path
 
 from fbv3.config import ConfigError
-from fbv3.budget import remaining_timeout
+from fbv3.budget import remaining_timeout, run_process
+
+
+def validate_repository(url: str, revision: str = "") -> None:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        valid = (parsed.scheme == "https" and parsed.hostname and parsed.path.strip("/")
+                 and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment)
+        parsed.port
+    except ValueError:
+        valid = False
+    if not valid or any(ord(char) < 33 or ord(char) == 127 for char in url):
+        raise ConfigError("repository_url must be an HTTPS Git URL without credentials, query, or fragment")
+    if revision and (revision.startswith("-") or ".." in revision or "@{" in revision or
+                     any(ord(char) < 33 or char in ":\\~^?*[" or ord(char) == 127 for char in revision)):
+        raise ConfigError("revision must be one Git branch, tag, or commit")
+
+
+def _repository_git(*arguments: str, timeout: int = 60, stopped=None) -> subprocess.CompletedProcess:
+    return run_process(["git", "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
+        "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+        "-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=30", *arguments],
+        text=True, timeout=timeout, stopped=stopped, env=git_environment())
+
+
+def check_repository(url: str, revision: str = "") -> str:
+    validate_repository(url, revision)
+    result = _repository_git("ls-remote", "--exit-code", "--", url, "HEAD", timeout=60)
+    if result.returncode:
+        raise ConfigError("cannot access the selected Git repository: " + result.stderr.strip()[-600:])
+    return url + (" at " + revision if revision else " at remote HEAD")
+
+
+def checkout_repository(url: str, revision: str, destination: Path, *, deadline=None, stopped=None) -> Path:
+    """Fetch only the selected repository, then publish its frozen source tree."""
+    validate_repository(url, revision)
+    destination = destination.resolve()
+    staging = destination.with_name(".fbv3-checkout-" + uuid.uuid4().hex)
+    staging.mkdir(parents=True)
+    try:
+        for arguments in (("init", "--quiet", str(staging)),
+                ("-C", str(staging), "remote", "add", "origin", url),
+                ("-C", str(staging), "fetch", "--quiet", "--depth=1", "--no-tags", "--", "origin", revision or "HEAD"),
+                ("-C", str(staging), "checkout", "--quiet", "--detach", "FETCH_HEAD")):
+            try:
+                result = _repository_git(*arguments, timeout=remaining_timeout(1800, deadline, stopped), stopped=stopped)
+            except subprocess.TimeoutExpired as exc:
+                remaining_timeout(1, deadline, stopped)
+                raise ConfigError("fetching the selected Git repository timed out") from exc
+            if result.returncode:
+                remaining_timeout(1, deadline, stopped)
+                raise ConfigError("could not prepare the selected Git revision: " + result.stderr.strip()[-1000:])
+        return snapshot_source(staging, destination, deadline=deadline, stopped=stopped)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _copy_file(source: str, destination: str, *, deadline=None, stopped=None) -> str:

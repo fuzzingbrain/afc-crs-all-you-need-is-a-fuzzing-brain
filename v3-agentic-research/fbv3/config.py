@@ -291,6 +291,8 @@ class Task:
     engine: str = "libfuzzer"
     output: str = ""  # run directory; default runs/<name>-<stamp>
     source_dir: str = ""  # a plain source tree, for the integrate stage
+    repository_url: str = ""  # selected HTTPS Git repository, fetched into the run
+    revision: str = ""  # branch, tag, or commit; empty selects the remote HEAD
     stages: tuple[str, ...] = ("harness", "directed")
     targets: list[Target] = field(default_factory=list)
     prebuilt: list[Prebuilt] = field(default_factory=list)
@@ -370,9 +372,14 @@ class Task:
             raise ConfigError(f"language must be one of {LANGUAGES} (C/C++ only for now)")
         if self.engine not in ENGINES:
             raise ConfigError(f"engine must be one of {ENGINES}")
-        if "integrate" in self.stages and not self.source_dir:
+        if self.repository_url:
+            from fbv3.source import validate_repository
+            validate_repository(self.repository_url, self.revision)
+        elif self.revision:
+            raise ConfigError("revision requires repository_url")
+        if "integrate" in self.stages and not (self.source_dir or self.repository_url):
             raise ConfigError("the integrate stage needs source_dir (a C/C++ source tree)")
-        if "policy" in self.stages and not (self.source_dir or self.builder_image or any(p.source_dir for p in self.prebuilt)):
+        if "policy" in self.stages and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
             raise ConfigError("the policy stage needs source_dir or builder_image")
         needs_image = {"harness", "discovery"} & set(self.stages)
         if needs_image and not self.builder_image and "integrate" not in self.stages:

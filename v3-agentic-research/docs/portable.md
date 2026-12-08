@@ -37,6 +37,12 @@ information in `results/tool.json`; reproduction attempts retain it too.
 `setup` builds the toolbox and prepares the toolchain. The first run downloads
 several images; subsequent runs reuse them. Login prints a URL/code that you
 open in your normal browser. One subscription is enough.
+The source argument may also be an HTTPS Git URL. For example,
+`./fbv3.sh scan https://github.com/rxi/microtar.git --revision master --budget 20`
+fetches that selected branch into the run. A tag or full commit works too;
+without `--revision`, FBv3 selects the remote default branch. The fetched commit
+is retained with the report's source metadata. Git hooks, local Git configuration,
+and submodule downloads are not used by this checkout operation.
 If the host CLI is already logged in and stores credentials in a file, use
 `import-login codex` or `import-login claude` instead. Only the selected login
 file is transferred through standard input; FBv3 verifies that it represents a

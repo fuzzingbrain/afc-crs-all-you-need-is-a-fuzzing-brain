@@ -33,6 +33,16 @@ def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkey
     assert result.triage.policy_dir == str(tmp_path / "project/policies")
 
 
+def test_repository_url_and_revision_are_a_complete_scan():
+    result = task("https://github.com/rxi/microtar.git", "--revision", "27076e1b9290e9c7842bb7890a54fcf172406c84")
+    assert result.project == "microtar" and result.stages == ("integrate", "harness", "directed")
+    assert result.repository_url == "https://github.com/rxi/microtar.git"
+    assert result.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
+    assert result.runner_image == result.integrate.base_image
+    with pytest.raises(ConfigError, match="cannot be combined"):
+        task("https://github.com/rxi/microtar", "--src", ".")
+
+
 def test_a_project_and_an_image_are_enough():
     t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
     assert t.project == "libpng" and t.name == "libpng"

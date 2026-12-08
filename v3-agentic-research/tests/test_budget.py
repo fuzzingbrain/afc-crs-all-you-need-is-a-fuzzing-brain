@@ -1,10 +1,40 @@
 import subprocess
 import threading
+import sys
+import time
+import os
+from pathlib import Path
 
 import pytest
 
 from fbv3 import budget
 from fbv3.sandbox import workspace
+
+
+def test_stopping_a_subprocess_removes_its_isolated_children(tmp_path):
+    if os.name == "nt" or not Path("/proc").is_dir():
+        pytest.skip("Linux process-group ownership check")
+    child_pid = tmp_path / "child.pid"
+    stopped = threading.Event()
+    code = ("import subprocess,sys,time; from pathlib import Path; "
+            "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); "
+            "Path(sys.argv[1]).write_text(str(p.pid)); time.sleep(30)")
+    timer = threading.Timer(0.5, stopped.set)
+    timer.start()
+    try:
+        with pytest.raises(budget.BudgetExpired):
+            budget.run_process([sys.executable, "-c", code, str(child_pid)], timeout=5, stopped=stopped)
+    finally:
+        timer.cancel()
+        timer.join()
+    pid = int(child_pid.read_text())
+    status = Path(f"/proc/{pid}/stat")
+    for _ in range(20):
+        if not status.exists() or status.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("cancelled process left its child running")
 
 
 def test_remaining_budget_keeps_a_positive_subsecond_window(monkeypatch):

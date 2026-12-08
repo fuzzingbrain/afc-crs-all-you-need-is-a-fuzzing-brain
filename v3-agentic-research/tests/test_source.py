@@ -7,6 +7,29 @@ from fbv3.config import ConfigError
 from fbv3.source import git_metadata, snapshot_source
 
 
+@pytest.mark.parametrize("url,revision", [("file:///tmp/project", ""),
+    ("https://name:secret@example.com/repo", ""), ("https://example.com/repo?token=secret", ""),
+    ("https://example.com/repo", "--upload-pack=bad"), ("https://example.com/repo", "main:other"),
+    ("https://example.com/repo", "HEAD~1")])
+def test_repository_selection_rejects_credentials_and_ambiguous_refspecs(url, revision):
+    from fbv3.source import validate_repository
+    with pytest.raises(ConfigError):
+        validate_repository(url, revision)
+
+
+def test_failed_fetch_does_not_publish_partial_source(tmp_path, monkeypatch):
+    from fbv3 import source
+    calls = []
+    def git(*args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1 if "fetch" in args else 0, "", "remote unavailable")
+    monkeypatch.setattr(source, "_repository_git", git)
+    with pytest.raises(ConfigError, match="selected Git revision"):
+        source.checkout_repository("https://example.com/repo.git", "v1.2", tmp_path / "src")
+    assert not (tmp_path / "src").exists() and not list(tmp_path.glob(".fbv3-checkout-*"))
+    assert any(args[-3:] == ("--", "origin", "v1.2") for args in calls)
+
+
 def test_snapshot_is_independent_of_later_checkout_edits(tmp_path):
     source = tmp_path / "checkout"
     source.mkdir()
