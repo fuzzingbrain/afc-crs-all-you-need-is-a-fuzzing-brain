@@ -831,10 +831,12 @@ def submit_production_review(checks: dict, entry_point: str) -> dict:
 @recorded
 def verify_reproducer(bundle_dir: str) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
-    be under your session work directory and contain reproduce.sh; use FBV3_SOURCE,
-    FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT inside that script. Returns a reproduction_id
+    be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
+    FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
+    takes one output-path argument and must regenerate exactly FBV3_INPUT. Otherwise
+    an exact-input generator is supplied. Legacy reproduce.sh packages still work. Returns a reproduction_id
     to pass to submit_triage. All inputs, build outputs and full logs are retained."""
-    from fbv3.triage import run_reproducer, snapshot_bundle
+    from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle
 
     path = (_to_host(bundle_dir) if bundle_dir.startswith("/") else _sdir() / "work" / bundle_dir).resolve()
     if not path.is_relative_to((_sdir() / "work").resolve()):
@@ -844,6 +846,7 @@ def verify_reproducer(bundle_dir: str) -> dict:
     attempt = _out() / "reproductions" / rid
     attempt.mkdir(parents=True)
     snapshot_bundle(path, attempt / "bundle")
+    prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
     result = run_reproducer(image=CTX["repro_image"], source=Path(CTX["repro_source"]),
         artifact=Path(CTX["repro_input"]), bundle=attempt / "bundle", out=attempt,
         expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""),

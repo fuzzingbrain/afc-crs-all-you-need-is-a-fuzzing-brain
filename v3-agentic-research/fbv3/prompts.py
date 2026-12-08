@@ -632,13 +632,18 @@ affected version range, severity, exploitation claim, or successful reproduction
 
 Try the project's production CLI first. For a library without one, write a minimal
 application using its public API. Never change the target to introduce the fault.
-Create a directory under your session work directory containing reproduce.sh and
-all app/source files it needs. The script runs in a fresh toolchain container:
+Create a directory under your session work directory containing build.sh, run.sh,
+and all app/source files they need. build.sh compiles the target and application;
+run.sh executes it. These scripts run in a fresh toolchain container:
 $FBV3_SOURCE is the original source tree (read-only), $FBV3_INPUT is the supplied
 crash input (read-only), $FBV3_BUNDLE is your script directory (read-only), and
 $FBV3_OUTPUT is an empty writable build directory. Use these variables instead of
 host paths. Build the unchanged target with sanitizer instrumentation and debug
 symbols, then execute the production CLI or minimal application on $FBV3_INPUT.
+The tool supplies reproduce.sh, the original poc.bin, and an exact-input
+generate_poc.py. You may instead provide generate_poc.py accepting one output
+path; its output must exactly match the supplied input. The orchestrator tests
+this before executing build.sh and run.sh. Do not write host-specific paths.
 The original fuzz target is deliberately unavailable in this container.
 Use verify_reproducer(bundle_dir="reproducer") to test the directory named
 reproducer under your CURRENT work directory. Do not pass the session directory

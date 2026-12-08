@@ -127,6 +127,30 @@ def test_reproducer_snapshot_rejects_external_symlinks(tmp_path):
     assert not (tmp_path / "copy").exists()
 
 
+def test_split_reproducer_regenerates_exact_input_before_build_and_run(tmp_path):
+    import os
+    source = tmp_path / "bundle"
+    source.mkdir()
+    (source / "build.sh").write_text('printf built > "$FBV3_OUTPUT/order"\n')
+    (source / "run.sh").write_text('test "$(cat "$FBV3_OUTPUT/order")" = built\ncmp "$FBV3_INPUT" "$FBV3_BUNDLE/poc.bin"\n')
+    artifact = tmp_path / "original.bin"
+    artifact.write_bytes(bytes(range(256)))
+    copied = tmp_path / "snapshot"
+    triage.snapshot_bundle(source, copied)
+    assert triage.prepare_reproducer_bundle(copied, artifact)
+    output = tmp_path / "output"
+    output.mkdir()
+    env = {**os.environ, "FBV3_SOURCE": str(tmp_path), "FBV3_INPUT": str(artifact),
+           "FBV3_BUNDLE": str(copied), "FBV3_OUTPUT": str(output)}
+    run = subprocess.run(["bash", str(copied / "reproduce.sh")], env=env, capture_output=True)
+    assert run.returncode == 0, run.stderr.decode()
+    assert (output / "input.bin").read_bytes() == artifact.read_bytes()
+    (copied / "generate_poc.py").write_text("import pathlib,sys; pathlib.Path(sys.argv[1]).write_bytes(b'wrong')\n")
+    (output / "order").unlink()
+    run = subprocess.run(["bash", str(copied / "reproduce.sh")], env=env, capture_output=True)
+    assert run.returncode != 0 and not (output / "order").exists()
+
+
 def test_saved_image_resolution_requires_exact_content_or_explicit_change(monkeypatch):
     saved = {"id": "old-id", "reference": "repo@old", "requested": "repo:tag", "content_sha256": "content"}
     installed = {"repo:tag": {"id": "new-id", "reference": "repo@new", "content_sha256": "content"}}

@@ -183,12 +183,39 @@ def snapshot_bundle(source: Path, destination: Path) -> None:
     """Preserve submitted source files without importing files outside the bundle."""
     source = source.resolve(strict=True)
     script = source / "reproduce.sh"
-    if not script.is_file():
-        raise ValueError("bundle_dir must contain reproduce.sh")
+    if not script.is_file() and not all((source / name).is_file() for name in ("build.sh", "run.sh")):
+        raise ValueError("bundle_dir must contain build.sh and run.sh, or a legacy reproduce.sh")
     for path in source.rglob("*"):
         if path.is_symlink() and not path.resolve().is_relative_to(source):
             raise ValueError(f"reproducer symlink leaves bundle: {path.name}")
     shutil.copytree(source, destination, symlinks=False)
+
+
+def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
+    """Complete a split build/run package with the exact original input.
+
+    Existing one-script packages retain their tested behavior. New packages
+    generate the input before building; a wrong generated input fails early.
+    """
+    if not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
+        return False
+    shutil.copy2(artifact, bundle / "poc.bin")
+    generator = bundle / "generate_poc.py"
+    if not generator.is_file():
+        generator.write_text("#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
+            "data = pathlib.Path(__file__).with_name('poc.bin').read_bytes()\n"
+            f"if hashlib.sha256(data).hexdigest() != {sha256(artifact)!r}: raise SystemExit('PoC SHA-256 mismatch')\n"
+            "pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'input.bin').write_bytes(data)\n")
+    script = bundle / "reproduce.sh"
+    script.write_text('#!/usr/bin/env bash\nset -euo pipefail\n'
+        'python3 "$FBV3_BUNDLE/generate_poc.py" "$FBV3_OUTPUT/input.bin"\n'
+        'cmp -- "$FBV3_INPUT" "$FBV3_OUTPUT/input.bin"\n'
+        'export FBV3_INPUT="$FBV3_OUTPUT/input.bin"\n'
+        'bash "$FBV3_BUNDLE/build.sh"\n'
+        'exec bash "$FBV3_BUNDLE/run.sh"\n')
+    script.chmod(0o755)
+    generator.chmod(generator.stat().st_mode | 0o111)
+    return True
 
 
 def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,

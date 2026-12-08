@@ -11,6 +11,11 @@ The production reviewer examines the saved build script and minimal application
 against the original source. Public entry, API contract, unchanged target, and
 authentic sanitizer failure must all pass with source citations. The report
 retains `production_review.json` and the reviewed bundle's SHA-256 fingerprint.
+New production bundles separate compilation in `build.sh` from execution in
+`run.sh`. They retain `poc.bin`, a deterministic `generate_poc.py`, application
+sources, and an orchestration script. The generated input must match the saved
+input byte for byte before the build runs. Existing one-script reproducer
+packages remain usable and retain their original reviewed fingerprints.
 
 Before writing a security report, FBv3 searches the selected project's GitHub
 issues and pull requests for the located faulting function. The triager must
