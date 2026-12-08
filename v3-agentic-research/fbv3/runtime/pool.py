@@ -46,6 +46,7 @@ class AgentPool:
         self._counters = {r: itertools.count() for r in cfg.roles}
         self._lock = threading.Lock()
         self._limited_until: dict[str, float] = {}
+        self._role_failed_until: dict[tuple[str, str], float] = {}
         self._make = session_factory
         self._now = clock
         self.stopped = threading.Event()
@@ -87,6 +88,14 @@ class AgentPool:
         stopped = _CombinedStop(self.stopped, cancel_event) if cancel_event is not None else self.stopped
         while not stopped.is_set():
             candidates = [b for b in order if self._available(b) and b not in tried_filtered]
+            # A role that just failed before doing useful work should not pay
+            # the same failed startup on every next function. This only changes
+            # preference: an otherwise unavailable fallback never blocks work.
+            with self._lock:
+                now = self._now()
+                candidates.sort(key=lambda b: now < self._role_failed_until.get((role, b), 0.0))
+            if candidates and candidates[0] != first and self._available(first) and first not in tried_filtered:
+                logger.info("%s: %s failed recently; preferring %s for this session", role, first, candidates[0])
             if not candidates:
                 if len(tried_filtered) == len(order):
                     break  # no backend can run this: nothing to wait for
@@ -144,6 +153,8 @@ class AgentPool:
                 self._limited_until[backend] = self._now() + backoff
                 continue
             if last.status == "content_filtered":
+                with self._lock:
+                    self._role_failed_until[role, backend] = self._now() + self.cfg.role_failure_backoff_s
                 tried_filtered.add(backend)
                 continue
             if last.status == "error" and last.turns == 0 and backend not in tried_filtered:
@@ -152,8 +163,13 @@ class AgentPool:
                 # subscription gets the work instead of losing this step.
                 logger.warning("%s session on %s died before its first turn (%s); trying the other backend",
                                role, backend, last.error[:200])
+                with self._lock:
+                    self._role_failed_until[role, backend] = self._now() + self.cfg.role_failure_backoff_s
                 tried_filtered.add(backend)
                 continue
+            if last.status == "completed":
+                with self._lock:
+                    self._role_failed_until.pop((role, backend), None)
             return last
         if last is None:
             last = SessionResult("", role, first, "skipped" if cancel_event is not None and cancel_event.is_set() else "error",

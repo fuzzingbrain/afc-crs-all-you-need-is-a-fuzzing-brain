@@ -306,9 +306,9 @@ fbv3 run --backend claude --set agents.fallback=false --project libyaml ...
 
 ## Install
 
-FBv3 drives two agent CLIs that you install and log in yourself. It never
-handles a credential: it runs `claude` and `codex` as you, on the subscription
-each one is already logged in with, and strips every API-key variable out of a
+FBv3 drives two agent CLIs that you install and log in yourself. It runs
+`claude` and `codex` on the subscription each one is already logged in with,
+and strips every API-key variable out of a
 session's environment so neither can quietly fall back to metered billing.
 
 **1. The two agent CLIs.** Follow their own instructions -- they change, and
@@ -322,6 +322,11 @@ theirs is the version that is right:
 A Claude.ai (Pro/Max) and a ChatGPT (Plus/Pro) plan respectively. You can run
 on one of them alone -- set every role's backend to it -- but with both, a role
 that one backend refuses or rate-limits is retried on the other.
+After a role is refused or fails before its first turn, the pool prefers the
+other available backend for that role for five minutes. It then retries the
+configured preference. Set `agents.role_failure_backoff_s=0` to disable this
+temporary preference, or `agents.fallback=false` to use only the configured
+backend. Every attempted session remains in the run history.
 
 **2. Docker**, with your user able to run it (`docker ps` must work without
 `sudo`). Builds and fuzzers run in containers, each memory- and CPU-capped.

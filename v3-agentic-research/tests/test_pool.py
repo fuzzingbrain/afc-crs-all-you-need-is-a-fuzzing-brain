@@ -116,6 +116,35 @@ def test_a_role_refused_by_both_backends_gives_up():
     assert len(FakeSession.calls) == 2  # no endless retry loop
 
 
+def test_repeated_role_failure_temporarily_prefers_a_working_fallback():
+    p, _ = pool(role_failure_backoff_s=90)
+    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    assert go(p).backend == "claude"
+    assert go(p).backend == "claude"
+    assert FakeSession.calls.count(("finder", "codex")) == 1
+    p.clock.sleep(90)
+    assert go(p).backend == "claude"
+    assert FakeSession.calls.count(("finder", "codex")) == 2
+
+
+def test_role_failure_preference_never_blocks_the_only_available_backend():
+    p, _ = pool()
+    FakeSession.script = {("finder", "codex"): ["error", "completed"]}
+    assert go(p).backend == "claude"
+    p._limited_until["claude"] = p.clock() + 300
+    assert go(p).backend == "codex"
+    assert ("finder", "codex") not in p._role_failed_until
+
+
+def test_zero_role_backoff_and_disabled_fallback_preserve_backend_choice():
+    p, _ = pool(role_failure_backoff_s=0)
+    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    go(p); go(p)
+    assert FakeSession.calls.count(("finder", "codex")) == 2
+    p, _ = pool(fallback=False)
+    assert go(p).backend == "codex"
+
+
 def test_a_rate_limit_falls_back_then_the_backend_is_held_out():
     p, _ = pool()
     FakeSession.script = {("finder", "codex"): ["rate_limited"]}

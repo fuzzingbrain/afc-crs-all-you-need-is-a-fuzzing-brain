@@ -139,6 +139,7 @@ class AgentsConfig:
     alternate: tuple[str, ...] = ()  # roles that alternate claude/codex per session
     rate_limit_backoff_s: int = 300  # first wait when every backend is rate limited
     rate_limit_backoff_max_s: int = 3600
+    role_failure_backoff_s: int = 300  # prefer another backend after an immediate role failure
     roles: dict[str, RoleConfig] = field(default_factory=_default_roles)
 
 
@@ -441,6 +442,10 @@ class Task:
             raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
+        if self.agents.rate_limit_backoff_s <= 0 or self.agents.rate_limit_backoff_max_s < self.agents.rate_limit_backoff_s:
+            raise ConfigError("agent rate-limit backoffs must be positive and ordered")
+        if self.agents.role_failure_backoff_s < 0:
+            raise ConfigError("agents.role_failure_backoff_s must be nonnegative")
         for role, rc in self.agents.roles.items():
             if rc.timeout_s <= 0 or rc.max_turns <= 0:
                 raise ConfigError(f"agents.roles.{role} time and turn limits must be positive")
