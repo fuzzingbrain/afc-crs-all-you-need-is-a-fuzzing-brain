@@ -163,6 +163,12 @@ def add_commands(sub) -> None:
     p.add_argument("run_dir")
     p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
     p.set_defaults(func=export)
+    from fbv3.sarif import command as sarif_command
+    p = sub.add_parser("sarif", help="export current reportable findings in SARIF 2.1.0 format")
+    p.add_argument("run_dir")
+    p.add_argument("-o", "--output", help="destination file (default: <run>/results.sarif)")
+    p.add_argument("--all", action="store_true", help="include findings that are not reportable as review notes")
+    p.set_defaults(func=sarif_command)
     p = sub.add_parser("verify-bundle", help="verify every archived file without extracting or running it")
     p.add_argument("archive")
     p.add_argument("--json", action="store_true")

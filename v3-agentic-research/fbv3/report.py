@@ -43,9 +43,17 @@ def _bucket(rows: list[dict], key: str) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
+def is_reportable(finding: dict) -> bool:
+    """Use the same current verification gates for every report format."""
+    from fbv3.triage import current_verification
+    return bool(finding.get("status") == "confirmed" and current_verification(finding)
+                and finding.get("upstream_status") not in
+                ("accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected")
+                and not (finding.get("existing_issue_gate") or {}).get("matched"))
+
+
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
               logic_groups: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
-    from fbv3.triage import current_verification
     run = store.run()
     sessions = store.sessions()
     vhs = store.vhs()
@@ -75,10 +83,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "logic_groups": logic_groups or [],
         "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
-        "reportable_bugs": sum(t["status"] == "confirmed" and current_verification(t)
-                               and t.get("upstream_status") not in ("accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected")
-                               and not (t.get("existing_issue_gate") or {}).get("matched")
-                               for t in triages),
+        "reportable_bugs": sum(is_reportable(t) for t in triages),
         "vhs": {
             "total": len(vhs),
             "by_status": _bucket(vhs, "status"),
@@ -424,6 +429,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
 def write_markdown(store, summary: dict, run_dir: Path) -> Path:
     path = Path(run_dir) / "report.md"
     path.write_text(markdown(store, summary, run_dir))
+    from fbv3.sarif import write
+    write(store, run_dir)
     return path
 
 def load(run_dir: Path) -> dict:

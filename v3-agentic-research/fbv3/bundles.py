@@ -47,6 +47,8 @@ def export_bundle(run_dir: Path, destination: Path | None = None) -> Path:
         raise ConfigError("write the archive outside the run directory")
     dest.parent.mkdir(parents=True, exist_ok=True)
     entries = [root / "result.json", root / "report.md"]
+    if (root / "results.sarif").is_file():
+        entries.append(root / "results.sarif")
     for parent, directories, files in os.walk(root / "results", followlinks=False):
         entries.append(Path(parent))
         entries.extend(Path(parent) / name for name in sorted(files))

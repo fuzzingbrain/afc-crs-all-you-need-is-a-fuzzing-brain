@@ -338,7 +338,14 @@ When it finishes:
 cat runs/libyaml/report.md        # written by every run
 fbv3 view runs/libyaml            # the counts
 fbv3 view runs/libyaml --report   # the same report on stdout
+fbv3 sarif runs/libyaml -o results.sarif  # verified, reportable findings for CI
 ```
+
+Every report refresh also writes `results.sarif` using SARIF 2.1.0. It includes
+only currently reportable findings, with repository-relative source locations
+and stable root-cause fingerprints. `fbv3 sarif RUN --all` also exports pending,
+rejected, and already-known findings as review notes. SARIF export does not
+upload anything; use your CI platform's normal SARIF upload step.
 
 The report is the point. It names the harness it wrote and where the source
 is, then every hypothesis the finder raised with the verifier's answer to it --
