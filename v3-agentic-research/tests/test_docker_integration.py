@@ -57,6 +57,8 @@ pytestmark = pytest.mark.docker
 @pytest.fixture(scope="module", autouse=True)
 def _requires_image():
     if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
         pytest.skip(f"{IMAGE} is not pulled")
     yield
     docker.kill_run_containers(RUN_ID)

@@ -39,6 +39,8 @@ reuse it. The tests cap each container and remove only containers carrying
 their own run labels. To use an existing compatible OSS-Fuzz zlib image, set
 `FBV3_TEST_IMAGE` and, if its harness has a different location,
 `FBV3_TEST_OVERLAY`.
+An explicitly selected image must be available; otherwise the integration
+suite fails instead of reporting an entirely skipped successful run.
 
 For a complete source-to-report check, use a real checkout and the portable
 instructions in [portable.md](portable.md). Keep a finite whole-run budget:
