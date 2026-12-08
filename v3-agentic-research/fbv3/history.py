@@ -30,7 +30,7 @@ def _read(path: Path) -> dict:
 
 def _changes(before: dict, after: dict) -> dict:
     changes = {}
-    for key in ("status", "upstream_status", "reason", "input_sha256", "feedback_pending"):
+    for key in ("status", "upstream_status", "reason", "input_sha256", "feedback_pending", "disclosure"):
         if before.get(key) != after.get(key):
             changes[key] = {"before": before.get(key), "after": after.get(key)}
     old, new = before.get("analysis") or {}, after.get("analysis") or {}

@@ -1,0 +1,79 @@
+import json
+
+import pytest
+import yaml
+
+from fbv3 import cli, disclosure, report, triage
+from fbv3.config import ConfigError
+from fbv3.store import Store
+
+
+def finding(root):
+    store = Store(root)
+    store.start_run("test", {"name": "test", "project": "lib"})
+    dest = root / "results/findings/f-one"
+    dest.mkdir(parents=True)
+    artifact = dest / "crash_input.bin"
+    artifact.write_bytes(b"original")
+    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one",
+        crash_class="heap-buffer-overflow", artifact=str(artifact), output_tail="")
+    rec = {"id": "f-one", "project": "lib", "lg": "f", "status": "needs_review",
+           "crash_ids": [cid], "report": "results/findings/f-one/report.md"}
+    triage.write_finding(dest, rec, store.crashes()[0], {})
+    store.set_triage("f-one", "f", "needs_review", rec)
+    store.end_run("completed")
+    store.close()
+    return dest
+
+
+def test_local_disclosure_updates_o2_metadata_without_promoting_verification(tmp_path):
+    root = tmp_path / "run"
+    dest = finding(root)
+    patch = tmp_path / "change.diff"
+    patch.write_text("--- a/parse.c\n+++ b/parse.c\n")
+    result = disclosure.update(root, "f-one", {"status": "submitted", "date_submitted": "2026-12-01",
+        "submission": {"channel": "GitHub", "link": "https://github.com/o/p/issues/1"},
+        "advisory": {"cve": "CVE-2026-12345"}, "fix": {"commit": "abc", "fixed_version": "1.2"}}, patch=patch)
+    assert result["status"] == "submitted" and result["fix"]["patch_sha256"] == triage.sha256(patch)
+    meta = yaml.safe_load((dest / "vuln.yaml").read_text())
+    assert meta["id"] == meta["advisory"]["cve"] == "CVE-2026-12345"
+    assert meta["fix"]["patch_file"] == "disclosure/patch.diff"
+    assert (dest / meta["fix"]["patch_file"]).read_bytes() == patch.read_bytes()
+    assert json.loads((dest / "triage.json").read_text())["status"] == "needs_review"
+    assert not report.load(root)["reportable_bugs"]
+    old = next((root / "results/history").iterdir())
+    assert "Disclosure" not in (old / "report.md").read_text()
+    assert "disclosure metadata" in (old / "revision.json").read_text()
+    assert disclosure.update(root, "f-one", {}) == result
+
+
+@pytest.mark.parametrize("changes", [{"status": "fixed"}, {"date_confirmed": "2026-02-31"},
+    {"submission": {"link": "https://user:secret@example.com/issue"}},
+    {"advisory": {"cve": "unassigned"}}, {"production_verified": True}])
+def test_invalid_disclosure_does_not_change_the_report(tmp_path, changes):
+    root = tmp_path / "run"
+    dest = finding(root)
+    original = (dest / "report.md").read_bytes()
+    with pytest.raises(ConfigError):
+        disclosure.update(root, "f-one", changes)
+    assert (dest / "report.md").read_bytes() == original
+    assert not (root / "results/history").exists()
+
+
+def test_only_verified_maintainer_feedback_sets_official_record_status():
+    item = {"decision": "fixed", "message": "Fixed upstream.",
+            "document": {"url": "https://github.com/o/p/issues/1", "verified_maintainer": False}}
+    assert disclosure.metadata({"upstream_feedback": [item]})["status"] == "recorded"
+    item["document"]["verified_maintainer"] = True
+    result = disclosure.metadata({"upstream_feedback": [item]})
+    assert result["status"] == "confirmed" and result["fix"]["status"] == "fixed"
+    assert result["date_fixed"] == ""
+    assert disclosure.metadata({"upstream_feedback": [item], "disclosure": {"status": "submitted"}})["status"] == "submitted"
+    item["recorded_at_ns"] = 20
+    assert disclosure.metadata({"upstream_feedback": [item], "disclosure": {"status": "submitted"},
+                                "disclosure_updated_at_ns": 10})["status"] == "confirmed"
+
+
+def test_disclosure_parser_preserves_file_paths():
+    args = cli.build_parser().parse_args(["disclosure", "run", "f-one", "--response-file", "reply.txt", "--patch", "fix.diff"])
+    assert args.response_file == "reply.txt" and args.patch == "fix.diff"

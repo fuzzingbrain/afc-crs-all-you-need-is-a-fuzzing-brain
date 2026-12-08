@@ -1,0 +1,188 @@
+"""Local disclosure metadata, separate from technical verification gates."""
+
+from __future__ import annotations
+
+import copy
+import datetime
+import json
+import re
+import shutil
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fbv3.config import ConfigError
+
+
+def metadata(record: dict) -> dict:
+    result = {"id": "", "status": "recorded", "date_submitted": "", "date_confirmed": "", "date_fixed": "",
+              "submission": {"channel": "", "link": "", "response": ""},
+              "advisory": {"cve": "", "link": ""},
+              "fix": {"status": "", "commit": "", "link": "", "patch_file": "", "fixed_version": ""}}
+    verified = [item for item in record.get("upstream_feedback", [])
+                if (item.get("document") or {}).get("verified_maintainer") is True]
+    if verified:
+        latest = verified[-1]
+        result["submission"].update(channel="GitHub", link=latest["document"].get("url", ""),
+                                     response=latest.get("message", ""))
+        if latest.get("decision") in ("accepted", "fixed"):
+            result["status"] = "confirmed"
+        if latest.get("decision") == "fixed":
+            result["fix"]["status"] = "fixed"
+    for key, value in (record.get("disclosure") or {}).items():
+        if key in ("submission", "advisory", "fix") and isinstance(value, dict):
+            result[key].update(value)
+        else:
+            result[key] = value
+    if verified and record.get("disclosure_updated_at_ns") and verified[-1].get("recorded_at_ns", 0) > record["disclosure_updated_at_ns"]:
+        if verified[-1].get("decision") in ("accepted", "fixed"):
+            result["status"] = "confirmed"
+        if verified[-1].get("decision") == "fixed":
+            result["fix"]["status"] = "fixed"
+    return result
+
+
+def _date(value: str) -> str:
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except ValueError as exc:
+        raise ConfigError("disclosure dates use YYYY-MM-DD") from exc
+    if parsed.isoformat() != value:
+        raise ConfigError("disclosure dates use YYYY-MM-DD")
+    return value
+
+
+def _url(value: str) -> str:
+    parsed = urlparse(value)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.username or parsed.password:
+        raise ConfigError("disclosure links must be HTTP(S) URLs without credentials")
+    return value
+
+
+def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None = None) -> dict:
+    from fbv3.history import record_revision
+    from fbv3.locks import run_lock
+    from fbv3.policy_cli import refresh_report
+    from fbv3.store import Store
+    from fbv3.triage import _read, sha256, write_finding
+
+    root = run_dir.resolve()
+    if not (root / "fbv3.sqlite").is_file():
+        raise ConfigError(f"no run found in {root}")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", finding_id):
+        raise ConfigError("select one saved finding ID")
+    schema = {"status": None, "date_submitted": None, "date_confirmed": None, "date_fixed": None,
+              "submission": {"channel", "link", "response"}, "advisory": {"cve", "link"},
+              "fix": {"status", "commit", "link", "fixed_version"}}
+    if set(changes) - schema.keys() or any(
+        (not isinstance(value, str) if schema[key] is None else
+         not isinstance(value, dict) or set(value) - schema[key] or any(not isinstance(item, str) for item in value.values()))
+        for key, value in changes.items()):
+        raise ConfigError("unknown or invalid disclosure metadata fields")
+    if changes.get("status") not in (None, "recorded", "submitted", "confirmed"):
+        raise ConfigError("disclosure status must be recorded, submitted, or confirmed")
+    if (changes.get("fix") or {}).get("status") not in (None, "fixed", "pending"):
+        raise ConfigError("fix status must be fixed or pending")
+    for key in ("date_submitted", "date_confirmed", "date_fixed"):
+        if changes.get(key):
+            _date(changes[key])
+    for group in ("submission", "advisory", "fix"):
+        if (changes.get(group) or {}).get("link"):
+            _url(changes[group]["link"])
+    cve = (changes.get("advisory") or {}).get("cve")
+    if cve and not re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,}", cve):
+        raise ConfigError("CVE must use CVE-YYYY-NNNN format")
+    if cve:
+        changes = {**changes, "id": cve}
+    if patch is not None and (not patch.is_file() or patch.is_symlink()):
+        raise ConfigError("--patch needs an existing regular patch file")
+    with run_lock(root, "disclosure"):
+        store = Store(root)
+        try:
+            rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
+            if not rows or rows[0]["status"] == "running":
+                raise ConfigError("disclosure metadata requires a finished run")
+            store.run_id = rows[0]["id"]
+            rec = next((item for item in store.triages() if item["id"] == finding_id), None)
+            dest = root / "results/findings" / finding_id
+            if rec is None or not dest.is_dir() or dest.is_symlink():
+                raise ConfigError(f"unknown or missing finding {finding_id}")
+            if not changes and patch is None:
+                return metadata(rec)
+            crash = next((item for item in store.crashes() if item["id"] in rec.get("crash_ids", [])), None)
+            if crash is None:
+                raise ConfigError("the finding's original crash record is missing")
+            previous = root / "results/history" / (finding_id + "-disclosure-" + uuid.uuid4().hex[:12])
+            previous.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(dest, previous, symlinks=True)
+            record_revision(previous, cause="disclosure metadata")
+            values = copy.deepcopy(rec.get("disclosure") or {})
+            for key, value in changes.items():
+                if isinstance(value, dict):
+                    values.setdefault(key, {}).update(value)
+                else:
+                    values[key] = value
+            if patch is not None:
+                target = dest / "disclosure/patch.diff"
+                if target.is_symlink() or target.parent.is_symlink():
+                    raise ConfigError("saved disclosure files must not be symbolic links")
+                target.parent.mkdir(exist_ok=True)
+                if patch.resolve() != target.resolve():
+                    shutil.copyfile(patch, target)
+                values.setdefault("fix", {}).update(patch_file="disclosure/patch.diff", patch_sha256=sha256(target))
+            rec["disclosure"] = values
+            rec["disclosure_updated_at_ns"] = time.time_ns()
+            write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
+            store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+            store.emit("disclosure_updated", finding_id=finding_id, fields=sorted(changes), patch=patch is not None)
+            refresh_report(store, root)
+            return metadata(rec)
+        finally:
+            store.close()
+
+
+def command(args) -> int:
+    changes = {}
+    for argument, path in (("status", "status"), ("submitted_at", "date_submitted"),
+            ("confirmed_at", "date_confirmed"), ("fixed_at", "date_fixed"),
+            ("channel", "submission.channel"), ("url", "submission.link"),
+            ("cve", "advisory.cve"), ("advisory_url", "advisory.link"),
+            ("fix_status", "fix.status"), ("fix_commit", "fix.commit"),
+            ("fix_url", "fix.link"), ("fixed_version", "fix.fixed_version")):
+        value = getattr(args, argument, None)
+        if value is not None:
+            keys = path.split(".")
+            if len(keys) == 1:
+                changes[keys[0]] = value
+            else:
+                changes.setdefault(keys[0], {})[keys[1]] = value
+    if args.response_file:
+        try:
+            changes.setdefault("submission", {})["response"] = Path(args.response_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(f"cannot read response file: {exc}") from exc
+    result = update(Path(args.run_dir), args.finding, changes, patch=Path(args.patch) if args.patch else None)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
+def add_command(sub) -> None:
+    p = sub.add_parser("disclosure", help="view or record local submission, advisory, and fix metadata")
+    p.add_argument("run_dir")
+    p.add_argument("finding")
+    p.add_argument("--status", choices=("recorded", "submitted", "confirmed"))
+    p.add_argument("--channel")
+    p.add_argument("--url", help="existing submission URL")
+    p.add_argument("--response-file", help="file containing the maintainer response")
+    p.add_argument("--submitted-at", metavar="YYYY-MM-DD")
+    p.add_argument("--confirmed-at", metavar="YYYY-MM-DD")
+    p.add_argument("--fixed-at", metavar="YYYY-MM-DD")
+    p.add_argument("--cve")
+    p.add_argument("--advisory-url")
+    p.add_argument("--fix-status", choices=("fixed", "pending"))
+    p.add_argument("--fix-commit")
+    p.add_argument("--fix-url")
+    p.add_argument("--fixed-version")
+    p.add_argument("--patch", help="local patch to retain with the report")
+    p.set_defaults(func=command)

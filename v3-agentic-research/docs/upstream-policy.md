@@ -170,6 +170,23 @@ submission gates. New revisions record when and why they were archived.
 The command also reads an exported archive created with `--include-history`;
 it does not need Docker, an agent login, or upstream network access.
 
+Record an existing submission, advisory, or fix locally with `disclosure`:
+
+```bash
+fbv3 disclosure runs/mylib FINDING_ID --status submitted \
+  --channel GitHub --url https://github.com/OWNER/REPO/issues/123 --submitted-at 2026-12-01
+fbv3 disclosure runs/mylib FINDING_ID --cve CVE-2026-12345 \
+  --fix-status fixed --fix-commit COMMIT --fixed-version 1.2.3 --patch fix.diff
+```
+
+These commands update the O2-compatible `vuln.yaml` and report, preserve the
+previous revision, and retain an optional patch with its SHA-256. With no
+options the command prints the current metadata. Retriage retains disclosure
+metadata and patch files. Verified maintainer feedback marked `accepted` or
+`fixed` also supplies the official acknowledgement in `vuln.yaml`; dates,
+release versions, and advisory IDs are never guessed. Recording a disclosure
+does not bypass any technical verification gate or post anything upstream.
+
 Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON
 distinguishes confirmed technical findings from `reportable_bugs` that satisfy

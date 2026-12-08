@@ -303,8 +303,13 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     store.close()
 
 
+def test_retriage_keeps_disclosure_metadata_and_saved_patch(tmp_path, monkeypatch):
+    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed", prior_disclosure=True)
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
-                    production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0):
+                    production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
+                    prior_disclosure=False):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -322,6 +327,15 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     store.add_crash("fuzz", fields["signature"], fields["signature_short"],
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
                     top_frames=fields["top_frames"], output_tail=TRACE)
+    if prior_disclosure:
+        fid = "fuzz-" + fields["signature_short"]
+        previous = run_dir / "results/findings" / fid
+        (previous / "disclosure").mkdir(parents=True)
+        (previous / "disclosure/patch.diff").write_text("saved patch\n")
+        old = {"id": fid, "project": "p", "lg": "fuzz", "status": "needs_review",
+               "disclosure": {"status": "submitted", "fix": {"patch_file": "disclosure/patch.diff"}}}
+        triage._json(previous / "triage.json", old)
+        store.set_triage(fid, "fuzz", "needs_review", old)
     if feedback_response is not None:
         store.add_feedback(triage.upstream.new_feedback(project="p", finding_id="fuzz-" + fields["signature_short"],
             decision="needs_information", message="Please establish public API reachability.", source="email:upstream/1"))
@@ -397,7 +411,10 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
         and production_verdict == "pass" and not mutate_bundle else "binary_reproduction=FP")
     assert all(section in (dest / "report.md").read_text() for section in
                ("## Summary", "Root Cause", "## PoC", "## Impact", "## Suggested Fix"))
-    assert "status: \"recorded\"" in (dest / "vuln.yaml").read_text()
+    assert ('status: "submitted"' if prior_disclosure else 'status: "recorded"') in (dest / "vuln.yaml").read_text()
+    if prior_disclosure:
+        assert records[0]["disclosure"]["status"] == "submitted"
+        assert (dest / "disclosure/patch.diff").read_text() == "saved patch\n"
     with tarfile.open(run_dir / "results/environment/source.tar.gz") as archive:
         assert "src/parse.c" in archive.getnames()
     summary = report.summarize(store)

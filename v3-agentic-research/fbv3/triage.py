@@ -473,6 +473,13 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
               "fix": {"status": "", "commit": "", "link": "", "fix_description": data.get("suggested_fix", "")},
               "notes": f"triage_status={record['status']}; {record.get('reason', '')}",
               "discoverer": record.get("discoverer", ""), "cwe": data.get("cwe", "")}
+    from fbv3.disclosure import metadata as disclosure_metadata
+    disclosure = disclosure_metadata(record)
+    for key, value in disclosure.items():
+        if isinstance(value, dict) and isinstance(fields.get(key), dict):
+            fields[key].update(value)
+        else:
+            fields[key] = value
     # JSON values are valid YAML scalars/collections; no runtime YAML dependency is needed.
     (dest / "vuln.yaml").write_text("\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items()) + "\n")
     trace = (dest / "sanitizer.log").read_text(errors="replace") if (dest / "sanitizer.log").is_file() else crash.get("output_tail", "")
@@ -532,6 +539,16 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         lines += ["", f"### Upstream feedback: {feedback['decision']}", "", f"Source: {feedback['source']}", "", feedback["message"]]
     if data.get("feedback_response"):
         lines += ["", "### Response to upstream feedback", "", data["feedback_response"]]
+    if record.get("disclosure") or disclosure["status"] != "recorded":
+        lines += ["", "## Disclosure", "", f"Record status: **{disclosure['status']}**."]
+        for label, value in (("Submission", disclosure["submission"].get("link")),
+                ("Submitted", disclosure.get("date_submitted")), ("Confirmed", disclosure.get("date_confirmed")),
+                ("Advisory", disclosure["advisory"].get("cve")), ("Advisory URL", disclosure["advisory"].get("link")),
+                ("Fix", disclosure["fix"].get("link") or disclosure["fix"].get("commit")),
+                ("Fixed version", disclosure["fix"].get("fixed_version")), ("Fixed", disclosure.get("date_fixed")),
+                ("Patch", disclosure["fix"].get("patch_file"))):
+            if value:
+                lines.append(f"- {label}: {value}")
     lines.append("")
     text = "\n".join(lines)
     (dest / "report.md").write_text(text)
@@ -609,6 +626,12 @@ class TriageStage:
         previous = next((r for r in self.store.triages() if r["id"] == fid), {})
         if previous.get("tracked_upstream"):
             rec["tracked_upstream"] = previous["tracked_upstream"]
+        if previous.get("disclosure"):
+            rec["disclosure"] = previous["disclosure"]
+            if previous.get("disclosure_updated_at_ns"):
+                rec["disclosure_updated_at_ns"] = previous["disclosure_updated_at_ns"]
+            if previous_dir is not None and (previous_dir / "disclosure").is_dir():
+                shutil.copytree(previous_dir / "disclosure", dest / "disclosure", symlinks=True)
         try:
             afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
             output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
