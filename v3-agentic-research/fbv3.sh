@@ -71,7 +71,7 @@ if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2
 fi
 recreate=(--no-recreate)
 if [[ "$action" == setup ]]; then recreate=(); fi
-"${compose[@]}" up --detach --wait --wait-timeout 180 --no-build "${recreate[@]}"
+"${compose[@]}" up --detach --wait --wait-timeout 180 --no-build ${recreate[@]+"${recreate[@]}"}
 if [[ "$action" == start ]]; then exit 0; fi
 if [[ "$action" == import-login ]]; then
     if [[ $# != 2 && ! ( $# == 4 && "${3:-}" == --from ) ]]; then
@@ -95,4 +95,4 @@ case "$action" in
         [[ -z "${GITHUB_TOKEN:-}" ]] || policy_env+=(--env GITHUB_TOKEN)
         ;;
 esac
-exec "${compose[@]}" exec "${tty[@]}" "${policy_env[@]}" --user fbv3 --workdir /workspace toolbox fbv3-container "$@"
+exec "${compose[@]}" exec ${tty[@]+"${tty[@]}"} ${policy_env[@]+"${policy_env[@]}"} --user fbv3 --workdir /workspace toolbox fbv3-container "$@"

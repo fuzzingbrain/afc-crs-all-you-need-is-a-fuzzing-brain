@@ -119,6 +119,46 @@ def test_shell_launcher_refuses_to_reassign_an_existing_workspace(fake_docker):
     assert not any("up" in json.loads(line) for line in commands.read_text().splitlines())
 
 
+@pytest.mark.parametrize("action", ["version", "setup"])
+def test_shell_launcher_accepts_empty_optional_argument_arrays(fake_docker, action):
+    executable = bash()
+    if not executable:
+        pytest.skip("Bash is unavailable")
+    workspace, commands, env = fake_docker
+    env.pop("GH_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
+    result = subprocess.run([executable, str(ROOT / "fbv3.sh"), "--workspace", str(workspace), action],
+                            env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    invocation = next(call for call in calls if "fbv3-container" in call)
+    assert invocation[-1] == action and "--env" not in invocation
+    up = next(call for call in calls if "up" in call)
+    assert ("--no-recreate" in up) == (action != "setup")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX pseudo-terminal required")
+def test_shell_launcher_accepts_an_interactive_terminal_without_optional_flags(fake_docker):
+    import pty
+    executable = bash()
+    if not executable:
+        pytest.skip("Bash is unavailable")
+    workspace, commands, env = fake_docker
+    env.pop("GH_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
+    master, slave = pty.openpty()
+    try:
+        result = subprocess.run([executable, str(ROOT / "fbv3.sh"), "--workspace", str(workspace), "version"],
+                                env=env, stdin=slave, stdout=slave, stderr=subprocess.PIPE, text=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+    finally:
+        os.close(slave)
+        os.close(master)
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    invocation = next(call for call in calls if "fbv3-container" in call)
+    assert "-T" not in invocation and "--env" not in invocation
+
+
 def test_powershell_legacy_argument_mode_reads_existing_workspace_labels(fake_docker):
     executable = shutil.which("pwsh")
     if not executable:
