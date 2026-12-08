@@ -904,7 +904,8 @@ def test_the_stage_length_bounds_each_session_in_it(tmp_path):
     assert short._bar("verifier") == 150  # and a verifier can follow that
 
     very_short = make(tmp_path / "c", duration_seconds=145)[0]
-    assert very_short._bar("mapper") == 50
+    assert very_short._budget("mapper") == 58
+    assert very_short._bar("mapper") == pytest.approx(145 / 3)
     assert very_short._enough_time("finder")
 
 

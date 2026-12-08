@@ -179,7 +179,7 @@ class DirectedRun:
         stage, which is also what stopped the seed agent from eating half of it.
         """
         configured = float(self.task.agents.roles[role].timeout_s)
-        return min(configured, max(150.0, self._stage_budget * SESSION_SHARE))
+        return min(configured, max(BAR_FLOOR, self._stage_budget * SESSION_SHARE))
 
     def _bar(self, role: str) -> float:
         """How much time a session of this role needs to be worth starting.
