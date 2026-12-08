@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from fbv3 import triage
 from fbv3.bundles import _safe_name, verify_bundle
+from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.fuzzer import is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature
@@ -30,7 +31,7 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"cannot read report metadata {path}: {exc}") from exc
 
 
-def _extract(path: Path, destination: Path) -> None:
+def _extract(path: Path, destination: Path, *, deadline: float | None = None) -> None:
     if destination.exists() or destination.is_symlink():
         raise ConfigError(f"extraction destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -41,6 +42,7 @@ def _extract(path: Path, destination: Path) -> None:
             # Validate the entire layout and write files before creating links.
             members = {}
             for item in archive.getmembers():
+                remaining_timeout(60, deadline)
                 name = item.name.rstrip("/") if item.isdir() else item.name
                 if not _safe_name(name) or (os.name == "nt" and ":" in name) or name in members or not (item.isfile() or item.isdir() or item.issym() or item.islnk()):
                     raise ConfigError(f"unsafe or repeated archive entry: {name}")
@@ -56,15 +58,19 @@ def _extract(path: Path, destination: Path) -> None:
                     if item.islnk() and (resolved not in members or not members[resolved].isfile()):
                         raise ConfigError(f"archive hardlink does not name a regular file: {name}")
             for name, item in members.items():
+                remaining_timeout(60, deadline)
                 target = temporary / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if item.isdir():
                     target.mkdir(exist_ok=True)
                 elif item.isfile():
                     with archive.extractfile(item) as source, target.open("xb") as output:
-                        shutil.copyfileobj(source, output)
+                        while block := source.read(1024 * 1024):
+                            remaining_timeout(60, deadline)
+                            output.write(block)
                     target.chmod((item.mode & 0o755) | 0o600)
             for name, item in members.items():
+                remaining_timeout(60, deadline)
                 if item.islnk():
                     os.link(temporary / posixpath.normpath(item.linkname), temporary / name)
                 elif item.issym():
@@ -110,7 +116,7 @@ def saved_fault(finding: Path) -> dict:
 
 def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = False,
                   image: str = "", allow_image_change: bool = False, timeout_s: int = 600,
-                  output: Path | None = None) -> dict:
+                  output: Path | None = None, deadline: float | None = None) -> dict:
     if timeout_s <= 0:
         raise ConfigError("--timeout must be positive")
     path = report_path.resolve()
@@ -123,7 +129,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
         verify_bundle(path)
         root.mkdir(parents=True)
         selected = root / "report"
-        _extract(path, selected)
+        _extract(path, selected, deadline=deadline)
     else:
         selected = path
     finding = _select(selected, finding_id)
@@ -137,7 +143,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     expected = saved_fault(finding)
     saved = environment["runner" if harness else "toolchain"]
     if image:
-        actual = triage._image_ref(image)
+        actual = triage._image_ref(image, deadline=deadline) if deadline is not None else triage._image_ref(image)
         if not actual.get("id"):
             raise ConfigError(f"requested reproduction image is not installed: {image}")
         exact = bool(actual["id"] == saved.get("id") or
@@ -147,7 +153,8 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             raise ConfigError("--image differs from the saved environment; use --allow-image-change to record the replacement")
         actual = {**actual, "original": saved, "changed": not exact}
     else:
-        actual = triage.resolve_image(saved, saved.get("requested", ""), allow_change=allow_image_change)
+        options = {"deadline": deadline} if deadline is not None else {}
+        actual = triage.resolve_image(saved, saved.get("requested", ""), allow_change=allow_image_change, **options)
     root.mkdir(parents=True, exist_ok=True)
     run_id = "replay-" + uuid.uuid4().hex
     result = {"finding_id": record.get("id", finding.name), "mode": "harness" if harness else "production",
@@ -163,7 +170,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             if recipe.get("runtime_sha256") and triage.bundle_fingerprint(runtime) != recipe["runtime_sha256"]:
                 raise ConfigError("the saved fuzzer runtime changed after triage")
             text, code = reproduce(image=actual["reference"], build_out=runtime, binary=binary,
-                artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=timeout_s)
+                artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=remaining_timeout(timeout_s, deadline))
             (root / "output.log").write_text(text)
             result.update(exit_code=code, matched=triage.same_fault(expected, text, code))
         else:
@@ -177,9 +184,9 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             archive = manifest_path.parent / "source.tar.gz"
             if original.get("source_sha256") and triage.sha256(archive) != original["source_sha256"]:
                 raise ConfigError("the saved source archive SHA-256 does not match")
-            _extract(archive, root / "source")
+            _extract(archive, root / "source", deadline=deadline)
             result.update(triage.run_reproducer(image=actual["reference"], source=root / "source/src",
-                artifact=artifact, bundle=bundle, out=root, expected=expected, run_id=run_id, timeout_s=timeout_s))
+                artifact=artifact, bundle=bundle, out=root, expected=expected, run_id=run_id, timeout_s=remaining_timeout(timeout_s, deadline)))
     except Exception as exc:
         result["error"] = str(exc)
         raise

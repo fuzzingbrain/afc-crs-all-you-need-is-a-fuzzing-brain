@@ -161,6 +161,8 @@ def add_commands(sub) -> None:
     add_collect_crashes(sub)
     from fbv3.disclosure import add_command as add_disclosure
     add_disclosure(sub)
+    from fbv3.verify_fix import add_command as add_verify_fix
+    add_verify_fix(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
     p.add_argument("--image", help="toolchain image to check")
     p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")

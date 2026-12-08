@@ -254,10 +254,11 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     return result
 
 
-def _image_ref(tag: str) -> dict:
+def _image_ref(tag: str, *, deadline: float | None = None) -> dict:
     if not tag:
         return {}
-    proc = docker.run(["docker", "image", "inspect", "--format", "{{json .}}", tag], timeout=60)
+    from fbv3.budget import remaining_timeout
+    proc = docker.run(["docker", "image", "inspect", "--format", "{{json .}}", tag], timeout=remaining_timeout(60, deadline))
     try:
         obj = json.loads(proc.stdout)
     except (ValueError, TypeError):
@@ -278,19 +279,20 @@ def _image_ref(tag: str) -> dict:
             "reference": digests[0] if digests else obj.get("Id") or tag}
 
 
-def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False) -> dict:
+def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False, deadline: float | None = None) -> dict:
     """Use a locally available exact image, preserving any explicit replacement."""
     refs = list(dict.fromkeys(filter(None, [saved.get("reference"), saved.get("id"),
                                          *(saved.get("digests") or [])])))
     if not saved.get("id") and not saved.get("content_sha256"):
         # Older reports may contain only a requested reference.
         refs = list(dict.fromkeys([*refs, saved.get("requested") or fallback]))
+    options = {"deadline": deadline} if deadline is not None else {}
     for ref in refs:
-        actual = _image_ref(ref)
+        actual = _image_ref(ref, **options)
         if actual.get("id"):
             return {**actual, "reference": ref, "original": saved, "changed": False}
     requested = fallback or saved.get("requested", "")
-    actual = _image_ref(requested)
+    actual = _image_ref(requested, **options)
     exact = bool(actual.get("id") and (actual["id"] == saved.get("id") or
                  (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"])))
     if exact or (allow_change and actual.get("id")):
