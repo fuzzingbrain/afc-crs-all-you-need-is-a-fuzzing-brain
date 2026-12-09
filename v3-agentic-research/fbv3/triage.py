@@ -632,7 +632,7 @@ def triage_priority(record: dict) -> int:
     """Spend retry time on unanswered feedback and unfinished evidence first."""
     if record.get("feedback_pending"):
         return 0
-    if record.get("status") in ("confirmed", "duplicate", "harness_issue", "out_of_scope", "harness_only", "unstable"):
+    if record.get("status") in ("confirmed", "duplicate", "not_reproduced", "harness_issue", "out_of_scope", "harness_only", "unstable"):
         return 4
     if not record.get("basic_verified"):
         return 1

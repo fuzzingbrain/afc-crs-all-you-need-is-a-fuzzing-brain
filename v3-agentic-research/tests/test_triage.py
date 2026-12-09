@@ -372,6 +372,7 @@ def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_pa
         ("partial", {"basic_verified": True}),
         ("feedback", {"feedback_pending": True, "production_verified": True}),
         ("resolved", {"status": "harness_only"}),
+        ("clean_replay", {"status": "not_reproduced"}),
     ]
     for short, fields in cases:
         store.add_crash("fuzz", short, short, artifact="missing")
@@ -380,8 +381,8 @@ def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_pa
             store.set_triage(record["id"], "fuzz", record["status"], record)
     def names(**kwargs):
         return [group[0]["signature_short"] for group in triage.finding_queue(store, "fuzz", **kwargs)]
-    assert names() == ["feedback", "fresh", "partial", "policy", "resolved"]
-    assert names(skip_ids={"fuzz-feedback", "fuzz-fresh"}) == ["partial", "policy", "resolved"]
+    assert names() == ["feedback", "fresh", "partial", "policy", "resolved", "clean_replay"]
+    assert names(skip_ids={"fuzz-feedback", "fuzz-fresh"}) == ["partial", "policy", "resolved", "clean_replay"]
     assert names(only_id="fuzz-policy") == ["policy"]
     store.close()
 
