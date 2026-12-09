@@ -121,5 +121,6 @@ def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: 
                 "output_tail": text[-2000:]}
     out = judge(text, seconds=seconds, min_edges=min_edges, min_exec_s=min_exec_s, harness_names=harness_names)
     out["seconds"] = seconds
+    out["corpus_dir"] = corpus
     out["output_tail"] = text[-(5000 if out["verdict"] in ("crash", "no_run") else 1500):]
     return out

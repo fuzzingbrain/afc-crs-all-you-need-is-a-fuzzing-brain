@@ -161,6 +161,25 @@ def test_an_instrumented_build_passes_and_carries_both_builds(tmp_path, monkeypa
     assert store.harnesses()[0]["status"] == "integrated"
 
 
+def test_analysis_selected_entry_is_replayed_with_smoke_inputs(tmp_path, monkeypatch):
+    stage, pool, store, ws, built = make(tmp_path, monkeypatch, max_rounds=2)
+    stage.task.stages = ("analysis", "integrate", "directed")
+    monkeypatch.setattr(ws, "to_host", lambda path: ws.path(path.removeprefix("/ws/")), raising=False)
+    pool.files["integrator"] = submission(tmp_path)
+    probes = []
+    def replay(**kw):
+        probes.append(kw)
+        reached = kw.get("corpus_dir") is not None and len(probes) >= 4
+        return [FunctionRow("mylib_parse", "/src/mylib.c", 1, 10, int(reached))], ""
+    monkeypatch.setattr(integrate, "instrumented_functions", replay)
+    outcome = stage.run(Target("mylib_parse"))
+    assert outcome.status == "integrated" and len(probes) == 4
+    assert "never executed" in pool.prompts[1][2]
+    assert str(probes[-1]["corpus_dir"]).startswith(str(ws.path("logs/smoke-")))
+    assert probes[-1]["memory_mb"] == stage.cfg.build_memory_mb
+    assert json.loads(store.harness_rounds("integrate")[-1]["gate"])["entry_reachability"]["passed"]
+
+
 def test_integration_builds_use_the_saved_source_when_original_changes(tmp_path, monkeypatch):
     stage, pool, _, ws, built = make(tmp_path, monkeypatch)
     original = tmp_path / "src" / "mylib.c"

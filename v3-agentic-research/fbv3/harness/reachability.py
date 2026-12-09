@@ -1,0 +1,23 @@
+"""Independent coverage evidence that a selected public entry really ran."""
+
+from fbv3.fuzz.coverage import function_aliases
+
+
+def check_entry(rows, function: str, *, error: str = "") -> dict:
+    exact = [row for row in rows if row.name == function]
+    candidates = exact or [row for row in rows if function in function_aliases(row.name)]
+    names = {row.name for row in candidates}
+    if not error and not exact and len(names) > 1:
+        error = "ambiguous entry symbol; use the qualified source symbol: " + ", ".join(sorted(names))
+    matches = [row.to_dict() for row in candidates]
+    return {"function": function, "passed": not error and any(row["execution_count"] > 0 for row in matches),
+            "located": bool(matches), "matches": matches, "error": error}
+
+
+def feedback(result: dict) -> str:
+    if result["error"]:
+        return "The independent entry-point coverage replay failed: " + result["error"]
+    detail = "is linked but was never executed" if result["located"] else "does not appear in the project's coverage mapping"
+    return (f"The selected entry point {result['function']} {detail}. Other coverage does not prove that this entry works. "
+            "Check its exact public API, initialization, input format, and error paths. Reuse valid examples or seed inputs "
+            "and ensure the harness calls the selected entry. Rebuild and submit the corrected harness.")

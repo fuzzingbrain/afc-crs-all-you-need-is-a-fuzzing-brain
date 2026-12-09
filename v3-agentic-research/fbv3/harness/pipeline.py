@@ -98,6 +98,9 @@ def _gate_text(g: dict) -> str:
              f"exec/s {sm.get('exec_s')}" + (f"; {sm['detail']}" if sm.get("detail") else "")]
     for f in g["findings"]:
         lines.append(f"{f['principle']} [{f['severity']}] line {f['line']}: {f['message']}")
+    if entry := g.get("entry_reachability"):
+        from fbv3.harness.reachability import feedback
+        lines.append(f"selected entry {entry['function']}: executed" if entry["passed"] else feedback(entry))
     return "\n".join(lines)
 
 
@@ -248,6 +251,8 @@ class HarnessStage:
                      harness_names=names)
             cand = {"overlay": sub["overlay"], "binary": binary, "build_out": str(build_out), "code": code,
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
+            if g["reviewable"] and "analysis" in self.task.stages:
+                self._check_entry(target, slug, round_no, cand)
             if g["passed"]:
                 best = cand
             review: dict = {}
@@ -290,6 +295,24 @@ class HarnessStage:
             return outcome
         return self._finalise(target, slug, best, outcome)
 
+    def _check_entry(self, target: Target, slug: str, round_no: int, cand: dict) -> None:
+        from fbv3.fuzz import coverage
+        from fbv3.harness.reachability import check_entry
+
+        result = self._build_final(cand, "coverage", self.ws.path(f"builds/{slug}/entry-{round_no}"))
+        if result.ok:
+            rows, error = coverage.collect_functions(
+                self.ws, coverage_binary=self.ws.to_container(Path(result.out_dir) / cand["binary"]),
+                corpus_dir=cand["gate"]["smoke"]["corpus_dir"], timeout_s=pool_timeout(self.pool, 180))
+        else:
+            rows, error = [], "coverage build failed: " + result.error
+        evidence = check_entry(rows, target.function, error=error)
+        cand["gate"]["entry_reachability"] = evidence
+        if evidence["passed"]:
+            cand["coverage_out"] = result.out_dir
+        else:
+            cand["gate"]["passed"] = cand["gate"]["reviewable"] = False
+
     def _finalise(self, target: Target, slug: str, best: dict, outcome: HarnessOutcome) -> HarnessOutcome:
         hc = self.task.harness
         final = self.ws.path(f"final/{slug}")
@@ -299,7 +322,14 @@ class HarnessStage:
         shutil.rmtree(addr, ignore_errors=True)
         shutil.copytree(best["build_out"], addr, symlinks=True)
         builds["address"] = str(addr)
-        for san in ["coverage", *[s for s in hc.sanitizers if s != "address"]]:
+        if best.get("coverage_out"):
+            cov = final / "coverage"
+            shutil.rmtree(cov, ignore_errors=True)
+            shutil.copytree(best["coverage_out"], cov, symlinks=True)
+            builds["coverage"] = str(cov)
+        for san in dict.fromkeys(["coverage", *[s for s in hc.sanitizers if s != "address"]]):
+            if san in builds:
+                continue
             try:
                 res = self._build_final(best, san, final / f"_{san}")
             except BudgetExpired:

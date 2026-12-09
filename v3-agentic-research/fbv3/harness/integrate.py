@@ -70,32 +70,37 @@ def read_initial_build(path: Path) -> dict:
 class _OneOff:
     """A throwaway container, shaped like a Workspace for ``coverage`` to use."""
 
-    def __init__(self, image: str, cov_out: Path, run_id: str = ""):
+    def __init__(self, image: str, cov_out: Path, run_id: str = "", corpus_dir: Path | None = None,
+                 memory_mb: int = 1024, cpus: float = 1.0):
         self.image, self.cov_out, self.run_id = image, Path(cov_out).resolve(), run_id
+        self.memory_mb, self.cpus = memory_mb, cpus
         self.prof = Path(tempfile.mkdtemp(prefix="fbv3-prof-"))
-        self.corpus = Path(tempfile.mkdtemp(prefix="fbv3-corpus-"))
+        self._own_corpus = corpus_dir is None
+        self.corpus = Path(corpus_dir).resolve() if corpus_dir is not None else Path(tempfile.mkdtemp(prefix="fbv3-corpus-"))
 
     def exec(self, argv, *, timeout: int = 900, stdin: bytes | None = None, **_) -> subprocess.CompletedProcess:
         cmd = ["docker", "run", "--rm", *(["-i"] if stdin is not None else []), "--entrypoint", argv[0],
                *docker.label_args(self.run_id, "probe"), "--user", docker.uid_gid(),
-               "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(4096, 2.0),
+               "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(self.memory_mb, self.cpus),
                *docker.bind_mount(self.cov_out, "/cov", "ro"), *docker.bind_mount(self.prof, "/ws/coverage"),
                *docker.bind_mount(self.corpus, "/corpus", "ro"), self.image, *argv[1:]]
         return docker.run_container(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}))
 
     def cleanup(self) -> None:
         shutil.rmtree(self.prof, ignore_errors=True)
-        shutil.rmtree(self.corpus, ignore_errors=True)
+        if self._own_corpus:
+            shutil.rmtree(self.corpus, ignore_errors=True)
 
 
 def instrumented_functions(*, image: str, cov_out: Path, binary: str, run_id: str = "",
-                           timeout_s: int = 900) -> tuple[list, str]:
+                           timeout_s: int = 900, corpus_dir: Path | None = None,
+                           memory_mb: int = 1024, cpus: float = 1.0) -> tuple[list, str]:
     """(project functions llvm-cov knows about, error).
 
     Empty with no error means the build is not instrumented: the library's
     translation units never reached the coverage mapping.
     """
-    one = _OneOff(image, cov_out, run_id)
+    one = _OneOff(image, cov_out, run_id, corpus_dir, memory_mb, cpus)
     try:
         return coverage.collect_functions(one, coverage_binary=f"/cov/{binary}",
                                           corpus_dir="/corpus", timeout_s=timeout_s)
@@ -135,7 +140,7 @@ class IntegrateStage:
 
     # -- the gate -------------------------------------------------------------------------
 
-    def _check(self, slug: str, sub: dict) -> tuple[dict, str]:
+    def _check(self, slug: str, sub: dict, expected_entry: str = "") -> tuple[dict, str]:
         """(record, feedback). Feedback empty means the candidate passed."""
         build_out = Path(sub["build_dir"]) / "out"
         binary = sub["binary"]
@@ -158,7 +163,8 @@ class IntegrateStage:
                     "which the bug-hunting stage needs. It failed:\n" + cov.feedback()[:2500])
 
         rows, err = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
-                                           binary=cov.binary, run_id=self.run_id, timeout_s=pool_timeout(self.pool, 900))
+                                           binary=cov.binary, run_id=self.run_id, timeout_s=pool_timeout(self.pool, 900),
+                                           memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus)
         if err:
             return ({"stage": "coverage_export", "error": err},
                     "The coverage build produced no usable coverage data: " + err[:1200])
@@ -199,6 +205,17 @@ class IntegrateStage:
                             "but fuzzing the harness barely covers anything: "
                             f"{g['smoke'].get('edges')} edges. The harness is not reaching the library's "
                             "logic -- check that the input actually drives the entry point.")
+        if expected_entry and "analysis" in self.task.stages:
+            from fbv3.harness.reachability import check_entry, feedback
+            corpus = self.ws.to_host(g["smoke"]["corpus_dir"]) if g["smoke"].get("corpus_dir") else None
+            reached, error = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
+                binary=cov.binary, run_id=self.run_id, corpus_dir=corpus,
+                timeout_s=pool_timeout(self.pool, 180), memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus)
+            entry_gate = check_entry(reached, expected_entry, error=error)
+            record["entry_reachability"] = entry_gate
+            if not entry_gate["passed"]:
+                record["stage"] = "entry_reachability"
+                return record, feedback(entry_gate)
         return record, ""
 
     # -- the stage -------------------------------------------------------------------------
@@ -238,7 +255,7 @@ class IntegrateStage:
                             f"{res.status}). Build early and often: call build_project as soon as you "
                             "have a plausible script, and read the compiler errors.")
                 continue
-            record, feedback = self._check(slug, sub)
+            record, feedback = self._check(slug, sub, target.function if target else sub.get("entry_function", ""))
             verdict = "accept" if not feedback else record.get("stage", "rejected")
             self.store.add_harness_round(slug, round_no, build_ok=1, verdict=verdict,
                                           binary=sub["binary"], overlay=sub["harness_path"],

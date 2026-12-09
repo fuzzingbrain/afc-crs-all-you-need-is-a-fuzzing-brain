@@ -115,6 +115,37 @@ def submission(tmp_path, code=HARNESS_CODE, binary="fuzz", notes="n", build="b01
                              "build_dir": str(out.parent), "findings": [], "smoke": {}}}
 
 
+def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
+    from fbv3.fuzz import coverage
+    stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False, max_rounds=2)
+    stage.task.stages = ("analysis", "harness")
+    pool.files["harness"] = submission(tmp_path)
+    pool.files["reviewer"] = {"review.json": {"verdict": "accept"}}
+    counts = iter([0, 12])
+    def replay(workspace, **kwargs):
+        assert kwargs["corpus_dir"].startswith("/ws/logs/smoke-")
+        return [coverage.FunctionRow("compress2", "/src/compress.c", 1, 10, next(counts))], ""
+    monkeypatch.setattr(coverage, "collect_functions", replay)
+    outcome = stage.run_target(stage.task.targets[0])
+    assert outcome.status == "accepted" and outcome.rounds == 2
+    assert pool.calls == ["harness", "harness", "reviewer"]
+    assert "never executed" in pool.prompts[1][1]
+    assert len(built) == 2  # the independently checked coverage build is reused
+    rounds = store.harness_rounds("compress2")
+    assert not json.loads(rounds[0]["gate"])["entry_reachability"]["passed"]
+    assert json.loads(rounds[1]["gate"])["entry_reachability"]["matches"][0]["execution_count"] == 12
+
+
+def test_entry_coverage_infrastructure_failure_is_not_accepted(tmp_path, monkeypatch):
+    from fbv3.fuzz import coverage
+    stage, pool, _, _, _ = make(tmp_path, monkeypatch, research=False, max_rounds=1)
+    stage.task.stages = ("analysis", "harness")
+    pool.files["harness"] = submission(tmp_path)
+    monkeypatch.setattr(coverage, "collect_functions", lambda *a, **k: ([], "workspace vanished"))
+    assert not stage.run_target(stage.task.targets[0]).usable
+    assert pool.calls == ["harness"]
+
+
 # -- the gate ----------------------------------------------------------------------------------
 
 

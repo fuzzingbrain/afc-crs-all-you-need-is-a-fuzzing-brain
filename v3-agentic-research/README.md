@@ -97,6 +97,10 @@ Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-poi
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit
 `--function` targets keep their priority.
+For these scans, integration and harness review also replay the independent
+smoke corpus with the coverage build. A candidate must show that the selected
+entry actually executed; unrelated coverage cannot satisfy this check. The
+saved harness-round evidence includes the matched function and execution count.
 
 Scans, triage, and `view` end with a terminal findings table. Run
 `fbv3 summary RUN_DIR` to print just that summary, or add `--json` for structured
