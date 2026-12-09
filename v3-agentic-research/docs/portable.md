@@ -284,7 +284,10 @@ the report, copy both directories to the destination workspace, then load them:
 ./fbv3.sh reproduce microtar-reports.tar.gz --finding FINDING_ID -o reproductions/offline
 ```
 
-The image bundle contains a Docker archive and a SHA-256 manifest. It carries
+The image bundle contains a streamed gzip Docker archive and a SHA-256 manifest.
+Export also works for a completed scan with no findings. Use
+`--compression none` when an uncompressed archive is required; existing
+`images.tar` bundles remain supported. It carries
 only content-addressed `fbv3-evidence` image tags; importing checks the archive
 before loading it, then verifies each image's execution content. Current
 reports find these aliases automatically even when Docker's image store changes

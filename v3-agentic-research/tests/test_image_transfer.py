@@ -1,11 +1,16 @@
 import io
+import gzip
 import json
+import os
+import sys
 import tarfile
+import time
 
 import pytest
 
 from fbv3 import image_transfer as transfer, triage
 from fbv3.config import ConfigError
+from fbv3.budget import BudgetExpired
 
 DIGEST = "a" * 64
 ALIAS = "fbv3-evidence:sha256-" + DIGEST
@@ -42,7 +47,7 @@ def environment(tmp_path, monkeypatch):
 def test_exact_images_are_deduplicated_saved_and_verified_after_load(tmp_path, monkeypatch):
     root, installed, calls = environment(tmp_path, monkeypatch)
     out = tmp_path / "images"
-    saved = transfer.export_images(root, output=out)
+    saved = transfer.export_images(root, output=out, compression="none")
     assert len(saved["images"]) == 1 and (out / "images.tar").is_file()
     assert calls == [["tag", "sha256:original", ALIAS], ["save", "--output", calls[1][2], ALIAS]]
     loaded = transfer.import_images(out)
@@ -50,10 +55,79 @@ def test_exact_images_are_deduplicated_saved_and_verified_after_load(tmp_path, m
     assert calls[-1] == ["load", "--input", str(out / "images.tar")]
 
 
+def test_clean_run_images_do_not_require_a_finding(tmp_path, monkeypatch):
+    root, _, calls = environment(tmp_path, monkeypatch)
+    (root / "results/environment/manifest.json").unlink()
+    triage._json(root / "results/runtime-environment.json", {
+        "format": "fbv3-runtime-environment-v1", "complete": True,
+        "toolchain": IDENTITY, "runner": IDENTITY})
+    result = transfer.export_images(root, output=tmp_path / "images", compression="none")
+    assert len(result["images"]) == 1 and calls[-1][0] == "save"
+    triage._json(root / "results/runtime-environment.json", {
+        "format": "fbv3-runtime-environment-v1", "complete": False,
+        "toolchain": IDENTITY, "runner": IDENTITY})
+    with pytest.raises(ConfigError, match="complete recorded"):
+        transfer.export_images(root, output=tmp_path / "incomplete", compression="none")
+
+
+def fake_docker(tmp_path, monkeypatch, body):
+    program = tmp_path / "emit_archive.py"
+    program.write_text(body)
+    if os.name == "nt":
+        (tmp_path / "docker.cmd").write_text(f'@"{sys.executable}" "{program}" %*\r\n')
+    else:
+        command = tmp_path / "docker"
+        command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{program}" "$@"\n')
+        command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ.get("PATH", ""))
+
+
+def test_compressed_export_streams_the_external_command_without_a_plain_copy(tmp_path, monkeypatch):
+    source = tmp_path / "docker-format.tar"
+    archive(source, [ALIAS])
+    fake_docker(tmp_path, monkeypatch, "import pathlib,sys\n"
+                "assert sys.argv[1:3] == ['image','save']\n"
+                f"sys.stdout.buffer.write(pathlib.Path({str(source)!r}).read_bytes())\n")
+    output = tmp_path / "images.tar.gz"
+    transfer._save_archive(output, [ALIAS], time.monotonic() + 30, "gzip")
+    assert gzip.decompress(output.read_bytes()) == source.read_bytes()
+    assert not (tmp_path / "images.tar").exists()
+    transfer._archive_tags(output, {ALIAS})
+
+
+def test_failed_image_stream_leaves_no_deliverable_archive(tmp_path, monkeypatch):
+    root, _, _ = environment(tmp_path, monkeypatch)
+    fake_docker(tmp_path, monkeypatch, "import sys\n"
+                "sys.stdout.buffer.write(b'partial image bytes')\n"
+                "print('image export interrupted', file=sys.stderr)\nsys.exit(7)\n")
+    out = tmp_path / "images"
+    with pytest.raises(ConfigError, match="image export interrupted"):
+        transfer.export_images(root, output=out)
+    assert not out.exists() and not list(tmp_path.glob(".fbv3-images-*"))
+
+
+def test_image_stream_deadline_reaps_the_external_process_tree(tmp_path, monkeypatch):
+    from test_process_tree import alive
+    root, _, _ = environment(tmp_path, monkeypatch)
+    child_pid = tmp_path / "child.pid"
+    fake_docker(tmp_path, monkeypatch, "import pathlib,subprocess,sys,time\n"
+                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                f"pathlib.Path({str(child_pid)!r}).write_text(str(p.pid))\n"
+                "time.sleep(60)\n")
+    with pytest.raises(BudgetExpired, match="operation budget"):
+        transfer.export_images(root, output=tmp_path / "images", budget=0.08)
+    assert not (tmp_path / "images").exists() and not list(tmp_path.glob(".fbv3-images-*"))
+    pid = int(child_pid.read_text())
+    deadline = time.monotonic() + 2
+    while alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert not alive(pid), "the image export deadline left a child process running"
+
+
 def test_corrupt_or_overbroad_image_archives_never_reach_docker_load(tmp_path, monkeypatch):
     root, installed, calls = environment(tmp_path, monkeypatch)
     out = tmp_path / "images"
-    transfer.export_images(root, output=out)
+    transfer.export_images(root, output=out, compression="none")
     archive(out / "images.tar", [ALIAS, "unrelated:latest"])
     manifest = json.loads((out / "images.json").read_text())
     manifest.update(archive_bytes=(out / "images.tar").stat().st_size, archive_sha256=triage.sha256(out / "images.tar"))
@@ -69,7 +143,7 @@ def test_corrupt_or_overbroad_image_archives_never_reach_docker_load(tmp_path, m
 def test_import_never_replaces_a_different_existing_alias(tmp_path, monkeypatch):
     root, installed, calls = environment(tmp_path, monkeypatch)
     out = tmp_path / "images"
-    transfer.export_images(root, output=out)
+    transfer.export_images(root, output=out, compression="none")
     installed[ALIAS] = {"id": "other", "content_sha256": "b" * 64}
     with pytest.raises(ConfigError, match="unrelated"):
         transfer.import_images(out)

@@ -109,7 +109,11 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
   python -m pytest -q -m agent
 ```
 
-Use `claude` instead of `codex` to exercise that provider. Backend fallback is
+Use `claude` instead of `codex` to exercise that provider. Set
+`FBV3_TEST_AGENT_PROJECT=tinyexpr` or
+`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser or
+C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
+from the upstream public APIs. Backend fallback is
 disabled so the test verifies that the selected CLI can handle every role. Each invocation gets
 a unique directory under `runs/agent-tests/`; set `FBV3_TEST_AGENT_OUTPUT` to
 choose a different evidence directory. The test retains the complete run and
@@ -136,12 +140,27 @@ FBV3_TEST_REPORT_CASE=/path/to/reviewed-case.json \
   python -m pytest -q -m docker tests/test_real_report_acceptance.py
 ```
 
+For real minimization acceptance, also provide `minimization_input` and
+`minimization_input_sha256`. Independently replay that larger input against the
+unchanged saved target before recording its hash. Run
+`tests/test_real_report_minimization.py` with the same environment variables.
+It requires a smaller input, three sanitizer replays at the original fault
+location, and unchanged original report evidence.
+
 This test needs the exact saved Docker images and no agent login. It retains
 new reproduction evidence under `runs/report-tests/`; set
 `FBV3_TEST_REPORT_OUTPUT` to choose another directory. An explicitly selected
 missing or invalid case fails. With no case selected, this optional private
 evidence test is skipped. Never commit the case, report, crash input, or patch
 from an actual finding.
+
+The optional `tests/test_real_image_transfer.py` accepts
+`FBV3_TEST_IMAGE_REPORT=/path/to/completed-clean-run`. It exports the run's
+recorded images, independently reads the compressed Docker archive, compares
+the actual image configuration and filesystem layers, loads it, and rejects a
+corrupted delivery. Set `FBV3_TEST_IMAGE_OUTPUT` to place retained bundles on a
+disk with enough space. `FBV3_TEST_IMAGE_BUNDLE` may point to a bundle already
+exported from that run when another full copy would waste disk space.
 
 The repository's GitHub Actions workflow runs launcher checks on Windows,
 macOS, and Linux, explicitly exercises Windows PowerShell 5.1 and the macOS
