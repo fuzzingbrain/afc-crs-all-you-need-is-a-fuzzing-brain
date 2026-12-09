@@ -19,7 +19,7 @@ from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
-from fbv3.fuzz.signature import compute_signature, located_recursion_cycle, replay_identity
+from fbv3.fuzz.signature import compute_signature, cycles_overlap, located_recursion_cycle, recursion_locations, replay_identity
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
@@ -147,10 +147,11 @@ def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str
 
 
 def same_defect(left: dict, right: dict) -> bool:
+    if left.get("recursion_cycle") and right.get("recursion_cycle"):
+        return cycles_overlap(left, right)
     shared = set(left.get("signatures", [])) & set(right.get("signatures", []))
     return bool(fault_locations(shared) or
-                fault_locations(left.get("signatures", [])) & fault_locations(right.get("signatures", [])) or
-                set(left.get("recursion_cycle", [])) & set(right.get("recursion_cycle", [])))
+                fault_locations(left.get("signatures", [])) & fault_locations(right.get("signatures", [])))
 
 
 def record_drop(run_dir: Path, record: dict, crash: dict) -> None:
@@ -404,7 +405,9 @@ def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
             "policy_version": upstream.POLICY_VERSION, "verification_version": upstream.VERIFICATION_VERSION,
             "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
             "signatures": [c["signature"] for c in crashes],
+            "crash_class": crashes[0].get("crash_class", ""),
             "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
+            "recursion_locations": sorted({location for c in crashes for location in recursion_locations(c)}),
             "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
             "verification_environment": env, "discoverer": task.triage.discoverer,
             "report": f"results/findings/{fid}/report.md"}

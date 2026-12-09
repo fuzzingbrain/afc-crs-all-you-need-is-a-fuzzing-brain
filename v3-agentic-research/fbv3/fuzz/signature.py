@@ -23,6 +23,7 @@ and the default was chosen by running every bug in the corpus through it.
 from __future__ import annotations
 
 import hashlib
+import posixpath
 import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
@@ -197,8 +198,61 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     for func, path, _ in _frames(output):
         if _is_runtime_frame(func, path, harness_names):
             continue
-        seen[func] = seen.get(func, 0) + 1
-    return sorted(f for f, n in seen.items() if n > 1)
+        key = (func, path)
+        seen[key] = seen.get(key, 0) + 1
+    return sorted({key[0] for key, count in seen.items() if count > 1})
+
+
+def _cycle_path(path: str) -> str:
+    value = posixpath.normpath(path.replace("\\", "/"))
+    for prefix in ("/src/", "/source/"):
+        if value.startswith(prefix):
+            return value[len(prefix):]
+    return value
+
+
+def recursion_locations(record: dict) -> set[tuple[str, str]]:
+    """Source identities for grouping cycles, including older saved records."""
+    names = set(record.get("cycle") or record.get("recursion_cycle") or [])
+    locations = {(str(row[0]), _cycle_path(str(row[1]))) for row in record.get("recursion_locations") or []
+                 if isinstance(row, (list, tuple)) and len(row) == 2 and row[0] in names and row[1]}
+    if "recursion_locations" in record:
+        return locations
+    counts = {}
+    for fn, path, line in _frames(record.get("output_tail") or ""):
+        if fn in names and path and line and int(line) > 0:
+            key = (fn, _cycle_path(path))
+            counts[key] = counts.get(key, 0) + 1
+    locations.update(key for key, count in counts.items() if count > 1)
+    located = {fn for fn, _ in locations}
+    locations.update((fn, _cycle_path(path)) for fn, path, line in record.get("top_frames") or []
+                     if fn in names - located and path and int(line) > 0)
+    located = {fn for fn, _ in locations}
+    for signature in record.get("signatures") or []:
+        for frame in signature.split("|")[1:]:
+            fn, separator, source = frame.rpartition("@")
+            path, colon, line = source.rpartition(":")
+            if separator and colon and line.isdigit() and int(line) > 0 and fn in names - located:
+                locations.add((fn, _cycle_path(path)))
+    return locations
+
+
+def cycles_overlap(left: dict, right: dict) -> bool:
+    """Do not merge same-named recursive functions from different source files."""
+    if left.get("crash_class") and right.get("crash_class") and left["crash_class"] != right["crash_class"]:
+        return False
+    common = set(left.get("cycle") or left.get("recursion_cycle") or []) & set(right.get("cycle") or right.get("recursion_cycle") or [])
+    if not common:
+        return False
+    a, b = recursion_locations(left), recursion_locations(right)
+    for fn in common:
+        paths_a, paths_b = {path for name, path in a if name == fn}, {path for name, path in b if name == fn}
+        if not paths_a or not paths_b:
+            return True
+        if any(x == y or ("/" not in x or "/" not in y) and posixpath.basename(x) == posixpath.basename(y)
+               for x in paths_a for y in paths_b):
+            return True
+    return False
 
 
 def located_recursion_cycle(output: str, harness_names: Sequence[str] = ()) -> tuple:

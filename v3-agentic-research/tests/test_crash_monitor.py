@@ -271,6 +271,30 @@ def test_the_recursion_cycle_is_recorded_for_a_stack_overflow(tmp_path):
     assert store.crashes()[0]["cycle"] == ["skip_array_like<char>"]
 
 
+def test_same_named_functions_in_distinct_files_are_not_a_recursion_cycle():
+    from fbv3.fuzz.signature import recursion_cycle
+    trace = "    #0 0x1 in parse /src/first.c:10:1\n    #1 0x2 in parse /src/second.c:10:1\n"
+    assert recursion_cycle(trace) == []
+
+
+def test_recursion_groups_keep_same_named_functions_in_separate_modules(tmp_path):
+    from fbv3 import report, triage
+    from fbv3.fuzz.signature import recursion_locations
+    def trace(module, line):
+        return ("ERROR: AddressSanitizer: stack-overflow\n"
+                f"    #0 0x1 in parse /src/{module}/parser.c:{line}:1\n"
+                f"    #1 0x2 in parse /src/{module}/parser.c:{line}:1\n")
+    m, store = monitor(tmp_path)
+    m.handle("global", artifact(tmp_path, "a"), output=trace("json", 10))
+    m.handle("global", artifact(tmp_path, "b"), output=trace("xml", 20))
+    crashes = store.crashes()
+    assert len(report.merge_recursions(crashes)) == 2
+    records = [{"recursion_cycle": item["cycle"], "recursion_locations": sorted(recursion_locations(item)),
+                "signatures": [item["signature"]]} for item in crashes]
+    assert not triage.same_defect(*records)
+    assert triage.same_defect(records[0], {**records[0], "recursion_locations": [["parse", "/source/json/parser.c"]]})
+
+
 def test_one_unbounded_recursion_is_one_bug_however_many_signatures(tmp_path):
     """toml11 gave two signatures for one defect: the stack ran out in different
     places, so the top frames differed."""

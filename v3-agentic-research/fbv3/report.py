@@ -22,6 +22,9 @@ def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
     signatures. Crashes whose recursion cycles share a function are grouped;
     everything else stands alone.
     """
+    from fbv3.fuzz.signature import cycles_overlap, recursion_locations
+    located = {id(crash): {**crash, "recursion_locations": sorted(recursion_locations(crash))}
+               for crash in crashes if crash.get("cycle")}
     groups: list[list[dict]] = []
     for c in crashes:
         cycle = set(c.get("cycle") or [])
@@ -29,7 +32,7 @@ def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
             groups.append([c])
             continue
         matches = [i for i, g in enumerate(groups)
-                   if any(cycle & set(o.get("cycle") or []) for o in g)]
+                   if any(other.get("cycle") and cycles_overlap(located[id(c)], located[id(other)]) for other in g)]
         if not matches:
             groups.append([c])
             continue
