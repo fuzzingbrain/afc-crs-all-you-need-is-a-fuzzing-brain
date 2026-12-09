@@ -128,7 +128,10 @@ runtime and report, while compiler scratch remains in the original build.
 3. Write a small first harness for the entry point you were given (or the most
    obvious parser entry point if you were given none). It only has to exercise
    that entry point from the fuzz input -- a later agent will improve it -- but
-   the same gate applies to it as to that one:
+   the same gate applies to it as to that one. Apply the source-cited
+   api_constraints from the prior program analysis. Decode flag combinations
+   into documented legal modes; do not assume every combination under a bit
+   mask is valid:
 
 {principles}
 
@@ -209,8 +212,8 @@ fuzz harness for it. You write a report; you do not write the harness.
 Find out, from the source (headers, implementation, docs, tests, examples,
 existing fuzzers):
 1. Signature and contract of the target function: every parameter, ownership,
-   sizes, NUL-termination vs explicit length, flags, return values and error
-   codes.
+   sizes, NUL-termination vs explicit length, flags and incompatible flag
+   combinations, return values and error codes.
 2. The call protocol: what must be initialised before, in what order; what must
    be cleaned up after and how; what state persists between calls.
 3. The input format the target consumes (magic bytes, headers, framing), and
@@ -829,6 +832,10 @@ First establish the program's architecture: shipped libraries and executables, m
 build options, public headers, external data formats, input handling, and trust boundaries.
 Trace how real public entry points reach substantive parsing or state-machine logic. Inspect
 existing fuzzers, examples and tests to learn valid initialization, ownership, callbacks, and cleanup.
+Identify concrete API constraints before ranking: incompatible option bits, legal modes and enums,
+buffer ownership and lifetime, required call order, and documented error-state restrictions. Cite
+the public headers or documentation that establish them. A raw option mask is not evidence that
+every combination is valid. Keep the constraints useful to the first harness author.
 Compare several candidates across the program. Prefer reachable, supported input surfaces with
 meaningful uncovered logic and practical builds. Avoid private helpers, duplicate wrappers, test-only
 features, and harnesses that must fabricate invalid objects. Existing fuzz targets are useful evidence,
@@ -842,6 +849,7 @@ existing_fuzzers (list of path, coverage_notes, citations; may be empty),
 and candidates (ranked list). Each candidate has function (exact source symbol, without a filename
 or parameter list), description, input, call_path,
 prerequisites, selection_reason, citations, language (c or c++, suitable for this entry),
+api_constraints (up to 12 objects with constraint and citations; empty when none are established),
 and optional entries/overlay. Cite actual /src-relative
 file:line or file:start-end locations. Every candidate must cite its real declaration, definition,
 or call. Clearly separate observed facts from uncertainties. Empty or invented evidence is rejected.

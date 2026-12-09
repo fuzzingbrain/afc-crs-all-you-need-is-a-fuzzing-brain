@@ -116,6 +116,8 @@ The bounded inventory samples every top-level source module before filling the
 remaining slots with build files, public headers, and fuzzing code. Open
 `results/program/program.md` for the component map, trust boundaries, existing
 targets, and the reasoning behind each ranked entry.
+Ranked entries carry source-cited API constraints such as incompatible flags,
+ownership rules, and required call order into integration and harness review.
 Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit

@@ -142,6 +142,12 @@ def validate(value: dict, source: Path, max_candidates: int) -> dict:
             raise ValueError(f"{function}: entries must be function names")
         if "language" in item and item["language"] not in ("c", "c++"):
             raise ValueError(f"{function}: language must be c or c++")
+        constraints = cited(item.get("api_constraints", []), "API constraints")
+        if len(constraints) > 12:
+            raise ValueError(f"{function}: keep at most 12 decisive API constraints")
+        for constraint in constraints:
+            description(constraint, "constraint")
+        item["api_constraints"] = constraints
         item["rank"] = rank
     if "language" in value and value["language"] not in ("c", "c++"):
         raise ValueError("language must be c or c++")
@@ -203,6 +209,8 @@ def targets(result: dict, limit: int) -> list[Target]:
         detail = '\n'.join([item["description"], "Input: " + item["input"], "Call path: " + item["call_path"],
                             "API prerequisites: " + item["prerequisites"], "Selected because: " + item["selection_reason"],
                             "Source: " + ", ".join(item["citations"])])
+        for constraint in item.get("api_constraints") or []:
+            detail += "\nAPI constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"
         out.append(Target(function=item["function"], description=detail, entries=tuple(item.get("entries") or ()),
                           overlay=item.get("overlay") or ""))
     return out
@@ -280,6 +288,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         lines += ["", f"### {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
                   "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
                   "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
+        for constraint in item.get("api_constraints") or []:
+            lines += ["", "- API constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"]
     atomic_text(destination / "program.md", "\n".join(lines) + "\n")
     store.emit("program_analysis", status=result["status"], candidates=[t.function for t in targets(result, cfg.max_candidates)])
     logger.info("program analysis: %s; %d ranked entry point(s)", result["status"], len(targets(result, cfg.max_candidates)))

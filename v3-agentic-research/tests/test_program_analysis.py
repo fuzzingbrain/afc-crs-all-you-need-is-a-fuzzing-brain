@@ -62,6 +62,23 @@ def test_inventory_counts_whole_tree_but_bounds_model_input(tmp_path):
     assert len(result["listed_files"]) == 1 and result["list_truncated"]
 
 
+def test_source_cited_api_constraints_follow_the_selected_entry(tmp_path):
+    src = source(tmp_path / "src")
+    (src / "api.h").write_text("int parse_bytes(const char *data, unsigned size);\n/* Modes A and B cannot be combined. */\n")
+    value = submission()
+    value["candidates"][0]["api_constraints"] = [{"constraint": "Choose mode A or mode B, never both.",
+                                                 "citations": ["/src/api.h:2"]}]
+    valid = analysis.validate(value, src, 2)
+    target = analysis.targets({"analysis": valid}, 1)[0]
+    assert "API constraint: Choose mode A or mode B, never both. (api.h:2)" in target.description
+    value["candidates"][0]["api_constraints"][0]["citations"] = ["missing.h:2"]
+    with pytest.raises(ValueError, match="citation"):
+        analysis.validate(value, src, 2)
+    value["candidates"][0]["api_constraints"] = [{"constraint": "", "citations": ["api.h:2"]}]
+    with pytest.raises(ValueError, match="constraint is required"):
+        analysis.validate(value, src, 2)
+
+
 def test_cpp_operator_candidate_accepts_the_declarations_source_spacing(tmp_path):
     src = source(tmp_path / "src")
     (src / "api.h").write_text("struct Stream { Stream& operator <<(unsigned value); };\n")
@@ -159,6 +176,8 @@ def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_p
         def run(self, role, **kwargs):
             self.calls.append(kwargs)
             value = submission()
+            value["candidates"][0]["api_constraints"] = [{"constraint": "Keep the buffer alive for the call.",
+                                                         "citations": ["api.h:1"]}]
             if len(self.calls) == 1:
                 value["candidates"][0]["citations"] = ["api.h:99"]
             out = root / f"attempt-{len(self.calls)}"
@@ -175,6 +194,7 @@ def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_p
     saved_report = (root / "results/program/program.md").read_text()
     assert "## Components" in saved_report and "Trust boundary: caller-provided input" in saved_report
     assert "## Build notes" in saved_report and "## Ranked entry points" in saved_report
+    assert "API constraint: Keep the buffer alive for the call. (api.h:1)" in saved_report
     assert (root / "results/program/inventory.json").is_file()
     store.close()
 
