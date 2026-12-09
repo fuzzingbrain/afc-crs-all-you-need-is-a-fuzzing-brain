@@ -160,3 +160,11 @@ def test_triager_uses_bounded_discussion_without_removing_saved_full_text():
     system, task = prompts.triager(project="p", binary="fuzz", evidence=evidence)
     assert "selected excerpt" in task and "complete fetched discussion" not in task
     assert "comment permalinks" in system and comment["full_body"] == "complete fetched discussion"
+
+
+def test_crash_audit_separates_shipped_exposure_from_formal_maintenance_policy():
+    system, _ = prompts.crash_auditor(project="p", binary="fuzz", evidence={})
+    assert "selected version's shipped public attack" in system
+    assert "does not by itself make a shipped public API unsupported" in system
+    assert "Honor cited removal, deprecation and support restrictions" in system
+    assert "actual shipped exposure cannot be established" in system

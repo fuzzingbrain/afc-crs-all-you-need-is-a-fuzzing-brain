@@ -10,6 +10,11 @@ an independent production reproduction and bundle review, and an upstream securi
 decision. A reproducible crash alone is insufficient for a reportable security
 finding. Rejected candidates remain inspectable under `results/findings/` and
 `results/dropped_crashes/`.
+The attack-surface audit checks the selected version's public headers,
+build/install rules and usage documentation. A missing `SECURITY.md` or formal
+maintenance statement does not by itself invalidate an API that still ships.
+Explicit upstream deprecation, removal and support restrictions remain binding;
+security relevance is assessed separately by the Security Proxy.
 
 The production reviewer examines the saved build script and minimal application
 against the original source. Public entry, API contract, unchanged target, and

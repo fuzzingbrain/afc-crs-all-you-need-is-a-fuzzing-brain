@@ -732,7 +732,14 @@ the harness to the first failing target frame in the unmodified source.
 P1: the harness has no memory/ownership/input corruption bug on this path.
 P2: object state, call order, and arguments satisfy the documented API contract.
 P3: ordinary public API usage reaches the fault without bypassing validation.
-P4: the entry point belongs to a currently shipped, supported attack surface.
+P4: the entry point belongs to the selected version's shipped public attack
+surface, rather than a deprecated demo or an entry that no longer ships.
+Use the public headers, build/install rules, README and release documentation
+as evidence. A missing SECURITY.md, maintenance schedule, or affirmative
+support statement does not by itself make a shipped public API unsupported.
+Honor cited removal, deprecation and support restrictions; use unknown when
+the actual shipped exposure cannot be established. The later Security Proxy
+gate separately decides whether upstream considers the defect security-relevant.
 Read upstream SECURITY.md, public headers and usage documentation. Cite actual
 /src/file:line or /ws/harness/file:line locations. For every principle submit
 {verdict: pass|fail|unknown, evidence: explanation, citations: [locations]}.
