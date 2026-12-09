@@ -764,6 +764,29 @@ def test_the_breaker_waits_until_the_bug_lane_is_idle(tmp_path, monkeypatch):
     assert sorted(order) == ["finder:a", "finder:b"]
 
 
+def test_single_agent_priority_finishes_verification_and_poc_before_new_finders(tmp_path, monkeypatch):
+    run, _, _ = make(tmp_path, breaker=False)
+    assert run.task.agents.max_sessions == 1
+    order = []
+    monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
+    def verify(identifier):
+        order.append("verify")
+        time.sleep(0.03)
+        run._enqueue(0, run._poc, identifier, 0)
+    def poc(identifier, attempt):
+        order.append("poc")
+    def finder(function):
+        order.append("finder")
+        run.stop_flag.set()
+    monkeypatch.setattr(run, "_verify", verify)
+    monkeypatch.setattr(run, "_poc", poc)
+    monkeypatch.setattr(run, "_finder", finder)
+    run._enqueue(0, run._verify, "pending")
+    run._enqueue(1, run._finder, {"name": "new"})
+    run._schedule()
+    assert order == ["verify", "poc", "finder"]
+
+
 def test_the_breaker_runs_when_nothing_else_needs_the_slot(tmp_path, monkeypatch):
     run, pool, store = make(tmp_path, breaker=True)
     run.ws.path("out/coverage").mkdir(parents=True, exist_ok=True)

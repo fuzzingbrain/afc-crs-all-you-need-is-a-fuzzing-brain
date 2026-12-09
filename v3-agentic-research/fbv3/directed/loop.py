@@ -796,6 +796,13 @@ class DirectedRun:
 
     # -- the scheduler -------------------------------------------------------------------
 
+    @staticmethod
+    def _run_slot(fn, args, release):
+        try:
+            return fn(*args)
+        finally:
+            release()
+
     def _schedule(self) -> None:
         """One pool, two lanes. The bug lane drains the priority queue under a
         per-role cap, so verify and PoC never starve behind a crowd of finders
@@ -815,7 +822,8 @@ class DirectedRun:
             logger.info("%s: no coverage build, so the frontier lane is off "
                         "(coverage_frontier is the breaker's only way to see the frontier)", self.lg.name)
         breaker_sem = threading.Semaphore(max(breaker_slots, 1))
-        pool = ThreadPoolExecutor(max_workers=sum(slots.values()) + max(breaker_slots, 1),
+        capacity = max(1, min(self.task.agents.max_sessions, sum(slots.values()) + breaker_slots))
+        pool = ThreadPoolExecutor(max_workers=capacity,
                                   thread_name_prefix=f"fbv3-{self.lg.name}")
         refresh = threading.Thread(target=self._coverage_refresh, daemon=True,
                                    name=f"cov-{self.lg.name}")
@@ -824,21 +832,20 @@ class DirectedRun:
         inflight: set[Future] = set()
         breaker_futures: set[Future] = set()
 
-        def done(fut: Future, release) -> None:
-            release()
-            if fut.exception() is not None:
+        def done(fut: Future) -> None:
+            if not fut.cancelled() and fut.exception() is not None:
                 logger.warning("%s: task failed: %s", self.lg.name, fut.exception())
 
         try:
             while self._left() > self._dispatch_bar():
                 bug_lane_idle = self._bugq.empty() and not any(
                     not f.done() and f not in breaker_futures for f in inflight)
-                if breaker_slots and bug_lane_idle and (
+                if breaker_slots and bug_lane_idle and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
                         if self._enough_time("breaker"):
-                            fut = pool.submit(self._breaker)
-                            fut.add_done_callback(lambda f: done(f, breaker_sem.release))
+                            fut = pool.submit(self._run_slot, self._breaker, (), breaker_sem.release)
+                            fut.add_done_callback(done)
                             inflight.add(fut)
                             breaker_futures.add(fut)
                             rounds += 1
@@ -846,6 +853,8 @@ class DirectedRun:
                             breaker_sem.release()
                 progressed, deferred = False, []
                 while True:
+                    if sum(not f.done() for f in inflight) >= capacity:
+                        break
                     try:
                         item = self._bugq.get_nowait()
                     except queue.Empty:
@@ -853,8 +862,8 @@ class DirectedRun:
                     _, _, fn, args = item
                     role = role_of.get(fn, "finder")
                     if sem[role].acquire(blocking=False):
-                        fut = pool.submit(fn, *args)
-                        fut.add_done_callback(lambda f, r=role: done(f, sem[r].release))
+                        fut = pool.submit(self._run_slot, fn, args, sem[role].release)
+                        fut.add_done_callback(done)
                         inflight.add(fut)
                         progressed = True
                     else:
@@ -983,8 +992,10 @@ class DirectedRun:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("%s: task failed while draining: %s", self.lg.name, exc)
             inflight = {f for f in inflight if not f.done()}
-            started, deferred = False, []
+            started, deferred, waiting = False, [], []
             while True:
+                if sum(not f.done() for f in inflight) >= self.task.agents.max_sessions:
+                    break
                 try:
                     item = self._bugq.get_nowait()
                 except queue.Empty:
@@ -1011,11 +1022,14 @@ class DirectedRun:
                             continue
                     logger.info("%s: extending the stage by %.0fs (directed.grace_seconds) to finish "
                                 "the %s it already has", self.lg.name, extra, role)
-                sem[role].acquire(blocking=False)
-                fut = pool.submit(fn, *args)
-                fut.add_done_callback(lambda f, r=role: sem[r].release())
+                if not sem[role].acquire(blocking=False):
+                    waiting.append(item)
+                    continue
+                fut = pool.submit(self._run_slot, fn, args, sem[role].release)
                 inflight.add(fut)
                 started = True
+            for item in waiting:
+                self._bugq.put(item)
             if deferred:
                 logger.info("%s: %d queued task(s) left unfinished, out of time",
                             self.lg.name, len(deferred))
