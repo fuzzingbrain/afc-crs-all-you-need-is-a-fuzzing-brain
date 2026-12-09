@@ -97,6 +97,17 @@ def reportability(finding: dict) -> dict:
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
               logic_groups: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
     run = store.run()
+    if stages is None or logic_groups is None:
+        rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
+        try:
+            context = json.loads(rows[0]["value"]) if rows else {}
+        except (ValueError, TypeError):
+            context = {}
+        if isinstance(context, dict):
+            if stages is None:
+                stages = context.get("stages")
+            if logic_groups is None:
+                logic_groups = context.get("logic_groups")
     sessions = store.sessions()
     vhs = store.vhs()
     crashes = store.crashes()
@@ -279,8 +290,7 @@ def render(summary: dict) -> str:
     lines.append(f"\nVHs: {v['total']} total, {v['with_poc']} with a PoC"
                  + (f"  ({', '.join(f'{k} {n}' for k, n in v['by_status'].items())})" if v["by_status"] else ""))
     if s["crashes"]:
-        head = (f"\n{s.get('confirmed_bugs', 0)} confirmed bug(s), {s['distinct_bugs']} crash group(s)"
-                if s.get("triage", {}).get("total") else f"\n{s['distinct_bugs']} distinct bug(s)")
+        head = f"\n{s.get('confirmed_bugs', 0)} confirmed bug(s), {s['distinct_bugs']} crash group(s)"
         if s.get("distinct_signatures", 0) > s["distinct_bugs"]:
             head += (f" from {s['distinct_signatures']} signatures "
                      f"({len(s.get('recursion_groups') or [])} group(s) share a recursion cycle)")
@@ -291,8 +301,9 @@ def render(summary: dict) -> str:
         lines.append("\nno crashes")
     if s.get("raw_crashes", {}).get("pending"):
         lines.append(f"\n{s['raw_crashes']['pending']} raw input(s) await replay; run `fbv3 collect-crashes RUN --budget 20`")
-    if s.get("triage", {}).get("total"):
+    if s["crashes"] or s.get("triage", {}).get("total"):
         lines.append(f"\nreportable security findings: {s.get('reportable_bugs', 0)}")
+    if s.get("triage", {}).get("total"):
         lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
     ses = s["sessions"]
     for active in ses.get("active", []):

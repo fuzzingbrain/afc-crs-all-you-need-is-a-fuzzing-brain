@@ -252,12 +252,31 @@ def test_loading_an_empty_directory_gives_nothing(tmp_path):
     assert report.load(tmp_path) == {}
 
 
+def test_live_summary_retains_started_stages_and_finished_target_work(tmp_path):
+    runner = runmod.Runner(task(tmp_path), out_dir=tmp_path / "live")
+    try:
+        runner.run_id = runner.store.start_run(runner.task.name, runner.task.to_dict())
+        runner._start_stage("analysis")
+        runner._start_stage("integrate")
+        runner._start_stage("directed")
+        runner._groups.append({"lg": "parser", "functions_analysed": 3})
+        runner._start_stage("triage")
+        runner._start_stage("triage")
+        summary = report.load(runner.run_dir)
+        assert summary["status"] == "running"
+        assert summary["stages"] == ["analysis", "integrate", "directed", "triage"]
+        assert summary["logic_groups"] == [{"lg": "parser", "functions_analysed": 3}]
+    finally:
+        runner.store.close()
+
+
 def test_render_mentions_the_crashes_and_the_failures(tmp_path):
     store, _ = filled_store(tmp_path)
     s = report.summarize(store, status="completed", stages=["directed"], elapsed_s=60)
     s["sessions"]["by_status"]["timeout"] = 2
     text = report.render(s)
-    assert "1 distinct bug" in text and "heap-buffer-overflow" in text
+    assert "0 confirmed bug(s), 1 crash group(s)" in text and "heap-buffer-overflow" in text
+    assert "reportable security findings: 0" in text and "distinct bug" not in text
     assert "session failures: timeout 2" in text
     s["crashes"] = []
     assert "no crashes" in report.render(s)

@@ -286,6 +286,16 @@ class Runner:
 
     # -- the run -----------------------------------------------------------------------
 
+    def _save_context(self) -> None:
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+            (json.dumps({"stages": self._stages, "logic_groups": self._groups}),))
+
+    def _start_stage(self, name: str) -> None:
+        if name not in self._stages:
+            self._stages.append(name)
+            self._save_context()
+            self.store.emit("stage_started", stage=name)
+
     def _resolve_language(self, source: Path, *, result=None, selected=()) -> None:
         from fbv3.files import atomic_text
         from fbv3.program_analysis import resolve_language
@@ -404,14 +414,14 @@ class Runner:
                 targets = list(task.targets)
                 if "policy" in task.stages and not self.stop.is_set():
                     from fbv3 import policy_stage
-                    self._stages.append("policy")
+                    self._start_stage("policy")
                     derived = policy_stage.run(task, self.store, self.pool, self.shared,
                                                run_id=self.run_id, run_dir=self.run_dir)
                     if derived["status"] != "completed":
                         status, end_reason = "incomplete", "the upstream policy analysis did not finish"
                 if "analysis" in task.stages and not self.stop.is_set():
                     from fbv3 import program_analysis
-                    self._stages.append("analysis")
+                    self._start_stage("analysis")
                     analyzed = program_analysis.run(task, self.store, self.pool, self.shared,
                                                      run_id=self.run_id, run_dir=self.run_dir)
                     if analyzed["status"] != "completed":
@@ -420,7 +430,7 @@ class Runner:
                     if auto_language and analyzed.get("analysis"):
                         self._resolve_language(src, result=analyzed, selected=targets)
                 if "integrate" in task.stages and not self.stop.is_set():
-                    self._stages.append("integrate")
+                    self._start_stage("integrate")
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,
                                                  run_id=self.run_id, run_dir=self.run_dir).run(
                         targets[0] if targets else None)
@@ -446,14 +456,14 @@ class Runner:
                                      integration=integration)
                 if not targets and ("discovery" in task.stages or
                                     (integration is not None and "harness" in task.stages)):
-                    self._stages.append("discovery")
+                    self._start_stage("discovery")
                     targets = stage.discover()
                     if not targets:
                         status, end_reason = "incomplete", "discovery found no target functions"
                     logger.info("discovery proposed: %s", ", ".join(t.function for t in targets) or "(none)")
                 if "harness" in task.stages and targets and not self.stop.is_set() and (
                         integration is not None or task.builder_image):
-                    self._stages.append("harness")
+                    self._start_stage("harness")
                     improved = stage.run(targets, deadline=self._harness_deadline(integration))
                     if not improved or any(not h.usable for h in improved):
                         reason = "were deferred" if any(h.status == "deferred" for h in improved) else "failed"
@@ -463,7 +473,7 @@ class Runner:
                         logger.info("harness %s: %s (%s)", h.target, h.status, h.binary or "no binary")
                 self.shared.stop()
             if "directed" in task.stages and not self.stop.is_set():
-                self._stages.append("directed")
+                self._start_stage("directed")
                 groups = self._logic_groups(harnesses)
                 from fbv3.continuation import import_pending
                 continued = import_pending(task, self.store, groups)
@@ -485,11 +495,11 @@ class Runner:
                         runner_image=task.runner_image or task.builder_image, src_dir=src,
                         llvm_dir=llvm, deadline=self._directed_deadline(groups_left, group_deadline=group_deadline), stop=self.stop)
                     self._groups.append(directed.run())
+                    self._save_context()
                     if task.triage.enabled and not self.stop.is_set():
                         from fbv3.triage import TriageStage
 
-                        if "triage" not in self._stages:
-                            self._stages.append("triage")
+                        self._start_stage("triage")
                         TriageStage(task, self.store, self.pool, run_id=self.run_id,
                                     run_dir=self.run_dir, source=src, deadline=group_deadline).run(lg)
             if self.stop.is_set():
@@ -523,8 +533,7 @@ class Runner:
         except Exception:  # noqa: BLE001
             pass
         docker.kill_run_containers(self.run_id)
-        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-            (json.dumps({"stages": self._stages, "logic_groups": self._groups}),))
+        self._save_context()
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
         self.store.end_run(status, end_reason, error)
         from fbv3.finding_updates import recover as recover_updates, refresh_metadata
