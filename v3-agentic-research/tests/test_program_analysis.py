@@ -120,6 +120,15 @@ def test_language_detection_uses_the_selected_entry_before_source_fallback(tmp_p
         analysis.validate(data, src, 2)
 
 
+def test_mixed_selected_entries_use_a_cpp_capable_harness_toolchain(tmp_path):
+    result = {"analysis": {"candidates": [
+        {"function": "parse_c", "language": "c", "citations": ["api.h:1"]},
+        {"function": "ns::parse", "language": "c++", "citations": ["api.hpp:2"]}]}}
+    decision = analysis.resolve_language(tmp_path, result=result, selected=[Target("parse_c"), Target("ns::parse")])
+    assert decision == {"language": "c++", "reason": "selected_entry_analysis",
+                        "evidence": ["api.h:1", "api.hpp:2"]}
+
+
 def test_resolved_language_is_persisted_for_builds_and_continuations(tmp_path):
     from fbv3.run import Runner
     src = source(tmp_path / "src")

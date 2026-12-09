@@ -155,11 +155,13 @@ def resolve_language(source: Path, *, result=None, selected=(), deadline=None) -
     """Choose a concrete harness language from analysis or the saved source tree."""
     analysis = (result or {}).get("analysis") or {}
     candidates = {item.get("function"): item for item in analysis.get("candidates") or []}
-    for target in selected:
-        candidate = candidates.get(target.function) or {}
-        if candidate.get("language") in ("c", "c++"):
-            return {"language": candidate["language"], "reason": "selected_entry_analysis",
-                    "evidence": candidate.get("citations") or []}
+    chosen = [candidates[target.function] for target in selected if
+              (candidates.get(target.function) or {}).get("language") in ("c", "c++")]
+    if chosen:
+        language = "c++" if any(candidate["language"] == "c++" for candidate in chosen) else "c"
+        return {"language": language, "reason": "selected_entry_analysis",
+                "evidence": list(dict.fromkeys(citation for candidate in chosen
+                                               for citation in candidate.get("citations") or []))}
     if analysis.get("language") in ("c", "c++"):
         return {"language": analysis["language"], "reason": "whole_program_analysis", "evidence": []}
     primary, all_sources = {"c": [], "c++": []}, {"c": [], "c++": []}
