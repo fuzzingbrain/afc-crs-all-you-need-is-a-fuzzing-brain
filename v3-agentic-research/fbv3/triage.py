@@ -673,8 +673,10 @@ def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[
         path = store.resolve_saved_path(session["session_dir"] or "")
         if not path.is_dir() or path.is_symlink() or not path.resolve().is_relative_to(root):
             continue
+        submission = path / "out/triage.json"
+        readable = submission.is_file() and not submission.is_symlink() and submission.resolve().is_relative_to(path.resolve())
         saved.append({"id": session["id"], "status": session["status"],
-                      "directory": workspace.to_container(path), "submission": _read(path / "out/triage.json")})
+                      "directory": workspace.to_container(path), "submission": _read(submission) if readable else {}})
         if len(saved) == 3:
             break
     return saved

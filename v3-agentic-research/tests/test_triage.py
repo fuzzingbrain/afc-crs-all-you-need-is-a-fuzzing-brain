@@ -433,6 +433,22 @@ def test_previous_triage_work_is_finding_specific_and_stays_inside_its_workspace
     store.close()
 
 
+def test_previous_triage_submission_cannot_follow_an_external_link(tmp_path):
+    from fbv3.sandbox.workspace import Workspace
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("test", {})
+    ws = Workspace(root / "triage/fuzz").layout()
+    directory = ws.path("sessions/prior")
+    (directory / "out").mkdir(parents=True)
+    external = tmp_path / "external.json"
+    external.write_text('{"title": "outside data"}')
+    (directory / "out/triage.json").symlink_to(external)
+    store.start_session("prior", "triager", "codex", "triage", "fuzz-a", str(directory))
+    assert triage.previous_triage_sessions(store, ws, "fuzz-a")[0]["submission"] == {}
+    store.close()
+
+
 def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch):
     root = tmp_path / "run"
     source = root / "shared/src"
