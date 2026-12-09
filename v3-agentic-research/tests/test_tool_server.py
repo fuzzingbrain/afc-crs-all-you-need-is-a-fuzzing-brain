@@ -133,6 +133,51 @@ def test_create_seed_writes_distinct_inputs_into_the_corpus(ctx):
     assert len(out(ctx, "seeds.jsonl")) == 3
 
 
+def test_generated_input_paths_cannot_read_or_overwrite_outside_files(ctx, tmp_path, monkeypatch):
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    original = server._dexec
+    def linked_input(argv, **kwargs):
+        if argv[:2] == ["python3", "/opt/fbv3/gen_runner.py"]:
+            work = Path(_host(ctx["ws"], argv[-1]))
+            (work / "1.bin").symlink_to(outside)
+            return {"stdout": json.dumps({"inputs": [{"path": "1.bin"}]}), "stderr": "", "exit_code": 0}
+        return original(argv, **kwargs)
+    monkeypatch.setattr(server, "_dexec", linked_input)
+    result = server.create_seed("def generate(n): return b'input'", num_seeds=1)
+    assert not result["ok"] and "unsafe" in result["error"]
+    assert not list((ctx["ws"] / "fuzz/global/corpus").iterdir())
+    assert outside.read_bytes() == b"outside"
+    monkeypatch.setattr(server, "_dexec", original)
+    escaped = ctx["ws"] / "escaped-corpus"
+    escaped.symlink_to(tmp_path, target_is_directory=True)
+    server.CTX["seed_corpus"] = str(escaped)
+    result = server.create_seed("def generate(n): return b'input'", num_seeds=1)
+    assert not result["ok"] and "leaves the workspace" in result["error"]
+    old_link = ctx["ws"] / "fuzz/global/corpus/old-link"
+    old_link.symlink_to(outside)
+    with pytest.raises(ValueError):
+        server._write_generated(old_link, b"input")
+    assert outside.read_bytes() == b"outside"
+
+
+def test_generator_work_and_poc_destinations_stay_in_the_workspace(ctx, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    generated = ctx["session"] / "work/generated"
+    generated.symlink_to(outside, target_is_directory=True)
+    result = server.create_seed("def generate(n): return b'input'", num_seeds=1)
+    assert not result["ok"] and "leaves the workspace" in result["error"]
+    assert not list(outside.iterdir())
+    generated.unlink()
+    escaped = ctx["ws"] / "escaped-pocs"
+    escaped.symlink_to(outside, target_is_directory=True)
+    server.CTX["pocs_dir"] = str(escaped)
+    result = server.create_poc("def generate(n): return b'input'")
+    assert not result["ok"] and "leaves the workspace" in result["error"]
+    assert not list(outside.iterdir())
+
+
 def test_a_generator_that_ignores_its_argument_is_called_out(ctx):
     res = server.create_seed("def generate():\n    return b'same'\n", num_seeds=4)
     assert res["ok"] and "likely identical" in res["warning"]

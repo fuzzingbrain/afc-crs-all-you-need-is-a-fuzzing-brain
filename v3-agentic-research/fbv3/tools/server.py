@@ -161,17 +161,63 @@ def _to_container(host: Path) -> str:
     return "/ws/" + str(Path(host).resolve().relative_to(_ws_root().resolve()))
 
 
+def _workspace_path(path: Path) -> Path:
+    value = Path(path).resolve()
+    if not value.is_relative_to(_ws_root().resolve()):
+        raise ValueError("artifact path leaves the workspace")
+    return value
+
+
+def _write_generated(path: Path, data: bytes) -> None:
+    """Publish immutable generated input bytes without following an old link."""
+    path = Path(path)
+    _workspace_path(path)
+    if path.is_symlink():
+        raise ValueError("generated input destination is a symlink")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("xb") as stream:
+            stream.write(data)
+    except FileExistsError:
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
+            raise ValueError("generated input destination already has different content") from None
+
+
+def _read_generated(path: Path) -> bytes:
+    import os
+    import stat
+    _workspace_path(path)
+    if path.is_symlink():
+        raise ValueError("generated input is a symlink")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 8 * 1024 * 1024:
+            raise ValueError("generated input is not a bounded regular file")
+        data = stream.read(8 * 1024 * 1024 + 1)
+    if len(data) > 8 * 1024 * 1024:
+        raise ValueError("generated input grew beyond its size limit")
+    return data
+
+
 def _materialize(code: str, count: int, label: str) -> tuple[list[Path], str]:
-    work = _sdir() / "work" / "generated" / f"{label}-{uuid.uuid4().hex[:8]}"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "generator.py").write_text(code, encoding="utf-8")
+    work = _workspace_path(_sdir() / "work" / "generated" / f"{label}-{uuid.uuid4().hex[:8]}")
+    work.mkdir(parents=True, exist_ok=False)
+    with (work / "generator.py").open("x", encoding="utf-8") as stream:
+        stream.write(code)
     res = _dexec(["python3", "/opt/fbv3/gen_runner.py", _to_container(work / "generator.py"), str(count),
                   _to_container(work)], timeout=120)
     try:
         report = json.loads(res["stdout"].strip().splitlines()[-1])
     except (ValueError, IndexError):
         return [], f"generator runner failed (exit {res['exit_code']}): {_tail(res['stderr'] + res['stdout'], 3000)}"
-    files = [work / Path(i["path"]).name for i in report.get("inputs", [])]
+    files = []
+    for item in report.get("inputs", []):
+        candidate = work / Path(item["path"]).name
+        if (candidate.is_symlink() or not candidate.resolve().is_relative_to(work)
+                or not candidate.is_file() or candidate.stat().st_size > 8 * 1024 * 1024):
+            return [], "generator reported an unsafe or oversized input file"
+        files.append(candidate)
     msg = "\n".join(x for x in (report.get("error", ""), report.get("warning", "")) if x)
     return files, msg
 
@@ -317,14 +363,14 @@ def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
     """
     n = max(1, min(int(num_seeds), 20))
     files, err = _materialize(generator_code, n, "seed")
-    corpus = Path(CTX["seed_corpus"])
+    corpus = _workspace_path(Path(CTX["seed_corpus"]))
     corpus.mkdir(parents=True, exist_ok=True)
     added = []
     for f in files:
-        data = f.read_bytes()
+        data = _read_generated(f)
         digest = hashlib.sha1(data).hexdigest()
         name = f"{CTX['role']}-{CTX['session_id'][:8]}-{digest[:16]}"
-        shutil.copyfile(f, corpus / name)
+        _write_generated(corpus / name, data)
         _append(_out() / "seeds.jsonl", {"ts": _now(), "sha1": digest, "size": len(data), "corpus": name})
         added.append({"sha1": digest[:16], "size": len(data)})
     if not added:
@@ -500,17 +546,18 @@ def create_poc(generator_code: str) -> dict:
     files, err = _materialize(generator_code, 3, "poc")
     if not files:
         return {"ok": False, "error": err or "the generator produced no variants"}
-    pocs = Path(CTX["pocs_dir"])
+    pocs = _workspace_path(Path(CTX["pocs_dir"]))
     pocs.mkdir(parents=True, exist_ok=True)
-    poc_corpus = Path(CTX["poc_corpus"]) if CTX.get("poc_corpus") else None
+    poc_corpus = _workspace_path(Path(CTX["poc_corpus"])) if CTX.get("poc_corpus") else None
     attempt = uuid.uuid4().hex[:8]
     results = []
     for i, f in enumerate(files, start=1):
         blob = pocs / f"{attempt}-v{i}.bin"
-        shutil.copyfile(f, blob)
+        data = _read_generated(f)
+        _write_generated(blob, data)
         if poc_corpus is not None:
             poc_corpus.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(f, poc_corpus / f"poc-{CTX.get('vh_id', 'x')}-{attempt}-v{i}")
+            _write_generated(poc_corpus / f"poc-{CTX.get('vh_id', 'x')}-{attempt}-v{i}", data)
         run = _run_input(_to_container(blob))
         _append(_out() / "pocs.jsonl", {"ts": _now(), "attempt": attempt, "variant": i, "blob": str(blob),
                                         "size": blob.stat().st_size, **run})
