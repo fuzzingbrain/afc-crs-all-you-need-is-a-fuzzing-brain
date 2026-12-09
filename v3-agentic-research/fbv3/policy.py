@@ -418,6 +418,20 @@ def sync_upstream_statements(proxy: Path, url: str, *, repository: str, deadline
     return [doc for doc in found if doc["verified_maintainer"] and doc["body"].strip()]
 
 
+def _issue_search_term(crash: dict) -> str:
+    from fbv3.fuzz.coverage import function_aliases
+    frames = crash.get("top_frames") or []
+    if not frames:
+        return ""
+    aliases = function_aliases(str(frames[0][0]))
+    symbol = r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))"
+    usable = [name for name in aliases if len(name) <= 200 and re.fullmatch(symbol, name)]
+    if usable:
+        return max(usable, key=lambda name: (name.count("::"), len(name), name))
+    filename = str(frames[0][1]).replace("\\", "/").rsplit("/", 1)[-1] if len(frames[0]) > 1 else ""
+    return filename if re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx)", filename) else ""
+
+
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None) -> dict:
@@ -427,13 +441,13 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     result = {"repository": repository, "queries": [], "candidates": [], "error": ""}
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
         return result
-    frames = crash.get("top_frames") or []
-    function = str(frames[0][0]).split("(", 1)[0].strip() if frames else ""
-    if not re.fullmatch(r"[A-Za-z_~][A-Za-z0-9_:~]*", function):
+    function = _issue_search_term(crash)
+    if not function:
+        result["error"] = "The located fault has no searchable source symbol or filename."
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([2, repository.lower(), function, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([3, repository.lower(), function, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -449,7 +463,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     seen = set()
     try:
         lists = []
-        for kind in ("issue", "pull-request"):
+        for kind in ("issue", "pr"):
             query = f'repo:{repository} is:{kind} "{function}"'
             result["queries"].append(query)
             data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)

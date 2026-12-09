@@ -363,7 +363,8 @@ def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract,
     _, path, _ = contract
     def fetch(endpoint):
         if endpoint.startswith("search/issues?"):
-            kind = "pull" if "pull-request" in endpoint else "issues"
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            kind = "pull" if "is:pr " in query else "issues"
             return {"items": [{"html_url": f"https://github.com/owner/lib/{kind}/{i}"} for i in (range(11, 16) if kind == "pull" else range(1, 6))]}
         number = endpoint.rsplit("/", 1)[-1]
         kind = "pull" if int(number) > 10 else "issues"
@@ -373,6 +374,25 @@ def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract,
     assert not result["error"]
     assert len(result["candidates"]) == 5
     assert any("/pull/" in item["url"] for item in result["candidates"])
+
+
+@pytest.mark.parametrize("symbol,filename,term", [
+    ("parser::Reader<std::string>::parse(char const*)", "reader.cpp", "parser::Reader::parse"),
+    ("parser::Reader::operator[](unsigned long)", "reader.cpp", "parser::Reader::operator[]"),
+    ("parser::Callback::operator()(char const*)", "reader.cpp", "parser::Callback::operator()"),
+    ('bad" repo:other/project', "reader.cpp", "reader.cpp"),
+])
+def test_upstream_search_handles_demangled_symbols_without_changing_repository(contract, monkeypatch, symbol, filename, term):
+    _, path, _ = contract
+    calls = []
+    def fetch(endpoint):
+        query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+        calls.append(query)
+        return {"items": []}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [[symbol, filename, 1]]})
+    assert not result["error"]
+    assert calls == [f'repo:owner/lib is:{kind} "{term}"' for kind in ("issue", "pr")]
 
 
 def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path, monkeypatch, capsys):

@@ -46,6 +46,10 @@ the whole-run deadline. Offline
 users can set `--set triage.upstream_lookup=false`; the resulting report records
 that the lookup was disabled. A network or rate-limit failure keeps the finding
 in `needs_review` until the lookup can be completed or explicitly disabled.
+The lookup searches issues and pull requests in the selected repository. C++
+templates and operators use their source symbol; an unsearchable demangled
+name falls back to the located source filename. The exact queries and matched
+upstream links are retained with the finding.
 
 For private upstream repositories or authenticated GitHub rate limits, set
 `GH_TOKEN` or `GITHUB_TOKEN` in the shell that launches FBv3. Both portable
