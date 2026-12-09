@@ -225,6 +225,34 @@ def test_continuation_rejects_replaced_parent_database(tmp_path):
     fresh.close()
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_continued_entry_selection_contains_only_current_groups(tmp_path, legacy):
+    root = tmp_path / "old"
+    parent = previous_run(root)
+    store = Store(root)
+    store.set_harness("parser", "accepted", binary="fuzz", entries=["api::parse(int)"])
+    store.close()
+    directory = root / "results/program"
+    directory.mkdir(parents=True)
+    candidates = [{"function": "api::parse", "name": "parser", "description": "Decode records"},
+                  {"function": "api::write", "name": "writer"}]
+    (directory / "analysis.json").write_text(json.dumps({"analysis": {"candidates": candidates}}))
+    if not legacy:
+        (directory / "selection.json").write_text(json.dumps({"source": "ranked_analysis", "targets": candidates}))
+    (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
+    task = continuation.prepare(root, targets=["parser"], output=str(tmp_path / "new"))
+    fresh = Store(Path(task.output))
+    fresh.start_run(task.name, task.to_dict())
+    metadata = Path(task.output) / "results/source.json"
+    metadata.parent.mkdir(parents=True, exist_ok=True)
+    metadata.write_text(json.dumps({"source_content_sha256": "original"}))
+    continuation.import_pending(task, fresh, task.prebuilt)
+    saved = json.loads((Path(task.output) / "results/program/selection.json").read_text())
+    assert saved["source"] == "continued_targets" and saved["parent_run_id"] == parent
+    assert saved["logic_groups"] == ["parser"] and saved["targets"] == candidates[:1]
+    fresh.close()
+
+
 @pytest.mark.parametrize("changed", ["", "binary", "source", "disabled", "unknown_source"])
 def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
     from fbv3.runtime.session import SessionResult

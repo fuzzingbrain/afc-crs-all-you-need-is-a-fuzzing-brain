@@ -200,6 +200,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
             path = root / "results/program" / name
             if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
                 atomic_text(Path(store.run_dir) / "results/program" / name, path.read_text(encoding="utf-8"))
+        _preserve_selection(root, Path(store.run_dir), task, groups)
     imported = []
     fields = ("function_name", "function_file", "description", "finder_score", "important_controlflow",
               "sink_code", "sink_line")
@@ -217,6 +218,46 @@ def import_pending(task: Task, store: Store, groups) -> int:
     atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
     return len(imported)
+
+
+def _preserve_selection(root: Path, destination: Path, task: Task, groups) -> None:
+    """Record only the entry points whose preserved builds are continued."""
+    from fbv3.files import atomic_text
+    from fbv3.fuzz.coverage import function_source_name
+
+    def read(name):
+        path = root / "results/program" / name
+        if path.is_symlink() or not path.resolve().is_relative_to(root):
+            return {}
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    original = read("selection.json").get("targets") or []
+    candidates = (read("analysis.json").get("analysis") or {}).get("candidates") or []
+    selected, seen = [], set()
+    for group in groups:
+        entries = tuple(getattr(group, "entries", ()) or ())
+        symbols = {function_source_name(entry) for entry in entries}
+        def matching(items):
+            return [item for item in items if isinstance(item, dict)
+                    and isinstance(item.get("function"), str) and item["function"]
+                    and (function_source_name(item["function"]) in symbols
+                         or Target(function=item["function"], name=str(item.get("name") or "")).slug() == group.name)]
+        matches = matching(original) or matching(candidates)
+        if not matches and entries:
+            matches = [{"function": entries[0], "entries": list(entries[1:]), "name": group.name,
+                        "description": getattr(group, "description", "")}]
+        for item in matches:
+            if item["function"] not in seen:
+                seen.add(item["function"])
+                selected.append(item)
+    decision = {"source": "continued_targets", "parent_run_id": task.parent_run_id,
+                "resource_profile": task.resource_profile, "logic_groups": [group.name for group in groups],
+                "targets": selected}
+    atomic_text(destination / "results/program/selection.json", json.dumps(decision, indent=2, ensure_ascii=False) + "\n")
 
 
 def command(args) -> int:
