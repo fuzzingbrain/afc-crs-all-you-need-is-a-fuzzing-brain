@@ -148,6 +148,18 @@ def test_the_reason_reaches_the_next_round(tmp_path, monkeypatch):
     assert GOOD_SH.strip().splitlines()[1] in second  # its own build.sh comes back with it
 
 
+def test_memory_limited_smoke_is_returned_for_harness_repair(tmp_path, monkeypatch):
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, functions=12, max_rounds=2)
+    pool.files["integrator"] = submission(tmp_path)
+    ws.smoke = ("#100 INITED cov: 100 ft: 120 exec/s: 10000\n"
+                "==FBV3-SMOKE-EXIT==71\nERROR: libFuzzer: out-of-memory (used: 401Mb; limit: 384Mb)\n")
+    outcome = stage.run(Target("mylib_parse"))
+    assert outcome.status == "failed" and not outcome.usable
+    assert "memory allowance" in pool.prompts[1][2]
+    assert "Do not mask target inputs" in pool.prompts[1][2]
+    assert json.loads(store.harness_rounds("integrate")[0]["gate"])["gate"]["smoke"]["verdict"] == "resource_limit"
+
+
 def test_an_instrumented_build_passes_and_carries_both_builds(tmp_path, monkeypatch):
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, functions=12)
     pool.files["integrator"] = submission(tmp_path)

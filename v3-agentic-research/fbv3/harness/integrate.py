@@ -202,6 +202,10 @@ class IntegrateStage:
         if verdict == "no_run":
             return record, ("The fuzz target does not run at all, so the link is wrong even though the "
                             "build succeeded:\n" + g["smoke"].get("output_tail", "")[-1500:])
+        if verdict == "resource_limit":
+            return record, (g["smoke"]["detail"] + " Prefer small iteration-local scratch storage with checked "
+                            "growth when the public API requires more capacity. Do not mask target inputs or "
+                            "disable sanitizer checks.\n" + g["smoke"].get("output_tail", "")[-1500:])
         if verdict == "dead":
             return record, (f"The build is instrumented ({len(rows)} functions over {len(files)} files), "
                             "but fuzzing the harness barely covers anything: "

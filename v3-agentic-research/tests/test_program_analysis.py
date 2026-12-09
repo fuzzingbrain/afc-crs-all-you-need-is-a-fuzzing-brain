@@ -79,6 +79,28 @@ def test_source_cited_api_constraints_follow_the_selected_entry(tmp_path):
         analysis.validate(value, src, 2)
 
 
+def test_reused_api_research_requires_exact_source_and_valid_citations(tmp_path):
+    from fbv3.provenance import source_fingerprint
+    src = source(tmp_path / "src")
+    value = submission()
+    value["candidates"][0]["api_constraints"] = [{"constraint": "The input buffer must cover its advertised length.",
+                                                   "citations": ["api.h:1"]}]
+    path = tmp_path / "run/results/program/analysis.json"
+    path.parent.mkdir(parents=True)
+    saved = {"status": "completed", "analysis": value,
+             "source_version": {"source_content_sha256": source_fingerprint(src)}}
+    path.write_text(json.dumps(saved))
+    research = analysis.research_for_target(tmp_path / "run", src, "parse_bytes")
+    assert "advertised length" in research and "api.h:1" in research
+    assert not analysis.research_for_target(tmp_path / "run", src, "other_function")
+    (src / "api.c").write_text("int changed(void) { return 1; }\n")
+    assert not analysis.research_for_target(tmp_path / "run", src, "parse_bytes")
+    saved["source_version"]["source_content_sha256"] = source_fingerprint(src)
+    value["candidates"][0]["api_constraints"][0]["citations"] = ["missing.h:1"]
+    path.write_text(json.dumps(saved))
+    assert not analysis.research_for_target(tmp_path / "run", src, "parse_bytes")
+
+
 def test_cpp_operator_candidate_accepts_the_declarations_source_spacing(tmp_path):
     src = source(tmp_path / "src")
     (src / "api.h").write_text("struct Stream { Stream& operator <<(unsigned value); };\n")

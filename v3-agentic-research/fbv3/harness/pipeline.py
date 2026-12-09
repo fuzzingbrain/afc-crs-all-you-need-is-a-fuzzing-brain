@@ -219,6 +219,14 @@ class HarnessStage:
     # -- one target ----------------------------------------------------------------------------
 
     def research(self, target: Target, slug: str) -> str:
+        if self.task.harness.reuse_program_analysis:
+            from fbv3.program_analysis import research_for_target
+            text = research_for_target(self.run_dir, self.ws.path("src"), target.function, deadline=self.deadline)
+            if text:
+                (self.ws.path(f"builds/{slug}") / "research.md").write_text(text)
+                self.store.emit("harness_research_reused", target=target.function, source="program_analysis")
+                logger.info("%s: reusing source-verified API constraints from program analysis", slug)
+                return text
         system, task = prompts.researcher(project=self.task.project, function=target.function,
                                           description=target.description, entries=target.entries)
         res = self._session("researcher", target, slug, system, task)

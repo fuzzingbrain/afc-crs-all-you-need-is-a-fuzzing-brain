@@ -290,6 +290,29 @@ def test_rejected_integrated_entry_runs_research_and_repairs(tmp_path, monkeypat
     assert [row["verdict"] for row in store.harness_rounds("compress2")] == ["request_fix", "accept"]
 
 
+@pytest.mark.parametrize("reuse", [True, False])
+def test_integrated_harness_repair_reuses_cited_research_when_enabled(tmp_path, monkeypatch, reuse):
+    from fbv3 import program_analysis
+    from fbv3.build import workspace_build
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=True, max_rounds=2,
+                                    reuse_program_analysis=reuse)
+    integrated_candidate(stage, ws, tmp_path)
+    monkeypatch.setattr(program_analysis, "research_for_target", lambda *a, **k: "Cited whole-program API constraints")
+    monkeypatch.setattr(workspace_build, "build_workspace", lambda **kw:
+        build_result(tmp_path, out_dir=Path(kw["build_dir"]) / "out"))
+    pool.files["researcher"] = {"report.md": "Fresh API research"}
+    pool.files["harness"] = submission(tmp_path, build="fixed")
+    reviews = iter([{"review.json": {"verdict": "request_fix", "feedback": "Fix allocation churn", "violations": []}},
+                    {"review.json": {"verdict": "accept", "violations": []}}])
+    pool.files["reviewer"] = lambda _: next(reviews)
+    outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
+    assert outcome.status == "accepted"
+    assert pool.calls == (["reviewer", "harness", "reviewer"] if reuse else
+                          ["reviewer", "researcher", "harness", "reviewer"])
+    expected = "Cited whole-program API constraints" if reuse else "Fresh API research"
+    assert expected in next(text for role, text in pool.prompts if role == "harness")
+
+
 def test_exhausted_integrated_review_cannot_fall_back_to_the_rejected_build(tmp_path, monkeypatch):
     stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=1)
     integrated_candidate(stage, ws, tmp_path)
@@ -355,6 +378,16 @@ def test_without_the_reviewer_the_gate_decides(tmp_path, monkeypatch):
     pool.files["harness"] = submission(tmp_path)
     outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
     assert outcome.status == "gate_only" and pool.calls == ["harness"]
+
+
+def test_memory_exhaustion_cannot_pass_without_a_reviewer(tmp_path, monkeypatch):
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, review=False, max_rounds=1)
+    pool.files["harness"] = submission(tmp_path)
+    ws.smoke_output = ("#100 INITED cov: 100 ft: 120 exec/s: 10000\n"
+                       "==FBV3-SMOKE-EXIT==71\nERROR: libFuzzer: out-of-memory\n")
+    outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
+    assert not outcome.usable and outcome.status == "failed"
+    assert pool.calls == ["harness"]
 
 
 def test_research_is_passed_to_the_generator(tmp_path, monkeypatch):

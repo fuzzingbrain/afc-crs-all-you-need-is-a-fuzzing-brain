@@ -220,6 +220,7 @@ class DiscoveryConfig:
 class HarnessConfig:
     max_rounds: int = 4  # generate -> review rounds per target
     research: bool = True  # API research before generation
+    reuse_program_analysis: bool = True  # reuse cited research for the exact saved source
     review: bool = True  # agentic review against the principles
     sanitizers: tuple[str, ...] = ("address",)  # builds a finished harness gets
     smoke_seconds: int = 30  # fuzz run used by the reachability gate

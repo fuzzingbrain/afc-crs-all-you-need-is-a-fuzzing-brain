@@ -203,6 +203,29 @@ def context(run_dir: Path) -> str:
     return "\n\n## Prior whole-program analysis\n" + json.dumps(analysis, ensure_ascii=False, indent=2) + "\n"
 
 
+def research_for_target(run_dir: Path, source: Path, function: str, *, deadline=None) -> str:
+    """Reuse a complete API contract only against its exact frozen source tree."""
+    from fbv3.provenance import source_fingerprint
+    try:
+        result = json.loads((Path(run_dir) / "results/program/analysis.json").read_text())
+        digest = (result.get("source_version") or {}).get("source_content_sha256")
+        value = result.get("analysis") or {}
+        candidates = value.get("candidates") or []
+        candidate = next((item for item in candidates if item.get("function") == function), None)
+        if (result.get("status") != "completed" or not candidate or not candidate.get("api_constraints")
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or not 1 <= len(candidates) <= 32
+                or source_fingerprint(source, deadline=deadline) != digest):
+            return ""
+        valid = validate(value, source, len(candidates))
+        candidate = next(item for item in valid["candidates"] if item["function"] == function)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ""
+    return ("## Source-verified API research\nSource content SHA-256: `" + digest + "`.\n\n"
+            "Build notes: " + valid["build_notes"] + "\n\n"
+            + json.dumps(candidate, ensure_ascii=False, indent=2) + "\n")
+
+
 def targets(result: dict, limit: int) -> list[Target]:
     out = []
     for item in (result.get("analysis") or {}).get("candidates", [])[:limit]:
@@ -248,7 +271,10 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     atomic_text(inventory_path, json.dumps(listing, indent=2) + "\n")
     system, prompt = prompts.program_analyst(project=task.project, max_candidates=cfg.max_candidates,
         requested=[t.function for t in task.targets], inventory_path="/ws/state/program-inventory.json")
-    result = {"status": "incomplete", "analysis": {}, "sessions": [], "source_version": git_metadata(source)}
+    from fbv3.provenance import source_fingerprint
+    digest = source_info.get("source_content_sha256") or source_fingerprint(source, deadline=deadline)
+    result = {"status": "incomplete", "analysis": {}, "sessions": [],
+              "source_version": {**git_metadata(source), "source_content_sha256": digest}}
     for _ in range(cfg.max_rounds):
         if pool.stopped.is_set() or deadline - time.monotonic() < 5:
             break

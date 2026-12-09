@@ -338,6 +338,11 @@ one-job parallelism limit, one agent session runs at a time, and one live fuzzer
 both ordinary seeds and directed PoC seeds. Review, repeated reproduction,
 upstream triage, and report preservation still run. The resolved task records
 the profile and limits; `resources --json` shows the effective allocation.
+An explicit libFuzzer/ASan out-of-memory stop is a `resource_limit` harness
+result, not a confirmed crash. The generator is asked to reduce its own scratch
+allocation overhead while retaining the complete target input and sanitizer
+checks. The source-cited whole-program API analysis can be reused during a
+harness repair, provided the exact saved source still matches.
 
 Two GiB assigned to Docker is the minimum launcher configuration for lightweight
 targets. Larger C++ projects can still exceed these limits. Use a larger Docker

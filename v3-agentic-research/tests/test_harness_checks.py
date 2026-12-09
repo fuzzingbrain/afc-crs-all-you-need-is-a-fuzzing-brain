@@ -197,6 +197,20 @@ def test_smoke_reports_a_crash_with_its_signature():
     assert "inflate" in out["detail"] and out["signature"]
 
 
+def test_smoke_memory_exhaustion_is_never_an_interesting_crash():
+    for code, diagnostic in ((71, "ERROR: libFuzzer: out-of-memory (used: 401Mb; limit: 384Mb)"),
+                             (77, "ERROR: AddressSanitizer: out of memory: allocator is trying to allocate 0x100000000 bytes")):
+        text = LIBFUZZER_OUT + "\n" + smoke.EXIT_MARK + str(code) + "\n" + diagnostic
+        result = smoke.smoke(lambda *args: (0, text), binary="/out/fuzz", work_dir="/ws/logs",
+                             seconds=5, min_edges=20, min_exec_s=10, harness_names=[])
+        assert result["verdict"] == "resource_limit" and not result["signature"]
+        assert result["exit_code"] == code and result["stats"]["edges"] == 118
+        assert diagnostic in result["output_tail"]
+    real = LIBFUZZER_OUT + "\nERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/a.c:7:1\n"
+    real += "ERROR: libFuzzer: out-of-memory\n"
+    assert smoke.judge(real, seconds=5, min_edges=20, min_exec_s=10, harness_names=[])["verdict"] == "crash"
+
+
 def test_smoke_detects_a_target_that_never_ran():
     out = smoke.judge("/out/fuzz: error while loading shared libraries: libz.so.1", seconds=10,
                       min_edges=20, min_exec_s=10, harness_names=[])

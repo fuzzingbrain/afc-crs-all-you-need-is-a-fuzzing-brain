@@ -68,6 +68,12 @@ def judge(text: str, *, seconds: int, min_edges: int, min_exec_s: int, harness_n
     detail, sig_short = "", ""
     if crashed:
         sig = sigmod.compute_signature(text, harness_names=harness_names)
+        if (sig.crash_class == "out-of-memory" or
+                ("ERROR: libFuzzer: out-of-memory" in text and not sig.crash_class)):
+            return {"verdict": "resource_limit", "edges": int(stats.get("edges", 0)),
+                    "exec_s": int(stats.get("exec_s", 0)), "stats": stats, "signature": "",
+                    "detail": "The smoke run exhausted its memory allowance. Check harness-owned allocation "
+                              "churn and cleanup; retain the full input space and sanitizer instrumentation."}
         if sig:
             detail, sig_short = f"crashed: {sig.describe()}", sig.short
         else:
@@ -144,5 +150,5 @@ def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: 
     out["seconds"] = seconds
     out["exit_code"] = fuzzer_code
     out["corpus_dir"] = corpus
-    out["output_tail"] = text[-(5000 if out["verdict"] in ("crash", "no_run") else 1500):]
+    out["output_tail"] = text[-(5000 if out["verdict"] in ("crash", "no_run", "resource_limit") else 1500):]
     return out

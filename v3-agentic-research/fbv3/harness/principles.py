@@ -29,7 +29,10 @@ PRINCIPLES = {
         "out-of-bounds reads of the input, missing NUL termination before string APIs, integer truncation of "
         "sizes), no leaks of what it allocates, no state that leaks across iterations (static buffers, "
         "globals not reset), no exit()/abort() on ordinary inputs, and it does not collapse the input space "
-        "(e.g. ignoring most of the input, or rejecting almost everything).",
+        "(e.g. ignoring most of the input, or rejecting almost everything). Prefer small iteration-local "
+        "scratch storage with checked growth when more capacity is needed. Repeated large heap allocations "
+        "can exhaust ASan's quarantine/RSS allowance even without a leak; reduce harness allocation churn "
+        "without limiting target inputs or disabling sanitizer checks.",
     ),
     "P2": (
         "Target API protocol is followed",
