@@ -377,6 +377,9 @@ class Runner:
             provenance = self.run_dir / "results/tool.json"
             provenance.parent.mkdir(parents=True, exist_ok=True)
             provenance.write_text(json.dumps(runtime_info(), indent=2) + "\n")
+            from fbv3.provenance import pin_runtime_images
+            pin_runtime_images(task, self.run_dir, deadline=self.pool.deadline)
+            self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(task.to_dict()), self.run_id))
             ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log",
                                           timeout_s=pool_timeout(self.pool, 3600))
             self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id, deadline=self.pool.deadline).layout()
@@ -397,8 +400,8 @@ class Runner:
             # without them the directed stage loses its function index, both
             # from coverage and from the symbol fallback, and says so only in a
             # warning while appearing to run normally.
-            tools_image = task.builder_image or (
-                task.integrate.base_image if "integrate" in task.stages else "")
+            tools_image = (task.integrate.base_image if "integrate" in task.stages
+                           else task.builder_image)
             llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
             integration = None

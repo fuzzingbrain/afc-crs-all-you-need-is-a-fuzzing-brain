@@ -274,9 +274,15 @@ def command(args) -> int:
         return 0
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     manifest = Path(args.run_dir) / "results/environment/manifest.json"
+    if not manifest.is_file():
+        manifest = Path(args.run_dir) / "results/runtime-environment.json"
     if manifest.is_file():
         from fbv3.triage import resolve_image
         environment = json.loads(manifest.read_text())
+        if (environment.get("format") == "fbv3-runtime-environment-v1" and not environment.get("complete")
+                and not task.triage.allow_image_change):
+            raise ConfigError("the saved scan has incomplete Docker image identities; start a new source scan "
+                              "or explicitly select the current environment with --set triage.allow_image_change=true")
         task.builder_image = resolve_image(environment["toolchain"], task.builder_image,
             allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
         if "integrate" in task.stages:

@@ -403,10 +403,12 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
     if existing:
         return existing
     dest.mkdir(parents=True, exist_ok=True)
+    captured = _read(run_dir / "results/runtime-environment.json")
+    toolchain = task.integrate.base_image if "integrate" in task.stages else task.builder_image or task.integrate.base_image
     info = {"project": task.project, "source_commit": "", "source_dirty": None,
             "source_repository": "",
-            "runner": _image_ref(task.runner_image or task.builder_image),
-            "toolchain": _image_ref(task.builder_image or task.integrate.base_image)}
+            "runner": captured.get("runner") or _image_ref(task.runner_image or task.builder_image),
+            "toolchain": captured.get("toolchain") or _image_ref(toolchain)}
     from fbv3.provenance import runtime_info
     info["fbv3"] = runtime_info()
     if source.is_dir():

@@ -99,6 +99,30 @@ def package_version(name: str) -> str:
         return "uninstalled"
 
 
+def pin_runtime_images(task, run_dir: Path, *, deadline=None) -> dict:
+    """Record selected Docker content before work starts, including clean runs."""
+    import json
+    from fbv3.files import atomic_text
+    from fbv3.triage import _image_ref
+
+    toolchain = (task.integrate.base_image if "integrate" in task.stages
+                 else task.builder_image or task.integrate.base_image)
+    runner = task.runner_image or task.builder_image or task.integrate.base_image
+    references = dict.fromkeys(filter(None, (task.builder_image, toolchain, runner)))
+    identities = {reference: _image_ref(reference, deadline=deadline) for reference in references}
+    result = {"format": "fbv3-runtime-environment-v1", "complete": all(item.get("id") for item in identities.values()),
+              "toolchain": identities[toolchain],
+              "runner": identities[runner]}
+    if task.builder_image:
+        result["builder"] = identities[task.builder_image]
+        task.builder_image = result["builder"].get("id") or task.builder_image
+    if "integrate" in task.stages:
+        task.integrate.base_image = result["toolchain"].get("id") or task.integrate.base_image
+    task.runner_image = result["runner"].get("id") or runner
+    atomic_text(run_dir / "results/runtime-environment.json", json.dumps(result, indent=2) + "\n")
+    return result
+
+
 @lru_cache(maxsize=1)
 def runtime_info() -> dict:
     root = Path(__file__).resolve().parent

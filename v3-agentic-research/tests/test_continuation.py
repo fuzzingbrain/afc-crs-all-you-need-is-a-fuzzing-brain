@@ -66,6 +66,19 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     assert Path(task.output).parent == moved.parent
 
 
+def test_resume_does_not_silently_trust_an_incomplete_recorded_image_identity(tmp_path, monkeypatch, capsys):
+    from fbv3 import run
+    root = tmp_path / "old"
+    previous_run(root)
+    evidence = root / "results/runtime-environment.json"
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text(json.dumps({"format": "fbv3-runtime-environment-v1", "complete": False,
+                                   "toolchain": {"requested": "builder"}, "runner": {"requested": "builder"}}))
+    monkeypatch.setattr(run, "preflight", lambda *a, **k: pytest.fail("an unverified replacement reached preflight"))
+    assert cli.main(["resume", str(root), "--mode", "baseline", "--no-triage"]) == 2
+    assert "incomplete Docker image identities" in capsys.readouterr().err
+
+
 def test_resume_rejects_live_runs_unknown_targets_and_nested_output(tmp_path):
     root = tmp_path / "old"
     previous_run(root)

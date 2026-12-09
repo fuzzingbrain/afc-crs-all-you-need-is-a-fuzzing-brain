@@ -333,6 +333,61 @@ def test_incompatible_runner_cannot_be_reported_as_a_successful_scan(tmp_path, m
             docker.kill_run_containers(owned)
 
 
+def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monkeypatch):
+    for selected in (IMAGE, INCOMPATIBLE_IMAGE):
+        if not docker.image_exists(selected):
+            pytest.skip(f"{selected} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "image-resume-" + uuid.uuid4().hex[:12]
+    alias = "fbv3-acceptance-" + uuid.uuid4().hex[:12] + ":selected"
+    owned_runs = [run_id]
+    log = tmp_path / "commands.log"
+    try:
+        original_image = docker.run(["docker", "image", "inspect", "--format", "{{.Id}}", IMAGE], timeout=30)
+        assert original_image.returncode == 0
+        original_id = original_image.stdout.decode().strip()
+        tagged = docker.run(["docker", "image", "tag", IMAGE, alias], timeout=30)
+        assert tagged.returncode == 0, tagged.stderr.decode(errors="replace")
+        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
+        source_root = workspace.extract_source(IMAGE)
+        source = source_root / "zlib"
+        assert_git_source(source, REVISION)
+        harness = source_root / "compress_fuzzer.c"
+        built = build_harness(builder_image=IMAGE, overlay="/src/compress_fuzzer.c",
+            source=harness.read_text(), build_dir=tmp_path / "build", run_id=run_id,
+            sanitizer="address", timeout_s=180, memory_mb=1024, cpus=1)
+        assert built.ok, built.feedback()
+        run = tmp_path / "original"
+        run_cli("scan", "--project", "zlib", "--image", alias, "--prebuilt", built.out_dir,
+            "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
+            "--budget", "20", "--duration", "12", "-o", run, cwd=tmp_path, timeout=180, log_path=log)
+        first = json.loads((run / "result.json").read_text())
+        owned_runs.append(first["run_id"])
+        assert first["status"] == "completed" and not first["crashes"]
+        assert "INFO: Loaded" in (run / "lg/compress_fuzzer/fuzz/global/fuzzer.log").read_text()
+        # Only this test's private alias changes; the upstream source and both
+        # immutable local images are untouched.
+        changed = docker.run(["docker", "image", "tag", INCOMPATIBLE_IMAGE, alias], timeout=30)
+        assert changed.returncode == 0, changed.stderr.decode(errors="replace")
+        continued = tmp_path / "continued"
+        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
+            "--duration", "12", "-o", continued, cwd=tmp_path, timeout=180, log_path=log)
+        second = json.loads((continued / "result.json").read_text())
+        owned_runs.append(second["run_id"])
+        assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
+        assert "INFO: Loaded" in (continued / "lg/compress_fuzzer/fuzz/global/fuzzer.log").read_text()
+        environment = json.loads((continued / "results/runtime-environment.json").read_text())
+        assert environment["complete"] is True
+        assert environment["runner"]["id"] == original_id
+        assert environment["toolchain"]["id"] == original_id
+        assert_git_source(continued / "shared/src", REVISION)
+    finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
+        docker.run(["docker", "image", "rm", alias], timeout=30)
+
+
 def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_path, monkeypatch):
     if not docker.image_exists(IMAGE):
         if os.environ.get("FBV3_TEST_IMAGE"):

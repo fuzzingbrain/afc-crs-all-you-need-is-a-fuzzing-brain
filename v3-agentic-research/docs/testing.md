@@ -57,6 +57,10 @@ Another journey cancels or forcibly interrupts a live scan, recovers it through
 the public CLI, checks that an unrelated container survives, and continues from
 the saved source and corpus. It covers the metadata layout of older interrupted
 runs as well as current runs.
+Image identity is also tested independently: a private tag initially points to
+the real zlib builder, then moves to an incompatible image. The saved scan must
+continue with the original immutable image and record that identity, including
+when its first run found no crashes.
 
 Every toolbox build independently compares the installed wheel's Python files
 with the selected source and exercises its console entry point from an unrelated
