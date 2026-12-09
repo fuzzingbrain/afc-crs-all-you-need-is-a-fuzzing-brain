@@ -78,6 +78,7 @@ def judge(text: str, *, seconds: int, min_edges: int, min_exec_s: int, harness_n
 
 
 TAIL_MARK = "==FBV3-SMOKE-TAIL=="
+EXIT_MARK = "==FBV3-SMOKE-EXIT=="
 
 
 def script(binary: str, corpus: str, seconds: int) -> str:
@@ -95,6 +96,7 @@ def script(binary: str, corpus: str, seconds: int) -> str:
     return (f"mkdir -p {qcorpus}; timeout {seconds + 30} {shlex.quote(binary)} {qcorpus} -max_total_time={seconds} "
             f"-timeout=10 -rss_limit_mb={rss_mb} -detect_leaks=0 -print_final_stats=1 "
             f"{shlex.quote('-artifact_prefix=' + corpus + '/')} > {qlog} 2>&1; "
+            f"fbv3_smoke_status=$?; printf '{EXIT_MARK}%s\\n' \"$fbv3_smoke_status\"; "
             f"grep -aE '\\bcov: [0-9]+' {qlog} | tail -3; "
             f"grep -aE 'ERROR: |SUMMARY: ' {qlog} | head -4; "
             f"echo '{TAIL_MARK}'; tail -c 30000 {qlog}")
@@ -113,14 +115,22 @@ def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: 
     """``run(shell_script, timeout_s) -> (exit_code, output)`` runs in the workspace container."""
     seconds = max(5, min(int(seconds), 300))
     corpus = f"{work_dir}/smoke-{uuid.uuid4().hex[:6]}"
-    _, text = run(script(binary, corpus, seconds), seconds + 60)
+    code, text = run(script(binary, corpus, seconds), seconds + 60)
+    marker = re.search(r"(?m)^" + re.escape(EXIT_MARK) + r"([0-9]+)$", text)
+    fuzzer_code = int(marker.group(1)) if marker else code
     infra = infra_failure(text)
+    if not infra and (code in (124, 125, 137, -9) or fuzzer_code in (124, 125, 137)):
+        from fbv3.fuzz.replay_status import failure_reason
+        sig = sigmod.compute_signature(text, harness_names=harness_names, exit_code=fuzzer_code)
+        if not sig.crash_class or sig.crash_class in ("out-of-memory", "memory-leak"):
+            infra = failure_reason("", code if code in (124, 125, 137, -9) else fuzzer_code)
     if infra:
-        return {"verdict": "infra", "edges": 0, "exec_s": 0, "detail": f"the smoke run could not start: {infra}",
+        return {"verdict": "infra", "edges": 0, "exec_s": 0, "detail": f"the smoke run did not complete: {infra}",
                 "stats": {}, "signature": "", "seconds": seconds, "infra": infra,
-                "output_tail": text[-2000:]}
+                "exit_code": fuzzer_code, "corpus_dir": corpus, "output_tail": text[-2000:]}
     out = judge(text, seconds=seconds, min_edges=min_edges, min_exec_s=min_exec_s, harness_names=harness_names)
     out["seconds"] = seconds
+    out["exit_code"] = fuzzer_code
     out["corpus_dir"] = corpus
     out["output_tail"] = text[-(5000 if out["verdict"] in ("crash", "no_run") else 1500):]
     return out

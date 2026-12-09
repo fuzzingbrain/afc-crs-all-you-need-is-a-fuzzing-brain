@@ -209,6 +209,32 @@ def test_the_smoke_script_bounds_the_run():
     assert "-detect_leaks=0" in script  # no leak challenges: a leak is not the bug we want
 
 
+def test_smoke_preserves_fuzzer_exit_status_despite_trailing_log_commands(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
+        pytest.skip("requires a POSIX shell and timeout")
+    binary = tmp_path / "fuzzer"
+    binary.write_text('#!/bin/sh\nprintf "#2 INITED cov: 100 ft: 101 exec/s: 200\\n"\nexit 137\n')
+    binary.chmod(0o755)
+    def run(script, timeout):
+        proc = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=timeout)
+        return proc.returncode, proc.stdout + proc.stderr
+    result = smoke.smoke(run, binary=str(binary), work_dir=str(tmp_path), seconds=5,
+                         min_edges=20, min_exec_s=10, harness_names=[])
+    assert result["verdict"] == "infra" and result["exit_code"] == 137
+    assert "resource limit" in result["infra"]
+
+
+def test_complete_sanitizer_fault_survives_interrupted_smoke_collection():
+    trace = LIBFUZZER_OUT + "\nERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/a.c:7:1\n"
+    result = smoke.smoke(lambda *args: (124, trace), binary="/out/fuzz", work_dir="/ws/logs",
+                         seconds=5, min_edges=20, min_exec_s=10, harness_names=[])
+    assert result["verdict"] == "crash" and result["signature"]
+
+
 def test_smoke_paths_survive_shell_metacharacters_and_unicode(tmp_path):
     import os
     import shutil
