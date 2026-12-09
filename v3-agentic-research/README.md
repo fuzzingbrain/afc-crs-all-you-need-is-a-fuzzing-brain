@@ -736,10 +736,12 @@ reclaim) and carries `fbv3.run=<run id>`; a run removes exactly its own
 containers, never anything else on a shared host. Every concurrency knob
 defaults to **1**.
 
-FBv3 never handles credentials: API-key and endpoint variables are stripped
-from every session's environment, each backend is checked to be on a
-subscription before a run starts, and each Claude session's `init` event is
-checked again for its key source.
+Agent sessions use the selected CLI's subscription login. API-key and endpoint
+variables are stripped from each session's environment, each backend is checked
+before a run starts, and each Claude session's `init` event is checked again for
+its key source. The optional portable `import-login` command transfers only the
+selected subscription credential file into the toolbox's private login storage;
+these login credentials are excluded from run reports and exports.
 
 ## Verified workflows
 
