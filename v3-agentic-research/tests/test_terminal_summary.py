@@ -50,6 +50,16 @@ def test_empty_summary_and_failed_verification_never_claim_success():
     assert not any(data["findings"][0]["verification"].values())
 
 
+def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_path):
+    summary, _ = saved(tmp_path)
+    item = summary["triage"]["findings"][0]
+    item["upstream_status"] = "known_issue"
+    output = terminal_summary.render(summary)
+    assert "Submission held: an existing upstream issue or disposition is recorded." in output
+    assert "Pending: new report for upstream" not in output
+    assert "https://github.com/example/project/pull/12" in output
+
+
 def test_entry_point_table_shows_selection_and_copyable_architecture_path(tmp_path):
     function = "pugi::xml_node::append_buffer"
     summary = {"run_dir": str(tmp_path), "language": "c++", "program_analysis": {

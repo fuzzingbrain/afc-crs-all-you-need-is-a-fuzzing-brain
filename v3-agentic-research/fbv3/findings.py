@@ -26,7 +26,7 @@ CHECK_NAMES = {
     "upstream_comparisons": "root-cause comparison with existing issues",
     "maintainer_feedback": "response to pending maintainer feedback",
     "confirmed_status": "confirmed triage status",
-    "new_upstream_issue": "new report for upstream",
+    "new_upstream_issue": "no existing upstream report or disposition",
 }
 
 
@@ -128,7 +128,8 @@ def command(args) -> int:
             if record["reason"]:
                 print(record["reason"])
             for key, passed in record["checks"].items():
-                print(f"[{'pass' if passed else 'pending':7}] {CHECK_NAMES[key]}")
+                state = "pass" if passed else "blocked" if key == "new_upstream_issue" else "pending"
+                print(f"[{state:7}] {CHECK_NAMES[key]}")
             if record["feedback"]["total"]:
                 print(f"maintainer feedback: {record['feedback']['answered']}/{record['feedback']['total']} individually answered")
                 if record["feedback"]["unanswered"]:

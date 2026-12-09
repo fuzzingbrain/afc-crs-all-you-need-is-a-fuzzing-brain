@@ -201,8 +201,13 @@ def render(summary: dict, *, width: int | None = None) -> str:
         if item["reason"]:
             lines.append(textwrap.fill("Reason: " + _clean(item["reason"]), width, initial_indent="    ", subsequent_indent="    "))
         if item["blocked_by"]:
-            gates = ", ".join(CHECK_NAMES.get(k, k.replace("_", " ")) for k in item["blocked_by"])
-            lines.append(textwrap.fill("Pending: " + gates, width, initial_indent="    ", subsequent_indent="    "))
+            if "new_upstream_issue" in item["blocked_by"]:
+                lines.append(textwrap.fill("Submission held: an existing upstream issue or disposition is recorded.",
+                    width, initial_indent="    ", subsequent_indent="    "))
+            gates = ", ".join(CHECK_NAMES.get(k, k.replace("_", " ")) for k in item["blocked_by"]
+                              if k != "new_upstream_issue")
+            if gates:
+                lines.append(textwrap.fill("Pending: " + gates, width, initial_indent="    ", subsequent_indent="    "))
         # Never truncate or hard-wrap paths and URLs: they must remain copyable.
         lines.append("    Report: " + _clean(item["report"]))
         lines.extend("    Upstream: " + link["url"] for link in item["upstream"])
