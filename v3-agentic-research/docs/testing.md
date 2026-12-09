@@ -12,6 +12,14 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
+CI also downloads the immutable OASIS SARIF 2.1.0 errata schema and verifies
+its SHA-256 before validating exported reports. To run that independent
+consumer locally, download it with `python tests/sarif_contract.py /tmp/sarif-schema.json`
+and set `FBV3_TEST_SARIF_SCHEMA=/tmp/sarif-schema.json` for the test command.
+The validator also checks the standard's text-column convention, which the
+JSON schema alone cannot express. Reviewed historical input archives remain
+unchanged; newly generated reports must satisfy the current standard.
+
 The default suite excludes tests that start real Docker containers or paid-for
 subscription sessions. The portable launcher tests execute Bash and PowerShell
 when those shells are installed. Set `FBV3_TEST_BASH` or

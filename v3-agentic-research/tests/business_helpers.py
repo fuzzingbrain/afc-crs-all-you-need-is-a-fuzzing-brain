@@ -92,7 +92,7 @@ def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None):
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
-def inspect_archive(path):
+def inspect_archive(path, *, current_format=True):
     """Read and hash every member independently of FBv3's bundle verifier."""
     actual, names, documents = {}, set(), {}
     with tarfile.open(path, "r:gz") as archive:
@@ -112,7 +112,7 @@ def inspect_archive(path):
                 assert member.isfile(), f"unsupported archive member: {name}"
                 stream = archive.extractfile(member)
                 digest, size, content = hashlib.sha256(), 0, bytearray()
-                keep = name in {"bundle-manifest.json", "result.json", "results/source.json", "results/tool.json"}
+                keep = name in {"bundle-manifest.json", "result.json", "results/source.json", "results/tool.json", "results.sarif"}
                 while chunk := stream.read(1024 * 1024):
                     digest.update(chunk)
                     size += len(chunk)
@@ -133,6 +133,9 @@ def inspect_archive(path):
     assert not any(PurePosixPath(name).parts[0] in
                    {".git", ".claude", ".codex", "fbv3.sqlite", "shared", "lg", "sessions"}
                    for name in names)
+    if current_format and "results.sarif" in documents:
+        from sarif_contract import validate_if_selected
+        validate_if_selected(documents["results.sarif"])
     return {"names": names, "documents": documents, "manifest": manifest}
 
 

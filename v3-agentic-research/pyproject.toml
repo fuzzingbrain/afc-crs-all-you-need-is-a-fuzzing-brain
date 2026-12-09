@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["fastmcp>=4.1,<5", "PyYAML>=6,<7"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "jsonschema>=4.26,<5"]
 
 [project.scripts]
 fbv3 = "fbv3.cli:main"

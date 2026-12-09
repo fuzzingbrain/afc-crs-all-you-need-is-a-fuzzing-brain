@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from business_helpers import assert_git_source, inspect_archive, run_cli
+from sarif_contract import validate_if_selected
 
 pytestmark = pytest.mark.docker
 
@@ -40,7 +41,8 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     root = output / ("recipient-" + uuid.uuid4().hex[:12])
     root.mkdir(parents=True)
     log = root / "commands.log"
-    delivered = inspect_archive(archive)
+    # This independently reviewed archive can predate today's report format.
+    delivered = inspect_archive(archive, current_format=False)
     assert delivered["documents"]["results/source.json"]["source_commit"] == case["source_commit"]
     prefix = "results/findings/" + case["finding"] + "/"
     with tarfile.open(archive, "r:gz") as bundle:
@@ -97,6 +99,11 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     assert result["logic_groups"][0]["crashes"] >= 1
     assert not result["logic_groups"][0].get("fuzzer_errors")
     assert any(path.read_bytes() == original for path in (stopped / "results/raw-crashes").rglob("*.bin"))
+    all_findings = root / "all-findings.sarif"
+    run_cli("sarif", stopped, "--all", "-o", all_findings, log_path=log)
+    sarif = json.loads(all_findings.read_text())
+    assert sarif["runs"][0]["results"], "the actual crash is missing from SARIF"
+    validate_if_selected(sarif)
 
     # The fresh scan's standalone script must survive export and extraction;
     # recipients should not need FBv3's installation path to execute it.

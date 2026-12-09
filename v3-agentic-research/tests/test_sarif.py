@@ -3,6 +3,7 @@ import json
 from fbv3 import cli, report, sarif
 from fbv3.store import Store
 from report_contract import verification_evidence
+from sarif_contract import validate_if_selected
 
 
 def evidence():
@@ -31,12 +32,15 @@ def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path, caps
     add(store, "legacy", verification_version=0)
     add(store, "lookup-failed", upstream_lookup={"error": "rate limit"})
     result = sarif.generate(store, tmp_path)
+    validate_if_selected(result)
     entries = result["runs"][0]["results"]
     assert len(entries) == report.summarize(store)["reportable_bugs"] == 1
     assert entries[0]["locations"][0]["physicalLocation"] == {
         "artifactLocation": {"uri": "lib/parser.c"}, "region": {"startLine": 7}}
     assert entries[0]["level"] == "error"
-    all_entries = sarif.generate(store, tmp_path, include_all=True)["runs"][0]["results"]
+    all_document = sarif.generate(store, tmp_path, include_all=True)
+    validate_if_selected(all_document)
+    all_entries = all_document["runs"][0]["results"]
     assert len(all_entries) == 5
     assert len({json.dumps(x["partialFingerprints"], sort_keys=True) for x in all_entries}) == 1
     assert all(x["level"] == "note" for x in all_entries if not x["properties"]["reportable"])

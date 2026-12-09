@@ -123,6 +123,7 @@ def generate(store, run_dir: Path, *, include_all: bool = False) -> dict:
         "tool": {"driver": {"name": "FBv3", "informationUri": "https://fuzzingbrain.github.io/",
                             "rules": list(rules.values())}},
         "automationDetails": {"id": "fbv3/" + str(run.get("name") or "scan") + "/"},
+        "columnKind": "unicodeCodePoints",
         "results": results,
         **provenance,
         "properties": {"runId": store.run_id, "includedUnreportable": include_all}}]}
