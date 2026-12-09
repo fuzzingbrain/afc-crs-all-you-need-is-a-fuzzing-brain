@@ -33,7 +33,7 @@ def _digest(stream, deadline: float | None = None) -> str:
 def _safe_name(name: str) -> bool:
     return (bool(name) and name != "." and posixpath.normpath(name) == name and
             not name.startswith("/") and not ntpath.splitdrive(name)[0] and
-            ".." not in PurePosixPath(name).parts and "\\" not in name)
+            ".." not in PurePosixPath(name).parts and "\\" not in name and "\0" not in name)
 
 
 def _tree_entries(root: Path, *, deadline: float | None = None) -> list[Path]:

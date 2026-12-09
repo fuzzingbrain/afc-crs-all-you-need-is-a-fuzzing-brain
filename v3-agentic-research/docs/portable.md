@@ -341,6 +341,13 @@ continued with `resume` or `triage`. Keep enough free disk for the toolchain,
 Docker images, source snapshot, and retained reports; `doctor` checks available
 workspace space.
 
+Report extraction checks the destination filesystem for case and Unicode-name
+aliases before writing any archive members. Native Windows extraction also
+rejects device names, alternate data streams, and other names that Windows
+would reinterpret. If an unchanged source snapshot needs incompatible paths,
+unpack or reproduce it through the Linux toolbox on a compatible filesystem;
+the original report archive remains intact.
+
 Native Linux users can run `fbv3 --profile small scan SOURCE --budget 20`.
 The same global option works with `doctor`, `resources`, `reproduce`, and
 `minimize`. A task file may set `"resource_profile": "small"`; the profile is a

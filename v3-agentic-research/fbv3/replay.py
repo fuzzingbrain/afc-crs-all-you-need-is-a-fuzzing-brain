@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import os
 import posixpath
+import re
 import shutil
 import tarfile
 import tempfile
 import time
 import uuid
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 from fbv3 import triage
@@ -31,6 +33,58 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"cannot read report metadata {path}: {exc}") from exc
 
 
+def _host_path_rules(directory: Path) -> tuple[bool, bool, bool]:
+    """Measure the destination filesystem, including case-insensitive mounts."""
+    case = directory / ".fbv3-case-probe"
+    normalized = directory / ".fbv3-unicode-\u00e9"
+    try:
+        case.touch(exist_ok=False)
+        normalized.touch(exist_ok=False)
+        return (os.name == "nt", not case.with_name(case.name.upper()).exists(),
+                not normalized.with_name(unicodedata.normalize("NFD", normalized.name)).exists())
+    finally:
+        case.unlink(missing_ok=True)
+        normalized.unlink(missing_ok=True)
+
+
+def _check_host_layout(members: dict, rules: tuple[bool, bool, bool], *, deadline=None) -> None:
+    """Reject names that the extraction filesystem would reinterpret or alias."""
+    windows, case_sensitive, normalization_sensitive = rules
+    observed = {}
+    def check_windows(name):
+        for part in name.split("/"):
+            if windows and (part.startswith(" ") or part.endswith((" ", "."))
+                    or any(ord(char) < 32 or char in ':*?"<>|\\' for char in part)
+                    or re.fullmatch(r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\..*)?", part)):
+                raise ConfigError(f"archive path is not representable on Windows: {name}; use the Linux toolbox")
+    def check(name):
+        check_windows(name)
+        parts = name.split("/")
+        for length in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:length])
+            key = prefix if normalization_sensitive else unicodedata.normalize("NFD", prefix)
+            if not case_sensitive:
+                key = key.casefold()
+            previous = observed.setdefault(key, prefix)
+            if previous != prefix:
+                raise ConfigError(f"archive paths alias on this filesystem: {previous} and {prefix}; use a case-sensitive Linux filesystem")
+    for name in members:
+        remaining_timeout(60, deadline)
+        check(name)
+    for name, item in members.items():
+        remaining_timeout(60, deadline)
+        if item.issym() or item.islnk():
+            target = item.linkname
+            if windows:
+                # Normalizing foo./../bar first would hide an invalid component.
+                for part in target.split("/"):
+                    if part not in ("", ".", ".."):
+                        check_windows(part)
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target) if item.issym() else target)
+            if resolved != ".":
+                check(resolved)
+
+
 def _extract(path: Path, destination: Path, *, deadline: float | None = None) -> None:
     if destination.exists() or destination.is_symlink():
         raise ConfigError(f"extraction destination already exists: {destination}")
@@ -44,7 +98,7 @@ def _extract(path: Path, destination: Path, *, deadline: float | None = None) ->
             for item in archive:
                 remaining_timeout(60, deadline)
                 name = item.name.rstrip("/") if item.isdir() else item.name
-                if not _safe_name(name) or (os.name == "nt" and ":" in name) or name in members or not (item.isfile() or item.isdir() or item.issym() or item.islnk()):
+                if not _safe_name(name) or name in members or not (item.isfile() or item.isdir() or item.issym() or item.islnk()):
                     raise ConfigError(f"unsafe or repeated archive entry: {name}")
                 members[name] = item
             for name, item in members.items():
@@ -57,6 +111,7 @@ def _extract(path: Path, destination: Path, *, deadline: float | None = None) ->
                         raise ConfigError(f"unsafe archive link: {name}")
                     if item.islnk() and (resolved not in members or not members[resolved].isfile()):
                         raise ConfigError(f"archive hardlink does not name a regular file: {name}")
+            _check_host_layout(members, _host_path_rules(temporary), deadline=deadline)
             for name, item in members.items():
                 remaining_timeout(60, deadline)
                 target = temporary / name
