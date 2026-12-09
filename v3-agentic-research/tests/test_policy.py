@@ -297,6 +297,9 @@ def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contrac
     calls = []
     url = "https://github.com/owner/lib/pull/9"
     def fetch(endpoint):
+        if endpoint == "repos/owner/lib/pulls/9":
+            return {"html_url": url, "base": {"sha": "a" * 40, "repo": {"full_name": "owner/lib"}},
+                    "head": {"sha": "b" * 40}, "changed_files": 0}
         if endpoint.startswith("search/issues?"):
             query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
             calls.append(query)

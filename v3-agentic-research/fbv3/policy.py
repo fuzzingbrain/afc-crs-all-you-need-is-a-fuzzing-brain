@@ -472,6 +472,59 @@ def _issue_comment_context(proxy: Path, url: str, repository: str, count: int,
     return {"comments": comments, "comments_total": count, "comments_truncated": truncated}
 
 
+def _pull_request_context(url: str, repository: str, deadline: float | None = None) -> dict:
+    """Capture the selected upstream PR's actual changes, with bounded pagination."""
+    owner, repo, number, fragment = _issue_reference(url, repository)
+    if fragment or f"/pull/{number}" not in url:
+        raise ConfigError("pull-request evidence needs a pull request URL")
+    endpoint = f"repos/{owner}/{repo}/pulls/{number}"
+    def identity(item):
+        item = item if isinstance(item, dict) else {}
+        base = item.get("base") if isinstance(item.get("base"), dict) else {}
+        head = item.get("head") if isinstance(item.get("head"), dict) else {}
+        base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+        if (item.get("html_url") != url.rstrip("/")
+                or str(base_repo.get("full_name", "")).lower() != repository.removesuffix(".git").lower()):
+            raise ConfigError("pull-request response does not match the selected upstream repository")
+        values = (base.get("sha", ""), head.get("sha", ""))
+        if not all(isinstance(value, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value) for value in values):
+            raise ConfigError("pull-request response has no exact base/head commits")
+        return values
+    metadata = _fetch_github(endpoint, deadline)
+    base, head = identity(metadata)
+    count = metadata.get("changed_files")
+    if type(count) is not int or count < 0:
+        raise ConfigError("pull-request response has no changed-file count")
+    files, seen = [], set()
+    for page in range(1, min(3, (count + 99) // 100) + 1):
+        batch = _fetch_github(endpoint + f"/files?per_page=100&page={page}", deadline)
+        if not isinstance(batch, list) or len(batch) > 100:
+            raise ConfigError("pull-request files response is not a list")
+        for item in batch:
+            name = item.get("filename") if isinstance(item, dict) else None
+            if not isinstance(name, str) or not name or name in seen:
+                raise ConfigError("pull-request files have a missing or repeated filename")
+            seen.add(name)
+            patch = item.get("patch")
+            if patch is not None and not isinstance(patch, str):
+                raise ConfigError("pull-request patch is not text")
+            files.append({key: item[key] for key in ("filename", "previous_filename", "status", "sha",
+                "additions", "deletions", "changes", "blob_url") if key in item} | {
+                "patch": patch or "", "patch_available": patch is not None,
+                "patch_sha256": _hash((patch or "").encode())})
+        if len(batch) < 100:
+            break
+    # A branch moving during pagination must not be presented as one snapshot.
+    if identity(_fetch_github(endpoint, deadline)) != (base, head):
+        raise ConfigError("pull-request base/head changed while its files were read; retry the lookup")
+    result = {"url": url, "base_sha": base, "head_sha": head,
+              "merged": bool(metadata.get("merged")), "merge_commit_sha": metadata.get("merge_commit_sha") or "",
+              "changed_files": count, "files_retained": len(files), "files_truncated": len(files) < count,
+              "files": files, "fetched_at": _stamp()}
+    result["content_sha256"] = _hash(json.dumps(result, sort_keys=True, ensure_ascii=False).encode())
+    return result
+
+
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None) -> dict:
@@ -492,7 +545,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([6, repository.lower(), terms, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([7, repository.lower(), terms, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -506,6 +559,11 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                     valid &= location[:3] == reference[:3] and bool(location[3])
                     valid &= _hash(comment["body"].encode()) == comment["body_sha256"]
                     valid &= _hash(comment.get("full_body", comment["body"]).encode()) == comment["full_body_sha256"]
+                if "/pull/" in candidate["url"]:
+                    pull = candidate.get("pull_request") or {}
+                    valid &= not bool(pull.get("error")) and pull.get("url") == candidate["url"]
+                    valid &= _hash(json.dumps({key: value for key, value in pull.items() if key != "content_sha256"},
+                                              sort_keys=True, ensure_ascii=False).encode()) == pull.get("content_sha256")
             if valid:
                 return {**cached, "cache_hit": True}
         except (OSError, ValueError, TypeError, KeyError):
@@ -540,11 +598,16 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             result["candidates"].append(candidate)
             seen.add(url)
             candidate.update(_issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline))
+            if "/pull/" in url:
+                try:
+                    candidate["pull_request"] = _pull_request_context(url, repository, deadline)
+                except (OSError, ValueError, urllib.error.HTTPError) as exc:
+                    candidate["pull_request"] = {"url": url, "error": str(exc)}
             if len(seen) >= limit:
                 break
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
         result["error"] = str(exc)
-    if not result["error"] and cache_seconds:
+    if not result["error"] and not any((item.get("pull_request") or {}).get("error") for item in result["candidates"]) and cache_seconds:
         atomic_text(cache, json.dumps({"fetched_at": time.time(), "result": result}, ensure_ascii=False) + "\n")
     return result
 

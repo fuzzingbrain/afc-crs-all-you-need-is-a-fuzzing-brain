@@ -77,6 +77,13 @@ marked as shortened; the full text of each retained comment remains in the polic
 store and the finding's `upstream_lookup.json`. Only the bounded excerpts enter
 the agent context. This gives the triager relevant explanations and fixes that were added
 after the original report without treating every commenter as a maintainer.
+Candidate pull requests also retain their exact base and head commits and up to
+300 changed files, including the available patches and their hashes. FBv3
+checks that the commits did not move while collecting the files. The prompt
+prioritizes files and symbols from the crash stack; the triager can read the
+complete retained evidence from its workspace. Missing patches, shortened file
+lists, and interrupted requests are recorded explicitly and do not establish
+that two defects differ. Reports link the PR and identify the captured commits.
 
 For private upstream repositories or authenticated GitHub rate limits, set
 `GH_TOKEN` or `GITHUB_TOKEN` in the shell that launches FBv3. Both portable

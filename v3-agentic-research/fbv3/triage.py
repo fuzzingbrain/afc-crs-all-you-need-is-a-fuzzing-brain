@@ -644,6 +644,14 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                 lines.append(f"  - [Comment by {comment.get('author') or 'unknown'}]({comment['url']}) ({identity}).")
             if candidate.get("comments_truncated"):
                 lines.append("  - The saved discussion context is bounded; consult the upstream thread for the full conversation.")
+            pull = candidate.get("pull_request") or {}
+            if pull.get("head_sha"):
+                lines.append(f"  - Captured PR changes: `{pull['base_sha']}` -> `{pull['head_sha']}`; "
+                             f"{pull.get('files_retained', 0)}/{pull.get('changed_files', 0)} files retained in `upstream_lookup.json`.")
+                if pull.get("files_truncated"):
+                    lines.append("  - The changed-file listing is incomplete; absence from the saved patch is not evidence of a different defect.")
+            if pull.get("error"):
+                lines.append("  - PR change lookup: " + pull["error"])
         if not lookup.get("candidates"):
             lines.append("No matching candidates were returned." if not lookup.get("disabled") else "Upstream lookup was disabled for this run.")
         if lookup.get("error"):
@@ -964,6 +972,9 @@ class TriageStage:
                       {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)
+            upstream_evidence = ws.path("state") / f"{fid}-upstream-{uuid.uuid4().hex[:8]}.json"
+            _json(upstream_evidence, lookup)
+            evidence["upstream_evidence_path"] = ws.to_container(upstream_evidence)
             checkpoint()
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
             feedback, data, selected_result = "", {}, None
