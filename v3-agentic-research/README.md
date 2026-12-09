@@ -120,6 +120,11 @@ Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-poi
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit
 `--function` targets keep their priority.
+If automatic analysis cannot produce validated entry points, the scan preserves
+its analysis report and stops before integration. Inspect that report and use
+`resume` with a larger analysis timeout, or select a concrete public function.
+An explicitly selected function or prebuilt target remains available even when
+the optional architecture analysis is incomplete.
 For these scans, integration and harness review also replay the independent
 smoke corpus with the coverage build. A candidate must show that the selected
 entry actually executed; unrelated coverage cannot satisfy this check. Build

@@ -40,6 +40,10 @@ class PreflightError(RuntimeError):
     pass
 
 
+class StageIncomplete(RuntimeError):
+    """A required stage has no validated output for the next stage."""
+
+
 @dataclass
 class Preflight:
     ok: bool
@@ -422,6 +426,8 @@ class Runner:
                     if analyzed["status"] != "completed":
                         status, end_reason = "incomplete", "the whole-program analysis did not finish"
                     targets = program_analysis.select(task, analyzed, self.run_dir)
+                    if analyzed["status"] != "completed" and not (task.targets or task.prebuilt):
+                        raise StageIncomplete("the whole-program analysis did not produce validated entry points")
                     if auto_language and analyzed.get("analysis"):
                         self._resolve_language(src, result=analyzed, selected=targets)
                 if "integrate" in task.stages and not self.stop.is_set():
@@ -502,7 +508,7 @@ class Runner:
                             status, end_reason = "incomplete", "one or more report triages did not finish"
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
-        except BudgetExpired as exc:
+        except (BudgetExpired, StageIncomplete) as exc:
             status, end_reason = ("cancelled" if self.stop.is_set() and not self._budget_expired.is_set() else "incomplete"), str(exc)
             logger.info("run stopped: %s", exc)
         except Exception as exc:  # noqa: BLE001 -- recorded, then re-raised after the result

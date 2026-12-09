@@ -285,6 +285,44 @@ def test_render_mentions_the_crashes_and_the_failures(tmp_path):
 # -- the runner --------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_failed_architecture_analysis_does_not_invent_an_automatic_entry(tmp_path, stub, monkeypatch, explicit):
+    from fbv3 import program_analysis
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "api.h").write_text("int parse(const char *data);\n")
+    t = task(tmp_path, output=str(tmp_path / "run"), source_dir=str(source), prebuilt=[],
+             stages=["analysis", "integrate", "harness", "directed"],
+             targets=[{"function": "parse"}] if explicit else [])
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: source)
+    monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: None)
+    monkeypatch.setattr(runmod.Workspace, "stop", lambda *a, **k: None)
+    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a, **k: None)
+    def failed(*args, **kwargs):
+        destination = kwargs["run_dir"] / "results/program"
+        destination.mkdir(parents=True, exist_ok=True)
+        value = {"status": "incomplete", "analysis": {}, "error": "invalid source citation"}
+        (destination / "analysis.json").write_text(json.dumps(value))
+        return value
+    monkeypatch.setattr(program_analysis, "run", failed)
+    selected = []
+    class Integrator:
+        def __init__(self, *args, **kwargs):
+            pass
+        def run(self, target):
+            selected.append(target.function)
+            raise runmod.StageIncomplete("explicit target reached integration")
+    monkeypatch.setattr(runmod, "IntegrateStage", Integrator)
+    result = runmod.Runner(t).run()
+    assert result["status"] == "incomplete"
+    assert selected == (["parse"] if explicit else [])
+    assert result["stages"] == (["analysis", "integrate"] if explicit else ["analysis"])
+    if not explicit:
+        assert "validated entry points" in result["end_reason"]
+    assert (tmp_path / "run/results/program/analysis.json").is_file()
+    assert (tmp_path / "run/report.md").is_file()
+
+
 def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkeypatch):
     t = task(tmp_path, output=str(tmp_path / "run"))
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
