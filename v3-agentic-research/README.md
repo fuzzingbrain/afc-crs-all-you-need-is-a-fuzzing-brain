@@ -235,9 +235,9 @@ npm i -g @anthropic-ai/claude-code && claude      # then /login  (Claude Pro/Max
 npm i -g @openai/codex            && codex login  #             (ChatGPT Plus/Pro)
 ```
 
-Both is the default: analysis roles go to `codex`, bug-touching roles to
-`claude` (ChatGPT's content filter refuses them), and a role one backend
-rate-limits is retried on the other. A security refusal stops the entire run.
+The default role configuration uses both CLIs: analysis roles go to `codex`
+and reproduction roles to `claude`. A rate-limited role can be retried on the
+other available backend. A security refusal stops the entire run immediately.
 One alone works too -- see the
 bottom of this section.
 
@@ -634,13 +634,11 @@ submitted. A run is auditable after the fact without re-running anything.
 | directed | `fp_seed` | seeds around a hypothesis the verifier rejected | `create_seed` |
 
 Roles get only their own tools. Each role's default backend is in
-`fbv3/config.py`: the roles that reproduce or trigger a bug default to Claude,
-because the ChatGPT plan's filter refuses those prompts (AGF measured this);
-the rest default to Codex. The seed role is on Claude for the same reason,
-measured here -- codex refused it in every live run, before its first turn,
-while the mapper, finder, discoverer and researcher ran on codex in those same
-runs. On a rate limit or a session that dies before doing anything, the pool
-may retry on the other subscription. Security refusals end the entire run.
+`fbv3/config.py`. When only one subscription is logged in, preflight assigns all
+roles to that backend. `--backend` explicitly selects one for every role. On a
+rate limit or a session that fails before its first turn, the pool may retry on
+the other available subscription. Security refusals end the entire run and
+preserve the provider response and existing evidence.
 
 ## The harness principles
 

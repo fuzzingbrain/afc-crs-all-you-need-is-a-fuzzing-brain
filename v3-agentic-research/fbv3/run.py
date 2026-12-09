@@ -150,15 +150,10 @@ def _logins(task: Task, *, deadline=None) -> dict[str, tuple[bool, str]]:
 def _backends(task: Task, *, deadline=None) -> list[tuple[str, bool, str]]:
     """Check the logins, and make one subscription enough.
 
-    Two backends is a default, not a requirement: the analysis roles go to
-    codex and the roles that reproduce a bug go to claude because ChatGPT's
-    filter refuses those, and with both the run can retry a role one of them
-    rate-limits or flags. Needing both *logins* to start was an accident of
-    that default -- ``backends_used`` reports both whenever fallback is on, so
-    a reader with one subscription was told to go and fix an error that was
-    only ever an opportunity. Here the roles move to the backend that is
-    actually logged in, which is what the user with one plan would have had
-    to write out by hand (``--backend claude --set agents.fallback=false``).
+    The default role configuration uses both backends. If only one login is
+    available, assign every role to it before the run starts. Runtime fallback
+    can handle rate limits and failed startups; a security refusal always ends
+    the operation.
     """
     logins = _logins(task, deadline=deadline)
     out = [(b, good, detail) for b, (good, detail) in sorted(logins.items())]

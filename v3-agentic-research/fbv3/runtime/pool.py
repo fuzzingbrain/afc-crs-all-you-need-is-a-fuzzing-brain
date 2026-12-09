@@ -104,20 +104,20 @@ class AgentPool:
         order = [first] + ([b for b in BACKENDS if b != first] if self.cfg.fallback else [])
         backoff = float(self.cfg.rate_limit_backoff_s)
         last: SessionResult | None = None
-        tried_filtered: set[str] = set()  # refused the content, or died before doing anything
+        failed_startups: set[str] = set()
         stopped = _CombinedStop(self.stopped, cancel_event) if cancel_event is not None else self.stopped
         while not stopped.is_set():
-            candidates = [b for b in order if self._available(b) and b not in tried_filtered]
+            candidates = [b for b in order if self._available(b) and b not in failed_startups]
             # A role that just failed before doing useful work should not pay
             # the same failed startup on every next function. This only changes
             # preference: an otherwise unavailable fallback never blocks work.
             with self._lock:
                 now = self._now()
                 candidates.sort(key=lambda b: now < self._role_failed_until.get((role, b), 0.0))
-            if candidates and candidates[0] != first and self._available(first) and first not in tried_filtered:
+            if candidates and candidates[0] != first and self._available(first) and first not in failed_startups:
                 logger.info("%s: %s failed recently; preferring %s for this session", role, first, candidates[0])
             if not candidates:
-                if len(tried_filtered) == len(order):
+                if len(failed_startups) == len(order):
                     break  # no backend can run this: nothing to wait for
                 wait = min(backoff, self.cfg.rate_limit_backoff_max_s)
                 if deadline is not None:
@@ -178,7 +178,7 @@ class AgentPool:
             if last.status == "content_filtered":
                 from fbv3.budget import ProviderRefusal
                 raise ProviderRefusal(self.refusal)
-            if last.status == "error" and last.turns == 0 and backend not in tried_filtered:
+            if last.status == "error" and last.turns == 0 and backend not in failed_startups:
                 # The session died before it did anything (a service-side gate, a
                 # crashed CLI): nothing was accomplished, so the other
                 # subscription gets the work instead of losing this step.
@@ -186,7 +186,7 @@ class AgentPool:
                                role, backend, last.error[:200])
                 with self._lock:
                     self._role_failed_until[role, backend] = self._now() + self.cfg.role_failure_backoff_s
-                tried_filtered.add(backend)
+                failed_startups.add(backend)
                 continue
             if last.status == "completed":
                 with self._lock:
