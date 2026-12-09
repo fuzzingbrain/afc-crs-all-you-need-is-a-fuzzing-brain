@@ -35,7 +35,7 @@ from fbv3.fuzz import coverage
 from fbv3.harness.pipeline import HarnessOutcome, gate, preserve_smoke_corpus
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
-from fbv3.sandbox.workspace import Workspace
+from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 
 logger = logging.getLogger(__name__)
 
@@ -184,8 +184,7 @@ class IntegrateStage:
 
         # Then the ordinary harness gate: static principles + our own smoke run.
         shutil.rmtree(self.ws.path("out/address"), ignore_errors=True)
-        self.ws.path("out/address").mkdir(parents=True, exist_ok=True)
-        shutil.copytree(build_out, self.ws.path("out/address"), dirs_exist_ok=True, symlinks=True)
+        copy_runtime_bundle(build_out, self.ws.path("out/address"), binary)
         g = gate(self.ws, self.task, code=sub["harness_code"],
                  binary_container=f"/ws/out/address/{binary}", harness_names=[binary],
                  seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")))

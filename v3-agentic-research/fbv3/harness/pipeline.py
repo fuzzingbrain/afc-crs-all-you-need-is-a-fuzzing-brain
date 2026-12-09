@@ -38,7 +38,7 @@ from fbv3.config import Target, Task
 from fbv3.harness.principles import static_findings
 from fbv3.harness.smoke import run_env, smoke
 from fbv3.runtime.pool import AgentPool
-from fbv3.sandbox.workspace import Workspace
+from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 
 logger = logging.getLogger(__name__)
 
@@ -384,12 +384,12 @@ class HarnessStage:
         builds: dict[str, str] = {}
         addr = final / "address"
         shutil.rmtree(addr, ignore_errors=True)
-        shutil.copytree(best["build_out"], addr, symlinks=True)
+        copy_runtime_bundle(Path(best["build_out"]), addr, best["binary"])
         builds["address"] = str(addr)
         if best.get("coverage_out"):
             cov = final / "coverage"
             shutil.rmtree(cov, ignore_errors=True)
-            shutil.copytree(best["coverage_out"], cov, symlinks=True)
+            copy_runtime_bundle(Path(best["coverage_out"]), cov, best["binary"])
             builds["coverage"] = str(cov)
         for san in dict.fromkeys(["coverage", *[s for s in hc.sanitizers if s != "address"]]):
             if san in builds:

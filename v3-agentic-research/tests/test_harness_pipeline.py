@@ -254,12 +254,19 @@ def integrated_candidate(stage, ws, tmp_path):
 def test_integrated_entry_goes_directly_to_independent_review(tmp_path, monkeypatch):
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=True)
     integrated_candidate(stage, ws, tmp_path)
+    original = Path(stage.integration.builds["address"])
+    (original / "compiler-scratch").mkdir()
+    (original / "compiler-scratch/large.o").write_bytes(b"retained original build data")
+    (original / "fuzz.dict").write_text('"seed"\n')
     execs = len(ws.execs)
     pool.files["reviewer"] = {"review.json": {"verdict": "accept", "violations": []}}
     outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
     assert outcome.status == "accepted" and outcome.rounds == 1
     assert pool.calls == ["reviewer"] and len(ws.execs) == execs and not built
     assert (Path(outcome.builds["coverage"]) / "fuzz").read_bytes() == b"coverage binary"
+    assert not (Path(outcome.builds["address"]) / "compiler-scratch").exists()
+    assert (Path(outcome.builds["address"]) / "fuzz.dict").is_file()
+    assert (original / "compiler-scratch/large.o").is_file()
     assert store.harness_rounds("compress2")[0]["generator_session"] == ""
     assert not stage._integrated_candidate(Target("different_entry"))
 
