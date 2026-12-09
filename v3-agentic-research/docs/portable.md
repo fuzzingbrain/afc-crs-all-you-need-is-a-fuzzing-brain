@@ -343,6 +343,10 @@ upstream triage, and report preservation still run. The resolved task records
 the profile and limits; `resources --json` shows the effective allocation.
 LLVM profile merging and coverage export also use one worker, so a large host's
 CPU count does not make those tools exceed a small container's memory budget.
+Some large coverage mappings still need more memory: the retained ImageMagick
+validation target exports successfully with a 1 GiB job, while a 512 MiB job
+is OOM-killed. An export terminated by SIGKILL reports an infrastructure hint;
+increase the job allocation and resume without disabling instrumentation.
 Fuzzers use at most 512 MiB RSS, reduced to three quarters of the actual job
 memory when that is lower. The independent smoke check also honors a smaller
 workspace or explicitly configured RSS limit and records the applied limit.

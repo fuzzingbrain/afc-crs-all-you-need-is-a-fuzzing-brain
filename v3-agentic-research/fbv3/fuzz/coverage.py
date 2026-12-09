@@ -204,7 +204,11 @@ def collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: i
     script = export_script(coverage_binary, corpus_dir, prof_dir, replay_seconds=max(1, int(timeout_s * 0.7)))
     res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     if res.returncode != 0:
-        return [], f"coverage export failed (exit {res.returncode}): {res.stderr.decode('utf-8', 'replace')[-1500:]}"
+        resource_hint = ("INFRA: the coverage process received SIGKILL. Check the container's memory limit and logs; "
+                         "increase the toolbox/job memory allocation and resume if it was OOM-killed. "
+                         "Keep the target instrumented. This is not evidence of a target defect. "
+                         if res.returncode in (137, -9) else "")
+        return [], f"coverage export failed (exit {res.returncode}): {resource_hint}{res.stderr.decode('utf-8', 'replace')[-1500:]}"
     try:
         data = json.loads(res.stdout.decode("utf-8", "replace"))
     except ValueError as exc:

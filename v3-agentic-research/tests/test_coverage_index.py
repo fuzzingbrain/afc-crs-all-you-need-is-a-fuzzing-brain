@@ -129,6 +129,14 @@ def test_a_failed_export_is_reported_not_raised(tmp_path):
     assert rows == [] and "coverage export failed" in err and "boom" in err
 
 
+@pytest.mark.parametrize("code", [137, -9])
+def test_killed_coverage_export_explains_the_resource_limit(tmp_path, code):
+    rows, error = coverage.collect_functions(FakeWS(tmp_path, code=code),
+        coverage_binary="/ws/b", corpus_dir="/ws/c")
+    assert not rows and "SIGKILL" in error and "memory limit" in error
+    assert "Keep the target instrumented" in error and "not evidence of a target defect" in error
+
+
 def test_non_json_output_is_reported(tmp_path):
     rows, err = coverage.collect_functions(FakeWS(tmp_path, stdout=b"not json"), coverage_binary="/ws/b",
                                           corpus_dir="/ws/c")
