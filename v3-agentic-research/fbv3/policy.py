@@ -572,7 +572,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([7, repository.lower(), terms, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([8, repository.lower(), terms, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -603,6 +603,10 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                 data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)
                 if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                     raise ConfigError("upstream search response has no issue list")
+                if data.get("incomplete_results") is True:
+                    result.setdefault("incomplete_queries", []).append(query)
+                    result["error"] = ("GitHub returned incomplete search results. The saved candidates remain valid "
+                                       "evidence, but the upstream lookup must be completed before submission.")
                 lists.append(data["items"])
             if any(lists):
                 break

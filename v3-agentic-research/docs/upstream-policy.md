@@ -58,6 +58,8 @@ the whole-run deadline. Offline
 users can set `--set triage.upstream_lookup=false`; the resulting report records
 that the lookup was disabled. A network or rate-limit failure keeps the finding
 in `needs_review` until the lookup can be completed or explicitly disabled.
+The same applies when GitHub marks a successful response as incomplete: FBv3
+retains the returned candidates but does not cache or clear that partial search.
 An unidentified repository or an upstream hosted outside GitHub also remains
 in `needs_review`: an unsupported issue lookup does not count as a successful
 search. Configure the correct GitHub `owner/repository` in the Security Proxy

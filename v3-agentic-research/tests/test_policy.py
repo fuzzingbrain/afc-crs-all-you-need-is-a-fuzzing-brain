@@ -292,6 +292,26 @@ def test_existing_issue_search_cannot_continue_after_its_deadline(contract, monk
     assert not list((path.parent / "search-cache").glob("*.json"))
 
 
+@pytest.mark.parametrize("has_candidate", [False, True])
+def test_incomplete_upstream_search_retains_evidence_but_cannot_clear_the_gate(contract, monkeypatch, has_candidate):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            return {"incomplete_results": "is:issue" in query,
+                    "items": [{"html_url": url, "title": "Parser fault"}] if has_candidate else []}
+        return {"html_url": url, "body": "A saved upstream report", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert "incomplete search results" in result["error"]
+    assert result["incomplete_queries"] == ['repo:owner/lib is:issue "parse"']
+    assert [item["url"] for item in result["candidates"]] == ([url] if has_candidate else [])
+    assert not list((path.parent / "search-cache").glob("*.json"))
+    from fbv3.triage import verification_checks
+    assert not verification_checks({"upstream_lookup": result})["upstream_lookup"]
+
+
 def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contract, monkeypatch):
     _, path, _ = contract
     calls = []
