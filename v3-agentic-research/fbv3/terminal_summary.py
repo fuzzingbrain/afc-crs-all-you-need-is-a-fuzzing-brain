@@ -76,7 +76,9 @@ def data(summary: dict) -> dict:
     selection = (analyzed.get("selection") or {}).get("targets") or []
     selected = {item.get("function") for item in selection}
     program = {"status": analyzed.get("status") or "", "language": summary.get("language") or "",
-               "report": absolute_path(root / "results/program/program.md") if root and analyzed else "",
+               "report": (absolute_path(summary["archive_path"]) + "!/results/program/program.md"
+                          if summary.get("archive_path") else absolute_path(root / "results/program/program.md"))
+                         if root and analyzed else "",
                "entries": [{"function": item.get("function") or "", "rank": item.get("rank", number),
                             "selected": item.get("function") in selected,
                             "reason": item.get("selection_reason") or ""}

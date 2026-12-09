@@ -91,7 +91,18 @@ def write(summary: dict, run_dir: Path) -> Path:
 
 def command(args) -> int:
     root = Path(args.run_dir).resolve()
-    summary = report.load(root)
+    if root.is_file():
+        if args.html:
+            from fbv3.unpack import unpack
+            root = Path(unpack(root, budget=args.budget)["directory"])
+            summary = report.load(root)
+        else:
+            import time
+            from fbv3.cli import _budget_seconds
+            from fbv3.report_view import archive_summary
+            summary = archive_summary(root, deadline=time.monotonic() + _budget_seconds(args.budget))
+    else:
+        summary = report.load(root)
     if not summary:
         raise ConfigError(f"no run found in {root}")
     if args.html:
@@ -106,7 +117,8 @@ def command(args) -> int:
 
 def add_command(sub) -> None:
     parser = sub.add_parser("summary", help="print a findings table with report paths and upstream links")
-    parser.add_argument("run_dir")
+    parser.add_argument("run_dir", help="saved run directory or verified report archive")
+    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="archive verification time limit (default 20)")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="print structured counts and finding rows")
     output.add_argument("--html", action="store_true", help="write the optional offline summary.html")

@@ -73,6 +73,8 @@ def upstream_links(finding: dict) -> list[dict]:
 def finding_path(summary: dict, finding: dict) -> str:
     from fbv3.display import absolute_path
     name = finding.get("report") or f"results/findings/{finding.get('id', '')}/report.md"
+    if summary.get("archive_path"):
+        return absolute_path(summary["archive_path"]) + "!/" + str(name).lstrip("/")
     root = summary.get("run_dir")
     return absolute_path(Path(root) / name) if root else str(name)
 

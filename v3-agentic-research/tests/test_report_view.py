@@ -29,6 +29,28 @@ def test_selected_archive_view_is_offline_and_database_free(tmp_path, capsys):
     assert not list(tmp_path.rglob("fbv3.sqlite"))
 
 
+def test_archive_terminal_summary_uses_portable_paths_and_recorded_runtime(tmp_path, capsys):
+    root, archive = package(tmp_path)
+    assert cli.main(["summary", str(archive)]) == 0
+    output = capsys.readouterr().out
+    assert "RUN SUMMARY" in output
+    assert str(archive) + "!/results/findings/f/report.md" in output
+    assert cli.main(["summary", str(archive), "--json"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["run_dir"] == str(archive)
+    assert summary["findings"][0]["report"] == str(archive) + "!/results/findings/f/report.md"
+    assert not list(tmp_path.rglob("fbv3.sqlite"))
+
+
+def test_archive_summary_can_write_a_persistent_html_view(tmp_path, capsys):
+    _, archive = package(tmp_path)
+    assert cli.main(["summary", str(archive), "--html"]) == 0
+    output = archive.with_name(archive.name.removesuffix(".tar.gz") + "-extracted")
+    assert str(output / "summary.html") in capsys.readouterr().out
+    assert (output / "results/findings/f/report.md").is_file()
+    assert not (output / "fbv3.sqlite").exists()
+
+
 def test_archive_html_view_retains_the_linked_evidence(tmp_path, capsys):
     root, archive = package(tmp_path)
     assert cli.main(["view", str(archive), "--html"]) == 0
