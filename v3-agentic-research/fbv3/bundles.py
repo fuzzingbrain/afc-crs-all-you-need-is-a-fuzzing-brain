@@ -62,6 +62,8 @@ def _one_finding(root: Path, summary: dict, finding_id: str, include_history: bo
                       "The archive includes the exact source snapshot and selected reproduction files.\n").encode()}
     from fbv3.html_report import render
     synthetic["report.html"] = render(envelope).encode()
+    from fbv3.summary_ui import render as render_summary
+    synthetic["summary.html"] = render_summary(envelope).encode()
     entries = [root / "results", root / "results/findings", *_tree_entries(directory, deadline=deadline)]
     if (root / "results/environment").is_dir():
         entries += _tree_entries(root / "results/environment", deadline=deadline)
@@ -123,7 +125,7 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
                 raise ConfigError("finding is not ready for submission: " + ", ".join(blocked))
     else:
         entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results", deadline=deadline)], {}
-        for name in ("results.sarif", "report.html"):
+        for name in ("results.sarif", "report.html", "summary.html"):
             if (root / name).is_file():
                 entries.append(root / name)
     dest.parent.mkdir(parents=True, exist_ok=True)

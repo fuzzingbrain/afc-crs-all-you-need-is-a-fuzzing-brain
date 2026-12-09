@@ -50,6 +50,7 @@ def _feedback(finding: dict) -> str:
 
 
 def render(summary: dict) -> str:
+    from fbv3.summary_ui import upstream_html
     findings = summary.get("triage", {}).get("findings", [])
     rows, details = [], []
     for finding in findings:
@@ -64,7 +65,7 @@ def render(summary: dict) -> str:
                  f' data-feedback="{str(not ready["checks"]["maintainer_feedback"]).lower()}"')
         rows.append(f'<tr {attrs}><td data-label="Readiness">{"Ready" if ready["reportable"] else "Pending"}</td>'
                     f'<td data-label="Finding"><a href="#{anchor}">{_text(title)}</a><br><small>{_text(fid)}</small></td>'
-                    f'<td data-label="Triage">{_text(status)}</td><td data-label="Upstream">{_text(finding.get("upstream_status") or "—")}</td></tr>')
+                    f'<td data-label="Triage">{_text(status)}</td><td data-label="Upstream" class="upstream">{upstream_html(finding)}</td></tr>')
         base = f"results/findings/{fid}"
         links = " · ".join(_link(base + "/" + name, label) for name, label in
             (("report.md", "Full report"), ("issue.md", "Issue draft"), ("VERIFY.md", "Verification"),
@@ -75,7 +76,8 @@ def render(summary: dict) -> str:
         gates = "".join(f'<li class="{"pass" if passed else "pending"}">{"✓" if passed else "○"} {_text(name.replace("_", " "))}</li>'
                         for name, passed in ready["checks"].items())
         details.append(f'<details id="{anchor}" {attrs}><summary>{_text(title)} — {_text(status)}</summary>'
-                       f'<p>{links}</p><p class="prose">{_text(finding.get("reason", ""))}</p>{sections}{_feedback(finding)}'
+                       f'<p>{links}</p><p>Report path: <code>{_text(report.finding_path(summary, finding))}</code></p>'
+                       f'<p class="prose">{_text(finding.get("reason", ""))}</p>{sections}{_feedback(finding)}'
                        f'<h3>Submission gates</h3><ul class="gates">{gates}</ul></details>')
     counts = [("Reportable", sum(report.is_reportable(f) for f in findings)),
               ("Confirmed", sum(f.get("status") == "confirmed" for f in findings)),
@@ -92,7 +94,7 @@ def render(summary: dict) -> str:
             f'<p>Run <code>{_text(summary.get("run_id", ""))}</code> · {_text(summary.get("status", "unknown"))}'
             f' · {_text(summary.get("elapsed_minutes", "—"))} minutes</p>'
             f'<p>{_text(summary.get("end_reason") or stages)}</p>{source_line}</header><main>' + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
-            '<p class="links"><a href="report.md">Complete Markdown report</a><a href="result.json">Result JSON</a></p>'
+            '<p class="links"><a href="summary.html">Summary table</a><a href="report.md">Complete Markdown report</a><a href="result.json">Result JSON</a></p>'
             '<h2>Findings</h2><div class="filters"><label>Search <input id="search" type="search" placeholder="Name, status or finding ID"></label>'
             '<label><input id="ready" type="checkbox"> Ready for upstream review</label>'
             '<label><input id="feedback" type="checkbox"> Needs maintainer response</label><span id="count" role="status"></span></div>'
@@ -101,7 +103,7 @@ def render(summary: dict) -> str:
             + "".join(details) + '<footer>Reports and inputs stay beside this file. No network connection is needed.</footer></main>')
     css = '''*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f5f7fb;color:#19283b;font:15px/1.6 system-ui,sans-serif}header,main{max-width:1120px;margin:auto;padding:28px}header{padding-bottom:8px}h1{font-size:clamp(25px,4vw,39px);line-height:1.2;margin:8px 0}header p{color:#51657c;margin:8px 0}a{color:#1454a3;overflow-wrap:anywhere}code,small{overflow-wrap:anywhere}small{color:#64758a}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.card{background:white;border:1px solid #dfe5ef;border-radius:12px;padding:18px}.card strong,.card span{display:block}.card strong{font-size:29px;line-height:1.2}.card span{color:#51657c}.links{margin:23px 0}.filters{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:15px 0}input[type=search]{font:inherit;border:1px solid #b7c5d8;border-radius:7px;padding:8px;min-width:260px;max-width:100%}.table{overflow-x:auto;background:white;border:1px solid #dfe5ef;border-radius:10px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 15px;border-bottom:1px solid #e6ebf2;vertical-align:top}th{background:#edf2f8;font-size:13px}details{margin-top:16px;padding:17px 20px;background:white;border:1px solid #dfe5ef;border-radius:10px;scroll-margin-top:12px}summary{cursor:pointer;font-weight:650;font-size:17px}h3{font-size:15px;margin-bottom:5px}.prose{white-space:pre-wrap;overflow-wrap:anywhere}.gates{columns:2;list-style:none;padding:0}.pass{color:#176b44}.pending{color:#805600}footer{margin-top:30px;color:#64758a;font-size:13px}[hidden]{display:none!important}@media(max-width:600px){header,main{padding:18px}.gates{columns:1}.filters{align-items:flex-start;flex-direction:column}}'''
     css += '.feedback{border-left:3px solid #c8d6e8;padding:1px 14px;margin:12px 0}.feedback p{margin:8px 0}@media(max-width:600px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:7px 14px}td[data-label]:before{content:attr(data-label);display:block;color:#64758a;font-size:12px;font-weight:650}tr{padding:9px 0;border-bottom:1px solid #e6ebf2}}'
-    css += ui.CSS
+    css += ui.CSS + '.upstream a,.upstream span{display:block;margin-bottom:6px}'
     script = '''const search=document.getElementById('search'),ready=document.getElementById('ready'),feedback=document.getElementById('feedback');function filter(){let count=0;const q=search.value.toLowerCase();document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(ready.checked&&e.dataset.ready!=='true')||(feedback.checked&&e.dataset.feedback!=='true');if(e.tagName==='TR'&&!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);ready.addEventListener('change',filter);feedback.addEventListener('change',filter);filter();function reveal(){if(location.hash){const e=document.getElementById(location.hash.slice(1));if(e&&e.tagName==='DETAILS')e.open=true;}}window.addEventListener('hashchange',reveal);reveal();'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
@@ -111,5 +113,8 @@ def render(summary: dict) -> str:
 def write(summary: dict, run_dir: Path) -> Path:
     from fbv3.files import atomic_text
     path = Path(run_dir) / "report.html"
+    summary = {**summary, "run_dir": str(Path(run_dir).resolve())}
     atomic_text(path, render(summary))
+    from fbv3.summary_ui import write as write_summary
+    write_summary(summary, run_dir)
     return path

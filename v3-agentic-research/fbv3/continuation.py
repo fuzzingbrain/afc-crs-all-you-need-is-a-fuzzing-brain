@@ -154,7 +154,8 @@ def command(args) -> int:
         return 2
     summary = Runner(task, deadline=deadline).run()
     print(report.render(summary))
-    print("\nrun directory: " + summary["run_dir"])
+    from fbv3.display import absolute_path
+    print("\nrun directory: " + absolute_path(summary["run_dir"]))
     return 0 if summary["status"] == "completed" else 1
 
 

@@ -4,11 +4,26 @@ from __future__ import annotations
 
 import ntpath
 import os
+import posixpath
 import re
 import shlex
 import logging
 import sys
 import textwrap
+from pathlib import Path, PurePosixPath
+
+
+def absolute_path(value: object) -> str:
+    """Display a local artifact using the host's path outside the toolbox."""
+    value = str(value)
+    if ntpath.splitdrive(value)[0]:
+        return ntpath.normpath(value)
+    host = os.environ.get("FBV3_HOST_WORKSPACE", "")
+    container_path = posixpath.normpath(value)
+    if host and (container_path == "/workspace" or container_path.startswith("/workspace/")):
+        parts = PurePosixPath(container_path).relative_to("/workspace").parts
+        return ntpath.join(host, *parts) if ntpath.splitdrive(host)[0] else posixpath.join(host, *parts)
+    return str(Path(value).absolute())
 
 
 def refusal_notice(detail: dict) -> str:

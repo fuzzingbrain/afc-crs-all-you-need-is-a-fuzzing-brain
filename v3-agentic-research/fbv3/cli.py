@@ -318,7 +318,8 @@ def cmd_run(args) -> int:
     summary = Runner(task, out_dir=Path(args.output) if args.output else None, deadline=deadline).run()
     print()
     print(report.render(summary))
-    print(f"\nrun directory: {summary['run_dir']}")
+    from fbv3.display import absolute_path
+    print(f"\nrun directory: {absolute_path(summary['run_dir'])}")
     return 0 if summary["status"] == "completed" else 1
 
 
@@ -346,6 +347,7 @@ def cmd_init(args) -> int:
 
 
 def cmd_view(args) -> int:
+    from fbv3.display import absolute_path
     run_dir = Path(args.run_dir)
     if run_dir.is_file():
         from fbv3.report_view import archive_view
@@ -359,7 +361,8 @@ def cmd_view(args) -> int:
         return 0
     if args.html:
         from fbv3.html_report import write
-        print(f"wrote {write(summary, run_dir).resolve()}")
+        from fbv3.display import absolute_path
+        print(f"wrote {absolute_path(write(summary, run_dir))}")
         return 0
     if args.report or args.write:
         if not (run_dir / "fbv3.sqlite").is_file():
@@ -367,7 +370,7 @@ def cmd_view(args) -> int:
             if not saved.is_file():
                 raise ConfigError("the saved report is missing; use the original run to regenerate it")
             if args.write:
-                print(f"saved report: {saved.resolve()}")
+                print(f"saved report: {absolute_path(saved)}")
             else:
                 print(saved.read_text(encoding="utf-8"), end="")
             return 0
@@ -376,7 +379,7 @@ def cmd_view(args) -> int:
         store = Store(run_dir)
         try:
             if args.write:
-                print(f"wrote {report.write_markdown(store, summary, run_dir)}")
+                print(f"wrote {absolute_path(report.write_markdown(store, summary, run_dir))}")
             else:
                 print(report.markdown(store, summary, run_dir))
         finally:
@@ -386,7 +389,7 @@ def cmd_view(args) -> int:
     md = run_dir / "report.md"
     if md.is_file():
         from fbv3.display import cli_command
-        print(f"\nfull report: {md}   (" + cli_command("view", args.run_dir, "--report") + " to print it)")
+        print(f"\nfull report: {absolute_path(md)}   (" + cli_command("view", absolute_path(run_dir), "--report") + " to print it)")
     return 0
 
 

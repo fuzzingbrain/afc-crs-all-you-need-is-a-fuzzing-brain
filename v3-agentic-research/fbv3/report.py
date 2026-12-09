@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fbv3.files import atomic_text
 
@@ -44,6 +45,40 @@ def _bucket(rows: list[dict], key: str) -> dict[str, int]:
     for r in rows:
         out[str(r.get(key))] = out.get(str(r.get(key)), 0) + 1
     return dict(sorted(out.items()))
+
+
+def upstream_links(finding: dict) -> list[dict]:
+    """Only saved issue matches and explicitly tracked public links."""
+    items = list((finding.get("existing_issue_gate") or {}).get("matched") or [])
+    items += [{"url": url} for url in finding.get("tracked_upstream") or []]
+    items += [{"url": item.get("source", "")} for item in finding.get("upstream_feedback") or []]
+    links, seen = [], set()
+    for item in items:
+        url = str(item.get("url") or "")
+        try:
+            parsed = urlsplit(url)
+            safe = parsed.scheme in ("http", "https") and bool(parsed.hostname) and not parsed.username and not parsed.password
+        except ValueError:
+            safe = False
+        if not safe or any(ord(ch) < 33 or ord(ch) == 127 for ch in url) or "\\" in url or url in seen:
+            continue
+        seen.add(url)
+        links.append({"url": url, "title": str(item.get("title") or url)})
+    return links
+
+
+def finding_path(summary: dict, finding: dict) -> str:
+    from fbv3.display import absolute_path
+    name = finding.get("report") or f"results/findings/{finding.get('id', '')}/report.md"
+    root = summary.get("run_dir")
+    return absolute_path(Path(root) / name) if root else str(name)
+
+
+def _finding_lines(summary: dict, finding: dict) -> list[str]:
+    disposition = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
+    lines = [f"  {finding.get('id', '?')}: {finding.get('status', 'needs_review')}{disposition} — {finding_path(summary, finding)}"]
+    lines.extend(f"    upstream: {item['url']}" for item in upstream_links(finding))
+    return lines
 
 
 def is_reportable(finding: dict) -> bool:
@@ -89,6 +124,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     raw_inputs = [read_raw_input(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*/*.json")
                   if path.name != "runtime.json"]
     return {
+        "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "name": run.get("name", ""),
@@ -184,8 +220,7 @@ def render(summary: dict) -> str:
                  f"status: {s.get('status') or 'unknown'}; selected finding package",
                  f"reportable security findings: {s.get('reportable_bugs', 0)}"]
         for finding in (s.get("triage") or {}).get("findings", []):
-            disposition = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
-            lines.append(f"  {finding.get('id', '?')}: {finding.get('status', 'needs_review')}{disposition} — {finding.get('report', '')}")
+            lines.extend(_finding_lines(s, finding))
         return "\n".join(lines)
     lines = [f"run {s['run_id'][:12]}  {s['name']}",
              f"status: {s['status']}" + (f" ({s['end_reason']})" if s["end_reason"] else "")
@@ -239,8 +274,7 @@ def render(summary: dict) -> str:
         lines.append(f"\nreportable security findings: {s.get('reportable_bugs', 0)}")
         lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
         for finding in s["triage"]["findings"]:
-            upstream_status = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
-            lines.append(f"  {finding['id']}: {finding['status']}{upstream_status} — {finding['report']}")
+            lines.extend(_finding_lines(s, finding))
     ses = s["sessions"]
     for active in ses.get("active", []):
         lines.append(f"\nactive: {active['role']} on {active['backend']} ({active['subject'] or '-'}) — {active['elapsed_seconds']:.0f}s")
@@ -249,6 +283,9 @@ def render(summary: dict) -> str:
     bad = {k: n for k, n in ses["by_status"].items() if k not in ("completed", "max_turns", "running")}
     if bad:
         lines.append("  session failures: " + ", ".join(f"{k} {n}" for k, n in bad.items()))
+    if s.get("run_dir"):
+        from fbv3.display import absolute_path
+        lines.append("\nsummary UI: " + absolute_path(Path(s["run_dir"]) / "summary.html"))
     return "\n".join(lines)
 
 
@@ -319,7 +356,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
              + (f" ({summary['end_reason']})" if summary.get("end_reason") else ""))
     L.append(f"- {summary.get('elapsed_minutes', 0):.1f} min  ·  stages: "
              + ", ".join(summary.get("stages", [])))
-    L.append(f"- run directory: `{run_dir}`")
+    from fbv3.display import absolute_path
+    L.append(f"- run directory: `{absolute_path(run_dir)}`")
     if summary.get("provider_refusal"):
         refusal = summary["provider_refusal"]
         L.extend(["", "## Scan stopped: provider security refusal", "",
@@ -363,6 +401,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         for finding in findings:
             upstream_status = f"; upstream **{finding['upstream_status']}**" if finding.get("upstream_status") else ""
             L.append(f"- [{finding['id']}]({finding['report']}) — **{finding['status']}**{upstream_status}")
+            L.append("  - Report path: `" + finding_path({**summary, "run_dir": str(run_dir.resolve())}, finding) + "`")
+            L.extend("  - Upstream: <" + item["url"] + ">" for item in upstream_links(finding))
             blocked = reportability(finding)["blocked_by"]
             if blocked:
                 from fbv3.findings import CHECK_NAMES
@@ -569,7 +609,7 @@ def load(run_dir: Path) -> dict:
         try:
             result = json.loads(path.read_text())
             if isinstance(result, dict) and not pending_refresh(run_dir) and not _metadata_value(run_dir, "active_operation"):
-                return result
+                return {**result, "run_dir": str(Path(run_dir).resolve())}
         except (OSError, ValueError):
             pass  # An older interrupted writer may have left a partial file.
     if not (Path(run_dir) / "fbv3.sqlite").is_file():

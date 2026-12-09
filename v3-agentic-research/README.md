@@ -89,6 +89,12 @@ independently reviewed reproducer without starting Docker or an agent.
 Use `export --finding ID --require-reportable` to require both intact evidence
 and the current upstream submission gates before creating a report package.
 
+Every generated report includes `summary.html`, a separate findings table with
+verification results, blocking reasons, upstream issue links, and absolute report
+paths. Run `fbv3 summary RUN_DIR` to refresh it for an older or moved run. Docker
+displays paths on the host; links inside the page remain relative so exported
+reports can be moved. `report.html` contains the detailed review.
+
 `minimize` uses the saved libFuzzer runtime and exact image to search for a
 smaller crash input. It preserves the original, every candidate and full logs;
 `minimized.bin` appears only after three fresh harness replays match the saved

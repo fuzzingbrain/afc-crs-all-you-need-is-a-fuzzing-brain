@@ -38,7 +38,8 @@ def collect(directory: Path, *, deadline: float | None = None) -> dict:
                 "operation": summary.get("operation") or {}, "elapsed_minutes": summary.get("elapsed_minutes", 0),
                 "ready": ready, "pending": pending, "feedback_pending": feedback, "publication_pending": publishing,
                 "crash_groups": summary.get("distinct_bugs", 0), "end_reason": summary.get("end_reason") or "",
-                "report": str(path / "report.html") if (path / "report.html").is_file() else
+                "report": str(path / "summary.html") if (path / "summary.html").is_file() else
+                          str(path / "report.html") if (path / "report.html").is_file() else
                           str(path / "report.md") if (path / "report.md").is_file() else ""})
         except (OSError, ValueError) as exc:
             errors.append({"directory": str(path), "error": str(exc)})

@@ -193,6 +193,7 @@ work before replacing the instance.
 ```bash
 ./fbv3.sh runs
 ./fbv3.sh dashboard runs
+./fbv3.sh summary runs/YOUR_RUN
 ./fbv3.sh watch runs/microtar
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
 ./fbv3.sh verify-bundle microtar-reports.tar.gz

@@ -27,7 +27,8 @@ def archive_view(path: Path, args) -> int:
                 selected = write(report.load(Path(result["directory"])), Path(result["directory"]))
             else:
                 raise ConfigError(f"the verified archive has no {name}")
-        print(f"wrote {selected}")
+        from fbv3.display import absolute_path
+        print(f"wrote {absolute_path(selected)}")
         return 0
     verify_bundle(path, deadline=deadline)
     wanted = "result.json" if args.json or not args.report else "report.md"
