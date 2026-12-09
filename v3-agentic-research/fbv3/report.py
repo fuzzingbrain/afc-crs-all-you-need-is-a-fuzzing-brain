@@ -74,13 +74,6 @@ def finding_path(summary: dict, finding: dict) -> str:
     return absolute_path(Path(root) / name) if root else str(name)
 
 
-def _finding_lines(summary: dict, finding: dict) -> list[str]:
-    disposition = f"; upstream {finding['upstream_status']}" if finding.get("upstream_status") else ""
-    lines = [f"  {finding.get('id', '?')}: {finding.get('status', 'needs_review')}{disposition} — {finding_path(summary, finding)}"]
-    lines.extend(f"    upstream: {item['url']}" for item in upstream_links(finding))
-    return lines
-
-
 def is_reportable(finding: dict) -> bool:
     """Use the same current verification gates for every report format."""
     return reportability(finding)["reportable"]
@@ -214,13 +207,13 @@ def write_result(summary: dict, run_dir: Path) -> Path:
 
 
 def render(summary: dict) -> str:
+    from fbv3.terminal_summary import render as render_table
     s = summary
     if s.get("exported_findings"):
         lines = [f"run {str(s.get('run_id') or '')[:12]}  {s.get('name') or 'FBv3'}",
                  f"status: {s.get('status') or 'unknown'}; selected finding package",
                  f"reportable security findings: {s.get('reportable_bugs', 0)}"]
-        for finding in (s.get("triage") or {}).get("findings", []):
-            lines.extend(_finding_lines(s, finding))
+        lines.append(render_table(s))
         return "\n".join(lines)
     lines = [f"run {s['run_id'][:12]}  {s['name']}",
              f"status: {s['status']}" + (f" ({s['end_reason']})" if s["end_reason"] else "")
@@ -273,8 +266,6 @@ def render(summary: dict) -> str:
     if s.get("triage", {}).get("total"):
         lines.append(f"\nreportable security findings: {s.get('reportable_bugs', 0)}")
         lines.append("\ntriage: " + ", ".join(f"{k} {n}" for k, n in s["triage"]["by_status"].items()))
-        for finding in s["triage"]["findings"]:
-            lines.extend(_finding_lines(s, finding))
     ses = s["sessions"]
     for active in ses.get("active", []):
         lines.append(f"\nactive: {active['role']} on {active['backend']} ({active['subject'] or '-'}) — {active['elapsed_seconds']:.0f}s")
@@ -283,9 +274,10 @@ def render(summary: dict) -> str:
     bad = {k: n for k, n in ses["by_status"].items() if k not in ("completed", "max_turns", "running")}
     if bad:
         lines.append("  session failures: " + ", ".join(f"{k} {n}" for k, n in bad.items()))
+    lines.append("\n" + render_table(s))
     if s.get("run_dir"):
         from fbv3.display import absolute_path
-        lines.append("\nsummary UI: " + absolute_path(Path(s["run_dir"]) / "summary.html"))
+        lines.append("\nHTML summary: " + absolute_path(Path(s["run_dir"]) / "summary.html"))
     return "\n".join(lines)
 
 

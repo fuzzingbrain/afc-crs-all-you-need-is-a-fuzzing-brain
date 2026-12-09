@@ -73,7 +73,7 @@ def render(summary: dict) -> str:
             '<span id="count" role="status"></span></div><div class="table"><table><thead><tr>'
             '<th>Finding</th><th>Decision</th><th>Verification</th><th>Upstream</th><th>Report</th></tr></thead><tbody>'
             + (''.join(rows) or '<tr><td colspan="5">No triaged findings were recorded.</td></tr>')
-            + '</tbody></table></div><footer>Saved evidence stays beside this page. Refresh with <code>fbv3 summary RUN_DIR</code>.</footer></main>')
+            + '</tbody></table></div><footer>Saved evidence stays beside this page. Refresh with <code>fbv3 summary RUN_DIR --html</code>.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0}a,code,p,small,strong{overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.card span,small,footer{color:var(--muted)}.links{display:flex;flex-wrap:wrap;gap:18px}.filters{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0}.filters label{display:flex;align-items:center;gap:8px}input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:9px;max-width:100%}input{width:280px}.table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:white}table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}th,td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f8;font-size:12px}th:nth-child(1){width:20%}th:nth-child(2){width:27%}th:nth-child(3){width:15%}th:nth-child(4){width:18%}th:nth-child(5){width:20%}td small,.check,.upstream a,.upstream span,.path{display:block;margin-top:7px}.path{white-space:pre-wrap;word-break:break-word}td p{margin:9px 0}.badge{display:inline-block;padding:3px 8px;border-radius:5px;font-weight:700;font-size:12px}.good{color:#176b44;background:#e4f5ea}.hold{color:#805600;background:#fff2d6}.pass{color:#176b44}.pending{color:#805600}footer{margin-top:24px}[hidden]{display:none!important}@media(max-width:700px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:8px 14px}td[data-label]:before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:4px}tr{padding:10px 0;border-bottom:1px solid var(--line)}.filters{align-items:stretch;flex-direction:column}.filters label{flex-wrap:wrap}input{width:100%}}'''
     script = '''const search=document.getElementById('search'),select=document.getElementById('filter');function filter(){let count=0;const q=search.value.toLowerCase(),mode=select.value;document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(mode==='ready'&&e.dataset.ready!=='true')||(mode==='pending'&&e.dataset.ready==='true')||(mode==='known'&&e.dataset.known!=='true');if(!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);select.addEventListener('change',filter);filter();'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -93,13 +93,20 @@ def command(args) -> int:
     summary = report.load(root)
     if not summary:
         raise ConfigError(f"no run found in {root}")
-    output = write(summary, root)
-    print(json.dumps({"output": absolute_path(output)}, indent=2) if args.json else f"wrote {absolute_path(output)}")
+    if args.html:
+        output = write(summary, root)
+        print(f"wrote {absolute_path(output)}")
+    else:
+        from fbv3 import terminal_summary
+        print(json.dumps(terminal_summary.data(summary), indent=2, ensure_ascii=False) if args.json
+              else terminal_summary.render(summary))
     return 0
 
 
 def add_command(sub) -> None:
-    parser = sub.add_parser("summary", help="write an offline findings table with report paths and upstream links")
+    parser = sub.add_parser("summary", help="print a findings table with report paths and upstream links")
     parser.add_argument("run_dir")
-    parser.add_argument("--json", action="store_true")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="print structured counts and finding rows")
+    output.add_argument("--html", action="store_true", help="write the optional offline summary.html")
     parser.set_defaults(func=command)

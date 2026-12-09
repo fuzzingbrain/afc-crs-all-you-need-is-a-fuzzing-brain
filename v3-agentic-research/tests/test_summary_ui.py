@@ -57,8 +57,8 @@ def test_old_or_moved_summary_uses_current_location_and_creates_no_database(tmp_
     summary = {"run_dir": "/old/location", "name": "project", "exported_findings": [item["id"]],
                "triage": {"findings": [item]}}
     (tmp_path / "result.json").write_text(json.dumps(summary))
-    assert cli.main(["summary", str(tmp_path), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["output"] == str(tmp_path / "summary.html")
+    assert cli.main(["summary", str(tmp_path), "--html"]) == 0
+    assert str(tmp_path / "summary.html") in capsys.readouterr().out
     loaded = report.load(tmp_path)
     terminal = report.render(loaded)
     assert str(tmp_path / item["report"]) in terminal
