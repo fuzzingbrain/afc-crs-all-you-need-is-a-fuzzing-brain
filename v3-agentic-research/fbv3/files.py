@@ -3,9 +3,30 @@
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import tempfile
 from pathlib import Path
+
+
+def remove_tree(path: Path, *, ignore_errors: bool = False) -> None:
+    """Remove an owned temporary tree, including read-only Git objects on Windows."""
+    root = Path(path).resolve()
+
+    def retry_readonly(function, failed, excinfo):
+        target = Path(failed)
+        error = excinfo[1]
+        if (not isinstance(error, PermissionError) or function not in (os.unlink, os.remove, os.rmdir)
+                or target.is_symlink() or not target.resolve().is_relative_to(root)):
+            raise error
+        target.chmod(stat.S_IMODE(target.stat().st_mode) | stat.S_IWUSR)
+        function(failed)
+
+    try:
+        shutil.rmtree(path, onerror=retry_readonly)
+    except OSError:
+        if not ignore_errors:
+            raise
 
 
 def atomic_text(path: Path, text: str) -> None:

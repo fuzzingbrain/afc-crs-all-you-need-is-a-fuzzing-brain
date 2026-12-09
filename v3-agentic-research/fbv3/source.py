@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fbv3.config import ConfigError
 from fbv3.budget import remaining_timeout, run_process
+from fbv3.files import remove_tree
 
 
 def validate_repository(url: str, revision: str = "") -> None:
@@ -110,7 +111,7 @@ def checkout_repository(url: str, revision: str, destination: Path, *, submodule
         _checkout_submodules(staging, submodules or {}, deadline=deadline, stopped=stopped)
         return snapshot_source(staging, destination, deadline=deadline, stopped=stopped)
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        remove_tree(staging, ignore_errors=True)
 
 
 def _copy_file(source: str, destination: str, *, deadline=None, stopped=None) -> str:
@@ -342,7 +343,7 @@ def _copy_git_metadata(directory: Path, common: Path, destination: Path, *, dead
                 raise ConfigError(f"unsupported symbolic link in worktree Git metadata: {item.name}")
             if item.is_dir():
                 if target.exists():
-                    shutil.rmtree(target)
+                    remove_tree(target)
                 _snapshot_tree(item, target, deadline=deadline, stopped=stopped)
             elif item.is_file():
                 _copy_file(str(item), str(target), deadline=deadline, stopped=stopped)
@@ -431,7 +432,7 @@ def snapshot_source(source: Path, destination: Path, *, exclude=(), deadline=Non
         return destination
     finally:
         if staging.exists():
-            shutil.rmtree(staging)
+            remove_tree(staging)
 
 
 def git_metadata(source: Path, *, deadline=None, stopped=None) -> dict:

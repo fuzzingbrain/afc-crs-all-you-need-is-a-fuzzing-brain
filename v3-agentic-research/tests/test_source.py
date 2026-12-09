@@ -418,3 +418,4 @@ def test_selected_submodules_fetch_only_explicit_urls_and_pinned_commits(tmp_pat
                                    submodules={"library.c": "https://example.com/child.git"})
     assert fetched == [("https://example.com/parent.git", "main")]
     assert not (tmp_path / "invalid").exists()
+    assert not list(tmp_path.glob(".fbv3-checkout-*")) and not list(tmp_path.glob(".fbv3-source-*"))

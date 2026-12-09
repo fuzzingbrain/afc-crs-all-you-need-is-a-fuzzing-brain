@@ -364,9 +364,10 @@ class Runner:
             from fbv3.provenance import record_source
             source_info = record_source(self.run_dir, src, requested_revision=task.revision,
                                         deadline=self.pool.deadline, stopped=self.stop)
+            from fbv3.display import cli_command
             for item in source_info.get("missing_submodules") or []:
                 logger.warning("source submodule %s is not checked out%s", item["path"],
-                    "; select it with --submodule " + item["path"] + "=" + item["repository_url"]
+                    "; select it with " + cli_command("--submodule", item["path"] + "=" + item["repository_url"]).removeprefix("fbv3 ")
                     if item.get("repository_url") else "; initialize it in a local checkout if it is required")
             # llvm-cov and llvm-symbolizer must match the clang that built the
             # targets, and they come out of that image. An integrated tree has
