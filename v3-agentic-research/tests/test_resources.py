@@ -43,6 +43,15 @@ def test_scan_profile_is_saved_and_compiler_parallelism_uses_effective_limits(mo
     assert "-rss_limit_mb=384" in script("/out/fuzz", "/corpus", 10)
 
 
+def test_resource_profile_can_follow_operational_commands():
+    parser = cli.build_parser()
+    for command in (["resume", "saved-run"], ["triage", "saved-run"],
+                    ["reproduce", "report.tar.gz"], ["doctor"], ["resources"]):
+        assert parser.parse_args(["--profile", "small", *command]).profile == "small"
+        assert parser.parse_args([*command, "--profile", "small"]).profile == "small"
+        assert parser.parse_args(["--profile", "standard", *command, "--profile", "small"]).profile == "small"
+
+
 def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):
     from fbv3.harness.smoke import script, smoke
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")

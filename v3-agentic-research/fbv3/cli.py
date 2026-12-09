@@ -637,6 +637,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(sub)
     from fbv3.policy_cli import add_commands as add_policy_commands
     add_policy_commands(sub)
+    # Accept the shared resource option after an ordinary command as well as
+    # before it. Suppress the subparser default so it preserves a global value.
+    for command_parser in set(sub.choices.values()):
+        if "--profile" not in command_parser._option_string_actions:
+            command_parser.add_argument("--profile", choices=("standard", "small"),
+                                        default=argparse.SUPPRESS, help="resource profile for this command")
     return p
 
 
