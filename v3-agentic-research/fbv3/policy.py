@@ -552,6 +552,34 @@ def _cached_pull_context(proxy: Path, url: str, repository: str, *, cache_second
     return result
 
 
+def _cached_issue_search(proxy: Path, repository: str, query: str, limit: int, *,
+                         cache_seconds: int, refresh: bool, deadline: float | None) -> dict:
+    """Reuse a complete query shared by several different crash stacks."""
+    cache = proxy.parent / "query-cache" / (_hash(json.dumps([1, repository.lower(), query, limit]).encode()) + ".json")
+    def validate(value):
+        if not isinstance(value, dict) or not isinstance(value.get("items"), list):
+            raise ConfigError("upstream search response has no issue list")
+        for item in value["items"]:
+            if not isinstance(item, dict) or _issue_reference(item.get("html_url", ""), repository)[3]:
+                raise ConfigError("upstream search response contains an invalid issue")
+        return value
+    if cache_seconds and not refresh:
+        try:
+            saved = json.loads(cache.read_text())
+            result = validate(saved["result"])
+            if (0 <= time.time() - saved["fetched_at"] < cache_seconds
+                    and result.get("incomplete_results") is not True
+                    and _hash(json.dumps(result, sort_keys=True, ensure_ascii=False).encode()) == saved["sha256"]):
+                return result
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    result = validate(_fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline))
+    if cache_seconds and result.get("incomplete_results") is not True:
+        atomic_text(cache, json.dumps({"fetched_at": time.time(), "result": result,
+            "sha256": _hash(json.dumps(result, sort_keys=True, ensure_ascii=False).encode())}, ensure_ascii=False) + "\n")
+    return result
+
+
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None) -> dict:
@@ -600,9 +628,8 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             for kind in ("issue", "pr"):
                 query = f'repo:{repository} is:{kind} "{function}"'
                 result["queries"].append(query)
-                data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)
-                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                    raise ConfigError("upstream search response has no issue list")
+                data = _cached_issue_search(proxy, repository, query, limit, cache_seconds=cache_seconds,
+                                            refresh=refresh, deadline=deadline)
                 if data.get("incomplete_results") is True:
                     result.setdefault("incomplete_queries", []).append(query)
                     result["error"] = ("GitHub returned incomplete search results. The saved candidates remain valid "

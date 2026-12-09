@@ -97,10 +97,10 @@ receive an environment with these credentials removed.
 Successful searches are cached for five minutes per repository, function, and
 result limit. Use `policy search ... --refresh` to refetch immediately, or set
 `triage.upstream_cache_seconds=0` to disable the cache. Failed searches never
-replace a successful cached result. Searches for different crash functions
-share a verified PR snapshot during the same cache window, reducing repeated
-GitHub API requests. Refreshing or disabling the cache applies to those
-snapshots as well. Imported private correspondence and search
+replace a successful cached result. Different crash stacks share complete
+search queries and verified PR snapshots during the same cache window,
+reducing repeated GitHub API requests. Refreshing or disabling the cache
+applies to those queries and snapshots as well. Imported private correspondence and search
 documents are written with owner-only file permissions.
 
 A finished run can be moved to another workspace and retriaged there. Saved

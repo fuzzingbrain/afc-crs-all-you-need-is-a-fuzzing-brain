@@ -312,6 +312,45 @@ def test_incomplete_upstream_search_retains_evidence_but_cannot_clear_the_gate(c
     assert not verification_checks({"upstream_lookup": result})["upstream_lookup"]
 
 
+def test_search_queries_are_shared_across_different_stacks_and_refreshable(contract, monkeypatch):
+    _, path, _ = contract
+    calls = []
+    def fetch(endpoint):
+        query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+        calls.append(query)
+        return {"items": [], "incomplete_results": False}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    first = {"top_frames": [["release", "p.c", 1], ["parse_one", "p.c", 2]]}
+    second = {"top_frames": [["release", "p.c", 1], ["parse_two", "p.c", 3]]}
+    assert not policy.find_existing_issues(path, "owner/lib", first)["error"]
+    assert not policy.find_existing_issues(path, "owner/lib", second)["error"]
+    assert len(calls) == 6 and sum('"release"' in query for query in calls) == 2
+    assert not policy.find_existing_issues(path, "owner/lib", second, refresh=True)["error"]
+    assert len(calls) == 10
+    assert not policy.find_existing_issues(path, "owner/lib", second, cache_seconds=0)["error"]
+    assert len(calls) == 14
+
+
+def test_partial_or_tampered_query_cache_is_not_reused(contract, monkeypatch):
+    _, path, _ = contract
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        return {"items": [], "incomplete_results": len(calls) == 1}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    kwargs = dict(cache_seconds=300, refresh=False, deadline=None)
+    query = 'repo:owner/lib is:issue "parse"'
+    assert policy._cached_issue_search(path, "owner/lib", query, 5, **kwargs)["incomplete_results"]
+    assert not list((path.parent / "query-cache").glob("*.json"))
+    assert not policy._cached_issue_search(path, "owner/lib", query, 5, **kwargs)["incomplete_results"]
+    cache = next((path.parent / "query-cache").glob("*.json"))
+    saved = json.loads(cache.read_text())
+    saved["result"]["total_count"] = 999
+    cache.write_text(json.dumps(saved))
+    policy._cached_issue_search(path, "owner/lib", query, 5, **kwargs)
+    assert len(calls) == 3
+
+
 def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contract, monkeypatch):
     _, path, _ = contract
     calls = []
