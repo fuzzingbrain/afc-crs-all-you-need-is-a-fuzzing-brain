@@ -24,6 +24,73 @@ IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
 
 
+@pytest.mark.parametrize(("sanitizer", "engine", "runtime_symbol"), [
+    ("undefined", "libfuzzer", b"__ubsan_handle_"),
+    ("memory", "libfuzzer", b"__msan_init"),
+    ("address", "afl", b"__asan_init"),
+])
+def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypatch,
+                                                            sanitizer, engine, runtime_symbol):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "runtime-" + uuid.uuid4().hex[:12]
+    owned_runs = [run_id]
+    log = tmp_path / "commands.log"
+    try:
+        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
+        source_root = workspace.extract_source(IMAGE)
+        source = source_root / "zlib"
+        assert_git_source(source, REVISION)
+        harness = source_root / "compress_fuzzer.c"
+        built = build_harness(builder_image=IMAGE, overlay="/src/compress_fuzzer.c",
+            source=harness.read_text(), build_dir=tmp_path / "build", run_id=run_id,
+            sanitizer=sanitizer, engine=engine, timeout_s=180, memory_mb=1024, cpus=1)
+        assert built.ok, built.feedback()
+        binary = Path(built.out_dir) / "compress_fuzzer"
+        assert runtime_symbol in binary.read_bytes(), "the real binary has the wrong sanitizer runtime"
+        if engine == "afl":
+            assert (binary.parent / "afl-fuzz").is_file()
+        seed = tmp_path / "seeds"
+        seed.mkdir()
+        (seed / "customer-input").write_bytes(b"ordinary compression input" * 16)
+        run = tmp_path / "scan"
+        duration = "15" if engine == "afl" else "8"
+        run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
+            "--binary", binary.name, "--sanitizer", sanitizer, "--set", f"engine={engine}",
+            "--src", source, "--harness", harness, "--entry", "compress2", "--corpus", seed,
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
+            "--budget", "20", "--duration", duration, "-o", run, cwd=tmp_path,
+            timeout=240, log_path=log)
+        result = json.loads((run / "result.json").read_text())
+        owned_runs.append(result["run_id"])
+        assert result["status"] == "completed" and not result["sessions"]["total"]
+        assert result["logic_groups"][0]["sanitizer"] == sanitizer
+        execution = run / "lg/compress_fuzzer/fuzz/global"
+        if engine == "afl":
+            stats = list((execution / "afl_out").rglob("fuzzer_stats"))
+            assert stats, "AFL did not produce its own execution statistics"
+            fields = dict(line.split(":", 1) for line in stats[0].read_text().splitlines() if ":" in line)
+            fields = {key.strip(): value.strip() for key, value in fields.items()}
+            assert int(fields["execs_done"]) > 0
+        else:
+            trace = (execution / "fuzzer.log").read_text(errors="replace")
+            assert "INFO: Loaded" in trace, "libFuzzer never initialized the real target"
+        continued = tmp_path / "continued"
+        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
+            "--duration", duration, "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        resumed = json.loads((continued / "result.json").read_text())
+        owned_runs.append(resumed["run_id"])
+        assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
+        assert resumed["logic_groups"][0]["sanitizer"] == sanitizer
+        assert runtime_symbol in (continued / "lg/compress_fuzzer/out/address/compress_fuzzer").read_bytes()
+    finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
+
+
 def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_path, monkeypatch):
     if not docker.image_exists(IMAGE):
         if os.environ.get("FBV3_TEST_IMAGE"):

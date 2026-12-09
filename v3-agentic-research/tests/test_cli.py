@@ -236,6 +236,18 @@ def test_prebuilt_needs_a_binary_name(tmp_path):
         task("--project", "p", "--prebuilt", str(tmp_path))
 
 
+def test_prebuilt_cli_preserves_the_selected_runtime_and_explicit_target_metadata(tmp_path):
+    config = tmp_path / "task.json"
+    config.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i",
+        "prebuilt": [{"name": "existing", "binary": "existing", "asan_out": str(tmp_path),
+                      "sanitizer": "memory"}], "directed": {"sanitizer": "memory"}}))
+    selected = task(str(config), "--prebuilt", str(tmp_path), "--binary", "new",
+                    "--sanitizer", "address", "--set", "directed.sanitizer=undefined",
+                    "--set", "engine=afl")
+    assert [(p.name, p.sanitizer, p.engine) for p in selected.prebuilt] == [
+        ("existing", "memory", "libfuzzer"), ("new", "undefined", "afl")]
+
+
 def test_the_budget_flags_land_where_they_belong():
     t = task("--project", "p", "--image", "i", "--function", "f", "--duration", "600", "--rounds", "2",
              "--sessions", "3", "--mode", "baseline", "--no-review", "--no-research", "--no-breaker")

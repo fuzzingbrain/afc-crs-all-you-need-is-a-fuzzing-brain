@@ -221,17 +221,19 @@ def task_from_args(args) -> Task:
     if args.no_triage:
         data.setdefault("triage", {})["enabled"] = False
 
+    cli_prebuilt = None
     if args.prebuilt:
         if not args.binary:
             raise ConfigError("--prebuilt needs --binary (the fuzz target's file name)")
-        data.setdefault("prebuilt", []).append({
+        cli_prebuilt = {
             "name": Path(args.binary).name, "binary": Path(args.binary).name,
             "asan_out": str(Path(args.prebuilt).resolve()),
             "coverage_out": str(Path(args.coverage_build).resolve()) if args.coverage_build else "",
             "source_dir": str(Path(args.src).resolve()) if args.src else "",
             "harness_sources": [str(Path(h).resolve()) for h in args.harness],
             "entries": list(args.entry),
-        })
+        }
+        data.setdefault("prebuilt", []).append(cli_prebuilt)
 
     if args.stage:
         data["stages"] = list(dict.fromkeys(args.stage))
@@ -292,6 +294,11 @@ def task_from_args(args) -> Task:
         data.setdefault("agents", {})["codex_daybreak"] = True
     for item in args.set:
         _apply_set(data, item)
+    if cli_prebuilt is not None:
+        # A CLI-supplied binary uses the selected build configuration. Keep
+        # explicit per-target metadata in task files unchanged.
+        cli_prebuilt["sanitizer"] = data.get("directed", {}).get("sanitizer", "address")
+        cli_prebuilt["engine"] = data.get("engine", "libfuzzer")
     if host_workspace:
         data = map_task_config(data, host_workspace, task_base)
     else:
