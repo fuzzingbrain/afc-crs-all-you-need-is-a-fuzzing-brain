@@ -113,16 +113,21 @@ def _code_regions(regions: list) -> list:
 def _plain_name(name: str, file: str) -> str:
     """``trees.c:pqdownheap`` -> ``pqdownheap``.
 
-    llvm-cov qualifies a function with internal linkage by its file, because
-    two translation units may each define one. The agents read the source and
-    the mapper submits what they see there, so the index keeps the bare name.
+    llvm-cov qualifies internal linkage by the translation unit, which may
+    differ from the defining header. Keep the source symbol and let the file
+    and line range identify its body.
     """
-    prefix = file.rsplit("/", 1)[-1] + ":"
-    return name[len(prefix):] if name.startswith(prefix) else name
+    filename = file.replace("\\", "/").rsplit("/", 1)[-1]
+    prefix = filename + ":"
+    if filename and name.startswith(prefix) and not name.startswith(prefix + ":"):
+        return name[len(prefix):]
+    match = re.match(r"^.+\.(?:c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|m|mm):(?!:)(.+)$", name, re.IGNORECASE)
+    return match.group(1) if match else name
 
 
 def function_source_name(name: str) -> str:
     """Qualified source spelling of a demangled function or overload family."""
+    name = _plain_name(name, "")
     operators = {}
     def protect(match):
         token = f"__fbv3_operator_{len(operators)}__"

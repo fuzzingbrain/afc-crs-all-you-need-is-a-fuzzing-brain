@@ -34,7 +34,22 @@ def test_a_static_functions_name_is_the_one_in_the_source():
     rows = {r.name: r for r in coverage.parse_export(EXPORT)}
     assert "never_run" in rows and "infback.c:never_run" not in rows
     assert coverage._plain_name("deflate", "/src/zlib/deflate.c") == "deflate"
-    assert coverage._plain_name("other.c:f", "/src/zlib/deflate.c") == "other.c:f"
+    assert coverage._plain_name("other.c:f", "/src/zlib/deflate.c") == "f"
+
+
+def test_header_functions_use_the_source_symbol_despite_a_different_translation_unit():
+    exported = {"data": [{"functions": [
+        {"name": "jsmn_fuzzer.c:jsmn_alloc_token", "count": 12, "filenames": ["/src/jsmn.h"],
+         "regions": [[107, 1, 119, 2, 12, 0, 0, 0]]},
+        {"name": "other.c:jsmn_alloc_token", "count": 3, "filenames": ["/src/jsmn.h"],
+         "regions": [[107, 1, 119, 2, 3, 0, 0, 0]]}]}]}
+    rows = coverage.parse_export(exported)
+    assert [(row.name, row.file, row.execution_count) for row in rows] == [("jsmn_alloc_token", "/src/jsmn.h", 12)]
+    assert coverage._plain_name("input.cpp:ns::parse(int)", "/src/api.hpp") == "ns::parse(int)"
+    assert coverage._plain_name("input.cpp:_ZN2ns5parseEi", "/src/api.hpp") == "_ZN2ns5parseEi"
+    assert coverage._plain_name("ns::parse(int)", "/src/api.hpp") == "ns::parse(int)"
+    assert coverage._plain_name("odd.c::parse(int)", "/src/api.hpp") == "odd.c::parse(int)"
+    assert "jsmn_alloc_token" in coverage.function_aliases("jsmn_fuzzer.c:jsmn_alloc_token")
 
 
 def test_parse_export_keeps_project_functions_only():
