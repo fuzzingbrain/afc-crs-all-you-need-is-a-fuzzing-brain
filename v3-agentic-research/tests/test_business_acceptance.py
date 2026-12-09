@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import tarfile
 import uuid
 from pathlib import Path
@@ -24,6 +25,72 @@ IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
 INCOMPATIBLE_IMAGE = os.environ.get("FBV3_TEST_INCOMPATIBLE_IMAGE",
     "alpine@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1")
+
+
+@pytest.mark.parametrize("backend", ["codex", "claude"])
+def test_provider_refusal_stops_the_public_scan_without_fallback(tmp_path, monkeypatch, backend):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "refusal-" + uuid.uuid4().hex[:12]
+    owned_runs = [run_id]
+    try:
+        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
+        source = workspace.extract_source(IMAGE) / "zlib"
+        assert_git_source(source, REVISION)
+        commands = tmp_path / "provider-calls.jsonl"
+        providers = tmp_path / "providers"
+        providers.mkdir()
+        # Exercise the actual subprocess protocol with an independently fixed
+        # provider error. The real provider is never asked to induce a refusal.
+        program = '''import json, os, sys, time
+from pathlib import Path
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+if args == ["login", "status"]:
+    print("Logged in using ChatGPT")
+elif args == ["auth", "status", "--json"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "oauth", "subscriptionType": "test"}))
+elif args == ["--version"]:
+    print("codex-cli 0.174.0" if name == "codex" else "2.1.339")
+else:
+    with open(os.environ["FBV3_TEST_PROVIDER_CALLS"], "a") as out:
+        out.write(json.dumps({"backend": name, "args": args}) + "\\n")
+    message = "This content was flagged for possible cybersecurity risk."
+    event = {"type": "error", "message": message} if name == "codex" else {
+        "type": "result", "is_error": True, "result": message}
+    print(json.dumps(event), flush=True)
+    time.sleep(30)
+'''
+        for name in ("codex", "claude"):
+            executable = providers / name
+            executable.write_text(f"#!{sys.executable}\n" + program)
+            executable.chmod(0o755)
+        env = {**os.environ, "PATH": str(providers) + os.pathsep + os.environ.get("PATH", ""),
+               "FBV3_TEST_PROVIDER_CALLS": str(commands)}
+        run = tmp_path / "refused scan"
+        shown = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--src", source,
+            "--stage", "analysis", "--backend", backend, "--profile", "small", "--sessions", "1",
+            "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
+            log_path=tmp_path / "commands.log", expected=1)
+        result = json.loads((run / "result.json").read_text())
+        owned_runs.append(result["run_id"])
+        assert result["status"] == "incomplete" and "provider security refusal" in result["end_reason"]
+        assert result["provider_refusal"]["backend"] == backend
+        assert result["sessions"]["total"] == 1
+        assert result["sessions"]["by_status"].get("content_filtered") == 1
+        assert [json.loads(line)["backend"] for line in commands.read_text().splitlines()] == [backend]
+        assert "SCAN STOPPED" in shown.stdout and "Existing evidence" in shown.stdout
+        assert "flagged for possible cybersecurity risk" in (run / "report.md").read_text()
+        assert_git_source(run / "shared/src", REVISION)
+        archive = tmp_path / "refusal report.tar.gz"
+        run_cli("export", run, "-o", archive, cwd=tmp_path)
+        assert inspect_archive(archive)["documents"]["result.json"]["provider_refusal"]["backend"] == backend
+    finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
 
 
 @pytest.mark.parametrize(("sanitizer", "engine", "runtime_symbol"), [

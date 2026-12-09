@@ -25,8 +25,11 @@ RUN python3 -m venv /opt/fbv3-venv \
          -r requirements-toolbox.txt -r /tmp/fbv3-requirements-build.txt \
     && rm /tmp/fbv3-requirements-build.txt
 COPY fbv3 ./fbv3
+COPY docker/check-installed.py /tmp/fbv3-check-installed.py
 RUN pip install --disable-pip-version-check --no-cache-dir --no-build-isolation --no-deps . \
     && pip --disable-pip-version-check --no-cache-dir check \
+    && python -I /tmp/fbv3-check-installed.py /opt/fbv3/fbv3 \
+    && rm /tmp/fbv3-check-installed.py \
     && claude --version && codex --version && fbv3 --help >/dev/null
 COPY docker/entrypoint.sh /usr/local/bin/fbv3-entrypoint
 RUN chmod 755 /usr/local/bin/fbv3-entrypoint
@@ -42,6 +45,7 @@ RUN pip install --disable-pip-version-check --no-cache-dir --require-hashes --on
     && pip --disable-pip-version-check --no-cache-dir check
 COPY fbv3.sh fbv3.ps1 compose.yaml ./
 COPY tests ./tests
+RUN rm -rf /opt/fbv3/fbv3 /opt/fbv3/build /opt/fbv3/fbv3.egg-info
 ENTRYPOINT ["python", "-m", "pytest"]
 CMD ["-q", "-p", "no:cacheprovider"]
 

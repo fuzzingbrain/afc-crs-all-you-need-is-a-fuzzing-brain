@@ -50,6 +50,14 @@ must be rejected, and unpublished session data must stay out of the export.
 It also checks real UBSan, MSan, and AFL builds through scan and continuation.
 The pinned Alpine image provides an incompatible runtime: Docker's own loader
 failure must become an incomplete scan with its log retained in the archive.
+Controlled provider executables replay fixed refusal events through a real CLI
+scan and Docker workspace. Both providers must stop immediately without fallback,
+and the resulting report must remain exportable.
+
+Every toolbox build independently compares the installed wheel's Python files
+with the selected source and exercises its console entry point from an unrelated
+directory. The toolbox test stage removes the source package before running the
+ordinary suite, so missing wheel contents cannot be hidden by checkout imports.
 
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying

@@ -4,6 +4,7 @@
 !requirements-toolbox.txt
 !fbv3/**
 !docker/entrypoint.sh
+!docker/check-installed.py
 !docker/requirements-*.txt
 !docker/test-zlib*
 !fbv3.sh
