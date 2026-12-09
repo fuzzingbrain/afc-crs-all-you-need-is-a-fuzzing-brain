@@ -340,6 +340,18 @@ def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, mo
     assert summary["reportable_bugs"] == 0
 
 
+def test_interrupted_triage_keeps_an_established_upstream_issue_link(tmp_path, monkeypatch):
+    candidate = {"url": "https://github.com/o/p/issues/12", "title": "Parser fault", "body_sha256": "abc"}
+    monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda *a, **k:
+                        {"queries": ["repo:o/p parse_record"], "candidates": [candidate]})
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review",
+        stop_after_submission=True, existing_issues=[{"url": candidate["url"], "same_defect": True,
+                                                      "evidence": "Same source location and input contract."}])
+    assert records[0]["upstream_status"] == "known_issue"
+    assert report.upstream_links(records[0])[0]["url"] == candidate["url"]
+    assert not records[0]["production_verified"] and summary["reportable_bugs"] == 0
+
+
 def test_stopping_during_stability_replays_retains_the_incomplete_report(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", stop_after_replay=2)
     assert "wall-clock budget" in records[0]["reason"]

@@ -899,6 +899,18 @@ class TriageStage:
                         resolution = upstream.evaluate_feedback(upstream_feedback, data.get("feedback_responses") or [])
                         rec["feedback_resolution"] = resolution
                         rec["feedback_pending"] = bool(resolution["unanswered"] or resolution["errors"])
+                    existing = upstream.evaluate_existing_issues(lookup, data.get("existing_issues") or [])
+                    if lookup.get("error"):
+                        existing["lookup_error"] = lookup["error"]
+                    rec["existing_issue_gate"] = existing
+                    if existing["matched"] and rec.get("upstream_status") not in (
+                            "accepted", "fixed", "duplicate", "not_security", "rejected"):
+                        rec["upstream_status"] = "known_issue"
+                    elif not existing["matched"] and rec.get("upstream_status") == "known_issue":
+                        if upstream_feedback:
+                            rec["upstream_status"] = upstream_feedback[-1]["decision"]
+                        else:
+                            rec.pop("upstream_status", None)
                     if re.fullmatch(r"[0-9a-f]{32}", rid):
                         source_attempt = result.out_dir / "reproductions" / rid
                         saved_attempt = dest / "reproduction_attempts" / rid
@@ -971,18 +983,13 @@ class TriageStage:
             if rec["production_verified"]:
                 security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
                 rec["security_gate"] = security
-                existing = upstream.evaluate_existing_issues(lookup, data.get("existing_issues") or [])
-                if lookup.get("error"):
-                    existing["lookup_error"] = lookup["error"]
-                rec["existing_issue_gate"] = existing
+                existing = rec["existing_issue_gate"]
                 rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
                 rec["reason"] = security["reason"]
                 if rec["status"] == "confirmed" and existing["unresolved"]:
                     rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
                 if rec["status"] == "confirmed" and lookup.get("error"):
                     rec["status"], rec["reason"] = "needs_review", "Existing upstream reports could not be checked: " + lookup["error"]
-                if existing["matched"] and rec.get("upstream_status") not in ("accepted", "fixed", "duplicate", "not_security", "rejected"):
-                    rec["upstream_status"] = "known_issue"
                 if rec["feedback_pending"]:
                     rec["status"], rec["reason"] = "needs_review", "The new analysis did not address the recorded upstream feedback."
                 if rec["status"] != "confirmed":
