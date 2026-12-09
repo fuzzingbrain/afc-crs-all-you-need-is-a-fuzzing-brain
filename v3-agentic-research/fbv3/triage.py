@@ -647,6 +647,8 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
             item = assessments.get(candidate["url"], {})
             verdict = {True: "same defect", False: "different defect"}.get(item.get("same_defect"), "not established")
             lines.append(f"- [{candidate['title']}]({candidate['url']}) — **{verdict}**. {item.get('evidence', '')}")
+            if candidate.get("context_error"):
+                lines.append("  - Issue context lookup: " + candidate["context_error"])
             for comment in candidate.get("comments") or []:
                 identity = "verified maintainer" if comment.get("verified_maintainer") else "upstream participant"
                 lines.append(f"  - [Comment by {comment.get('author') or 'unknown'}]({comment['url']}) ({identity}).")

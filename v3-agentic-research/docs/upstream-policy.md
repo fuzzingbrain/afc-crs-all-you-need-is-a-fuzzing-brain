@@ -63,6 +63,9 @@ retains the returned candidates but does not cache or clear that partial search.
 If the API rate limit is reached, the diagnostic includes its retry time. The
 running process honors the server's cooldown for that API resource and account,
 while retaining issue results already found before a later search failed.
+If fetching an issue's full discussion fails, its validated search URL, title,
+and available body remain in the report with a context error. That partial
+record is not treated as verified maintainer feedback.
 An unidentified repository or an upstream hosted outside GitHub also remains
 in `needs_review`: an unsupported issue lookup does not count as a successful
 search. Configure the correct GitHub `owner/repository` in the Security Proxy

@@ -427,6 +427,23 @@ def test_failed_second_search_preserves_the_first_search_issue_links(contract, m
     assert not list((path.parent / "search-cache").glob("*.json"))
 
 
+def test_failed_issue_context_retains_the_validated_search_result(contract, monkeypatch):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            return {"items": [{"html_url": url, "title": "Parser fault", "body": "Search result evidence"}]}
+        raise OSError("temporary core API failure")
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert "temporary core API failure" in result["error"]
+    item = result["candidates"][0]
+    assert item["url"] == url and item["body"] == "Search result evidence"
+    assert item["body_sha256"] == policy._hash(item["body"].encode())
+    assert item["context_error"] and not item["verified_maintainer"]
+    assert not list((path.parent / "search-cache").glob("*.json"))
+
+
 def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contract, monkeypatch):
     _, path, _ = contract
     calls = []

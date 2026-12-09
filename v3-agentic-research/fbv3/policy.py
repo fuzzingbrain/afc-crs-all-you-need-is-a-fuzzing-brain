@@ -714,13 +714,21 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             _issue_reference(url, repository)
             if url in seen:
                 continue
-            document = import_upstream_statement(proxy, url, repository=repository, deadline=deadline)
+            body = item.get("body") if isinstance(item.get("body"), str) else ""
             candidate = {"url": url, "title": item.get("title", ""),
-                "state": item.get("state", ""), "body": document["body"],
-                "author": document["author"], "verified_maintainer": document["verified_maintainer"],
-                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())}
+                "state": item.get("state", ""), "body": body,
+                "author": "", "verified_maintainer": False,
+                "updated_at": item.get("updated_at", ""), "body_sha256": _hash(body.encode())}
             result["candidates"].append(candidate)
             seen.add(url)
+            try:
+                document = import_upstream_statement(proxy, url, repository=repository, deadline=deadline)
+            except (OSError, ValueError, urllib.error.HTTPError) as exc:
+                candidate["context_error"] = str(exc)
+                raise
+            candidate.update(body=document["body"], author=document["author"],
+                verified_maintainer=document["verified_maintainer"], updated_at=document["updated_at"],
+                body_sha256=_hash(document["body"].encode()))
             candidate.update(_issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline))
             if "/pull/" in url:
                 try:
