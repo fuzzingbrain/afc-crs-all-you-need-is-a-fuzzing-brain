@@ -16,7 +16,8 @@ import fbv3
 
 def files(root):
     return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in root.rglob("*.py")}
+            for path in root.rglob("*") if path.is_file() and
+            (path.suffix == ".py" or path.name in ("msan-seccomp.json", "MOBY-LICENSE"))}
 
 
 source = Path(sys.argv[1]).resolve(strict=True)
@@ -46,4 +47,4 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
     for command in ("summary", "findings", "export", "verify-bundle", "verify-report",
                     "reproduce", "verify-fix", "resume", "cancel", "recover"):
         assert "usage:" in invoke(command, "--help")
-print(f"Installed FBv3 {distribution.version}: {len(files(installed))} Python files verified")
+print(f"Installed FBv3 {distribution.version}: {len(files(installed))} package files verified")

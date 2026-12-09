@@ -3,10 +3,28 @@
 import subprocess
 import csv
 import os
+import hashlib
+import json
+from pathlib import Path
 
 import pytest
 
 from fbv3.sandbox import docker
+
+
+def test_sanitizer_profile_retains_the_pinned_moby_syscall_policy():
+    # Independently recorded from Moby seccomp v0.3.0, commit
+    # 4b8214fc4971e06172938a1f1554ccff6647ee80. The runtime may add only
+    # ADDR_NO_RANDOMIZE to Linux/Linux32 and their ADDR_COMPAT_LAYOUT modes.
+    profile = json.loads(Path(docker.__file__).with_name("msan-seccomp.json").read_text())
+    extra = profile["syscalls"][-4:]
+    assert extra == [{"names": ["personality"], "action": "SCMP_ACT_ALLOW",
+                      "comment": "FBv3 modification: allow sanitizer ADDR_NO_RANDOMIZE initialization.",
+                      "args": [{"index": 0, "value": value, "op": "SCMP_CMP_EQ"}]}
+                     for value in (0x40000, 0x40008, 0x60000, 0x60008)]
+    profile["syscalls"] = profile["syscalls"][:-4]
+    original = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(original).hexdigest() == "a894b5730caa168d88da7fffe8ace974ad05fb84547e1766fa879d75d3ac6ba2"
 
 
 def test_bind_mount_preserves_csv_metacharacters_and_colons(tmp_path):

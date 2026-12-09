@@ -78,6 +78,29 @@ def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
     assert res.binary in res.binaries
 
 
+def test_sanitizer_address_layout_is_allowed_without_disabling_seccomp():
+    # This is the kernel operation used by current MSan runtimes on high-ASLR
+    # hosts. Check the real syscall, independently of generated argv strings.
+    probe = '''import ctypes, pathlib
+libc = ctypes.CDLL(None, use_errno=True)
+libc.personality.argtypes = [ctypes.c_ulong]
+libc.personality.restype = ctypes.c_int
+old = libc.personality(0xffffffff)
+assert old >= 0, ctypes.get_errno()
+assert libc.personality(old | 0x40000) >= 0, ctypes.get_errno()
+assert libc.personality(old) >= 0, ctypes.get_errno()
+status = pathlib.Path('/proc/self/status').read_text()
+assert 'Seccomp:\\t2' in status, status
+print('sanitizer address layout initialized; seccomp active')
+'''
+    result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+        "--entrypoint", "python3", "--user", docker.uid_gid(),
+        *docker.label_args(RUN_ID, "sanitizer-oracle"), *docker.resource_args(256, 1, 128),
+        *docker.sanitizer_args(), IMAGE, "-c", probe], timeout=30)
+    assert result.returncode == 0, (result.stderr + result.stdout).decode(errors="replace")
+    assert b"seccomp active" in result.stdout
+
+
 def test_small_machine_ceilings_reach_the_real_container_cgroup(monkeypatch):
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "768")

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tarfile
 import uuid
 from pathlib import Path
@@ -95,6 +96,24 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     assert result["logic_groups"][0]["crashes"] >= 1
     assert not result["logic_groups"][0].get("fuzzer_errors")
     assert any(path.read_bytes() == original for path in (stopped / "results/raw-crashes").rglob("*.bin"))
+
+    # The fresh scan's standalone script must survive export and extraction;
+    # recipients should not need FBv3's installation path to execute it.
+    fresh_archive = root / "fresh-report.tar.gz"
+    run_cli("export", stopped, "-o", fresh_archive, log_path=log)
+    inspect_archive(fresh_archive)
+    fresh = root / "fresh-recipient"
+    run_cli("unpack", fresh_archive, "-o", fresh, "--json", log_path=log)
+    scripts = [script for script in (fresh / "results/findings").glob("*/replay.sh")
+               if (script.parent / "crash_input.bin").read_bytes() == original]
+    assert scripts, "a real saved crash has no standalone replay"
+    for script in scripts:
+        assert (script.parent / "sanitizer-seccomp.json").is_file()
+        assert (script.parent / "MOBY-LICENSE").is_file()
+        replayed = subprocess.run(["bash", str(script)], cwd=root, capture_output=True,
+                                  text=True, timeout=180)
+        assert replayed.returncode != 0
+        assert "ERROR: AddressSanitizer: " + case["crash_class"] in replayed.stdout + replayed.stderr
 
     destination = root / "fix"
     run_cli("verify-fix", archive, "--finding", case["finding"], "--patch", patch,

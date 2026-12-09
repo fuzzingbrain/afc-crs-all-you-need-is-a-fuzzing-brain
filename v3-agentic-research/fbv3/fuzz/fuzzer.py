@@ -107,7 +107,7 @@ class Fuzzer:
         s.crashes.mkdir(parents=True, exist_ok=True)
         base = ["docker", "run", "--rm", "--name", self.container, "--entrypoint", "",
                 *docker.label_args(self.run_id, "fuzzer"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
-                "--network", "none", *docker.resource_args(s.memory_mb, s.cpus)]
+                "--network", "none", *docker.resource_args(s.memory_mb, s.cpus), *docker.sanitizer_args()]
         if s.engine == "afl":
             afl_in, afl_out = s.crashes.parent / "afl_in", s.crashes.parent / "afl_out"
             afl_in.mkdir(parents=True, exist_ok=True)
@@ -154,6 +154,20 @@ class Fuzzer:
 
     def running(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+    def initialized(self) -> bool:
+        """Whether the real engine has reported loading or executing its target."""
+        try:
+            if self.spec.engine == "afl":
+                for path in (self.spec.crashes.parent / "afl_out").rglob("fuzzer_stats"):
+                    if re.search(r"(?m)^execs_done\s*:\s*[1-9][0-9]*\s*$", path.read_text(errors="replace")):
+                        return True
+            with self.log.open("rb") as stream:
+                start = stream.read(65536)
+            return (b"All set and ready to roll" in start if self.spec.engine == "afl" else
+                    b"INFO: Loaded" in start)
+        except OSError:
+            return False
 
     def _watch_exit(self, process) -> None:
         process.wait()
@@ -222,11 +236,18 @@ class Fuzzer:
             self._afl_thread.join(timeout=15)
             self._afl_thread = None
         if self._proc is not None:
+            # Stop a client that may still be creating its container. Removing
+            # an as-yet nonexistent name first can otherwise leave it running
+            # after the target budget ends.
+            if self._proc.poll() is None:
+                self._proc.terminate()
             docker.run(["docker", "rm", "-f", self.container], timeout=60)
             try:
                 self._proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+                self._proc.wait(timeout=5)
+            docker.run(["docker", "rm", "-f", self.container], timeout=60)
             self._proc = None
         try:
             self._logf.close()
@@ -245,7 +266,7 @@ def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: 
     argv = ["docker", "run", "--rm", "--entrypoint", "", *docker.label_args(run_id, "repro"),
             "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none",
             "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
-            *docker.resource_args(4096, 2.0),
+            *docker.resource_args(4096, 2.0), *docker.sanitizer_args(),
             *docker.bind_mount(build_out, "/out", "ro"), *docker.bind_mount(artifact, "/input", "ro"), image]
     argv += [f"/out/{binary}", "/input"] if afl else [f"/out/{binary}", "-runs=1", "-timeout=30", "/input"]
     proc = docker.run_container(argv, timeout=timeout_s, **({"stopped": stopped} if stopped is not None else {}))

@@ -76,6 +76,7 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
         minimizer_seconds = remaining_timeout(timeout_s, deadline)
         argv = ["docker", "run", "--rm", "--entrypoint", "", *docker.label_args(run_id, "minimize"),
                 "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(4096, 1.0),
+                *docker.sanitizer_args(),
                 "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
                 *docker.bind_mount(runtime, "/out", "ro"), *docker.bind_mount(artifact, "/input", "ro"),
                 *docker.bind_mount(work, "/minimized"), "-w", "/minimized", image["reference"], f"/out/{binary}",

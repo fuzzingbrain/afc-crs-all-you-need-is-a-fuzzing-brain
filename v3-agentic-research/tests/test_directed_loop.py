@@ -642,6 +642,7 @@ def test_the_engine_decides_whether_seeds_come_before_the_fuzzer(tmp_path, monke
     monkeypatch.setattr(run, "_detect_engine", lambda: afl)
     monkeypatch.setattr(run, "_seed_agent", lambda: order.append("seed"))
     monkeypatch.setattr(run, "_start_fuzzers", lambda: order.append("fuzzers"))
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_mapper", lambda: [])
     monkeypatch.setattr(run, "_schedule", lambda: None)
@@ -690,6 +691,7 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     monkeypatch.setattr("fbv3.directed.loop.symbols.linked_functions",
                         lambda ws, **kw: ([], "no debug info"))
     monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_seed_agent", lambda: None)
     monkeypatch.setattr(run, "_mapper", lambda: [])
@@ -949,6 +951,7 @@ def _stub_stage(run, monkeypatch, *, afl=False):
     monkeypatch.setattr(run, "_build_function_index", lambda: {})
     monkeypatch.setattr(run, "_detect_engine", lambda: afl)
     monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_fill_queue", lambda rows: None)
     monkeypatch.setattr(run, "_schedule", lambda: None)
@@ -1058,7 +1061,7 @@ def test_short_directed_window_keeps_real_fuzzers_working_when_no_analysis_fits(
 
     monkeypatch.setattr(run.stop_flag, "wait", wait)
     run.run()
-    assert left[0] == 5 and sum(waits) == 25
+    assert left[0] == 0 and sum(waits) == 30
     assert pool.calls == []
 
 

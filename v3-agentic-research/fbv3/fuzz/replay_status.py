@@ -22,6 +22,10 @@ def failure_reason(output: str, exit_code: int | None) -> str:
                    "OCI runtime", "No space left on device", "error while loading shared libraries"):
         if marker in output:
             return marker
+    if (re.search(r"MemorySanitizer: CHECK failed:.*personality", output) or
+            "MemorySanitizer: unable to disable ASLR" in output or
+            "MemorySanitizer can not mmap the shadow memory" in output):
+        return "sanitizer could not initialize its address space"
     if re.search(r"(?m)^exec /[^\n]+: (?:no such file or directory|permission denied|exec format error)\s*$",
                  output, re.IGNORECASE):
         return "replay command could not execute in the selected image"

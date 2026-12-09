@@ -509,6 +509,8 @@ class Runner:
                         failure = self._groups[-1]["fuzzer_errors"][0]
                         status, end_reason = "incomplete", (
                             f"{lg.name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
+                    elif self._groups[-1].get("stage_incomplete_reason"):
+                        status, end_reason = "incomplete", f"{lg.name}: {self._groups[-1]['stage_incomplete_reason']}"
                     if task.triage.enabled and not self.stop.is_set():
                         from fbv3.triage import TriageStage
 

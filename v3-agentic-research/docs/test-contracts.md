@@ -38,6 +38,19 @@ must stop that target promptly, return an incomplete result, and include its
 runtime log in the exported report. A dead fuzzer cannot produce a successful
 no-findings result.
 
+The same real-project journey delays Docker workspace startup and fuzzer
+startup separately. If either consumes the target budget before the engine
+initializes, the public CLI must return an incomplete result, preserve the
+source/runtime/corpus, and leave no owned containers behind. A later normal
+scan and continuation must still work.
+
+MSan must be able to initialize on hosts with high-entropy address randomization.
+Runtime containers use the bundled Moby seccomp v0.3.0 allowlist plus the four
+Linux `personality` values that add `ADDR_NO_RANDOMIZE`. The real Docker test
+checks the syscall result and that seccomp remains enabled; pinned zlib must
+then actually initialize libFuzzer under MSan. Standalone replay scripts carry
+the same profile and its Apache-2.0 license. No host sysctl change is needed.
+
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least
 expensive layer that can establish the claim. Use a real upstream fixture for

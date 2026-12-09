@@ -17,8 +17,28 @@ import math
 import os
 import subprocess
 import uuid
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+def sanitizer_args() -> list[str]:
+    """Keep Moby's syscall allowlist while permitting sanitizer ASLR setup.
+
+    The bundled Apache-2.0 profile is Moby seccomp v0.3.0, commit
+    4b8214fc4971e06172938a1f1554ccff6647ee80, with four additional
+    personality argument values (ADDR_NO_RANDOMIZE on supported Linux modes).
+    Docker reads this file on the client, including with a remote daemon.
+    """
+    return ["--security-opt", "seccomp=" + str(Path(__file__).with_name("msan-seccomp.json"))]
+
+
+def portable_sanitizer_args(directory: Path) -> str:
+    """Preserve the same syscall profile beside a standalone replay script."""
+    import shutil
+    shutil.copyfile(Path(__file__).with_name("msan-seccomp.json"), directory / "sanitizer-seccomp.json")
+    shutil.copyfile(Path(__file__).with_name("MOBY-LICENSE"), directory / "MOBY-LICENSE")
+    return ' --security-opt "seccomp=$here/sanitizer-seccomp.json" '
 
 RUN_LABEL = "fbv3.run"
 KIND_LABEL = "fbv3.kind"

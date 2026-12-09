@@ -298,6 +298,7 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     phase_file.unlink(missing_ok=True)
     argv = ["docker", "run", "--rm", "--entrypoint", "bash", *docker.label_args(run_id, "triage", session_id),
             "--user", docker.uid_gid(), "--network", "none", *docker.resource_args(memory_mb, cpus),
+            *docker.sanitizer_args(),
             "-e", "HOME=/tmp", "-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input",
             "-e", "FBV3_BUNDLE=/reproducer", "-e", "FBV3_OUTPUT=/work",
             "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
@@ -435,7 +436,7 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
               'name="fbv3-replay-$$-$RANDOM"\n'
               'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
               'timeout 120 docker run --rm --name "$name" --entrypoint "" --network none '
-              + shlex.join(docker.resource_args(4096, 2.0))
+              + shlex.join(docker.resource_args(4096, 2.0)) + docker.portable_sanitizer_args(dest)
               + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
               + shlex.join(["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}"])
               + ' --mount "$(fbv3_mount "$here/runtime" /out ro)" --mount "$(fbv3_mount "$here/crash_input.bin" /input ro)" '
@@ -1152,7 +1153,7 @@ class TriageStage:
                   'mkdir "$work/build"\nname="fbv3-production-$$-$RANDOM"\n'
                   'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
                   f'timeout {cfg.reproduce_timeout_s} docker run --rm --name "$name" --entrypoint bash --network none '
-                  + shlex.join(docker.resource_args(cfg.memory_mb, cfg.cpus))
+                  + shlex.join(docker.resource_args(cfg.memory_mb, cfg.cpus)) + docker.portable_sanitizer_args(dest)
                   + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
                   + shlex.join(["-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input", "-e", "FBV3_BUNDLE=/reproducer",
                                 "-e", "FBV3_OUTPUT=/work", "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",

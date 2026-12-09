@@ -127,7 +127,8 @@ def pin_runtime_images(task, run_dir: Path, *, deadline=None) -> dict:
 def runtime_info() -> dict:
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
-    for path in sorted(root.rglob("*.py")):
+    paths = [*root.rglob("*.py"), root / "sandbox/msan-seccomp.json"]
+    for path in sorted(paths):
         relative = path.relative_to(root).as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)

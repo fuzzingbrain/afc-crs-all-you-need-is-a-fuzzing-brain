@@ -415,6 +415,51 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         seed.mkdir()
         known_input = b"A real caller's compressible input. " * 20
         (seed / "customer-input").write_bytes(known_input)
+        # A busy Docker Desktop can spend the whole target budget starting a
+        # container. Forward every real Docker command; add only that latency.
+        docker_command = shutil.which("docker")
+        assert docker_command
+        delayed = tmp_path / "slow-docker"
+        delayed.mkdir()
+        shim = delayed / "docker"
+        shim.write_text(f"#!{sys.executable}\nimport os, sys, time\n"
+                        "kind = 'fbv3.kind=' + os.environ.get('FBV3_TEST_DELAY_KIND', 'workspace')\n"
+                        "if len(sys.argv) > 1 and sys.argv[1] == 'run' and kind in sys.argv:\n"
+                        "    time.sleep(float(os.environ.get('FBV3_TEST_DELAY_SECONDS', '2')))\n"
+                        f"os.execv({docker_command!r}, [{docker_command!r}, *sys.argv[1:]])\n")
+        shim.chmod(0o755)
+        slow_environment = {**os.environ, "PATH": str(delayed) + os.pathsep + os.environ.get("PATH", "")}
+        short = tmp_path / "one-second scan"
+        attempt = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+            "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
+            "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
+            "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
+            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "1",
+            "-o", short, cwd=tmp_path, timeout=120, log_path=log, expected=None, env=slow_environment)
+        short_result = json.loads((short / "result.json").read_text())
+        owned_runs.append(short_result["run_id"])
+        if short_result["status"] == "completed":
+            actual_log = short / "lg/compress_fuzzer/fuzz/global/fuzzer.log"
+            assert attempt.returncode == 0 and actual_log.is_file() and "INFO: Loaded" in actual_log.read_text(), (
+                "the scan claimed success without starting its fuzzer")
+        else:
+            assert attempt.returncode == 1 and short_result["status"] == "incomplete"
+            assert "budget" in short_result["end_reason"]
+        delayed_fuzzer = tmp_path / "slow fuzzer startup"
+        attempt = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+            "--prebuilt", builds["address"], "--binary", "compress_fuzzer", "--src", source,
+            "--corpus", seed, "--mode", "baseline", "--no-triage", "--profile", "small",
+            "--sessions", "1", "--budget", "20", "--duration", "8", "-o", delayed_fuzzer,
+            cwd=tmp_path, timeout=120, log_path=log, expected=None,
+            env={**slow_environment, "FBV3_TEST_DELAY_KIND": "fuzzer", "FBV3_TEST_DELAY_SECONDS": "20"})
+        delayed_result = json.loads((delayed_fuzzer / "result.json").read_text())
+        owned_runs.append(delayed_result["run_id"])
+        assert attempt.returncode == 1 and delayed_result["status"] == "incomplete", (
+            "the scan claimed success while its Docker client was still starting")
+        assert "budget" in delayed_result["end_reason"]
+        remaining = docker.run(["docker", "ps", "-aq", "--filter",
+                                "label=fbv3.run=" + delayed_result["run_id"]], timeout=30)
+        assert remaining.returncode == 0 and not remaining.stdout.strip()
         run = tmp_path / "first scan"
         run_cli("scan", "--project", "zlib", "--image", IMAGE, "--runner-image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",

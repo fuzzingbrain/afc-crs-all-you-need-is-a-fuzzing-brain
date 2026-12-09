@@ -453,6 +453,13 @@ class DirectedRun:
             self._monitor.watch("poc", poc.spec.crashes)
         self._monitor.start()
 
+    def _wait_for_fuzzing(self) -> bool:
+        while self._fuzzers and self._left() > 0:
+            if any(fuzzer.initialized() for fuzzer in self._fuzzers):
+                return True
+            self.stop_flag.wait(min(0.1, max(0.0, self._left())))
+        return self._crash_limit.is_set()
+
     def _on_fuzzer_exit(self, failure: dict) -> None:
         if self.stop_flag.is_set() or self._crash_limit.is_set():
             return
@@ -920,6 +927,8 @@ class DirectedRun:
                                          "functions": len(self._fn_rows),
                                          "error": self.index_error}
             if self._left() <= 0:
+                summary["stage_incomplete_reason"] = "target time budget expired before fuzzing started"
+                logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
                 return summary
             if not self._fn_rows:
                 logger.error("%s: there is no function index at all (%s) -- the finder queue will be "
@@ -936,6 +945,10 @@ class DirectedRun:
             if seeding and afl:
                 self._seed_agent()
             self._start_fuzzers()
+            if not self._wait_for_fuzzing():
+                summary["stage_incomplete_reason"] = "target time budget expired before fuzzer initialization"
+                logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
+                return summary
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
             sampler.start()
             seeder = None
@@ -951,6 +964,9 @@ class DirectedRun:
                 seeder.start()
             elif seeding and not afl:
                 self._seed_agent()
+            # Keep a small window for the final measured coverage snapshot.
+            # Targets without a coverage build can use their whole budget.
+            finish_reserve = min(5.0, max(1.0, self._stage_budget / 10.0)) if self._has_coverage() else 0.0
             if self.cfg.mode == "directed":
                 for vh in self.store.vhs(self.lg.name):
                     if vh["status"] == "pending_verify":
@@ -958,14 +974,14 @@ class DirectedRun:
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
-                if self._fuzzers and self._left() > 5:
+                if self._fuzzers and self._left() > finish_reserve:
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
                                 self.lg.name, self._left())
-                    while self._left() > 5:
-                        self.stop_flag.wait(min(1.0, max(0.0, self._left() - 5)))
+                    while self._left() > finish_reserve:
+                        self.stop_flag.wait(min(1.0, max(0.0, self._left() - finish_reserve)))
             else:
-                while self._left() > 5:  # baseline / legacy: just let the fuzzer work
-                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left() - 5)))
+                while self._left() > finish_reserve:  # baseline / legacy: just let the fuzzer work
+                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left() - finish_reserve)))
         except ProviderRefusal:
             self.stop_flag.set()
         finally:
