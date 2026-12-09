@@ -21,6 +21,7 @@ from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
 from fbv3.fuzz.signature import compute_signature, located_recursion_cycle, replay_identity
+from fbv3.fuzz.replay_status import failure_reason
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 
@@ -230,10 +231,13 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
             "pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'input.bin').write_bytes(data)\n")
     script = bundle / "reproduce.sh"
     script.write_text('#!/usr/bin/env bash\nset -euo pipefail\n'
+        'printf "input\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'python3 "$FBV3_BUNDLE/generate_poc.py" "$FBV3_OUTPUT/input.bin"\n'
         'cmp -- "$FBV3_INPUT" "$FBV3_OUTPUT/input.bin"\n'
         'export FBV3_INPUT="$FBV3_OUTPUT/input.bin"\n'
+        'printf "build\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'bash "$FBV3_BUNDLE/build.sh"\n'
+        'printf "run\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'exec bash "$FBV3_BUNDLE/run.sh"\n')
     script.chmod(0o755)
     generator.chmod(generator.stat().st_mode | 0o111)
@@ -247,6 +251,8 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     out.mkdir(parents=True, exist_ok=True)
     work = out / "build"
     work.mkdir(exist_ok=True)
+    phase_file = work / ".fbv3-phase"
+    phase_file.unlink(missing_ok=True)
     argv = ["docker", "run", "--rm", "--entrypoint", "bash", *docker.label_args(run_id, "triage", session_id),
             "--user", docker.uid_gid(), "--network", "none", *docker.resource_args(memory_mb, cpus),
             "-e", "HOME=/tmp", "-e", "FBV3_SOURCE=/source", "-e", "FBV3_INPUT=/input",
@@ -264,7 +270,21 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     (out / "stderr.log").write_bytes(proc.stderr)
     (out / "output.log").write_text(output)
     sig = compute_signature(output, exit_code=proc.returncode)
-    result = {"matched": same_fault(expected, output, proc.returncode),
+    phase = ""
+    try:
+        if phase_file.is_file() and not phase_file.is_symlink():
+            with phase_file.open(encoding="utf-8", errors="replace") as stream:
+                phase = stream.read(32).strip()
+    except OSError:
+        pass
+    if phase not in ("input", "build", "run"):
+        phase = "unknown"
+    matched = same_fault(expected, output, proc.returncode)
+    split = all((bundle / name).is_file() for name in ("build.sh", "run.sh"))
+    incomplete = ("standalone reproducer did not finish its " + phase + " phase" if phase in ("input", "build") else
+                  "standalone reproducer did not reach its execution phase" if split and phase != "run" else
+                  failure_reason(output, proc.returncode) if not matched else "")
+    result = {"matched": matched and not incomplete, "phase": phase, "incomplete_reason": incomplete,
               "exit_code": proc.returncode, "crash_class": sig.crash_class,
               "signature": sig.key, "top_frames": list(sig.frames),
               "output_tail": output[-6000:], "directory": str(out)}
@@ -701,10 +721,13 @@ class TriageStage:
                 expected = {**crash, "signature": located.key, "top_frames": list(located.frames)}
                 if located.frames and located.key not in rec["signatures"]:
                     rec["signatures"].append(located.key)
-            rec["replay"] = {"matched": replayed, "exit_code": code}
+            incomplete = failure_reason(output, code) if not replayed else ""
+            rec["replay"] = {"matched": replayed, "exit_code": code, "incomplete_reason": incomplete}
             rec["reason"] = "The original fault did not reproduce." if not replayed else "Production reproduction is not verified."
             if not replayed:
-                rec["status"] = "not_reproduced"
+                rec["status"] = "needs_review" if incomplete else "not_reproduced"
+                if incomplete:
+                    rec["reason"] = "The original replay did not complete: " + incomplete + "."
                 return rec
             state = ws.path("state") / f"{fid}.bin"
             shutil.copy2(dest / "crash_input.bin", state)
@@ -776,6 +799,13 @@ class TriageStage:
                 log.write_text(replay_output)
                 replays.append({"attempt": replay_no, "matched": stable, "exit_code": replay_code,
                                 "signature": replay_sig.key, "top_frames": list(replay_sig.frames)})
+                incomplete = failure_reason(replay_output, replay_code) if not located else ""
+                if incomplete:
+                    replays[-1]["incomplete_reason"] = incomplete
+                    rec["stable_replay"] = {"passed": False, "attempts": replays, "incomplete_reason": incomplete}
+                    _json(dest / "replays/result.json", rec["stable_replay"])
+                    rec["status"], rec["reason"] = "needs_review", "The stability replay did not complete: " + incomplete + "."
+                    return rec
             rec["stable_replay"] = {"passed": all(r["matched"] for r in replays), "attempts": replays}
             _json(dest / "replays/result.json", rec["stable_replay"])
             if not rec["stable_replay"]["passed"]:
@@ -898,6 +928,8 @@ class TriageStage:
                         rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
                         rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
                         break
+            elif (rec.get("production_replay") or {}).get("incomplete_reason"):
+                rec["status"], rec["reason"] = "needs_review", "The production reproduction did not complete: " + rec["production_replay"]["incomplete_reason"] + "."
             elif data.get("production_exhausted") and rec.get("production_replay") and not rec["production_replay"].get("matched") and data.get("production_notes"):
                 rec["status"], rec["reason"] = "harness_only", data["production_notes"]
             elif data.get("production_notes") and not rec.get("production_review"):

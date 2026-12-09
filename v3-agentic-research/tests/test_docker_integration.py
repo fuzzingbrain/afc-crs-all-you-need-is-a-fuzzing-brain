@@ -113,6 +113,31 @@ def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, mon
     assert (corpus / "valid").read_bytes() == b"\x05hello hello hello"
 
 
+def test_real_standalone_build_distinguishes_failure_from_clean_execution(tmp_path):
+    from fbv3.triage import prepare_reproducer_bundle, run_reproducer
+    bundle, source = tmp_path / "bundle", tmp_path / "source"
+    bundle.mkdir()
+    source.mkdir()
+    artifact = tmp_path / "input.bin"
+    artifact.write_bytes(b"valid input")
+    (bundle / "app.c").write_text('#include "zlib.h"\nint main(void) { return zlibVersion()[0] != \'1\'; }\n')
+    (bundle / "build.sh").write_text('set -eu\ncp -R /src/zlib "$FBV3_OUTPUT/zlib"\n'
+        'cd "$FBV3_OUTPUT/zlib"\n./configure --static\nmake -j1 libz.a\n'
+        'cc -I. "$FBV3_BUNDLE/app.c" libz.a -o "$FBV3_OUTPUT/app"\n')
+    (bundle / "run.sh").write_text('exec "$FBV3_OUTPUT/app"\n')
+    assert prepare_reproducer_bundle(bundle, artifact)
+    kwargs = dict(image=IMAGE, source=source, artifact=artifact, bundle=bundle,
+                  expected={"crash_class": "heap-buffer-overflow", "top_frames": []},
+                  run_id=RUN_ID, timeout_s=120, memory_mb=1024, cpus=1)
+    complete = run_reproducer(**kwargs, out=tmp_path / "complete")
+    assert complete["exit_code"] == 0 and complete["phase"] == "run"
+    assert not complete["matched"] and not complete["incomplete_reason"]
+    (bundle / "build.sh").write_text('exit 2\n')
+    failed = run_reproducer(**kwargs, out=tmp_path / "failed")
+    assert failed["exit_code"] == 2 and failed["phase"] == "build"
+    assert not failed["matched"] and "build phase" in failed["incomplete_reason"]
+
+
 def test_a_compile_error_keeps_the_line_numbers_the_agent_wrote(tmp_path):
     broken = HARNESS.replace("free(dest);\n  return 0;", "no_such_function(dest);\n  return 0;")
     res = build(tmp_path, broken)

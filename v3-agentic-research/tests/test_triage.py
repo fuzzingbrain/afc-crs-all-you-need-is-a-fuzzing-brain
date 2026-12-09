@@ -187,10 +187,46 @@ def test_split_reproducer_regenerates_exact_input_before_build_and_run(tmp_path)
     run = subprocess.run(["bash", str(copied / "reproduce.sh")], env=env, capture_output=True)
     assert run.returncode == 0, run.stderr.decode()
     assert (output / "input.bin").read_bytes() == artifact.read_bytes()
+    assert (output / ".fbv3-phase").read_text().strip() == "run"
     (copied / "generate_poc.py").write_text("import pathlib,sys; pathlib.Path(sys.argv[1]).write_bytes(b'wrong')\n")
     (output / "order").unlink()
     run = subprocess.run(["bash", str(copied / "reproduce.sh")], env=env, capture_output=True)
     assert run.returncode != 0 and not (output / "order").exists()
+    assert (output / ".fbv3-phase").read_text().strip() == "input"
+
+
+@pytest.mark.parametrize("phase,trace,code,matched,incomplete", [
+    ("build", TRACE, 1, False, True), ("input", "", 1, False, True),
+    ("run", TRACE, 1, True, False), ("run", "", 137, False, True),
+    ("run", "normal completion", 0, False, False),
+    (None, "Cannot connect to the Docker daemon", 1, False, True),
+    ("missing", "normal completion", 0, False, True),
+])
+def test_reproducer_distinguishes_unfinished_build_from_negative_result(
+        tmp_path, monkeypatch, phase, trace, code, matched, incomplete):
+    source, bundle, out = tmp_path / "source", tmp_path / "bundle", tmp_path / "attempt"
+    source.mkdir()
+    bundle.mkdir()
+    if phase == "missing":
+        (bundle / "build.sh").write_text("exit 0\n")
+        (bundle / "run.sh").write_text("exit 0\n")
+    artifact = tmp_path / "input"
+    artifact.write_bytes(b"input")
+    (out / "build").mkdir(parents=True)
+    marker = out / "build/.fbv3-phase"
+    marker.write_text("build\n")
+
+    def run(argv, **kwargs):
+        assert not marker.exists(), "a prior attempt must not determine this result"
+        if phase not in (None, "missing"):
+            marker.write_text(phase + "\n")
+        return subprocess.CompletedProcess(argv, code, b"", trace.encode())
+
+    monkeypatch.setattr(triage.docker, "run_container", run)
+    result = triage.run_reproducer(image="toolchain", source=source, artifact=artifact,
+        bundle=bundle, out=out, expected=crash_fields())
+    assert result["matched"] is matched
+    assert bool(result["incomplete_reason"]) is incomplete
 
 
 def test_saved_image_resolution_requires_exact_content_or_explicit_change(monkeypatch):
@@ -363,9 +399,26 @@ def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, mon
                     feedback_response="", replay_matches=False)
 
 
+@pytest.mark.parametrize("attempt,output,code", [
+    (1, "Cannot connect to the Docker daemon", 125),
+    (2, "replay timed out", 124), (3, "Killed", 137),
+])
+def test_incomplete_original_or_stability_replay_remains_reviewable(tmp_path, monkeypatch, attempt, output, code):
+    records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
+                                replay_failure=(attempt, output, code))
+    assert "did not complete" in records[0]["reason"]
+
+
+def test_exhausted_production_build_failure_is_not_harness_only(tmp_path, monkeypatch):
+    records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review",
+        production_failure="standalone reproducer did not finish its build phase")
+    assert "did not finish its build phase" in records[0]["reason"]
+
+
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
-                    prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None):
+                    prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None,
+                    replay_failure=None, production_failure=""):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -409,6 +462,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     stopped = threading.Event()
     def reproduce(**kw):
         original_replays.append(kw)
+        if replay_failure and len(original_replays) == replay_failure[0]:
+            return replay_failure[1:]
         if replay_traces is not None:
             return replay_traces[len(original_replays) - 1], 1
         if stop_after_replay and len(original_replays) == stop_after_replay:
@@ -422,7 +477,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     def replay(**kw):
         replay_calls.append(kw)
         assert (kw["bundle"] / "reproduce.sh").read_text() == "exit 0\n"
-        return {"matched": production, "exit_code": 1}
+        return {"matched": production, "exit_code": 1, "incomplete_reason": production_failure}
 
     monkeypatch.setattr(triage, "run_reproducer", replay)
 
@@ -446,7 +501,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
             triage._json(bundle.parent / "result.json", {"matched": production})
             triage._json(root / "triage.json", {"verdict": verdict, "title": "Finding",
                 "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
-                "production_notes": "attempted", "reproduction_id": "a" * 32,
+                "production_notes": "attempted", "production_exhausted": bool(production_failure), "reproduction_id": "a" * 32,
                 "feedback_response": feedback_response or "",
                 "feedback_responses": [{"feedback_id": fid, "response": feedback_response,
                     "evidence": "parse.c:42 and the retained production replay"}
@@ -463,7 +518,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches
+    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure)
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()

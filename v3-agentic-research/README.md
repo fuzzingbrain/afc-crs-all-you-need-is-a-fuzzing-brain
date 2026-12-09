@@ -305,6 +305,9 @@ reproductions become `confirmed`; other candidates retain their evidence and
 an explicit `needs_review`, `harness_issue`, or `not_reproduced` status. A
 confirmed fault already recorded through another harness is marked `duplicate`;
 its files stay available without increasing the confirmed-bug count.
+An interrupted replay, container failure, resource-limit kill, or unfinished
+standalone build remains `needs_review`. It does not count as evidence that the
+original fault is absent; the logs and input remain available for retry.
 
 The resulting `results/findings/<finding>/report.md` and `issue.md` cover
 Summary, Details/Root Cause, PoC, Impact, and Suggested Fix. `vuln.yaml` records

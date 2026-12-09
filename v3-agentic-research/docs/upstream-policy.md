@@ -243,6 +243,10 @@ Useful statuses are `confirmed`, `duplicate`, `needs_review`, `harness_issue`,
 `not_reproduced`, `unstable`, `harness_only`, and `out_of_scope`. The result JSON
 distinguishes confirmed technical findings from `reportable_bugs` that satisfy
 the current upstream verification gates.
+`not_reproduced` means the original replay completed without the expected fault.
+An incomplete replay or production build stays `needs_review`, with its exit
+status, failure reason, and complete logs preserved. Split reproducers record
+whether input generation, compilation, or execution was interrupted.
 
 Inspect the exact gate that holds a candidate back with
 `fbv3 findings RUN FINDING_ID`. The command reads the saved database without

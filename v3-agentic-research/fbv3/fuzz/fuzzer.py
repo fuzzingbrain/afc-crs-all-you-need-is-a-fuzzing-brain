@@ -312,6 +312,13 @@ class CrashMonitor:
         # make a bug: without a sanitizer class this artifact is a slow or greedy
         # input, worth knowing about but not a crash.
         if not sig or not sig.crash_class or sig.crash_class in NOT_A_BUG_CLASSES:
+            from fbv3.fuzz.replay_status import failure_reason
+            incomplete = failure_reason(output, exit_code)
+            if incomplete:
+                self.store.emit("artifact_deferred", lg=self.lg, source=source, artifact=str(art),
+                                vh_id=vh_id, reason=incomplete, exit_code=exit_code)
+                logger.info("%s from %s: %s; saved for another replay", art.name, source, incomplete)
+                return None
             why = ("timeout" if ("libFuzzer: timeout" in output or
                                  "libFuzzer: deadly signal (timeout)" in output) else
                    sig.crash_class if sig and sig.crash_class in NOT_A_BUG_CLASSES else
@@ -320,7 +327,7 @@ class CrashMonitor:
             self.skipped[why] = self.skipped.get(why, 0) + 1
             self.store.emit("artifact_skipped", lg=self.lg, source=source, reason=why,
                             artifact=str(art), vh_id=vh_id)
-            if raw is not None and exit_code not in (124, 125, 126, 127, 137):
+            if raw is not None:
                 self._complete_raw(raw, reason=why)
             logger.info("%s from %s is a %s, not a crash", art.name, source, why)
             return None

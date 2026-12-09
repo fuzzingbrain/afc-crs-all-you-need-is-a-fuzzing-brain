@@ -91,6 +91,17 @@ def test_output_with_no_report_at_all_is_not_a_crash(tmp_path):
     assert m.skipped == {"no sanitizer report": 1}
 
 
+@pytest.mark.parametrize("output,code", [("", 124), ("", 125), ("Killed", 137),
+    ("error while loading shared libraries", 1)])
+def test_incomplete_replay_is_deferred_without_discarding_the_input(tmp_path, output, code):
+    m, store = monitor(tmp_path)
+    original = artifact(tmp_path)
+    assert m.handle("global", original, output=output, exit_code=code) is None
+    assert original.is_file() and not m.skipped and not store.crashes()
+    events = (tmp_path / "run/events.jsonl").read_text()
+    assert "artifact_deferred" in events and "artifact_skipped" not in events
+
+
 def test_an_undefined_behaviour_report_is_a_crash(tmp_path):
     """dav1d's CWE-190 is a UBSan integer overflow, not an ASan fault."""
     m, store = monitor(tmp_path)
