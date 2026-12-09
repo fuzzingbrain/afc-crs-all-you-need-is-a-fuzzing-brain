@@ -25,6 +25,7 @@ def test_small_profile_applies_to_every_native_command_and_restores_environment(
     value = json.loads(capsys.readouterr().out)
     assert value["profile"] == "small" and value["container_memory_mb"] == 1024
     assert value["container_cpus"] == 1
+    assert value["fuzzer_memory_mb"] == 768 and value["fuzzer_rss_limit_mb"] == 512
     assert docker.effective_limits(4096, 2)[0] == 4096
 
 

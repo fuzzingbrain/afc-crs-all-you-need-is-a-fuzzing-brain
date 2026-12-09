@@ -60,15 +60,25 @@ def apply(task) -> None:
 def command(args) -> int:
     import json
     from fbv3.commands import _effective_engine_resources
+    from fbv3.config import Task
     from fbv3.sandbox import docker
     memory, cpus = _effective_engine_resources(docker.engine_info())
     limit_mb, limit_cpus = docker.effective_limits(4096, 2.0)
+    defaults = Task(name="resources", project="resources", resource_profile=selected())
+    apply(defaults)
+    fuzzer_mb, fuzzer_cpus = docker.effective_limits(defaults.directed.fuzzer_memory_mb,
+                                                    defaults.directed.fuzzer_cpus)
     value = {"profile": selected(), "available_memory_mb": memory // 1048576,
              "available_cpus": cpus, "container_memory_mb": limit_mb,
-             "container_cpus": limit_cpus, "suggested_profile": "small" if memory < 8 * 1024 ** 3 or cpus < 2 else "standard"}
+             "container_cpus": limit_cpus, "fuzzer_memory_mb": fuzzer_mb,
+             "fuzzer_cpus": fuzzer_cpus,
+             "fuzzer_rss_limit_mb": docker.rss_limit(fuzzer_mb, defaults.directed.rss_limit_mb),
+             "suggested_profile": "small" if memory < 8 * 1024 ** 3 or cpus < 2 else "standard"}
     if args.json:
         print(json.dumps(value, indent=2))
     else:
         print(f"Profile: {value['profile']}\nAvailable: {value['available_memory_mb']} MiB, {cpus:g} CPU\n"
-              f"Job ceiling: {limit_mb} MiB, {limit_cpus:g} CPU\nSuggested profile: {value['suggested_profile']}")
+              f"Job ceiling: {limit_mb} MiB, {limit_cpus:g} CPU\n"
+              f"Fuzzer ceiling: {fuzzer_mb} MiB, {fuzzer_cpus:g} CPU; RSS {value['fuzzer_rss_limit_mb']} MiB\n"
+              f"Suggested profile: {value['suggested_profile']}")
     return 0
