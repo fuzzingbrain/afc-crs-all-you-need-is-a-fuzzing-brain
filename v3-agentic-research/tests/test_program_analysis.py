@@ -63,6 +63,23 @@ def test_inventory_counts_whole_tree_but_bounds_model_input(tmp_path):
     assert len(result["listed_files"]) == 1 and result["list_truncated"]
 
 
+def test_inventory_represents_later_modules_before_filling_the_limit(tmp_path):
+    src = source(tmp_path / "src")
+    for directory in ("aaa_vendor", "parser", "public"):
+        (src / directory).mkdir()
+    for number in range(20):
+        (src / "aaa_vendor" / f"part{number}.c").write_text("/* vendor */\n")
+    (src / "parser/read.c").write_text("int parse(void);\n")
+    (src / "public/api.h").write_text("int public_api(void);\n")
+    (src / "notes.txt").write_text("non-source text")
+    result = analysis.inventory(src, 4)
+    assert result["total_files"] == 25 and result["relevant_files"] == 24
+    assert {name.split('/')[0] for name in result["listed_files"] if '/' in name} == {"aaa_vendor", "parser", "public"}
+    assert len(result["listed_files"]) == 4 and result["list_truncated"]
+    complete = analysis.inventory(src, 100)
+    assert not complete["list_truncated"] and "notes.txt" not in complete["listed_files"]
+
+
 def test_target_selection_preserves_user_priority_and_small_profile_limit(tmp_path):
     src = source(tmp_path / "src")
     result = {"analysis": analysis.validate(submission(), src, 2)}
@@ -104,6 +121,9 @@ def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_p
     assert "previous submission" in pool.calls[1]["task"]
     assert "parse_bytes" in analysis.context(root)
     assert (root / "results/program/program.md").is_file()
+    saved_report = (root / "results/program/program.md").read_text()
+    assert "## Components" in saved_report and "Trust boundary: caller-provided input" in saved_report
+    assert "## Build notes" in saved_report and "## Ranked entry points" in saved_report
     assert (root / "results/program/inventory.json").is_file()
     store.close()
 

@@ -99,6 +99,10 @@ Default scans first analyze the whole program: components, supported input
 surfaces, public API contracts, build constraints, and existing fuzzers. The
 analysis ranks source-cited entry points before integration builds the first
 harness. Its source inventory and decisions are retained under `results/program/`.
+The bounded inventory samples every top-level source module before filling the
+remaining slots with build files, public headers, and fuzzing code. Open
+`results/program/program.md` for the component map, trust boundaries, existing
+targets, and the reasoning behind each ranked entry.
 Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit
@@ -165,6 +169,8 @@ and *builds and smoke-fuzzes* its own harness through tools, and a reviewer
 runs inputs through the candidate before accepting it.
 
 ```
+analysis    architecture, external inputs, API contracts, and ranked entries
+   |
 integrate   an agent writes build.sh for a plain source tree (or reuses the
    |        project's own), plus a first harness
 discovery   an agent picks the API entry points worth fuzzing

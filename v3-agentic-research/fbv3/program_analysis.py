@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import heapq
 import logging
 import os
 import re
@@ -22,24 +23,46 @@ _SOURCE = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
 def inventory(source: Path, limit: int, *, deadline=None) -> dict:
     """Count the full snapshot while bounding the list sent to the model."""
     root = source.resolve()
-    counts, files, total = Counter(), [], 0
-    for parent, directories, names in os.walk(root, followlinks=False):
-        remaining_timeout(1, deadline)
-        directories[:] = sorted(d for d in directories if d != ".git")
-        for name in sorted(names):
-            path = Path(parent) / name
-            if not path.resolve().is_relative_to(root) or not path.is_file():
-                continue
-            relative = path.relative_to(root).as_posix()
-            counts[relative.split("/", 1)[0] if "/" in relative else "."] += 1
-            total += 1
-            key = name.lower()
-            relevant = path.suffix.lower() in _SOURCE or key.startswith(("readme", "security", "makefile")) or key in (
-                "cmakelists.txt", "meson.build", "configure.ac", "configure", "build.sh") or "fuzz" in key
-            if relevant and len(files) < limit:
-                files.append(relative)
+    counts, representatives, total, relevant_total = Counter(), {}, 0, 0
+    def candidates():
+        nonlocal total, relevant_total
+        for parent, directories, names in os.walk(root, followlinks=False):
+            remaining_timeout(1, deadline)
+            directories[:] = sorted(d for d in directories if d != ".git")
+            for name in sorted(names):
+                path = Path(parent) / name
+                if not path.resolve().is_relative_to(root) or not path.is_file():
+                    continue
+                relative = path.relative_to(root).as_posix()
+                group = relative.split("/", 1)[0] if "/" in relative else "."
+                counts[group] += 1
+                total += 1
+                key = name.lower()
+                docs = key.startswith(("readme", "security", "makefile")) or key in (
+                    "cmakelists.txt", "meson.build", "configure.ac", "configure", "build.sh")
+                fuzz = "fuzz" in relative.lower()
+                if path.suffix.lower() not in _SOURCE and not docs and not fuzz:
+                    continue
+                relevant_total += 1
+                rank = (0 if docs else 1 if fuzz else 2 if path.suffix.lower() in {".h", ".hh", ".hpp", ".hxx"} else 3,
+                        relative.count("/"), relative)
+                if group not in representatives or rank < representatives[group]:
+                    representatives[group] = rank
+                yield rank
+    # Keep memory proportional to the configured inventory size while scanning
+    # every module. A large early directory cannot hide later public surfaces.
+    ranked = heapq.nsmallest(limit, candidates())
+    files = list(dict.fromkeys(row[2] for row in sorted(representatives.values())[:limit]))
+    seen = set(files)
+    for row in ranked:
+        if len(files) >= limit:
+            break
+        if row[2] not in seen:
+            files.append(row[2])
+            seen.add(row[2])
     return {"total_files": total, "directory_counts": dict(sorted(counts.items())),
-            "listed_files": files, "list_limit": limit, "list_truncated": total > len(files)}
+            "relevant_files": relevant_total, "listed_files": files, "list_limit": limit,
+            "list_truncated": relevant_total > len(files)}
 
 
 def _citation(source: Path, value: str) -> tuple[str, str]:
@@ -191,8 +214,24 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
             prompt += "\nThe previous submission was incomplete: " + str(exc) + ". Read the cited source and submit a corrected complete analysis."
     atomic_text(destination / "analysis.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     lines = ["# Whole-program analysis", "", "Status: " + result["status"], "", (result["analysis"] or {}).get("overview", result.get("error", "No analysis submitted."))]
+    data = result["analysis"]
+    if data:
+        lines += ["", "## Components"]
+        for item in data["components"]:
+            lines += ["", "### " + item["name"], "", item["responsibility"], "", "Sources: " + ", ".join(item["citations"])]
+        lines += ["", "## External input surfaces"]
+        for item in data["input_surfaces"]:
+            lines += ["", "### " + item["name"], "", "Input: " + item["input"],
+                      "", "Trust boundary: " + item["trust_boundary"], "", "Sources: " + ", ".join(item["citations"])]
+        lines += ["", "## Build notes", "", data["build_notes"], "", "## Existing fuzz targets"]
+        for item in data["existing_fuzzers"]:
+            lines += ["", "- " + str(item.get("path", "")) + ": " + str(item.get("coverage_notes", "")),
+                      "  Sources: " + ", ".join(item["citations"])]
+        if not data["existing_fuzzers"]:
+            lines += ["", "No existing fuzz targets were identified."]
+        lines += ["", "## Ranked entry points"]
     for item in (result["analysis"] or {}).get("candidates", []):
-        lines += ["", f"## {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
+        lines += ["", f"### {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
                   "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
                   "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
     atomic_text(destination / "program.md", "\n".join(lines) + "\n")
