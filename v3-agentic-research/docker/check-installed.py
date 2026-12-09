@@ -28,7 +28,7 @@ distribution = importlib.metadata.distribution("fbv3")
 entries = {entry.name: entry.value for entry in distribution.entry_points if entry.group == "console_scripts"}
 assert entries.get("fbv3") == "fbv3.cli:main"
 assert entries.get("fbv3-container") == "fbv3.container_cli:main"
-executable = shutil.which("fbv3")
+executable = shutil.which("fbv3", path=sysconfig.get_path("scripts"))
 assert executable, "the installed console entry point is missing"
 environment = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH", "PYTHONHOME")}
 environment["PYTHONNOUSERSITE"] = "1"
@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
     assert selected["targets"][0]["function"] == "parse"
     assert selected["resource_profile"] == "small" and selected["agents"]["max_sessions"] == 1
     for command in ("summary", "findings", "export", "verify-bundle", "verify-report",
-                    "reproduce", "verify-fix", "resume", "cancel", "recover"):
+                    "reproduce", "verify-fix", "export-images", "import-images",
+                    "resume", "cancel", "recover"):
         assert "usage:" in invoke(command, "--help")
 print(f"Installed FBv3 {distribution.version}: {len(files(installed))} package files verified")

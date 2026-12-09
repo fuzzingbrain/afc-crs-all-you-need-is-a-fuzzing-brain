@@ -31,7 +31,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
-      - run: python -m pip install -e "./v3-agentic-research[dev]"
+      - run: python -m pip install "./v3-agentic-research[dev]"
+      - name: Verify the installed wheel independently of checkout imports
+        run: python -I v3-agentic-research/docker/check-installed.py v3-agentic-research/fbv3
       - run: python -m pytest -q v3-agentic-research/tests/test_container_cli.py v3-agentic-research/tests/test_portable_launcher.py v3-agentic-research/tests/test_display.py
       - name: Exercise portable Git source preparation
         run: python -m pytest -q v3-agentic-research/tests/test_source.py -k "repository_selection or failed_fetch or repository_submodule_paths or selected_submodules_fetch or generic_remote_identity or non_github_source_identity"

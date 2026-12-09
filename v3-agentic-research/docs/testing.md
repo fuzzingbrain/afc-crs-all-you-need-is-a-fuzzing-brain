@@ -154,6 +154,17 @@ missing or invalid case fails. With no case selected, this optional private
 evidence test is skipped. Never commit the case, report, crash input, or patch
 from an actual finding.
 
+The optional `tests/test_real_feedback_acceptance.py` reads a real public
+upstream issue into a copy of a completed scan. Extend the private case with
+`feedback_source_run`, `feedback_finding`, and `feedback_statement` containing
+the independently checked `url`, `author`, `association`, and `body_sha256`.
+Choose a statement by a public reporter who is not a verified maintainer.
+The test checks the fetched identity and text, keeps the old report and crash
+input, blocks submission while feedback is unanswered, rejects an attempted
+maintainer rule, and exports the preserved history. It only reads upstream;
+it never posts an issue or comment. A changed upstream statement invalidates
+the recorded expectation and needs independent review before updating the case.
+
 The optional `tests/test_real_image_transfer.py` accepts
 `FBV3_TEST_IMAGE_REPORT=/path/to/completed-clean-run`. It exports the run's
 recorded images, independently reads the compressed Docker archive, compares
@@ -162,8 +173,9 @@ corrupted delivery. Set `FBV3_TEST_IMAGE_OUTPUT` to place retained bundles on a
 disk with enough space. `FBV3_TEST_IMAGE_BUNDLE` may point to a bundle already
 exported from that run when another full copy would waste disk space.
 
-The repository's GitHub Actions workflow runs launcher checks on Windows,
-macOS, and Linux, explicitly exercises Windows PowerShell 5.1 and the macOS
+The repository's GitHub Actions workflow installs and independently verifies
+the wheel on Windows, macOS, and Linux, runs launcher checks on those hosts,
+explicitly exercises Windows PowerShell 5.1 and the macOS
 system Bash, runs the native unit suite and actual toolbox test image, and
 checks cancellation of real subprocess trees on all three platforms. Windows
 uses a kill-on-close Job Object, so timed-out Git transport children cannot

@@ -32,7 +32,8 @@ def _digest(path: Path, deadline: float) -> str:
 
 def _docker(argv: list[str], deadline: float) -> str:
     try:
-        result = run_process(["docker", "image", *argv], timeout=remaining_timeout(1800, deadline), text=True)
+        result = run_process([shutil.which("docker") or "docker", "image", *argv],
+                             timeout=remaining_timeout(1800, deadline), text=True)
     except subprocess.TimeoutExpired:
         raise BudgetExpired("Docker image " + argv[0] + " exceeded the operation budget") from None
     if result.returncode:
@@ -72,7 +73,7 @@ def _requirements(root: Path, finding_id: str) -> list[dict]:
 def _compressed_worker(output: str, references: list[str]) -> None:
     """Stream Docker's archive with bounded memory; the parent owns our process tree."""
     with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(["docker", "image", "save", *references],
+        process = subprocess.Popen([shutil.which("docker") or "docker", "image", "save", *references],
                                    stdout=subprocess.PIPE, stderr=errors)
         try:
             with open(output, "xb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw,
