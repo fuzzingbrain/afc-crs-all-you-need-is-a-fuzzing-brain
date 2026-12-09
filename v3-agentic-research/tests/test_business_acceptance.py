@@ -178,6 +178,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
                 expected_status = "incomplete"
         result = json.loads((run / "result.json").read_text())
         assert result["status"] == expected_status and not result["sessions"]["total"]
+        assert not list(run.glob(".fbv3-reserve-*")), "stopped hunts retained their disk reserve"
         assert result["logic_groups"][0]["binary"] == "compress_fuzzer"
         assert result["logic_groups"][0]["corpus_inputs"] >= 1
         assert not result["logic_groups"][0].get("fuzzer_errors")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import stat
@@ -28,9 +29,9 @@ class RunStorageGuard:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        descriptor, name = tempfile.mkstemp(prefix=".fbv3-reserve-", dir=self.path)
-        self._reserve = Path(name)
         try:
+            descriptor, name = tempfile.mkstemp(prefix=".fbv3-reserve-", dir=self.path)
+            self._reserve = Path(name)
             with os.fdopen(descriptor, "wb") as stream:
                 # Write real blocks rather than creating a sparse file: this
                 # space must be available to finalization after actual ENOSPC.
@@ -41,8 +42,11 @@ class RunStorageGuard:
                     left -= written
                 stream.flush()
                 os.fsync(stream.fileno())
-        except BaseException:
+        except BaseException as exc:
             self.release()
+            if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                self._stop(f"could not reserve result space at {self.path}: {exc.strerror}")
+                return
             raise
         if self._check():
             self._thread = threading.Thread(target=self._watch, daemon=True, name="fbv3-storage")
@@ -61,11 +65,16 @@ class RunStorageGuard:
             free = -1
         if free >= self.minimum:
             return True
-        self.reason = (f"workspace disk space exhausted: {max(free, 0) / 1024 ** 2:.0f} MiB "
-                       f"remain at {self.path}; free space before resuming")
+        self._stop(f"{max(free, 0) / 1024 ** 2:.0f} MiB remain at {self.path}")
+        return False
+
+    def _stop(self, detail: str) -> None:
+        with self._lock:
+            if self.reason:
+                return
+            self.reason = f"workspace disk space exhausted: {detail}; free space before resuming"
         self.release()
         self.on_low(self.reason)
-        return False
 
     def _watch(self) -> None:
         while not self._closed.wait(self.interval):
@@ -77,6 +86,17 @@ class RunStorageGuard:
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join()
         self.release()
+
+
+def release_abandoned_reserves(path: Path) -> None:
+    """Release scratch reserves after the caller has verified the run stopped."""
+    for candidate in Path(path).glob(".fbv3-reserve-????????"):
+        # Never traverse a link or remove a directory/customer artifact.
+        try:
+            if stat.S_ISREG(candidate.lstat().st_mode):
+                candidate.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def output_space(path: Path, *, minimum_mb: int = 256) -> str:

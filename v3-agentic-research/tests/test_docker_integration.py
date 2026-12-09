@@ -245,7 +245,7 @@ export CC=clang CFLAGS="-O0 -g -fprofile-instr-generate -fcoverage-mapping"
 make -j1 libz.a >/dev/null
 clang $CFLAGS -DZ_SOLO -I. test/example.c libz.a -o /scratch/example
 mkdir /scratch/corpus
-for i in $(seq 1 96); do : > /scratch/corpus/$i; done
+for i in $(seq 1 120); do : > /scratch/corpus/$i; done
 '''
     result = docker.run_container(["docker", "run", "--rm", "--network", "none",
         "--entrypoint", "bash", *docker.label_args(RUN_ID, "bounded-coverage"),
@@ -257,7 +257,7 @@ for i in $(seq 1 96); do : > /scratch/corpus/$i; done
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     functions = [function for item in json.loads(result.stdout)["data"] for function in item["functions"]]
     main = next(function for function in functions if function["name"] == "main")
-    assert main["count"] == 97, "coverage silently lost one or more standalone replays"
+    assert main["count"] == 97, "coverage lost a replay or exceeded the requested input limit"
     assert any(function["name"] == "deflate" and function["count"] > 0 for function in functions)
 
 

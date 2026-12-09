@@ -120,6 +120,8 @@ def _cleanup_interrupted(store, run_id: str, *, force: bool) -> dict:
     remaining = docker.run(["docker", "ps", "-aq", "--filter", f"label={docker.RUN_LABEL}={run_id}"], timeout=60)
     if remaining.returncode or remaining.stdout.strip():
         raise ConfigError("could not remove all containers belonging to this run; restore its Docker engine and retry")
+    from fbv3.files import release_abandoned_reserves
+    release_abandoned_reserves(store.run_dir)
     store._x("UPDATE sessions SET status='interrupted',duration_s=MAX(0,?-created_at),error=? WHERE status='running'",
              (time.time(), "orchestrator exited before recording the session result"))
     return {"removed_containers": removed, "processes": [{"session_id": item["session_id"], "state": item["state"]} for item in processes]}
@@ -182,6 +184,8 @@ def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False
             run = rows[0]
             store.run_id = run["id"]
             if run["status"] != "running":
+                from fbv3.files import release_abandoned_reserves
+                release_abandoned_reserves(root)
                 if refresh_reports or _finished_report_needs_repair(store, root):
                     return _repair_finished(store, root, run, force=force)
                 return {"recovered": False, "run_id": run["id"], "status": run["status"], "directory": str(root),

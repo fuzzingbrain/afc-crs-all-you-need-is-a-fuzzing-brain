@@ -82,7 +82,10 @@ filesystem also verifies that the kernel's real `ENOSPC` leaves previously
 published metadata intact. A running scan monitors its output filesystem and
 reserves real blocks for finalization; low space stops owned work and records
 an incomplete result. A second bounded-filesystem check consumes space after
-the monitor starts, then requires a complete result file to be published.
+the monitor starts, then requires a complete result file to be published. It
+also fills the filesystem before reservation creation to exercise that race.
+The real hard-kill recovery journey must reclaim the abandoned reserve while
+preserving the customer corpus and leaving unrelated containers running.
 The ordinary `recover` workflow remains available after an abrupt process or
 host failure. A separate unchanged-zlib acceptance replays 96 inputs with only
 256 KiB for LLVM profiles and independently checks the executable's count of

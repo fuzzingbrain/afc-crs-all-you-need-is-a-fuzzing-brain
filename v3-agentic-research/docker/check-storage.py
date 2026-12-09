@@ -44,6 +44,15 @@ else:
     raise AssertionError("metadata publication unexpectedly succeeded on the full filesystem")
 assert original.read_bytes() == b"keep existing customer data\n"
 assert not list(root.glob(".fbv3-write-*")), "failed publication left a partial metadata file"
+# Space can disappear between the CLI preflight and reservation creation.
+startup_failures = []
+startup = RunStorageGuard(root, startup_failures.append, minimum_mb=8, reserve_mb=4)
+try:
+    startup.start()
+    assert len(startup_failures) == 1 and "workspace disk space exhausted" in startup.reason
+finally:
+    startup.close()
+assert not list(root.glob(".fbv3-reserve-*"))
 filler.unlink()
 atomic_text(original, "complete replacement\n")
 assert original.read_text() == "complete replacement\n"

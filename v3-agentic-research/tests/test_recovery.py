@@ -31,10 +31,13 @@ def engine(monkeypatch):
 def test_recovery_refuses_an_active_owner_even_with_force(tmp_path, engine):
     store, _ = interrupted(tmp_path)
     store.close()
+    reserve = tmp_path / ".fbv3-reserve-12345678"
+    reserve.write_bytes(b"reserved")
     with file_lock(tmp_path / ".fbv3-edit.lock", "scan"):
         with pytest.raises(ConfigError, match="another operation"):
             recovery.recover(tmp_path, force=True)
     assert not engine
+    assert reserve.read_bytes() == b"reserved"
 
 
 def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, engine, capsys):
@@ -44,10 +47,15 @@ def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, eng
     artifact.write_bytes(b"preserved")
     store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "sig", artifact=str(artifact), crash_class="heap-buffer-overflow")
     store.close()
+    reserve = tmp_path / ".fbv3-reserve-12345678"
+    reserve.write_bytes(b"reserved")
+    customer = tmp_path / ".fbv3-reserve-customer-notes"
+    customer.write_bytes(b"keep")
     assert cli.main(["recover", str(tmp_path), "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["recovered"] and result["removed_containers"] == 2 and engine == [run_id]
     assert artifact.read_bytes() == b"preserved"
+    assert not reserve.exists() and customer.read_bytes() == b"keep"
     assert report.load(tmp_path)["status"] == "incomplete"
     assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
     assert not recovery.recover(tmp_path)["recovered"]
