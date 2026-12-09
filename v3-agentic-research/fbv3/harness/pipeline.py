@@ -25,6 +25,7 @@ text, and the reviewer is an agent that can run the harness.
 from __future__ import annotations
 
 import json
+import copy
 import logging
 import shutil
 from dataclasses import dataclass, field
@@ -58,7 +59,7 @@ class HarnessOutcome:
 
     @property
     def usable(self) -> bool:
-        return self.status != "failed" and "address" in self.builds
+        return self.status in ("accepted", "accepted_unreviewed", "gate_only", "integrated") and "address" in self.builds
 
 
 def _read_json(path: Path) -> dict:
@@ -226,11 +227,31 @@ class HarnessStage:
             return text
         return ""
 
+    def _integrated_candidate(self, target: Target) -> dict:
+        """Reuse this run's proven first build for its independent review."""
+        integrated = self.integration
+        evidence = getattr(integrated, "gate_result", {}) or {}
+        entry = evidence.get("entry_reachability") or {}
+        if not (integrated and integrated.usable and entry.get("passed")
+                and entry.get("function") == target.function and evidence.get("reviewable")):
+            return {}
+        source = Path(integrated.source_path)
+        builds = integrated.builds
+        if not source.is_file() or not all((Path(builds.get(kind, "")) / integrated.binary).is_file()
+                                            for kind in ("address", "coverage")):
+            return {}
+        return {"overlay": integrated.harness_path, "binary": integrated.binary,
+                "build_dir": str(Path(builds["address"]).parent), "code": source.read_text(),
+                "notes": integrated.notes, "gate": copy.deepcopy(evidence),
+                "coverage_out": builds["coverage"]}
+
     def run_target(self, target: Target) -> HarnessOutcome:
         slug = target.slug()
         hc = self.task.harness
         self.ws.path(f"builds/{slug}").mkdir(parents=True, exist_ok=True)
-        research = self.research(target, slug) if hc.research else ""
+        initial = self._integrated_candidate(target)
+        research = self.research(target, slug) if hc.research and not initial else ""
+        researched = bool(not hc.research or not initial)
         previous = ""
         best: dict | None = None  # a gated candidate the reviewer did not reject
         outcome = HarnessOutcome(slug, "failed", description=target.description,
@@ -238,23 +259,32 @@ class HarnessStage:
         for round_no in range(1, hc.max_rounds + 1):
             self._timeout(1)
             outcome.rounds = round_no
-            system, task = prompts.harness(
-                project=self.task.project, function=target.function, description=target.description,
-                entries=target.entries, overlay=target.overlay, research=research, previous=previous,
-                sanitizers=hc.sanitizers, language=self.task.language)
-            gen = self._session("harness", target, slug, system, task)
-            sub = _read_json(gen.out_dir / "harness.json") if gen.session_id else {}
-            if not sub:
-                last = _read_json(gen.out_dir / "last_build.json") if gen.session_id else {}
-                if last.get("ok"):
-                    sub = {"overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
-                           "code": last["code"], "notes": "(the session ended without submit_harness; "
-                                                          "this is its last successful build)"}
+            generator_session, generation_status = "", "reused_integration"
+            if initial and round_no == 1:
+                sub = initial
+                logger.info("%s: reviewing the integrated harness and its saved entry-coverage evidence", slug)
+            else:
+                if not researched:
+                    research = self.research(target, slug)
+                    researched = True
+                system, task = prompts.harness(
+                    project=self.task.project, function=target.function, description=target.description,
+                    entries=target.entries, overlay=target.overlay, research=research, previous=previous,
+                    sanitizers=hc.sanitizers, language=self.task.language)
+                gen = self._session("harness", target, slug, system, task)
+                generator_session, generation_status = gen.session_id, gen.status
+                sub = _read_json(gen.out_dir / "harness.json") if gen.session_id else {}
+                if not sub:
+                    last = _read_json(gen.out_dir / "last_build.json") if gen.session_id else {}
+                    if last.get("ok"):
+                        sub = {"overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
+                               "code": last["code"], "notes": "(the session ended without submit_harness; "
+                                                              "this is its last successful build)"}
             if not sub:
                 self.store.add_harness_round(slug, round_no, build_ok=0, verdict="no_build",
-                                             generator_session=gen.session_id)
+                                             generator_session=generator_session)
                 previous = ("## Previous round\nThe previous session ended without a successful build "
-                            f"(status {gen.status}). Build early and often; submit what builds.\n")
+                            f"(status {generation_status}). Build early and often; submit what builds.\n")
                 continue
             # Never trust the submission's claims: check the binary exists and holds this code.
             build_out = Path(sub["build_dir"]) / "out"
@@ -262,18 +292,20 @@ class HarnessStage:
             code = sub["code"]
             if not (build_out / binary).is_file():
                 self.store.add_harness_round(slug, round_no, build_ok=0, verdict="missing_binary",
-                                             generator_session=gen.session_id)
+                                             generator_session=generator_session)
                 previous = "## Previous round\nThe submitted build has no fuzz target binary. Rebuild.\n"
                 continue
             src_path = self.ws.path(f"builds/{slug}") / f"round{round_no}{Path(sub['overlay']).suffix or '.c'}"
             src_path.write_text(code)
             names = [binary, Path(sub["overlay"]).stem]
-            g = gate(self.ws, self.task, code=code, binary_container=self.ws.to_container(build_out / binary),
+            g = initial["gate"] if initial and round_no == 1 else gate(self.ws, self.task, code=code, binary_container=self.ws.to_container(build_out / binary),
                      harness_names=names, seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")),
                      deadline=self.deadline)
             cand = {"overlay": sub["overlay"], "binary": binary, "build_out": str(build_out), "code": code,
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
-            if g["reviewable"] and "analysis" in self.task.stages:
+            if initial and round_no == 1:
+                cand["coverage_out"] = initial["coverage_out"]
+            elif g["reviewable"] and "analysis" in self.task.stages:
                 self._check_entry(target, slug, round_no, cand)
             review: dict = {}
             verdict = "gate_failed"
@@ -300,8 +332,17 @@ class HarnessStage:
                 reviewer_session = ""
             self.store.add_harness_round(
                 slug, round_no, overlay=sub["overlay"], binary=binary, source_path=str(src_path), build_ok=1,
-                gate=g, review=review, verdict=verdict, generator_session=gen.session_id,
+                gate=g, review=review, verdict=verdict, generator_session=generator_session,
                 reviewer_session=reviewer_session)
+            if initial and round_no == 1 and verdict == "request_fix":
+                # The runner may otherwise fall back to this same integration
+                # when the repair budget runs out. Preserve it as evidence only.
+                self.integration.status = "rejected"
+                self.store.set_harness(self.integration.target, "rejected", overlay=self.integration.overlay,
+                    binary=self.integration.binary, source_path=self.integration.source_path,
+                    builds=self.integration.builds, rounds=self.integration.rounds,
+                    notes="Independent harness review requested changes: " + str(review.get("feedback") or ""),
+                    entries=self.integration.entries, description=self.integration.description)
             if verdict == "accept" and (g["passed"] or g["smoke"]["verdict"] == "crash"):
                 best = cand
                 outcome.status = "accepted" if hc.review else "gate_only"

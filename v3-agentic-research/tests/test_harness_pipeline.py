@@ -233,6 +233,66 @@ def test_an_accepted_harness_finishes_in_one_round(tmp_path, monkeypatch):
     assert [k["sanitizer"] for k in built] == ["coverage"]  # the final coverage build
 
 
+def integrated_candidate(stage, ws, tmp_path):
+    from fbv3.harness.integrate import Integration
+    item = submission(tmp_path)["harness.json"]
+    source = ws.path("builds/integrate/fuzz.c")
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(item["code"])
+    coverage = ws.path("builds/integrate/coverage/out")
+    coverage.mkdir(parents=True)
+    (coverage / "fuzz").write_bytes(b"coverage binary")
+    evidence = pipeline.gate(ws, stage.task, code=item["code"],
+                             binary_container="/ws/out/address/fuzz", harness_names=["fuzz"])
+    evidence["entry_reachability"] = {"function": "compress2", "passed": True}
+    stage.integration = Integration("integrate", "integrated", binary="fuzz", source_path=str(source),
+        harness_path=item["overlay"], source_dir=str(ws.path("src")), build_sh="build original source",
+        builds={"address": str(Path(item["build_dir"]) / "out"), "coverage": str(coverage)},
+        entry_function="compress2", gate_result=evidence)
+
+
+def test_integrated_entry_goes_directly_to_independent_review(tmp_path, monkeypatch):
+    stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=True)
+    integrated_candidate(stage, ws, tmp_path)
+    execs = len(ws.execs)
+    pool.files["reviewer"] = {"review.json": {"verdict": "accept", "violations": []}}
+    outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
+    assert outcome.status == "accepted" and outcome.rounds == 1
+    assert pool.calls == ["reviewer"] and len(ws.execs) == execs and not built
+    assert (Path(outcome.builds["coverage"]) / "fuzz").read_bytes() == b"coverage binary"
+    assert store.harness_rounds("compress2")[0]["generator_session"] == ""
+    assert not stage._integrated_candidate(Target("different_entry"))
+
+
+def test_rejected_integrated_entry_runs_research_and_repairs(tmp_path, monkeypatch):
+    from fbv3.build import workspace_build
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=True, max_rounds=2)
+    integrated_candidate(stage, ws, tmp_path)
+    monkeypatch.setattr(workspace_build, "build_workspace", lambda **kw:
+        build_result(tmp_path, out_dir=Path(kw["build_dir"]) / "out"))
+    pool.files["researcher"] = {"report.md": "Ownership requirements"}
+    pool.files["harness"] = submission(tmp_path, build="fixed")
+    reviews = iter([{"review.json": {"verdict": "request_fix", "feedback": "Fix ownership", "violations": []}},
+                    {"review.json": {"verdict": "accept", "violations": []}}])
+    pool.files["reviewer"] = lambda _: next(reviews)
+    outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
+    assert outcome.status == "accepted" and outcome.rounds == 2
+    assert pool.calls == ["reviewer", "researcher", "harness", "reviewer"]
+    assert not stage.integration.usable and stage.integration.status == "rejected"
+    assert "Fix ownership" in next(text for role, text in pool.prompts if role == "harness")
+    assert [row["verdict"] for row in store.harness_rounds("compress2")] == ["request_fix", "accept"]
+
+
+def test_exhausted_integrated_review_cannot_fall_back_to_the_rejected_build(tmp_path, monkeypatch):
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=1)
+    integrated_candidate(stage, ws, tmp_path)
+    pool.files["reviewer"] = {"review.json": {"verdict": "request_fix", "feedback": "Invalid object state"}}
+    result = stage.run_target(Target("compress2"))
+    assert not result.usable and not stage.integration.usable
+    saved = next(item for item in store.harnesses() if item["target"] == "integrate")
+    assert saved["status"] == "rejected" and saved["builds"]
+
+
 def test_a_rejected_round_comes_back_as_feedback(tmp_path, monkeypatch):
     stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2)
     pool.files["harness"] = submission(tmp_path)

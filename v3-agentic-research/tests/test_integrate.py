@@ -174,6 +174,7 @@ def test_analysis_selected_entry_is_replayed_with_smoke_inputs(tmp_path, monkeyp
     monkeypatch.setattr(integrate, "instrumented_functions", replay)
     outcome = stage.run(Target("mylib_parse"))
     assert outcome.status == "integrated" and len(probes) == 4
+    assert outcome.gate_result["entry_reachability"]["passed"]
     assert "never executed" in pool.prompts[1][2]
     assert str(probes[-1]["corpus_dir"]).startswith(str(ws.path("logs/smoke-")))
     assert probes[-1]["memory_mb"] == stage.cfg.build_memory_mb

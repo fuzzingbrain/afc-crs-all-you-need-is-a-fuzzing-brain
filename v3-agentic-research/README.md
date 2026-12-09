@@ -121,6 +121,11 @@ and harness agents can supply small valid examples for structured formats;
 the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
 originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
+When that integration already proves the selected entry executes, the next
+stage sends its existing source and binaries straight to independent harness
+review. An accepted draft keeps its tested coverage build. A requested repair
+goes through research, generation, and the normal gates; a rejected draft is
+retained as evidence and cannot become the fallback fuzz target.
 Once integration has produced a usable target, a bounded scan reserves up to
 half its remaining time for the hunt and triage. If further harness improvement
 runs out of its share, the scan uses the independently checked integration and

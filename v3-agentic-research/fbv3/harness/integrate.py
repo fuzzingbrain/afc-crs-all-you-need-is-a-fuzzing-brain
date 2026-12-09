@@ -23,7 +23,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from fbv3 import prompts
@@ -48,6 +48,7 @@ class Integration(HarnessOutcome):
     harness_path: str = ""
     source_dir: str = ""
     entry_function: str = ""
+    gate_result: dict = field(default_factory=dict)
 
 
 def _read_json(path: Path) -> dict:
@@ -275,6 +276,8 @@ class IntegrateStage:
                     out.entries = (out.entry_function,)
                 out.source_dir = str(self.source_dir)
                 out.corpus_dirs = preserve_smoke_corpus(self.ws, slug, record["gate"])
+                out.gate_result = {**record["gate"],
+                    **({"entry_reachability": record["entry_reachability"]} if record.get("entry_reachability") else {})}
                 out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
                               "coverage": record["coverage_out"]}
                 # Any other sanitizer the task wants fuzzed, built here too: the
