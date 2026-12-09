@@ -190,6 +190,18 @@ def test_a_completed_session_counts_its_turns(tmp_path, path_guard):
     assert json.loads((Path(res.session_dir) / "cmd.json").read_text())["backend"] == "claude"
 
 
+def test_silent_agent_sessions_report_progress_without_exposing_prompts(tmp_path, path_guard, monkeypatch, caplog):
+    from fbv3.runtime import session as implementation
+    monkeypatch.setattr(implementation, "PROGRESS_INTERVAL_S", 0.1)
+    fake_cli(tmp_path, "claude", "sleep 0.35\n" + CLAUDE_OK)
+    with caplog.at_level("INFO", logger="fbv3.runtime.session"):
+        result = session(tmp_path, timeout_s=10).run()
+    assert result.status == "completed"
+    assert "finder: claude session running" in caplog.text
+    assert "elapsed" in caplog.text and "left" in caplog.text
+    assert "SYSTEM" not in caplog.text and "TASK" not in caplog.text
+
+
 def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch):
     from fbv3.sandbox import docker
     fake_cli(tmp_path, "claude", CLAUDE_OK)

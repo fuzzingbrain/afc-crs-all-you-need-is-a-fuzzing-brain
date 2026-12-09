@@ -39,6 +39,7 @@ from typing import Callable
 from fbv3.runtime import auth
 
 logger = logging.getLogger(__name__)
+PROGRESS_INTERVAL_S = 60.0
 
 V3_ROOT = Path(__file__).resolve().parents[2]
 SERVER_SCRIPT = V3_ROOT / "fbv3" / "tools" / "server.py"
@@ -249,15 +250,22 @@ class Session:
             _kill_group(proc)
 
         def watchdog() -> None:
-            deadline = time.monotonic() + self.timeout_s
+            started = time.monotonic()
+            deadline = started + self.timeout_s
+            next_progress = started + PROGRESS_INTERVAL_S
             while not done.is_set():
                 if self.stop_event is not None and self.stop_event.is_set():
                     stop("cancelled")
                     return
-                left = deadline - time.monotonic()
+                now = time.monotonic()
+                left = deadline - now
                 if left <= 0:
                     stop("timeout")
                     return
+                if now >= next_progress:
+                    logger.info("%s: %s session running (%ds elapsed, %ds left)",
+                                self.role, self.backend, int(now - started), max(1, int(left)))
+                    next_progress = now + PROGRESS_INTERVAL_S
                 if done.wait(min(0.1, left)):
                     return
 
