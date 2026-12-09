@@ -570,6 +570,7 @@ def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, mon
 @pytest.mark.parametrize("attempt,output,code", [
     (1, "Cannot connect to the Docker daemon", 125),
     (2, "replay timed out", 124), (3, "Killed", 137),
+    (1, "", 130), (2, "Terminated", 143), (3, "", -15), (1, "", 152),
 ])
 def test_incomplete_original_or_stability_replay_remains_reviewable(tmp_path, monkeypatch, attempt, output, code):
     records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",

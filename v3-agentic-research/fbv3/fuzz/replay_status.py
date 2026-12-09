@@ -8,6 +8,14 @@ def failure_reason(output: str, exit_code: int) -> str:
              -9: "replay was killed before a result"}
     if exit_code in codes:
         return codes[exit_code]
+    # Docker targets run in Linux. Shell-style 128+signal statuses and Python's
+    # negative subprocess statuses both describe an interrupted execution, not
+    # a completed negative replay. Memory-fault signals remain crash evidence.
+    signal = -exit_code if exit_code < 0 else exit_code - 128
+    interrupted = {1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 13: "SIGPIPE", 15: "SIGTERM",
+                   24: "SIGXCPU", 25: "SIGXFSZ"}
+    if signal in interrupted:
+        return "replay was interrupted (" + interrupted[signal] + ")"
     for marker in ("Cannot connect to the Docker daemon", "No such container", "No such image",
                    "OCI runtime", "No space left on device", "error while loading shared libraries"):
         if marker in output:
