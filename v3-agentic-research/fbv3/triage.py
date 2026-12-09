@@ -777,8 +777,12 @@ class TriageStage:
                 rec["disclosure_fields_updated_at_ns"] = previous["disclosure_fields_updated_at_ns"]
             if previous_dir is not None and (previous_dir / "disclosure").is_dir():
                 shutil.copytree(previous_dir / "disclosure", dest / "disclosure", symlinks=True)
+        def checkpoint():
+            write_finding(dest, rec, crash, env)
+            self.store.set_triage(fid, lg.name, rec["status"], rec)
         try:
             afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
+            checkpoint()
             output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
                                      artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
                                      timeout_s=self._timeout(120), stopped=self.pool.stopped)
@@ -798,6 +802,7 @@ class TriageStage:
                 if incomplete:
                     rec["reason"] = "The original replay did not complete: " + incomplete + "."
                 return rec
+            checkpoint()
             state = ws.path("state") / f"{fid}.bin"
             shutil.copy2(dest / "crash_input.bin", state)
             evidence = {"crash": expected, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
@@ -858,6 +863,7 @@ class TriageStage:
                                  else "The four-principles crash-path audit is incomplete.")
                 return rec
             evidence["path_audit"] = audit
+            checkpoint()
             replays, baseline = [], None
             for replay_no in range(1, cfg.replay_attempts + 1):
                 replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
@@ -887,6 +893,7 @@ class TriageStage:
                 rec["status"], rec["reason"] = "unstable", "The original input did not reproduce the same located fault on every replay."
                 return rec
             evidence["stable_replay"] = rec["stable_replay"]
+            checkpoint()
             repository = contract.get("repository") or upstream.repository_name(self.source)
             self._timeout(1)
             lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
@@ -894,6 +901,7 @@ class TriageStage:
                       {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)
+            checkpoint()
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
             feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, cfg.max_rounds + 1):
@@ -949,8 +957,7 @@ class TriageStage:
                                 "session_id": result.session_id, "directory": str(saved_attempt.relative_to(dest)),
                                 "matched": bool(attempted.get("matched"))})
                     # Checkpoint before a retry can exhaust the remaining budget.
-                    write_finding(dest, rec, crash, env)
-                    self.store.set_triage(fid, lg.name, rec["status"], rec)
+                    checkpoint()
                 if submitted.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
                     break
                 previous_session = ws.to_container(result.out_dir.parent)
@@ -974,6 +981,7 @@ class TriageStage:
                         timeout_s=self._timeout(cfg.reproduce_timeout_s), memory_mb=cfg.memory_mb, cpus=cfg.cpus)
                     rec["production_replay"] = verified
                     self._production_script(dest, image)
+                    checkpoint()
                     if verified["matched"] and rec["basic_verified"]:
                         review_bundle = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
                         shutil.copytree(dest / "reproducer", review_bundle)

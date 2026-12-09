@@ -615,6 +615,13 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
 
         def run(self, *args, **kw):
             self.n += 1
+            saved = next(record for record in store.triages() if record["id"] == kw["subject"])
+            assert saved["triage_state"] == "running" and saved["replay"]["matched"]
+            assert (run_dir / saved["report"]).is_file()
+            if args[0] == "triager":
+                assert saved["stable_replay"]["passed"] and "upstream_lookup" in saved
+            if args[0] == "production_reviewer":
+                assert saved["production_replay"]["matched"] and not saved["production_verified"]
             root = kw["session_root"] / f"triager-test-{self.n}" / "out"
             if args[0] == "crash_auditor":
                 triage._json(root / "path_audit.json", path_audit(audit))
