@@ -57,7 +57,7 @@ def test_real_source_to_verified_report():
 
     invoke("scan", "https://github.com/zserge/jsmn.git", "--revision", REVISION,
            "--profile", "small", "--budget", budget, "--duration", "180",
-           "--sessions", "1", "--backend", backend,
+           "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
            *(["--daybreak"] if daybreak == "1" else []), "-o", run)
     summary = json.loads((run / "result.json").read_text(encoding="utf-8"))
     assert summary["status"] == "completed", f"incomplete run: {run}"
@@ -72,6 +72,7 @@ def test_real_source_to_verified_report():
     assert any(h["status"] == "accepted" and set(h["builds"]) >= {"address", "coverage"}
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
     assert summary["sessions"]["by_role"].get("reviewer", 0) > 0
+    assert set(summary["sessions"]["by_backend"]) == {backend}
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
                for group in summary["logic_groups"]), f"no measured directed analysis: {run}"
     for name in ("report.md", "report.html", "summary.html", "results.sarif"):

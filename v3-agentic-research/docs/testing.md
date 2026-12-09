@@ -77,7 +77,8 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
   python -m pytest -q -m agent
 ```
 
-Use `claude` instead of `codex` to exercise that provider. Each invocation gets
+Use `claude` instead of `codex` to exercise that provider. Backend fallback is
+disabled so the test verifies that the selected CLI can handle every role. Each invocation gets
 a unique directory under `runs/agent-tests/`; set `FBV3_TEST_AGENT_OUTPUT` to
 choose a different evidence directory. The test retains the complete run and
 command log even when an assertion fails. It has a 20-minute scan budget and
