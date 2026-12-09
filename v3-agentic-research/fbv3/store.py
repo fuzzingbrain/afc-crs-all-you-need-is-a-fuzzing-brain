@@ -134,6 +134,11 @@ class Store:
         with self._lock, self.events.open("a", encoding="utf-8") as fh:
             fh.write(line)
 
+    def record_refusal(self, detail: dict) -> None:
+        self._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('provider_refusal',?)",
+                (json.dumps(detail),))
+        self.emit("provider_refusal", **detail)
+
     # -- run --------------------------------------------------------------------------
 
     def start_run(self, name: str, task: dict) -> str:

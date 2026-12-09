@@ -40,6 +40,17 @@ def test_html_view_works_for_a_saved_summary_without_database(tmp_path, capsys):
     assert not (tmp_path / "fbv3.sqlite").exists()
 
 
+def test_refusal_has_a_prominent_escaped_stop_notice():
+    output = html_report.render({"name": "tinyexpr", "status": "incomplete", "stages": ["directed"],
+        "provider_refusal": {"backend": "codex", "role": "finder", "message": "<img src=x> denied"}})
+    parser = Elements()
+    parser.feed(output)
+    assert 'role="alert"' in output and "Scan stopped by the provider" in output
+    assert "&lt;img src=x&gt; denied" in output
+    assert not any(tag == "img" for tag, _ in parser.tags)
+    assert 'aria-label="Scan stages"' in output
+
+
 def test_html_feedback_view_keeps_answers_bound_to_original_text():
     from fbv3 import policy
     payload = '<img src=x onerror="bad()">'

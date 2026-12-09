@@ -316,6 +316,7 @@ classic builder.
 | A path is outside the workspace | Use `--workspace` with a common parent of the source and output paths. |
 | Instance belongs to another workspace | Reuse that workspace, select another `--instance`, or run `down` before moving the instance. |
 | Agent login fails | Run `login codex` or `login claude` again, then `doctor`. Login state belongs to this toolbox instance. |
+| Scan stopped: security refusal | The provider declined a request. FBv3 stops immediately, retains the original response and existing evidence, and exits unsuccessfully. Review the saved session and resolve account access with the provider before starting another run. |
 | A build needs downloads | Add `--allow-build-network` for that target. |
 | macOS amd64 execution is slow | Check Docker Desktop's supported virtualization/emulation settings, or use an x86-64 Linux worker. |
 

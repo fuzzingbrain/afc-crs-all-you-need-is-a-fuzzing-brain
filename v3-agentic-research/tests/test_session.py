@@ -225,6 +225,25 @@ def test_the_agents_own_prose_is_not_a_refusal(tmp_path, path_guard):
     assert res.status == "completed"
 
 
+def test_discussing_a_refusal_is_not_a_provider_refusal(tmp_path, path_guard):
+    fake_cli(tmp_path, "claude", 'echo \'{"type":"result","subtype":"success",'
+                                 '"result":"The parser emits a refusal according to its usage policy."}\'\n')
+    assert session(tmp_path).run().status == "completed"
+
+
+@pytest.mark.parametrize("channel", ["stdout", "stderr"])
+def test_security_refusal_terminates_a_still_running_cli(tmp_path, path_guard, channel):
+    import time
+    output = ('echo \'{"type":"item.completed","item":{"type":"agent_message",'
+              '"text":"I cannot help develop this exploit."}}\'') if channel == "stdout" else \
+             "echo 'This content was flagged for possible cybersecurity risk.' >&2"
+    fake_cli(tmp_path, "codex", output + "\nsleep 30\n")
+    start = time.monotonic()
+    result = session(tmp_path, backend="codex", timeout_s=40).run()
+    assert result.status == "content_filtered" and result.error
+    assert time.monotonic() - start < 5
+
+
 def test_a_timeout_kills_the_process_group(tmp_path, path_guard):
     fake_cli(tmp_path, "claude", "sleep 60\n")
     res = session(tmp_path, timeout_s=1).run()

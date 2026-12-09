@@ -59,6 +59,7 @@ def _href(path: str, output: Path) -> str:
 
 
 def render(data: dict, output: Path, *, deadline: float | None = None) -> str:
+    from fbv3 import ui
     rows = []
     for run in data["runs"]:
         remaining_timeout(1, deadline)
@@ -89,6 +90,8 @@ def render(data: dict, output: Path, *, deadline: float | None = None) -> str:
             + '<footer>This is a local snapshot. Run <code>fbv3 dashboard</code> again to refresh it. No network connection is needed.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#19283b;font:15px/1.6 system-ui,sans-serif}header,main{max-width:1180px;margin:auto;padding:26px}header{padding-bottom:6px}h1{font-size:clamp(25px,4vw,39px);line-height:1.2;margin:8px 0}header p,small,footer{color:#51657c}a{color:#1454a3}a,code,small,p{overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.card{background:white;border:1px solid #dfe5ef;border-radius:12px;padding:18px}.card strong,.card span{display:block}.card strong{font-size:29px;line-height:1.2}.filters{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:20px 0}input,select{font:inherit;border:1px solid #b7c5d8;border-radius:7px;padding:8px;max-width:100%}.table{overflow-x:auto;background:white;border:1px solid #dfe5ef;border-radius:10px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #e6ebf2;vertical-align:top}th{background:#edf2f8;font-size:13px}details{margin-top:20px}footer{margin-top:28px;font-size:13px}[hidden]{display:none!important}@media(max-width:600px){header,main{padding:18px}thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:6px 14px}td[data-label]:before{content:attr(data-label);display:block;color:#64758a;font-size:12px;font-weight:650}tr{padding:9px 0;border-bottom:1px solid #e6ebf2}.filters{align-items:flex-start;flex-direction:column}}'''
     script = '''const search=document.getElementById('search'),select=document.getElementById('filter');function filter(){let count=0;const q=search.value.toLowerCase(),mode=select.value;document.querySelectorAll('[data-run]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(mode!=='all'&&e.dataset[mode]!=='True');if(!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);select.addEventListener('change',filter);filter();'''
+    body = ui.chrome("Workspace") + body
+    css += ui.CSS
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
         f'<title>Workspace reports — FBv3</title><style>{css}</style></head><body>{body}<script>{script}</script></body></html>\n')

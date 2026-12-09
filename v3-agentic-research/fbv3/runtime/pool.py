@@ -5,11 +5,13 @@ The pool
 * bounds how many sessions run at once (``agents.max_sessions``, default 1:
   the subscription and this shared host are the real limits);
 * picks the backend for a role (its configured one, or alternating);
-* on a rate limit or a content flag, retries once on the other backend
+* on a rate limit, retries once on the other backend
   (``agents.fallback``); when every backend is rate limited it waits with
   exponential backoff (the subscription window refills) instead of failing,
   but never past the caller's deadline;
 * records every session in the store.
+
+A provider security refusal stops the entire operation immediately.
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ class AgentPool:
         self._make = session_factory
         self._now = clock
         self.stopped = threading.Event()
+        self.refusal: dict | None = None
+        self.on_refusal: Callable[[], None] | None = None
         self.deadline: float | None = None
         self._sleep = sleep or self.stopped.wait
 
@@ -61,6 +65,22 @@ class AgentPool:
 
     def _available(self, backend: str) -> bool:
         return self._now() >= self._limited_until.get(backend, 0.0)
+
+    def _refused(self, result: SessionResult) -> None:
+        with self._lock:
+            if self.refusal is not None:
+                return
+            self.refusal = {"backend": result.backend, "role": result.role,
+                            "session_id": result.session_id, "message": result.error or result.final_text}
+            self.stopped.set()
+        self.store.record_refusal(self.refusal)
+        logger.error("Security refusal from %s (%s). Stopping the run; existing evidence will be preserved.",
+                     result.backend, result.role)
+        if self.on_refusal is not None:
+            try:
+                self.on_refusal()
+            except Exception as exc:
+                logger.warning("refusal cleanup failed: %s", exc)
 
     def run(self, role: str, *, scope: str, system: str, task: str, tools: tuple[str, ...], ctx: dict,
             session_root: Path, subject: str = "", deadline: float | None = None,
@@ -142,6 +162,8 @@ class AgentPool:
                 session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
                 try:
                     last = session.run()
+                    if last.status == "content_filtered":
+                        self._refused(last)
                 except BaseException as exc:
                     self.store.record_session(SessionResult(session.session_id, role, backend, "error",
                         error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
@@ -153,10 +175,8 @@ class AgentPool:
                 self._limited_until[backend] = self._now() + backoff
                 continue
             if last.status == "content_filtered":
-                with self._lock:
-                    self._role_failed_until[role, backend] = self._now() + self.cfg.role_failure_backoff_s
-                tried_filtered.add(backend)
-                continue
+                from fbv3.budget import ProviderRefusal
+                raise ProviderRefusal(self.refusal)
             if last.status == "error" and last.turns == 0 and backend not in tried_filtered:
                 # The session died before it did anything (a service-side gate, a
                 # crashed CLI): nothing was accomplished, so the other

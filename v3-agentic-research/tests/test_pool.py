@@ -11,12 +11,17 @@ import pytest
 from fbv3.config import AgentsConfig, RoleConfig
 from fbv3.runtime.pool import AgentPool
 from fbv3.runtime.session import SessionResult
+from fbv3.budget import ProviderRefusal
 
 
 class RecordingStore:
     def __init__(self):
         self.recorded = []
         self.started = []
+        self.refusal = None
+
+    def record_refusal(self, detail):
+        self.refusal = detail
 
     def start_session(self, *args):
         self.started.append(args)
@@ -99,26 +104,33 @@ def test_the_role_decides_the_backend():
                                                ("poc", "claude", "completed")]
 
 
-def test_a_content_filter_moves_the_role_to_the_other_backend():
-    """The ChatGPT plan refuses exploitation prompts: the work must not be lost."""
-    p, _ = pool()
+def test_a_content_filter_stops_the_whole_pool_without_fallback():
+    p, store = pool()
     FakeSession.script = {("finder", "codex"): ["content_filtered"]}
-    res = go(p)
-    assert res.backend == "claude" and res.status == "completed"
-    assert FakeSession.calls == [("finder", "codex"), ("finder", "claude")]
+    cleaned = []
+    p.on_refusal = lambda: cleaned.append(True)
+    with pytest.raises(ProviderRefusal, match="codex / finder"):
+        go(p)
+    assert p.stopped.is_set() and cleaned == [True]
+    assert store.refusal["backend"] == "codex"
+    assert FakeSession.calls == [("finder", "codex")]
+    go(p, role="poc")
+    assert FakeSession.calls == [("finder", "codex")]
+    assert store.recorded[0][2] == "content_filtered"
 
 
 def test_a_role_refused_by_both_backends_gives_up():
     p, _ = pool()
     FakeSession.script = {("finder", "codex"): ["content_filtered"],
                           ("finder", "claude"): ["content_filtered"]}
-    assert go(p).status == "content_filtered"
-    assert len(FakeSession.calls) == 2  # no endless retry loop
+    with pytest.raises(ProviderRefusal):
+        go(p)
+    assert len(FakeSession.calls) == 1
 
 
 def test_repeated_role_failure_temporarily_prefers_a_working_fallback():
     p, _ = pool(role_failure_backoff_s=90)
-    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    FakeSession.script = {("finder", "codex"): ["error"]}
     assert go(p).backend == "claude"
     assert go(p).backend == "claude"
     assert FakeSession.calls.count(("finder", "codex")) == 1
@@ -138,7 +150,7 @@ def test_role_failure_preference_never_blocks_the_only_available_backend():
 
 def test_zero_role_backoff_and_disabled_fallback_preserve_backend_choice():
     p, _ = pool(role_failure_backoff_s=0)
-    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    FakeSession.script = {("finder", "codex"): ["error"]}
     go(p); go(p)
     assert FakeSession.calls.count(("finder", "codex")) == 2
     p, _ = pool(fallback=False)

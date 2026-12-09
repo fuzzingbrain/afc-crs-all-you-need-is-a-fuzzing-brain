@@ -261,6 +261,26 @@ def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkey
     assert json.loads((tmp_path / "run" / "result.json").read_text())["status"] == "error"
 
 
+def test_security_refusal_stops_and_preserves_a_readable_report(tmp_path, stub, monkeypatch):
+    from fbv3.budget import ProviderRefusal
+    from fbv3.runtime.session import SessionResult
+    t = task(tmp_path, output=str(tmp_path / "refused"))
+    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
+    removed = []
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: removed.append(rid) or 0)
+    def refused(task, lg, store, pool, **kwargs):
+        pool._refused(SessionResult("s1", "finder", "codex", "content_filtered", error="Provider denied the request"))
+        raise ProviderRefusal(pool.refusal)
+    monkeypatch.setattr(runmod, "DirectedRun", refused)
+    result = runmod.Runner(t).run()
+    assert result["status"] == "incomplete" and "provider security refusal" in result["end_reason"]
+    assert result["provider_refusal"]["session_id"] == "s1"
+    assert removed and set(removed) == {result["run_id"]}
+    assert "SCAN STOPPED" in report.render(result)
+    assert "Provider denied the request" in (tmp_path / "refused/report.md").read_text()
+
+
 def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_path, stub, monkeypatch):
     t = task(tmp_path, output=str(tmp_path / "limited"), limits={"wall_time_seconds": 1})
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)

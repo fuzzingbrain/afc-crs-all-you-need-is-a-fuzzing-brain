@@ -162,7 +162,8 @@ npm i -g @openai/codex            && codex login  #             (ChatGPT Plus/Pr
 
 Both is the default: analysis roles go to `codex`, bug-touching roles to
 `claude` (ChatGPT's content filter refuses them), and a role one backend
-rate-limits or refuses is retried on the other. One alone works too -- see the
+rate-limits is retried on the other. A security refusal stops the entire run.
+One alone works too -- see the
 bottom of this section.
 
 **3. Docker**, usable without `sudo` (`docker ps` must work). Builds and
@@ -293,7 +294,7 @@ in the report.
 
 **On one subscription.** Nothing to do: the preflight sees which CLI is logged
 in and moves every role to it, saying which ones moved. Two is a default, not
-a requirement -- with both, a role that one backend rate-limits or refuses is
+a requirement -- with both, a role that one backend rate-limits is
 retried on the other, and the analysis half runs on a separate plan's quota
 from the bug-hunting half. To pin the split by hand anyway:
 
@@ -330,8 +331,13 @@ theirs is the version that is right:
 
 A Claude.ai (Pro/Max) and a ChatGPT (Plus/Pro) plan respectively. You can run
 on one of them alone -- set every role's backend to it -- but with both, a role
-that one backend refuses or rate-limits is retried on the other.
-After a role is refused or fails before its first turn, the pool prefers the
+that one backend rate-limits is retried on the other. A security refusal stops
+the whole operation immediately, including its agents and owned containers.
+FBv3 preserves existing evidence, records the provider's response, and returns
+a nonzero exit status. It never switches backends or continues baseline fuzzing
+after a security refusal. A valid CLI login does not guarantee that the provider
+accepts every security-analysis request.
+After a role fails before its first turn, the pool prefers the
 other available backend for that role for five minutes. It then retries the
 configured preference. Set `agents.role_failure_backoff_s=0` to disable this
 temporary preference, or `agents.fallback=false` to use only the configured
@@ -547,8 +553,8 @@ because the ChatGPT plan's filter refuses those prompts (AGF measured this);
 the rest default to Codex. The seed role is on Claude for the same reason,
 measured here -- codex refused it in every live run, before its first turn,
 while the mapper, finder, discoverer and researcher ran on codex in those same
-runs. On a rate limit, a refusal, or a session that dies before doing anything,
-the pool retries on the other subscription.
+runs. On a rate limit or a session that dies before doing anything, the pool
+may retry on the other subscription. Security refusals end the entire run.
 
 ## The harness principles
 

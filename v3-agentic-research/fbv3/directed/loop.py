@@ -42,6 +42,7 @@ from pathlib import Path
 
 from fbv3 import prompts
 from fbv3.config import Task
+from fbv3.budget import ProviderRefusal
 from fbv3.fuzz import coverage, symbols
 from fbv3.fuzz.fuzzer import CrashMonitor, Fuzzer, FuzzerSpec, is_afl_target
 from fbv3.harness.smoke import parse_stats
@@ -481,8 +482,9 @@ class DirectedRun:
         open_vhs = sum(1 for v in vhs if v["status"] in ("pending_verify", "verifying",
                                                          "pending_poc", "generating_poc"))
         left = self._left()
-        logger.info("%s: %d/%d functions, %d VH (%d open), %d PoC, %d crash, %dm%02ds left",
-                    self.lg.name, len(self._analysed_fns), len(self._queued_fns), len(vhs), open_vhs,
+        from fbv3.display import time_progress
+        logger.info("%s: time %s | %d/%d functions, %d VH (%d open), %d PoC, %d crash, %dm%02ds left",
+                    self.lg.name, time_progress(left, self._stage_budget), len(self._analysed_fns), len(self._queued_fns), len(vhs), open_vhs,
                     sum(1 for v in vhs if v["poc_status"] == "crashed"),
                     self._monitor.new_crashes if self._monitor else 0,
                     int(max(0.0, left)) // 60, int(max(0.0, left)) % 60)
@@ -876,6 +878,8 @@ class DirectedRun:
             else:
                 while self._left() > 5:  # baseline / legacy: just let the fuzzer work
                     time.sleep(min(30.0, max(1.0, self._left())))
+        except ProviderRefusal:
+            self.stop_flag.set()
         finally:
             # The seed agent writes into the live corpus, so it has to be done
             # before _finish() stops the workspace it writes through.

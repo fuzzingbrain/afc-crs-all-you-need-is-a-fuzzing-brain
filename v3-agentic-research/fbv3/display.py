@@ -6,6 +6,41 @@ import ntpath
 import os
 import re
 import shlex
+import logging
+import sys
+import textwrap
+
+
+def refusal_notice(detail: dict) -> str:
+    message = re.sub(r"[\x00-\x1f\x7f]", " ", str(detail.get("message") or "The provider declined this security request."))
+    return ("\nSCAN STOPPED · SECURITY REFUSAL\n"
+            f"Provider: {detail.get('backend', '?')}   Role: {detail.get('role', '?')}\n"
+            + textwrap.fill(message, width=88) + "\n"
+            "Existing evidence and reports are preserved. Review the saved session before starting another run.\n")
+
+
+class ConsoleFormatter(logging.Formatter):
+    def format(self, record):
+        phase = record.name.removeprefix("fbv3.").split(".")[0]
+        phase = {"directed": "fuzz", "runtime": "agent", "run": "scan"}.get(phase, phase)
+        label = record.levelname.lower() if record.levelno >= logging.WARNING else phase
+        message = record.getMessage()
+        message = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", message)
+        return f"{self.formatTime(record, '%H:%M:%S')}  {label:>8}  {message}"
+
+
+def configure_logging(*, verbose=False, quiet=False) -> None:
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)-28s %(message)s", "%H:%M:%S")
+                         if verbose else ConsoleFormatter())
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING if quiet else logging.INFO,
+                        handlers=[handler])
+
+
+def time_progress(remaining: float, budget: float) -> str:
+    fraction = min(1.0, max(0.0, 1.0 - remaining / max(1.0, budget)))
+    filled = int(fraction * 16)
+    return "[" + "=" * filled + "." * (16 - filled) + f"] {fraction:.0%}"
 
 
 def cli_command(*arguments: object) -> str:

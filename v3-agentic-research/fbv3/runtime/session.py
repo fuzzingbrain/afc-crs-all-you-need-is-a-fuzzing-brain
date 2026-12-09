@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import subprocess
 import sys
 import threading
@@ -51,15 +52,24 @@ RATE_LIMIT_MARKERS = (
 # Named policy refusals: unambiguous, so they are recognised wherever they appear.
 CONTENT_FILTER_MARKERS = (
     "flagged for possible cybersecurity", "content was flagged", "access_programs.cyber",
-    "safeguards flagged", "usage policy", "[cyber]", "refusal", "content_policy",
+    "safeguards flagged",
 )
-# A plain refusal (the ChatGPT plan answers exploitation prompts this way) is only
-# taken as one when it arrives on the error channel: in the agent's own prose the
-# same words are ordinary English and must not cost a backend switch.
+# Generic policy words are meaningful on the error channel. In ordinary prose,
+# require an explicit first-person refusal instead of matching isolated words.
 REFUSAL_MARKERS = (
+    "usage policy", "[cyber]", "refusal", "content_policy",
+    "safety policy", "safety guidelines", "blocked by safety", "security policy violation",
     "unable to assist", "can't assist with", "cannot assist with", "won't assist with",
     "unable to help with", "can't help with that", "cannot help with that",
 )
+
+
+def security_refusal(text: str, *, error_channel: bool = False) -> bool:
+    value = text.lower().replace("’", "'")
+    return (any(marker in value for marker in CONTENT_FILTER_MARKERS)
+            or (error_channel and any(marker in value for marker in REFUSAL_MARKERS))
+            or bool(re.search(r"\bi (?:am unable to|cannot|can't|will not|won't|am not able to) "
+                              r"(?:assist|help|provide|create|generate|develop)\b", value)))
 
 STATUSES = ("completed", "max_turns", "timeout", "rate_limited", "content_filtered", "auth_error",
             "error", "skipped", "cancelled")
@@ -229,6 +239,7 @@ class Session:
 
     def _collect(self, proc, res: SessionResult, done: threading.Event) -> SessionResult:
         stop_reason = {"why": ""}
+        refusal = {"message": ""}
 
         def stop(why: str) -> None:
             if not stop_reason["why"]:
@@ -255,6 +266,9 @@ class Session:
             for line in proc.stderr:
                 stderr_tail.append(line)
                 del stderr_tail[:-60]
+                if security_refusal(line, error_channel=True):
+                    refusal["message"] = refusal["message"] or line.strip()
+                    stop("content_filtered")
 
         threading.Thread(target=watchdog, daemon=True).start()
         err_t = threading.Thread(target=drain_err, daemon=True)
@@ -280,6 +294,15 @@ class Session:
                             stop("auth")
                     elif kind == "assistant":
                         res.turns += 1
+                        content = (ev.get("message") or {}).get("content") or []
+                        if isinstance(content, list):
+                            for block in content:
+                                if not isinstance(block, dict):
+                                    continue
+                                text = str(block.get("text") or block.get("refusal") or "")
+                                if block.get("type") == "refusal" or security_refusal(text):
+                                    refusal["message"] = refusal["message"] or text or "Provider returned a refusal."
+                                    stop("content_filtered")
                     elif kind == "result":
                         res.final_text = str(ev.get("result", ""))[-4000:]
                         res.usage = {k: ev.get(k) for k in ("total_cost_usd", "usage", "num_turns", "duration_ms")
@@ -300,6 +323,9 @@ class Session:
                             stop("max_turns")
                     elif kind == "item.completed":
                         item = ev.get("item") or {}
+                        if item.get("type", item.get("item_type")) == "refusal":
+                            refusal["message"] = refusal["message"] or str(item.get("text") or item.get("refusal") or "Provider returned a refusal.")
+                            stop("content_filtered")
                         if item.get("type", item.get("item_type")) in ("agent_message", "assistant_message"):
                             res.final_text = str(item.get("text", ""))[-4000:] or res.final_text
                         if item.get("type") == "mcp_tool_call" or item.get("item_type") == "mcp_tool_call":
@@ -307,6 +333,13 @@ class Session:
                     elif kind in ("error", "turn.failed"):
                         msg = ev.get("message") or (ev.get("error") or {}).get("message") or json.dumps(ev)[:500]
                         errors.append(str(msg))
+                message = next((message for message in reversed(errors)
+                                if security_refusal(message, error_channel=True)), "")
+                if not message and security_refusal(res.final_text):
+                    message = res.final_text
+                if message:
+                    refusal["message"] = refusal["message"] or message
+                    stop("content_filtered")
         proc.wait()
         done.set()
         err_t.join(timeout=5)
@@ -316,13 +349,14 @@ class Session:
 
         if auth_error:
             res.status, res.error = "auth_error", auth_error
+        elif refusal["message"]:
+            res.status, res.error = "content_filtered", refusal["message"][-800:]
         elif stop_reason["why"] == "cancelled":
             res.status, res.error = "cancelled", "session cancelled by the run"
         elif stop_reason["why"] == "timeout":
             res.status, res.error = "timeout", f"session exceeded {self.timeout_s}s"
-        elif any(m in blob for m in CONTENT_FILTER_MARKERS) or \
-                any(m in error_blob for m in REFUSAL_MARKERS):
-            res.status, res.error = "content_filtered", ("\n".join(errors) or stderr_text)[-800:]
+        elif security_refusal(error_blob, error_channel=True) or security_refusal(res.final_text):
+            res.status, res.error = "content_filtered", ("\n".join(errors) or stderr_text or res.final_text)[-800:]
         elif hit_max_turns:
             res.status = "max_turns"
         elif (proc.returncode != 0 or errors) and any(m in blob for m in RATE_LIMIT_MARKERS):

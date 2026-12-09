@@ -195,8 +195,9 @@ class Runner:
             raise ConfigError(f"run directory is already claimed: {self.run_dir}") from exc
         self.store = Store(self.run_dir)
         self.pool = AgentPool(task.agents, self.store)
-        self.stop = threading.Event()
+        self.stop = self.pool.stopped
         self.run_id = ""
+        self.pool.on_refusal = lambda: docker.kill_run_containers(self.run_id)
         self.shared: Workspace | None = None
         self._t0 = time.monotonic()
         self._deadline = deadline
@@ -436,6 +437,9 @@ class Runner:
                 timer.join()
             if self._budget_expired.is_set():
                 status, end_reason = "incomplete", "whole-run wall-clock budget exhausted"
+            if self.pool.refusal:
+                from fbv3.budget import ProviderRefusal
+                status, end_reason, error = "incomplete", str(ProviderRefusal(self.pool.refusal)), ""
             try:
                 summary = self._finish(status, end_reason, error)
             finally:

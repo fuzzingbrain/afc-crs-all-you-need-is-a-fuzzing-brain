@@ -477,6 +477,7 @@ def _triage(args, resources) -> int:
         if not pre.ok:
             return 2
         pool = AgentPool(task.agents, store)
+        pool.on_refusal = lambda: docker.kill_run_containers(store.run_id)
         if task.limits.wall_time_seconds:
             pool.deadline = deadline
             def expired():
@@ -532,6 +533,9 @@ def _triage(args, resources) -> int:
         if operation is not None:
             from fbv3.operations import finish as finish_operation
             finish_operation(store, operation, operation_status)
+        if pool is not None and pool.refusal:
+            from fbv3.policy_cli import refresh_report
+            refresh_report(store, run_dir)
         store.close()
         for sig, previous in handlers.items():
             signal.signal(sig, previous)
@@ -606,8 +610,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def dispatch(args) -> int:
     from fbv3.budget import BudgetExpired
-    level = logging.DEBUG if args.verbose else (logging.WARNING if args.quiet else logging.INFO)
-    logging.basicConfig(level=level, format=LOG_FORMAT, datefmt="%H:%M:%S")
+    from fbv3.display import configure_logging
+    configure_logging(verbose=args.verbose, quiet=args.quiet)
     try:
         from fbv3.resources import environment
         with environment(getattr(args, "profile", None)):

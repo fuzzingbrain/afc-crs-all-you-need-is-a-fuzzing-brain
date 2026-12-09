@@ -102,7 +102,7 @@ def _default_roles() -> dict[str, RoleConfig]:
     # trigger a bug (verifier, PoC, the frontier "breaker", fp seeds) -- AGF's
     # directed_seed measured this -- so those default to Claude; the analysis
     # roles default to Codex. Any role falls back to the other backend on a
-    # rate limit or a content flag when ``agents.fallback`` is on.
+    # rate limit or startup error when ``agents.fallback`` is on.
     #
     # The seed role is on Claude because codex lost it in three runs for three
     # to a service-side gate that is neither a content flag nor a rate limit.
@@ -135,7 +135,7 @@ def _default_roles() -> dict[str, RoleConfig]:
 @dataclass
 class AgentsConfig:
     max_sessions: int = 1  # agent sessions in flight across the whole run
-    fallback: bool = True  # retry on the other backend on rate limit / content flag
+    fallback: bool = True  # retry on the other backend on rate limit / startup error
     alternate: tuple[str, ...] = ()  # roles that alternate claude/codex per session
     rate_limit_backoff_s: int = 300  # first wait when every backend is rate limited
     rate_limit_backoff_max_s: int = 3600

@@ -73,6 +73,8 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     triages = store.triages()
     from fbv3.operations import current as current_operation
     operation = current_operation(store)
+    refusal_rows = store._rows("SELECT value FROM run_metadata WHERE key='provider_refusal'")
+    refusal = json.loads(refusal_rows[0]["value"]) if refusal_rows else None
     try:
         source_info = json.loads((Path(store.run_dir) / "results/source.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, AttributeError):
@@ -93,6 +95,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "project": json.loads(run.get("task") or "{}").get("project", ""),
         "source": source_info,
         "status": status or run.get("status", "running"),
+        **({"provider_refusal": refusal} if refusal else {}),
         **({"operation": operation} if operation else {}),
         "end_reason": end_reason or run.get("end_reason") or "",
         "elapsed_minutes": round(elapsed_s / 60.0, 2),
@@ -189,6 +192,9 @@ def render(summary: dict) -> str:
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
     if s.get("parent_run_id"):
         lines.append("continued from: " + s["parent_run_id"])
+    if s.get("provider_refusal"):
+        from fbv3.display import refusal_notice
+        lines.insert(0, refusal_notice(s["provider_refusal"]))
     if (s.get("source") or {}).get("source_commit"):
         source = s["source"]
         lines.append("source: " + (source.get("source_repository") or "local checkout") + " at " + source["source_commit"]
@@ -314,6 +320,12 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append(f"- {summary.get('elapsed_minutes', 0):.1f} min  ·  stages: "
              + ", ".join(summary.get("stages", [])))
     L.append(f"- run directory: `{run_dir}`")
+    if summary.get("provider_refusal"):
+        refusal = summary["provider_refusal"]
+        L.extend(["", "## Scan stopped: provider security refusal", "",
+                  f"Backend: `{refusal['backend']}`. Role: `{refusal['role']}`. Session: `{refusal['session_id']}`.",
+                  "", "No fallback or baseline continuation was started. Existing evidence is retained.",
+                  "", "> " + str(refusal.get("message", "")).replace("\n", "\n> "), ""])
     if (summary.get("source") or {}).get("source_commit"):
         source = summary["source"]
         L.append(f"- source: `{source.get('source_repository') or 'local checkout'}` at `{source['source_commit']}`"
