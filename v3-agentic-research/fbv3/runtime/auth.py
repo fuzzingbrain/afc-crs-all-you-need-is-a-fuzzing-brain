@@ -1,7 +1,7 @@
 """Keep every agent session on the subscription the host CLI is logged in with.
 
-FBv3 never handles credentials. The ``claude`` and ``codex`` CLIs run on the
-host with their own stored login; this module only makes sure nothing steers
+The ``claude`` and ``codex`` CLIs run with their own stored subscription login;
+this module only makes sure nothing steers
 them to API billing:
 
 * every API-key / endpoint variable is removed from a session's environment

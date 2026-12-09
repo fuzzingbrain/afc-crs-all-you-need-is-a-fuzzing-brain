@@ -71,7 +71,8 @@ def setup() -> int:
         if rc:
             return rc
     image.ensure_image()
-    print("Toolchain and workspace images are ready. Run `login claude` or `login codex` next.")
+    print("Toolchain and workspace images are ready. Saved logins are preserved. "
+          "Run `doctor` to check them; use `login claude` or `login codex` if needed.")
     return 0
 
 
