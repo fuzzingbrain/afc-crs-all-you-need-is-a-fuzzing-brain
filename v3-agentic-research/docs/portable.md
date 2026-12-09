@@ -25,6 +25,15 @@ and workspace disk space so setup problems are visible before a hunt starts.
 
 ## First run on macOS or Linux
 
+Fetch only FBv3 when starting from a fresh machine. These Git commands also
+work in Windows PowerShell:
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git fbv3
+git -C fbv3 sparse-checkout set v3-agentic-research
+cd fbv3/v3-agentic-research
+```
+
 From `v3-agentic-research/`:
 
 ```bash
