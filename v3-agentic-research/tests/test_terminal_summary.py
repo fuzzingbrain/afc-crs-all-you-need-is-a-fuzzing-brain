@@ -50,6 +50,22 @@ def test_empty_summary_and_failed_verification_never_claim_success():
     assert not any(data["findings"][0]["verification"].values())
 
 
+def test_entry_point_table_shows_selection_and_copyable_architecture_path(tmp_path):
+    function = "pugi::xml_node::append_buffer"
+    summary = {"run_dir": str(tmp_path), "language": "c++", "program_analysis": {
+        "status": "completed", "analysis": {"candidates": [
+            {"function": function, "rank": 1, "selection_reason": "Exercises state across successive appends."},
+            {"function": "pugi::xml_document::save", "rank": 2}]},
+        "selection": {"targets": [{"function": function}]}}}
+    data = terminal_summary.data(summary)
+    assert [entry["selected"] for entry in data["program"]["entries"]] == [True, False]
+    output = terminal_summary.render(summary, width=60)
+    assert "ENTRY POINTS" in output and "Selected: " + function in output
+    assert "Exercises state across successive appends." in output
+    assert str(tmp_path / "results/program/program.md") in output
+    assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
+
+
 def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkeypatch):
     root = tmp_path / "run with spaces"
     root.mkdir()

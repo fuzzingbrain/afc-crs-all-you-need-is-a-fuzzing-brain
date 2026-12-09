@@ -41,6 +41,7 @@ def _table(headers, rows, widths) -> str:
 
 def data(summary: dict) -> dict:
     from fbv3 import report
+    from fbv3.display import absolute_path
     findings = (summary.get("triage") or {}).get("findings") or []
     rows = []
     for finding in findings:
@@ -64,6 +65,14 @@ def data(summary: dict) -> dict:
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None
+    analyzed = summary.get("program_analysis") or {}
+    selected = {item.get("function") for item in (analyzed.get("selection") or {}).get("targets") or []}
+    program = {"status": analyzed.get("status") or "", "language": summary.get("language") or "",
+               "report": absolute_path(root / "results/program/program.md") if root and analyzed else "",
+               "entries": [{"function": item.get("function") or "", "rank": item.get("rank", number),
+                            "selected": item.get("function") in selected,
+                            "reason": item.get("selection_reason") or ""}
+                           for number, item in enumerate((analyzed.get("analysis") or {}).get("candidates") or [], 1)]}
     editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
     if editable and summary.get("status") != "running":
         from fbv3.display import absolute_path, cli_command
@@ -90,7 +99,7 @@ def data(summary: dict) -> dict:
                 "pocs": (summary.get("vhs") or {}).get("with_poc", 0),
                 "crash_groups": summary.get("distinct_bugs", len(findings)),
                 "confirmed": sum(f.get("status") == "confirmed" for f in findings),
-                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows,
+                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows, "program": program,
             "end_reason": summary.get("end_reason") or "", "remaining_work": work, "next_steps": actions}
 
 
@@ -105,6 +114,21 @@ def render(summary: dict, *, width: int | None = None) -> str:
                     (5, 5, 12, 9, 10))]
     if result["end_reason"]:
         lines.append(textwrap.fill("Run status: " + _clean(result["end_reason"]), width))
+    program = result["program"]
+    if program["status"]:
+        lines += ["", "ENTRY POINTS", "Analysis: " + _clean(program["status"])
+                  + ("; language: " + _clean(program["language"]) if program["language"] else "")]
+        if program["entries"]:
+            lines.append(_table(("Rank", "Function", "Selected"),
+                [[entry["rank"], entry["function"], "yes" if entry["selected"] else "-"] for entry in program["entries"]],
+                (4, width - 25, 11)))
+            for entry in program["entries"]:
+                if entry["selected"]:
+                    lines.append("Selected: " + _clean(entry["function"]))
+                    if entry["reason"]:
+                        lines.append(textwrap.fill("Reason: " + _clean(entry["reason"]), width))
+        if program["report"]:
+            lines.append("Architecture report: " + _clean(program["report"]))
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
         lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Triage", "Raw inputs"),
