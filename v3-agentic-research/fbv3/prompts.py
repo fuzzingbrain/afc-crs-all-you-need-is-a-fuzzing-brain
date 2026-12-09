@@ -108,6 +108,12 @@ Concretely: pass ``$CFLAGS`` / ``$CXXFLAGS`` into the build system
 (``CC=$CC CFLAGS="$CFLAGS" ./configure``, ``cmake
 -DCMAKE_C_FLAGS="$CFLAGS"``, ``make CFLAGS="$CFLAGS"``), prefer a static
 library, and disable shared libraries where the build system allows it.
+If the target needs runtime data beyond its binary, shared libraries, dictionary,
+and seed corpus, place those assets under ``$OUT`` and write
+``$OUT/<binary>.runtime.json`` with
+``{{"format":"fbv3-runtime-v1","files":["share/project-data"]}}``.
+List only required relative files or directories; they travel with every saved
+runtime and report, while compiler scratch remains in the original build.
 
 ## How to work
 1. **Look for an existing integration first.** A ``build.sh`` in the tree, a

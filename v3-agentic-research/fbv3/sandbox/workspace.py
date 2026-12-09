@@ -265,4 +265,46 @@ def copy_runtime_bundle(src_out: Path, dst: Path, binary: str) -> Path:
             shutil.copytree(entry, dst / entry.name, dirs_exist_ok=True, symlinks=True)
         elif entry.is_file() and ".so" in entry.name:
             shutil.copy2(entry, dst / entry.name)
+    _copy_declared_runtime_files(src_out, dst, binary)
     return dst / binary
+
+
+def _copy_declared_runtime_files(src_out: Path, dst: Path, binary: str) -> None:
+    """Retain explicitly declared data assets without copying build scratch."""
+    manifest = src_out / f"{binary}.runtime.json"
+    if not manifest.exists():
+        return
+    root = src_out.resolve()
+    if not manifest.is_file() or not manifest.resolve().is_relative_to(root) or manifest.stat().st_size > 1048576:
+        raise ValueError(f"invalid runtime manifest: {manifest.name}")
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"invalid runtime manifest: {manifest.name}") from exc
+    paths = data.get("files") if isinstance(data, dict) and data.get("format") == "fbv3-runtime-v1" else None
+    if not isinstance(paths, list) or len(paths) > 1024:
+        raise ValueError(f"runtime manifest needs format fbv3-runtime-v1 and a files list: {manifest.name}")
+    for name in paths:
+        if (not isinstance(name, str) or any(part in ("", ".", "..") for part in name.split("/"))
+                or any(ord(char) < 32 or ord(char) == 127 or char in '\\:*?"<>|' for char in name)):
+            raise ValueError(f"invalid runtime asset path: {name!r}")
+        source, target = src_out / name, dst / name
+        if (not source.resolve().is_relative_to(root) or not source.exists()
+                or not target.resolve().is_relative_to(dst.resolve())):
+            raise ValueError(f"runtime asset leaves the build output or is missing: {name}")
+        if source.is_dir():
+            if source.is_symlink():
+                raise ValueError(f"runtime asset directories must not be symbolic links: {name}")
+            for entry in source.rglob("*"):
+                destination = target / entry.relative_to(source)
+                if (not entry.resolve().is_relative_to(root) or not (entry.is_file() or entry.is_dir())
+                        or (entry.is_symlink() and entry.is_dir())
+                        or not destination.resolve().is_relative_to(dst.resolve())):
+                    raise ValueError(f"runtime asset contains an external or unsupported entry: {name}")
+            shutil.copytree(source, target, dirs_exist_ok=True, symlinks=False)
+        elif source.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        else:
+            raise ValueError(f"runtime asset is not a regular file or directory: {name}")
+    shutil.copy2(manifest, dst / manifest.name)

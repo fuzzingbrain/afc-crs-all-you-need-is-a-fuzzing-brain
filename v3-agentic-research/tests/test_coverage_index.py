@@ -205,6 +205,50 @@ def test_a_missing_prebuilt_target_is_reported(tmp_path):
         copy_runtime_bundle(tmp_path / "prebuilt", tmp_path / "out", "fuzz")
 
 
+def test_declared_runtime_assets_survive_packaging_without_build_scratch(tmp_path):
+    from fbv3.sandbox.workspace import copy_runtime_bundle
+    source, output = tmp_path / "build", tmp_path / "runtime"
+    (source / "share/project").mkdir(parents=True)
+    (source / "fuzz").write_bytes(b"\x7fELF")
+    (source / "share/project/table.dat").write_bytes(b"required lookup table")
+    (source / "compiler.o").write_bytes(b"not a runtime dependency")
+    (source / "fuzz.runtime.json").write_text(json.dumps({"format": "fbv3-runtime-v1", "files": ["share/project"]}))
+    copy_runtime_bundle(source, output, "fuzz")
+    assert (output / "share/project/table.dat").read_bytes() == b"required lookup table"
+    assert (output / "fuzz.runtime.json").is_file() and not (output / "compiler.o").exists()
+    copy_runtime_bundle(output, tmp_path / "repackaged", "fuzz")
+    assert (tmp_path / "repackaged/share/project/table.dat").is_file()
+
+
+@pytest.mark.parametrize("name", ["../outside", "/etc/passwd", "C:/outside", "share/../../outside", "missing", "share\\outside"])
+def test_runtime_asset_manifest_cannot_select_files_outside_build(tmp_path, name):
+    from fbv3.sandbox.workspace import copy_runtime_bundle
+    source = tmp_path / "build"
+    source.mkdir()
+    (source / "fuzz").write_bytes(b"\x7fELF")
+    (source / "fuzz.runtime.json").write_text(json.dumps({"format": "fbv3-runtime-v1", "files": [name]}))
+    with pytest.raises(ValueError, match="runtime asset"):
+        copy_runtime_bundle(source, tmp_path / "runtime", "fuzz")
+
+
+def test_runtime_asset_manifest_rejects_external_and_cyclic_symlinks(tmp_path):
+    from fbv3.sandbox.workspace import copy_runtime_bundle
+    source = tmp_path / "build"
+    (source / "share").mkdir(parents=True)
+    (source / "fuzz").write_bytes(b"\x7fELF")
+    (source / "fuzz.runtime.json").write_text(json.dumps({"format": "fbv3-runtime-v1", "files": ["share"]}))
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"must not be copied")
+    link = source / "share/link"
+    link.symlink_to(outside)
+    with pytest.raises(ValueError, match="runtime asset"):
+        copy_runtime_bundle(source, tmp_path / "runtime", "fuzz")
+    link.unlink()
+    link.symlink_to(source / "share", target_is_directory=True)
+    with pytest.raises(ValueError, match="runtime asset"):
+        copy_runtime_bundle(source, tmp_path / "runtime", "fuzz")
+
+
 def test_symbols_skip_compiler_generated_entries(tmp_path):
     """_GLOBAL__sub_I_* and friends are not functions anyone wrote."""
     locs = ("_GLOBAL__sub_I_Assimp.cpp\n/src/assimp/code/Assimp.cpp:0:0\n\n"

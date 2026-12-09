@@ -268,12 +268,30 @@ def test_a_generated_input_is_produced_inside_the_container(tmp_path):
 
 
 def test_the_runtime_bundle_runs_the_built_target(tmp_path):
-    """Build a harness, bundle it as the directed stage does, and run one input."""
+    """A real zlib target still runs after its required data asset is bundled."""
+    import json
     from fbv3.fuzz.fuzzer import reproduce
     from fbv3.sandbox.workspace import copy_runtime_bundle
 
-    res = build(tmp_path, HARNESS)
+    res = build(tmp_path, HARNESS + '''
+#include <stdio.h>
+int LLVMFuzzerInitialize(int *argc, char ***argv) {
+  (void)argc; (void)argv;
+  char magic[4];
+  FILE *fp = fopen("/out/share/fbv3-runtime.dat", "rb");
+  if (!fp) abort();
+  size_t got = fread(magic, 1, sizeof(magic), fp);
+  fclose(fp);
+  if (got != sizeof(magic) || memcmp(magic, "FBv3", 4)) abort();
+  return 0;
+}
+''')
     assert res.ok, res.feedback()
+    source_out = tmp_path / "build/out"
+    (source_out / "share").mkdir()
+    (source_out / "share/fbv3-runtime.dat").write_bytes(b"FBv3")
+    (source_out / f"{res.binary}.runtime.json").write_text(json.dumps({
+        "format": "fbv3-runtime-v1", "files": ["share/fbv3-runtime.dat"]}))
     out = copy_runtime_bundle(tmp_path / "build" / "out", tmp_path / "bundle", res.binary)
     assert out.is_file() and out.stat().st_mode & 0o111
     (tmp_path / "input.bin").write_bytes(b"\x05hello hello hello")

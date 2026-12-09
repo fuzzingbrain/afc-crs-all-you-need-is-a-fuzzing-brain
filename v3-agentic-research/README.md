@@ -121,6 +121,10 @@ and harness agents can supply small valid examples for structured formats;
 the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
 originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
+Projects that need additional runtime data can emit `<binary>.runtime.json`
+in `$OUT`, with `{"format":"fbv3-runtime-v1","files":["share/project-data"]}`.
+The named files or directories must remain inside `$OUT`; FBv3 includes them
+with the saved binary and report without copying unrelated compiler scratch.
 When that integration already proves the selected entry executes, the next
 stage sends its existing source and binaries straight to independent harness
 review. An accepted draft keeps its tested coverage build. A requested repair
