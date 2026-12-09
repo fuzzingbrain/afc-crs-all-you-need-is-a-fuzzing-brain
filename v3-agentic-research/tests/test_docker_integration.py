@@ -102,6 +102,17 @@ def test_source_integrator_build_smoke_and_single_input_tools(tmp_path, monkeypa
         assert replay["ok"] and replay["exit_code"] == 0 and not replay["crashed"], replay
         assert server.submit_build(entry_function="compress2")["ok"]
         assert (session / "out/build.json").is_file() and (session / "out/last_smoke.json").is_file()
+        # A later harness round uses the same source recipe. Its replacement
+        # source must remain restartable even if the orchestrator then exits.
+        from fbv3.harness.integrate import read_initial_build
+        server.CTX.update(build_sh=script, harness_path="compress_fuzzer.c",
+                          expected_binary="compress_fuzzer", entry_function="compress2")
+        repaired = server.build_harness(HARNESS)
+        assert repaired["ok"], repaired
+        saved = read_initial_build(session / "out/last_build.json")
+        assert saved["build_sh"] == script and saved["harness_code"] == HARNESS
+        assert saved["entry_function"] == "compress2"
+        assert server.run_harness(input_path="/ws/sessions/source-integrator/work/input.bin")["exit_code"] == 0
     finally:
         ws.stop()
 
