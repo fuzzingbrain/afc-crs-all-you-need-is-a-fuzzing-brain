@@ -15,6 +15,8 @@ from fbv3.directed.loop import LogicGroup
 from fbv3.fuzz.signature import compute_signature, recursion_cycle, replay_identity
 from fbv3.store import Store
 
+_REAL_ISSUE_LOOKUP = triage.upstream.find_existing_issues
+
 TRACE = """ERROR: AddressSanitizer: heap-buffer-overflow
     #0 0x123 in parse_record /src/project/parse.c:42:3
     #1 0x456 in LLVMFuzzerTestOneInput /src/fuzz.c:10:2
@@ -343,6 +345,14 @@ def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, mo
                         {"queries": ["repo:o/p is:issue parse_record"], "candidates": [], "error": "rate limit"})
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review")
     assert records[0]["existing_issue_gate"]["lookup_error"] == "rate limit"
+    assert summary["reportable_bugs"] == 0
+
+
+def test_unidentified_upstream_keeps_a_reproduced_bug_pending_review(tmp_path, monkeypatch):
+    monkeypatch.setattr(triage.upstream, "find_existing_issues", _REAL_ISSUE_LOOKUP)
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review")
+    assert records[0]["production_verified"]
+    assert "cannot be searched" in records[0]["upstream_lookup"]["error"]
     assert summary["reportable_bugs"] == 0
 
 
