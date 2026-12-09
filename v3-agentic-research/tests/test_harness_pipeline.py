@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 
 from fbv3.config import Target, Task
 from fbv3.harness import pipeline
@@ -300,13 +301,25 @@ def test_research_is_passed_to_the_generator(tmp_path, monkeypatch):
     assert (ws.path("builds/compress2") / "research.md").is_file()
 
 
-def test_the_rounds_run_out_but_a_gated_candidate_is_kept(tmp_path, monkeypatch):
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2)
+@pytest.mark.parametrize("verdict", ["request_fix", "accept"])
+def test_exhausted_rounds_do_not_promote_a_reviewer_rejected_harness(tmp_path, monkeypatch, verdict):
+    stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False, max_rounds=2)
     pool.files["harness"] = submission(tmp_path)
-    pool.files["reviewer"] = {"review.json": {"verdict": "request_fix", "feedback": "f", "violations": []}}
+    pool.files["reviewer"] = {"review.json": {"verdict": verdict, "feedback": "initialise the stream first",
+        "violations": [{"principle": "P1", "blocking": True, "description": "invalid API state"}]}}
     outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
-    assert outcome.status == "gate_only" and outcome.usable  # it builds and reaches: still worth fuzzing
+    assert outcome.status == "failed" and not outcome.usable
     assert outcome.rounds == 2
+    assert not built and not ws.path("final/compress2").exists()
+    assert [row["verdict"] for row in store.harness_rounds("compress2")] == ["request_fix", "request_fix"]
+    assert all(Path(row["source_path"]).is_file() for row in store.harness_rounds("compress2"))
+
+
+def test_missing_review_keeps_the_explicit_unreviewed_status(tmp_path, monkeypatch):
+    stage, pool, _, _, _ = make(tmp_path, monkeypatch, research=False, max_rounds=1)
+    pool.files["harness"] = submission(tmp_path)
+    outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
+    assert outcome.status == "accepted_unreviewed" and outcome.usable
 
 
 def test_one_target_failing_does_not_stop_the_others(tmp_path, monkeypatch):

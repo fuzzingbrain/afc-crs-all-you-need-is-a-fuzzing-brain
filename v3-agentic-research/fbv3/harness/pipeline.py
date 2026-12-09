@@ -232,7 +232,7 @@ class HarnessStage:
         self.ws.path(f"builds/{slug}").mkdir(parents=True, exist_ok=True)
         research = self.research(target, slug) if hc.research else ""
         previous = ""
-        best: dict | None = None  # the last candidate that passed the gate
+        best: dict | None = None  # a gated candidate the reviewer did not reject
         outcome = HarnessOutcome(slug, "failed", description=target.description,
                                  entries=tuple(dict.fromkeys((target.function, *target.entries))))
         for round_no in range(1, hc.max_rounds + 1):
@@ -275,8 +275,6 @@ class HarnessStage:
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
             if g["reviewable"] and "analysis" in self.task.stages:
                 self._check_entry(target, slug, round_no, cand)
-            if g["passed"]:
-                best = cand
             review: dict = {}
             verdict = "gate_failed"
             if g["reviewable"] and hc.review:
@@ -289,6 +287,11 @@ class HarnessStage:
                                     target_bin=self.ws.to_container(build_out / binary), harness_names=names)
                 review = _read_json(rev.out_dir / "review.json") if rev.session_id else {}
                 verdict = review.get("verdict") or "no_review"
+                if verdict == "accept" and any(isinstance(item, dict) and item.get("blocking")
+                                               for item in review.get("violations") or []):
+                    verdict = "request_fix"
+                    review = {**review, "verdict": verdict,
+                              "feedback": "Resolve the blocking review violations. " + str(review.get("feedback") or "")}
                 reviewer_session = rev.session_id
             elif g["reviewable"]:
                 verdict = "accept" if g["passed"] else "gate_failed"
@@ -304,16 +307,14 @@ class HarnessStage:
                 outcome.status = "accepted" if hc.review else "gate_only"
                 break
             if verdict == "no_review" and g["passed"]:
+                best = cand
                 outcome.status = "accepted_unreviewed"
                 break
             fb = _feedback_from_review(review) if verdict == "request_fix" else _feedback_from_gate(g)
             previous = (f"## Previous round ({round_no})\n{fb}\n\n### Previous code ({sub['overlay']})\n"
                         f"```c\n{code}\n```\n")
-        else:
-            if best is not None:
-                outcome.status = "gate_only"
         if best is None:
-            self.store.set_harness(slug, "failed", rounds=outcome.rounds, notes="no candidate passed the gate")
+            self.store.set_harness(slug, "failed", rounds=outcome.rounds, notes="no candidate passed the harness checks and review")
             return outcome
         return self._finalise(target, slug, best, outcome)
 
