@@ -159,5 +159,7 @@ def command(args) -> int:
             for warning in finding["warnings"]:
                 print("  note: " + warning)
             if finding["blocked_by"]:
-                print("  pending: " + ", ".join(finding["blocked_by"]))
+                from fbv3.findings import CHECK_NAMES
+                print("  report held by: " + ", ".join(CHECK_NAMES.get(key, key.replace("_", " "))
+                                                       for key in finding["blocked_by"]))
     return 0 if result["ok"] else 2
