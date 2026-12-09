@@ -444,3 +444,51 @@ def dependency_metadata(source: Path, *, deadline=None, stopped=None) -> list[di
             if info.get("source_commit"):
                 dependencies.append({"path": root.relative_to(source).as_posix(), **info})
     return dependencies
+
+
+def missing_submodules(source: Path, *, dependencies=None, deadline=None, stopped=None) -> list[dict]:
+    """List absent gitlinks and their declared URLs without contacting them."""
+    source = source.resolve()
+    dependencies = dependency_metadata(source, deadline=deadline, stopped=stopped) if dependencies is None else dependencies
+    initialized = {item["path"] for item in dependencies}
+    result = []
+    for relative_root in ("", *(item["path"] for item in dependencies)):
+        root = source / relative_root
+        try:
+            if not _git_metadata(root):
+                continue
+        except (ConfigError, OSError):
+            continue
+        def git(*args):
+            return _repository_git("-C", str(root), *args,
+                                   timeout=remaining_timeout(60, deadline, stopped), stopped=stopped)
+        tree = git("ls-tree", "-r", "-z", "HEAD")
+        if tree.returncode:
+            continue
+        declarations = git("config", "--blob", "HEAD:.gitmodules", "--no-includes", "--null", "--get-regexp",
+                           r"^submodule\..*\.(path|url)$")
+        modules = {}
+        for field in declarations.stdout.split("\x00"):
+            key, separator, value = field.partition("\n")
+            if separator:
+                name, _, attribute = key.rpartition(".")
+                modules.setdefault(name, {})[attribute] = value
+        urls = {item.get("path"): item.get("url", "") for item in modules.values()}
+        origin = git("remote", "get-url", "origin")
+        remote = _safe_remote(origin.stdout.strip()) if not origin.returncode else ""
+        for field in tree.stdout.split("\x00"):
+            match = re.fullmatch(r"160000 commit ([0-9a-f]{40}|[0-9a-f]{64})\t(.+)", field)
+            if not match:
+                continue
+            path = "/".join(part for part in (relative_root, match[2]) if part)
+            if path in initialized:
+                continue
+            url = urls.get(match[2], "")
+            if url.startswith(("./", "../")) and remote.startswith("https://"):
+                url = urllib.parse.urljoin(remote.rstrip("/") + "/", url)
+            try:
+                validate_submodules({path: url})
+            except ConfigError:
+                url = ""
+            result.append({"path": path, "pinned_commit": match[1], "repository_url": url})
+    return sorted(result, key=lambda item: item["path"])

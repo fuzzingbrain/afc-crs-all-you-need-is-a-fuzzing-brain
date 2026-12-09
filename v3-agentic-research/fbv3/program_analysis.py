@@ -188,6 +188,12 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     destination.mkdir(parents=True, exist_ok=True)
     source = workspace.path("src")
     listing = inventory(source, cfg.max_inventory_files, deadline=deadline)
+    try:
+        source_info = json.loads((Path(run_dir) / "results/source.json").read_text())
+    except (OSError, ValueError):
+        source_info = {}
+    if source_info.get("missing_submodules"):
+        listing["missing_submodules"] = source_info["missing_submodules"]
     atomic_text(destination / "inventory.json", json.dumps(listing, indent=2) + "\n")
     inventory_path = workspace.path("state/program-inventory.json")
     inventory_path.parent.mkdir(parents=True, exist_ok=True)

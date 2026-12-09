@@ -66,6 +66,8 @@ relative paths to HTTPS URLs. The frozen source keeps each selected dependency's
 independent Git metadata for later reproduction. `results/source.json`, the
 saved reproduction environment, and Markdown reports also identify every
 checked-out dependency by path, repository, commit, and working-tree state.
+Uninitialized submodules are listed in `results/source.json` and the scan log,
+with a `--submodule` suggestion when their declared URL can be used directly.
 If the host CLI is already logged in and stores credentials in a file, use
 `import-login codex` or `import-login claude` instead. Only the selected login
 file is transferred through standard input; FBv3 verifies that it represents a

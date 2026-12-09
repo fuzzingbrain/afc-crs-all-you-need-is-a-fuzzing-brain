@@ -333,6 +333,8 @@ def test_selected_submodules_fetch_only_explicit_urls_and_pinned_commits(tmp_pat
     parent = repository(tmp_path / "parent")
     leaf_oid, child_old = git(leaf, "rev-parse", "HEAD"), git(child, "rev-parse", "HEAD")
     git(child, "update-index", "--add", "--cacheinfo", "160000," + leaf_oid + ",nested/leaf")
+    (child / ".gitmodules").write_text('[submodule "leaf"]\npath = nested/leaf\nurl = ../leaf.git\n')
+    git(child, "add", ".gitmodules")
     git(child, "commit", "-m", "Pin nested dependency")
     child_oid = git(child, "rev-parse", "HEAD")
     git(parent, "update-index", "--add", "--cacheinfo", "160000," + child_oid + ",deps/selected")
@@ -363,6 +365,13 @@ def test_selected_submodules_fetch_only_explicit_urls_and_pinned_commits(tmp_pat
     assert git(saved / "deps/selected/nested/leaf", "rev-parse", "HEAD") == leaf_oid
     assert not (saved / "deps/ignored/.git").exists()
     assert not git(saved, "status", "--porcelain")
+    assert source.missing_submodules(saved) == [{"path": "deps/ignored", "pinned_commit": child_old,
+                                                "repository_url": "https://never-fetch.invalid/repo"}]
+    partial = source.checkout_repository("https://example.com/parent.git", "main", tmp_path / "partial",
+                                         submodules={"deps/selected": "https://example.com/child.git"})
+    assert source.missing_submodules(partial) == [
+        {"path": "deps/ignored", "pinned_commit": child_old, "repository_url": "https://never-fetch.invalid/repo"},
+        {"path": "deps/selected/nested/leaf", "pinned_commit": leaf_oid, "repository_url": "https://example.com/leaf.git"}]
     fetched.clear()
     with pytest.raises(ConfigError, match="not a pinned Git submodule"):
         source.checkout_repository("https://example.com/parent.git", "main", tmp_path / "invalid",

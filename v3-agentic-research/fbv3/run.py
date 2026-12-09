@@ -362,8 +362,12 @@ class Runner:
             self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id, deadline=self.pool.deadline).layout()
             src = self._source()
             from fbv3.provenance import record_source
-            record_source(self.run_dir, src, requested_revision=task.revision,
-                          deadline=self.pool.deadline, stopped=self.stop)
+            source_info = record_source(self.run_dir, src, requested_revision=task.revision,
+                                        deadline=self.pool.deadline, stopped=self.stop)
+            for item in source_info.get("missing_submodules") or []:
+                logger.warning("source submodule %s is not checked out%s", item["path"],
+                    "; select it with --submodule " + item["path"] + "=" + item["repository_url"]
+                    if item.get("repository_url") else "; initialize it in a local checkout if it is required")
             # llvm-cov and llvm-symbolizer must match the clang that built the
             # targets, and they come out of that image. An integrated tree has
             # no project image, so they come from the toolchain image instead:
