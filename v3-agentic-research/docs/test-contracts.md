@@ -1,0 +1,40 @@
+# Business contracts and test audit
+
+Tests are evidence for a user-visible claim. A green orchestration test with a
+scripted builder, model, or sanitizer is useful for a local decision, but it
+does not establish that the real compiler, provider, or reproducer works.
+Expected outcomes should come from the user's workflow, the selected upstream
+version, an external tool's output, or the published verification policy.
+Do not populate expected policy checks from the implementation's own constants.
+
+The December 2026 audit started with 56 modules and 830 test functions. Every
+module was assigned to a business obligation below; the added acceptance
+modules close gaps without discarding useful deterministic boundary tests.
+See [testing.md](testing.md) for executable commands and private-evidence rules.
+
+| Business obligation | Fast regression modules (`test_*.py`) | Independent acceptance evidence |
+| --- | --- | --- |
+| A user can install, configure, and invoke the same workflow on each supported host. | `config`, `cli`, `commands`, `container_cli`, `resources`, `display`, `portable_launcher` | Actual Bash and PowerShell argument round trips; hosted Windows/macOS/Linux jobs; real toolbox image and nested engine. |
+| The report identifies the exact selected source, and entry selection is supported by that source. | `source`, `provenance_links`, `program_analysis` | Real Git repositories/worktrees/submodules; pinned upstream jsmn; Git independently verifies the frozen revision and tracked files. |
+| An accepted harness compiles, obeys the API contract, and executes the selected entry. | `builder`, `integrate`, `harness_pipeline`, `harness_checks`, `entry_reachability` | Unchanged pinned zlib builds; real debugger hit/miss; independent LLVM export from the saved binary; separate reviewer in the subscription acceptance run. |
+| Directed work spends its budget productively and preserves actual crash inputs. | `directed_loop`, `coverage_index`, `crash_monitor`, `collect_crashes` | Real libFuzzer execution, measured coverage and corpus; source-to-report subscription run; real retained crash replay. Scripted clocks remain useful for scheduler edge cases. |
+| Provider refusal, timeout, and tool boundaries behave correctly without silently changing authorization or losing evidence. | `pool`, `session`, `prompts`, `tool_server` | Real subprocess-tree tests and separate single-provider acceptance runs. Scripted provider failures test refusal and retry decisions without attempting to induce an actual provider refusal. Prompt-text checks alone do not prove model behavior. |
+| A finding is technically confirmed only when independent evidence supports it. | `triage`, `evidence`, `replay`, `minimize`, `verify_fix`, `findings`, `reporting_contract` | Real retained upstream finding: original harness replay, production rebuild/replay, and three fresh clean executions after an upstream fix. Public CLI contract tests remove each mandatory review obligation independently. |
+| Existing upstream issues, scope decisions, and maintainer feedback cannot disappear or become a new report by default. | `policy`, `upstream_patches`, `disclosure`, `finding_updates`, `history` | Reviewed external case expectations; known-issue submission hold; exact source and patch hashes. HTTP simulations cover rate limits, incomplete searches, changed PR heads, and edited/deleted comments. |
+| Another person can inspect, move, verify, and reproduce the delivered report. | `run_and_report`, `terminal_summary`, `summary_ui`, `html_report`, `sarif`, `report_view`, `archive_paths`, `unpack`, `image_transfer`, `compare`, `dashboard` | CLI scan/move/resume/export journey; independent standard-library archive hashing; recipient works with only the archive; deliberate transit corruption fails. |
+| Interruptions affect only owned work and leave recoverable state. | `store`, `files`, `locks`, `budget`, `cancellation`, `process_tree`, `docker_cleanup`, `recovery`, `continuation` | Actual competing processes, process-tree cancellation, real labeled-container cleanup, and continuation after original source/build paths disappear. |
+| End-to-end claims remain distinct from isolated unit contracts. | `docker_integration`, `business_acceptance`, `agent_integration`, `real_report_acceptance` | Real compiler/fuzzer, public CLI subprocesses, Git, LLVM, independent archive reader, and externally reviewed real-report expectations. |
+
+The audit found that an absent upstream lookup record was previously treated
+as a successful empty search. The report contract now requires recorded issue
+and pull-request searches for matching terms in the selected repository, or an
+explicit manual-search override. Missing, partial, failed, or mismatched
+records stay pending. This is checked through the public `findings` and
+`summary` commands rather than only through a private predicate.
+
+When adding a test, state the customer consequence of failure, identify an
+oracle that does not simply repeat the code under test, and choose the least
+expensive layer that can establish the claim. Use a real upstream fixture for
+build/runtime behavior. Keep genuine findings and their reproduction material
+outside Git. A no-crash run can pass a workflow test; it cannot establish that
+a target has no vulnerabilities.

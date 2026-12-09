@@ -745,6 +745,32 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     return result
 
 
+def existing_issue_lookup_completed(lookup: dict) -> bool:
+    """Require recorded issue and PR searches, or an explicit manual override."""
+    if not isinstance(lookup, dict) or lookup.get("error") or lookup.get("incomplete_queries"):
+        return False
+    if lookup.get("disabled") is True:
+        return True
+    repository = lookup.get("repository")
+    if not isinstance(repository, str) or github_repository("https://github.com/" + repository) != repository.lower():
+        return False
+    queries = lookup.get("queries")
+    if not isinstance(queries, list) or not isinstance(lookup.get("candidates"), list):
+        return False
+    searched = {"issue": set(), "pr": set()}
+    for query in queries:
+        if not isinstance(query, str):
+            return False
+        for kind in searched:
+            prefix = f"repo:{repository} is:{kind} "
+            if query.startswith(prefix) and query[len(prefix):].strip():
+                searched[kind].add(query[len(prefix):].strip())
+                break
+        else:
+            return False
+    return bool(searched["issue"]) and searched["issue"] == searched["pr"]
+
+
 def evaluate_existing_issues(lookup: dict, assessments: list[dict]) -> dict:
     observations = {item.get("url"): item for item in assessments if isinstance(item, dict)}
     matched, unresolved = [], []

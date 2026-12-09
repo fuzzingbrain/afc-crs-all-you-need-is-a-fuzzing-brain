@@ -1,16 +1,12 @@
 import json
 
-from fbv3 import cli, report, sarif, triage
+from fbv3 import cli, report, sarif
 from fbv3.store import Store
+from report_contract import verification_evidence
 
 
 def evidence():
-    check = {"verdict": "pass", "evidence": "checked source", "citations": ["parser.c:7"]}
-    return {"verification_version": triage.upstream.VERIFICATION_VERSION,
-        "basic_verified": True, "production_verified": True,
-        "path_audit": {"principles": {k: check for k in ("P1", "P2", "P3", "P4")}},
-        "production_review": {"checks": {k: check for k in triage.upstream.PRODUCTION_CHECKS}},
-        "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"}}
+    return verification_evidence()
 
 
 def add(store, name, **updates):

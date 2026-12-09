@@ -1,5 +1,8 @@
 # Testing FBv3
 
+The [business contract audit](test-contracts.md) maps every test module to the
+customer behavior it protects and identifies the independent acceptance checks.
+
 Run the unit suite from `v3-agentic-research/`:
 
 ```bash
@@ -37,11 +40,19 @@ docker build -f docker/test-zlib.Dockerfile -t fbv3-test-zlib .
 FBV3_TEST_IMAGE=fbv3-test-zlib python -m pytest -q -m docker
 ```
 
+The Docker suite also runs the installed CLI as a customer: scan a real
+prebuilt zlib target without an agent, independently measure its selected entry
+with LLVM, move the saved run, remove access to the original build paths,
+continue the hunt, and deliver an archive to an offline recipient. A separate
+standard-library reader recomputes every archive digest. Transit corruption
+must be rejected, and unpublished session data must stay out of the export.
+
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying
 their own run labels. To use an existing compatible OSS-Fuzz zlib image, set
 `FBV3_TEST_IMAGE` and, if its harness has a different location,
-`FBV3_TEST_OVERLAY`.
+`FBV3_TEST_OVERLAY` when running `tests/test_docker_integration.py`. The complete
+business acceptance suite requires the pinned fixture built above.
 An explicitly selected image must be available; otherwise the integration
 suite fails instead of reporting an entirely skipped successful run.
 
@@ -85,7 +96,32 @@ choose a different evidence directory. The test retains the complete run and
 command log even when an assertion fails. It has a 20-minute scan budget and
 does not retry a provider security refusal. Set `FBV3_TEST_AGENT_BUDGET` to a
 different positive number of minutes when the machine needs more build time.
-A zero-crash run can pass.
+A zero-crash run can pass. The test starts the public CLI in a separate process,
+checks the frozen commit with Git, and verifies the delivered archive using an
+independent reader rather than relying only on FBv3's own summary and verifier.
+
+For a retained real finding, the recipient acceptance test can replay both the
+original harness and the independent production program, then require three
+clean executions after an upstream fix. Create a case JSON outside Git with
+`archive`, `archive_sha256`, `finding`, `source_commit`, `crash_class`,
+`fault_function`, `upstream_url`, `patch`, and `patch_sha256`. Check those
+expectations against the upstream issue and exact patch before running it;
+do not derive the expected answer from FBv3's report. Paths are relative to the
+case file. The selected case must describe a technically confirmed issue that
+is already known upstream, so the test also checks that it is held from being
+reported as new.
+
+```bash
+FBV3_TEST_REPORT_CASE=/path/to/reviewed-case.json \
+  python -m pytest -q -m docker tests/test_real_report_acceptance.py
+```
+
+This test needs the exact saved Docker images and no agent login. It retains
+new reproduction evidence under `runs/report-tests/`; set
+`FBV3_TEST_REPORT_OUTPUT` to choose another directory. An explicitly selected
+missing or invalid case fails. With no case selected, this optional private
+evidence test is skipped. Never commit the case, report, crash input, or patch
+from an actual finding.
 
 The repository's GitHub Actions workflow runs launcher checks on Windows,
 macOS, and Linux, explicitly exercises Windows PowerShell 5.1 and the macOS

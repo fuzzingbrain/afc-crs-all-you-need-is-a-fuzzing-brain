@@ -1,0 +1,106 @@
+"""Independent checks for user-facing acceptance tests.
+
+Keep this module free of FBv3 imports: its job is to check the delivered bytes
+and public process behavior without asking the implementation for the answer.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import signal
+import subprocess
+import sys
+import tarfile
+from pathlib import Path, PurePosixPath
+
+
+def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None):
+    argv = [sys.executable, "-m", "fbv3", *map(str, args)]
+    options = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                   text=True, encoding="utf-8", errors="replace")
+    if os.name != "nt":
+        options["start_new_session"] = True
+    process = subprocess.Popen(argv, **options)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+        try:
+            stdout, stderr = process.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate()
+        if log_path:
+            with Path(log_path).open("a", encoding="utf-8") as log:
+                log.write(f"$ {' '.join(argv)}\n{stdout}{stderr}\nTIMEOUT\n")
+        raise AssertionError(f"CLI exceeded {timeout}s: {argv}; {stderr[-2000:]}") from None
+    if log_path:
+        with Path(log_path).open("a", encoding="utf-8") as log:
+            log.write(f"$ {' '.join(argv)}\n{stdout}{stderr}\nexit: {process.returncode}\n")
+    if expected is not None:
+        assert process.returncode == expected, (
+            f"CLI exited {process.returncode}, expected {expected}: {argv}\n"
+            f"{stdout[-3000:]}\n{stderr[-3000:]}")
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def inspect_archive(path):
+    """Read and hash every member independently of FBv3's bundle verifier."""
+    actual, names, documents = {}, set(), {}
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            name = member.name
+            assert name not in names, f"duplicate archive member: {name}"
+            names.add(name)
+            parts = PurePosixPath(name).parts
+            assert parts and not name.startswith("/") and ".." not in parts
+            assert "\\" not in name and "\0" not in name
+            if member.isdir():
+                actual[name] = {"directory": True}
+            elif member.issym():
+                assert not member.linkname.startswith("/")
+                actual[name] = {"symlink": member.linkname}
+            else:
+                assert member.isfile(), f"unsupported archive member: {name}"
+                stream = archive.extractfile(member)
+                digest, size, content = hashlib.sha256(), 0, bytearray()
+                keep = name in {"bundle-manifest.json", "result.json", "results/source.json", "results/tool.json"}
+                while chunk := stream.read(1024 * 1024):
+                    digest.update(chunk)
+                    size += len(chunk)
+                    if keep:
+                        content.extend(chunk)
+                assert size == member.size
+                if keep:
+                    documents[name] = json.loads(content)
+                if name != "bundle-manifest.json":
+                    actual[name] = {"sha256": digest.hexdigest(), "size": size}
+    manifest = documents["bundle-manifest.json"]
+    assert manifest["format"] == "fbv3-report-bundle-v1"
+    assert manifest["files"] == actual, "archive bytes disagree with the published manifest"
+    assert manifest["run_id"] == documents["result.json"]["run_id"]
+    assert {"result.json", "report.md", "results/source.json", "results/tool.json"} <= names
+    # A retained source snapshot may legitimately contain Git metadata used by
+    # its build. The report envelope must not include the live FBv3 workspace.
+    assert not any(PurePosixPath(name).parts[0] in
+                   {".git", ".claude", ".codex", "fbv3.sqlite", "shared", "lg", "sessions"}
+                   for name in names)
+    return {"names": names, "documents": documents, "manifest": manifest}
+
+
+def assert_git_source(source, revision):
+    """Git, rather than the generated FBv3 summary, identifies the source."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(source), *args], check=True,
+                              capture_output=True, text=True, timeout=30).stdout.strip()
+    assert git("rev-parse", "HEAD") == revision
+    assert not git("status", "--porcelain", "--untracked-files=no")
+    git("diff", "--exit-code", revision, "--")

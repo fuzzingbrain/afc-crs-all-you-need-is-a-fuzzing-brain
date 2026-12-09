@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from fbv3 import cli, replay, triage, policy as upstream, verify_fix
+from fbv3 import cli, replay, triage, verify_fix
 from fbv3.config import ConfigError
 from test_replay import saved_report
 
@@ -15,7 +15,7 @@ def setup_report(tmp_path, monkeypatch, *, reviewed=True, baseline=True, patched
     record = replay._read(finding / "triage.json")
     record["production_verified"] = reviewed
     record["production_review"]["checks"] = {key: {"verdict": "pass", "evidence": "checked", "citations": ["parse.c:1"]}
-                                               for key in upstream.PRODUCTION_CHECKS}
+                                               for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
     triage._json(finding / "triage.json", record)
     patch = tmp_path / "fix.diff"
     patch.write_text(PATCH)

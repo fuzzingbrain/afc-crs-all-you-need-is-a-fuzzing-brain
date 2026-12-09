@@ -1,0 +1,136 @@
+"""User journeys through the installed CLI and unchanged upstream zlib."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import tarfile
+import uuid
+from pathlib import Path
+
+import pytest
+
+from business_helpers import assert_git_source, inspect_archive, run_cli
+from fbv3.build.builder import build_harness
+from fbv3.sandbox import docker
+from fbv3.sandbox.workspace import Workspace
+
+pytestmark = pytest.mark.docker
+
+IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
+REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
+
+
+def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_path, monkeypatch):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "business-" + uuid.uuid4().hex[:12]
+    fixture = tmp_path / "original inputs"
+    log = tmp_path / "commands.log"
+    owned_runs = [run_id]
+    try:
+        workspace = Workspace(root=fixture / "workspace", run_id=run_id).layout()
+        source_root = workspace.extract_source(IMAGE)
+        source = source_root / "zlib"
+        assert_git_source(source, REVISION)
+        harness = source_root / "compress_fuzzer.c"
+        builds = {}
+        for sanitizer in ("address", "coverage"):
+            built = build_harness(builder_image=IMAGE, overlay="/src/compress_fuzzer.c",
+                source=harness.read_text(), build_dir=fixture / sanitizer, run_id=run_id,
+                sanitizer=sanitizer, timeout_s=180, memory_mb=1024, cpus=1)
+            assert built.ok, built.feedback()
+            builds[sanitizer] = Path(built.out_dir)
+        seed = fixture / "seeds"
+        seed.mkdir()
+        known_input = b"A real caller's compressible input. " * 20
+        (seed / "customer-input").write_bytes(known_input)
+        run = tmp_path / "first scan"
+        run_cli("scan", "--project", "zlib", "--image", IMAGE, "--runner-image", IMAGE,
+            "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
+            "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
+            "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
+            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "5",
+            "-o", run, cwd=tmp_path, timeout=240, log_path=log)
+        first = json.loads((run / "result.json").read_text())
+        owned_runs.append(first["run_id"])
+        assert first["status"] == "completed" and not first["sessions"]["total"]
+        assert first["source"]["source_commit"] == REVISION
+        assert_git_source(run / "shared/src", REVISION)
+        assert (run / "lg/compress_fuzzer/out/address/compress_fuzzer").is_file()
+        measured = tmp_path / "independent coverage"
+        measured.mkdir()
+        (measured / "input").write_bytes(known_input)
+        replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+            *docker.label_args(run_id, "acceptance-oracle"), *docker.resource_args(1024, 1, 512),
+            "--user", docker.uid_gid(), *docker.bind_mount(run / "lg/compress_fuzzer/out/coverage", "/out", "ro"),
+            *docker.bind_mount(measured, "/work", "rw"), IMAGE, "-c",
+            'set -eu; LLVM_PROFILE_FILE=/work/customer.profraw /out/compress_fuzzer -runs=1 /work/input '
+            '> /work/replay.log 2>&1; llvm-profdata merge -num-threads=1 /work/customer.profraw '
+            '-o /work/customer.profdata; llvm-cov export -num-threads=1 -skip-expansions '
+            '-instr-profile=/work/customer.profdata /out/compress_fuzzer > /work/coverage.json'], timeout=90)
+        assert replay.returncode == 0, replay.stderr.decode(errors="replace")
+        raw_coverage = json.loads((measured / "coverage.json").read_text())
+        assert any(row["name"] == "compress2" and row["count"] > 0
+                   for unit in raw_coverage["data"] for row in unit["functions"])
+        measured_names = set()
+        for key in ("coverage_initial", "coverage_final"):
+            measured_names.update(first["logic_groups"][0].get(key, {}).get("covered_names", []))
+        assert "compress2" in measured_names
+        corpus = run / "lg/compress_fuzzer/fuzz/global/corpus"
+        assert any(p.is_file() and p.read_bytes() == known_input for p in corpus.iterdir())
+        before = hashlib.sha256((run / "result.json").read_bytes()).hexdigest()
+
+        # A customer moves the evidence and removes the original build inputs.
+        # Continuation must stand on the saved source, runtime, and corpus.
+        moved = tmp_path / "moved evidence"
+        run.rename(moved)
+        fixture.rename(tmp_path / "original inputs unavailable")
+        continued = tmp_path / "continued scan"
+        run_cli("resume", moved, "--mode", "baseline", "--no-triage", "--budget", "20",
+            "--duration", "5", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        second = json.loads((continued / "result.json").read_text())
+        owned_runs.append(second["run_id"])
+        assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
+        assert not second["sessions"]["total"]
+        assert_git_source(continued / "shared/src", REVISION)
+        assert hashlib.sha256((moved / "result.json").read_bytes()).hexdigest() == before
+        corpus = continued / "lg/compress_fuzzer/fuzz/global/corpus"
+        assert any(p.is_file() and p.read_bytes() == known_input for p in corpus.iterdir())
+
+        archive = tmp_path / "customer report.tar.gz"
+        private = continued / "shared/sessions/unpublished/auth.json"
+        private.parent.mkdir(parents=True, exist_ok=True)
+        private.write_text('{"token":"business-acceptance-do-not-export"}\n')
+        run_cli("export", continued, "-o", archive, cwd=tmp_path, log_path=log)
+        delivered = inspect_archive(archive)
+        assert not any("unpublished" in name for name in delivered["names"])
+        assert delivered["documents"]["results/source.json"]["source_commit"] == REVISION
+        assert delivered["documents"]["result.json"]["run_id"] == second["run_id"]
+        run_cli("verify-bundle", archive, "--json", cwd=tmp_path, log_path=log)
+        # The recipient has only the archive. No live run directory is needed.
+        shutil.rmtree(continued)
+        shown = run_cli("summary", archive, "--json", cwd=tmp_path, log_path=log)
+        assert json.loads(shown.stdout)["run_id"] == second["run_id"]
+
+        # Transit corruption must fail independently of the manifest producer.
+        corrupted = tmp_path / "damaged report.tar.gz"
+        with tarfile.open(archive, "r:gz") as original, tarfile.open(corrupted, "w:gz") as changed:
+            for member in original:
+                stream = original.extractfile(member) if member.isfile() else None
+                if member.name == "report.md":
+                    data = stream.read() + b"\nchanged in transit\n"
+                    member.size = len(data)
+                    stream = io.BytesIO(data)
+                changed.addfile(member, stream)
+        run_cli("verify-bundle", corrupted, "--json", cwd=tmp_path, log_path=log, expected=2)
+        run_cli("summary", corrupted, cwd=tmp_path, log_path=log, expected=2)
+    finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)

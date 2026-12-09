@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import json
-import logging
+import math
 import os
 import uuid
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
 
-from fbv3.cli import _budget_seconds, main
-from fbv3.display import ConsoleFormatter
+from business_helpers import assert_git_source, inspect_archive, run_cli
 
 pytestmark = pytest.mark.agent
 
@@ -28,7 +26,8 @@ def test_real_source_to_verified_report():
     assert daybreak in {"0", "1"}, "FBV3_TEST_AGENT_DAYBREAK must be 0 or 1"
     assert daybreak != "1" or backend == "codex", "Daybreak requires the Codex backend"
     budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
-    _budget_seconds(float(budget))
+    minutes = float(budget)
+    assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
 
     # Keep the entire real run on failure, including prompts, build diagnostics,
     # crash inputs, and reports. Nothing belongs in pytest's disposable tmpdir.
@@ -39,21 +38,7 @@ def test_real_source_to_verified_report():
     log_path = root / (run.name + ".log")
 
     def invoke(*args):
-        with log_path.open("a", encoding="utf-8") as log:
-            print("fbv3 " + " ".join(map(str, args)), file=log, flush=True)
-            logger, handler = logging.getLogger(), logging.StreamHandler(log)
-            handler.setFormatter(ConsoleFormatter())
-            old_level = logger.level
-            logger.addHandler(handler)
-            logger.setLevel(logging.INFO)
-            try:
-                with redirect_stdout(log), redirect_stderr(log):
-                    result = main(list(map(str, args)))
-            finally:
-                logger.removeHandler(handler)
-                logger.setLevel(old_level)
-                handler.close()
-        assert result == 0, f"command exited {result}; evidence: {run}; log: {log_path}"
+        return run_cli(*args, timeout=max(180, int(minutes * 60) + 120), log_path=log_path)
 
     invoke("scan", "https://github.com/zserge/jsmn.git", "--revision", REVISION,
            "--profile", "small", "--budget", budget, "--duration", "180",
@@ -63,6 +48,7 @@ def test_real_source_to_verified_report():
     assert summary["status"] == "completed", f"incomplete run: {run}"
     assert summary["source"]["source_commit"] == REVISION
     assert summary["source"]["source_dirty"] is False
+    assert_git_source(run / "shared/src", REVISION)
     assert set(summary["stages"]) >= {"analysis", "integrate", "harness", "directed", "triage"}
     assert summary["program_analysis"]["status"] == "completed"
     assert summary["program_analysis"]["source_version"]["source_content_sha256"] == summary["source"]["source_content_sha256"]
@@ -84,3 +70,7 @@ def test_real_source_to_verified_report():
     invoke("findings", run, "--json")
     invoke("export", run, "-o", archive)
     invoke("verify-bundle", archive, "--json")
+    delivered = inspect_archive(archive)
+    assert delivered["documents"]["results/source.json"]["source_commit"] == REVISION
+    assert delivered["documents"]["result.json"]["run_id"] == summary["run_id"]
+    assert {"report.html", "summary.html", "results.sarif", "results/program/program.md"} <= delivered["names"]

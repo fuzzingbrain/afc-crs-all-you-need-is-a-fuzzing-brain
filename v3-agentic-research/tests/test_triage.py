@@ -27,7 +27,7 @@ SUMMARY: AddressSanitizer: heap-buffer-overflow /src/project/parse.c:42:3
 @pytest.fixture(autouse=True)
 def offline_issue_lookup(monkeypatch):
     monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda proxy, repository, crash, **kwargs:
-        {"repository": repository, "queries": [], "candidates": [], "error": ""})
+        {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
 
 
 def crash_fields():
@@ -43,17 +43,18 @@ def path_audit(verdict="pass"):
 
 
 def current_evidence():
-    return {"policy_version": triage.upstream.POLICY_VERSION,
-            "verification_version": triage.upstream.VERIFICATION_VERSION, "basic_verified": True,
+    return {"policy_version": 1,
+            "verification_version": 3, "basic_verified": True,
             "production_verified": True, "path_audit": path_audit(),
             "production_review": production_review(),
-            "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"}}
+            "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"},
+            "upstream_lookup": {"disabled": True}}
 
 
 def production_review(verdict="pass"):
     return {"checks": {key: {"verdict": verdict, "evidence": "checked original source and app",
             "citations": ["/src/parse.c:1", "/ws/state/reproducer/reproduce.sh:1"]}
-            for key in triage.upstream.PRODUCTION_CHECKS}, "entry_point": "parse"}
+            for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}, "entry_point": "parse"}
 
 
 def test_production_reproduction_must_match_the_original_fault():
@@ -333,7 +334,8 @@ def test_existing_upstream_reports_are_compared_before_reporting(tmp_path, monke
     candidate = {"url": "https://github.com/o/p/issues/12", "title": "Parser fault",
                  "body_sha256": "abc", "body": "The faulty parser reads past a record."}
     monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda *a, **k:
-                        {"queries": ["repo:o/p is:issue parse_record"], "candidates": [candidate]})
+                        {"repository": "o/p", "queries": ["repo:o/p is:issue parse_record", "repo:o/p is:pr parse_record"],
+                         "candidates": [candidate], "error": ""})
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, expected,
         existing_issues=[{"url": candidate["url"], "same_defect": same_defect, "evidence": "Compared the root cause."}])
     assert summary["reportable_bugs"] == reportable

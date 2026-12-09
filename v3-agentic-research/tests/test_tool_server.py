@@ -578,7 +578,6 @@ def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
 
 
 def test_production_review_cites_original_source_and_saved_bundle(ctx):
-    from fbv3.policy import PRODUCTION_CHECKS
     source = ctx["ws"] / "src/parser.c"
     source.write_text("int parse(void) { return 0; }\n")
     bundle = ctx["ws"] / "state/reproducer"
@@ -586,7 +585,8 @@ def test_production_review_cites_original_source_and_saved_bundle(ctx):
     (bundle / "reproduce.sh").write_text("exec /work/parser\n")
     server.CTX["production_bundle"] = str(bundle)
     checks = {key: {"verdict": "pass", "evidence": "checked original parser",
-                   "citations": ["/src/parser.c:1"]} for key in PRODUCTION_CHECKS}
+                   "citations": ["/src/parser.c:1"]} for key in
+              ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
     assert not server.submit_production_review(checks, "parse")["ok"]
     checks["authentic_fault"]["citations"].append("/ws/state/reproducer/reproduce.sh:1")
     assert server.submit_production_review(checks, "parse")["passed"]

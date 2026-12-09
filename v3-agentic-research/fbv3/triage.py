@@ -117,7 +117,7 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "stable_replay": bool((record.get("stable_replay") or {}).get("passed")),
             "production_review": production_review_passed(record.get("production_review") or {}),
             "security_scope": (record.get("security_gate") or {}).get("decision") == "in_scope",
-            "upstream_lookup": not bool((record.get("upstream_lookup") or {}).get("error")),
+            "upstream_lookup": upstream.existing_issue_lookup_completed(record.get("upstream_lookup") or {}),
             "upstream_comparisons": not bool(upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
                 (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]),
             "maintainer_feedback": feedback_ok}
@@ -1096,8 +1096,9 @@ class TriageStage:
                 rec["reason"] = security["reason"]
                 if rec["status"] == "confirmed" and existing["unresolved"]:
                     rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
-                if rec["status"] == "confirmed" and lookup.get("error"):
-                    rec["status"], rec["reason"] = "needs_review", "Existing upstream reports could not be checked: " + lookup["error"]
+                if rec["status"] == "confirmed" and not upstream.existing_issue_lookup_completed(lookup):
+                    reason = lookup.get("error") or "a complete issue and pull-request search was not recorded"
+                    rec["status"], rec["reason"] = "needs_review", "Existing upstream reports could not be checked: " + reason
                 if rec["feedback_pending"]:
                     rec["status"], rec["reason"] = "needs_review", "The new analysis did not address the recorded upstream feedback."
                 if rec["status"] != "confirmed":
