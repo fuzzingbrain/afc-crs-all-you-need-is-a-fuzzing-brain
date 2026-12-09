@@ -266,6 +266,20 @@ def test_symbols_skip_a_relative_debug_path(tmp_path):
     assert rows == [] and "debug info" in err
 
 
+def test_symbols_preserve_positions_and_absolute_paths_with_spaces(tmp_path):
+    locs = ("??\n??:0:0\n\n"
+            "??\n/src/source path:with spaces/reader.cc:42:9\n\n"
+            "inlined_helper\n/src/helper.cc:4:2\n"
+            "outer_function\nC:\\project path\\reader.cc:88:3\n\n")
+    ws = FakeWS(tmp_path, stdout=("0x1\tunlocated\n0x2\tactual_symbol\n0x3\touter\n==FBV3-SPLIT==\n" + locs).encode())
+    rows, error = symbols.linked_functions(ws, binary="/ws/b")
+    assert not error
+    assert [(row.name, row.file, row.start_line) for row in rows] == [
+        ("actual_symbol", "/src/source path:with spaces/reader.cc", 42),
+        ("outer_function", "C:/project path/reader.cc", 88)]
+    assert "--no-inlines" in symbols.SCRIPT
+
+
 def test_a_macro_expansion_does_not_stretch_a_function_over_its_file():
     """zlib's deflate() came out as lines 58-1290 instead of 981-1290."""
     export = {"data": [{"functions": [{

@@ -28,7 +28,7 @@ export PATH=/ws/out/llvm:$PATH
 nm --defined-only -t x "{binary}" 2>/dev/null | awk '$2 ~ /^[TtWw]$/ && NF >= 3 {{print "0x"$1"\\t"$3}}' \
   | sort -u -k2,2 > /tmp/fbv3_syms
 cut -f1 /tmp/fbv3_syms | llvm-symbolizer --obj="{binary}" --functions=linkage --output-style=LLVM \
-  --demangle 2>/dev/null > /tmp/fbv3_locs || true
+  --demangle --no-inlines 2>/dev/null > /tmp/fbv3_locs || true
 cat /tmp/fbv3_syms
 echo '==FBV3-SPLIT=='
 cat /tmp/fbv3_locs
@@ -36,7 +36,7 @@ cat /tmp/fbv3_locs
 
 # Only absolute paths: a relative one in the debug info comes from a stdlib or
 # toolchain build, not from the project tree the agents read.
-_LOC = re.compile(r"^(/[^\s:]+):(\d+):(\d+)$")
+_LOC = re.compile(r"^((?:/|[A-Za-z]:[\\/]).+):(\d+):(\d+)$")
 # Compiler-generated entry points, not code anyone wrote.
 _GENERATED = re.compile(r"^(_GLOBAL__|__cxx_global_var_init|_sub_I_|GCC_except|\.)")
 
@@ -67,24 +67,20 @@ def linked_functions(ws, *, binary: str, timeout_s: int = 600) -> tuple[list[Fun
     # llvm-symbolizer prints one record per address: a function line, a location
     # line, then a blank line.
     records: list[tuple[str, str, int]] = []
-    block: list[str] = []
-    for line in locs_part.splitlines():
-        if line.strip():
-            block.append(line.strip())
+    for index, text in enumerate(re.split(r"\n\s*\n", locs_part.strip())):
+        block = text.splitlines()
+        if len(block) < 2 or not (match := _LOC.fullmatch(block[-1].strip())):
             continue
-        if len(block) >= 2:
-            m = _LOC.match(block[-1])
-            if m:
-                records.append((block[0], m.group(1), int(m.group(2))))
-        block = []
-    if len(block) >= 2:
-        m = _LOC.match(block[-1])
-        if m:
-            records.append((block[0], m.group(1), int(m.group(2))))
+        # Preserve the input-symbol position even when an earlier address has
+        # no location. Pair the outermost name and location if an older tool
+        # still emits an inline chain despite --no-inlines.
+        name = block[-2].strip()
+        if not name or name == "??":
+            name = names[index] if index < len(names) else ""
+        records.append((name, match.group(1).replace("\\", "/"), int(match.group(2))))
     rows: dict[tuple[str, str], FunctionRow] = {}
-    for i, (fname, file, line) in enumerate(records):
-        name = fname if fname and fname != "??" else (names[i] if i < len(names) else "")
-        if not name or name == "??" or not file or file == "??":
+    for name, file, line in records:
+        if not name or name == "??" or not file or file == "??" or line <= 0:
             continue
         if _GENERATED.match(name):
             continue

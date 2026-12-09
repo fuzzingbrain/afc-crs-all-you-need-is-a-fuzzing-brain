@@ -78,6 +78,7 @@ def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
 
 
 def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
+    from fbv3.fuzz.symbols import linked_functions
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "1024")
     monkeypatch.setenv("FBV3_DOCKER_CPUS", "1")
@@ -92,6 +93,18 @@ def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
         *docker.bind_mount(res.out_dir, "/out", "ro"), IMAGE, "/out/" + res.binary,
         "-runs=20", "-rss_limit_mb=384"], timeout=60)
     assert replay.returncode == 0 and b"DONE" in replay.stdout + replay.stderr
+    class BinaryWorkspace:
+        def exec(self, argv, *, timeout):
+            return docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "",
+                *docker.label_args(RUN_ID, "symbols"), *docker.resource_args(768, 1),
+                *docker.bind_mount(res.out_dir, "/out", "ro"), IMAGE, *argv], timeout=timeout)
+
+        def to_host(self, _path):
+            raise ValueError("source remains in the builder image")
+
+    rows, error = linked_functions(BinaryWorkspace(), binary="/out/" + res.binary, timeout_s=60)
+    assert not error
+    assert any(row.name == "compress2" and row.file.endswith("/compress.c") and row.start_line > 0 for row in rows)
 
 
 def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, monkeypatch):
