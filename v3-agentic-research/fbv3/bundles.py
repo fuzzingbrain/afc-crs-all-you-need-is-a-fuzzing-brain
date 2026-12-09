@@ -121,8 +121,13 @@ def export_bundle(run_dir: Path, destination: Path | None = None, *, finding_id:
             from fbv3.evidence import inspect_evidence
             evidence = inspect_evidence(root / "results/findings" / finding_id, deadline=deadline)
             if not evidence["ok"] or not evidence["reportable"]:
+                from fbv3.display import absolute_path, cli_command
+                from fbv3.findings import CHECK_NAMES
                 blocked = evidence["blocked_by"] + [key for key, check in evidence["checks"].items() if not check["ok"]]
-                raise ConfigError("finding is not ready for submission: " + ", ".join(blocked))
+                detail = ", ".join(CHECK_NAMES.get(key, key.replace("_", " ")) + f" ({key})"
+                                   for key in dict.fromkeys(blocked))
+                raise ConfigError("finding is not ready for submission; unmet checks: " + detail
+                    + ". Inspect: " + cli_command("findings", absolute_path(root), finding_id))
     else:
         entries, synthetic = [root / "result.json", root / "report.md", *_tree_entries(root / "results", deadline=deadline)], {}
         for name in ("results.sarif", "report.html", "summary.html"):

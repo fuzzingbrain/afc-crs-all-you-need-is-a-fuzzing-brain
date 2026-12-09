@@ -55,8 +55,10 @@ def test_integrity_and_upstream_readiness_are_distinct(tmp_path):
     triage._json(finding / "triage.json", rec)
     assert evidence.audit_report(root)["ok"]
     assert not evidence.audit_report(root, require_reportable=True)["ok"]
-    with pytest.raises(ConfigError, match="new_upstream_issue"):
+    with pytest.raises(ConfigError, match="new_upstream_issue") as blocked:
         export_bundle(root, finding_id="f", require_reportable=True)
+    assert "no existing upstream report or disposition" in str(blocked.value)
+    assert "fbv3 findings " in str(blocked.value)
 
 
 def test_old_reports_explicitly_disclose_unrecorded_runtime_hash(tmp_path):
