@@ -240,6 +240,7 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
         'exec bash "$FBV3_BUNDLE/run.sh"\n')
     script.chmod(0o755)
     generator.chmod(generator.stat().st_mode | 0o111)
+    _json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1", "phase_tracking": True})
     return True
 
 
@@ -279,9 +280,11 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     if phase not in ("input", "build", "run"):
         phase = "unknown"
     matched = same_fault(expected, output, proc.returncode)
-    split = all((bundle / name).is_file() for name in ("build.sh", "run.sh"))
+    metadata = bundle / ".fbv3-reproducer.json"
+    schema = _read(metadata) if metadata.is_file() and not metadata.is_symlink() else {}
+    phase_tracking = schema.get("format") == "fbv3-reproducer-v1" and schema.get("phase_tracking") is True
     incomplete = ("standalone reproducer did not finish its " + phase + " phase" if phase in ("input", "build") else
-                  "standalone reproducer did not reach its execution phase" if split and phase != "run" else
+                  "standalone reproducer did not reach its execution phase" if phase_tracking and phase != "run" else
                   failure_reason(output, proc.returncode) if not matched else "")
     result = {"matched": matched and not incomplete, "phase": phase, "incomplete_reason": incomplete,
               "exit_code": proc.returncode, "crash_class": sig.crash_class,

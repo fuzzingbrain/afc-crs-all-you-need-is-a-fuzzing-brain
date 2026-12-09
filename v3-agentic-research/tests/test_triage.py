@@ -201,15 +201,18 @@ def test_split_reproducer_regenerates_exact_input_before_build_and_run(tmp_path)
     ("run", "normal completion", 0, False, False),
     (None, "Cannot connect to the Docker daemon", 1, False, True),
     ("missing", "normal completion", 0, False, True),
+    ("legacy", TRACE, 1, True, False),
 ])
 def test_reproducer_distinguishes_unfinished_build_from_negative_result(
         tmp_path, monkeypatch, phase, trace, code, matched, incomplete):
     source, bundle, out = tmp_path / "source", tmp_path / "bundle", tmp_path / "attempt"
     source.mkdir()
     bundle.mkdir()
-    if phase == "missing":
+    if phase in ("missing", "legacy"):
         (bundle / "build.sh").write_text("exit 0\n")
         (bundle / "run.sh").write_text("exit 0\n")
+    if phase == "missing":
+        triage._json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1", "phase_tracking": True})
     artifact = tmp_path / "input"
     artifact.write_bytes(b"input")
     (out / "build").mkdir(parents=True)
@@ -218,7 +221,7 @@ def test_reproducer_distinguishes_unfinished_build_from_negative_result(
 
     def run(argv, **kwargs):
         assert not marker.exists(), "a prior attempt must not determine this result"
-        if phase not in (None, "missing"):
+        if phase not in (None, "missing", "legacy"):
             marker.write_text(phase + "\n")
         return subprocess.CompletedProcess(argv, code, b"", trace.encode())
 
