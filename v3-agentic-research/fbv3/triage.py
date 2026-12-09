@@ -91,11 +91,19 @@ def fault_locations(signatures) -> set[str]:
     return locations
 
 
+def _review_item_passed(item) -> bool:
+    if not isinstance(item, dict) or item.get("verdict") != "pass":
+        return False
+    evidence, citations = item.get("evidence"), item.get("citations")
+    return (isinstance(evidence, str) and bool(evidence.strip())
+            and isinstance(citations, list) and bool(citations)
+            and all(isinstance(value, str) and bool(value.strip()) for value in citations))
+
+
 def audit_passed(audit: dict) -> bool:
-    principles = audit.get("principles") or {}
-    return (set(principles) == {"P1", "P2", "P3", "P4"} and
-            all(isinstance(p, dict) and p.get("verdict") == "pass" and p.get("evidence") and
-                p.get("citations") for p in principles.values()))
+    principles = audit.get("principles") if isinstance(audit, dict) else None
+    return (isinstance(principles, dict) and set(principles) == {"P1", "P2", "P3", "P4"}
+            and all(_review_item_passed(item) for item in principles.values()))
 
 
 def current_verification(record: dict) -> bool:
@@ -106,15 +114,17 @@ def current_verification(record: dict) -> bool:
 def verification_checks(record: dict) -> dict[str, bool]:
     """Named gates shared by reportability and the finding inspector."""
     feedback_ok = not bool(record.get("feedback_pending"))
-    if record.get("feedback_resolution") is not None:
-        resolution = upstream.evaluate_feedback(record.get("upstream_feedback") or [],
-            (record.get("analysis") or {}).get("feedback_responses") or [])
-        feedback_ok = feedback_ok and resolution == record["feedback_resolution"] and not (resolution["unanswered"] or resolution["errors"])
+    statements = record.get("upstream_feedback") or []
+    responses = (record.get("analysis") or {}).get("feedback_responses") or []
+    if statements or responses or record.get("feedback_resolution") is not None:
+        resolution = upstream.evaluate_feedback(statements, responses)
+        feedback_ok = (feedback_ok and resolution == record.get("feedback_resolution")
+                       and not (resolution["unanswered"] or resolution["errors"]))
     return {"current_policy": record.get("verification_version") == upstream.VERIFICATION_VERSION,
-            "harness_replay": bool(record.get("basic_verified")),
-            "production_reproduction": bool(record.get("production_verified")),
+            "harness_replay": record.get("basic_verified") is True,
+            "production_reproduction": record.get("production_verified") is True,
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
-            "stable_replay": bool((record.get("stable_replay") or {}).get("passed")),
+            "stable_replay": (record.get("stable_replay") or {}).get("passed") is True,
             "production_review": production_review_passed(record.get("production_review") or {}),
             "security_scope": (record.get("security_gate") or {}).get("decision") == "in_scope",
             "upstream_lookup": upstream.existing_issue_lookup_completed(record.get("upstream_lookup") or {}),
@@ -124,10 +134,9 @@ def verification_checks(record: dict) -> dict[str, bool]:
 
 
 def production_review_passed(review: dict) -> bool:
-    checks = review.get("checks") or {}
-    return (set(checks) == upstream.PRODUCTION_CHECKS and all(
-        isinstance(item, dict) and item.get("verdict") == "pass" and item.get("evidence")
-        and item.get("citations") for item in checks.values()))
+    checks = review.get("checks") if isinstance(review, dict) else None
+    return (isinstance(checks, dict) and set(checks) == upstream.PRODUCTION_CHECKS
+            and all(_review_item_passed(item) for item in checks.values()))
 
 
 def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str:

@@ -20,6 +20,11 @@ The production reviewer examines the saved build script and minimal application
 against the original source. Public entry, API contract, unchanged target, and
 authentic sanitizer failure must all pass with source citations. The report
 retains `production_review.json` and the reviewed bundle's SHA-256 fingerprint.
+Saved verification claims must contain explicit successful Boolean results,
+readable review explanations, and nonempty citation entries. Missing or
+malformed proof keeps the report pending. Recorded maintainer questions also
+require a matching, complete response record; an old cached status cannot
+clear them by itself.
 New production bundles separate compilation in `build.sh` from execution in
 `run.sh`. They retain `poc.bin`, a deterministic `generate_poc.py`, application
 sources, and an orchestration script. The generated input must match the saved

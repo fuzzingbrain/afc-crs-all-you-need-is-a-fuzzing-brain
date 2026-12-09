@@ -34,6 +34,11 @@ and pull-request searches for matching terms in the selected repository, or an
 explicit manual-search override. Missing, partial, failed, or mismatched
 records stay pending. This is checked through the public `findings` and
 `summary` commands rather than only through a private predicate.
+Those commands also reject string or numeric substitutes for successful
+reproductions, blank review explanations, malformed citation lists, and recorded
+maintainer questions without a matching resolution. The retained real finding
+must continue to pass every technical gate; its existing upstream report is
+the sole submission blocker.
 
 A second acceptance check runs a genuine zlib executable in an incompatible
 musl-only runner. Docker's own exit status establishes the failure. The scan

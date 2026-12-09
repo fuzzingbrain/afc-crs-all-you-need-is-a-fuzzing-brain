@@ -594,6 +594,28 @@ def test_production_review_cites_original_source_and_saved_bundle(ctx):
     assert not server.submit_production_review(checks, "parse")["ok"]
 
 
+@pytest.mark.parametrize("field,value", [("evidence", " \n"), ("evidence", 1),
+    ("citations", "/src/parser.c:1"), ("citations", []), ("citations", [None])])
+def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, value):
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
+    bundle = ctx["ws"] / "state/reproducer"
+    bundle.mkdir(parents=True)
+    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
+    server.CTX["production_bundle"] = str(bundle)
+    def checked():
+        return {"verdict": "pass", "evidence": "checked original parser",
+                "citations": ["/src/parser.c:1", "/ws/state/reproducer/reproduce.sh:1"]}
+    principles = {key: {**checked(), "citations": ["/src/parser.c:1"]}
+                  for key in ("P1", "P2", "P3", "P4")}
+    principles["P1"][field] = value
+    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
+    assert not (ctx["session"] / "out/path_audit.json").exists()
+    checks = {key: checked() for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
+    checks["public_entry"][field] = value
+    assert not server.submit_production_review(checks, "parse")["ok"]
+    assert not (ctx["session"] / "out/production_review.json").exists()
+
+
 def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):
     from fbv3 import triage
 

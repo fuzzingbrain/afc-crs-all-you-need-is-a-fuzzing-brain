@@ -57,7 +57,8 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
                    log_path=log, expected=None)
     assert held.returncode != 0 and not json.loads(held.stdout)["ok"]
     inspected = json.loads(run_cli("findings", archive, case["finding"], "--json", log_path=log).stdout)[0]
-    assert not inspected["reportable"] and "new_upstream_issue" in inspected["blocked_by"]
+    assert not inspected["reportable"] and inspected["blocked_by"] == ["new_upstream_issue"], \
+        "the independently verified real finding lost a technical verification gate"
 
     for mode in ("harness", "production"):
         destination = root / mode

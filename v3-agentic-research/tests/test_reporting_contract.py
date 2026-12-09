@@ -42,6 +42,49 @@ def test_each_independent_review_obligation_is_mandatory(tmp_path, missing):
                             "crash_path_audit" if missing.startswith("P") else "production_review")
 
 
+@pytest.mark.parametrize("field,value,blocker", [
+    ("basic_verified", False, "harness_replay"),
+    ("basic_verified", "false", "harness_replay"),
+    ("basic_verified", 1, "harness_replay"),
+    ("production_verified", False, "production_reproduction"),
+    ("production_verified", "false", "production_reproduction"),
+    ("production_verified", 1, "production_reproduction"),
+    ("stable_replay", {"passed": False}, "stable_replay"),
+    ("stable_replay", {"passed": "false"}, "stable_replay"),
+    ("stable_replay", {"passed": 1}, "stable_replay"),
+    ("security_gate", {"decision": "needs_review"}, "security_scope"),
+    ("verification_version", 0, "current_policy"),
+])
+def test_saved_reproduction_claims_require_explicit_success(tmp_path, field, value, blocker):
+    evidence = verification_evidence()
+    evidence[field] = value
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, blocker)
+
+
+@pytest.mark.parametrize("group,key,field,value,blocker", [
+    ("path_audit", "P1", "evidence", "   ", "crash_path_audit"),
+    ("path_audit", "P3", "citations", [""], "crash_path_audit"),
+    ("path_audit", "P4", "citations", "parser.c:7", "crash_path_audit"),
+    ("production_review", "public_entry", "evidence", "\n", "production_review"),
+    ("production_review", "api_contract", "citations", [None], "production_review"),
+    ("production_review", "unchanged_target", "citations", "parser.c:7", "production_review"),
+])
+def test_a_review_needs_readable_evidence_and_actual_citation_entries(tmp_path, group, key, field, value, blocker):
+    evidence = verification_evidence()
+    evidence[group]["principles" if group == "path_audit" else "checks"][key][field] = value
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, blocker)
+
+
+@pytest.mark.parametrize("pending", [None, False])
+def test_recorded_maintainer_questions_cannot_be_cleared_by_a_missing_resolution(tmp_path, pending):
+    evidence = verification_evidence()
+    evidence["upstream_feedback"] = [{"id": "reviewed-comment", "message": "Show the public API reproduction.",
+                                      "decision": "needs_information"}]
+    if pending is not None:
+        evidence["feedback_pending"] = pending
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, "maintainer_feedback")
+
+
 @pytest.mark.parametrize("state,expected", [
     ("missing", False), ("empty", False), ("issue_only", False), ("wrong_repository", False),
     ("different_terms", False), ("incomplete", False), ("failed", False), ("string_override", False),

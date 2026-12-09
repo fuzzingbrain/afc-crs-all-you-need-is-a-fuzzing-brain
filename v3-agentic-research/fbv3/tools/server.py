@@ -935,16 +935,17 @@ def submit_path_audit(principles: dict, call_path: str, entry_point: str,
     rejected = _validate_policy_candidates(policy_candidates or [])
     if rejected:
         return {"ok": False, "error": "invalid policy_candidates; correct them or submit an empty list", "rejected": rejected}
-    if set(principles) != {"P1", "P2", "P3", "P4"} or not call_path.strip() or not entry_point.strip():
+    if not isinstance(principles, dict) or set(principles) != {"P1", "P2", "P3", "P4"} or not call_path.strip() or not entry_point.strip():
         return {"ok": False, "error": "P1-P4, call_path and entry_point are required"}
     for key, item in principles.items():
-        if not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown") or not item.get("evidence"):
+        if (not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown")
+                or not isinstance(item.get("evidence"), str) or not item["evidence"].strip()):
             return {"ok": False, "error": f"{key} needs verdict and evidence"}
         citations = item.get("citations") or []
-        if item["verdict"] != "unknown" and not citations:
+        if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
             return {"ok": False, "error": f"{key} needs source citations"}
         for location in citations:
-            match = re.fullmatch(r"((?:/src/|/ws/harness/).+):([1-9][0-9]*)", str(location))
+            match = re.fullmatch(r"((?:/src/|/ws/harness/).+):([1-9][0-9]*)", location) if isinstance(location, str) else None
             if not match:
                 return {"ok": False, "error": f"invalid citation {location!r}"}
             path = _to_host(match.group(1)).resolve()
@@ -963,18 +964,19 @@ def submit_production_review(checks: dict, entry_point: str) -> dict:
     verdict, evidence, and exact citations into /src or the supplied bundle."""
     from fbv3.policy import PRODUCTION_CHECKS
 
-    if set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
+    if not isinstance(checks, dict) or set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
         return {"ok": False, "error": "public_entry, api_contract, unchanged_target, authentic_fault and entry_point are required"}
     roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
     cited = set()
     for key, item in checks.items():
-        if not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown") or not str(item.get("evidence", "")).strip():
+        if (not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown")
+                or not isinstance(item.get("evidence"), str) or not item["evidence"].strip()):
             return {"ok": False, "error": f"{key} needs verdict and evidence"}
         citations = item.get("citations") or []
-        if item["verdict"] != "unknown" and not citations:
+        if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
             return {"ok": False, "error": f"{key} needs source citations"}
         for location in citations:
-            match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", str(location))
+            match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", location) if isinstance(location, str) else None
             if not match:
                 return {"ok": False, "error": f"invalid citation {location!r}"}
             path = _to_host(match.group(1)).resolve()
