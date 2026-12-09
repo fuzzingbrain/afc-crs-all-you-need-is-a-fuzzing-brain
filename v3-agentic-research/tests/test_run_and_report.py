@@ -321,6 +321,8 @@ def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, mon
         monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
         assert runner._directed_deadline(3) is None
         runner.pool.deadline = 1300.0
+        assert runner._group_deadline(2) == 700.0
+        assert runner._directed_deadline(2, group_deadline=600.0) == 350.0
         assert runner._directed_deadline(1) == 1000.0
         assert runner._directed_deadline(2) == 400.0
         assert runner._directed_deadline(4) == 250.0
@@ -333,6 +335,41 @@ def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, mon
         assert runner._directed_deadline(1) == 1300.0
     finally:
         runner.store.close()
+
+
+def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, monkeypatch):
+    from fbv3 import triage
+    t = task(tmp_path, output=str(tmp_path / "shared-budget"))
+    t.prebuilt.append(type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": "second"}))
+    clock = [100.0]
+    events = []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
+    class Directed:
+        def __init__(self, task, lg, store, pool, **kw):
+            self.lg, self.deadline = lg, kw["deadline"]
+        def run(self):
+            events.append(("directed", self.lg.name, self.deadline))
+            clock[0] = self.deadline
+            return {"lg": self.lg.name, "crashes": 0}
+    def consume_share(stage, lg, **kw):
+        events.append(("triage", lg.name, stage.deadline))
+        clock[0] = stage.deadline + 0.1
+        with pytest.raises(triage._BudgetExpired):
+            stage._timeout(1)
+        assert not stage.pool.stopped.is_set()
+        return []
+    monkeypatch.setattr(runmod, "DirectedRun", Directed)
+    monkeypatch.setattr(triage.TriageStage, "run", consume_share)
+    runner = runmod.Runner(t)
+    runner.pool.deadline = 1300.0
+    result = runner.run()
+    assert result["status"] == "completed"
+    assert [(kind, name) for kind, name, _ in events] == [
+        ("directed", "fuzz"), ("triage", "fuzz"), ("directed", "second"), ("triage", "second")]
+    assert events[0][2] == 400.0 and events[1][2] == 700.0
+    assert events[2][2] > 700.0 and events[3][2] == 1300.0
 
 
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):

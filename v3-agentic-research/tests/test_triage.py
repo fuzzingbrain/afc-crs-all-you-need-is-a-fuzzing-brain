@@ -354,6 +354,10 @@ def test_triage_container_timeout_uses_the_remaining_wall_clock(monkeypatch, tmp
     stage = triage.TriageStage(None, None, pool, run_id="r", run_dir=tmp_path, source=tmp_path)
     assert stage._timeout(600) == 5
     assert stage._timeout(2) == 2
+    local = triage.TriageStage(None, None, pool, run_id="r", run_dir=tmp_path, source=tmp_path, deadline=102.5)
+    assert local._timeout(600) == 2
+    later = triage.TriageStage(None, None, pool, run_id="r", run_dir=tmp_path, source=tmp_path, deadline=200.0)
+    assert later._timeout(600) == 5
     pool.stopped.set()
     with pytest.raises(triage._BudgetExpired):
         stage._timeout(600)

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fbv3 import prompts
 from fbv3 import policy as upstream
-from fbv3.budget import remaining_timeout
+from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
@@ -629,12 +629,15 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
 
 
 class TriageStage:
-    def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path):
+    def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path,
+                 deadline: float | None = None):
         self.task, self.store, self.pool = task, store, pool
         self.run_id, self.run_dir, self.source = run_id, Path(run_dir), Path(source)
+        deadlines = [value for value in (deadline, getattr(pool, "deadline", None)) if value is not None]
+        self.deadline = min(deadlines) if deadlines else None
 
     def _timeout(self, limit: int) -> int:
-        deadline = getattr(self.pool, "deadline", None)
+        deadline = self.deadline
         remaining = int(deadline - time.monotonic()) if deadline is not None else limit
         if self.pool.stopped.is_set() or remaining < 1:
             raise _BudgetExpired("Triage stopped or its wall-clock budget was exhausted; saved evidence is retained.")
@@ -654,13 +657,17 @@ class TriageStage:
         except _BudgetExpired:
             return []
         env = preserve_environment(self.task, self.run_dir, self.source)
-        env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or self.task.integrate.base_image,
-                                               allow_change=self.task.triage.allow_image_change),
-               "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
-                                      allow_change=self.task.triage.allow_image_change)}
+        try:
+            self._timeout(1)
+            env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or self.task.integrate.base_image,
+                                                   allow_change=self.task.triage.allow_image_change, deadline=self.deadline),
+                   "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
+                                          allow_change=self.task.triage.allow_image_change, deadline=self.deadline)}
+        except (_BudgetExpired, BudgetExpired):
+            return []
         image, runner_image = env["toolchain"]["reference"], env["runner"]["reference"]
         ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id,
-                       deadline=getattr(self.pool, "deadline", None)).layout()
+                       deadline=self.deadline).layout()
         link_tree(self.source, ws.path("src"))
         copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
         for h in lg.harness_sources:
@@ -674,7 +681,9 @@ class TriageStage:
             for crashes in groups:
                 self._timeout(1)
                 records.append(self._finding(lg, crashes, ws, env, image, runner_image))
-        except _BudgetExpired:
+        except ProviderRefusal:
+            raise
+        except (_BudgetExpired, BudgetExpired):
             logger.info("triage budget exhausted before the next finding in %s", lg.name)
         finally:
             ws.stop()
@@ -764,7 +773,7 @@ class TriageStage:
             audit, audit_result = {}, None
             for audit_no in range(cfg.max_rounds):
                 self._timeout(1)
-                audit_result = self.pool.run("crash_auditor", scope="triage", system=audit_system,
+                audit_result = self.pool.run("crash_auditor", scope="triage", system=audit_system, deadline=self.deadline,
                     task=audit_prompt, tools=prompts.ROLE_TOOLS["crash_auditor"],
                     session_root=ws.path("sessions"), subject=fid,
                     ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
@@ -820,7 +829,7 @@ class TriageStage:
             repository = contract.get("repository") or upstream.repository_name(self.source)
             self._timeout(1)
             lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
-                        cache_seconds=cfg.upstream_cache_seconds, deadline=getattr(self.pool, "deadline", None)) if cfg.upstream_lookup else
+                        cache_seconds=cfg.upstream_cache_seconds, deadline=self.deadline) if cfg.upstream_lookup else
                       {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)
@@ -828,13 +837,13 @@ class TriageStage:
             feedback, data = "", {}
             for attempt_no in range(1, cfg.max_rounds + 1):
                 self._timeout(1)
-                result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback,
+                result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback, deadline=self.deadline,
                     tools=prompts.ROLE_TOOLS["triager"], session_root=ws.path("sessions"), subject=fid,
                     ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
                          "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": self._timeout(cfg.reproduce_timeout_s),
-                         "repro_deadline": getattr(self.pool, "deadline", None),
+                         "repro_deadline": self.deadline,
                          "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
                          "security_rule_ids": [r["id"] for r in contract["active_rules"]],
                          "feedback_ids": [item["id"] for item in upstream_feedback],
@@ -888,7 +897,7 @@ class TriageStage:
                         review = {}
                         for review_no in range(cfg.max_rounds):
                             self._timeout(1)
-                            reviewed = self.pool.run("production_reviewer", scope="triage", system=review_system,
+                            reviewed = self.pool.run("production_reviewer", scope="triage", system=review_system, deadline=self.deadline,
                                 task=review_prompt, tools=prompts.ROLE_TOOLS["production_reviewer"],
                                 session_root=ws.path("sessions"), subject=fid,
                                 ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
@@ -939,7 +948,10 @@ class TriageStage:
                 rec["status"], rec["reason"] = "harness_only", data["production_notes"]
             elif data.get("production_notes") and not rec.get("production_review"):
                 rec["reason"] = data["production_notes"]
-        except _BudgetExpired as exc:
+        except ProviderRefusal as exc:
+            rec["status"], rec["reason"] = "needs_review", str(exc)
+            raise
+        except (_BudgetExpired, BudgetExpired) as exc:
             rec["status"], rec["reason"] = "needs_review", str(exc)
             logger.info("triage interrupted for %s: %s", fid, exc)
         except Exception as exc:  # noqa: BLE001 -- preserve the report even if one finding fails

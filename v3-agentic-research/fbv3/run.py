@@ -284,12 +284,18 @@ class Runner:
 
     # -- the run -----------------------------------------------------------------------
 
-    def _directed_deadline(self, groups_left: int) -> float | None:
+    def _group_deadline(self, groups_left: int) -> float | None:
+        if self.pool.deadline is None:
+            return None
+        now = time.monotonic()
+        return now + max(0.0, self.pool.deadline - now) / max(1, groups_left)
+
+    def _directed_deadline(self, groups_left: int, *, group_deadline: float | None = None) -> float | None:
         """Leave time to verify findings and let each remaining target run."""
         if self.pool.deadline is None:
             return None
         now = time.monotonic()
-        share = max(0.0, self.pool.deadline - now) / max(1, groups_left)
+        share = max(0.0, (group_deadline if group_deadline is not None else self._group_deadline(groups_left)) - now)
         reserve = min(float(self.task.triage.reserve_seconds), share / 2) if self.task.triage.enabled else 0.0
         available = min(float(self.task.directed.duration_seconds), max(0.0, share - reserve))
         self.store.emit("directed_budget", groups_left=groups_left,
@@ -435,11 +441,13 @@ class Runner:
                         end_reason = "stopped"
                         break
                     logger.info("directed stage on %s (%s)", lg.name, lg.binary)
+                    groups_left = len(groups) - group_no
+                    group_deadline = self._group_deadline(groups_left)
                     directed = DirectedRun(
                         task, lg, self.store, self.pool, run_id=self.run_id,
                         lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
                         runner_image=task.runner_image or task.builder_image, src_dir=src,
-                        llvm_dir=llvm, deadline=self._directed_deadline(len(groups) - group_no), stop=self.stop)
+                        llvm_dir=llvm, deadline=self._directed_deadline(groups_left, group_deadline=group_deadline), stop=self.stop)
                     self._groups.append(directed.run())
                     if task.triage.enabled and not self.stop.is_set():
                         from fbv3.triage import TriageStage
@@ -447,7 +455,7 @@ class Runner:
                         if "triage" not in self._stages:
                             self._stages.append("triage")
                         TriageStage(task, self.store, self.pool, run_id=self.run_id,
-                                    run_dir=self.run_dir, source=src).run(lg)
+                                    run_dir=self.run_dir, source=src, deadline=group_deadline).run(lg)
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except BudgetExpired as exc:
