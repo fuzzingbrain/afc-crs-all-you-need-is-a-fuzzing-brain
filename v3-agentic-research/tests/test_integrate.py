@@ -321,6 +321,21 @@ def test_the_builder_needs_a_tree_and_a_harness(tmp_path):
     assert not res.ok and "no harness source" in res.error
 
 
+def test_cancelled_source_build_preserves_existing_outputs(tmp_path):
+    import threading
+    from fbv3.budget import BudgetExpired
+    stopped = threading.Event()
+    stopped.set()
+    output = tmp_path / "build/out/saved"
+    output.parent.mkdir(parents=True)
+    output.write_bytes(b"previous build")
+    with pytest.raises(BudgetExpired):
+        workspace_build.build_workspace(base_image="img", source_dir=tmp_path,
+            build_sh="true", harness_files={"fuzz.c": HARNESS},
+            build_dir=tmp_path / "build", stopped=stopped)
+    assert output.read_bytes() == b"previous build"
+
+
 def test_generated_harness_paths_are_shell_quoted(tmp_path, monkeypatch):
     import shlex
     import subprocess

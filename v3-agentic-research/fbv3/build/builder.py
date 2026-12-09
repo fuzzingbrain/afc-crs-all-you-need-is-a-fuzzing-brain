@@ -195,11 +195,15 @@ def build_harness(
     cpus: float = 4.0,
     expected_binary: str = "",
     prune: bool = True,
+    stopped=None,
 ) -> BuildResult:
     """Compile ``source`` as ``overlay`` in ``builder_image`` into ``build_dir/out``.
 
     ``prune`` deletes the other fuzz targets build.sh produced; see ``prune_out``.
     """
+    if stopped is not None:
+        from fbv3.budget import remaining_timeout
+        remaining_timeout(timeout_s, stopped=stopped)
     if not overlay.startswith("/src/") or ".." in PurePosixPath(overlay).parts or ":" in overlay or "\0" in overlay:
         return BuildResult(False, sanitizer, "", error=f"overlay {overlay!r} must be a path under /src/")
     build_dir = Path(build_dir).resolve()
@@ -223,7 +227,7 @@ def build_harness(
         *docker.bind_mount(out_dir, "/out"), *docker.bind_mount(work_dir, "/work"),
         builder_image, "-c", script,
     ]
-    proc = docker.run_container(argv, timeout=timeout_s)
+    proc = docker.run_container(argv, timeout=timeout_s, **({"stopped": stopped} if stopped is not None else {}))
     log_file = out_dir / ".fbv3_build.log"
     log = log_file.read_text(errors="replace") if log_file.is_file() else ""
     log += proc.stderr.decode("utf-8", "replace")

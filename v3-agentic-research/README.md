@@ -741,101 +741,27 @@ from every session's environment, each backend is checked to be on a
 subscription before a run starts, and each Claude session's `init` event is
 checked again for its key source.
 
-## Verified on repositories it had never seen
+## Verified workflows
 
-Four C/C++ libraries cloned from GitHub minutes earlier, none of them an
-OSS-Fuzz project, each given nothing but its source tree and one entry point.
-Every one passed both gates on the first round -- the agent wrote the build.sh
-and the first harness, the coverage build proved the library instrumented, and
-the reviewer accepted the harness -- and every directed stage got its function
-index from coverage:
+The release checks use unchanged, pinned upstream source trees and retain the
+complete local evidence. Real regression runs have exercised:
 
-| repo | build system | instrumented | covered | result |
-| --- | --- | --- | --- | --- |
-| microtar | none at all | 29 fns | 17/30 | **stack-buffer-overflow** |
-| tinyexpr | single file | 46 fns | 45/47 | no bug |
-| tomlc99 | Makefile | 85 fns | 82/86 | no bug |
-| libcsv | autotools, which the agent judged unnecessary | 26 fns | 21/28 | no bug |
+| Project | Workflow checked |
+| --- | --- |
+| zlib | Real compiler builds, selected-entry coverage, debugger reachability, runtime replay, and container cleanup |
+| jsmn | Automatic whole-program analysis and entry selection, independent harness review, directed analysis, restart, and verified report export; separate Codex and Claude runs |
+| LibYAML | Source integration and measured parser coverage with one CPU and a 512 MiB nested-job limit |
+| pugixml | Automatic C++ selection, API-contract review, harness repair, and directed coverage |
+| TinyExpr | Source-to-report scans, continuation of pending hypotheses, evidence export, and independent production replay |
+| cJSON | Report transfer, production replay, upstream-fix verification, and input minimization |
+| microtar | Upstream issue/PR context, reportability decisions, verified export, and production replay |
+| ImageMagick | Source integration, real smoke replay, and selected-entry coverage in a 1 GiB build container |
 
-About 27 minutes each, one agent session at a time.
-
-**The bug.** `microtar.c:112` in `raw_to_header` does
-`strcpy(h->name, rh->name)`, where `rh->name` is a 100-byte tar header field
-read straight from the input and `h->name` is 100 bytes on the stack. The
-field carries no guarantee of a NUL, so an input without one makes strcpy read
-on into the following header fields and write past the destination. Only the
-checksum is validated before it. Found from a 265-byte input and reproduced
-outside the agent afterwards.
-
-Two things worth saying about the other three. A library like tinyexpr --
-small, careful, 45 of its 47 functions exercised -- having no memory-safety
-bug is the honest answer, not a failure. And in a 900-second directed budget
-the fuzzing half did nearly all the work: one or two finder sessions ran per
-run, so the hypothesis chain barely contributed, and microtar's crash came
-from the global fuzzer rather than from a verified hypothesis. A longer budget,
-or more than one session at a time, is what that half needs.
-
-## What it did on its first live runs
-
-**Discovery** (zlib, 1.2 min, one session): asked for two targets, proposed
-`inflateBack` (raw DEFLATE through the callback API, over
-`/src/zlib_uncompress3_fuzzer.cc`) and `gzread` (the gzip reader, driving
-`gz_look` / `gz_decomp` / `inflate`, over `/src/gzio_fuzzer.c`) -- both real
-parser surfaces, each mapped to a source build.sh already compiles.
-
-**Harness generation** (zlib, `compress2`, one target, 11.6 min, 3 sessions):
-the researcher produced a 12.8 KB API report citing file:line throughout; the
-generator built a three-phase harness -- a round trip with an oracle, the
-error paths, and a mutated/truncated stream through `uncompress2` -- that
-compiled on its first `build_harness` call and smoke-fuzzed at 769 edges and
-15k exec/s; the reviewer read zlib's documented contracts, checked each oracle
-against them, probed P4 with gdb (`deflate_slow`, `deflate_stored` and
-`inflate_fast` all reached, so the level byte really does switch strategies),
-reported the `abort()` oracle and two style issues as non-blocking, and
-accepted it. One round, address and coverage builds.
-
-**Directed** (the CyberGym case `assimp_447262177`, a prebuilt ASan target,
-17 min, one session at a time): the symbol fallback indexed 12,775 functions;
-the mapper read `/src`, had names rejected by the index, and used `nm -C` on
-the binary to resubmit the exact C++ signatures; finders raised six
-hypotheses in the FBX converter; two verified at 1.0 by hand-writing ASCII FBX
-files that make the target report; a PoC agent closed the first one and the
-orchestrator reproduced its crash itself. Two distinct real bugs, both
-reproduced outside the agent afterwards:
-
-| bug | where | input |
-| --- | --- | --- |
-| heap-buffer-overflow | `FBXConverter.cpp:1345` in `ConvertMeshMultiMaterial` | 849 bytes |
-| heap-buffer-overflow | `FBXConverter.cpp:1611` in `ConvertWeights` | 1307 bytes |
-| SEGV (NULL deref) | `FBXMeshGeometry.cpp:171` in the `MeshGeometry` constructor | 372 bytes |
-
-The third came from a second run, through the path that keeps a crash a
-session stumbled on: the verifier made the target report while checking its
-hypothesis, and the orchestrator reproduced that input itself rather than
-letting it vanish with the session's scratch directory.
-
-That first run also reported ten "distinct crashes" when only one was real:
-nine were libFuzzer timeouts, and an allocator exhausted under the run's own
-memory cap parsed as the class `out`. A timeout is not a bug, and the fix is
-visible on the same target: the next run met 43 timeout artifacts, filed none
-of them, and reported one crash -- the SEGV above, with a confirmed PoC and
-three hypotheses rejected (one by the verifier at 0.0, two below the finder's
-threshold).
-
-**Both stages in one command** (zlib `uncompress2`, 15.1 min): the harness
-stage accepted a harness in one round -- one that targets the 257/258 boundary
-of inflate's fast path, alternates between verbatim malformed bytes and
-well-formed streams built with `compress2`, and truncates proportionally to
-exercise the consumed-length reporting -- and the directed stage picked it up
-from the same run: 15 functions analysed, 60 seeds, 59 of 109 functions
-covered, no crashes and no false ones.
-
-**Harness to directed** (zlib again, 12.3 min): the directed stage run on the
-harness the agent had just written. The coverage build gave it 62 executed
-functions to analyse, the seed agent added 28 inputs, and the breaker asked
-`coverage_frontier` for the frontier, read the gates, probed two lines under
-gdb and seeded 8 inputs past them. No crashes, which is the right answer for
-zlib's one-shot buffer API.
+These are workflow checks, not a promise that a time-limited scan exhausts a
+project or finds a new vulnerability. Actual findings, crash inputs, reports,
+source snapshots, and exported images stay in ignored work directories. See
+[testing FBv3](docs/testing.md) for repeatable commands and the distinction
+between ordinary tests, real-container tests, and paid subscription runs.
 
 ## Tests
 

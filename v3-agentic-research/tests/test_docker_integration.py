@@ -323,6 +323,41 @@ def test_cancelling_a_foreground_replay_removes_its_real_container():
         docker.kill_session_containers(RUN_ID, "cancel-probe")
 
 
+def test_cancelling_a_source_build_preserves_its_log_and_removes_container(tmp_path):
+    from fbv3.build.workspace_build import build_workspace
+    stopped = threading.Event()
+    observed = []
+    build_dir = tmp_path / "build"
+    def cancel_when_started():
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            found = docker.run(["docker", "ps", "-q", "--filter", f"label=fbv3.run={RUN_ID}",
+                                "--filter", "label=fbv3.session=cancel-build"], timeout=5)
+            log = build_dir / "out/.fbv3_build.log"
+            if found.stdout.strip() and log.is_file() and b"build started" in log.read_bytes():
+                observed.append(found.stdout.decode().strip())
+                break
+            time.sleep(0.1)
+        stopped.set()
+    source = tmp_path / "source"
+    source.mkdir()
+    watcher = threading.Thread(target=cancel_when_started, daemon=True)
+    watcher.start()
+    try:
+        result = build_workspace(base_image=IMAGE, source_dir=source,
+            build_sh="#!/bin/bash\necho 'build started'\nsleep 120\n",
+            harness_files={"fuzz.c": HARNESS}, build_dir=build_dir,
+            run_id=RUN_ID, session_id="cancel-build", timeout_s=30,
+            memory_mb=256, cpus=1, stopped=stopped)
+        assert observed and not result.ok and result.infra == "timeout"
+        assert "build started" in Path(result.log_path).read_text()
+        assert docker.run(["docker", "inspect", observed[0]], timeout=10).returncode != 0
+    finally:
+        stopped.set()
+        watcher.join(timeout=20)
+        docker.kill_session_containers(RUN_ID, "cancel-build")
+
+
 def test_real_bind_mount_accepts_colons_commas_quotes_and_unicode(tmp_path):
     tag = image.ensure_image()
     root = tmp_path / 'workspace:comma," 中文'

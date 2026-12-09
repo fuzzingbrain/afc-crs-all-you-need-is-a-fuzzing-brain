@@ -451,12 +451,13 @@ class HarnessStage:
                 sanitizer=sanitizer, engine=self.task.engine, language=self.task.language,
                 run_id=self.run_id, timeout_s=self._timeout(self.task.integrate.build_timeout_s),
                 memory_mb=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus,
-                allow_network=self.task.integrate.allow_network, expected_binary=best["binary"])
+                allow_network=self.task.integrate.allow_network, expected_binary=best["binary"],
+                stopped=self.pool.stopped)
         return build_harness(builder_image=self.task.builder_image, overlay=best["overlay"],
                              source=best["code"], build_dir=build_dir, sanitizer=sanitizer,
                              engine=self.task.engine, language=self.task.language, run_id=self.run_id,
                              timeout_s=self._timeout(hc.build_timeout_s), memory_mb=hc.build_memory_mb,
-                             cpus=hc.build_cpus, expected_binary=best["binary"])
+                             cpus=hc.build_cpus, expected_binary=best["binary"], stopped=self.pool.stopped)
 
     def run(self, targets: list[Target], deadline: float | None = None) -> list[HarnessOutcome]:
         deadlines = [value for value in (deadline, getattr(self.pool, "deadline", None)) if value is not None]

@@ -80,9 +80,10 @@ class _OneOff:
     """A throwaway container, shaped like a Workspace for ``coverage`` to use."""
 
     def __init__(self, image: str, cov_out: Path, run_id: str = "", corpus_dir: Path | None = None,
-                 memory_mb: int = 1024, cpus: float = 1.0):
+                 memory_mb: int = 1024, cpus: float = 1.0, stopped=None):
         self.image, self.cov_out, self.run_id = image, Path(cov_out).resolve(), run_id
         self.memory_mb, self.cpus = memory_mb, cpus
+        self.stopped = stopped
         self.prof = Path(tempfile.mkdtemp(prefix="fbv3-prof-"))
         self._own_corpus = corpus_dir is None
         self.corpus = Path(corpus_dir).resolve() if corpus_dir is not None else Path(tempfile.mkdtemp(prefix="fbv3-corpus-"))
@@ -93,7 +94,8 @@ class _OneOff:
                "-e", "HOME=/tmp", "--network", "none", *docker.resource_args(self.memory_mb, self.cpus),
                *docker.bind_mount(self.cov_out, "/cov", "ro"), *docker.bind_mount(self.prof, "/ws/coverage"),
                *docker.bind_mount(self.corpus, "/corpus", "ro"), self.image, *argv[1:]]
-        return docker.run_container(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}))
+        return docker.run_container(cmd, timeout=timeout, **({"input": stdin} if stdin is not None else {}),
+                                    **({"stopped": self.stopped} if self.stopped is not None else {}))
 
     def cleanup(self) -> None:
         shutil.rmtree(self.prof, ignore_errors=True)
@@ -103,13 +105,13 @@ class _OneOff:
 
 def instrumented_functions(*, image: str, cov_out: Path, binary: str, run_id: str = "",
                            timeout_s: int = 900, corpus_dir: Path | None = None,
-                           memory_mb: int = 1024, cpus: float = 1.0) -> tuple[list, str]:
+                           memory_mb: int = 1024, cpus: float = 1.0, stopped=None) -> tuple[list, str]:
     """(project functions llvm-cov knows about, error).
 
     Empty with no error means the build is not instrumented: the library's
     translation units never reached the coverage mapping.
     """
-    one = _OneOff(image, cov_out, run_id, corpus_dir, memory_mb, cpus)
+    one = _OneOff(image, cov_out, run_id, corpus_dir, memory_mb, cpus, stopped)
     try:
         return coverage.collect_functions(one, coverage_binary=f"/cov/{binary}",
                                           corpus_dir="/corpus", timeout_s=timeout_s)
@@ -170,7 +172,7 @@ class IntegrateStage:
             build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
             language=self.task.language, run_id=self.run_id, timeout_s=build_timeout,
             memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
-            allow_network=self.cfg.allow_network, expected_binary=binary)
+            allow_network=self.cfg.allow_network, expected_binary=binary, stopped=self.pool.stopped)
         if not cov.ok:
             return ({"stage": "coverage_build", "error": cov.error},
                     "The same build.sh must also work for a coverage build (SANITIZER=coverage), "
@@ -180,7 +182,8 @@ class IntegrateStage:
         logger.info("%s: checking the project's coverage mapping (up to %ds)", slug, coverage_timeout)
         rows, err = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
                                            binary=cov.binary, run_id=self.run_id, timeout_s=coverage_timeout,
-                                           memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus)
+                                           memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
+                                           stopped=self.pool.stopped)
         if err:
             return ({"stage": "coverage_export", "error": err},
                     "The coverage build produced no usable coverage data: " + err[:1200])
@@ -231,7 +234,8 @@ class IntegrateStage:
             corpus = self.ws.to_host(g["smoke"]["corpus_dir"]) if g["smoke"].get("corpus_dir") else None
             reached, error = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
                 binary=cov.binary, run_id=self.run_id, corpus_dir=corpus,
-                timeout_s=pool_timeout(self.pool, 180), memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus)
+                timeout_s=pool_timeout(self.pool, 180), memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
+                stopped=self.pool.stopped)
             entry_gate = check_entry(reached, expected_entry, error=error)
             record["entry_reachability"] = entry_gate
             if not entry_gate["passed"]:
@@ -317,7 +321,7 @@ class IntegrateStage:
                         engine="libfuzzer", language=self.task.language, run_id=self.run_id,
                         timeout_s=timeout, memory_mb=self.cfg.build_memory_mb,
                         cpus=self.cfg.build_cpus, allow_network=self.cfg.allow_network,
-                        expected_binary=sub["binary"])
+                        expected_binary=sub["binary"], stopped=self.pool.stopped)
                     if extra.ok:
                         out.builds[san] = extra.out_dir
                     else:

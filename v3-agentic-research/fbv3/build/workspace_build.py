@@ -66,12 +66,16 @@ def build_workspace(
     allow_network: bool = False,
     expected_binary: str = "",
     prune: bool = True,
+    stopped=None,
 ) -> BuildResult:
     """Run an agent-written ``build.sh`` over ``source_dir`` in ``base_image``.
 
     ``harness_files`` maps a path relative to the source tree to its contents;
     a marker is compiled into each so a build that ignores them cannot pass.
     """
+    if stopped is not None:
+        from fbv3.budget import remaining_timeout
+        remaining_timeout(timeout_s, stopped=stopped)
     source_dir = Path(source_dir).resolve()
     if not source_dir.is_dir():
         return BuildResult(False, sanitizer, "", error=f"source tree {source_dir} does not exist")
@@ -115,7 +119,7 @@ def build_workspace(
         *docker.bind_mount(out_dir, "/out"),
         base_image, "-c", script,
     ]
-    proc = docker.run_container(argv, timeout=timeout_s)
+    proc = docker.run_container(argv, timeout=timeout_s, **({"stopped": stopped} if stopped is not None else {}))
 
     log_file = out_dir / ".fbv3_build.log"
     log = log_file.read_text(errors="replace") if log_file.is_file() else ""
