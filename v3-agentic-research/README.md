@@ -94,6 +94,9 @@ smaller crash input. It preserves the original, every candidate and full logs;
 `minimized.bin` appears only after three fresh harness replays match the saved
 fault. The original reviewed report remains unchanged. A smaller input still
 needs its own production verification before it replaces a submission PoC.
+Stack-overflow replays compare the repeated, source-located recursion cycle,
+because the exact frame where the stack is exhausted can move between runs.
+Other crash types retain their exact fault-location and stable-frame checks.
 
 `verify-fix` first rebuilds the original source and requires the independently
 reviewed production reproducer to match its saved fault. It applies the supplied

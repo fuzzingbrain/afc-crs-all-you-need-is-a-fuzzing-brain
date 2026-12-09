@@ -201,6 +201,28 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     return sorted(f for f, n in seen.items() if n > 1)
 
 
+def located_recursion_cycle(output: str, harness_names: Sequence[str] = ()) -> tuple:
+    """Repeated, source-located functions; independent of stack depth and rotation."""
+    counts: dict[tuple[str, str], int] = {}
+    for func, path, line in _frames(output):
+        if not line or int(line) <= 0 or _is_runtime_frame(func, path, harness_names):
+            continue
+        key = (func, path.rsplit("/", 1)[-1])
+        counts[key] = counts.get(key, 0) + 1
+    return tuple(sorted(key for key, count in counts.items() if count > 1))
+
+
+def replay_identity(output: str, harness_names: Sequence[str] = (),
+                    exit_code: Optional[int] = None) -> tuple:
+    """Keep exact frames except for a stack overflow's located recursion cycle."""
+    signature = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
+    if signature.crash_class == "stack-overflow":
+        cycle = located_recursion_cycle(output, harness_names)
+        if cycle:
+            return signature.crash_class, "recursion", cycle
+    return signature.crash_class, signature.frames
+
+
 def signal_class(exit_code: Optional[int]) -> str:
     """The crash class implied by how the process died, or "" if it did not die.
 

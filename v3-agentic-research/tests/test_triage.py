@@ -12,7 +12,7 @@ import pytest
 from fbv3 import report, triage
 from fbv3.config import Task
 from fbv3.directed.loop import LogicGroup
-from fbv3.fuzz.signature import compute_signature
+from fbv3.fuzz.signature import compute_signature, recursion_cycle, replay_identity
 from fbv3.store import Store
 
 TRACE = """ERROR: AddressSanitizer: heap-buffer-overflow
@@ -58,6 +58,39 @@ def test_production_reproduction_must_match_the_original_fault():
     unlocated = {**expected, "top_frames": []}
     assert triage.same_fault(unlocated, TRACE, 1, allow_unlocated=True)
     assert not triage.same_fault(unlocated, TRACE, 1)
+
+
+def recursive_trace(rotation=0, line=10, file="tree.c", functions=("walk", "visit")):
+    frames = [functions[(i + rotation) % len(functions)] for i in range(8)]
+    return "ERROR: AddressSanitizer: stack-overflow\n" + "".join(
+        f"    #{i} 0x123 in {name} /src/{file}:{line + i}:1\n" for i, name in enumerate(frames))
+
+
+def test_recursive_fault_matches_a_located_cycle_despite_stack_rotation():
+    original = recursive_trace()
+    sig = compute_signature(original)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames),
+                "cycle": recursion_cycle(original)}
+    rotated = recursive_trace(rotation=1, line=40)
+    assert triage.same_fault(expected, rotated, 1)
+    assert replay_identity(original) == replay_identity(rotated)
+    assert not triage.same_fault(expected, recursive_trace(file="unrelated.c"), 1)
+    assert not triage.same_fault(expected, recursive_trace(functions=("other",)), 1)
+    assert not triage.same_fault(expected, original.replace("stack-overflow", "heap-buffer-overflow"), 1)
+    single = "ERROR: AddressSanitizer: stack-overflow\n    #0 0x123 in walk /src/tree.c:10:1\n"
+    assert not triage.same_fault(expected, single, 1)
+    assert replay_identity(original) != replay_identity(recursive_trace(functions=("walk", "another")))
+
+
+def test_recursive_triage_reaches_production_review_with_rotated_frames(tmp_path, monkeypatch):
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
+        original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
+                                                       for i in range(4)])
+    assert records[0]["stable_replay"]["passed"]
+    assert len(records[0]["stable_replay"]["attempts"]) == 3
+    assert records[0]["production_verified"]
+    assert records[0]["security_gate"]["decision"] == "needs_review"
+    assert summary["reportable_bugs"] == 0
 
 
 def test_dedup_ignores_outer_callers_but_keeps_distinct_fault_lines():
@@ -332,7 +365,7 @@ def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, mon
 
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
-                    prior_disclosure=False, replay_matches=True):
+                    prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -346,10 +379,13 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     harness.write_text("/* existing harness */\n")
     art = tmp_path / "crash.bin"
     art.write_bytes(b"input")
-    fields = crash_fields()
+    sig = compute_signature(original_trace)
+    fields = {"signature": sig.key, "signature_short": sig.short,
+              "crash_class": sig.crash_class, "top_frames": list(sig.frames)}
     store.add_crash("fuzz", fields["signature"], fields["signature_short"],
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
-                    top_frames=fields["top_frames"], output_tail=TRACE)
+                    top_frames=fields["top_frames"], output_tail=original_trace,
+                    cycle=recursion_cycle(original_trace) if sig.crash_class == "stack-overflow" else [])
     if prior_disclosure:
         fid = "fuzz-" + fields["signature_short"]
         previous = run_dir / "results/findings" / fid
@@ -373,6 +409,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     stopped = threading.Event()
     def reproduce(**kw):
         original_replays.append(kw)
+        if replay_traces is not None:
+            return replay_traces[len(original_replays) - 1], 1
         if stop_after_replay and len(original_replays) == stop_after_replay:
             stopped.set()
         return (TRACE.replace("parse_record", "other_fault") if not replay_matches or (flaky and len(original_replays) == 3) else TRACE, 1)

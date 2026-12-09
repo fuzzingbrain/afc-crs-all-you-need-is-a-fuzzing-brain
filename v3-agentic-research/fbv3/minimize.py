@@ -13,7 +13,7 @@ from fbv3.budget import remaining_timeout
 from fbv3.bundles import verify_bundle
 from fbv3.config import ConfigError
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
-from fbv3.fuzz.signature import compute_signature
+from fbv3.fuzz.signature import compute_signature, replay_identity
 from fbv3.provenance import runtime_info
 from fbv3.sandbox import docker
 
@@ -100,7 +100,7 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
                                    artifact=candidate, run_id=run_id, timeout_s=remaining_timeout(min(120, timeout_s), deadline))
             (root / f"candidate-replay-{number}.log").write_text(text)
             signature = compute_signature(text, exit_code=code)
-            identity = (signature.crash_class, signature.frames)
+            identity = replay_identity(text, exit_code=code)
             if baseline is None:
                 baseline = identity
             attempts.append({"exit_code": code, "matched": triage.same_fault(expected, text, code) and identity == baseline,

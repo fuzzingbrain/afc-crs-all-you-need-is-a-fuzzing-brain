@@ -20,7 +20,7 @@ from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
-from fbv3.fuzz.signature import compute_signature
+from fbv3.fuzz.signature import compute_signature, located_recursion_cycle, replay_identity
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 
@@ -68,6 +68,13 @@ def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *,
         return allow_unlocated
     if not actual.frames:
         return False
+    if actual.crash_class == "stack-overflow":
+        cycle = set(expected.get("cycle") or expected.get("recursion_cycle") or [])
+        if not cycle:
+            cycle = {f[0] for f in frames if sum(other[0] == f[0] for other in frames) > 1}
+        located = {(fn, Path(path).name) for fn, path, line in frames if fn in cycle and int(line) > 0}
+        if located:
+            return bool(located & set(located_recursion_cycle(output, harness_names)))
     got, want = actual.frames[0], frames[0]
     if got[0] != want[0] or Path(got[1]).name != Path(want[1]).name:
         return False
@@ -532,7 +539,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         if item.get("citations"):
             lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
     stable = record.get("stable_replay") or {}
-    lines += ["", "### Reproduction stability", "", f"Identical harness replays: **{sum(bool(a.get('matched')) for a in stable.get('attempts', []))}/{len(stable.get('attempts', []))}**.",
+    lines += ["", "### Reproduction stability", "", f"Matching harness replays: **{sum(bool(a.get('matched')) for a in stable.get('attempts', []))}/{len(stable.get('attempts', []))}**.",
               "", "### Independent production review", ""]
     production_review = record.get("production_review") or {}
     for key in sorted(upstream.PRODUCTION_CHECKS):
@@ -760,7 +767,7 @@ class TriageStage:
                     timeout_s=self._timeout(120), stopped=self.pool.stopped)
                 replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code)
                 located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
-                identity = (replay_sig.crash_class, replay_sig.frames)
+                identity = replay_identity(replay_output, lg.names(), replay_code)
                 if baseline is None:
                     baseline = identity
                 stable = bool(located and identity == baseline)
@@ -772,7 +779,7 @@ class TriageStage:
             rec["stable_replay"] = {"passed": all(r["matched"] for r in replays), "attempts": replays}
             _json(dest / "replays/result.json", rec["stable_replay"])
             if not rec["stable_replay"]["passed"]:
-                rec["status"], rec["reason"] = "unstable", "The original input did not reproduce identical located top frames on every replay."
+                rec["status"], rec["reason"] = "unstable", "The original input did not reproduce the same located fault on every replay."
                 return rec
             evidence["stable_replay"] = rec["stable_replay"]
             repository = contract.get("repository") or upstream.repository_name(self.source)
