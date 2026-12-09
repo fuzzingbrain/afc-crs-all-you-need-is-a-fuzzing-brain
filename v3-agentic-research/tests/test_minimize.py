@@ -61,6 +61,23 @@ def test_no_smaller_input_is_reported_without_claiming_reproduction(tmp_path, mo
     assert "No smaller" in result["reason"]
 
 
+@pytest.mark.parametrize("failed_attempt", [1, 2])
+def test_incomplete_replays_keep_inputs_and_explain_the_interruption(tmp_path, monkeypatch, failed_attempt):
+    root, _, _ = saved_report(tmp_path)
+    runner(monkeypatch)
+    calls = []
+    def replay(**kw):
+        calls.append(kw["artifact"])
+        return ("Killed", 137) if len(calls) == failed_attempt else (TRACE, 1)
+    monkeypatch.setattr(minimize, "reproduce", replay)
+    out = tmp_path / "smaller"
+    result = minimize.minimize_report(root, output=out)
+    assert not result["reduced"] and "did not complete" in result["reason"]
+    assert "resource limit" in result["incomplete_reason"]
+    assert (out / "original.bin").read_bytes() == b"input"
+    assert (out / "candidate.bin").is_file() == (failed_attempt > 1)
+
+
 def test_minimized_replays_must_keep_identical_top_frames(tmp_path, monkeypatch):
     root, _, _ = saved_report(tmp_path)
     runner(monkeypatch)

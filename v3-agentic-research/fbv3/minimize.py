@@ -69,7 +69,9 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
                                artifact=artifact, run_id=run_id, timeout_s=remaining_timeout(min(120, timeout_s), deadline))
         (root / "original-replay.log").write_text(text)
         if not triage.same_fault(expected, text, code):
-            result["reason"] = "The original input no longer reproduces the saved fault."
+            result["incomplete_reason"] = triage.failure_reason(text, code)
+            result["reason"] = ("The original replay did not complete: " + result["incomplete_reason"] + "."
+                                if result["incomplete_reason"] else "The original input no longer reproduces the saved fault.")
             return result
         minimizer_seconds = remaining_timeout(timeout_s, deadline)
         argv = ["docker", "run", "--rm", "--entrypoint", "", *docker.label_args(run_id, "minimize"),
@@ -106,6 +108,7 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
             attempts.append({"exit_code": code, "matched": triage.same_fault(expected, text, code) and identity == baseline,
                              "signature": signature.key, "top_frames": list(signature.frames)})
             if not attempts[-1]["matched"]:
+                attempts[-1]["incomplete_reason"] = triage.failure_reason(text, code)
                 break
         result["attempts"] = attempts
         result["matched"] = len(attempts) == 3 and all(item["matched"] for item in attempts)
@@ -113,7 +116,9 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
             shutil.copy2(candidate, root / "minimized.bin")
             result.update(reduced=True, reason="Three independent harness replays matched the saved fault. Production verification remains specific to the original input.")
         else:
-            result["reason"] = "The smaller candidate did not stably reproduce the same located fault."
+            result["incomplete_reason"] = attempts[-1].get("incomplete_reason", "")
+            result["reason"] = ("The candidate replay did not complete: " + result["incomplete_reason"] + "."
+                                if result["incomplete_reason"] else "The smaller candidate did not stably reproduce the same located fault.")
     except Exception as exc:
         result["error"] = str(exc)
         raise

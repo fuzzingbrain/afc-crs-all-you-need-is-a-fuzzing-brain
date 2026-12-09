@@ -191,8 +191,10 @@ def reproduce_report(args) -> int:
     result = replay_report(Path(args.report_path), finding_id=args.finding or "", harness=args.harness,
         image=args.image or "", allow_image_change=args.allow_image_change, timeout_s=args.timeout,
         output=Path(args.output) if args.output else None, deadline=deadline)
+    outcome = "reproduced" if result["matched"] else "replay incomplete" if result.get("incomplete_reason") else "not reproduced"
+    detail = " (" + result["incomplete_reason"] + ")" if result.get("incomplete_reason") else ""
     print(json.dumps(result, indent=2) if args.json else
-          f"{'reproduced' if result['matched'] else 'not reproduced'} {result['finding_id']}: {result['output']}")
+          f"{outcome} {result['finding_id']}{detail}: {result['output']}")
     return 0 if result["matched"] else 1
 
 

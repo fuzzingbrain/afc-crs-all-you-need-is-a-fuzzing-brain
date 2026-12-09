@@ -80,6 +80,16 @@ def test_harness_replay_requires_matching_fault(tmp_path, monkeypatch):
     assert (tmp_path / "out/output.log").is_file()
 
 
+def test_cli_explains_incomplete_harness_replay(tmp_path, monkeypatch, capsys):
+    root, _, image = saved_report(tmp_path)
+    monkeypatch.setattr(triage, "_image_ref", lambda value, **kw: image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    monkeypatch.setattr(replay, "reproduce", lambda **kw: ("Killed", 137))
+    assert cli.main(["reproduce", str(root), "--harness", "-o", str(tmp_path / "out")]) == 1
+    message = capsys.readouterr().out
+    assert "replay incomplete" in message and "resource limit" in message
+
+
 def test_source_extraction_rejects_escape_links(tmp_path):
     path = tmp_path / "bad.tar.gz"
     with tarfile.open(path, "w:gz") as archive:

@@ -176,6 +176,7 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
                 artifact=artifact, afl=is_afl_target(runtime, binary), run_id=run_id, timeout_s=remaining_timeout(timeout_s, deadline))
             (root / "output.log").write_text(text)
             result.update(exit_code=code, matched=triage.same_fault(expected, text, code))
+            result["incomplete_reason"] = "" if result["matched"] else triage.failure_reason(text, code)
         else:
             bundle = finding / "reproducer"
             if not (bundle / "reproduce.sh").is_file():

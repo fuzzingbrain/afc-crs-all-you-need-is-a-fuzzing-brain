@@ -13,7 +13,16 @@ from pathlib import Path
 from fbv3 import replay, triage
 from fbv3.budget import BudgetExpired, remaining_timeout, run_process
 from fbv3.config import ConfigError
+from fbv3.fuzz.replay_status import failure_reason
 from fbv3.sandbox import docker
+
+
+def _clean_attempt(attempt: dict, expected_exit_codes) -> bool:
+    code = attempt.get("exit_code")
+    return (type(code) is int and code in expected_exit_codes and not attempt.get("crash_class")
+            and not attempt.get("matched") and not attempt.get("incomplete_reason")
+            and attempt.get("phase") not in ("input", "build")
+            and not failure_reason(attempt.get("output_tail") or "", code))
 
 
 def evidence_fingerprint(root: Path, *, deadline: float | None = None) -> str:
@@ -93,7 +102,8 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
             # this result so attaching it cannot disclose unrelated findings.
             shutil.rmtree(root / "baseline/report")
         if not baseline["matched"]:
-            result["reason"] = "The original source did not reproduce the saved fault."
+            result["reason"] = ("The original production replay did not complete: " + baseline["incomplete_reason"] + "."
+                                if baseline.get("incomplete_reason") else "The original source did not reproduce the saved fault.")
             return result
         source = snapshot_source(root / "baseline/source/src", root / "patched-source", deadline=deadline)
         command = ["git", "-C", str(source), "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false", "apply"]
@@ -110,7 +120,7 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
                 artifact=evidence / "crash_input.bin", bundle=evidence / "reproducer",
                 out=root / f"patched-{number}", expected=expected, run_id=run_id,
                 timeout_s=remaining_timeout(timeout_s, deadline))
-            attempt["clean"] = attempt["exit_code"] in expected_exit_codes and not attempt["crash_class"]
+            attempt["clean"] = _clean_attempt(attempt, expected_exit_codes)
             result["attempts"].append(attempt)
             if not attempt["clean"]:
                 break
@@ -143,7 +153,7 @@ def inspect_saved(directory: Path, record: dict, environment: dict, *, deadline:
             not (result.get("baseline") or {}).get("matched") or
             not codes or any(type(code) is not int or not 0 <= code <= 125 for code in codes) or
             len(attempts) != result.get("required_attempts") or not 1 <= len(attempts) <= 10 or
-            any(not item.get("clean") or item.get("crash_class") or item.get("exit_code") not in codes for item in attempts)):
+            any(not item.get("clean") or not _clean_attempt(item, codes) for item in attempts)):
         raise ConfigError("fix verification did not pass for this finding")
     expected = {"input_sha256": record.get("input_sha256"),
                 "source_archive_sha256": environment.get("source_sha256"),
