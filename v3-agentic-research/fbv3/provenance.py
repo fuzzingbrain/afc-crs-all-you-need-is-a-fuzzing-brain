@@ -5,9 +5,41 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import platform
+import re
 import sys
+import urllib.parse
 from functools import lru_cache
 from pathlib import Path
+
+
+def source_web_links(info: dict) -> dict[str, str]:
+    """Link recorded source identities without guessing a forge or revision."""
+    from fbv3.policy import github_repository
+    from fbv3.source import public_repository_url
+    remote = info.get("source_repository_url") or ""
+    if not isinstance(remote, str):
+        return {}
+    repository = github_repository(remote)
+    legacy = info.get("source_repository") or ""
+    if not remote and isinstance(legacy, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", legacy):
+        repository = github_repository("https://github.com/" + legacy)
+    base, commit_path = "", "/commit/"
+    if repository:
+        base = "https://github.com/" + repository
+    else:
+        parsed = urllib.parse.urlsplit(public_repository_url(remote))
+        path = parsed.path.strip("/").removesuffix(".git")
+        if (parsed.hostname == "gitlab.com" and parsed.port in (None, {"http": 80, "https": 443, "ssh": 22, "git": 9418}.get(parsed.scheme))
+                and re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path)
+                and all(part not in (".", "..") for part in path.split("/"))):
+            base, commit_path = "https://gitlab.com/" + path, "/-/commit/"
+    if not base:
+        return {}
+    result = {"repository": base}
+    commit = info.get("source_commit") or ""
+    if isinstance(commit, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit):
+        result["commit"] = base + commit_path + commit
+    return result
 
 
 def source_fingerprint(source: Path, *, deadline=None, stopped=None) -> str:

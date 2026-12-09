@@ -585,11 +585,19 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     # JSON values are valid YAML scalars/collections; no runtime YAML dependency is needed.
     atomic_text(dest / "vuln.yaml", "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in fields.items()) + "\n")
     trace = (dest / "sanitizer.log").read_text(errors="replace") if (dest / "sanitizer.log").is_file() else crash.get("output_tail", "")
+    from fbv3.provenance import source_web_links
+    source_links = source_web_links(environment)
+    source_references = (["Repository: [upstream source](" + source_links["repository"] + ")."] if source_links else [])
+    if source_links.get("commit"):
+        source_references.append("Revision: [recorded commit](" + source_links["commit"] + ").")
+    if environment.get("source_dirty"):
+        source_references.append("The preserved source includes local changes; the commit identifies its base revision.")
     lines = [f"# {title}", "", f"Triage status: **{record['status']}**", "", "## Summary", "",
              data.get("summary") or "A crash was observed; the security impact still needs review.",
              "", "## Details", "", "### Root Cause", "", data.get("root_cause") or "Not established.",
              "", "### Harness and entry-point validity", "", data.get("harness_review") or "Not reviewed.",
              "", "### Affected code and version", "", f"Commit: `{environment.get('source_commit') or 'unknown'}`.",
+             *source_references,
              data.get("affected_component") or "", data.get("feature_validity") or "",
              *[f"- Dependency `{item['path']}`: `{item.get('source_repository') or item.get('source_repository_url') or 'local checkout'}` at "
                f"`{item['source_commit']}`" + (" (modified working tree)" if item.get("source_dirty") else "")
