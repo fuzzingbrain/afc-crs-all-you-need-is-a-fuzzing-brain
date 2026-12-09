@@ -1077,6 +1077,8 @@ class DirectedRun:
             # reporting (a harness this slow explores badly) but not bug counts.
             "artifacts_skipped": dict(self._monitor.skipped) if self._monitor else {},
             "seeds": self.store.seed_count(self.lg.name),
+            "corpus_inputs": sum(path.is_file() for path in self.ws.path("fuzz/global/corpus").iterdir())
+                             if self.ws.path("fuzz/global/corpus").is_dir() else 0,
             "coverage_final": final,
             "coverage_final_error": err,
             "elapsed_s": round(time.monotonic() - self._t0, 1),

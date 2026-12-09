@@ -143,7 +143,9 @@ remaining stage time after new model work no longer fits.
 
 Scans, triage, and `view` end with a terminal findings table. Run
 `fbv3 summary RUN_DIR` to print just that summary, or add `--json` for structured
-counts and finding rows. The table shows verification results and upstream
+counts and finding rows. The summary shows selected entry points, analysed functions, measured function coverage,
+and the saved global corpus size. Agent-generated seed counts remain separate
+from corpus inputs imported from the project or produced by the fuzzer. The findings table shows verification results and upstream
 status; numbered entries retain complete report paths, issue links, and blocking
 reasons. Unfinished runs also show pending verification, PoC, harness, and raw-input
 work with copyable continuation commands. Docker displays paths on the host. Every generated report also includes

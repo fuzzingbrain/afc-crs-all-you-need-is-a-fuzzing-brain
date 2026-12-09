@@ -284,7 +284,8 @@ def render(summary: dict) -> str:
         for g in s["logic_groups"]:
             lines.append(f"  {g.get('lg', '?'):<28} functions {g.get('functions_analysed', 0):<4}"
                          f" VHs {g.get('vhs', 0):<4} PoCs {g.get('pocs', 0):<3}"
-                         f" crashes {g.get('crashes', 0):<3} seeds {g.get('seeds', 0)}"
+                         f" crashes {g.get('crashes', 0):<3} agent seeds {g.get('seeds', 0)}"
+                         + (f"  corpus {g['corpus_inputs']}" if "corpus_inputs" in g else "")
                          + (f"  ({g['functions_reused']} prior analyses reused)" if g.get("functions_reused") else ""))
     v = s["vhs"]
     lines.append(f"\nVHs: {v['total']} total, {v['with_poc']} with a PoC"
@@ -506,6 +507,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                      f"{cf.get('functions_covered', '?')} of {ci.get('functions_total', '?')} functions")
         L.append(f"- {lg.get('seeds', 0)} agent seeds, {lg.get('functions_analysed', 0)} function(s) "
                  f"analysed of {lg.get('functions_queued', 0)} queued")
+        if "corpus_inputs" in lg:
+            L.append(f"- {lg['corpus_inputs']} saved global corpus inputs")
         if lg.get("functions_reused"):
             L.append(f"- {lg['functions_reused']} completed function analyses reused from the identical saved binary")
         if lg.get("artifacts_skipped"):

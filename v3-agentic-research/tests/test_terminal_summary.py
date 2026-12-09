@@ -66,6 +66,29 @@ def test_entry_point_table_shows_selection_and_copyable_architecture_path(tmp_pa
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
 
 
+def test_explicit_entry_outside_the_model_ranking_remains_visible():
+    summary = {"program_analysis": {"status": "completed", "analysis": {
+        "candidates": [{"function": "recommended", "rank": 1}]}, "selection": {
+        "source": "user_requested", "targets": [{"function": "chosen", "description": "User's target"}]}}}
+    entries = terminal_summary.data(summary)["program"]["entries"]
+    assert entries[-1] == {"function": "chosen", "rank": None, "selected": True, "reason": "User's target"}
+    output = terminal_summary.render(summary, width=60)
+    assert "Selected: chosen" in output and "User's target" in output
+    assert "| -    | chosen" in output
+
+
+def test_hunt_table_distinguishes_coverage_corpus_and_reused_analysis():
+    summary = {"logic_groups": [{"lg": "parse", "functions_analysed": 3, "functions_reused": 2,
+        "functions_queued": 9, "seeds": 0, "corpus_inputs": 1163,
+        "coverage_initial": {"functions_total": 830, "functions_covered": 120},
+        "coverage_final": {"functions_covered": 275}}, {"lg": "legacy", "functions_analysed": 0}]}
+    targets = terminal_summary.data(summary)["targets"]
+    assert targets[0]["corpus_inputs"] == 1163 and targets[0]["agent_seeds"] == 0
+    output = terminal_summary.render(summary, width=60)
+    assert "HUNT TARGETS" in output and "5/11" in output and "275/830" in output and "1163" in output
+    assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
+
+
 def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkeypatch):
     root = tmp_path / "run with spaces"
     root.mkdir()

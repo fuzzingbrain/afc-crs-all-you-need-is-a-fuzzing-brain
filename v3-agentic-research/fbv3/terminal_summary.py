@@ -66,13 +66,29 @@ def data(summary: dict) -> dict:
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None
     analyzed = summary.get("program_analysis") or {}
-    selected = {item.get("function") for item in (analyzed.get("selection") or {}).get("targets") or []}
+    selection = (analyzed.get("selection") or {}).get("targets") or []
+    selected = {item.get("function") for item in selection}
     program = {"status": analyzed.get("status") or "", "language": summary.get("language") or "",
                "report": absolute_path(root / "results/program/program.md") if root and analyzed else "",
                "entries": [{"function": item.get("function") or "", "rank": item.get("rank", number),
                             "selected": item.get("function") in selected,
                             "reason": item.get("selection_reason") or ""}
                            for number, item in enumerate((analyzed.get("analysis") or {}).get("candidates") or [], 1)]}
+    listed = {entry["function"] for entry in program["entries"]}
+    for item in selection:
+        function = item.get("function") or ""
+        if function and function not in listed:
+            program["entries"].append({"function": function, "rank": None, "selected": True,
+                                       "reason": item.get("description") or "Selected explicitly for this run."})
+            listed.add(function)
+    targets = []
+    for group in summary.get("logic_groups") or []:
+        covered = group.get("coverage_final") or group.get("coverage_initial") or {}
+        total = covered.get("functions_total", (group.get("coverage_initial") or {}).get("functions_total"))
+        targets.append({"name": group.get("lg") or "", "analysed": group.get("functions_analysed", 0),
+                        "planned": group.get("functions_queued"), "reused": group.get("functions_reused", 0),
+                        "functions_covered": covered.get("functions_covered"), "functions_total": total,
+                        "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs")})
     editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
     if editable and summary.get("status") != "running":
         from fbv3.display import absolute_path, cli_command
@@ -100,6 +116,7 @@ def data(summary: dict) -> dict:
                 "crash_groups": summary.get("distinct_bugs", len(findings)),
                 "confirmed": sum(f.get("status") == "confirmed" for f in findings),
                 "reportable": sum(row["reportable"] for row in rows)}, "findings": rows, "program": program,
+            "targets": targets,
             "end_reason": summary.get("end_reason") or "", "remaining_work": work, "next_steps": actions}
 
 
@@ -120,7 +137,8 @@ def render(summary: dict, *, width: int | None = None) -> str:
                   + ("; language: " + _clean(program["language"]) if program["language"] else "")]
         if program["entries"]:
             lines.append(_table(("Rank", "Function", "Selected"),
-                [[entry["rank"], entry["function"], "yes" if entry["selected"] else "-"] for entry in program["entries"]],
+                [[entry["rank"] if entry["rank"] is not None else "-", entry["function"],
+                  "yes" if entry["selected"] else "-"] for entry in program["entries"]],
                 (4, width - 25, 11)))
             for entry in program["entries"]:
                 if entry["selected"]:
@@ -129,6 +147,16 @@ def render(summary: dict, *, width: int | None = None) -> str:
                         lines.append(textwrap.fill("Reason: " + _clean(entry["reason"]), width))
         if program["report"]:
             lines.append("Architecture report: " + _clean(program["report"]))
+    if result["targets"]:
+        def ratio(current, total):
+            return (str(current) if current is not None else "-") + "/" + (str(total) if total is not None else "-")
+        lines += ["", "HUNT TARGETS", _table(("Target", "Analysed", "Coverage", "Corpus"),
+            [[target["name"], ratio(target["analysed"] + target["reused"],
+                                   target["planned"] + target["reused"] if target["planned"] is not None else None),
+              ratio(target["functions_covered"], target["functions_total"]),
+              target["corpus_inputs"] if target["corpus_inputs"] is not None else "-"]
+             for target in result["targets"]], (width - 43, 10, 10, 10)),
+            "Analysed includes reused function analyses. Corpus counts saved global inputs."]
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
         lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Triage", "Raw inputs"),

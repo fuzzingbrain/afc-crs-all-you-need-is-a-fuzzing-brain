@@ -721,9 +721,15 @@ def test_the_summary_counts_functions_a_finder_reached_not_queued(tmp_path):
     assert len(run._queued_fns) == 5
     pool.files["finder"] = {"vhs.jsonl": []}
     run._finder({"name": "f0", "file": "/src/a.c", "start_line": 0, "end_line": 4})
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    (corpus / "project-input").write_bytes(b"valid input")
+    (corpus / "fuzzer-input").write_bytes(b"another input")
+    (corpus / "metadata").mkdir()
     report = run._finish()
     assert report["functions_analysed"] == 1
     assert report["functions_queued"] == 5
+    assert report["corpus_inputs"] == 2 and report["seeds"] == 0
 
 
 def test_a_skipped_finder_is_not_counted_as_analysed(tmp_path):
