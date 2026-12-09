@@ -62,7 +62,7 @@ def refresh_metadata(store, root: Path) -> list[str]:
 def recover(store, root: Path) -> list[dict]:
     from fbv3.evidence import inspect_evidence
     from fbv3.history import record_revision
-    from fbv3.triage import _json, _read
+    from fbv3.triage import _json, _read, write_finding
     actions = []
     root = root.resolve()
     previous_records = {item["id"]: item for item in store.triages()}
@@ -94,8 +94,13 @@ def recover(store, root: Path) -> list[dict]:
                 return None
         current = complete(dest)
         if current is not None:
+            if current.get("triage_state") == "running":
+                current.update(status="needs_review", triage_state="interrupted",
+                    reason="Triage was interrupted; the last complete submission and reproduction attempts were recovered.")
+                write_finding(dest, current, _read(dest / "crash.json"),
+                              _read(root / "results/environment/manifest.json"))
             store.set_triage(fid, lg, current["status"], current)
-            action = "finished"
+            action = "checkpoint" if current.get("triage_state") == "interrupted" else "finished"
         else:
             archived = root / "results/history" / (fid + "-interrupted-" + uuid.uuid4().hex[:12])
             archived.parent.mkdir(parents=True, exist_ok=True)

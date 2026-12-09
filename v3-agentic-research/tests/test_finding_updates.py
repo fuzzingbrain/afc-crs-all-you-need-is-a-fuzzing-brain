@@ -45,6 +45,21 @@ def test_published_complete_finding_finishes_the_database_update(tmp_path):
     store.close()
 
 
+def test_published_triage_checkpoint_recovers_as_interrupted_work(tmp_path):
+    root, dest, record, store = prepared(tmp_path)
+    journal = finding_updates.begin(root, "f", "f", None)
+    updated = {**record, "triage_state": "running", "analysis": {
+        "title": "Saved partial analysis", "root_cause": "parse.c:42", "production_notes": "Build still pending"}}
+    triage._json(dest / "triage.json", updated)
+    assert finding_updates.recover(store, root) == [{"finding_id": "f", "action": "checkpoint"}]
+    restored = store.triages()[0]
+    assert restored["triage_state"] == "interrupted" and restored["status"] == "needs_review"
+    assert restored["analysis"] == updated["analysis"] and "were recovered" in restored["reason"]
+    assert "Saved partial analysis" in (dest / "report.md").read_text()
+    assert not journal.exists()
+    store.close()
+
+
 def test_recover_repairs_a_finished_run_with_a_pending_finding_update(tmp_path, monkeypatch):
     root, dest, record, store = prepared(tmp_path)
     finding_updates.begin(root, "f", "f", None)
