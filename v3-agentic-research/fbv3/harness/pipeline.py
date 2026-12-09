@@ -55,6 +55,7 @@ class HarnessOutcome:
     notes: str = ""
     description: str = ""
     entries: tuple[str, ...] = ()
+    corpus_dirs: tuple[str, ...] = ()
 
     @property
     def usable(self) -> bool:
@@ -66,6 +67,20 @@ def _read_json(path: Path) -> dict:
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return {}
+
+
+def preserve_smoke_corpus(ws, slug: str, gate_result: dict) -> tuple[str, ...]:
+    """Keep the independent smoke inputs as the target's initial fuzz corpus."""
+    saved = gate_result.get("smoke", {}).get("corpus_dir", "")
+    if not saved.startswith("/ws/"):
+        return ()
+    source = ws.path(saved.removeprefix("/ws/"))
+    if not source.resolve().is_relative_to(ws.path("logs").resolve()) or not source.is_dir():
+        return ()
+    from fbv3.fuzz.corpus import import_directories
+    destination = ws.path(f"final/{slug}/corpus")
+    import_directories([source], destination)
+    return (str(destination),)
 
 
 def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness_names: list[str]) -> dict:
@@ -344,6 +359,7 @@ class HarnessStage:
         src.write_text(best["code"])
         outcome.overlay, outcome.binary, outcome.source_path = best["overlay"], best["binary"], str(src)
         outcome.builds, outcome.notes = builds, best.get("notes", "")
+        outcome.corpus_dirs = preserve_smoke_corpus(self.ws, slug, best["gate"])
         self.store.set_harness(slug, outcome.status, overlay=best["overlay"], binary=best["binary"],
                                source_path=str(src), builds=builds, rounds=outcome.rounds, notes=outcome.notes)
         return outcome

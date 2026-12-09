@@ -964,12 +964,15 @@ def test_the_stage_length_bounds_each_session_in_it(tmp_path):
     assert very_short._enough_time("finder")
 
 
-def test_short_directed_window_keeps_real_fuzzers_working_when_no_analysis_fits(tmp_path, monkeypatch):
+@pytest.mark.parametrize("already_analysed", [False, True])
+def test_short_directed_window_keeps_real_fuzzers_working_when_no_analysis_fits(tmp_path, monkeypatch, already_analysed):
     run, pool, _ = make(tmp_path, duration_seconds=30)
     _stub_stage(run, monkeypatch)
     monkeypatch.setattr(run, "_seed_agent", lambda: None)
     monkeypatch.setattr(run, "_mapper", lambda: [])
     run._fuzzers = [object()]
+    if already_analysed:
+        run._analysed_fns.add("completed_function")
     left = [30.0]
     waits = []
     monkeypatch.setattr(run, "_left", lambda: left[0])
@@ -989,6 +992,35 @@ def test_no_session_may_take_more_than_its_share_of_the_stage(tmp_path):
     run = make(tmp_path, duration_seconds=1800)[0]
     for role in ("seed", "mapper", "finder", "verifier", "poc"):
         assert run._budget(role) <= 1800 * 0.4
+
+
+def test_short_single_agent_stage_uses_executed_functions_and_saved_seeds(tmp_path, monkeypatch):
+    run, pool, store = make(tmp_path, duration_seconds=300)
+    _stub_stage(run, monkeypatch)
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    (corpus / "valid").write_bytes(b"valid input")
+    run.lg.entries = ("entry",)
+    run._fn_rows = [FunctionRow("covered", "/src/a.c", 1, 5, 50),
+                    FunctionRow("entry", "/src/a.c", 6, 9, 3)]
+    mapped = []
+    monkeypatch.setattr(run, "_mapper", lambda: pytest.fail("model mapper consumed the short window"))
+    monkeypatch.setattr(run, "_seed_agent", lambda: pytest.fail("seed agent consumed the short window"))
+    monkeypatch.setattr(run, "_fill_queue", lambda rows: mapped.extend(rows))
+    run.run()
+    assert [row["name"] for row in mapped] == ["entry", "covered"]
+    assert "directed_planning" in (store.run_dir / "events.jsonl").read_text()
+
+
+def test_coverage_planning_is_optional_and_needs_real_index_evidence(tmp_path):
+    run, _, _ = make(tmp_path, duration_seconds=300)
+    run._fn_rows = [FunctionRow("entry", "/src/a.c", 1, 5, 0)]
+    assert run._coverage_plan() is None
+    run.cfg.planning_mode = "coverage"
+    run.lg.entries = ("entry",)
+    assert run._coverage_plan()[0]["name"] == "entry"
+    run.cfg.planning_mode = "model"
+    assert run._coverage_plan() is None
 
 
 def test_small_profile_shares_the_live_fuzzer_and_poc_corpus(tmp_path, monkeypatch):

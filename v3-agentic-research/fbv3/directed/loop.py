@@ -520,6 +520,30 @@ class DirectedRun:
 
     # -- phase A: seeds, then the map --------------------------------------------------------
 
+    def _coverage_plan(self) -> list[dict] | None:
+        """Spend short, single-agent windows on findings once valid inputs exist."""
+        mode = self.cfg.planning_mode
+        if self.cfg.mode != "directed" or mode == "model" or not self._fn_rows:
+            return None
+        corpus = self.ws.path("fuzz/global/corpus")
+        have_inputs = corpus.is_dir() and any(path.is_file() for path in corpus.iterdir())
+        if mode == "auto" and not (self._stage_budget <= 600 and self.task.agents.max_sessions == 1
+                                    and have_inputs and any(row.execution_count > 0 for row in self._fn_rows)):
+            return None
+        entries = set(self.lg.entries)
+        rows = sorted(self._fn_rows, key=lambda row: (not bool(coverage.function_aliases(row.name) & entries),
+                                                       -row.execution_count, row.file, row.start_line, row.name))
+        planned = [{"name": row.name, "file": row.file, "start_line": row.start_line, "end_line": row.end_line,
+                    "reason": "selected entry or independently executed function"}
+                   for row in rows if row.execution_count > 0 or coverage.function_aliases(row.name) & entries]
+        if not planned:
+            return None
+        self.store.emit("directed_planning", lg=self.lg.name, source="coverage", functions=len(planned),
+                        reason="explicit configuration" if mode == "coverage" else "short single-agent window")
+        logger.info("%s: using the existing corpus and coverage plan; %d function(s), no seed/mapper setup",
+                    self.lg.name, len(planned))
+        return planned[:self.cfg.phase1_max_functions]
+
     def _seed_in_background(self) -> None:
         """Run the seed agent off the main thread, swallowing nothing silently."""
         try:
@@ -862,7 +886,8 @@ class DirectedRun:
                              "the mapper's list only and nothing can verify its names",
                              self.lg.name, self.index_error or "unknown")
             afl = self._detect_engine()
-            seeding = self.cfg.mode in ("directed", "legacy")
+            coverage_plan = self._coverage_plan()
+            seeding = self.cfg.mode in ("directed", "legacy") and coverage_plan is None
             # libFuzzer reloads its corpus as it runs (-reload=1), so it starts
             # now and the seed agent's inputs join a fuzzer already working
             # instead of leaving the budget idle while the agent reads code. An
@@ -890,11 +915,11 @@ class DirectedRun:
                 for vh in self.store.vhs(self.lg.name):
                     if vh["status"] == "pending_verify":
                         self._enqueue(PRIO_VERIFY, self._verify, vh["id"])
-                self._fill_queue(self._mapper())
+                self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
-                if self._fuzzers and not self._analysed_fns and self._left() > 5:
-                    logger.info("%s: no directed analysis fit; using the remaining %.0fs for baseline fuzzing",
+                if self._fuzzers and self._left() > 5:
+                    logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
                                 self.lg.name, self._left())
                     while self._left() > 5:
                         self.stop_flag.wait(min(1.0, max(0.0, self._left() - 5)))

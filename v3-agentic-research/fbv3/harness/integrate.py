@@ -32,7 +32,7 @@ from fbv3.config import Target, Task
 from fbv3.config import ConfigError
 from fbv3.budget import BudgetExpired, pool_timeout
 from fbv3.fuzz import coverage
-from fbv3.harness.pipeline import HarnessOutcome, gate
+from fbv3.harness.pipeline import HarnessOutcome, gate, preserve_smoke_corpus
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace
@@ -272,6 +272,7 @@ class IntegrateStage:
                 if not out.entries and out.entry_function:
                     out.entries = (out.entry_function,)
                 out.source_dir = str(self.source_dir)
+                out.corpus_dirs = preserve_smoke_corpus(self.ws, slug, record["gate"])
                 out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
                               "coverage": record["coverage_out"]}
                 # Any other sanitizer the task wants fuzzed, built here too: the

@@ -234,6 +234,7 @@ class HarnessConfig:
 class DirectedConfig:
     duration_seconds: int = 1800
     reuse_completed_analysis: bool = True  # unchanged resumed binaries only
+    planning_mode: str = "auto"  # auto | model | coverage
     corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
     mode: str = "directed"  # directed | legacy (seed agent + fuzz) | baseline (fuzz only)
     # Which of the harness's builds to fuzz. The others are still produced (the
@@ -422,6 +423,8 @@ class Task:
                     f"{list(self.harness.sanitizers)}, so that build is never made; add it there")
         if self.directed.mode not in ("directed", "legacy", "baseline"):
             raise ConfigError("directed.mode must be directed, legacy or baseline")
+        if self.directed.planning_mode not in ("auto", "model", "coverage"):
+            raise ConfigError("directed.planning_mode must be auto, model or coverage")
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
         for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),

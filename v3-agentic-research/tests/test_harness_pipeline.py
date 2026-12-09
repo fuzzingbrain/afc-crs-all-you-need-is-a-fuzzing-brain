@@ -146,6 +146,18 @@ def test_entry_coverage_infrastructure_failure_is_not_accepted(tmp_path, monkeyp
     assert pool.calls == ["harness"]
 
 
+def test_smoke_corpus_is_preserved_and_deduplicated(tmp_path, monkeypatch):
+    _, _, _, ws, _ = make(tmp_path, monkeypatch)
+    source = ws.path("logs/smoke-check")
+    source.mkdir()
+    (source / "one").write_bytes(b"valid input")
+    (source / "two").write_bytes(b"valid input")
+    saved = pipeline.preserve_smoke_corpus(ws, "compress2", {"smoke": {"corpus_dir": "/ws/logs/smoke-check"}})
+    assert len(saved) == 1 and [path.read_bytes() for path in Path(saved[0]).iterdir()] == [b"valid input"]
+    (source / "one").write_bytes(b"later change")
+    assert [path.read_bytes() for path in Path(saved[0]).iterdir()] == [b"valid input"]
+
+
 # -- the gate ----------------------------------------------------------------------------------
 
 

@@ -270,6 +270,7 @@ class Runner:
                 name=h.target, binary=h.binary, asan_out=Path(h.builds[san]),
                 coverage_out=Path(h.builds["coverage"]) if "coverage" in h.builds else None,
                 harness_sources=[Path(h.source_path)] if h.source_path else [],
+                corpus_dirs=[Path(path) for path in getattr(h, "corpus_dirs", ())],
                 description=getattr(h, "description", "") or h.notes,
                 entries=tuple(getattr(h, "entries", ())), sanitizer=san))
         for p in self.task.prebuilt:

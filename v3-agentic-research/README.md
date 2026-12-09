@@ -107,6 +107,12 @@ For these scans, integration and harness review also replay the independent
 smoke corpus with the coverage build. A candidate must show that the selected
 entry actually executed; unrelated coverage cannot satisfy this check. The
 saved harness-round evidence includes the matched function and execution count.
+The accepted smoke inputs become the initial directed corpus. For directed
+windows of ten minutes or less with one agent slot, an existing executed
+coverage index and corpus allow function analysis to start immediately. Set
+`directed.planning_mode=model` to always run the seed/mapper preparation, or
+`coverage` to request the coverage plan explicitly. Fuzzers keep using any
+remaining stage time after new model work no longer fits.
 
 Scans, triage, and `view` end with a terminal findings table. Run
 `fbv3 summary RUN_DIR` to print just that summary, or add `--json` for structured

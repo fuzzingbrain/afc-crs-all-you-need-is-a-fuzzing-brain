@@ -72,7 +72,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                 candidate = store.resolve_saved_path(info["source_path"])
                 if candidate.is_file():
                     harness = [str(candidate)]
-            corpora = [str(p) for p in (directory / "fuzz/global/corpus", directory / "fuzz/poc/corpus") if p.is_dir()]
+            corpora = [str(p) for p in (directory / "fuzz/global/corpus", directory / "fuzz/poc/corpus",
+                                       root / "shared/final" / name / "corpus") if p.is_dir()]
             prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
                 coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
                 harness_sources=harness, corpus_dirs=corpora, entries=info.get("entries") or [],
