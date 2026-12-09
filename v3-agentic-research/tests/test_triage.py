@@ -521,6 +521,47 @@ def test_missing_retry_submission_keeps_the_previous_valid_result(tmp_path, monk
     assert len(records[0]["reproduction_attempts"]) == 1
 
 
+def test_all_reproduction_attempts_keep_unsubmitted_and_interrupted_evidence(tmp_path):
+    session = tmp_path / "session/out"
+    destination = tmp_path / "finding"
+    record = {}
+    for rid, result in (("a" * 32, {"matched": False, "phase": "build"}), ("b" * 32, None)):
+        attempt = session / "reproductions" / rid
+        (attempt / "bundle").mkdir(parents=True)
+        (attempt / "bundle/build.sh").write_text("exit 1\n")
+        (attempt / "bundle/run.sh").write_text("exit 0\n")
+        (attempt / "output.log").write_text("retained complete output\n")
+        if result is not None:
+            triage._json(attempt / "result.json", result)
+    assert triage.retain_reproduction_attempts(session, destination, record, "session") == 2
+    assert triage.retain_reproduction_attempts(session, destination, record, "session") == 0
+    assert [item["completed"] for item in record["reproduction_attempts"]] == [True, False]
+    assert not any(item["matched"] for item in record["reproduction_attempts"])
+    for item in record["reproduction_attempts"]:
+        saved = destination / item["directory"]
+        assert (saved / "bundle/build.sh").read_text() == "exit 1\n"
+        assert (saved / "output.log").read_text() == "retained complete output\n"
+
+
+def test_reproduction_retention_does_not_follow_external_attempts(tmp_path):
+    session = tmp_path / "session/out"
+    source = session / "reproductions"
+    source.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "reproduce.sh").write_text("exit 0\n")
+    try:
+        (source / ("a" * 32)).symlink_to(outside, target_is_directory=True)
+        attempt = source / ("b" * 32)
+        attempt.mkdir()
+        (attempt / "bundle").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    record = {}
+    assert triage.retain_reproduction_attempts(session, tmp_path / "finding", record, "session") == 0
+    assert not record
+
+
 def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, monkeypatch):
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "not_reproduced",
                     feedback_response="", replay_matches=False)

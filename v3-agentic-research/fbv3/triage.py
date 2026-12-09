@@ -214,6 +214,48 @@ def snapshot_bundle(source: Path, destination: Path) -> None:
     shutil.copytree(source, destination, symlinks=False)
 
 
+def retain_reproduction_attempts(session_out: Path, destination: Path, record: dict, session_id: str) -> int:
+    """Export every saved reproducer and log, including unsubmitted attempts."""
+    source = session_out / "reproductions"
+    if not source.is_dir() or source.is_symlink():
+        return 0
+    known = {item.get("id") for item in record.get("reproduction_attempts") or []}
+    count = 0
+    for attempt in sorted(source.iterdir()):
+        rid = attempt.name
+        if (rid in known or not re.fullmatch(r"[0-9a-f]{32}", rid) or not attempt.is_dir()
+                or attempt.is_symlink()):
+            continue
+        bundle = attempt / "bundle"
+        if not bundle.is_dir() or not bundle.resolve().is_relative_to(attempt.resolve()):
+            continue
+        if not (bundle / "reproduce.sh").is_file() and not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
+            continue
+        saved = destination / "reproduction_attempts" / rid
+        if saved.parent.is_symlink() or saved.is_symlink():
+            raise ValueError("saved reproduction attempt must not be a symbolic link")
+        if not saved.exists():
+            temporary = saved.parent / ("." + rid + "-" + uuid.uuid4().hex)
+            temporary.mkdir(parents=True)
+            try:
+                snapshot_bundle(bundle, temporary / "bundle")
+                for name in ("result.json", "command.json", "stdout.log", "stderr.log", "output.log"):
+                    path = attempt / name
+                    if path.is_file() and path.resolve().is_relative_to(attempt.resolve()):
+                        shutil.copy2(path, temporary / name)
+                temporary.rename(saved)
+            finally:
+                if temporary.exists():
+                    shutil.rmtree(temporary)
+        result = _read(saved / "result.json")
+        record.setdefault("reproduction_attempts", []).append({"id": rid,
+            "session_id": session_id, "directory": saved.relative_to(destination).as_posix(),
+            "matched": bool(result.get("matched")), "phase": result.get("phase") or "",
+            "completed": bool(result)})
+        count += 1
+    return count
+
+
 def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
     """Complete a split build/run package with the exact original input.
 
@@ -929,6 +971,7 @@ class TriageStage:
                 rid = submitted.get("reproduction_id", "")
                 attempted = (_read(result.out_dir / "reproductions" / rid / "result.json")
                              if re.fullmatch(r"[0-9a-f]{32}", rid) else {})
+                retained = retain_reproduction_attempts(result.out_dir, dest, rec, result.session_id) if result.session_id else 0
                 if submitted:
                     data, selected_result = submitted, result
                     rec["analysis"], rec["session_id"] = data, result.session_id
@@ -952,19 +995,9 @@ class TriageStage:
                             rec["upstream_status"] = upstream_feedback[-1]["decision"]
                         else:
                             rec.pop("upstream_status", None)
-                    if re.fullmatch(r"[0-9a-f]{32}", rid):
-                        source_attempt = result.out_dir / "reproductions" / rid
-                        saved_attempt = dest / "reproduction_attempts" / rid
-                        if (source_attempt / "bundle/reproduce.sh").is_file() and not saved_attempt.exists():
-                            saved_attempt.mkdir(parents=True)
-                            snapshot_bundle(source_attempt / "bundle", saved_attempt / "bundle")
-                            for name in ("result.json", "command.json", "stdout.log", "stderr.log", "output.log"):
-                                if (source_attempt / name).is_file():
-                                    shutil.copy2(source_attempt / name, saved_attempt / name)
-                            rec.setdefault("reproduction_attempts", []).append({"id": rid,
-                                "session_id": result.session_id, "directory": str(saved_attempt.relative_to(dest)),
-                                "matched": bool(attempted.get("matched"))})
                     # Checkpoint before a retry can exhaust the remaining budget.
+                    checkpoint()
+                elif retained:
                     checkpoint()
                 if submitted.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
                     break

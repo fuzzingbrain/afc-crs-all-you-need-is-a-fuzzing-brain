@@ -89,6 +89,10 @@ fbv3 unpack my-library-reports.tar.gz -o extracted
 
 The archive contains `report.md`, `result.json`, the complete `results/`
 directory (including previous triage attempts), and a SHA-256 manifest.
+Each finding retains the scripts and complete logs of every saved production
+reproduction attempt, including failed attempts and attempts not selected by
+the triager. These attempts remain evidence to inspect; they do not count as
+independent production verification.
 Executable permissions and internal symbolic links are retained. The export
 is verified before it is published and never overwrites an existing file.
 Keep the original run directory if you also need agent sessions, the SQLite
