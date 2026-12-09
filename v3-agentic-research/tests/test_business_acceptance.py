@@ -236,6 +236,8 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         assert built.ok, built.feedback()
         binary = Path(built.out_dir) / "compress_fuzzer"
         assert runtime_symbol in binary.read_bytes(), "the real binary has the wrong sanitizer runtime"
+        dictionary = 'customer_token="fbv3_customer_seed"\n'
+        (binary.parent / (binary.name + ".dict")).write_text(dictionary)
         if engine == "afl":
             assert (binary.parent / "afl-fuzz").is_file()
         seed = tmp_path / "seeds"
@@ -263,9 +265,12 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
             fields = dict(line.split(":", 1) for line in stats[0].read_text().splitlines() if ":" in line)
             fields = {key.strip(): value.strip() for key, value in fields.items()}
             assert int(fields["execs_done"]) > 0
+            trace = (execution / "fuzzer.log").read_text(errors="replace")
+            assert "Loaded 1 extra tokens" in trace, "AFL did not load the saved dictionary"
         else:
             trace = (execution / "fuzzer.log").read_text(errors="replace")
             assert "INFO: Loaded" in trace, "libFuzzer never initialized the real target"
+            assert "Dictionary: 1 entries" in trace, "libFuzzer did not load the saved dictionary"
         continued = tmp_path / "continued"
         run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
             "--duration", duration, "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
@@ -274,6 +279,9 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
         assert resumed["logic_groups"][0]["sanitizer"] == sanitizer
         assert runtime_symbol in (continued / "lg/compress_fuzzer/out/address/compress_fuzzer").read_bytes()
+        assert (continued / "lg/compress_fuzzer/out/address/compress_fuzzer.dict").read_text() == dictionary
+        trace = (continued / "lg/compress_fuzzer/fuzz/global/fuzzer.log").read_text(errors="replace")
+        assert ("Loaded 1 extra tokens" if engine == "afl" else "Dictionary: 1 entries") in trace
     finally:
         for owned in owned_runs:
             docker.kill_run_containers(owned)

@@ -4,7 +4,8 @@ A fuzzer runs in its own container from the runner image, with the ASan build
 at /out (read-only), a corpus at /corpus and a crashes dir at /crashes. Fork
 mode keeps fuzzing past each crash and re-reads the corpus the agents drop
 seeds into (``-reload=1``). AFL-driver builds are driven by their own
-``/out/afl-fuzz``; their crashes are synced into the flat crashes dir.
+``/out/afl-fuzz``; they import the live agent corpus and preserve their queue
+and crashes in the shared corpus and flat crashes directory.
 
 The monitor polls the crashes dirs, reproduces each new artifact once to get a
 sanitizer report, computes the crash signature and records distinct crashes in
@@ -48,6 +49,7 @@ AFL_BASE_ENV = {
     "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_SKIP_CRASHES": "1", "AFL_SKIP_CPUFREQ": "1",
     "AFL_TRY_AFFINITY": "1", "AFL_FAST_CAL": "1", "AFL_FORKSRV_INIT_TMOUT": "30000",
     "AFL_IGNORE_PROBLEMS": "1", "AFL_IGNORE_UNKNOWN_ENVS": "1", "AFL_NO_UI": "1",
+    "AFL_IMPORT_FIRST": "1", "AFL_FINAL_SYNC": "1", "AFL_SYNC_TIME": "1",
 }
 AFL_SANITIZER_ENV = {
     "address": {"ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_odr_violation=0:detect_leaks=0"},
@@ -96,6 +98,10 @@ class Fuzzer:
         self._afl_stop = threading.Event()
         self._afl_thread: threading.Thread | None = None
         self._afl_seen: set[str] = set()
+        self._afl_corpus_seen: dict[Path, tuple[int, int]] = {}
+        self._afl_input_seen: dict[Path, tuple[int, int]] = {}
+        self._afl_known_hashes: set[str] = set()
+        self._afl_next_id = 0
         self._stop_lock = threading.Lock()
         self._on_exit = on_exit
         self._exit_reported = False
@@ -103,6 +109,8 @@ class Fuzzer:
 
     def argv(self) -> list[str]:
         s = self.spec
+        dictionary = s.dict_file or (f"/out/{s.binary}.dict"
+            if (s.build_out / (s.binary + ".dict")).is_file() else "")
         s.corpus.mkdir(parents=True, exist_ok=True)
         s.crashes.mkdir(parents=True, exist_ok=True)
         base = ["docker", "run", "--rm", "--name", self.container, "--entrypoint", "",
@@ -112,9 +120,18 @@ class Fuzzer:
             afl_in, afl_out = s.crashes.parent / "afl_in", s.crashes.parent / "afl_out"
             afl_in.mkdir(parents=True, exist_ok=True)
             afl_out.mkdir(parents=True, exist_ok=True)
+            peer = afl_out / "fbv3" / "queue"
+            peer.mkdir(parents=True, exist_ok=True)
+            saved_ids = [int(match.group(1)) for path in peer.iterdir()
+                         if (match := re.match(r"id:([0-9]+),", path.name))]
+            self._afl_next_id = max(saved_ids, default=-1) + 1
             for f in s.corpus.iterdir():
                 if f.is_file():
                     shutil.copyfile(f, afl_in / f.name)
+                    with f.open("rb") as stream:
+                        self._afl_known_hashes.add(hashlib.file_digest(stream, "sha256").hexdigest())
+                    stat = f.stat()
+                    self._afl_input_seen[f] = (stat.st_mtime_ns, stat.st_size)
             (afl_in / "_fbv3_min_seed").write_bytes(b"\x00")
             env = {**AFL_BASE_ENV, **AFL_SANITIZER_ENV.get(s.sanitizer, AFL_SANITIZER_ENV["address"])}
             for k, v in env.items():
@@ -123,7 +140,10 @@ class Fuzzer:
             if s.max_total_time > 0:
                 cmd += ["-V", str(s.max_total_time)]
             cmd += ["-t", f"{s.per_input_timeout_s * 1000}+", "-m", "none", "-i", "/afl_in", "-o", "/afl_out",
-                    "--", f"/out/{s.binary}"]
+                    "-M", "default"]
+            if dictionary:
+                cmd += ["-x", dictionary]
+            cmd += ["--", f"/out/{s.binary}"]
             return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
                            *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
         base += ["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
@@ -132,8 +152,8 @@ class Fuzzer:
                  f"/out/{s.binary}", "/corpus", "-artifact_prefix=/crashes/", f"-fork={s.fork}",
                  "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1", "-detect_leaks=0", "-reload=1",
                  f"-rss_limit_mb={docker.rss_limit(s.memory_mb, s.rss_limit_mb)}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
-        if s.dict_file:
-            base.append(f"-dict={s.dict_file}")
+        if dictionary:
+            base.append(f"-dict={dictionary}")
         if s.max_total_time > 0:
             base.append(f"-max_total_time={s.max_total_time}")
         return base
@@ -201,6 +221,35 @@ class Fuzzer:
 
     def _afl_sync(self) -> None:
         out = self.spec.crashes.parent / "afl_out"
+        for directory in (out / "default" / "queue", out / "queue"):
+            if not directory.is_dir():
+                continue
+            for path in directory.iterdir():
+                if path.is_symlink() or not path.is_file() or path.name == "README.txt":
+                    continue
+                temporary = None
+                try:
+                    stat = path.stat()
+                    version = (stat.st_mtime_ns, stat.st_size)
+                    if self._afl_corpus_seen.get(path) == version:
+                        continue
+                    data = path.read_bytes()
+                    digest = hashlib.sha256(data).hexdigest()
+                    target = self.spec.corpus / ("afl-" + digest)
+                    if not target.is_file() or target.is_symlink():
+                        # Keep a partial copy outside the directory AFL scans.
+                        temporary = self.spec.corpus.parent / (".afl-import-" + uuid.uuid4().hex)
+                        with temporary.open("xb") as stream:
+                            stream.write(data)
+                        temporary.replace(target)
+                    self._afl_corpus_seen[path] = version
+                    self._afl_known_hashes.add(digest)
+                except OSError as exc:
+                    logger.debug("preserving AFL queue input %s: %s", path, exc)
+                finally:
+                    if temporary is not None:
+                        temporary.unlink(missing_ok=True)
+        self._afl_send_seeds(out)
         for d in (out / "default" / "crashes", out / "crashes"):
             if not d.is_dir():
                 continue
@@ -209,6 +258,38 @@ class Fuzzer:
                     self._afl_seen.add(f.name)
                     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", f.name)
                     shutil.copyfile(f, self.spec.crashes / f"crash-afl-{safe}")
+
+    def _afl_send_seeds(self, out: Path) -> None:
+        # AFL's foreign-directory mode identifies new inputs by whole-second
+        # mtimes. A normal peer queue uses increasing IDs and cannot lose a
+        # seed because it arrived in the same second as the previous sync.
+        peer = out / "fbv3" / "queue"
+        peer.mkdir(parents=True, exist_ok=True)
+        for path in self.spec.corpus.iterdir():
+            if path.is_symlink() or not path.is_file():
+                continue
+            temporary = None
+            try:
+                stat = path.stat()
+                version = (stat.st_mtime_ns, stat.st_size)
+                if self._afl_input_seen.get(path) == version:
+                    continue
+                data = path.read_bytes()
+                digest = hashlib.sha256(data).hexdigest()
+                if data and digest not in self._afl_known_hashes:
+                    target = peer / f"id:{self._afl_next_id:06d},orig:fbv3-{digest}"
+                    temporary = peer.parent / (".afl-import-" + uuid.uuid4().hex)
+                    with temporary.open("xb") as stream:
+                        stream.write(data)
+                    temporary.replace(target)
+                    self._afl_next_id += 1
+                    self._afl_known_hashes.add(digest)
+                self._afl_input_seen[path] = version
+            except OSError as exc:
+                logger.debug("sending generated input %s to AFL: %s", path, exc)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
 
     def stats(self) -> dict:
         """The last cov/ft/exec_s line libFuzzer printed."""
@@ -249,6 +330,10 @@ class Fuzzer:
                 self._proc.wait(timeout=5)
             docker.run(["docker", "rm", "-f", self.container], timeout=60)
             self._proc = None
+        if self.spec.engine == "afl":
+            # The engine may have produced its final inputs after the sync
+            # thread was joined. Preserve that last batch after it has exited.
+            self._afl_sync()
         try:
             self._logf.close()
         except Exception:  # noqa: BLE001

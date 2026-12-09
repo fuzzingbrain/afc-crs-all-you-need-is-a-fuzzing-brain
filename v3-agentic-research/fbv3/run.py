@@ -77,6 +77,10 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
             raise PreflightError(proc.stderr.decode()[-200:] or "docker is not usable")
         return "server " + proc.stdout.decode().strip()
 
+    from fbv3.files import output_space
+    check("workspace disk", lambda: output_space(Path(task.output or "runs")))
+    if not checks[-1][1]:
+        return Preflight(False, checks)
     check("docker", docker_ok)
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     if task.repository_url and not task.source_dir:

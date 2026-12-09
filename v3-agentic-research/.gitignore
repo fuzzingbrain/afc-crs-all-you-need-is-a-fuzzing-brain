@@ -13,3 +13,5 @@ image-bundles/
 *-report.tar.gz
 *-extracted/
 *.egg-info/
+/build/
+/dist/

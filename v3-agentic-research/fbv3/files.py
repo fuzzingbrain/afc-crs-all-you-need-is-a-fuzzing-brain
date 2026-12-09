@@ -9,6 +9,24 @@ import tempfile
 from pathlib import Path
 
 
+def output_space(path: Path, *, minimum_mb: int = 256) -> str:
+    """Check the actual output filesystem without creating a run directory."""
+    from fbv3.config import ConfigError
+    from fbv3.display import absolute_path
+
+    destination = Path(path).resolve()
+    existing = destination
+    while not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    free = shutil.disk_usage(existing).free
+    detail = f"{free / 1024 ** 2:.0f} MiB available for {absolute_path(destination)}"
+    if free < minimum_mb * 1024 ** 2:
+        raise ConfigError(f"{detail}; at least {minimum_mb} MiB must remain before starting a scan. "
+                          "Free disk space or choose another output directory. "
+                          "Source builds normally need several GiB.")
+    return detail
+
+
 def remove_tree(path: Path, *, ignore_errors: bool = False) -> None:
     """Remove an owned temporary tree, including read-only Git objects on Windows."""
     root = Path(path).resolve()

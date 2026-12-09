@@ -1002,7 +1002,7 @@ def test_the_stage_waits_for_the_seed_agent_before_tearing_down(tmp_path, monkey
 
 
 def test_an_afl_build_still_seeds_before_the_fuzzer_starts(tmp_path, monkeypatch):
-    """AFL copies its inputs once at startup and syncs nothing back in."""
+    """AFL's initial calibration should include the first generated corpus."""
     run, _pool, _store = make(tmp_path)
     _stub_stage(run, monkeypatch, afl=True)
     order: list[str] = []
