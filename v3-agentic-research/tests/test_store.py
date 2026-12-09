@@ -56,7 +56,7 @@ def test_run_lifecycle_and_event_stream(store, tmp_path):
     assert store.run()["status"] == "running"
     store.end_run("completed", "work done")
     assert store.run()["status"] == "completed"
-    events = [json.loads(l) for l in (tmp_path / "events.jsonl").read_text().splitlines()]
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
     assert [e["event"] for e in events] == ["run_started", "run_ended"]
 
 

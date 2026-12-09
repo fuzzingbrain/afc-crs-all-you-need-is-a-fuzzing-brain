@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from fbv3 import cli, report, sarif, triage
 from fbv3.store import Store

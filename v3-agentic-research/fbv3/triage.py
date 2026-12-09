@@ -8,7 +8,6 @@ import logging
 import re
 import shlex
 import shutil
-import subprocess
 import tarfile
 import time
 import uuid

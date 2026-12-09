@@ -1,11 +1,10 @@
 import json
 import threading
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from fbv3 import program_analysis as analysis, prompts
+from fbv3 import program_analysis as analysis
 from fbv3.config import Task, Target
 from fbv3.sandbox.workspace import Workspace
 from fbv3.store import Store

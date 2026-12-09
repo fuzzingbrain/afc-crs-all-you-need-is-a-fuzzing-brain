@@ -1,12 +1,21 @@
 name: FBv3
 on:
   push:
-    paths: ['v3-agentic-research/**', '.github/workflows/fbv3.yml']
+    paths: ['v3-agentic-research/**', '.github/workflows/fbv3.yml', 'ruff.toml']
   pull_request:
-    paths: ['v3-agentic-research/**', '.github/workflows/fbv3.yml']
+    paths: ['v3-agentic-research/**', '.github/workflows/fbv3.yml', 'ruff.toml']
   workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install ruff==0.16.0
+      - run: python -m ruff check v3-agentic-research
   portable-interface:
     strategy:
       fail-fast: false

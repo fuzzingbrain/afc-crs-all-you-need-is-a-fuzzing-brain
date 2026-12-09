@@ -72,7 +72,7 @@ def strip_marker(source: str) -> str:
 def excerpt(log: str, budget: int = LOG_BUDGET) -> str:
     """The lines that explain a failed build: diagnostics first, then the tail."""
     lines = log.splitlines()
-    diag = [l for l in lines if DIAG.search(l)]
+    diag = [line for line in lines if DIAG.search(line)]
     head = "\n".join(dict.fromkeys(diag))[: budget // 2]
     tail = "\n".join(lines[-80:])[-(budget - len(head)):]
     return (head + "\n...\n" + tail) if head else tail

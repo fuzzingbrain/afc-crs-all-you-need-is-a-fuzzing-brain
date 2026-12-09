@@ -4,8 +4,10 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['v3-agentic-research/**', '.github/workflows/fbv3.yml']
   pull_request:
     branches: [main]
+    paths-ignore: ['v3-agentic-research/**', '.github/workflows/fbv3.yml']
 
 # uv resolves the interpreter from .python-version, the same file the local
 # bootstrap reads, so CI runs the version contributors actually run rather than

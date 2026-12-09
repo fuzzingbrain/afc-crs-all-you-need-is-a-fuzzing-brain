@@ -32,7 +32,6 @@ import json
 import logging
 import queue
 import shutil
-import subprocess
 import threading
 import time
 import zipfile

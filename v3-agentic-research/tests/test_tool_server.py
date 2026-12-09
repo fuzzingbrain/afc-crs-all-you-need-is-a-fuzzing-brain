@@ -69,7 +69,7 @@ def _host(ws: Path, path: str) -> str:
 def out(ctx, name: str):
     path = ctx["session"] / "out" / name
     if name.endswith(".jsonl"):
-        return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     return json.loads(path.read_text())
 
 
@@ -95,7 +95,7 @@ def test_container_paths_cannot_escape_host_mounts(ctx, tmp_path):
 
 def test_every_call_is_logged_with_its_result(ctx):
     server.submit_report("x" * 300)
-    calls = [json.loads(l) for l in (ctx["session"] / "mcp_calls.jsonl").read_text().splitlines()]
+    calls = [json.loads(line) for line in (ctx["session"] / "mcp_calls.jsonl").read_text().splitlines()]
     assert calls[0]["tool"] == "submit_report" and calls[0]["result"]["ok"]
     assert "duration_s" in calls[0]
 
@@ -118,7 +118,7 @@ def test_a_tool_that_raises_answers_the_agent_and_is_logged(ctx):
     server.CTX.pop("pocs_dir")
     res = server.create_poc("def generate(v):\n    return b'A'\n")
     assert res["ok"] is False and "KeyError" in res["error"]
-    calls = [json.loads(l) for l in (ctx["session"] / "mcp_calls.jsonl").read_text().splitlines()]
+    calls = [json.loads(line) for line in (ctx["session"] / "mcp_calls.jsonl").read_text().splitlines()]
     assert "KeyError" in calls[-1]["error"]
 
 
@@ -488,7 +488,6 @@ def test_tool_execution_is_bounded_inside_the_workspace(monkeypatch):
 
 
 def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):
-    from fbv3 import policy
     proxy = tmp_path / "policies/lib/security_proxy.yaml"
     server.CTX.update(security_proxy=str(proxy), repository="owner/lib")
     (ctx["ws"] / "src/SECURITY.md").write_text("# Security\nCallers must validate trusted schemas.\n")

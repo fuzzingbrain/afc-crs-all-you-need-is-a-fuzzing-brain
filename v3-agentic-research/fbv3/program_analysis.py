@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
-from fbv3.budget import BudgetExpired, remaining_timeout
+from fbv3.budget import remaining_timeout
 from fbv3.config import Target
 from fbv3.files import atomic_text
 

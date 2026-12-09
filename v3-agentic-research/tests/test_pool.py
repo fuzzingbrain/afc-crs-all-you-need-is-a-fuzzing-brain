@@ -163,7 +163,8 @@ def test_role_failure_preference_never_blocks_the_only_available_backend():
 def test_zero_role_backoff_and_disabled_fallback_preserve_backend_choice():
     p, _ = pool(role_failure_backoff_s=0)
     FakeSession.script = {("finder", "codex"): ["error"]}
-    go(p); go(p)
+    go(p)
+    go(p)
     assert FakeSession.calls.count(("finder", "codex")) == 2
     p, _ = pool(fallback=False)
     assert go(p).backend == "codex"

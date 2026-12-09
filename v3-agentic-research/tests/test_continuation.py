@@ -107,7 +107,8 @@ def test_explicit_restart_retains_the_original_source_stages(tmp_path):
 
 def test_imported_corpora_deduplicate_and_remain_independent(tmp_path):
     a, b, out = tmp_path / "a", tmp_path / "b", tmp_path / "out"
-    a.mkdir(); b.mkdir()
+    a.mkdir()
+    b.mkdir()
     (a / "one").write_bytes(b"one")
     (b / "duplicate").write_bytes(b"one")
     (b / "two").write_bytes(b"two")
@@ -128,7 +129,6 @@ def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
 
 
 def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):
-    from types import SimpleNamespace
     root = tmp_path / "old"
     parent = previous_run(root)
     analysis = root / "results/program/analysis.json"
