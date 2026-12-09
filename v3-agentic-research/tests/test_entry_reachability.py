@@ -22,6 +22,18 @@ def test_ambiguous_short_name_does_not_match_an_unrelated_entry():
     assert check_entry(rows, "two::parse")["passed"]
 
 
+def test_qualified_cpp_overload_family_can_be_reached_by_one_overload():
+    rows = [FunctionRow("pugi::xml_document::load(std::istream&, unsigned int)", "/src/pugixml.cpp", 1, 4, 3),
+            FunctionRow("pugi::xml_document::load(std::wistream&, unsigned int)", "/src/pugixml.cpp", 8, 12, 0)]
+    result = check_entry(rows, "pugi::xml_document::load")
+    assert result["passed"] and len(result["matches"]) == 2
+    assert not check_entry(rows, "load")["passed"]
+    assert not check_entry(rows, rows[1].name)["passed"]
+    rows.append(FunctionRow("other::xml_document::load(int)", "/src/other.cpp", 1, 2, 1))
+    assert not check_entry(rows, "load")["passed"]
+    assert check_entry(rows, "pugi::xml_document::load")["passed"]
+
+
 def test_one_off_preserves_existing_corpus(tmp_path):
     from fbv3.harness.integrate import _OneOff
     corpus = tmp_path / "corpus"
