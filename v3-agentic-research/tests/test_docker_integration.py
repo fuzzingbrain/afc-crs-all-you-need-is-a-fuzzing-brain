@@ -113,6 +113,7 @@ def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, mon
     work.mkdir()
     replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
         *docker.label_args(RUN_ID, "fuzzer"), *docker.resource_args(768, 1),
+        "--user", docker.uid_gid(), "-e", "HOME=/tmp",
         "-e", "LLVM_PROFILE_FILE=/work/smoke-%p.profraw",
         *docker.bind_mount(result.out_dir, "/out", "ro"), *docker.bind_mount(corpus, "/seeds", "ro"),
         *docker.bind_mount(work, "/work", "rw"), IMAGE, "-c",
