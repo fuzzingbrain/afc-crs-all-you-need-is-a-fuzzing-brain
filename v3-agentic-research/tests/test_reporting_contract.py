@@ -30,6 +30,10 @@ def assert_submission_state(root, expected, blocker=""):
     summary = json.loads(run_cli("summary", root, "--json").stdout)
     assert summary["counts"]["reportable"] == int(expected)
     assert summary["findings"][0]["reportable"] is expected
+    badges = {"harness_replay": "harness", "stable_replay": "stable", "production_reproduction": "production",
+              "production_review": "review"}
+    if blocker in badges:
+        assert summary["findings"][0]["verification"][badges[blocker]] is False
 
 
 @pytest.mark.parametrize("missing", ["P1", "P2", "P3", "P4", "public_entry", "api_contract",
@@ -59,6 +63,24 @@ def test_saved_reproduction_claims_require_explicit_success(tmp_path, field, val
     evidence = verification_evidence()
     evidence[field] = value
     assert_submission_state(write_record(tmp_path / "run", evidence), False, blocker)
+
+
+@pytest.mark.parametrize("field,value,blocker", [
+    ("stable_replay", True, "stable_replay"),
+    ("stable_replay", "passed", "stable_replay"),
+    ("security_gate", "in_scope", "security_scope"),
+    ("security_gate", ["in_scope"], "security_scope"),
+    ("path_audit", True, "crash_path_audit"),
+    ("production_review", ["pass"], "production_review"),
+    ("upstream_lookup", True, "upstream_lookup"),
+])
+def test_incomplete_saved_review_shapes_remain_inspectable(tmp_path, field, value, blocker):
+    evidence = verification_evidence()
+    evidence[field] = value
+    root = write_record(tmp_path / "run", evidence)
+    assert_submission_state(root, False, blocker)
+    run_cli("summary", root, "--html")
+    assert (root / "summary.html").is_file()
 
 
 @pytest.mark.parametrize("group,key,field,value,blocker", [

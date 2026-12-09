@@ -58,9 +58,9 @@ def data(summary: dict) -> dict:
                      "readiness": ready["readiness"],
                      "blocked_by": ready["blocked_by"], "upstream_status": finding.get("upstream_status") or "",
                      "upstream": report.upstream_links(finding),
-                     "verification": {"harness": bool(finding.get("basic_verified")),
-                         "stable": bool((finding.get("stable_replay") or {}).get("passed")),
-                         "production": bool(finding.get("production_verified")),
+                     "verification": {"harness": ready["checks"]["harness_replay"],
+                         "stable": ready["checks"]["stable_replay"],
+                         "production": ready["checks"]["production_reproduction"],
                          "review": ready["checks"]["production_review"]}})
     states = (summary.get("vhs") or {}).get("by_status") or {}
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),

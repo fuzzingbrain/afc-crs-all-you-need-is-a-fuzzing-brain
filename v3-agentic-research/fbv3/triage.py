@@ -113,9 +113,15 @@ def current_verification(record: dict) -> bool:
 
 def verification_checks(record: dict) -> dict[str, bool]:
     """Named gates shared by reportability and the finding inspector."""
+    def object_field(key):
+        value = record.get(key)
+        return value if isinstance(value, dict) else {}
+
+    analysis = object_field("analysis")
+    lookup = object_field("upstream_lookup")
     feedback_ok = not bool(record.get("feedback_pending"))
     statements = record.get("upstream_feedback") or []
-    responses = (record.get("analysis") or {}).get("feedback_responses") or []
+    responses = analysis.get("feedback_responses") or []
     if statements or responses or record.get("feedback_resolution") is not None:
         resolution = upstream.evaluate_feedback(statements, responses)
         feedback_ok = (feedback_ok and resolution == record.get("feedback_resolution")
@@ -124,12 +130,12 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "harness_replay": record.get("basic_verified") is True,
             "production_reproduction": record.get("production_verified") is True,
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
-            "stable_replay": (record.get("stable_replay") or {}).get("passed") is True,
+            "stable_replay": object_field("stable_replay").get("passed") is True,
             "production_review": production_review_passed(record.get("production_review") or {}),
-            "security_scope": (record.get("security_gate") or {}).get("decision") == "in_scope",
-            "upstream_lookup": upstream.existing_issue_lookup_completed(record.get("upstream_lookup") or {}),
-            "upstream_comparisons": not bool(upstream.evaluate_existing_issues(record.get("upstream_lookup") or {},
-                (record.get("analysis") or {}).get("existing_issues") or [])["unresolved"]),
+            "security_scope": object_field("security_gate").get("decision") == "in_scope",
+            "upstream_lookup": upstream.existing_issue_lookup_completed(lookup),
+            "upstream_comparisons": not bool(upstream.evaluate_existing_issues(lookup,
+                analysis.get("existing_issues") or [])["unresolved"]),
             "maintainer_feedback": feedback_ok}
 
 

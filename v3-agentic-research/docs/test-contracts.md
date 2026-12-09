@@ -39,6 +39,9 @@ reproductions, blank review explanations, malformed citation lists, and recorded
 maintainer questions without a matching resolution. The retained real finding
 must continue to pass every technical gate; its existing upstream report is
 the sole submission blocker.
+Saved review objects with incomplete legacy shapes must also remain inspectable:
+the terminal and HTML summaries show the same failed evidence gates as the
+finding inspector, rather than crashing or turning a truthy value into a pass.
 
 A second acceptance check runs a genuine zlib executable in an incompatible
 musl-only runner. Docker's own exit status establishes the failure. The scan

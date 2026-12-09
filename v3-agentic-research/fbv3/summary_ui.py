@@ -35,9 +35,9 @@ def render(summary: dict) -> str:
         upstream = report.upstream_links(finding)
         search = text(' '.join(str(v) for v in (fid, title, status, finding.get("reason", ""),
                       finding.get("upstream_status", ""), *(i["url"] for i in upstream))).lower())
-        checks = (("Harness", finding.get("basic_verified")),
-                  ("Stable", (finding.get("stable_replay") or {}).get("passed")),
-                  ("Production", finding.get("production_verified")),
+        checks = (("Harness", ready["checks"]["harness_replay"]),
+                  ("Stable", ready["checks"]["stable_replay"]),
+                  ("Production", ready["checks"]["production_reproduction"]),
                   ("Review", ready["checks"]["production_review"]))
         verification = ''.join(f'<span class="check {"pass" if passed else "pending"}">{text(label)}: '
                                f'{"passed" if passed else "pending"}</span>' for label, passed in checks)
