@@ -663,6 +663,23 @@ def finding_queue(store, name: str, *, skip_ids=frozenset(), only_id: str = "") 
     return sorted(groups, key=lambda group: triage_priority(previous.get(identifier(group), {})))
 
 
+def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[dict]:
+    """Locate this finding's retained work without trusting old verdicts."""
+    root = workspace.path("sessions").resolve()
+    sessions = store._rows("SELECT id,status,session_dir FROM sessions WHERE scope='triage' "
+                           "AND role='triager' AND subject=? ORDER BY created_at DESC LIMIT 20", (finding,))
+    saved = []
+    for session in sessions:
+        path = store.resolve_saved_path(session["session_dir"] or "")
+        if not path.is_dir() or path.is_symlink() or not path.resolve().is_relative_to(root):
+            continue
+        saved.append({"id": session["id"], "status": session["status"],
+                      "directory": workspace.to_container(path), "submission": _read(path / "out/triage.json")})
+        if len(saved) == 3:
+            break
+    return saved
+
+
 class TriageStage:
     def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path,
                  deadline: float | None = None):
@@ -792,6 +809,12 @@ class TriageStage:
                     saved = ws.path("state") / f"{fid}-previous-{uuid.uuid4().hex[:8]}"
                     shutil.copytree(previous_dir / "reproducer", saved)
                     evidence["previous_reproducer"] = ws.to_container(saved)
+            prior_sessions = previous_triage_sessions(self.store, ws, fid)
+            if prior_sessions:
+                evidence["previous_triage_sessions"] = prior_sessions
+                if not evidence.get("previous_analysis"):
+                    evidence["previous_analysis"] = next((item["submission"] for item in prior_sessions
+                                                          if item["submission"]), {})
             if crash.get("vh_id"):
                 evidence["hypothesis"] = self.store.get_vh(crash["vh_id"])
             cfg = self.task.triage

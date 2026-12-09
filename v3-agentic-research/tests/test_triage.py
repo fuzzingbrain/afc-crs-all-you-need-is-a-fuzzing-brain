@@ -416,6 +416,23 @@ def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_pa
     store.close()
 
 
+def test_previous_triage_work_is_finding_specific_and_stays_inside_its_workspace(tmp_path):
+    from fbv3.sandbox.workspace import Workspace
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("test", {})
+    ws = Workspace(root / "triage/fuzz").layout()
+    for sid, subject, directory in (("good", "fuzz-a", ws.path("sessions/good")),
+            ("other", "fuzz-b", ws.path("sessions/other")),
+            ("outside", "fuzz-a", tmp_path / "outside")):
+        triage._json(directory / "out/triage.json", {"title": sid})
+        store.start_session(sid, "triager", "codex", "triage", subject, str(directory))
+    saved = triage.previous_triage_sessions(store, ws, "fuzz-a")
+    assert saved == [{"id": "good", "status": "running", "directory": "/ws/sessions/good",
+                      "submission": {"title": "good"}}]
+    store.close()
+
+
 def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch):
     root = tmp_path / "run"
     source = root / "shared/src"

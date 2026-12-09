@@ -673,6 +673,10 @@ explain exactly why; preserve partial evidence and never claim TP without proof.
 Call submit_triage early, then update it after testing your reproducer.
 If previous_reproducer is provided, inspect and reuse that saved bundle when
 it remains valid; copy it into your own work/reproducer before making changes.
+Previous triage sessions may also be listed. Their source files, tool logs and
+submissions are retained as unverified starting points. Inspect and reuse useful
+work instead of rebuilding it blindly, then run verify_reproducer in your own
+session and obtain fresh independent evidence.
 The evidence includes the accepted crash-path audit, stable harness replays,
 upstream feedback, and a Security Proxy. In security_assessment, assess EVERY
 eligible proxy rule using {rule_id, applies: true/false, evidence}; explain the

@@ -38,6 +38,10 @@ fbv3 triage runs/mylib --finding FINDING_ID --budget 20
 `triage --budget` bounds the complete retry, including agent sessions and
 reproduction containers. It defaults to the saved scan's time limit. Users
 can inspect partial findings and rerun triage with a fresh budget. Retries
+include the same finding's recent saved triager sessions and standalone
+reproducer files as unverified starting points. New submissions still receive
+fresh replay and independent review, so a previous PoC claim is never enough.
+Retries
 handle unanswered maintainer feedback first, then findings whose replay or
 production evidence is still incomplete. A bounded retry shares its remaining
 time across the targets that still need work. During
