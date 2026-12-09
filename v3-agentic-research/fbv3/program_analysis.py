@@ -133,7 +133,9 @@ def validate(value: dict, source: Path, max_candidates: int) -> dict:
         for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
             description(item, key)
         symbol = function.rsplit("::", 1)[-1]
-        pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"\s*\(")
+        spelling = (r"operator\s*" + re.escape(symbol[len("operator"):])
+                    if symbol.startswith("operator") else re.escape(symbol))
+        pattern = re.compile(r"(?<!\w)" + spelling + r"\s*\(")
         if not symbol or not any(pattern.search(_citation(source, citation)[1]) for citation in item["citations"]):
             raise ValueError(f"{function}: cite a declaration, definition, or real call containing the function name")
         if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):

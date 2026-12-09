@@ -369,6 +369,10 @@ def test_the_export_script_reports_why_demangling_fell_back():
     ("void ns::Box<std::vector<int>>::read<unsigned long>(int)", "read"),
     ("(anonymous namespace)::scan(char const*)", "scan"),
     ("ns::Callable::operator()(int) const", "ns::Callable::operator()"),
+    ("bool ns::Key<int>::operator<(ns::Key<int> const&) const", "ns::Key::operator<"),
+    ("ns::Stream::operator<<(unsigned int)", "ns::Stream::operator<<"),
+    ("ns::Stream::operator>>=(unsigned int)", "ns::Stream::operator>>="),
+    ("ns::Key::operator<=>(ns::Key const&) const", "ns::Key::operator<=>"),
     ("plain_c", "plain_c"),
 ])
 def test_source_function_aliases_keep_original_identity(symbol, alias):

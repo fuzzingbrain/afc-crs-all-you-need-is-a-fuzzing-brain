@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shlex
 import time
 import uuid
@@ -122,7 +123,13 @@ def _plain_name(name: str, file: str) -> str:
 
 def function_source_name(name: str) -> str:
     """Qualified source spelling of a demangled function or overload family."""
-    protected = name.replace("(anonymous namespace)", "__anonymous_namespace__").replace("operator()", "operator__call__")
+    operators = {}
+    def protect(match):
+        token = f"__fbv3_operator_{len(operators)}__"
+        operators[token] = "operator" + match.group(1)
+        return token
+    protected = re.sub(r"\boperator\s*(<=>|<<=?|>>=?|<=|>=|<|>|\(\))", protect,
+                       name.replace("(anonymous namespace)", "__anonymous_namespace__"))
     depth, stem = 0, []
     for char in protected:
         if char == "<":
@@ -134,7 +141,9 @@ def function_source_name(name: str) -> str:
         if depth == 0 and char != ">":
             stem.append(char)
     short = "".join(stem).strip().rsplit(" ", 1)[-1]
-    short = short.replace("__anonymous_namespace__", "(anonymous namespace)").replace("operator__call__", "operator()")
+    short = short.replace("__anonymous_namespace__", "(anonymous namespace)")
+    for token, operator in operators.items():
+        short = short.replace(token, operator)
     return short
 
 

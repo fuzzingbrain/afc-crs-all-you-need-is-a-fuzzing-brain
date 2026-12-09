@@ -62,6 +62,15 @@ def test_inventory_counts_whole_tree_but_bounds_model_input(tmp_path):
     assert len(result["listed_files"]) == 1 and result["list_truncated"]
 
 
+def test_cpp_operator_candidate_accepts_the_declarations_source_spacing(tmp_path):
+    src = source(tmp_path / "src")
+    (src / "api.h").write_text("struct Stream { Stream& operator <<(unsigned value); };\n")
+    data = submission()
+    data["candidates"][0]["function"] = "Stream::operator<<"
+    result = analysis.validate(data, src, 2)
+    assert result["candidates"][0]["function"] == "Stream::operator<<"
+
+
 def test_inventory_represents_later_modules_before_filling_the_limit(tmp_path):
     src = source(tmp_path / "src")
     for directory in ("aaa_vendor", "parser", "public"):
