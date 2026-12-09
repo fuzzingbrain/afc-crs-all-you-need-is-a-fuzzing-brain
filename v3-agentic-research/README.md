@@ -115,6 +115,10 @@ and harness agents can supply small valid examples for structured formats;
 the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
 originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
+Once integration has produced a usable target, a bounded scan reserves up to
+half its remaining time for the hunt and triage. If further harness improvement
+runs out of its share, the scan uses the independently checked integration and
+records the unfinished improvement as deferred.
 The accepted smoke inputs become the initial directed corpus. For directed
 windows of ten minutes or less with one agent slot, an existing executed
 coverage index and corpus allow function analysis to start immediately. Set

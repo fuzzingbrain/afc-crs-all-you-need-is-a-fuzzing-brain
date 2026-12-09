@@ -284,6 +284,19 @@ class Runner:
 
     # -- the run -----------------------------------------------------------------------
 
+    def _harness_deadline(self, integration) -> float | None:
+        if self.pool.deadline is None or "directed" not in self.task.stages or not (integration and integration.usable):
+            return self.pool.deadline
+        now = time.monotonic()
+        remaining = max(0.0, self.pool.deadline - now)
+        triage = self.task.triage.reserve_seconds if self.task.triage.enabled else 0
+        reserve = min(remaining / 2, self.task.directed.duration_seconds + triage)
+        self.store.emit("harness_budget", available_seconds=round(remaining - reserve, 2),
+                        directed_reserve_seconds=round(reserve, 2))
+        logger.info("harness budget: %.0fs available; %.0fs reserved for the saved target's hunt and triage",
+                    remaining - reserve, reserve)
+        return self.pool.deadline - reserve
+
     def _group_deadline(self, groups_left: int) -> float | None:
         if self.pool.deadline is None:
             return None
@@ -419,9 +432,10 @@ class Runner:
                 if "harness" in task.stages and targets and not self.stop.is_set() and (
                         integration is not None or task.builder_image):
                     self._stages.append("harness")
-                    improved = stage.run(targets)
+                    improved = stage.run(targets, deadline=self._harness_deadline(integration))
                     if not improved or any(not h.usable for h in improved):
-                        status, end_reason = "incomplete", "one or more harness targets failed"
+                        reason = "were deferred" if any(h.status == "deferred" for h in improved) else "failed"
+                        status, end_reason = "incomplete", "one or more harness targets " + reason
                     harnesses = [h for h in improved if h.usable] or harnesses
                     for h in harnesses:
                         logger.info("harness %s: %s (%s)", h.target, h.status, h.binary or "no binary")

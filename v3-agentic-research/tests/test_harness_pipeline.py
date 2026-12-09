@@ -115,6 +115,27 @@ def submission(tmp_path, code=HARNESS_CODE, binary="fuzz", notes="n", build="b01
                              "build_dir": str(out.parent), "findings": [], "smoke": {}}}
 
 
+def test_local_harness_deadline_defers_work_without_stopping_the_hunt(tmp_path, monkeypatch):
+    from fbv3 import budget
+    stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False)
+    clock = [100.0]
+    monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])
+    pool.deadline = 300.0
+    pool.files["harness"] = submission(tmp_path)
+    original = pool.run
+    def consume(*args, **kwargs):
+        assert kwargs["deadline"] == 150.0
+        result = original(*args, **kwargs)
+        clock[0] = 151.0
+        return result
+    monkeypatch.setattr(pool, "run", consume)
+    outcomes = stage.run([Target("compress2"), Target("uncompress")], deadline=150.0)
+    assert [outcome.status for outcome in outcomes] == ["deferred", "deferred"]
+    assert not pool.stopped.is_set() and pool.deadline == 300.0
+    assert not ws.execs and not built
+    assert {record["target"] for record in store.harnesses() if record["status"] == "deferred"} == {"compress2", "uncompress"}
+
+
 def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
     from fbv3.fuzz import coverage
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False, max_rounds=2)

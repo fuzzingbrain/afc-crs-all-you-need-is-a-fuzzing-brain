@@ -27,12 +27,11 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from fbv3 import prompts
-from fbv3.budget import BudgetExpired, pool_timeout
+from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.build.builder import build_harness
 from fbv3.config import Target, Task
 from fbv3.harness.principles import static_findings
@@ -84,7 +83,7 @@ def preserve_smoke_corpus(ws, slug: str, gate_result: dict) -> tuple[str, ...]:
 
 
 def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness_names: list[str],
-         seed_corpus: str = "") -> dict:
+         seed_corpus: str = "", deadline: float | None = None) -> dict:
     """The deterministic gate on a built candidate: static checks + independent smoke run."""
     hc = task.harness
     findings = [f.to_dict() for f in static_findings(code, hc.sanitizers, task.language)]
@@ -92,7 +91,7 @@ def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness
     have_sym = (ws.path("out/llvm") / "llvm-symbolizer").is_file()
 
     def run(script: str, timeout: int) -> tuple[int, str]:
-        r = ws.exec(["bash", "-lc", script], timeout=timeout, env=run_env(have_sym))
+        r = ws.exec(["bash", "-lc", script], timeout=remaining_timeout(timeout, deadline), env=run_env(have_sym))
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
     sm = smoke(run, binary=binary_container, work_dir="/ws/logs", seconds=hc.smoke_seconds,
@@ -146,6 +145,7 @@ class HarnessStage:
     def __init__(self, task: Task, store, pool: AgentPool, ws: Workspace, *, run_id: str, run_dir: Path,
                  integration=None):
         self.task, self.store, self.pool, self.ws = task, store, pool, ws
+        self.deadline = getattr(pool, "deadline", None)
         self.run_id, self.run_dir = run_id, run_dir
         # When the tree was integrated in this run, every build goes through the
         # build.sh the integrator wrote instead of a project image's own.
@@ -156,6 +156,9 @@ class HarnessStage:
         self.policy_context += context(run_dir)
 
     # -- helpers -------------------------------------------------------------------------
+
+    def _timeout(self, limit: int) -> int:
+        return remaining_timeout(limit, self.deadline, self.pool.stopped)
 
     def _ctx(self, target: Target, slug: str, **extra) -> dict:
         hc = self.task.harness
@@ -181,6 +184,7 @@ class HarnessStage:
 
     def _session(self, role: str, target: Target, slug: str, system: str, task: str, **ctx_extra):
         return self.pool.run(role, scope="harness", system=system, task=task + self.policy_context,
+                             deadline=self.deadline,
                              tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(target, slug, **ctx_extra),
                              session_root=self.ws.path("sessions"), subject=slug)
 
@@ -232,7 +236,7 @@ class HarnessStage:
         outcome = HarnessOutcome(slug, "failed", description=target.description,
                                  entries=tuple(dict.fromkeys((target.function, *target.entries))))
         for round_no in range(1, hc.max_rounds + 1):
-            pool_timeout(self.pool, 1)
+            self._timeout(1)
             outcome.rounds = round_no
             system, task = prompts.harness(
                 project=self.task.project, function=target.function, description=target.description,
@@ -265,7 +269,8 @@ class HarnessStage:
             src_path.write_text(code)
             names = [binary, Path(sub["overlay"]).stem]
             g = gate(self.ws, self.task, code=code, binary_container=self.ws.to_container(build_out / binary),
-                     harness_names=names, seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")))
+                     harness_names=names, seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")),
+                     deadline=self.deadline)
             cand = {"overlay": sub["overlay"], "binary": binary, "build_out": str(build_out), "code": code,
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
             if g["reviewable"] and "analysis" in self.task.stages:
@@ -320,7 +325,7 @@ class HarnessStage:
         if result.ok:
             rows, error = coverage.collect_functions(
                 self.ws, coverage_binary=self.ws.to_container(Path(result.out_dir) / cand["binary"]),
-                corpus_dir=cand["gate"]["smoke"]["corpus_dir"], timeout_s=pool_timeout(self.pool, 180))
+                corpus_dir=cand["gate"]["smoke"]["corpus_dir"], timeout_s=self._timeout(180))
         else:
             rows, error = [], "coverage build failed: " + result.error
         evidence = check_entry(rows, target.function, error=error)
@@ -377,24 +382,31 @@ class HarnessStage:
                 source_dir=Path(self.integration.source_dir), build_sh=self.integration.build_sh,
                 harness_files={self.integration.harness_path: best["code"]}, build_dir=build_dir,
                 sanitizer=sanitizer, engine=self.task.engine, language=self.task.language,
-                run_id=self.run_id, timeout_s=pool_timeout(self.pool, self.task.integrate.build_timeout_s),
+                run_id=self.run_id, timeout_s=self._timeout(self.task.integrate.build_timeout_s),
                 memory_mb=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus,
                 allow_network=self.task.integrate.allow_network, expected_binary=best["binary"])
         return build_harness(builder_image=self.task.builder_image, overlay=best["overlay"],
                              source=best["code"], build_dir=build_dir, sanitizer=sanitizer,
                              engine=self.task.engine, language=self.task.language, run_id=self.run_id,
-                             timeout_s=pool_timeout(self.pool, hc.build_timeout_s), memory_mb=hc.build_memory_mb,
+                             timeout_s=self._timeout(hc.build_timeout_s), memory_mb=hc.build_memory_mb,
                              cpus=hc.build_cpus, expected_binary=best["binary"])
 
     def run(self, targets: list[Target], deadline: float | None = None) -> list[HarnessOutcome]:
+        deadlines = [value for value in (deadline, getattr(self.pool, "deadline", None)) if value is not None]
+        self.deadline = min(deadlines) if deadlines else None
         out = []
-        for t in targets:
-            if deadline is not None and time.monotonic() > deadline:
-                break
+        for index, t in enumerate(targets):
             try:
+                self._timeout(1)
                 out.append(self.run_target(t))
+            except ProviderRefusal:
+                raise
             except BudgetExpired:
                 logger.info("harness stage stopped before %s completed: wall-clock budget exhausted", t.slug())
+                note = "The harness improvement budget expired; saved builds and evidence are retained."
+                for pending in targets[index:]:
+                    self.store.set_harness(pending.slug(), "deferred", notes=note)
+                    out.append(HarnessOutcome(pending.slug(), "deferred", notes=note))
                 break
             except Exception as exc:  # noqa: BLE001 -- one target's failure must not end the run
                 logger.exception("harness stage failed for %s", t.slug())

@@ -43,7 +43,7 @@ def run_overview(summary: dict) -> str:
     last = stages[-1] if stages else ""
     failed_stage = last if refusal or status in ("cancelled", "error") else ""
     if not failed_stage and status == "incomplete":
-        failures = [item for item in summary.get("harnesses", []) if item.get("status") == "failed"]
+        failures = [item for item in summary.get("harnesses", []) if item.get("status") in ("failed", "deferred")]
         failed_stage = ("integrate" if failures and all(item.get("target") == "integrate" for item in failures)
                         else "harness" if failures else last)
     chips = []

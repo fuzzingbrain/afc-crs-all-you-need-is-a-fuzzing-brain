@@ -56,9 +56,9 @@ def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkey
     (root / "fbv3.sqlite").touch()
     summary = {"run_dir": str(root), "status": "incomplete", "end_reason": "time budget exhausted",
                "vhs": {"by_status": {"pending_verify": 3, "pending_poc": 1, "poc_failed": 2}},
-               "harnesses": [{"status": "failed"}], "raw_crashes": {"pending": 4}}
+               "harnesses": [{"status": "failed"}, {"status": "deferred"}], "raw_crashes": {"pending": 4}}
     result = terminal_summary.data(summary)
-    assert result["remaining_work"] == {"verification": 3, "poc": 3, "harnesses": 1, "raw_inputs": 4}
+    assert result["remaining_work"] == {"verification": 3, "poc": 3, "harnesses": 2, "raw_inputs": 4}
     commands = [item["command"] for item in result["next_steps"]]
     import shlex
     assert shlex.split(commands[0]) == ["fbv3", "collect-crashes", str(root), "--budget", "20"]

@@ -315,12 +315,15 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
 
 
 def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, monkeypatch):
+    from types import SimpleNamespace
     t = task(tmp_path, output=str(tmp_path / "time-plan"), directed={"duration_seconds": 1800})
     runner = runmod.Runner(t)
     try:
         monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
         assert runner._directed_deadline(3) is None
         runner.pool.deadline = 1300.0
+        assert runner._harness_deadline(None) == 1300.0
+        assert runner._harness_deadline(SimpleNamespace(usable=True)) == 700.0
         assert runner._group_deadline(2) == 700.0
         assert runner._directed_deadline(2, group_deadline=600.0) == 350.0
         assert runner._directed_deadline(1) == 1000.0
@@ -333,6 +336,7 @@ def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, mon
         assert runner._directed_deadline(2) == 700.0
         t.directed.duration_seconds = 30
         assert runner._directed_deadline(1) == 1300.0
+        assert runner._harness_deadline(SimpleNamespace(usable=True)) == 1270.0
     finally:
         runner.store.close()
 
@@ -370,6 +374,47 @@ def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, 
         ("directed", "fuzz"), ("triage", "fuzz"), ("directed", "second"), ("triage", "second")]
     assert events[0][2] == 400.0 and events[1][2] == 700.0
     assert events[2][2] > 700.0 and events[3][2] == 1300.0
+
+
+def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub, monkeypatch):
+    from fbv3 import triage
+    from fbv3.harness.integrate import Integration
+    from fbv3.harness.pipeline import HarnessOutcome
+    src = tmp_path / "src"
+    src.mkdir()
+    harness = src / "fuzz.c"
+    harness.write_text("/* retained integration */\n")
+    t = task(tmp_path, output=str(tmp_path / "reserved-hunt"), stages=["integrate", "harness", "directed"],
+             source_dir=str(src), prebuilt=[], targets=[{"function": "compress2"}])
+    clock, events = [100.0], []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
+    monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: "container")
+    monkeypatch.setattr(runmod.Workspace, "stop", lambda *a: None)
+    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a: None)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: src)
+    integrated = Integration("integrate", "integrated", binary="fuzz", source_path=str(harness),
+        builds={"address": str(tmp_path / "out")}, harness_path="fuzz.c", source_dir=str(src))
+    monkeypatch.setattr(runmod.IntegrateStage, "run", lambda *a: integrated)
+    def improve(stage, targets, deadline=None):
+        assert deadline == 700.0
+        clock[0] = deadline
+        return [HarnessOutcome("compress2", "deferred")]
+    monkeypatch.setattr(runmod.HarnessStage, "run", improve)
+    class Directed:
+        def __init__(self, task, lg, store, pool, **kwargs):
+            self.lg, self.deadline = lg, kwargs["deadline"]
+        def run(self):
+            events.append(("hunt", self.lg.name, self.deadline))
+            clock[0] = self.deadline
+            return {"lg": self.lg.name, "crashes": 0}
+    monkeypatch.setattr(runmod, "DirectedRun", Directed)
+    monkeypatch.setattr(triage.TriageStage, "run", lambda stage, lg: events.append(("triage", lg.name, stage.deadline)))
+    runner = runmod.Runner(t)
+    runner.pool.deadline = 1300.0
+    result = runner.run()
+    assert result["status"] == "incomplete" and "harness" in result["end_reason"]
+    assert events == [("hunt", "integrate", 1000.0), ("triage", "integrate", 1300.0)]
 
 
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):

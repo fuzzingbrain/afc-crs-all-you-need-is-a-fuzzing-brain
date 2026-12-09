@@ -57,7 +57,7 @@ def data(summary: dict) -> dict:
     states = (summary.get("vhs") or {}).get("by_status") or {}
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
-            "harnesses": sum(item.get("status") == "failed" for item in summary.get("harnesses") or []),
+            "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None
