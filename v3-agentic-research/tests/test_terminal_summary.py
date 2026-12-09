@@ -66,6 +66,17 @@ def test_summary_identifies_the_recorded_runtime_after_an_upgrade(tmp_path):
     assert "Runtime:" not in terminal_summary.render({})
 
 
+def test_archived_summary_uses_windows_host_paths_inside_the_toolbox(monkeypatch):
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\researcher\FBv3")
+    summary = {"run_dir": "/workspace/reports/scan.tar.gz", "archive_path": "/workspace/reports/scan.tar.gz",
+        "program_analysis": {"status": "completed"}, "triage": {"findings": [{"id": "f"}]}}
+    value = terminal_summary.data(summary)
+    archive = r"C:\Users\researcher\FBv3\reports\scan.tar.gz"
+    assert value["run_dir"] == archive
+    assert value["findings"][0]["report"] == archive + "!/results/findings/f/report.md"
+    assert value["program"]["report"] == archive + "!/results/program/program.md"
+
+
 def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_path):
     summary, _ = saved(tmp_path)
     item = summary["triage"]["findings"][0]
