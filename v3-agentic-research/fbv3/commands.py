@@ -156,7 +156,7 @@ def watch(args) -> int:
             if sys.stdout.isatty():
                 print("\033[2J\033[H", end="")
             print(report.render(summary), flush=True)
-        if summary.get("status") != "running" and not (summary.get("operation") or {}).get("running"):
+        if args.once or (summary.get("status") != "running" and not (summary.get("operation") or {}).get("running")):
             return 0
         time.sleep(args.interval)
 
@@ -246,6 +246,7 @@ def add_commands(sub) -> None:
     p = sub.add_parser("watch", help="follow a running scan until it finishes")
     p.add_argument("run_dir")
     p.add_argument("--interval", type=float, default=5)
+    p.add_argument("--once", action="store_true", help="print the current status and return immediately")
     p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
     p.set_defaults(func=watch)
     from fbv3.recovery import command as recover_command

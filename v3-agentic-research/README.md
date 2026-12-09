@@ -36,8 +36,9 @@ page with triage status, upstream disposition, submission gates, and links to
 the complete evidence. Open that file in a browser on any supported platform.
 
 Use `fbv3 runs` to find recent runs and `fbv3 watch runs/my-library` to follow
-one until it finishes, including the active agent role and elapsed time. Both
-have a `--json` option for scripts. `fbv3 dashboard runs` writes an offline,
+one until it finishes, including the active agent role and elapsed time. Add
+`--once` for an immediate status snapshot. Both commands have a `--json` option
+for scripts. `fbv3 dashboard runs` writes an offline,
 searchable index of all saved runs, ready reports, and unanswered maintainer
 feedback to `runs/fbv3-dashboard.html`. If an orchestrator was killed or its host
 restarted, use `fbv3 recover runs/my-library` before resuming. Recovery refuses

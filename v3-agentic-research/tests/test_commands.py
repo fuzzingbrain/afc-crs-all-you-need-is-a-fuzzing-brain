@@ -213,6 +213,16 @@ def test_watch_keeps_following_a_retriage_on_a_finished_run(monkeypatch, capsys)
     assert len(capsys.readouterr().out.splitlines()) == 2
 
 
+def test_watch_once_returns_during_an_active_operation(monkeypatch, capsys):
+    from fbv3 import commands
+    current = {"status": "completed", "operation": {"kind": "triage", "running": True},
+               "sessions": {"active": [{"role": "triager", "backend": "codex"}]}}
+    monkeypatch.setattr(report, "load", lambda path: current)
+    monkeypatch.setattr(commands.time, "sleep", lambda seconds: pytest.fail("one-shot status waited"))
+    assert cli.main(["watch", "unused", "--once", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == current
+
+
 def test_version_identifies_installed_code_without_docker(capsys):
     assert cli.main(["version", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)
