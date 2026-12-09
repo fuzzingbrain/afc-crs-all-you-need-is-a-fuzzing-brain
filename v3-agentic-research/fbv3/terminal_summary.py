@@ -43,6 +43,8 @@ def data(summary: dict) -> dict:
     from fbv3 import report
     from fbv3.display import absolute_path
     findings = (summary.get("triage") or {}).get("findings") or []
+    operation = summary.get("operation") or {}
+    sessions = summary.get("sessions") or {}
     rows = []
     for finding in findings:
         ready = report.reportability(finding)
@@ -90,7 +92,7 @@ def data(summary: dict) -> dict:
                         "functions_covered": covered.get("functions_covered"), "functions_total": total,
                         "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs")})
     editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
-    if editable and summary.get("status") != "running":
+    if editable and summary.get("status") != "running" and not operation.get("running"):
         from fbv3.display import absolute_path, cli_command
         location = absolute_path(root)
         if summary.get("provider_refusal"):
@@ -109,7 +111,11 @@ def data(summary: dict) -> dict:
             if any(item["status"] == "needs_review" for item in rows):
                 actions.append({"reason": "Inspect the remaining reportability checks",
                                 "command": cli_command("findings", location)})
-    return {"run_id": summary.get("run_id") or "", "name": summary.get("name") or "FBv3",
+    return {"format": "fbv3-status-v1", "run_dir": absolute_path(summary["run_dir"]) if summary.get("run_dir") else "",
+            "run_id": summary.get("run_id") or "", "name": summary.get("name") or "FBv3",
+            "elapsed_minutes": summary.get("elapsed_minutes", 0), "stages": summary.get("stages") or [],
+            "operation": {key: operation[key] for key in ("kind", "subject", "status", "running", "elapsed_seconds", "budget_seconds") if key in operation},
+            "sessions": {key: sessions[key] for key in ("total", "agent_minutes", "by_status", "active") if key in sessions},
             "status": summary.get("status") or "unknown", "counts": {
                 "hypotheses": (summary.get("vhs") or {}).get("total", 0),
                 "pocs": (summary.get("vhs") or {}).get("with_poc", 0),
@@ -131,6 +137,14 @@ def render(summary: dict, *, width: int | None = None) -> str:
                     (5, 5, 12, 9, 10))]
     if result["end_reason"]:
         lines.append(textwrap.fill("Run status: " + _clean(result["end_reason"]), width))
+    operation = result["operation"]
+    if operation:
+        lines.append(textwrap.fill("Operation: " + _clean(operation.get("kind")) + " "
+            + _clean(operation.get("status")) + (" on " + _clean(operation["subject"]) if operation.get("subject") else ""), width))
+    for session in result["sessions"].get("active") or []:
+        lines.append(textwrap.fill("Active: " + _clean(session.get("backend")) + " / "
+            + _clean(session.get("role")) + " / " + _clean(session.get("subject"))
+            + f" ({float(session.get('elapsed_seconds') or 0):.0f}s)", width))
     program = result["program"]
     if program["status"]:
         lines += ["", "ENTRY POINTS", "Analysis: " + _clean(program["status"])

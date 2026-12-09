@@ -223,6 +223,26 @@ def test_watch_once_returns_during_an_active_operation(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == current
 
 
+def test_compact_watch_keeps_live_progress_without_full_evidence(monkeypatch, capsys):
+    current = {"status": "completed", "operation": {"kind": "triage", "status": "running", "running": True,
+        "owner": {"internal": "process identity"}}, "sessions": {"total": 3, "active": [
+        {"role": "triager", "backend": "codex", "subject": "finding", "elapsed_seconds": 12}]},
+        "program_analysis": {"analysis": {"overview": "large private source analysis"}},
+        "triage": {"findings": [{"id": "finding", "status": "needs_review", "analysis": {
+            "root_cause": "full root cause evidence", "title": "Saved finding"}}]}}
+    monkeypatch.setattr(report, "load", lambda path: current)
+    assert cli.main(["watch", "unused", "--once", "--compact", "--json"]) == 0
+    output = capsys.readouterr().out
+    result = json.loads(output)
+    assert result["format"] == "fbv3-status-v1" and result["operation"]["running"]
+    assert result["sessions"]["active"][0]["role"] == "triager"
+    assert result["findings"][0]["title"] == "Saved finding"
+    assert "full root cause evidence" not in output and "large private source analysis" not in output and "process identity" not in output
+    assert cli.main(["watch", "unused", "--once", "--compact"]) == 0
+    output = capsys.readouterr().out
+    assert "RUN SUMMARY" in output and "Operation: triage running" in output and "Active: codex / triager / finding (12s)" in output
+
+
 def test_version_identifies_installed_code_without_docker(capsys):
     assert cli.main(["version", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)

@@ -150,12 +150,17 @@ def watch(args) -> int:
         summary = report.load(path)
         if not summary:
             raise ConfigError(f"no run found in {path}")
+        if args.compact:
+            from fbv3 import terminal_summary
+            value = terminal_summary.data(summary) if args.json else terminal_summary.render(summary)
+        else:
+            value = summary if args.json else report.render(summary)
         if args.json:
-            print(json.dumps(summary, default=str), flush=True)
+            print(json.dumps(value, default=str), flush=True)
         else:
             if sys.stdout.isatty():
                 print("\033[2J\033[H", end="")
-            print(report.render(summary), flush=True)
+            print(value, flush=True)
         if args.once or (summary.get("status") != "running" and not (summary.get("operation") or {}).get("running")):
             return 0
         time.sleep(args.interval)
@@ -247,6 +252,7 @@ def add_commands(sub) -> None:
     p.add_argument("run_dir")
     p.add_argument("--interval", type=float, default=5)
     p.add_argument("--once", action="store_true", help="print the current status and return immediately")
+    p.add_argument("--compact", action="store_true", help="show status, counts, active sessions, and finding decisions without full report evidence")
     p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
     p.set_defaults(func=watch)
     from fbv3.recovery import command as recover_command

@@ -121,3 +121,5 @@ def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
     result = terminal_summary.data(summary)
     assert result["remaining_work"]["triage"] == 2
     assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--budget", "20"]
+    summary["operation"] = {"kind": "triage", "status": "running", "running": True}
+    assert terminal_summary.data(summary)["next_steps"] == []
