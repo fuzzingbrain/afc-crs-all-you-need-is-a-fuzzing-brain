@@ -385,6 +385,9 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         source = summary["source"]
         L.append(f"- source: `{source.get('source_repository') or 'local checkout'}` at `{source['source_commit']}`"
                  + (" (modified working tree)" if source.get("source_dirty") else ""))
+        for item in source.get("source_dependencies") or []:
+            L.append(f"- dependency `{item['path']}`: `{item.get('source_repository') or 'local checkout'}` "
+                     f"at `{item['source_commit']}`" + (" (modified working tree)" if item.get("source_dirty") else ""))
     if summary.get("parent_run_id"):
         L.append(f"- continued from run: `{summary['parent_run_id']}`")
         if summary.get("continued_hypotheses"):

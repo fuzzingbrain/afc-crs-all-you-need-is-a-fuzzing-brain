@@ -368,8 +368,9 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
     from fbv3.provenance import runtime_info
     info["fbv3"] = runtime_info()
     if source.is_dir():
-        from fbv3.source import git_metadata
+        from fbv3.source import dependency_metadata, git_metadata
         info.update(git_metadata(source))
+        info["source_dependencies"] = dependency_metadata(source)
         archive = dest / "source.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
             # Some real build systems derive versions from Git. Keep that
@@ -544,7 +545,10 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              "", "## Details", "", "### Root Cause", "", data.get("root_cause") or "Not established.",
              "", "### Harness and entry-point validity", "", data.get("harness_review") or "Not reviewed.",
              "", "### Affected code and version", "", f"Commit: `{environment.get('source_commit') or 'unknown'}`.",
-             data.get("affected_component") or "", data.get("feature_validity") or "", "", "## PoC", "",
+             data.get("affected_component") or "", data.get("feature_validity") or "",
+             *[f"- Dependency `{item['path']}`: `{item.get('source_repository') or 'local checkout'}` at "
+               f"`{item['source_commit']}`" + (" (modified working tree)" if item.get("source_dirty") else "")
+               for item in environment.get("source_dependencies") or []], "", "## PoC", "",
              steps, "", f"Input SHA-256: `{record.get('input_sha256', '')}`", "",
              f"Basic verification: **{basic}**. Production reproduction: **{binary}**.",
              record.get("reason", ""), data.get("production_notes") or "",

@@ -422,3 +422,25 @@ def git_metadata(source: Path, *, deadline=None, stopped=None) -> dict:
                 "source_repository": github_repository(output("remote", "get-url", "origin") or "")}
     except (OSError, subprocess.TimeoutExpired):
         return {"source_commit": "", "source_dirty": None, "source_repository": ""}
+
+
+def dependency_metadata(source: Path, *, deadline=None, stopped=None) -> list[dict]:
+    """Record checked-out nested repositories without fetching missing modules."""
+    source = source.resolve()
+    dependencies = []
+    for directory, directories, files in os.walk(source, followlinks=False):
+        remaining_timeout(1, deadline, stopped)
+        root = Path(directory)
+        marker = ".git" in directories or ".git" in files
+        directories[:] = sorted(name for name in directories if name != ".git")
+        if root == source or not marker:
+            continue
+        try:
+            metadata = _git_metadata(root)
+        except (ConfigError, OSError):
+            continue
+        if metadata:
+            info = git_metadata(root, deadline=deadline, stopped=stopped)
+            if info.get("source_commit"):
+                dependencies.append({"path": root.relative_to(source).as_posix(), **info})
+    return dependencies

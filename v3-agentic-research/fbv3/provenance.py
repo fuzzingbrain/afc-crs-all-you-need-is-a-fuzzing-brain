@@ -45,11 +45,12 @@ def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", 
                   deadline=None, stopped=None) -> dict:
     import json
     from fbv3.files import atomic_text
-    from fbv3.source import git_metadata
+    from fbv3.source import dependency_metadata, git_metadata
     path = Path(run_dir) / "results/source.json"
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     info = {**git_metadata(source, deadline=deadline, stopped=stopped),
+            "source_dependencies": dependency_metadata(source, deadline=deadline, stopped=stopped),
             "source_content_sha256": source_fingerprint(source, deadline=deadline, stopped=stopped),
             "requested_revision": requested_revision,
             "recorded_from": "saved_source_after_run" if recovered else "initial_source_snapshot"}

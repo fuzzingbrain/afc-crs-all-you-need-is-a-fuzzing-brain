@@ -63,7 +63,9 @@ child paths for nested submodules. FBv3 fetches exactly those HTTPS repositories
 at their pinned commits; it does not follow other `.gitmodules` URLs. Task files
 can express the same selection as a `repository_submodules` object mapping
 relative paths to HTTPS URLs. The frozen source keeps each selected dependency's
-independent Git metadata for later reproduction.
+independent Git metadata for later reproduction. `results/source.json`, the
+saved reproduction environment, and Markdown reports also identify every
+checked-out dependency by path, repository, commit, and working-tree state.
 If the host CLI is already logged in and stores credentials in a file, use
 `import-login codex` or `import-login claude` instead. Only the selected login
 file is transferred through standard input; FBv3 verifies that it represents a

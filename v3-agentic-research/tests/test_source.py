@@ -275,6 +275,10 @@ def test_clean_run_export_retains_initial_source_identity(tmp_path):
 
 
 def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
+    from fbv3 import report, triage
+    from fbv3.config import Task
+    from fbv3.provenance import record_source
+    from fbv3.store import Store
     dependency = repository(tmp_path / "dependency")
     parent = repository(tmp_path / "parent")
     git(parent, "-c", "protocol.file.allow=always", "submodule", "add", str(dependency), "deps/lib")
@@ -287,6 +291,31 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     assert git(saved / "deps/lib", "rev-parse", "HEAD") == git(dependency, "rev-parse", "HEAD")
     assert git(saved / "deps/lib", "config", "remote.origin.url") == "https://example.invalid/dependency.git"
     assert not git(saved, "status", "--porcelain")
+    git(saved / "deps/lib", "remote", "set-url", "origin", "https://github.com/example/dependency.git")
+    (saved / "deps/lib/library.c").write_text("local dependency modification\n")
+    root = tmp_path / "run"
+    info = record_source(root, saved)
+    item = info["source_dependencies"][0]
+    assert item == {"path": "deps/lib", "source_commit": git(dependency, "rev-parse", "HEAD"),
+                    "source_dirty": True, "source_repository": "example/dependency"}
+    store = Store(root)
+    try:
+        store.start_run("test", {})
+        store.end_run("completed")
+        report.write_markdown(store, report.summarize(store), root)
+        assert item["source_commit"] in (root / "report.md").read_text()
+        assert "example/dependency" in (root / "report.md").read_text()
+    finally:
+        store.close()
+    finding = root / "finding"
+    finding.mkdir()
+    triage.write_finding(finding, {"project": "p", "status": "needs_review", "id": "test"}, {}, info)
+    text = (finding / "report.md").read_text()
+    assert "Dependency `deps/lib`" in text and item["source_commit"] in text
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(saved), "stages": ["integrate"]})
+    from unittest.mock import patch
+    with patch.object(triage, "_image_ref", return_value={}):
+        assert triage.preserve_environment(task, root, saved)["source_dependencies"] == [item]
 
 
 @pytest.mark.parametrize("path", ["../escape", "/absolute", "a//b", "a/./b", "a/../b", "a\\b",
