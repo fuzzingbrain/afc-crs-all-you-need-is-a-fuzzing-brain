@@ -115,6 +115,9 @@ Default scans first analyze the whole program: components, supported input
 surfaces, public API contracts, build constraints, and existing fuzzers. The
 analysis ranks source-cited entry points before integration builds the first
 harness. Its source inventory and decisions are retained under `results/program/`.
+The integrator can smoke-test each real build and replay individual inputs with
+the same resource settings used by the independent harness gate. A successful
+compile still requires fresh coverage and entry-reachability checks.
 The bounded inventory samples every top-level source module before filling the
 remaining slots with build files, public headers, and fuzzing code. Open
 `results/program/program.md` for the component map, trust boundaries, existing

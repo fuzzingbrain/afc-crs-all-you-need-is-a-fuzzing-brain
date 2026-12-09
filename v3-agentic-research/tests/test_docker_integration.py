@@ -78,6 +78,34 @@ def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
     assert res.binary in res.binaries
 
 
+def test_source_integrator_build_smoke_and_single_input_tools(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
+    source = ws.extract_source(IMAGE)
+    session = ws.path("sessions/source-integrator")
+    (session / "work").mkdir(parents=True)
+    (session / "out").mkdir()
+    (session / "work/input.bin").write_bytes(b"\x06hello from zlib")
+    ws.start(IMAGE, memory_mb=768, cpus=1, pids=256)
+    try:
+        monkeypatch.setattr(server, "CTX", {"container": ws.container, "ws_root": str(ws.root),
+            "run_id": RUN_ID, "session_id": "integrator-probe", "session_dir": str(session),
+            "builds_dir": str(ws.path("builds/integrate")), "source_dir": str(source), "base_image": IMAGE,
+            "build_memory_mb": 1024, "build_cpus": 1, "probe_memory_mb": 768, "smoke_rss_limit_mb": 512})
+        script = (source / "build.sh").read_text().replace("make -j2", "make -j1")
+        built = server.build_project(script, "compress_fuzzer.c", HARNESS, "compress_fuzzer")
+        assert built["ok"], built
+        smoked = server.smoke_test(seconds=5)
+        assert smoked["verdict"] in ("ok", "slow") and smoked["rss_limit_mb"] == 512, smoked
+        replay = server.run_harness(input_path="/ws/sessions/source-integrator/work/input.bin")
+        assert replay["ok"] and replay["exit_code"] == 0 and not replay["crashed"], replay
+        assert server.submit_build(entry_function="compress2")["ok"]
+        assert (session / "out/build.json").is_file() and (session / "out/last_smoke.json").is_file()
+    finally:
+        ws.stop()
+
+
 def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
     from fbv3.fuzz.symbols import linked_functions
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")

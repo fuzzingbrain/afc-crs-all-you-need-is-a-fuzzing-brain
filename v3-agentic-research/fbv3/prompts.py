@@ -145,7 +145,11 @@ runtime and report, while compiler scratch remains in the original build.
    run and entry-coverage replay use these seeds; they must reach the selected
    API through its real input path. Keep them small and derive them from tests
    or documented examples.
-5. ``submit_build`` once it builds, naming its public API in ``entry_function``
+5. Run ``smoke_test`` on the successful build with the actual resource limits.
+   Use ``run_harness`` for a specific seed when diagnosing a failure. Fix a
+   ``resource_limit``, dead entry, or harness defect before submitting. A real
+   sanitizer crash must retain its input and full evidence for later review.
+6. ``submit_build`` once it builds and has been smoke-tested, naming its public API in ``entry_function``
    and providing notes: how the library is built, where
    the flags go in, and anything a later harness author must know.
 {network}
@@ -626,7 +630,7 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "program_analyst": ("exec", "submit_program_analysis"),
     "policy_analyst": ("exec", "submit_policy_candidates"),
-    "integrator": ("exec", "build_project", "create_seed", "submit_build"),
+    "integrator": ("exec", "build_project", "create_seed", "smoke_test", "run_harness", "submit_build"),
     "discoverer": ("exec", "submit_targets"),
     "researcher": ("exec", "submit_report"),
     "harness": ("exec", "list_build_targets", "build_harness", "create_seed", "smoke_test", "run_harness", "submit_harness"),

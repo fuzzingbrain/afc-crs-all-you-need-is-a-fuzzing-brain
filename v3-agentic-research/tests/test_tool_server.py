@@ -114,6 +114,30 @@ def test_integration_draft_survives_an_interrupted_build(ctx, monkeypatch):
     assert not (ctx["session"] / "out/last_build.json").exists()
 
 
+def test_integrator_can_smoke_test_and_replay_its_actual_build(ctx, monkeypatch):
+    from fbv3 import prompts
+    from fbv3.build import workspace_build
+    from fbv3.build.builder import BuildResult
+    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"),
+                      base_image="builder", probe_memory_mb=256, smoke_rss_limit_mb=128)
+    def build(**kwargs):
+        directory = Path(kwargs["build_dir"]) / "out"
+        directory.mkdir(parents=True)
+        (directory / "fuzz").write_bytes(b"saved binary")
+        return BuildResult(True, "address", str(directory), binary="fuzz", binaries=["fuzz"])
+    monkeypatch.setattr(workspace_build, "build_workspace", build)
+    built = server.build_project("make", "fuzz/h.c", "void f() {}", "fuzz")
+    assert built["ok"] and built["binary_container"].startswith("/ws/builds/")
+    ctx["state"]["run_output"] = "#2 INITED cov: 100 ft: 120 exec/s: 5000\n"
+    result = server.smoke_test(seconds=5)
+    assert result["verdict"] == "ok" and result["rss_limit_mb"] == 128
+    assert out(ctx, "last_smoke.json")["build"] == out(ctx, "last_build.json")["n"]
+    (ctx["ws"] / "logs/input").write_bytes(b"input")
+    assert server.run_harness(input_path="/ws/logs/input")["ok"]
+    assert built["binary_container"] in str(ctx["state"]["commands"][-1])
+    assert {"smoke_test", "run_harness"} <= set(prompts.ROLE_TOOLS["integrator"])
+
+
 def test_a_tool_that_raises_answers_the_agent_and_is_logged(ctx):
     server.CTX.pop("pocs_dir")
     res = server.create_poc("def generate(v):\n    return b'A'\n")

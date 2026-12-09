@@ -719,7 +719,7 @@ def smoke_test(seconds: int = 0) -> dict:
 
     last = _last_build()
     if not last.get("ok"):
-        return {"ok": False, "error": "no successful build yet: call build_harness first"}
+        return {"ok": False, "error": "no successful build yet: call build_harness first (or build_project for source integration)"}
 
     def run(script: str, timeout: int) -> tuple[int, str]:
         r = _dexec(["bash", "-lc", script], timeout=timeout, env=_env_run())
@@ -728,7 +728,7 @@ def smoke_test(seconds: int = 0) -> dict:
     out = {"ok": True, **smoke(run, binary=last["binary_container"], work_dir=_workdir(),
                                seconds=int(seconds or CTX.get("smoke_seconds", 30)),
                                min_edges=int(CTX.get("min_edges", 20)), min_exec_s=int(CTX.get("min_exec_s", 10)),
-                               harness_names=CTX.get("harness_names") or [],
+                               harness_names=CTX.get("harness_names") or [last["binary"]],
                                memory_mb=CTX.get("probe_memory_mb"), rss_limit_mb=CTX.get("smoke_rss_limit_mb"),
                                seed_corpus=_to_container(Path(CTX["seed_corpus"])) if CTX.get("seed_corpus") else "")}
     (_out() / "last_smoke.json").write_text(json.dumps({**out, "build": last["n"]}, indent=2) + "\n")
@@ -740,7 +740,7 @@ def run_harness(input_path: str = "", generator_code: str = "") -> dict:
     """Run the last successful build once on one input (input_path or generator_code)."""
     last = _last_build()
     if not last.get("ok"):
-        return {"ok": False, "error": "no successful build yet: call build_harness first"}
+        return {"ok": False, "error": "no successful build yet: call build_harness first (or build_project for source integration)"}
     path, err = _resolve_input(input_path, generator_code, "hrun")
     if err:
         return {"ok": False, "error": err}
@@ -791,6 +791,8 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     rec = {"ts": _now(), "n": n, "ok": res.ok, "binary": res.binary, "binaries": res.binaries,
            "error": res.error, "infra": res.infra, "build_dir": str(bdir),
            "harness_path": harness_path, "target_name": target_name}
+    if res.ok:
+        rec["binary_container"] = _to_container(Path(res.out_dir) / res.binary)
     write_json(_out() / "build_attempt.json", {**attempt, **rec, "status": "built" if res.ok else "failed",
                                                "build_log_excerpt": res.log_excerpt})
     if res.ok:
@@ -804,9 +806,11 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
             from fbv3.build.builder import infra_guidance
             reply["note"] = infra_guidance(res.infra)
     else:
+        reply["binary_container"] = rec["binary_container"]
         reply["note"] = ("it builds. Before you submit, make sure the LIBRARY was compiled with $CFLAGS "
                          "-- a build that only instruments the harness passes this step and then finds "
-                         "nothing, and the gate after you submit will reject it.")
+                         "nothing, and the gate after you submit will reject it. Run smoke_test with the "
+                         "actual resource limits before submit_build.")
     return reply
 
 
