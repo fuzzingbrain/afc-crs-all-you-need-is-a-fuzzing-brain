@@ -163,7 +163,7 @@ def watch(args) -> int:
 
 def export(args) -> int:
     from fbv3.bundles import export_bundle
-    from fbv3.display import cli_command
+    from fbv3.display import absolute_path, cli_command
     from fbv3.locks import run_lock
     from fbv3.cli import _budget_seconds
     deadline = time.monotonic() + _budget_seconds(args.budget)
@@ -171,21 +171,24 @@ def export(args) -> int:
         path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
                              finding_id=args.finding or "", include_history=args.include_history,
                              require_reportable=args.require_reportable, deadline=deadline)
-    print(f"wrote {path}\nverify: " + cli_command("verify-bundle", path))
+    location = absolute_path(path)
+    print(f"wrote {location}\nverify: " + cli_command("verify-bundle", location))
     return 0
 
 
 def verify_bundle(args) -> int:
     from fbv3.bundles import verify_bundle as verify
+    from fbv3.display import absolute_path
     from fbv3.cli import _budget_seconds
     result = verify(Path(args.archive), deadline=time.monotonic() + _budget_seconds(args.budget))
     print(json.dumps(result, indent=2) if args.json else
-          f"verified {result['files']} entries: {args.archive}")
+          f"verified {result['files']} entries: {absolute_path(args.archive)}")
     return 0
 
 
 def reproduce_report(args) -> int:
     from fbv3.replay import replay_report
+    from fbv3.display import absolute_path
     from fbv3.cli import _budget_seconds
     deadline = time.monotonic() + _budget_seconds(args.budget)
     result = replay_report(Path(args.report_path), finding_id=args.finding or "", harness=args.harness,
@@ -194,7 +197,7 @@ def reproduce_report(args) -> int:
     outcome = "reproduced" if result["matched"] else "replay incomplete" if result.get("incomplete_reason") else "not reproduced"
     detail = " (" + result["incomplete_reason"] + ")" if result.get("incomplete_reason") else ""
     print(json.dumps(result, indent=2) if args.json else
-          f"{outcome} {result['finding_id']}{detail}: {result['output']}")
+          f"{outcome} {result['finding_id']}{detail}: {absolute_path(result['output'])}")
     return 0 if result["matched"] else 1
 
 

@@ -9,6 +9,23 @@ import pytest
 from fbv3.display import cli_command
 
 
+def test_reproduction_commands_display_host_paths(monkeypatch, capsys):
+    from fbv3 import cli, replay, minimize, verify_fix
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\Owner\FBv3")
+    location = "/workspace/reports/attempt one"
+    monkeypatch.setattr(replay, "replay_report", lambda *a, **k:
+        {"matched": True, "finding_id": "finding", "output": location})
+    monkeypatch.setattr(minimize, "minimize_report", lambda *a, **k:
+        {"reduced": True, "finding_id": "finding", "reason": "verified", "output": location})
+    monkeypatch.setattr(verify_fix, "verify_fix", lambda *a, **k:
+        {"candidate_passes": True, "reason": "verified", "output": location})
+    for args in (["reproduce", "report"], ["minimize", "report"], ["verify-fix", "report", "--patch", "fix.diff"]):
+        assert cli.main(args) == 0
+        output = capsys.readouterr().out
+        assert r"C:\Users\Owner\FBv3\reports\attempt one" in output
+        assert "/workspace/" not in output
+
+
 def test_posix_command_hints_preserve_literal_arguments(monkeypatch):
     if os.name == "nt":
         pytest.skip("native Windows uses PowerShell command hints")

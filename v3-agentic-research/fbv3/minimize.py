@@ -129,10 +129,11 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
 
 
 def command(args) -> int:
+    from fbv3.display import absolute_path
     result = minimize_report(Path(args.report_path), finding_id=args.finding or "", timeout_s=args.timeout,
                              output=Path(args.output) if args.output else None, budget=args.budget)
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
-        print(f"{'minimized' if result['reduced'] else 'not reduced'} {result['finding_id']}: {result['reason']}\n{result['output']}")
+        print(f"{'minimized' if result['reduced'] else 'not reduced'} {result['finding_id']}: {result['reason']}\n{absolute_path(result['output'])}")
     return 0 if result["reduced"] else 1

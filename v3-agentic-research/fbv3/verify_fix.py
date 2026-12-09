@@ -169,12 +169,13 @@ def inspect_saved(directory: Path, record: dict, environment: dict, *, deadline:
 
 
 def command(args) -> int:
+    from fbv3.display import absolute_path
     result = verify_fix(Path(args.report_path), Path(args.patch), finding_id=args.finding or "",
         budget=args.budget, timeout_s=args.timeout, attempts=args.attempts,
         expected_exit_codes=tuple(args.expected_exit_code or [0]),
         output=Path(args.output) if args.output else None)
     print(json.dumps(result, indent=2) if args.json else
-          f"{'candidate passed' if result['candidate_passes'] else 'candidate did not pass'}: {result['reason']}\n{result['output']}")
+          f"{'candidate passed' if result['candidate_passes'] else 'candidate did not pass'}: {result['reason']}\n{absolute_path(result['output'])}")
     return 0 if result["candidate_passes"] else 1
 
 
