@@ -26,7 +26,7 @@ reproduction material.
 | Existing upstream issues, scope decisions, and maintainer feedback cannot disappear or become a new report by default. | `policy`, `upstream_patches`, `disclosure`, `finding_updates`, `history` | Reviewed external case expectations; known-issue submission hold; exact source and patch hashes. A real public issue is imported through the CLI into a copy of a completed scan; independent author/body expectations, retained history, and rejection of an unverified maintainer rule are checked. HTTP simulations cover rate limits, incomplete searches, changed PR heads, and edited/deleted comments. |
 | Another person can inspect, move, verify, and reproduce the delivered report. | `run_and_report`, `terminal_summary`, `summary_ui`, `html_report`, `sarif`, `report_view`, `archive_paths`, `unpack`, `image_transfer`, `compare`, `dashboard` | CLI scan/move/resume/export journey; a private Docker tag is deliberately moved and continuation must still execute the original image; independent standard-library archive hashing; recipient works with only the archive; deliberate transit corruption fails; exported SARIF is checked against the pinned OASIS schema and its required text-column convention. |
 | Interruptions affect only owned work and leave recoverable state. | `store`, `files`, `locks`, `budget`, `cancellation`, `process_tree`, `docker_cleanup`, `recovery`, `continuation` | Actual competing processes, process-tree cancellation, public cancellation and hard-exit recovery of a live zlib scan, a surviving unrelated container, legacy recovery, and continuation after original source/build paths disappear. |
-| End-to-end claims remain distinct from isolated unit contracts. | `docker_integration`, `business_acceptance`, `agent_integration`, `real_report_acceptance`, `real_report_minimization`, `real_image_transfer`, `real_feedback_acceptance` | Real compiler/fuzzer, public CLI subprocesses, Git, LLVM, independent archive reader, actual Docker image save/load, and externally reviewed real-report expectations. |
+| End-to-end claims remain distinct from isolated unit contracts. | `docker_integration`, `business_acceptance`, `agent_integration`, `real_continuation`, `real_report_acceptance`, `real_report_minimization`, `real_image_transfer`, `real_feedback_acceptance` | Real compiler/fuzzer, public CLI subprocesses, Git, LLVM, independent archive reader, actual Docker image save/load, and externally reviewed real-report expectations. |
 
 The audit found that an absent upstream lookup record was previously treated
 as a successful empty search. The report contract now requires recorded issue
@@ -55,6 +55,18 @@ initializes, the public CLI must return an incomplete result, preserve the
 source/runtime/corpus, and leave no owned containers behind. A later normal
 scan and continuation must still work.
 
+A real ImageMagick continuation also exposed repeated seed/mapper setup when
+its budget exceeded ten minutes, despite preserving valid inputs and completed
+function analyses. Automatic planning now reuses that work only after source
+and binary identity checks and fresh measured execution. Explicit model
+planning, missing inputs, and missing execution evidence retain the normal
+preparation path.
+The audit also replaced an obsolete orchestration test that required AFL to
+wait for initial model-generated seeds. The real AFL peer-queue acceptance
+establishes that late inputs are consumed, so both engines now begin working
+while the model prepares inputs; the scheduling test checks that customer
+behavior rather than preserving the old ordering.
+
 MSan must be able to initialize on hosts with high-entropy address randomization.
 Runtime containers use the bundled Moby seccomp v0.3.0 allowlist plus the four
 Linux `personality` values that add `ADDR_NO_RANDOMIZE`. The real Docker test
@@ -63,12 +75,19 @@ then actually initialize libFuzzer under MSan. Standalone replay scripts carry
 the same profile and its Apache-2.0 license. No host sysctl change is needed.
 
 The audit itself encountered a full shared disk. The installed-toolbox check
-now uses a real 32 MiB tmpfs to require a clear refusal to start in an undersized
+uses a real 32 MiB tmpfs to require a clear refusal to start in an undersized
 output filesystem. Existing customer data must remain unchanged, and no model
 login, image preparation, or partial run may begin. Filling that dedicated
 filesystem also verifies that the kernel's real `ENOSPC` leaves previously
-published metadata intact. The ordinary `recover`
-workflow remains necessary if another workload fills the disk during a scan.
+published metadata intact. A running scan monitors its output filesystem and
+reserves real blocks for finalization; low space stops owned work and records
+an incomplete result. A second bounded-filesystem check consumes space after
+the monitor starts, then requires a complete result file to be published.
+The ordinary `recover` workflow remains available after an abrupt process or
+host failure. A separate unchanged-zlib acceptance replays 96 inputs with only
+256 KiB for LLVM profiles and independently checks the executable's count of
+97 runs, including the empty input. LLVM online merging avoids retaining one
+full profile per corpus input.
 
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least

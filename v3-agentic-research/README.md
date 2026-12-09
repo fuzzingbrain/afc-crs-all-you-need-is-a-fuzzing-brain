@@ -164,7 +164,10 @@ runs out of its share, the scan uses the independently checked integration and
 records the unfinished improvement as deferred.
 The accepted smoke inputs become the initial directed corpus. For directed
 windows of ten minutes or less with one agent slot, an existing executed
-coverage index and corpus allow function analysis to start immediately. Set
+coverage index and corpus allow function analysis to start immediately.
+An unchanged continuation with completed function analyses and freshly measured
+coverage also reuses its saved inputs and proceeds directly to unfinished work,
+including when its time budget is longer. Set
 `directed.planning_mode=model` to always run the seed/mapper preparation, or
 `coverage` to request the coverage plan explicitly. Fuzzers keep using any
 remaining stage time after new model work no longer fits.

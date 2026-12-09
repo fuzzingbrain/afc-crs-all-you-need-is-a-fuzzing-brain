@@ -229,6 +229,38 @@ def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, mon
     assert (corpus / "valid").read_bytes() == b"\x05hello hello hello"
 
 
+def test_standalone_coverage_replays_every_input_with_bounded_profile_storage():
+    """The kernel limits storage; LLVM's execution counts prove every replay."""
+    import json
+
+    from fbv3.fuzz.coverage import export_script
+
+    # Z_SOLO is upstream's supported example configuration: it exercises the
+    # actual compressor and inflater without writing gzip files over inputs.
+    setup = '''set -eu
+cp -a /src/zlib/. /scratch/
+cd /scratch
+export CC=clang CFLAGS="-O0 -g -fprofile-instr-generate -fcoverage-mapping"
+./configure --static >/dev/null
+make -j1 libz.a >/dev/null
+clang $CFLAGS -DZ_SOLO -I. test/example.c libz.a -o /scratch/example
+mkdir /scratch/corpus
+for i in $(seq 1 96); do : > /scratch/corpus/$i; done
+'''
+    result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+        "--entrypoint", "bash", *docker.label_args(RUN_ID, "bounded-coverage"),
+        *docker.resource_args(768, 1, 128),
+        "--tmpfs", "/scratch:rw,exec,size=128m,mode=1777",
+        "--tmpfs", "/profiles:rw,size=256k,mode=1777", IMAGE, "-lc",
+        setup + export_script("/scratch/example", "/scratch/corpus", "/profiles/replay",
+                              max_inputs=96, replay_seconds=120)], timeout=240)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    functions = [function for item in json.loads(result.stdout)["data"] for function in item["functions"]]
+    main = next(function for function in functions if function["name"] == "main")
+    assert main["count"] == 97, "coverage silently lost one or more standalone replays"
+    assert any(function["name"] == "deflate" and function["count"] > 0 for function in functions)
+
+
 def test_real_standalone_build_distinguishes_failure_from_clean_execution(tmp_path):
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer
     bundle, source = tmp_path / "bundle", tmp_path / "source"

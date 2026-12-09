@@ -376,7 +376,16 @@ class Runner:
             timer.start()
         status, end_reason, error = "completed", "", ""
         logger.info("run %s in %s", self.run_id[:12], self.run_dir)
+        from fbv3.files import RunStorageGuard
+        def storage_low(reason):
+            self.stop.set()
+            logger.error("%s; stopping and preserving existing evidence", reason)
+            docker.kill_run_containers(self.run_id)
+        storage = RunStorageGuard(self.run_dir, storage_low)
         try:
+            storage.start()
+            if storage.reason:
+                raise StageIncomplete(storage.reason)
             from fbv3.provenance import runtime_info
             provenance = self.run_dir / "results/tool.json"
             provenance.parent.mkdir(parents=True, exist_ok=True)
@@ -533,11 +542,14 @@ class Runner:
             status, error = "error", f"{type(exc).__name__}: {exc}"
             logger.exception("run failed")
         finally:
+            storage.close()
             if timer is not None:
                 timer.cancel()
                 timer.join()
             if self._budget_expired.is_set():
                 status, end_reason = "incomplete", "whole-run wall-clock budget exhausted"
+            if storage.reason:
+                status, end_reason, error = "incomplete", storage.reason, ""
             if self.pool.refusal:
                 from fbv3.budget import ProviderRefusal
                 status, end_reason, error = "incomplete", str(ProviderRefusal(self.pool.refusal)), ""

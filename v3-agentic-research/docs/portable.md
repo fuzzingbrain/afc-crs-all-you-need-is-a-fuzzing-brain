@@ -197,6 +197,10 @@ changing the completed run's status.
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
 and accumulated global/PoC corpus. The new report links to its parent run.
+When the exact source and target binary have completed analyses and the saved
+inputs still produce measurable coverage, automatic planning starts with the
+remaining functions instead of repeating seed and mapper sessions. Use
+`--set directed.planning_mode=model` to request fresh model planning.
 `--target LOGIC_GROUP` chooses individual targets and `--dry-run` prints the
 resolved continuation task. Add `scan ... --corpus DIR` to start a new hunt
 with your own seeds; repeat the flag to import multiple directories. Seed
@@ -205,12 +209,16 @@ Targets that ship `<binary>.dict` automatically use that dictionary with
 libFuzzer or AFL++. AFL++ receives later generated seeds through a numbered
 peer queue and copies its discovered queue back into the saved corpus. This
 keeps directed inputs usable during the hunt and preserves engine discoveries
-for continuation.
+for continuation. Both engines can start before model-generated seeds arrive.
 
 Before a scan or continuation starts, FBv3 checks the filesystem containing
 the selected output directory. With less than 256 MiB available it exits
 before starting agents or preparing images. This is a minimum reserve;
 source builds and saved reproduction files normally need several GiB.
+During a scan, FBv3 monitors the same filesystem and stops owned work if less
+than 128 MiB remains. It releases an 8 MiB finalization reserve and records
+the storage failure as incomplete. Coverage replay merges LLVM profiles online
+so large saved corpora do not require one full profile per input.
 `doctor` also shows the available workspace space. After freeing space, use
 `recover RUN` for an interrupted scan, then `resume RUN` to continue it.
 

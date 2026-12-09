@@ -630,27 +630,6 @@ def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypat
     assert "deflate" in run._queued_fns
 
 
-@pytest.mark.parametrize("afl,expected", [
-    (False, ["fuzzers", "seed"]),   # libFuzzer reloads: no idle fuzzing time
-    (True, ["seed", "fuzzers"]),    # AFL copies its inputs once, at startup
-])
-def test_the_engine_decides_whether_seeds_come_before_the_fuzzer(tmp_path, monkeypatch, afl, expected):
-    run, _, _ = make(tmp_path)
-    order = []
-    monkeypatch.setattr(run, "_prepare", lambda: None)
-    monkeypatch.setattr(run, "_build_function_index", lambda: {})
-    monkeypatch.setattr(run, "_detect_engine", lambda: afl)
-    monkeypatch.setattr(run, "_seed_agent", lambda: order.append("seed"))
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: order.append("fuzzers"))
-    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
-    monkeypatch.setattr(run, "_sampler", lambda: None)
-    monkeypatch.setattr(run, "_mapper", lambda: [])
-    monkeypatch.setattr(run, "_schedule", lambda: None)
-    monkeypatch.setattr(run, "_finish", lambda: {})
-    run.run()
-    assert order == expected
-
-
 def test_a_session_that_cannot_finish_is_not_started(tmp_path):
     """Two live runs lost a breaker at 394s and an fp-seed at 161s this way."""
     run, pool, store = make(tmp_path)
@@ -958,29 +937,34 @@ def _stub_stage(run, monkeypatch, *, afl=False):
     monkeypatch.setattr(run, "_finish", lambda: {})
 
 
-def test_the_seed_agent_and_the_mapper_run_together(tmp_path, monkeypatch):
+@pytest.mark.parametrize("afl", [False, True])
+def test_the_seed_agent_and_the_mapper_run_together(tmp_path, monkeypatch, afl):
     """ImageMagick's directed stage analysed one function: 900s of seed agent
     and 390s of mapper ran one after the other before the first finder could
     start. Neither needs the other's output."""
     run, _pool, _store = make(tmp_path)
-    _stub_stage(run, monkeypatch)
+    _stub_stage(run, monkeypatch, afl=afl)
     log: list[str] = []
-    done = threading.Event()
+    started, done = threading.Event(), threading.Event()
 
     def seed():
+        assert log and log[0] == "fuzzer-start", "the engine was idle while the seed agent worked"
         log.append("seed-start")
+        started.set()
         assert done.wait(2.0), "the mapper never ran while the seed agent was working"
         log.append("seed-end")
 
     def mapper():
+        assert started.wait(2.0), "the seed agent did not run alongside the mapper"
         log.append("mapper")
         done.set()
         return []
 
     monkeypatch.setattr(run, "_seed_agent", seed)
+    monkeypatch.setattr(run, "_start_fuzzers", lambda: log.append("fuzzer-start"))
     monkeypatch.setattr(run, "_mapper", mapper)
     run.run()
-    assert log == ["seed-start", "mapper", "seed-end"]
+    assert log == ["fuzzer-start", "seed-start", "mapper", "seed-end"]
 
 
 def test_the_stage_waits_for_the_seed_agent_before_tearing_down(tmp_path, monkeypatch):
@@ -1001,16 +985,20 @@ def test_the_stage_waits_for_the_seed_agent_before_tearing_down(tmp_path, monkey
     assert order == ["seed", "finish"]
 
 
-def test_an_afl_build_still_seeds_before_the_fuzzer_starts(tmp_path, monkeypatch):
-    """AFL's initial calibration should include the first generated corpus."""
+def test_legacy_afl_fuzzes_while_the_seed_agent_prepares_inputs(tmp_path, monkeypatch):
+    """The real AFL peer-queue acceptance covers delivery of these late inputs."""
     run, _pool, _store = make(tmp_path)
+    run.cfg.mode = "legacy"
     _stub_stage(run, monkeypatch, afl=True)
     order: list[str] = []
-    monkeypatch.setattr(run, "_seed_agent", lambda: order.append("seed"))
+    def seeded():
+        order.append("seed")
+        run._deadline = time.monotonic()
+    monkeypatch.setattr(run, "_seed_agent", seeded)
     monkeypatch.setattr(run, "_start_fuzzers", lambda: order.append("fuzzers"))
     monkeypatch.setattr(run, "_mapper", lambda: order.append("mapper") or [])
     run.run()
-    assert order == ["seed", "fuzzers", "mapper"]
+    assert order == ["fuzzers", "seed"]
 
 
 def test_a_failing_seed_agent_does_not_take_the_stage_down(tmp_path, monkeypatch, caplog):
@@ -1088,6 +1076,40 @@ def test_short_single_agent_stage_uses_executed_functions_and_saved_seeds(tmp_pa
     run.run()
     assert [row["name"] for row in mapped] == ["entry", "covered"]
     assert "directed_planning" in (store.run_dir / "events.jsonl").read_text()
+
+
+def test_long_continuation_spends_its_budget_on_unfinished_functions(tmp_path, monkeypatch):
+    run, pool, store = make(tmp_path, duration_seconds=1800)
+    _stub_stage(run, monkeypatch)
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    (corpus / "saved-input").write_bytes(b"valid input")
+    # import_pending only supplies these after checking source and binary hashes.
+    run._previously_analysed_fns = {"old"}
+    run.lg.entries = ("entry",)
+    run._fn_rows = [FunctionRow("old", "/src/a.c", 1, 5, 50),
+                    FunctionRow("entry", "/src/a.c", 6, 9, 3)]
+    monkeypatch.setattr(run, "_mapper", lambda: pytest.fail("continuation repeated model setup"))
+    monkeypatch.setattr(run, "_seed_agent", lambda: pytest.fail("continuation repeated seed setup"))
+    mapped = []
+    monkeypatch.setattr(run, "_fill_queue", lambda rows: mapped.extend(rows))
+    run.run()
+    assert mapped[0]["name"] == "entry" and not pool.calls
+    assert '"source": "coverage"' in (store.run_dir / "events.jsonl").read_text()
+
+
+@pytest.mark.parametrize("missing", ["prior_analysis", "saved_input", "executed_function", "automatic_mode"])
+def test_continuation_planning_requires_saved_work_and_fresh_execution_evidence(tmp_path, missing):
+    run, _, _ = make(tmp_path, duration_seconds=1800)
+    run._previously_analysed_fns = {"old"} if missing != "prior_analysis" else set()
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    if missing != "saved_input":
+        (corpus / "saved-input").write_bytes(b"valid input")
+    run._fn_rows = [FunctionRow("entry", "/src/a.c", 1, 5, 0 if missing == "executed_function" else 3)]
+    if missing == "automatic_mode":
+        run.cfg.planning_mode = "model"
+    assert run._coverage_plan() is None
 
 
 def test_coverage_planning_is_optional_and_needs_real_index_evidence(tmp_path):

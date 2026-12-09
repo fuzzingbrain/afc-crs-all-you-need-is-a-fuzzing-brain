@@ -3,9 +3,10 @@
 import errno
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
-from fbv3.files import atomic_text
+from fbv3.files import RunStorageGuard, atomic_text
 
 root = Path("/limited")
 assert root.is_dir() and shutil.disk_usage(root).free < 64 * 1024 * 1024
@@ -46,4 +47,33 @@ assert not list(root.glob(".fbv3-write-*")), "failed publication left a partial 
 filler.unlink()
 atomic_text(original, "complete replacement\n")
 assert original.read_text() == "complete replacement\n"
-print("The installed CLI rejects low storage and preserves metadata after real disk exhaustion.")
+
+# A different workload may fill a filesystem after preflight. Reserve actual
+# blocks, then consume a fixed amount of this isolated mount and let the
+# production monitor release enough space for final metadata.
+stopped = threading.Event()
+reasons = []
+def stop(reason):
+    reasons.append(reason)
+    stopped.set()
+
+guard = RunStorageGuard(root, stop, minimum_mb=8, reserve_mb=4, interval=0.02)
+guard.start()
+try:
+    available = shutil.disk_usage(root).free
+    with filler.open("wb") as stream:
+        left = available - 65536
+        while left > 0:
+            chunk = b"\0" * min(left, 1024 * 1024)
+            stream.write(chunk)
+            left -= len(chunk)
+    assert stopped.wait(5), "a running hunt ignored its exhausted output filesystem"
+    assert len(reasons) == 1 and "workspace disk space exhausted" in reasons[0]
+    assert str(root) in reasons[0]
+    atomic_text(root / "final-result.json", '{"preserved":"' + "x" * (1024 * 1024) + '"}\n')
+    assert (root / "final-result.json").stat().st_size > 1024 * 1024
+finally:
+    guard.close()
+    filler.unlink(missing_ok=True)
+assert not list(root.glob(".fbv3-reserve-*"))
+print("The installed CLI rejects low storage and preserves results after real disk exhaustion.")

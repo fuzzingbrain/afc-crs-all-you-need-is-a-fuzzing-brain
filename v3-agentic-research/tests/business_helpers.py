@@ -56,8 +56,8 @@ def retain_acceptance_evidence(root, name, *, failed=False):
     return archive
 
 
-def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None):
-    argv = [sys.executable, "-m", "fbv3", *map(str, args)]
+def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None, prefix=None):
+    argv = [*(prefix or [sys.executable, "-m", "fbv3"]), *map(str, args)]
     options = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                    text=True, encoding="utf-8", errors="replace")
     if os.name != "nt":

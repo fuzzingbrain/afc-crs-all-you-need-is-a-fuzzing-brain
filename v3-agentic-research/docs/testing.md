@@ -84,7 +84,10 @@ The toolbox CI also invokes the installed CLI with its output on an actual
 provider logins or preparing images, preserve existing customer files, and
 leave no partially initialized run directory. The check then fills only that
 dedicated tmpfs, verifies that a real `ENOSPC` cannot truncate existing metadata,
-frees the test space, and publishes a complete replacement.
+frees the test space, and publishes a complete replacement. It also consumes
+space after the run-storage monitor starts, then checks that its released
+reserve permits a complete result file. The real zlib suite separately checks
+all 97 standalone coverage executions inside a 256 KiB profile filesystem.
 
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying
@@ -150,6 +153,23 @@ different positive number of minutes when the machine needs more build time.
 A zero-crash run can pass. The test starts the public CLI in a separate process,
 checks the frozen commit with Git, and verifies the delivered archive using an
 independent reader rather than relying only on FBv3's own summary and verifier.
+
+To check a mature hunt after an upgrade, create a private JSON case containing
+absolute `parent` and `output` directories, `group`, `binary`, an independently
+checked `source_commit` and `binary_sha256`, and `backend` (`claude` or `codex`).
+Optional `daybreak: true` requests already-approved Codex access. An optional
+`cli` argument array can select the real portable launcher and its workspace;
+otherwise the test uses the installed native CLI. Run:
+
+```bash
+FBV3_TEST_CONTINUATION_CASE=/private/continuation-case.json \
+  python -m pytest -q -m agent tests/test_real_continuation.py
+```
+
+This gives the continuation a 20-minute budget, verifies the source with Git
+and hashes the actual binary, requires fresh measured coverage and new finder
+work, and rejects repeated seed/mapper setup. The original run remains intact.
+All new reports, inputs, and command logs stay in the selected output directory.
 
 For a retained real finding, the recipient acceptance test can replay both the
 original harness and the independent production program, then require three

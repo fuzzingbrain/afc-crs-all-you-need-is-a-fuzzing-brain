@@ -52,6 +52,10 @@ rm -rf "$prof" && mkdir -p "$prof"
 trap 'rm -rf "$prof"' EXIT
 : > "$prof/empty_input"
 deadline=$((SECONDS + {max(1, int(replay_seconds))}))
+# LLVM's online merge pool keeps one profile per instrumented module instead
+# of retaining a full profile for every corpus input. Its runtime locks also
+# make this safe when an instrumented target creates child processes.
+export LLVM_PROFILE_FILE="$prof/replay-%m.profraw"
 # A libFuzzer coverage binary can replay its initial corpus in one process.
 # This avoids thousands of startup/loader costs on a resumed hunt.
 batch_ok=false
@@ -64,7 +68,7 @@ if [ -d "$corpus" ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzz
     n=$((n+1))
     [ "$n" -ge {max(1, int(max_inputs))} ] && break
   done
-  if LLVM_PROFILE_FILE="$prof/batch-%p.profraw" timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
+  if timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
   fi
 fi
@@ -75,12 +79,12 @@ if [ "$batch_ok" = false ] && [ -d "$corpus" ]; then
     remaining=$((deadline - SECONDS))
     [ "$remaining" -gt 0 ] || break
     [ "$remaining" -le 2 ] || remaining=2
-    LLVM_PROFILE_FILE="$prof/$i.profraw" timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1 || true
+    timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1 || true
     i=$((i+1))
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
-LLVM_PROFILE_FILE="$prof/empty.profraw" timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
+timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
 llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
 # LLVM's host CPU autodetection can exceed a container's CPU and memory limits.
 llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\

@@ -546,13 +546,15 @@ class DirectedRun:
     # -- phase A: seeds, then the map --------------------------------------------------------
 
     def _coverage_plan(self) -> list[dict] | None:
-        """Spend short, single-agent windows on findings once valid inputs exist."""
+        """Reuse measured execution when setup would repeat saved work."""
         mode = self.cfg.planning_mode
         if self.cfg.mode != "directed" or mode == "model" or not self._fn_rows:
             return None
         corpus = self.ws.path("fuzz/global/corpus")
         have_inputs = corpus.is_dir() and any(path.is_file() for path in corpus.iterdir())
-        if mode == "auto" and not (self._stage_budget <= 600 and self.task.agents.max_sessions == 1
+        continuation = bool(self._previously_analysed_fns)
+        short_window = self._stage_budget <= 600 and self.task.agents.max_sessions == 1
+        if mode == "auto" and not ((short_window or continuation)
                                     and have_inputs and any(row.execution_count > 0 for row in self._fn_rows)):
             return None
         entries = set(self.lg.entries)
@@ -564,7 +566,8 @@ class DirectedRun:
         if not planned:
             return None
         self.store.emit("directed_planning", lg=self.lg.name, source="coverage", functions=len(planned),
-                        reason="explicit configuration" if mode == "coverage" else "short single-agent window")
+                        reason="explicit configuration" if mode == "coverage" else
+                               "verified continuation" if continuation else "short single-agent window")
         logger.info("%s: using the existing corpus and coverage plan; %d function(s), no seed/mapper setup",
                     self.lg.name, len(planned))
         return planned[:self.cfg.phase1_max_functions]
@@ -934,16 +937,12 @@ class DirectedRun:
                 logger.error("%s: there is no function index at all (%s) -- the finder queue will be "
                              "the mapper's list only and nothing can verify its names",
                              self.lg.name, self.index_error or "unknown")
-            afl = self._detect_engine()
+            self._detect_engine()
             coverage_plan = self._coverage_plan()
             seeding = self.cfg.mode in ("directed", "legacy") and coverage_plan is None
-            # libFuzzer reloads its corpus as it runs (-reload=1), so it starts
-            # now and the seed agent's inputs join a fuzzer already working
-            # instead of leaving the budget idle while the agent reads code. An
-            # AFL build copies its inputs once at startup and syncs nothing
-            # back in, so there the seeds have to come first.
-            if seeding and afl:
-                self._seed_agent()
+            # Both engines accept later inputs: libFuzzer reloads the corpus,
+            # and AFL++ imports the numbered peer queue. Keep the engine busy
+            # while model sessions prepare additional inputs or rank functions.
             self._start_fuzzers()
             if not self._wait_for_fuzzing():
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzer initialization"
@@ -952,7 +951,7 @@ class DirectedRun:
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
             sampler.start()
             seeder = None
-            if seeding and not afl and self.cfg.mode == "directed":
+            if seeding and self.cfg.mode == "directed":
                 # The seed agent and the mapper want the same minutes and need
                 # nothing from each other: one writes inputs into a corpus the
                 # fuzzer is already reloading, the other reads code to rank
@@ -962,7 +961,7 @@ class DirectedRun:
                 seeder = threading.Thread(target=self._seed_in_background, daemon=True,
                                           name=f"seed-{self.lg.name}")
                 seeder.start()
-            elif seeding and not afl:
+            elif seeding:
                 self._seed_agent()
             # Keep a small window for the final measured coverage snapshot.
             # Targets without a coverage build can use their whole budget.

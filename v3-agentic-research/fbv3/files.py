@@ -6,7 +6,77 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 from pathlib import Path
+from typing import Callable
+
+
+class RunStorageGuard:
+    """Stop a hunt before its output filesystem becomes unable to save results."""
+
+    def __init__(self, path: Path, on_low: Callable[[str], None], *, minimum_mb: int = 128,
+                 reserve_mb: int = 8, interval: float = 1.0):
+        self.path = Path(path).resolve()
+        self.on_low = on_low
+        self.minimum = minimum_mb * 1024 ** 2
+        self.reserve_size = reserve_mb * 1024 ** 2
+        self.interval = interval
+        self.reason = ""
+        self._reserve: Path | None = None
+        self._lock = threading.Lock()
+        self._closed = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        descriptor, name = tempfile.mkstemp(prefix=".fbv3-reserve-", dir=self.path)
+        self._reserve = Path(name)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                # Write real blocks rather than creating a sparse file: this
+                # space must be available to finalization after actual ENOSPC.
+                chunk = b"\0" * min(self.reserve_size, 1024 * 1024)
+                left = self.reserve_size
+                while left:
+                    written = stream.write(chunk[:left])
+                    left -= written
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            self.release()
+            raise
+        if self._check():
+            self._thread = threading.Thread(target=self._watch, daemon=True, name="fbv3-storage")
+            self._thread.start()
+
+    def release(self) -> None:
+        with self._lock:
+            if self._reserve is not None:
+                self._reserve.unlink(missing_ok=True)
+                self._reserve = None
+
+    def _check(self) -> bool:
+        try:
+            free = shutil.disk_usage(self.path).free
+        except OSError:
+            free = -1
+        if free >= self.minimum:
+            return True
+        self.reason = (f"workspace disk space exhausted: {max(free, 0) / 1024 ** 2:.0f} MiB "
+                       f"remain at {self.path}; free space before resuming")
+        self.release()
+        self.on_low(self.reason)
+        return False
+
+    def _watch(self) -> None:
+        while not self._closed.wait(self.interval):
+            if not self._check():
+                return
+
+    def close(self) -> None:
+        self._closed.set()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join()
+        self.release()
 
 
 def output_space(path: Path, *, minimum_mb: int = 256) -> str:

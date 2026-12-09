@@ -381,6 +381,32 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
     assert {sig: signal.getsignal(sig) for sig in before} == before
 
 
+def test_storage_exhaustion_stops_the_hunt_and_records_an_incomplete_result(tmp_path, stub, monkeypatch):
+    import shutil
+    from types import SimpleNamespace
+
+    t = task(tmp_path, output=str(tmp_path / "storage-limited"))
+    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
+    removed = []
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: removed.append(rid) or 0)
+    class WaitingStage:
+        def __init__(self, *a, **kw):
+            self.stop = kw["stop"]
+        def run(self):
+            monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=0))
+            assert self.stop.wait(5), "storage exhaustion did not stop active work"
+            return {"lg": "fuzz", "crashes": 0}
+    monkeypatch.setattr(runmod, "DirectedRun", WaitingStage)
+    result = runmod.Runner(t).run()
+    assert result["status"] == "incomplete" and "workspace disk space exhausted" in result["end_reason"]
+    assert removed and set(removed) == {result["run_id"]}
+    saved = json.loads((tmp_path / "storage-limited/result.json").read_text())
+    assert saved["end_reason"] == result["end_reason"]
+    assert "free space before resuming" in (tmp_path / "storage-limited/report.md").read_text()
+    assert not list((tmp_path / "storage-limited").glob(".fbv3-reserve-*"))
+
+
 def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, monkeypatch):
     from types import SimpleNamespace
     t = task(tmp_path, output=str(tmp_path / "time-plan"), directed={"duration_seconds": 1800})
