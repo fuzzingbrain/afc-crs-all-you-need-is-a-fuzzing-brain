@@ -454,3 +454,18 @@ def test_signature_keeps_source_locations_with_spaces_colons_and_windows_drives(
                                 ("load_file", "fuzz_parser.c", 88))
     assert not sigmod._is_runtime_frame("parse", "/src/project/fuzz_parser.c", ["fuzz"])
     assert sigmod._is_runtime_frame("helper", "/src/fuzz.cc", ["fuzz"])
+
+
+def test_mangled_cpp_project_symbols_remain_located_crash_evidence():
+    from fbv3.fuzz import signature as sigmod
+    output = """ERROR: AddressSanitizer: heap-buffer-overflow
+    #0 0x1234 in _Znwm /src/llvm-project/compiler-rt/asan_new_delete.cpp:95:3
+    #1 0x1235 in _ZNK6Parser4readEm /src/parser/reader.cc:42:9
+    #2 0x1236 in _ZNSt6vectorIiSaIiEEixEm /usr/include/c++/14/bits/stl_vector.h:12:2
+    #3 0x1237 in _Z9load_filePKc /src/parser/load.cc:88:2
+    #4 0x1238 in LLVMFuzzerTestOneInput /src/fuzz.cc:10:1
+"""
+    signature = sigmod.compute_signature(output, harness_names=["fuzz"])
+    assert signature.frames == (("_ZNK6Parser4readEm", "reader.cc", 42),
+                                ("_Z9load_filePKc", "load.cc", 88))
+    assert sigmod.replay_identity(output)[1] == signature.frames

@@ -113,7 +113,10 @@ _CLASS_ALIASES = {
 
 # Frames belonging to the fuzzing machinery rather than the program under test.
 _RUNTIME_FRAME = re.compile(
-    r"^(?:__|_Z|fuzzer::|LLVMFuzzerTestOneInput$|main$|__libc_start_main$"
+    # _Z is the Itanium ABI prefix for ordinary project functions too. Keep
+    # those frames when a symbolizer leaves C++ names mangled; only known
+    # allocation/standard-library names belong to the runtime by spelling.
+    r"^(?:__|_Z(?:n[aw]|d[al]|St|N[KVR]*St)|fuzzer::|LLVMFuzzerTestOneInput$|main$|__libc_start_main$"
     r"|start_thread$|clone$|__asan|__lsan|__ubsan|__sanitizer|operator new"
     r"|operator delete|std::)"
 )
