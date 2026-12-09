@@ -52,8 +52,12 @@ elif a[:3] == ["buildx", "build", "--help"]:
     print("--resource" if os.environ.get("FBV3_TEST_BUILDX_RESOURCE") else "")
 elif "ps" in a and "-aq" in a:
     print(os.environ.get("FBV3_TEST_EXISTING", ""))
+elif a[:2] == ["image", "inspect"] and "{{.Id}}" in a:
+    print(os.environ.get("FBV3_TEST_IMAGE_ID", "sha256:current"))
 elif a and a[0] == "inspect":
-    if "{{json .Config.Labels}}" in a:
+    if "{{.Image}}" in a:
+        print(os.environ.get("FBV3_TEST_CONTAINER_IMAGE", "sha256:current"))
+    elif "{{json .Config.Labels}}" in a:
         print(json.dumps({"org.fuzzingbrain.workspace": os.environ.get("FBV3_TEST_MOUNTED", ""), "org.fuzzingbrain.resource-profile": os.environ.get("FBV3_TEST_PROFILE", "standard")}))
     elif "resource-profile" in " ".join(a):
         print(os.environ.get("FBV3_TEST_PROFILE", "standard"))
@@ -255,6 +259,24 @@ def test_setup_preserves_analysis_without_a_running_nested_container(fake_docker
     result = subprocess.run([*prefix, "--workspace", str(workspace), "setup"], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode != 0 and "active FBv3 jobs" in result.stdout + result.stderr
     assert not any("build" in call or "up" in call for call in map(json.loads, commands.read_text().splitlines()))
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+@pytest.mark.parametrize("different", [False, True])
+def test_rebuilt_image_is_reported_without_replacing_a_live_instance(fake_docker, launcher, different):
+    workspace, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env.update(FBV3_TEST_EXISTING="container-id", FBV3_TEST_MOUNTED=str(workspace),
+               FBV3_TEST_CONTAINER_IMAGE="sha256:old" if different else "sha256:current")
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "start"], env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("still uses an older toolbox image" in result.stderr) == different
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    assert any("up" in call and "--no-recreate" in call for call in calls)
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])

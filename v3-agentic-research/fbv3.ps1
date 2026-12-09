@@ -133,6 +133,14 @@ if ($action -eq 'setup' -or $LASTEXITCODE -ne 0) {
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
+if ($existing -and $action -ne 'setup') {
+    $runningImage = ''; $availableImage = ''
+    try { $runningImage = & docker inspect --format '{{.Image}}' $existing 2>$null; if ($LASTEXITCODE -ne 0) { $runningImage = '' } } catch { $runningImage = '' }
+    try { $availableImage = & docker image inspect --format '{{.Id}}' $env:FBV3_IMAGE 2>$null; if ($LASTEXITCODE -ne 0) { $availableImage = '' } } catch { $availableImage = '' }
+    if ($runningImage -and $availableImage -and $runningImage -ne $availableImage) {
+        [Console]::Error.WriteLine("Instance $instance still uses an older toolbox image. Run setup after its jobs finish to apply the available update.")
+    }
+}
 $upArgs = @('up', '--detach', '--wait', '--wait-timeout', '180', '--no-build')
 if ($action -ne 'setup') { $upArgs += '--no-recreate' }
 Invoke-Compose -Arguments $upArgs

@@ -113,6 +113,13 @@ if [[ "$action" == setup ]] || ! docker image inspect "$FBV3_IMAGE" >/dev/null 2
         DOCKER_BUILDKIT=0 docker build --platform linux/amd64 --target toolbox --memory "${setup_mb}m" --memory-swap "${setup_mb}m" --cpu-period 100000 --cpu-quota "$setup_quota" -t "$FBV3_IMAGE" "$script_dir"
     fi
 fi
+if [[ -n "$existing" && "$action" != setup ]]; then
+    running_image="$(docker inspect --format '{{.Image}}' "$existing" 2>/dev/null || true)"
+    available_image="$(docker image inspect --format '{{.Id}}' "$FBV3_IMAGE" 2>/dev/null || true)"
+    if [[ -n "$running_image" && -n "$available_image" && "$running_image" != "$available_image" ]]; then
+        echo "Instance $instance still uses an older toolbox image. Run setup after its jobs finish to apply the available update." >&2
+    fi
+fi
 recreate=(--no-recreate)
 if [[ "$action" == setup ]]; then recreate=(); fi
 "${compose[@]}" up --detach --wait --wait-timeout 180 --no-build ${recreate[@]+"${recreate[@]}"}

@@ -297,7 +297,8 @@ Run `setup` again after updating the checkout to rebuild the toolbox. Credential
 and images remain in their volumes. `shell` opens an interactive toolbox shell;
 `engine IMAGE_COMMAND...` addresses its private Docker Engine.
 Ordinary commands reuse the existing service even if its image tag was rebuilt
-elsewhere. `setup` refuses to replace a running instance while its private
+elsewhere and print a notice when that image differs from the running container.
+`setup` refuses to replace a running instance while its private
 engine has active FBv3 jobs; finish those jobs before applying an update.
 
 The toolbox pins its base-image digests, subscription CLI versions, and Python
