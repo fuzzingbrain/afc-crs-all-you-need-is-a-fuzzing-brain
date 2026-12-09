@@ -13,7 +13,9 @@ modules close gaps without discarding useful deterministic boundary tests.
 See [testing.md](testing.md) for executable commands and private-evidence rules.
 Real Docker test failures and crash-bearing runs are archived outside pytest's
 temporary-directory retention, so a later successful test cannot erase the
-reproduction material.
+reproduction material. Interrupting an acceptance command also terminates its
+owned CLI process group; an independent subprocess test checks its descendants
+and verifies that an unrelated process stays alive.
 
 | Business obligation | Fast regression modules (`test_*.py`) | Independent acceptance evidence |
 | --- | --- | --- |

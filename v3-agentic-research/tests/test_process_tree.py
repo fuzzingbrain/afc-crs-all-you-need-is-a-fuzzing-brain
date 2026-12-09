@@ -1,7 +1,9 @@
 import os
+import json
 from pathlib import Path
 import subprocess
 import sys
+import signal
 import threading
 import time
 
@@ -84,6 +86,51 @@ def test_completed_process_preserves_arguments_text_and_exit_status():
     result = budget.run_process(argv, timeout=10, text=True)
     assert result.args == argv and result.returncode == 7
     assert result.stdout.splitlines() == ['space and "quote"'] and not result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX interruption of the independent acceptance runner")
+def test_interrupting_an_acceptance_command_stops_its_real_process_group(tmp_path):
+    marker = tmp_path / "owned.json"
+    child = ("import json,os,subprocess,sys,time; from pathlib import Path; "
+             "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(20)']); "
+             "Path(sys.argv[1]).write_text(json.dumps([os.getpid(),p.pid])); time.sleep(20)")
+    driver = '''import os,signal,sys,threading,time
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from business_helpers import run_cli
+def interrupt():
+    deadline=time.monotonic()+10
+    while not Path(sys.argv[2]).exists() and time.monotonic()<deadline:
+        time.sleep(0.01)
+    os.kill(os.getpid(),signal.SIGINT)
+threading.Thread(target=interrupt,daemon=True).start()
+try:
+    run_cli('-u','-c',sys.argv[3],sys.argv[2],prefix=[sys.executable],timeout=30)
+except KeyboardInterrupt:
+    pass
+'''
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
+    owned = []
+    try:
+        result = subprocess.run([sys.executable, "-c", driver, str(Path(__file__).parent), str(marker), child],
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        owned = json.loads(marker.read_text())
+        deadline = time.monotonic() + 2
+        while any(alive(pid) for pid in owned) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert not any(alive(pid) for pid in owned), "interrupted acceptance left a CLI process running"
+        assert other.poll() is None
+    finally:
+        if marker.is_file():
+            owned = json.loads(marker.read_text())
+        if owned:
+            try:
+                os.killpg(owned[0], signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        other.kill()
+        other.wait(timeout=5)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Object ownership")

@@ -65,23 +65,28 @@ def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None, p
     process = subprocess.Popen(argv, **options)
     try:
         stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            process.kill()
-        else:
-            os.killpg(process.pid, signal.SIGTERM)
+    except BaseException as exc:
+        def stop(force=False):
+            try:
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        stop()
         try:
             stdout, stderr = process.communicate(timeout=15)
         except subprocess.TimeoutExpired:
-            if os.name == "nt":
-                process.kill()
-            else:
-                os.killpg(process.pid, signal.SIGKILL)
+            stop(force=True)
             stdout, stderr = process.communicate()
         if log_path:
+            reason = "TIMEOUT" if isinstance(exc, subprocess.TimeoutExpired) else "INTERRUPTED: " + type(exc).__name__
             with Path(log_path).open("a", encoding="utf-8") as log:
-                log.write(f"$ {' '.join(argv)}\n{stdout}{stderr}\nTIMEOUT\n")
-        raise AssertionError(f"CLI exceeded {timeout}s: {argv}; {stderr[-2000:]}") from None
+                log.write(f"$ {' '.join(argv)}\n{stdout}{stderr}\n{reason}\n")
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise AssertionError(f"CLI exceeded {timeout}s: {argv}; {stderr[-2000:]}") from None
+        raise
     if log_path:
         with Path(log_path).open("a", encoding="utf-8") as log:
             log.write(f"$ {' '.join(argv)}\n{stdout}{stderr}\nexit: {process.returncode}\n")
