@@ -153,12 +153,8 @@ def _ws_root() -> Path:
 
 
 def _to_host(cpath: str) -> Path:
-    p = str(cpath)
-    if p.startswith("/ws/"):
-        return _ws_root() / p[4:]
-    if p.startswith("/src/"):
-        return _ws_root() / "src" / p[5:]
-    raise ValueError(f"{cpath!r} is not under /ws or /src")
+    from fbv3.sandbox.workspace import container_to_host
+    return container_to_host(_ws_root(), cpath)
 
 
 def _to_container(host: Path) -> str:

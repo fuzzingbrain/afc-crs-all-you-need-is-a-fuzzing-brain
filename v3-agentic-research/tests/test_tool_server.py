@@ -76,6 +76,23 @@ def out(ctx, name: str):
 # -- the call log -----------------------------------------------------------------------------
 
 
+def test_container_paths_cannot_escape_host_mounts(ctx, tmp_path):
+    from fbv3.sandbox.workspace import Workspace
+    ws = Path(server.CTX["ws_root"])
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    (ws / "logs/escape").symlink_to(outside)
+    converters = (server._to_host, Workspace(ws).to_host)
+    for convert in converters:
+        assert convert("/ws/logs/../src") == ws / "src"
+        assert convert("/src") == ws / "src"
+        for value in ("/ws/../outside.bin", "/src/../logs", "/ws/logs/escape", str(outside)):
+            with pytest.raises(ValueError):
+                convert(value)
+    server._keep_crashing_input("/ws/logs/escape", "test")
+    assert not list((ctx["session"] / "out/crashing").glob("*.bin"))
+
+
 def test_every_call_is_logged_with_its_result(ctx):
     server.submit_report("x" * 300)
     calls = [json.loads(l) for l in (ctx["session"] / "mcp_calls.jsonl").read_text().splitlines()]

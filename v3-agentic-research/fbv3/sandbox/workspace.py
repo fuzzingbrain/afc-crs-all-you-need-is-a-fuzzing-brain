@@ -46,6 +46,23 @@ LAYOUT = ("src", "harness", "builds", "out/address", "out/coverage", "fuzz", "co
           "functions", "state", "sessions", "logs", "crashes")
 
 
+def container_to_host(root: Path, container_path: str) -> Path:
+    """Resolve one of the workspace mounts without escaping it on the host."""
+    root = Path(root).resolve()
+    value = str(container_path)
+    if value == "/ws" or value.startswith("/ws/"):
+        base, relative = root, value[3:].lstrip("/")
+    elif value == "/src" or value.startswith("/src/"):
+        base, relative = root / "src", value[4:].lstrip("/")
+    else:
+        raise ValueError(f"{container_path!r} is not under /ws or /src")
+    resolved_base = base.resolve()
+    path = (base / relative).resolve()
+    if not resolved_base.is_relative_to(root) or not path.is_relative_to(resolved_base):
+        raise ValueError(f"{container_path!r} leaves its workspace mount")
+    return path
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -70,12 +87,7 @@ class Workspace:
         return "/ws/" + str(Path(host).resolve().relative_to(self.root))
 
     def to_host(self, container_path: str) -> Path:
-        p = str(container_path)
-        if p == "/ws" or p.startswith("/ws/"):
-            return self.root / p[4:].lstrip("/")
-        if p == "/src" or p.startswith("/src/"):
-            return self.root / "src" / p[5:].lstrip("/")
-        raise ValueError(f"{container_path!r} is not under /ws or /src")
+        return container_to_host(self.root, container_path)
 
     # -- inputs -----------------------------------------------------------------------
 

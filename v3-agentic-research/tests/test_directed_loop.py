@@ -265,6 +265,26 @@ def test_a_poc_counts_only_when_we_reproduce_it_ourselves(tmp_path):
     assert row["poc_status"] is None
 
 
+@pytest.mark.parametrize("claim", ["absolute", "traversal", "symlink"])
+def test_poc_claim_cannot_import_a_host_file_outside_the_workspace(tmp_path, claim):
+    run, pool, store = make(tmp_path, max_poc_attempts=1)
+    vh = store.create_vh("fuzz", function_name="deflate")
+    store.move_vh(vh, "pending_poc")
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    pocs = seed_poc(run, vh, [])
+    if claim == "symlink":
+        (pocs / "escape.bin").symlink_to(outside)
+        name = run.ws.to_container(pocs) + "/escape.bin"
+    else:
+        name = str(outside) if claim == "absolute" else "/ws/../outside.bin"
+    pool.files["poc"] = {"poc_result.json": {"status": "crashed", "blob": name}}
+    run._monitor = FakeMonitor(crashing=["outside.bin", "escape.bin"])
+    run._poc(vh, attempt=0)
+    assert run._monitor.handled == []
+    assert store.get_vh(vh)["status"] == "poc_failed"
+
+
 def test_a_reproduced_crash_promotes_the_vh_with_the_crash_record(tmp_path):
     run, pool, store = make(tmp_path)
     vh = store.create_vh("fuzz", function_name="deflate")

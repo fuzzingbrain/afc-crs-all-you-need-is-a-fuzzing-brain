@@ -287,6 +287,8 @@ class DirectedRun:
         for blob in sorted((result.out_dir / "crashing").glob("*.bin"))[:12]:
             if self._crash_limit.is_set():
                 break
+            if blob.is_symlink() or not blob.resolve().is_relative_to(self.ws.root):
+                continue
             rec = self._monitor.handle(f"{result.role}_agent", blob, vh_id=vh_id)
             if rec is not None:
                 found += 1
@@ -758,8 +760,12 @@ class DirectedRun:
             if not p.is_absolute():
                 p = pocs_dir / p.name
             elif str(p).startswith("/ws/"):
-                p = self.ws.to_host(str(p))
-            if p.is_file() and p not in blobs:
+                try:
+                    p = self.ws.to_host(str(p))
+                except ValueError:
+                    continue
+            if (not p.is_symlink() and p.resolve().is_relative_to(self.ws.root)
+                    and p.is_file() and p not in blobs):
                 blobs.append(p)
         for blob in blobs[:12]:
             rec = self._monitor.handle("poc_agent", blob, vh_id=vh_id)
