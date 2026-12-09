@@ -6,6 +6,10 @@ on:
     paths: ['v3-agentic-research/**', '.github/workflows/fbv3.yml', 'ruff.toml']
   workflow_dispatch:
 
+concurrency:
+  group: fbv3-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
