@@ -641,6 +641,15 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
 def triager(*, project: str, binary: str, evidence: dict) -> tuple[str, str]:
     import json
 
+    # Keep complete fetched discussions in the report while bounding the
+    # agent's context to the deliberately selected comment excerpts.
+    lookup = evidence.get("upstream_lookup")
+    if isinstance(lookup, dict):
+        evidence = {**evidence, "upstream_lookup": {**lookup, "candidates": [
+            {**candidate, "comments": [{key: value for key, value in comment.items() if key != "full_body"}
+                                      for comment in candidate.get("comments") or []]}
+            for candidate in lookup.get("candidates") or []]}}
+
     system = """You triage a reproduced crash into a maintainer-ready vulnerability report.
 Check that the harness has no bug, obeys the documented API contract, uses a normal
 entry point, and does not bypass a security boundary. Trace the unmodified target

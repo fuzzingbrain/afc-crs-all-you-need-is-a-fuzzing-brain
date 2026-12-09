@@ -467,7 +467,8 @@ def _issue_comment_context(proxy: Path, url: str, repository: str, count: int,
                          "full_body_sha256": _hash(full.encode()), "author": document["author"],
                          "author_association": document["author_association"],
                          "verified_maintainer": document["verified_maintainer"],
-                         "updated_at": document["updated_at"], "body_truncated": body != full})
+                         "updated_at": document["updated_at"], "body_truncated": body != full,
+                         **({"full_body": full} if body != full else {})})
     return {"comments": comments, "comments_total": count, "comments_truncated": truncated}
 
 
@@ -491,7 +492,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([5, repository.lower(), terms, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([6, repository.lower(), terms, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -504,6 +505,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                     location = _issue_reference(comment["url"], repository)
                     valid &= location[:3] == reference[:3] and bool(location[3])
                     valid &= _hash(comment["body"].encode()) == comment["body_sha256"]
+                    valid &= _hash(comment.get("full_body", comment["body"]).encode()) == comment["full_body_sha256"]
             if valid:
                 return {**cached, "cache_hit": True}
         except (OSError, ValueError, TypeError, KeyError):

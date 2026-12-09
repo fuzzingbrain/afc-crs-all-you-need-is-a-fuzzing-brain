@@ -151,3 +151,12 @@ def test_the_integrator_knows_the_principles_its_harness_is_judged_by():
     assert all(p in system for p in ("P1", "P2", "P3", "P4")) and "P5" not in system
     msan, _ = prompts.integrator(project="p", function="f", sanitizers=("address", "memory"))
     assert "__msan_check_mem_is_initialized" in msan
+
+
+def test_triager_uses_bounded_discussion_without_removing_saved_full_text():
+    comment = {"url": "https://github.com/o/r/issues/1#issuecomment-2", "body": "selected excerpt",
+               "full_body": "complete fetched discussion", "body_truncated": True}
+    evidence = {"upstream_lookup": {"candidates": [{"url": "https://github.com/o/r/issues/1", "comments": [comment]}]}}
+    system, task = prompts.triager(project="p", binary="fuzz", evidence=evidence)
+    assert "selected excerpt" in task and "complete fetched discussion" not in task
+    assert "comment permalinks" in system and comment["full_body"] == "complete fetched discussion"

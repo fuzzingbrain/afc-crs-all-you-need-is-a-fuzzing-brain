@@ -356,6 +356,7 @@ def test_large_issue_discussion_is_bounded_and_rejects_foreign_comments(contract
     assert calls == [1, 2, 3] and result["comments_truncated"]
     assert [item["url"].rsplit("-", 1)[-1] for item in result["comments"]] == ["1", "2", "198", "199", "200", "201"]
     assert result["comments"][0]["body_truncated"] and len(result["comments"][0]["body"]) < 6000
+    assert result["comments"][0]["full_body"] == "x" * 7000
     monkeypatch.setattr(policy, "_github_json", lambda endpoint: [{"html_url": "https://github.com/owner/lib/issues/8#issuecomment-1"}])
     with pytest.raises(ConfigError, match="different issue"):
         policy._issue_comment_context(path, url, "owner/lib", 1)
