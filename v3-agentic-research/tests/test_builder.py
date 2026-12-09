@@ -47,6 +47,12 @@ def test_infrastructure_failures_are_classified():
     assert builder.classify_infra("No space left on device", 1) == "disk_full"
     assert builder.classify_infra("Could not resolve host: github.com", 1) == "network"
     assert builder.classify_infra("fuzz.c:1:1: error: boom", 1) == ""
+    for log in ("c++: fatal error: Killed signal terminated program cc1plus",
+                "clang++: error: unable to execute command: Killed",
+                "LLVM ERROR: out of memory", "virtual memory exhausted: Cannot allocate memory",
+                "collect2: fatal error: ld terminated with signal 9 [Killed]"):
+        assert builder.classify_infra(log, 2) == "oom_killed"
+    assert builder.classify_infra("", -9) == "oom_killed"
 
 
 def elf(tmp_path, name: str, body: bytes, kind: int = 2):

@@ -30,6 +30,9 @@ INFRA_PATTERNS = (
     ("disk_full", r"No space left on device"),
     ("image_missing", r"Unable to find image|pull access denied|No such image"),
     ("network", r"Could not resolve host|Temporary failure in name resolution"),
+    ("oom_killed", r"(?:fatal error: Killed signal terminated program|unable to execute command: Killed|"
+                   r"LLVM ERROR: out of memory|virtual memory exhausted: Cannot allocate memory|"
+                   r"terminated with signal 9 \[Killed\])"),
 )
 
 LOG_BUDGET = 6000
@@ -54,7 +57,17 @@ class BuildResult:
         if self.ok:
             return f"build ok ({self.sanitizer}): {self.binary}"
         head = f"build failed ({self.sanitizer}): {self.error}"
+        if self.infra:
+            head += "\n" + infra_guidance(self.infra)
         return head + ("\n\n" + self.log_excerpt if self.log_excerpt else "")
+
+
+def infra_guidance(kind: str) -> str:
+    if kind == "oom_killed":
+        return ("The compiler or linker exceeded the available memory. Build with one job and disable only "
+                "unneeded optional targets using supported build options. Keep the selected API and sanitizer "
+                "instrumentation intact. If that still cannot fit, report the resource requirement.")
+    return "This failure is infrastructure; retrying once is reasonable."
 
 
 def inject_marker(source: str, marker: str) -> str:
@@ -82,7 +95,7 @@ def classify_infra(log: str, rc: int) -> str:
     for name, pat in INFRA_PATTERNS:
         if re.search(pat, log):
             return name
-    if rc == 137:
+    if rc in (137, -9):
         return "oom_killed"
     if rc == 124:
         return "timeout"

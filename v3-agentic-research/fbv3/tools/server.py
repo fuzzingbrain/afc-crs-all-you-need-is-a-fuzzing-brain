@@ -606,7 +606,8 @@ def build_harness(code: str, overlay: str = "") -> dict:
     if not res.ok:
         reply["build_log_excerpt"] = res.log_excerpt
         if res.infra:
-            reply["note"] = "this failure is infrastructure, not your code; retrying once is reasonable"
+            from fbv3.build.builder import infra_guidance
+            reply["note"] = infra_guidance(res.infra)
     return reply
 
 
@@ -698,7 +699,8 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     if not res.ok:
         reply["build_log_excerpt"] = res.log_excerpt
         if res.infra:
-            reply["note"] = "this failure is infrastructure, not your build; retrying once is reasonable"
+            from fbv3.build.builder import infra_guidance
+            reply["note"] = infra_guidance(res.infra)
     else:
         reply["note"] = ("it builds. Before you submit, make sure the LIBRARY was compiled with $CFLAGS "
                          "-- a build that only instruments the harness passes this step and then finds "
