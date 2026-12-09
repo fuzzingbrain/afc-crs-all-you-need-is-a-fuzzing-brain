@@ -97,6 +97,7 @@ def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
 def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, monkeypatch):
     from fbv3.harness.integrate import instrumented_functions
     from fbv3.harness.reachability import check_entry
+    from fbv3.harness.smoke import script
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -108,7 +109,17 @@ def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, mon
     corpus = tmp_path / "corpus"
     corpus.mkdir()
     (corpus / "valid").write_bytes(b"\x05hello hello hello")
-    rows, error = instrumented_functions(**kwargs, corpus_dir=corpus)
+    work = tmp_path / "smoke-work"
+    work.mkdir()
+    replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+        *docker.label_args(RUN_ID, "fuzzer"), *docker.resource_args(768, 1),
+        "-e", "LLVM_PROFILE_FILE=/work/smoke-%p.profraw",
+        *docker.bind_mount(result.out_dir, "/out", "ro"), *docker.bind_mount(corpus, "/seeds", "ro"),
+        *docker.bind_mount(work, "/work", "rw"), IMAGE, "-c",
+        script("/out/" + result.binary, "/work/corpus", 5, "/seeds")], timeout=60)
+    assert replay.returncode == 0, replay.stderr.decode(errors="replace")
+    assert (work / "corpus/initial-0").read_bytes() == b"\x05hello hello hello"
+    rows, error = instrumented_functions(**kwargs, corpus_dir=work / "corpus")
     assert check_entry(rows, "compress2", error=error)["passed"]
     assert (corpus / "valid").read_bytes() == b"\x05hello hello hello"
 

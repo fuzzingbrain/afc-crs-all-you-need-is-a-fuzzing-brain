@@ -255,6 +255,35 @@ def test_smoke_paths_survive_shell_metacharacters_and_unicode(tmp_path):
     assert not (tmp_path / "INJECTED").exists()
 
 
+def test_smoke_replays_bounded_initial_seeds_without_modifying_them(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
+        pytest.skip("requires a POSIX shell and timeout")
+    seeds = tmp_path / "seeds '$(touch INJECTED)'"
+    seeds.mkdir()
+    (seeds / "00-valid").write_bytes(b'{"op":"replace"}')
+    (seeds / "01-link").symlink_to(seeds / "00-valid")
+    with (seeds / "02-large").open("wb") as stream:
+        stream.truncate(8388609)
+    for i in range(70):
+        (seeds / f"seed-{i:02}").write_bytes(bytes([i]))
+    binary = tmp_path / "fuzzer"
+    binary.write_text('#!/bin/sh\ntest -f "$1/initial-0" || exit 99\nprintf "#2 INITED cov: 100 ft: 101 exec/s: 200\\n"\n')
+    binary.chmod(0o755)
+    corpus = tmp_path / "smoke corpus"
+    completed = subprocess.run(["bash", "-c", smoke.script(str(binary), str(corpus), 5, str(seeds))],
+                               cwd=tmp_path, capture_output=True, text=True, timeout=15)
+    assert completed.returncode == 0 and smoke.EXIT_MARK + "0" in completed.stdout
+    copied = list(corpus.iterdir())
+    assert len(copied) == 64 and all(p.is_file() and not p.is_symlink() for p in copied)
+    assert (corpus / "initial-0").read_bytes() == b'{"op":"replace"}'
+    assert (seeds / "02-large").stat().st_size == 8388609
+    assert not (tmp_path / "INJECTED").exists()
+
+
 def test_docker_failing_is_not_a_verdict_on_the_harness():
     for text in ("Error: No such container: fbv3-ws-abc",
                  "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",

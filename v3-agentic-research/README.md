@@ -109,7 +109,10 @@ selects at most one target for the later build and fuzzing stages. Explicit
 `--function` targets keep their priority.
 For these scans, integration and harness review also replay the independent
 smoke corpus with the coverage build. A candidate must show that the selected
-entry actually executed; unrelated coverage cannot satisfy this check. The
+entry actually executed; unrelated coverage cannot satisfy this check. Build
+and harness agents can supply small valid examples for structured formats;
+the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
+originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
 The accepted smoke inputs become the initial directed corpus. For directed
 windows of ten minutes or less with one agent slot, an existing executed

@@ -81,7 +81,7 @@ TAIL_MARK = "==FBV3-SMOKE-TAIL=="
 EXIT_MARK = "==FBV3-SMOKE-EXIT=="
 
 
-def script(binary: str, corpus: str, seconds: int) -> str:
+def script(binary: str, corpus: str, seconds: int, seed_corpus: str = "") -> str:
     """Fuzz briefly, and make sure the coverage lines survive the trace.
 
     A bounded tail of the raw output is not enough: one deep stack trace fills
@@ -93,7 +93,19 @@ def script(binary: str, corpus: str, seconds: int) -> str:
     rss_mb = docker.rss_limit(768, 384) if selected() == "small" else docker.rss_limit(4096, 2048)
     log = f"{corpus}.log"
     qlog, qcorpus = shlex.quote(log), shlex.quote(corpus)
-    return (f"mkdir -p {qcorpus}; timeout {seconds + 30} {shlex.quote(binary)} {qcorpus} -max_total_time={seconds} "
+    seed = ""
+    if seed_corpus:
+        seed = (f"fbv3_seed_source={shlex.quote(seed_corpus)}; fbv3_seed_count=0; fbv3_seed_bytes=0; "
+                'for fbv3_seed in "$fbv3_seed_source"/*; do '
+                '[ -f "$fbv3_seed" ] && [ ! -L "$fbv3_seed" ] || continue; '
+                'fbv3_seed_size=$(wc -c < "$fbv3_seed") || continue; '
+                '[ "$fbv3_seed_size" -le 8388608 ] || continue; '
+                '[ $((fbv3_seed_bytes + fbv3_seed_size)) -le 33554432 ] || continue; '
+                f'cp -- "$fbv3_seed" {qcorpus}/initial-"$fbv3_seed_count" || continue; '
+                'fbv3_seed_bytes=$((fbv3_seed_bytes + fbv3_seed_size)); '
+                'fbv3_seed_count=$((fbv3_seed_count + 1)); '
+                '[ "$fbv3_seed_count" -lt 64 ] || break; done; ')
+    return (f"mkdir -p {qcorpus}; " + seed + f"timeout {seconds + 30} {shlex.quote(binary)} {qcorpus} -max_total_time={seconds} "
             f"-timeout=10 -rss_limit_mb={rss_mb} -detect_leaks=0 -print_final_stats=1 "
             f"{shlex.quote('-artifact_prefix=' + corpus + '/')} > {qlog} 2>&1; "
             f"fbv3_smoke_status=$?; printf '{EXIT_MARK}%s\\n' \"$fbv3_smoke_status\"; "
@@ -111,11 +123,11 @@ def infra_failure(text: str) -> str:
 
 
 def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: str, seconds: int,
-          min_edges: int, min_exec_s: int, harness_names: list[str]) -> dict:
+          min_edges: int, min_exec_s: int, harness_names: list[str], seed_corpus: str = "") -> dict:
     """``run(shell_script, timeout_s) -> (exit_code, output)`` runs in the workspace container."""
     seconds = max(5, min(int(seconds), 300))
     corpus = f"{work_dir}/smoke-{uuid.uuid4().hex[:6]}"
-    code, text = run(script(binary, corpus, seconds), seconds + 60)
+    code, text = run(script(binary, corpus, seconds, seed_corpus), seconds + 60)
     marker = re.search(r"(?m)^" + re.escape(EXIT_MARK) + r"([0-9]+)$", text)
     fuzzer_code = int(marker.group(1)) if marker else code
     infra = infra_failure(text)

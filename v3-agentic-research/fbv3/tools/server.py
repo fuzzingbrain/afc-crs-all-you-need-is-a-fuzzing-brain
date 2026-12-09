@@ -628,7 +628,8 @@ def smoke_test(seconds: int = 0) -> dict:
     out = {"ok": True, **smoke(run, binary=last["binary_container"], work_dir=_workdir(),
                                seconds=int(seconds or CTX.get("smoke_seconds", 30)),
                                min_edges=int(CTX.get("min_edges", 20)), min_exec_s=int(CTX.get("min_exec_s", 10)),
-                               harness_names=CTX.get("harness_names") or [])}
+                               harness_names=CTX.get("harness_names") or [],
+                               seed_corpus=_to_container(Path(CTX["seed_corpus"])) if CTX.get("seed_corpus") else "")}
     (_out() / "last_smoke.json").write_text(json.dumps({**out, "build": last["n"]}, indent=2) + "\n")
     return out
 

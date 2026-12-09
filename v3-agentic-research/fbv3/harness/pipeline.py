@@ -83,7 +83,8 @@ def preserve_smoke_corpus(ws, slug: str, gate_result: dict) -> tuple[str, ...]:
     return (str(destination),)
 
 
-def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness_names: list[str]) -> dict:
+def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness_names: list[str],
+         seed_corpus: str = "") -> dict:
     """The deterministic gate on a built candidate: static checks + independent smoke run."""
     hc = task.harness
     findings = [f.to_dict() for f in static_findings(code, hc.sanitizers, task.language)]
@@ -95,7 +96,7 @@ def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
     sm = smoke(run, binary=binary_container, work_dir="/ws/logs", seconds=hc.smoke_seconds,
-               min_edges=hc.min_edges, min_exec_s=hc.min_exec_s, harness_names=harness_names)
+               min_edges=hc.min_edges, min_exec_s=hc.min_exec_s, harness_names=harness_names, seed_corpus=seed_corpus)
     if sm["verdict"] == "infra":
         # Nothing was learned about the harness, so it is neither passed nor failed.
         return {"passed": False, "reviewable": False, "infra": sm.get("infra", "docker"),
@@ -169,6 +170,7 @@ class HarnessStage:
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
             "builder_image": self.task.builder_image, "language": self.task.language,
             "builds_dir": str(self.ws.path(f"builds/{slug}")), "overlay_hint": target.overlay,
+            "seed_corpus": str(self.ws.path(f"state/harness-seeds/{slug}")),
             "expected_binary": target.binary, "sanitizers": list(hc.sanitizers),
             "smoke_seconds": hc.smoke_seconds, "min_edges": hc.min_edges, "min_exec_s": hc.min_exec_s,
             "build_timeout_s": hc.build_timeout_s, "build_memory_mb": hc.build_memory_mb,
@@ -263,7 +265,7 @@ class HarnessStage:
             src_path.write_text(code)
             names = [binary, Path(sub["overlay"]).stem]
             g = gate(self.ws, self.task, code=code, binary_container=self.ws.to_container(build_out / binary),
-                     harness_names=names)
+                     harness_names=names, seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")))
             cand = {"overlay": sub["overlay"], "binary": binary, "build_out": str(build_out), "code": code,
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
             if g["reviewable"] and "analysis" in self.task.stages:

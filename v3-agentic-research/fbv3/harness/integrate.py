@@ -126,6 +126,7 @@ class IntegrateStage:
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
             "source_dir": str(self.source_dir), "base_image": self.cfg.base_image,
             "language": self.task.language, "builds_dir": str(self.ws.path(f"builds/{slug}")),
+            "seed_corpus": str(self.ws.path(f"state/harness-seeds/{slug}")),
             "allow_network": self.cfg.allow_network, "build_timeout_s": self.cfg.build_timeout_s,
             "build_memory_mb": self.cfg.build_memory_mb, "build_cpus": self.cfg.build_cpus,
             "sanitizers": list(self.task.harness.sanitizers),
@@ -185,7 +186,8 @@ class IntegrateStage:
         self.ws.path("out/address").mkdir(parents=True, exist_ok=True)
         shutil.copytree(build_out, self.ws.path("out/address"), dirs_exist_ok=True, symlinks=True)
         g = gate(self.ws, self.task, code=sub["harness_code"],
-                 binary_container=f"/ws/out/address/{binary}", harness_names=[binary])
+                 binary_container=f"/ws/out/address/{binary}", harness_names=[binary],
+                 seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")))
         record = {"stage": "gate", "functions": len(rows), "files": len(files),
                   "coverage_out": cov.out_dir, "coverage_binary": cov.binary, "gate": g}
         if g.get("infra"):

@@ -128,6 +128,11 @@ library, and disable shared libraries where the build system allows it.
 
 4. Call ``build_project`` with build.sh, the harness path and its code. You get
    the compiler errors back; fix and call it again until it builds.
+   For structured inputs, use ``create_seed`` with a small generator returning
+   valid examples in the harness's exact input format. The independent smoke
+   run and entry-coverage replay use these seeds; they must reach the selected
+   API through its real input path. Keep them small and derive them from tests
+   or documented examples.
 5. ``submit_build`` once it builds, naming its public API in ``entry_function``
    and providing notes: how the library is built, where
    the flags go in, and anything a later harness author must know.
@@ -264,7 +269,10 @@ only the include paths and libraries that line already has.
    principle check marked "error".
 4. `smoke_test` fuzzes it briefly. "dead" means the input barely reaches the
    target (wrong format, missing setup, an early return): find out why (read
-   the code, try inputs with `run_harness`) and fix it. "crash" right away is
+   the code, try inputs with `run_harness`) and fix it. Use `create_seed` to
+   retain small valid examples in the harness's actual input format before
+   smoke testing a structured parser. The independent gate reuses those inputs.
+   "crash" right away is
    almost always a harness bug (P1/P2): read the report and fix it; only if the
    crash is inside the library on a valid API use, keep it and explain in
    notes. Either way the fix is in the harness's own logic, never a filter that
@@ -603,10 +611,10 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "program_analyst": ("exec", "submit_program_analysis"),
     "policy_analyst": ("exec", "submit_policy_candidates"),
-    "integrator": ("exec", "build_project", "submit_build"),
+    "integrator": ("exec", "build_project", "create_seed", "submit_build"),
     "discoverer": ("exec", "submit_targets"),
     "researcher": ("exec", "submit_report"),
-    "harness": ("exec", "list_build_targets", "build_harness", "smoke_test", "run_harness", "submit_harness"),
+    "harness": ("exec", "list_build_targets", "build_harness", "create_seed", "smoke_test", "run_harness", "submit_harness"),
     "reviewer": ("exec", "run_target", "reach_probe", "submit_review"),
     "seed": ("exec", "run_target", "reach_probe", "create_seed"),
     "fp_seed": ("exec", "run_target", "reach_probe", "create_seed"),
