@@ -109,6 +109,18 @@ def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch):
     assert observed == [1300.0, 1300.0]
 
 
+def test_check_honors_the_whole_preflight_budget(monkeypatch):
+    from fbv3 import run as runmod
+    observed = []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
+    def preflight(task, *, build_image, deadline):
+        observed.append((build_image, deadline))
+        return runmod.Preflight(True, [])
+    monkeypatch.setattr(runmod, "preflight", preflight)
+    assert cli.main(["check", "--project", "p", "--image", "i", "--budget", "1", "--fast"]) == 0
+    assert observed == [(False, 160.0)]
+
+
 @pytest.mark.parametrize("interrupted,expected_exit", [(False, 0), (True, 1)])
 def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch, interrupted, expected_exit):
     from fbv3 import run as runmod, triage

@@ -339,9 +339,11 @@ def cmd_run(args) -> int:
 
 def cmd_check(args) -> int:
     from fbv3.run import preflight
+    import time
 
     task = task_from_args(args)
-    pre = preflight(task, build_image=not args.fast)
+    deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
+    pre = preflight(task, build_image=not args.fast, **({"deadline": deadline} if deadline is not None else {}))
     print(f"task {task.name}: project {task.project}, stages {', '.join(task.stages)}")
     print(f"  targets: {', '.join(t.function for t in task.targets) or '(discovery)'}")
     print(f"  prebuilt: {', '.join(p.binary for p in task.prebuilt) or '(none)'}")
