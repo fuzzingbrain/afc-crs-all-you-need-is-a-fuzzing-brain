@@ -76,6 +76,35 @@ def test_resume_can_use_a_completed_harness_before_directed_started(tmp_path):
     assert continuation.prepare(root).prebuilt[0].asan_out == str(root / "saved-build")
 
 
+def test_resume_preserves_saved_entry_context_before_directed_started(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    store = Store(root)
+    store.set_harness("parser", "accepted", binary="fuzz", entries=["api::parse", "api::release"],
+                      description="Decode externally supplied records through the public API.")
+    store.close()
+    saved = continuation.prepare(root).prebuilt[0]
+    assert saved.entries == ("api::parse", "api::release")
+    assert saved.description == "Decode externally supplied records through the public API."
+
+
+@pytest.mark.parametrize("name", ["parser", "integrate"])
+def test_resume_recovers_legacy_context_from_ranked_entry_selection(tmp_path, name):
+    root = tmp_path / "old"
+    previous_run(root)
+    store = Store(root)
+    store._x("UPDATE harnesses SET target=?,status=?", (name, "integrated" if name == "integrate" else "accepted"))
+    store.close()
+    directory = root / "results/program"
+    directory.mkdir(parents=True)
+    (directory / "analysis.json").write_text(json.dumps({"status": "completed", "analysis": {}}))
+    (directory / "selection.json").write_text(json.dumps({"targets": [{"function": "api::parse", "name": "parser",
+        "entries": ["api::release"], "description": "Caller bytes reach the record decoder."}]}))
+    saved = continuation.prepare(root).prebuilt[0]
+    assert saved.name == name and saved.entries == ("api::parse", "api::release")
+    assert saved.description == "Caller bytes reach the record decoder."
+
+
 def test_resume_restarts_interrupted_integration_from_its_latest_draft(tmp_path):
     root = tmp_path / "old"
     rid = previous_run(root)

@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError, Task
+from fbv3.config import ConfigError, Target, Task
 from fbv3.store import Store
 
 
@@ -37,6 +37,21 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                             "entries": p.entries, "notes": p.description} for p in original.prebuilt}
         metadata.update({h["target"]: h for h in store.harnesses()
                          if h["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated")})
+        selected_targets = [Target(function=item["function"], description=str(item.get("description") or ""),
+            entries=tuple(value for value in item.get("entries") or [] if isinstance(value, str)),
+            name=str(item.get("name") or "")) for item in
+            ((old.get("program_analysis") or {}).get("selection") or {}).get("targets", [])
+            if isinstance(item, dict) and isinstance(item.get("function"), str) and item["function"]]
+        target_context = {target.slug(): target for target in [*original.targets, *selected_targets]}
+        if selected_targets or original.targets:
+            target_context["integrate"] = (selected_targets or original.targets)[0]
+        for name, info in metadata.items():
+            target = target_context.get(name)
+            if target is not None:
+                if not info.get("entries"):
+                    info["entries"] = list(dict.fromkeys((target.function, *target.entries)))
+                if not info.get("description"):
+                    info["description"] = target.description
         for group in old.get("logic_groups", []):
             metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
         # An improved harness supersedes the integrator's initial binary.

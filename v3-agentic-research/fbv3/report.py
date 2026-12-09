@@ -151,7 +151,8 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         ],
         "harnesses": [
             {"target": h["target"], "status": h["status"], "binary": h["binary"], "overlay": h["overlay"],
-             "rounds": h["rounds"], "builds": sorted(h["builds"]), "source": h["source_path"]}
+             "rounds": h["rounds"], "builds": sorted(h["builds"]), "source": h["source_path"],
+             "entries": h.get("entries") or [], "description": h.get("description") or ""}
             for h in harnesses
         ],
         "logic_groups": logic_groups or [],

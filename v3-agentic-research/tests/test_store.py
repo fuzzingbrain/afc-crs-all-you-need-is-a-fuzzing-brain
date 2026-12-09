@@ -156,6 +156,8 @@ def test_harness_rounds_and_result(store):
     rounds = store.harness_rounds("compress2")
     assert [r["round"] for r in rounds] == [1, 2]
     assert json.loads(rounds[1]["gate"])["passed"] is True
-    store.set_harness("compress2", "accepted", binary="fuzz", builds={"address": "/o/a"}, rounds=2)
+    store.set_harness("compress2", "accepted", binary="fuzz", builds={"address": "/o/a"}, rounds=2,
+                      entries=("compress2", "uncompress"), description="Public compression round trip")
     h = store.harnesses()[0]
     assert h["status"] == "accepted" and h["builds"] == {"address": "/o/a"}
+    assert h["entries"] == ["compress2", "uncompress"] and h["description"] == "Public compression round trip"

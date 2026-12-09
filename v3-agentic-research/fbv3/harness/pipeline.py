@@ -369,7 +369,8 @@ class HarnessStage:
         outcome.builds, outcome.notes = builds, best.get("notes", "")
         outcome.corpus_dirs = preserve_smoke_corpus(self.ws, slug, best["gate"])
         self.store.set_harness(slug, outcome.status, overlay=best["overlay"], binary=best["binary"],
-                               source_path=str(src), builds=builds, rounds=outcome.rounds, notes=outcome.notes)
+                               source_path=str(src), builds=builds, rounds=outcome.rounds, notes=outcome.notes,
+                               entries=outcome.entries, description=outcome.description)
         return outcome
 
     def _build_final(self, best: dict, sanitizer: str, build_dir: Path):

@@ -219,12 +219,20 @@ class Store:
             (target, status, f.get("overlay"), f.get("binary"), f.get("source_path"),
              json.dumps(f.get("builds") or {}), f.get("rounds"), f.get("notes"), _now()),
         )
+        if "entries" in f or "description" in f:
+            self._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
+                    ("harness_context:" + target, json.dumps({"entries": list(f.get("entries") or []),
+                                                              "description": f.get("description") or ""})))
         self.emit("harness", target=target, status=status, binary=f.get("binary"))
 
     def harnesses(self) -> list[dict]:
         rows = self._rows("SELECT * FROM harnesses ORDER BY target")
+        context = {r["key"].removeprefix("harness_context:"): json.loads(r["value"])
+                   for r in self._rows("SELECT key,value FROM run_metadata WHERE key LIKE 'harness_context:%'")}
         for r in rows:
             r["builds"] = json.loads(r["builds"] or "{}")
+            saved = context.get(r["target"]) or {}
+            r.update(entries=saved.get("entries") or [], description=saved.get("description") or "")
         return rows
 
     # -- VHs ------------------------------------------------------------------------------

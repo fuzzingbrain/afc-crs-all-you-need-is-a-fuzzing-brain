@@ -306,7 +306,7 @@ class IntegrateStage:
                                         sanitizer=san, error=extra.error)
                 self.store.set_harness(slug, out.status, binary=out.binary, overlay=out.harness_path,
                                        source_path=out.source_path, builds=out.builds,
-                                       rounds=round_no, notes=out.notes)
+                                       rounds=round_no, notes=out.notes, entries=out.entries, description=out.description)
                 self.store.emit("integrated", project=self.task.project, binary=out.binary,
                                 functions=record.get("functions"), files=record.get("files"))
                 logger.info("integrated %s: %s (%s instrumented functions in %s files)",
