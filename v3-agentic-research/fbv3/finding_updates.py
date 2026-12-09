@@ -25,8 +25,8 @@ def pending(root: Path) -> bool:
     return any((root / "results/triage-transactions").glob("*.json"))
 
 
-def refresh_metadata(store, root: Path) -> list[str]:
-    """Publish metadata committed to SQLite before an interrupted file write."""
+def refresh_metadata(store, root: Path, *, rewrite_reports: bool = False) -> list[str]:
+    """Publish committed metadata, optionally rendering current report templates."""
     from fbv3.triage import _json, _read, write_finding
     root = root.resolve()
     crashes = {item["id"]: item for item in store.crashes()}
@@ -50,7 +50,8 @@ def refresh_metadata(store, root: Path) -> list[str]:
         from fbv3.disclosure import archive_superseded_verification
         if archive_superseded_verification(record, dest, environment):
             store.set_triage(fid, record["lg"], record["status"], record)
-        if _read(dest / "triage.json") == record:
+        reports_present = all((dest / name).is_file() for name in ("report.md", "issue.md", "VERIFY.md", "vuln.yaml", "crash.json"))
+        if not rewrite_reports and reports_present and _read(dest / "triage.json") == record:
             continue
         crash = crashes.get((record.get("crash_ids") or [None])[0])
         if crash is not None:

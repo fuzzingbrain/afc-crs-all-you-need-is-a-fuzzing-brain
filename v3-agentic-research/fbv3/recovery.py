@@ -71,7 +71,7 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
         finish_operation(store, operation, "interrupted")
     from fbv3.finding_updates import recover as recover_updates, refresh_metadata
     recovered_findings = recover_updates(store, root)
-    refresh_metadata(store, root)
+    refresh_metadata(store, root, rewrite_reports=True)
     context_rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
     try:
         context = json.loads(context_rows[0]["value"]) if context_rows else {}

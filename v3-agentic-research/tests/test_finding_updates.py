@@ -45,6 +45,22 @@ def test_published_complete_finding_finishes_the_database_update(tmp_path):
     store.close()
 
 
+def test_explicit_report_refresh_rewrites_unchanged_finding_metadata(tmp_path, monkeypatch):
+    root, dest, record, store = prepared(tmp_path)
+    crash_id, _ = store.add_crash("f", "heap-buffer-overflow|parse@parse.c:42", "sig",
+        artifact=str(dest / "crash_input.bin"), crash_class="heap-buffer-overflow")
+    record["crash_ids"] = [crash_id]
+    store.set_triage("f", "f", record["status"], record)
+    triage._json(dest / "triage.json", record)
+    store.close()
+    monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Docker should not run")))
+    result = recovery.recover(root, refresh_reports=True)
+    assert result["report_repaired"]
+    assert "fbv3 reproduce . --finding f --harness" in (dest / "report.md").read_text()
+    assert (dest / "issue.md").read_text() == (dest / "report.md").read_text()
+    assert replay._read(dest / "triage.json")["input_sha256"] == record["input_sha256"]
+
+
 def test_published_triage_checkpoint_recovers_as_interrupted_work(tmp_path):
     root, dest, record, store = prepared(tmp_path)
     journal = finding_updates.begin(root, "f", "f", None)

@@ -517,8 +517,11 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     binary = "TP" if record.get("production_verified") else "FP"
     (dest / "VERIFY.md").write_text(f"basic_verification={basic}\nbinary_reproduction={binary}\n")
     steps = "Run ./replay.sh from this directory. The supplied runtime and crash_input.bin are preserved."
+    steps += ("\nFrom the saved run or unpacked report root, the cross-platform FBv3 command is "
+              f"`fbv3 reproduce . --finding {record['id']} --harness`. This needs Docker but no agent login.")
     if (dest / "reproducer" / "reproduce.sh").is_file():
-        steps += "\nRun ./reproduce.sh to rebuild and execute the standalone reproducer."
+        steps += ("\nRun ./reproduce.sh to rebuild and execute the standalone reproducer, or use "
+                  f"`fbv3 reproduce . --finding {record['id']}` from the saved run or unpacked report root.")
     fields = {"id": "", "title": title, "status": "recorded", "severity": data.get("severity", ""),
               "type": crash.get("crash_class", ""), "affected_versions": environment.get("source_commit", ""),
               "description": data.get("summary", ""), "reproduction_steps": steps,

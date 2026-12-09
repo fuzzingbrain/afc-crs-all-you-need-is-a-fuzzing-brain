@@ -672,6 +672,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
         and production_verdict == "pass" and not mutate_bundle else "binary_reproduction=FP")
     assert all(section in (dest / "report.md").read_text() for section in
                ("## Summary", "Root Cause", "## PoC", "## Impact", "## Suggested Fix"))
+    assert f"fbv3 reproduce . --finding {records[0]['id']} --harness" in (dest / "issue.md").read_text()
     assert ('status: "submitted"' if prior_disclosure else 'status: "recorded"') in (dest / "vuln.yaml").read_text()
     if prior_disclosure:
         assert records[0]["disclosure"]["status"] == "submitted"
