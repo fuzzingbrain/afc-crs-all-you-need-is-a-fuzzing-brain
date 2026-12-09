@@ -361,6 +361,22 @@ def test_large_issue_discussion_is_bounded_and_rejects_foreign_comments(contract
         policy._issue_comment_context(path, url, "owner/lib", 1)
 
 
+def test_comment_fetch_failure_keeps_the_discovered_issue_link(contract, monkeypatch):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            return {"items": [{"html_url": url, "title": "Parser fault", "comments": 1}]}
+        if "/comments?" in endpoint:
+            raise OSError("comment request interrupted")
+        return {"html_url": url, "body": "Saved issue body"}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert result["error"] == "comment request interrupted"
+    assert result["candidates"][0]["url"] == url and result["candidates"][0]["body"] == "Saved issue body"
+    assert not list((path.parent / "search-cache").glob("*.json"))
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report

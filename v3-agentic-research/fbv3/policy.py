@@ -531,12 +531,13 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             if url in seen:
                 continue
             document = import_upstream_statement(proxy, url, repository=repository, deadline=deadline)
-            discussion = _issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline)
-            result["candidates"].append({"url": url, "title": item.get("title", ""),
+            candidate = {"url": url, "title": item.get("title", ""),
                 "state": item.get("state", ""), "body": document["body"],
                 "author": document["author"], "verified_maintainer": document["verified_maintainer"],
-                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode()), **discussion})
+                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())}
+            result["candidates"].append(candidate)
             seen.add(url)
+            candidate.update(_issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline))
             if len(seen) >= limit:
                 break
     except (OSError, ValueError, urllib.error.HTTPError) as exc:
