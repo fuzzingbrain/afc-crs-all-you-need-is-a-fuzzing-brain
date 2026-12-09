@@ -531,6 +531,7 @@ def _triage(args, resources) -> int:
         queued = [(lg, queue) for lg, queue in queued if queue]
         queued.sort(key=lambda item: min(triage_priority(previous.get(
             finding_id(item[0].name, crashes[0]["signature_short"]), {})) for crashes in item[1]))
+        interrupted = False
         for group_no, (lg, _) in enumerate(queued):
             if pool.stopped.is_set():
                 break
@@ -539,18 +540,19 @@ def _triage(args, resources) -> int:
             stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir,
                                 source=source, deadline=group_deadline)
             stage.run(lg, skip_ids=skip, only_id=args.finding or "")
+            interrupted = interrupted or stage.interrupted
         reconcile_duplicates(store, run_dir)
         stages = list(dict.fromkeys([*old.get("stages", []), "triage"]))
         summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
                                    elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
         summary.update(error=old.get("error", ""), packaged=report.package(store, run_dir), run_dir=str(run_dir))
-        operation_status = "cancelled" if pool.stopped.is_set() else "completed"
+        operation_status = "cancelled" if pool.stopped.is_set() else "incomplete" if interrupted else "completed"
         summary["operation"] = {"kind": "triage", "status": operation_status, "running": False}
         summary["report"] = str(report.write_markdown(store, summary, run_dir))
         report.write_result(summary, run_dir)
         store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
         print(report.render(summary))
-        return 1 if pool.stopped.is_set() else 0
+        return 1 if pool.stopped.is_set() or interrupted else 0
     finally:
         if timer is not None:
             timer.cancel()

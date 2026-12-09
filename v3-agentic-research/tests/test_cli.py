@@ -109,7 +109,8 @@ def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch):
     assert observed == [1300.0, 1300.0]
 
 
-def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch):
+@pytest.mark.parametrize("interrupted,expected_exit", [(False, 0), (True, 1)])
+def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch, interrupted, expected_exit):
     from fbv3 import run as runmod, triage
     from fbv3.store import Store
 
@@ -129,16 +130,17 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     calls = []
     monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
     def retry(self, lg, **kw):
+        self.interrupted = interrupted
         assert runmod.docker.effective_limits(4096, 2) == (1024, 1)
         calls.append((lg.name, lg.asan_out))
     monkeypatch.setattr(triage.TriageStage, "run", retry)
     monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    assert cli.main(["triage", str(root)]) == 0
+    assert cli.main(["triage", str(root)]) == expected_exit
     assert calls == [("f", runtime)]
     assert runmod.docker.effective_limits(4096, 2)[0] == 4096
     result = json.loads((root / "result.json").read_text())
     assert result["status"] == "incomplete" and "triage" in result["stages"]
-    assert result["operation"]["status"] == "completed"
+    assert result["operation"]["status"] == ("incomplete" if interrupted else "completed")
     assert not cli.report.pending_refresh(root)
     assert not cli.report._metadata_value(root, "active_operation")
 
@@ -340,7 +342,7 @@ def test_view_renders_a_result(tmp_path, capsys):
         "distinct_bugs": 1}))
     assert cli.main(["view", str(tmp_path)]) == 0
     text = capsys.readouterr().out
-    assert "heap-buffer-overflow" in text and "1 distinct bug" in text
+    assert "heap-buffer-overflow" in text and "0 confirmed bug(s), 1 crash group(s)" in text
     assert cli.main(["view", str(tmp_path), "--json"]) == 0
 
 

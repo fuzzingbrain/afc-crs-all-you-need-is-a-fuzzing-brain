@@ -58,7 +58,7 @@ def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkey
                "vhs": {"by_status": {"pending_verify": 3, "pending_poc": 1, "poc_failed": 2}},
                "harnesses": [{"status": "failed"}, {"status": "deferred"}], "raw_crashes": {"pending": 4}}
     result = terminal_summary.data(summary)
-    assert result["remaining_work"] == {"verification": 3, "poc": 3, "harnesses": 2, "raw_inputs": 4}
+    assert result["remaining_work"] == {"verification": 3, "poc": 3, "harnesses": 2, "triage": 0, "raw_inputs": 4}
     commands = [item["command"] for item in result["next_steps"]]
     import shlex
     assert shlex.split(commands[0]) == ["fbv3", "collect-crashes", str(root), "--budget", "20"]
@@ -71,3 +71,14 @@ def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkey
     assert len(commands) == 1 and shlex.split(commands[0])[1] == "view"
     summary["exported_findings"] = ["finding"]
     assert terminal_summary.data(summary)["next_steps"] == []
+
+
+def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
+    import shlex
+    (tmp_path / "fbv3.sqlite").touch()
+    summary = {"run_dir": str(tmp_path), "status": "completed", "triage": {"findings": [
+        {"id": "new", "status": "needs_review", "triage_state": "interrupted"},
+        {"id": "legacy", "status": "needs_review", "basic_verified": True}]}}
+    result = terminal_summary.data(summary)
+    assert result["remaining_work"]["triage"] == 2
+    assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--budget", "20"]

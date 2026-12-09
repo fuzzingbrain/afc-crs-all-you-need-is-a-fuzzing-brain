@@ -500,8 +500,11 @@ class Runner:
                         from fbv3.triage import TriageStage
 
                         self._start_stage("triage")
-                        TriageStage(task, self.store, self.pool, run_id=self.run_id,
-                                    run_dir=self.run_dir, source=src, deadline=group_deadline).run(lg)
+                        triage = TriageStage(task, self.store, self.pool, run_id=self.run_id,
+                                             run_dir=self.run_dir, source=src, deadline=group_deadline)
+                        triage.run(lg)
+                        if triage.interrupted and status == "completed":
+                            status, end_reason = "incomplete", "one or more report triages did not finish"
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except BudgetExpired as exc:

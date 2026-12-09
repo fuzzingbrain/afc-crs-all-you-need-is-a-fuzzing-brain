@@ -58,6 +58,9 @@ def data(summary: dict) -> dict:
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
             "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
+            "triage": sum(finding.get("triage_state") in ("pending", "running", "interrupted") or
+                          (row["status"] == "needs_review" and not all(row["verification"].values()))
+                          for finding, row in zip(findings, rows)),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None
@@ -72,6 +75,9 @@ def data(summary: dict) -> dict:
             if work["raw_inputs"]:
                 actions.append({"reason": "Replay saved inputs that were not collected",
                                 "command": cli_command("collect-crashes", location, "--budget", 20)})
+            if work["triage"]:
+                actions.append({"reason": "Finish independent verification of saved crash reports",
+                                "command": cli_command("triage", location, "--budget", 20)})
             if work["verification"] or work["poc"] or work["harnesses"] or summary.get("status") in ("incomplete", "cancelled", "error"):
                 actions.append({"reason": "Continue unfinished work in a new run",
                                 "command": cli_command("resume", location, "--budget", 20)})
@@ -101,8 +107,8 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append(textwrap.fill("Run status: " + _clean(result["end_reason"]), width))
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
-        lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Raw inputs"),
-            [[work[key] for key in ("verification", "poc", "harnesses", "raw_inputs")]], (8, 8, 8, 10))]
+        lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Triage", "Raw inputs"),
+            [[work[key] for key in ("verification", "poc", "harnesses", "triage", "raw_inputs")]], (7, 7, 7, 8, 10))]
     actions = ["", "NEXT STEPS"] if result["next_steps"] else []
     for action in result["next_steps"]:
         actions += ["  " + action["reason"] + ":", "  " + action["command"]]

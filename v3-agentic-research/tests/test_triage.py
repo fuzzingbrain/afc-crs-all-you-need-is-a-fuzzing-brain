@@ -343,6 +343,7 @@ def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, mo
 def test_stopping_during_stability_replays_retains_the_incomplete_report(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", stop_after_replay=2)
     assert "wall-clock budget" in records[0]["reason"]
+    assert records[0]["triage_state"] == "interrupted"
     assert not records[0]["production_verified"] and summary["reportable_bugs"] == 0
     replays = tmp_path / "run/results/findings" / records[0]["id"] / "replays"
     assert sorted(p.name for p in replays.iterdir()) == ["1.log"]
@@ -412,7 +413,7 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     assert triage.package_pending(task, store, root, source) == 0
     rec = store.triages()[0]
     dest = root / "results/findings" / rec["id"]
-    assert rec["status"] == "needs_review" and not report.is_reportable(rec)
+    assert rec["status"] == "needs_review" and rec["triage_state"] == "pending" and not report.is_reportable(rec)
     assert (dest / "inputs/abc/abc-second.bin").read_bytes() == b"variant"
     assert (dest / "sanitizer.log").read_text() == TRACE
     assert (dest / "runtime/fuzz").read_bytes() == b"saved binary"
@@ -557,8 +558,9 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     lg = LogicGroup("fuzz", "fuzz", out, harness_sources=[harness])
     pool = Pool()
     pool.stopped = stopped
-    records = triage.TriageStage(task, store, pool, run_id=store.run_id,
-                                run_dir=run_dir, source=src).run(lg)
+    stage = triage.TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir, source=src)
+    records = stage.run(lg)
+    assert stage.interrupted == (records[0]["triage_state"] == "interrupted")
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"

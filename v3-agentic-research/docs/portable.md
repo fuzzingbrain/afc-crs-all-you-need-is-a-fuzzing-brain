@@ -49,6 +49,11 @@ reports and SARIF as well.
 These fields appear in the report and its export. `recover RUN --refresh-reports`
 can add this metadata to older runs from their saved source; it explicitly marks
 that the metadata was collected after the original scan.
+If report triage runs out of its allocated time, the scan is marked incomplete
+and preserves every pending finding. The terminal summary shows how many reports
+still need independent verification and prints a copyable `fbv3 triage` command.
+Running that command again preserves the original scan status and reports the
+retry's completion state separately.
 
 `setup` builds the toolbox and prepares the toolchain. The first run downloads
 several images; subsequent runs reuse them. Login prints a URL/code that you

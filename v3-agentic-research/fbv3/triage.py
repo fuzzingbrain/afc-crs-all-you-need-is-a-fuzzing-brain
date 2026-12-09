@@ -402,7 +402,7 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
 
 def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
     fid = f"{_slug(lg.name)}-{crashes[0]['signature_short']}"
-    return {"id": fid, "project": task.project, "lg": lg.name, "status": "needs_review",
+    return {"id": fid, "project": task.project, "lg": lg.name, "status": "needs_review", "triage_state": "pending",
             "policy_version": upstream.POLICY_VERSION, "verification_version": upstream.VERIFICATION_VERSION,
             "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
             "signatures": [c["signature"] for c in crashes],
@@ -667,6 +667,7 @@ class TriageStage:
         self.run_id, self.run_dir, self.source = run_id, Path(run_dir), Path(source)
         deadlines = [value for value in (deadline, getattr(pool, "deadline", None)) if value is not None]
         self.deadline = min(deadlines) if deadlines else None
+        self.interrupted = False
 
     def _timeout(self, limit: int) -> int:
         deadline = self.deadline
@@ -683,6 +684,7 @@ class TriageStage:
         try:
             self._timeout(1)
         except _BudgetExpired:
+            self.interrupted = True
             return []
         env = preserve_environment(self.task, self.run_dir, self.source)
         try:
@@ -692,6 +694,7 @@ class TriageStage:
                    "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
                                           allow_change=self.task.triage.allow_image_change, deadline=self.deadline)}
         except (_BudgetExpired, BudgetExpired):
+            self.interrupted = True
             return []
         image, runner_image = env["toolchain"]["reference"], env["runner"]["reference"]
         ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id,
@@ -712,6 +715,7 @@ class TriageStage:
         except ProviderRefusal:
             raise
         except (_BudgetExpired, BudgetExpired):
+            self.interrupted = True
             logger.info("triage budget exhausted before the next finding in %s", lg.name)
         finally:
             ws.stop()
@@ -733,6 +737,7 @@ class TriageStage:
             record_revision(previous_dir, cause="retriage")
         dest.mkdir(parents=True, exist_ok=True)
         rec = _initial_record(self.task, lg, crashes, env)
+        rec["triage_state"] = "running"
         previous = next((r for r in self.store.triages() if r["id"] == fid), {})
         upstream_feedback = self.store.feedback(fid)
         rec["upstream_feedback"] = upstream_feedback
@@ -978,14 +983,19 @@ class TriageStage:
                 rec["reason"] = data["production_notes"]
         except ProviderRefusal as exc:
             rec["status"], rec["reason"] = "needs_review", str(exc)
+            rec["triage_state"], self.interrupted = "interrupted", True
             raise
         except (_BudgetExpired, BudgetExpired) as exc:
             rec["status"], rec["reason"] = "needs_review", str(exc)
+            rec["triage_state"], self.interrupted = "interrupted", True
             logger.info("triage interrupted for %s: %s", fid, exc)
         except Exception as exc:  # noqa: BLE001 -- preserve the report even if one finding fails
             logger.exception("triage failed for %s", fid)
             rec["reason"] = f"{type(exc).__name__}: {exc}"
+            rec["triage_state"], self.interrupted = "interrupted", True
         finally:
+            if rec["triage_state"] == "running":
+                rec["triage_state"] = "finished"
             from fbv3.disclosure import archive_superseded_verification
             archive_superseded_verification(rec, dest, env, previous=previous)
             write_finding(dest, rec, crash, env)

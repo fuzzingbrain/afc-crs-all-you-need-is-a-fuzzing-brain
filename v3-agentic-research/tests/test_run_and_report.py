@@ -370,7 +370,8 @@ def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, mon
         runner.store.close()
 
 
-def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, monkeypatch):
+@pytest.mark.parametrize("interrupt_first", [False, True])
+def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, monkeypatch, interrupt_first):
     from fbv3 import triage
     t = task(tmp_path, output=str(tmp_path / "shared-budget"))
     t.prebuilt.append(type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": "second"}))
@@ -387,6 +388,7 @@ def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, 
             clock[0] = self.deadline
             return {"lg": self.lg.name, "crashes": 0}
     def consume_share(stage, lg, **kw):
+        stage.interrupted = interrupt_first and lg.name == "fuzz"
         events.append(("triage", lg.name, stage.deadline))
         clock[0] = stage.deadline + 0.1
         with pytest.raises(triage._BudgetExpired):
@@ -398,7 +400,9 @@ def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, 
     runner = runmod.Runner(t)
     runner.pool.deadline = 1300.0
     result = runner.run()
-    assert result["status"] == "completed"
+    assert result["status"] == ("incomplete" if interrupt_first else "completed")
+    if interrupt_first:
+        assert "report triages did not finish" in result["end_reason"]
     assert [(kind, name) for kind, name, _ in events] == [
         ("directed", "fuzz"), ("triage", "fuzz"), ("directed", "second"), ("triage", "second")]
     assert events[0][2] == 400.0 and events[1][2] == 700.0
