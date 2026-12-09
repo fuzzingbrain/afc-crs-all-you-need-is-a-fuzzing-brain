@@ -6,6 +6,7 @@ import re
 import shutil
 import textwrap
 import unicodedata
+from pathlib import Path
 
 
 def _clean(value) -> str:
@@ -53,13 +54,38 @@ def data(summary: dict) -> dict:
                          "stable": bool((finding.get("stable_replay") or {}).get("passed")),
                          "production": bool(finding.get("production_verified")),
                          "review": ready["checks"]["production_review"]}})
+    states = (summary.get("vhs") or {}).get("by_status") or {}
+    work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
+            "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
+            "harnesses": sum(item.get("status") == "failed" for item in summary.get("harnesses") or []),
+            "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
+    actions = []
+    root = Path(summary["run_dir"]) if summary.get("run_dir") else None
+    editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
+    if editable and summary.get("status") != "running":
+        from fbv3.display import absolute_path, cli_command
+        location = absolute_path(root)
+        if summary.get("provider_refusal"):
+            actions.append({"reason": "Review the stopped provider session before starting another run",
+                            "command": cli_command("view", location, "--report")})
+        else:
+            if work["raw_inputs"]:
+                actions.append({"reason": "Replay saved inputs that were not collected",
+                                "command": cli_command("collect-crashes", location, "--budget", 20)})
+            if work["verification"] or work["poc"] or work["harnesses"] or summary.get("status") in ("incomplete", "cancelled", "error"):
+                actions.append({"reason": "Continue unfinished work in a new run",
+                                "command": cli_command("resume", location, "--budget", 20)})
+            if any(item["status"] == "needs_review" for item in rows):
+                actions.append({"reason": "Inspect the remaining reportability checks",
+                                "command": cli_command("findings", location)})
     return {"run_id": summary.get("run_id") or "", "name": summary.get("name") or "FBv3",
             "status": summary.get("status") or "unknown", "counts": {
                 "hypotheses": (summary.get("vhs") or {}).get("total", 0),
                 "pocs": (summary.get("vhs") or {}).get("with_poc", 0),
                 "crash_groups": summary.get("distinct_bugs", len(findings)),
                 "confirmed": sum(f.get("status") == "confirmed" for f in findings),
-                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows}
+                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows,
+            "end_reason": summary.get("end_reason") or "", "remaining_work": work, "next_steps": actions}
 
 
 def render(summary: dict, *, width: int | None = None) -> str:
@@ -71,9 +97,18 @@ def render(summary: dict, *, width: int | None = None) -> str:
              _table(("VH", "PoCs", "Crash groups", "Confirmed", "Reportable"),
                     [[counts[k] for k in ("hypotheses", "pocs", "crash_groups", "confirmed", "reportable")]],
                     (5, 5, 12, 9, 10))]
+    if result["end_reason"]:
+        lines.append(textwrap.fill("Run status: " + _clean(result["end_reason"]), width))
+    if any(result["remaining_work"].values()):
+        work = result["remaining_work"]
+        lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Raw inputs"),
+            [[work[key] for key in ("verification", "poc", "harnesses", "raw_inputs")]], (8, 8, 8, 10))]
+    actions = ["", "NEXT STEPS"] if result["next_steps"] else []
+    for action in result["next_steps"]:
+        actions += ["  " + action["reason"] + ":", "  " + action["command"]]
     if not result["findings"]:
         lines.append("No triaged findings were recorded.")
-        return "\n".join(lines)
+        return "\n".join(lines + actions)
     wide = width >= 100
     headers = ["#", "Finding", "Status", "H S P R"] + (["Upstream"] if wide else [])
     fixed = [3, 18, 7] + ([15] if wide else [])
@@ -99,4 +134,4 @@ def render(summary: dict, *, width: int | None = None) -> str:
         # Never truncate or hard-wrap paths and URLs: they must remain copyable.
         lines.append("    Report: " + _clean(item["report"]))
         lines.extend("    Upstream: " + link["url"] for link in item["upstream"])
-    return "\n".join(lines)
+    return "\n".join(lines + actions)

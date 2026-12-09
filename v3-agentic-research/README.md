@@ -109,7 +109,8 @@ Scans, triage, and `view` end with a terminal findings table. Run
 `fbv3 summary RUN_DIR` to print just that summary, or add `--json` for structured
 counts and finding rows. The table shows verification results and upstream
 status; numbered entries retain complete report paths, issue links, and blocking
-reasons. Docker displays paths on the host. Every generated report also includes
+reasons. Unfinished runs also show pending verification, PoC, harness, and raw-input
+work with copyable continuation commands. Docker displays paths on the host. Every generated report also includes
 an optional `summary.html`; use `fbv3 summary RUN_DIR --html` to refresh that page
 for an older or moved run. Its links remain relative so exported reports can be
 moved. `report.html` contains the detailed review.

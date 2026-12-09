@@ -48,3 +48,26 @@ def test_empty_summary_and_failed_verification_never_claim_success():
     data = terminal_summary.data({"triage": {"findings": [{"id": "f", "status": "confirmed"}]}})
     assert data["counts"]["confirmed"] == 1 and data["counts"]["reportable"] == 0
     assert not any(data["findings"][0]["verification"].values())
+
+
+def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkeypatch):
+    root = tmp_path / "run with spaces"
+    root.mkdir()
+    (root / "fbv3.sqlite").touch()
+    summary = {"run_dir": str(root), "status": "incomplete", "end_reason": "time budget exhausted",
+               "vhs": {"by_status": {"pending_verify": 3, "pending_poc": 1, "poc_failed": 2}},
+               "harnesses": [{"status": "failed"}], "raw_crashes": {"pending": 4}}
+    result = terminal_summary.data(summary)
+    assert result["remaining_work"] == {"verification": 3, "poc": 3, "harnesses": 1, "raw_inputs": 4}
+    commands = [item["command"] for item in result["next_steps"]]
+    import shlex
+    assert shlex.split(commands[0]) == ["fbv3", "collect-crashes", str(root), "--budget", "20"]
+    assert shlex.split(commands[1]) == ["fbv3", "resume", str(root), "--budget", "20"]
+    output = terminal_summary.render(summary, width=60)
+    assert "WORK REMAINING" in output and "time budget exhausted" in output
+    assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
+    summary["provider_refusal"] = {"backend": "codex"}
+    commands = [item["command"] for item in terminal_summary.data(summary)["next_steps"]]
+    assert len(commands) == 1 and shlex.split(commands[0])[1] == "view"
+    summary["exported_findings"] = ["finding"]
+    assert terminal_summary.data(summary)["next_steps"] == []
