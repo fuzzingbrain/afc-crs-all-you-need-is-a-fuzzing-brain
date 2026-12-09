@@ -1,0 +1,122 @@
+import json
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fbv3 import program_analysis as analysis, prompts
+from fbv3.config import Task, Target
+from fbv3.sandbox.workspace import Workspace
+from fbv3.store import Store
+from fbv3.tools import server
+
+
+def submission():
+    return {"overview": "A small public library with a byte-counting API.",
+        "components": [{"name": "parser", "responsibility": "consume bytes", "citations": ["api.h:1"]}],
+        "input_surfaces": [{"name": "library API", "input": "byte buffer and length", "trust_boundary": "caller-provided input", "citations": ["api.h:1"]}],
+        "build_notes": "Compile api.c with sanitizer flags.", "existing_fuzzers": [],
+        "candidates": [{"function": "parse_bytes", "description": "Exercise the byte parser.", "input": "bytes",
+            "call_path": "parse_bytes reads the buffer", "prerequisites": "valid buffer and length",
+            "selection_reason": "public API with direct input access", "citations": ["/src/api.h:1"]}]}
+
+
+def source(root):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "api.h").write_text("int parse_bytes(const char *data, unsigned size);\n")
+    (root / "api.c").write_text("int parse_bytes(const char *data, unsigned size) { return size; }\n")
+    return root
+
+
+def test_analysis_requires_real_source_evidence_and_respects_candidate_limit(tmp_path):
+    src = source(tmp_path / "src")
+    data = analysis.validate(submission(), src, 2)
+    assert data["candidates"][0]["citations"] == ["api.h:1"]
+    assert analysis.targets({"analysis": data}, 1)[0].function == "parse_bytes"
+    for citation in ("../outside.c:1", "api.h:90", "api.h:1-300"):
+        bad = submission()
+        bad["candidates"][0]["citations"] = [citation]
+        with pytest.raises(ValueError):
+            analysis.validate(bad, src, 2)
+    bad = submission()
+    bad["candidates"][0]["function"] = "invented_api"
+    with pytest.raises(ValueError, match="cite a declaration"):
+        analysis.validate(bad, src, 2)
+    bad["candidates"][0]["function"] = "parse_bytes (api.c)"
+    with pytest.raises(ValueError, match="exact source symbol"):
+        analysis.validate(bad, src, 2)
+    bad = submission()
+    bad["candidates"] *= 2
+    with pytest.raises(ValueError, match="between 1 and 1"):
+        analysis.validate(bad, src, 1)
+
+
+def test_inventory_counts_whole_tree_but_bounds_model_input(tmp_path):
+    src = source(tmp_path / "src")
+    (src / "module").mkdir()
+    (src / "module/README.md").write_text("API documentation")
+    (src / ".git").mkdir()
+    (src / ".git/secret").write_text("not part of source")
+    result = analysis.inventory(src, 1)
+    assert result["total_files"] == 3 and result["directory_counts"] == {".": 2, "module": 1}
+    assert len(result["listed_files"]) == 1 and result["list_truncated"]
+
+
+def test_target_selection_preserves_user_priority_and_small_profile_limit(tmp_path):
+    src = source(tmp_path / "src")
+    result = {"analysis": analysis.validate(submission(), src, 2)}
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(src), "stages": ["analysis"],
+                          "resource_profile": "small"})
+    chosen = analysis.select(task, result, tmp_path / "run")
+    assert len(chosen) == 1 and "API prerequisites:" in chosen[0].description
+    task.targets = [Target("explicit_api", description="User's selected API")]
+    assert analysis.select(task, result, tmp_path / "run")[0].function == "explicit_api"
+    saved = json.loads((tmp_path / "run/results/program/selection.json").read_text())
+    assert saved["source"] == "user_requested" and saved["max_targets"] == 1
+
+
+def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_path):
+    root = tmp_path / "run"
+    ws = Workspace(root / "shared", run_id="run").layout()
+    source(ws.path("src"))
+    ws.container = "test"
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"]})
+    store = Store(root)
+    store.start_run("p", task.to_dict())
+    class Pool:
+        deadline = None
+        stopped = threading.Event()
+        calls = []
+        def run(self, role, **kwargs):
+            self.calls.append(kwargs)
+            value = submission()
+            if len(self.calls) == 1:
+                value["candidates"][0]["citations"] = ["api.h:99"]
+            out = root / f"attempt-{len(self.calls)}"
+            out.mkdir()
+            (out / "program_analysis.json").write_text(json.dumps(value))
+            return SimpleNamespace(session_id=str(len(self.calls)), out_dir=out, status="completed")
+    pool = Pool()
+    result = analysis.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
+    assert result["status"] == "completed" and len(pool.calls) == 2
+    assert pool.calls[0]["deadline"] == pool.calls[1]["deadline"]
+    assert "previous submission" in pool.calls[1]["task"]
+    assert "parse_bytes" in analysis.context(root)
+    assert (root / "results/program/program.md").is_file()
+    assert (root / "results/program/inventory.json").is_file()
+    store.close()
+
+
+def test_analysis_tool_rejects_bad_evidence_before_saving(tmp_path, monkeypatch):
+    ws = tmp_path / "ws"
+    source(ws / "src")
+    session = ws / "sessions/a"
+    (session / "out").mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(ws), "session_dir": str(session), "session_id": "a"})
+    bad = submission()
+    bad["input_surfaces"] = []
+    assert not server.submit_program_analysis(bad)["ok"]
+    assert not (session / "out/program_analysis.json").exists()
+    assert server.submit_program_analysis(submission())["ok"]
+    assert json.loads((session / "out/program_analysis.json").read_text())["candidates"][0]["function"] == "parse_bytes"

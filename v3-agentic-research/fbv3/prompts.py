@@ -601,6 +601,7 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 # =============================================================================================
 
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
+    "program_analyst": ("exec", "submit_program_analysis"),
     "policy_analyst": ("exec", "submit_policy_candidates"),
     "integrator": ("exec", "build_project", "submit_build"),
     "discoverer": ("exec", "submit_targets"),
@@ -738,6 +739,35 @@ four checks and the public entry_point. Never manufacture evidence.
 
 def _entries_line(entries) -> str:
     return f"Other entry points of the same logic: {', '.join(entries)}" if entries else ""
+
+
+def program_analyst(*, project: str, max_candidates: int, requested: list[str], inventory_path: str) -> tuple[str, str]:
+    system = """You analyze an unchanged C/C++ program before any fuzzing entry point is selected.
+First establish the program's architecture: shipped libraries and executables, major components,
+build options, public headers, external data formats, input handling, and trust boundaries.
+Trace how real public entry points reach substantive parsing or state-machine logic. Inspect
+existing fuzzers, examples and tests to learn valid initialization, ownership, callbacks, and cleanup.
+Compare several candidates across the program. Prefer reachable, supported input surfaces with
+meaningful uncovered logic and practical builds. Avoid private helpers, duplicate wrappers, test-only
+features, and harnesses that must fabricate invalid objects. Existing fuzz targets are useful evidence,
+but their presence alone does not establish coverage. Do not modify the source or build a harness yet.
+
+Use exec to inspect /src and the saved inventory. Submit one complete analysis with
+submit_program_analysis. Its object has: overview (string), components (list of name,
+responsibility, citations), input_surfaces (list of name, input, trust_boundary, citations),
+build_notes (string), existing_fuzzers (list of path, coverage_notes, citations; may be empty),
+and candidates (ranked list). Each candidate has function (exact source symbol, without a filename
+or parameter list), description, input, call_path,
+prerequisites, selection_reason, citations, and optional entries/overlay. Cite actual /src-relative
+file:line or file:start-end locations. Every candidate must cite its real declaration, definition,
+or call. Clearly separate observed facts from uncertainties. Empty or invented evidence is rejected.
+After the tool accepts the complete analysis, finish immediately with ANALYSIS SUBMITTED.
+""" + "\n" + ws_text()
+    prompt = (f"Project: {project}\nInventory: {inventory_path}\n"
+              f"Return at most {max_candidates} candidates, most valuable first.\n"
+              f"User-requested functions (preserve their priority): {', '.join(requested) or '(none)'}\n"
+              "Analyze the whole program before ranking entry points; use the remaining session budget efficiently.")
+    return system, prompt
 
 
 def integrator(*, project: str, function: str = "", entries=(), description: str = "",

@@ -37,7 +37,7 @@ def run_overview(summary: dict) -> str:
                  '<h2>This scan did not finish</h2><p>' + escape(str(reason or status))
                  + '</p><p class="notice-foot">Review the completed stages and saved evidence below.</p></div></section>')
     stages = summary.get("stages") or []
-    order = [stage for stage in ("policy", "integrate", "discovery", "harness", "directed", "triage")
+    order = [stage for stage in ("policy", "analysis", "integrate", "discovery", "harness", "directed", "triage")
              if stage in stages or stage in ("integrate", "harness", "directed", "triage")]
     order.append("report")
     last = stages[-1] if stages else ""

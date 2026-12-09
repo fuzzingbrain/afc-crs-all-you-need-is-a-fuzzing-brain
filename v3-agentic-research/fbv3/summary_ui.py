@@ -61,12 +61,13 @@ def render(summary: dict) -> str:
     cards = ''.join(f'<div class="card"><strong>{text(value)}</strong><span>{label}</span></div>' for label, value in totals)
     source = summary.get("source") or {}
     source_text = ' at '.join(str(v) for v in (source.get("source_repository"), source.get("source_commit")) if v)
+    architecture_link = '<a href="results/program/program.md">Program analysis</a>' if summary.get("program_analysis") else ''
     body = (ui.chrome("Run summary") + f'<header><p class="eyebrow">Review queue</p><h1>{text(summary.get("name") or "FBv3")} results</h1>'
             f'<p>Run <code>{text(str(summary.get("run_id") or "")[:12])}</code> · {text(summary.get("status") or "unknown")}'
             f' · {text(summary.get("elapsed_minutes", "—"))} minutes</p><p>{text(source_text)}</p></header><main>'
             + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
             '<p class="links"><a href="report.html">Detailed review</a><a href="report.md">Markdown report</a>'
-            '<a href="result.json">Result JSON</a></p><h2>Findings</h2>'
+            '<a href="result.json">Result JSON</a>' + architecture_link + '</p><h2>Findings</h2>'
             '<div class="filters"><label>Search <input id="search" type="search" placeholder="Finding, reason or upstream URL"></label>'
             '<label>Show <select id="filter"><option value="all">All findings</option><option value="ready">Reportable</option>'
             '<option value="pending">Needs attention</option><option value="known">Upstream linked</option></select></label>'

@@ -53,6 +53,8 @@ class HarnessOutcome:
     builds: dict[str, str] = field(default_factory=dict)  # sanitizer -> host out dir
     rounds: int = 0
     notes: str = ""
+    description: str = ""
+    entries: tuple[str, ...] = ()
 
     @property
     def usable(self) -> bool:
@@ -131,6 +133,8 @@ class HarnessStage:
         self.integration = integration
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, ws.path("src"))
+        from fbv3.program_analysis import context
+        self.policy_context += context(run_dir)
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -205,7 +209,8 @@ class HarnessStage:
         research = self.research(target, slug) if hc.research else ""
         previous = ""
         best: dict | None = None  # the last candidate that passed the gate
-        outcome = HarnessOutcome(slug, "failed")
+        outcome = HarnessOutcome(slug, "failed", description=target.description,
+                                 entries=tuple(dict.fromkeys((target.function, *target.entries))))
         for round_no in range(1, hc.max_rounds + 1):
             pool_timeout(self.pool, 1)
             outcome.rounds = round_no

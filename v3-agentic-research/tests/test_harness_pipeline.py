@@ -176,8 +176,9 @@ def test_a_rejected_round_comes_back_as_feedback(tmp_path, monkeypatch):
                                                      "description": "deflateInit is missing"}]}},
                     {"review.json": {"verdict": "accept", "violations": [], "feedback": ""}}])
     pool.files["reviewer"] = lambda n: next(reviews)
-    outcome = stage.run_target(Target("compress2", "compress", overlay="/src/x.c"))
+    outcome = stage.run_target(Target("compress2", "compress", entries=("deflate",), overlay="/src/x.c"))
     assert outcome.status == "accepted" and outcome.rounds == 2
+    assert outcome.description == "compress" and outcome.entries == ("compress2", "deflate")
     second = [t for role, t in pool.prompts if role == "harness"][1]
     assert "deflateInit is missing" in second and "initialise the stream first" in second
     assert "Previous code" in second

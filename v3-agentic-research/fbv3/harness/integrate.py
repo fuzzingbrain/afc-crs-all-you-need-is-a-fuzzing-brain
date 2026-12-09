@@ -111,6 +111,8 @@ class IntegrateStage:
         self.source_dir = ws.path("src")
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, ws.path("src"))
+        from fbv3.program_analysis import context
+        self.policy_context += context(run_dir)
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -204,7 +206,8 @@ class IntegrateStage:
     def run(self, target: Target | None = None) -> Integration:
         slug = "integrate"
         self.ws.path(f"builds/{slug}").mkdir(parents=True, exist_ok=True)
-        out = Integration(target=slug, status="failed")
+        out = Integration(target=slug, status="failed", description=target.description if target else "",
+                          entries=tuple(dict.fromkeys((target.function, *target.entries))) if target else ())
         previous = ""
         if self.cfg.initial_build:
             draft = read_initial_build(Path(self.cfg.initial_build))
@@ -249,6 +252,8 @@ class IntegrateStage:
                 out.build_sh, out.source_path = sub["build_sh"], str(src)
                 out.overlay, out.notes = sub["harness_path"], sub.get("notes", "")
                 out.entry_function = sub.get("entry_function") or (target.function if target else "")
+                if not out.entries and out.entry_function:
+                    out.entries = (out.entry_function,)
                 out.source_dir = str(self.source_dir)
                 out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
                               "coverage": record["coverage_out"]}

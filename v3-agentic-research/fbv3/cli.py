@@ -97,7 +97,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("how much")
     g.add_argument("--profile", choices=("standard", "small"), default=argparse.SUPPRESS,
                    help="resource ceiling profile (small uses one worker and less memory)")
-    g.add_argument("--stage", action="append", default=[], choices=("policy", "integrate", "discovery", "harness", "directed"),
+    g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
     g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target")
@@ -225,9 +225,9 @@ def task_from_args(args) -> Task:
         stages = []
         if data.get("source_dir") or data.get("repository_url"):
             # A plain tree: teach it to build, then improve the harness, then hunt.
-            stages.append("integrate")
+            stages.extend(("analysis", "integrate"))
         elif not targets and not data.get("prebuilt"):
-            stages.append("discovery")
+            stages.extend(("analysis", "discovery"))
         if targets or {"discovery", "integrate"} & set(stages):
             stages.append("harness")
         stages.append("directed")

@@ -90,11 +90,12 @@ def render(summary: dict) -> str:
                    f'<code>{_text(source["source_commit"])}</code>'
                    + (' · modified working tree' if source.get("source_dirty") else '') + '</p>') if source.get("source_commit") else ''
     stages = ", ".join(str(s) for s in summary.get("stages", []) if isinstance(s, str))
+    architecture_link = '<a href="results/program/program.md">Program analysis</a>' if summary.get("program_analysis") else ''
     body = (ui.chrome("Run report") + f'<header><p class="eyebrow">Security review</p><h1>{title}</h1>'
             f'<p>Run <code>{_text(summary.get("run_id", ""))}</code> · {_text(summary.get("status", "unknown"))}'
             f' · {_text(summary.get("elapsed_minutes", "—"))} minutes</p>'
             f'<p>{_text(summary.get("end_reason") or stages)}</p>{source_line}</header><main>' + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
-            '<p class="links"><a href="summary.html">Summary table</a><a href="report.md">Complete Markdown report</a><a href="result.json">Result JSON</a></p>'
+            '<p class="links"><a href="summary.html">Summary table</a><a href="report.md">Complete Markdown report</a><a href="result.json">Result JSON</a>' + architecture_link + '</p>'
             '<h2>Findings</h2><div class="filters"><label>Search <input id="search" type="search" placeholder="Name, status or finding ID"></label>'
             '<label><input id="ready" type="checkbox"> Ready for upstream review</label>'
             '<label><input id="feedback" type="checkbox"> Needs maintainer response</label><span id="count" role="status"></span></div>'

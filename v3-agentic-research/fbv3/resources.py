@@ -40,6 +40,7 @@ def apply(task) -> None:
         return
     task.resource_profile = "small"
     caps = {
+        "analysis": {"max_candidates": 4},
         "integrate": {"build_memory_mb": 1024, "build_cpus": 1.0},
         "harness": {"build_memory_mb": 1024, "build_cpus": 1.0},
         "discovery": {"max_targets": 1},

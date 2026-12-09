@@ -1,0 +1,201 @@
+"""Source-grounded architecture analysis before choosing fuzzing entry points."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import time
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+
+from fbv3.budget import BudgetExpired, remaining_timeout
+from fbv3.config import Target
+from fbv3.files import atomic_text
+
+logger = logging.getLogger(__name__)
+_SOURCE = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
+
+
+def inventory(source: Path, limit: int, *, deadline=None) -> dict:
+    """Count the full snapshot while bounding the list sent to the model."""
+    root = source.resolve()
+    counts, files, total = Counter(), [], 0
+    for parent, directories, names in os.walk(root, followlinks=False):
+        remaining_timeout(1, deadline)
+        directories[:] = sorted(d for d in directories if d != ".git")
+        for name in sorted(names):
+            path = Path(parent) / name
+            if not path.resolve().is_relative_to(root) or not path.is_file():
+                continue
+            relative = path.relative_to(root).as_posix()
+            counts[relative.split("/", 1)[0] if "/" in relative else "."] += 1
+            total += 1
+            key = name.lower()
+            relevant = path.suffix.lower() in _SOURCE or key.startswith(("readme", "security", "makefile")) or key in (
+                "cmakelists.txt", "meson.build", "configure.ac", "configure", "build.sh") or "fuzz" in key
+            if relevant and len(files) < limit:
+                files.append(relative)
+    return {"total_files": total, "directory_counts": dict(sorted(counts.items())),
+            "listed_files": files, "list_limit": limit, "list_truncated": total > len(files)}
+
+
+def _citation(source: Path, value: str) -> tuple[str, str]:
+    match = re.fullmatch(r"(?:/src/)?(.+?):([1-9][0-9]*)(?:-([1-9][0-9]*))?", str(value))
+    if not match:
+        raise ValueError(f"expected a source path and line number: {value}")
+    name, start, end = match.group(1), int(match.group(2)), int(match.group(3) or match.group(2))
+    root = source.resolve()
+    path = (root / name).resolve()
+    if not path.is_relative_to(root) or not path.is_file() or end < start or end - start > 100:
+        raise ValueError(f"citation leaves the source snapshot or has an invalid range: {value}")
+    # Read a bounded neighborhood for checking multiline declarations.
+    lines, number = [], 0
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for number, line in enumerate(stream, 1):
+            if number >= max(1, start - 4):
+                lines.append(line)
+            if number >= end + 4:
+                break
+    if number < end:
+        raise ValueError(f"citation line does not exist: {value}")
+    relative = path.relative_to(root).as_posix()
+    return f"{relative}:{start}" + (f"-{end}" if end != start else ""), ''.join(lines)
+
+
+def validate(value: dict, source: Path, max_candidates: int) -> dict:
+    """Reject invented locations and require evidence for each selected API."""
+    if not isinstance(value, dict):
+        raise ValueError("analysis must be an object")
+    def description(item, key):
+        result = item.get(key)
+        if not isinstance(result, str) or not result.strip():
+            raise ValueError(f"{key} is required")
+        return result.strip()
+    def cited(items, label):
+        if not isinstance(items, list):
+            raise ValueError(f"{label} must be a list")
+        out = []
+        for item in items:
+            if not isinstance(item, dict) or not item.get("citations"):
+                raise ValueError(f"each {label} item needs source citations")
+            citations = [_citation(source, citation)[0] for citation in item["citations"]]
+            out.append({**item, "citations": citations})
+        return out
+    overview = description(value, "overview")
+    components = cited(value.get("components"), "components")
+    surfaces = cited(value.get("input_surfaces"), "input_surfaces")
+    if not components or not surfaces:
+        raise ValueError("describe the major components and external input surfaces before selecting entry points")
+    for item in components:
+        description(item, "name")
+        description(item, "responsibility")
+    for item in surfaces:
+        description(item, "name")
+        description(item, "input")
+        description(item, "trust_boundary")
+    candidates = cited(value.get("candidates"), "candidates")
+    if not candidates or len(candidates) > max_candidates:
+        raise ValueError(f"submit between 1 and {max_candidates} ranked candidates")
+    seen = set()
+    for rank, item in enumerate(candidates, 1):
+        function = description(item, "function")
+        if not re.fullmatch(r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))", function):
+            raise ValueError(f"{function}: function must be the exact source symbol; put filenames and explanations in citations or description")
+        if function in seen:
+            raise ValueError(f"duplicate candidate: {function}")
+        seen.add(function)
+        for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
+            description(item, key)
+        symbol = function.rsplit("::", 1)[-1]
+        pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"\s*\(")
+        if not symbol or not any(pattern.search(_citation(source, citation)[1]) for citation in item["citations"]):
+            raise ValueError(f"{function}: cite a declaration, definition, or real call containing the function name")
+        if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):
+            raise ValueError(f"{function}: entries must be function names")
+        item["rank"] = rank
+    return {"overview": overview, "components": components, "input_surfaces": surfaces,
+            "build_notes": description(value, "build_notes"),
+            "existing_fuzzers": cited(value.get("existing_fuzzers", []), "existing_fuzzers"),
+            "candidates": candidates}
+
+
+def context(run_dir: Path) -> str:
+    path = Path(run_dir) / "results/program/analysis.json"
+    try:
+        result = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return ""
+    analysis = result.get("analysis") or {}
+    if not analysis:
+        return ""
+    return "\n\n## Prior whole-program analysis\n" + json.dumps(analysis, ensure_ascii=False, indent=2) + "\n"
+
+
+def targets(result: dict, limit: int) -> list[Target]:
+    out = []
+    for item in (result.get("analysis") or {}).get("candidates", [])[:limit]:
+        detail = '\n'.join([item["description"], "Input: " + item["input"], "Call path: " + item["call_path"],
+                            "API prerequisites: " + item["prerequisites"], "Selected because: " + item["selection_reason"],
+                            "Source: " + ", ".join(item["citations"])])
+        out.append(Target(function=item["function"], description=detail, entries=tuple(item.get("entries") or ()),
+                          overlay=item.get("overlay") or ""))
+    return out
+
+
+def select(task, result: dict, run_dir: Path) -> list[Target]:
+    selected = list(task.targets) or targets(result, task.discovery.max_targets)
+    decision = {"source": "user_requested" if task.targets else "ranked_analysis",
+                "resource_profile": task.resource_profile, "max_targets": task.discovery.max_targets,
+                "targets": [asdict(target) for target in selected]}
+    atomic_text(Path(run_dir) / "results/program/selection.json", json.dumps(decision, indent=2, ensure_ascii=False) + "\n")
+    return selected
+
+
+def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
+    from fbv3 import prompts
+    from fbv3.source import git_metadata
+    cfg = task.analysis
+    deadline = time.monotonic() + cfg.timeout_s
+    if pool.deadline is not None:
+        deadline = min(deadline, pool.deadline)
+    destination = Path(run_dir) / "results/program"
+    destination.mkdir(parents=True, exist_ok=True)
+    source = workspace.path("src")
+    listing = inventory(source, cfg.max_inventory_files, deadline=deadline)
+    atomic_text(destination / "inventory.json", json.dumps(listing, indent=2) + "\n")
+    inventory_path = workspace.path("state/program-inventory.json")
+    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_text(inventory_path, json.dumps(listing, indent=2) + "\n")
+    system, prompt = prompts.program_analyst(project=task.project, max_candidates=cfg.max_candidates,
+        requested=[t.function for t in task.targets], inventory_path="/ws/state/program-inventory.json")
+    result = {"status": "incomplete", "analysis": {}, "sessions": [], "source_version": git_metadata(source)}
+    for _ in range(cfg.max_rounds):
+        if pool.stopped.is_set() or deadline - time.monotonic() < 5:
+            break
+        session = pool.run("program_analyst", scope="analysis", system=system, task=prompt,
+            tools=prompts.ROLE_TOOLS["program_analyst"], deadline=deadline, min_runtime=5,
+            session_root=workspace.path("sessions"), subject=task.project,
+            ctx={"container": workspace.container, "ws_root": str(workspace.root), "run_id": run_id,
+                 "analysis_max_candidates": cfg.max_candidates})
+        result["sessions"].append({"id": session.session_id, "status": session.status})
+        try:
+            submitted = json.loads((session.out_dir / "program_analysis.json").read_text()) if session.session_id else {}
+            result["analysis"] = validate(submitted, source, cfg.max_candidates)
+            result["status"] = "completed"
+            break
+        except (OSError, ValueError, TypeError) as exc:
+            result["error"] = str(exc)
+            prompt += "\nThe previous submission was incomplete: " + str(exc) + ". Read the cited source and submit a corrected complete analysis."
+    atomic_text(destination / "analysis.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    lines = ["# Whole-program analysis", "", "Status: " + result["status"], "", (result["analysis"] or {}).get("overview", result.get("error", "No analysis submitted."))]
+    for item in (result["analysis"] or {}).get("candidates", []):
+        lines += ["", f"## {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
+                  "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
+                  "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
+    atomic_text(destination / "program.md", "\n".join(lines) + "\n")
+    store.emit("program_analysis", status=result["status"], candidates=[t.function for t in targets(result, cfg.max_candidates)])
+    logger.info("program analysis: %s; %d ranked entry point(s)", result["status"], len(targets(result, cfg.max_candidates)))
+    return result

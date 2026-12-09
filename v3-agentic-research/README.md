@@ -89,6 +89,15 @@ independently reviewed reproducer without starting Docker or an agent.
 Use `export --finding ID --require-reportable` to require both intact evidence
 and the current upstream submission gates before creating a report package.
 
+Default scans first analyze the whole program: components, supported input
+surfaces, public API contracts, build constraints, and existing fuzzers. The
+analysis ranks source-cited entry points before integration builds the first
+harness. Its source inventory and decisions are retained under `results/program/`.
+Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
+analysis. `analysis.timeout_s` bounds that stage; the small resource profile
+selects at most one target for the later build and fuzzing stages. Explicit
+`--function` targets keep their priority.
+
 Scans, triage, and `view` end with a terminal findings table. Run
 `fbv3 summary RUN_DIR` to print just that summary, or add `--json` for structured
 counts and finding rows. The table shows verification results and upstream

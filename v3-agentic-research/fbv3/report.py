@@ -110,6 +110,13 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     if not isinstance(source_info, dict):
         source_info = {}
     try:
+        analysis_result = json.loads((Path(store.run_dir) / "results/program/analysis.json").read_text())
+        selection_path = Path(store.run_dir) / "results/program/selection.json"
+        if selection_path.is_file():
+            analysis_result["selection"] = json.loads(selection_path.read_text())
+    except (OSError, ValueError):
+        analysis_result = {}
+    try:
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
@@ -123,6 +130,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "name": run.get("name", ""),
         "project": json.loads(run.get("task") or "{}").get("project", ""),
         "source": source_info,
+        "program_analysis": analysis_result,
         "status": status or run.get("status", "running"),
         **({"provider_refusal": refusal} if refusal else {}),
         **({"operation": operation} if operation else {}),
@@ -236,6 +244,14 @@ def render(summary: dict) -> str:
         policy_result = s["policy"]
         lines.append(f"upstream policy: {policy_result['status']}; "
                      f"{sum(p.get('status') == 'pending_review' for p in policy_result.get('proposals', []))} proposal(s) awaiting review")
+    if s.get("program_analysis"):
+        analysis_result = s["program_analysis"]
+        candidates = (analysis_result.get("analysis") or {}).get("candidates") or []
+        lines.append("program analysis: " + analysis_result.get("status", "unknown") + "; ranked entries: "
+                     + (", ".join(c.get("function", "?") for c in candidates) or "none"))
+        selected = (analysis_result.get("selection") or {}).get("targets") or []
+        if selected:
+            lines.append("selected entries: " + ", ".join(c.get("function", "?") for c in selected))
     if s["harnesses"]:
         lines.append("\nharnesses")
         for h in s["harnesses"]:
@@ -401,6 +417,15 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                 L.append("  - Report held by: " + ", ".join(CHECK_NAMES[key] for key in blocked) + ".")
         L.append("")
 
+    if summary.get("program_analysis"):
+        analysis_result = summary["program_analysis"]
+        data = analysis_result.get("analysis") or {}
+        L.extend(["## Whole-program analysis", "", "Status: **" + analysis_result.get("status", "unknown") + "**.",
+                  "", data.get("overview", ""), "", "[Architecture and ranked entry points](results/program/program.md)",
+                  "", "[Source inventory](results/program/inventory.json)", "", "[Selected targets](results/program/selection.json)", ""])
+        for candidate in data.get("candidates") or []:
+            L.append(f"- `{candidate['function']}`: {candidate['selection_reason']}")
+        L.append("")
     L.append("## Harnesses")
     L.append("")
     for h in store.harnesses():

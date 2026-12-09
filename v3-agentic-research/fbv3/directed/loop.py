@@ -826,6 +826,8 @@ class DirectedRun:
 
     def run(self) -> dict:
         summary = {"lg": self.lg.name, "binary": self.lg.binary, "mode": self.cfg.mode,
+                   "entries": list(self.lg.entries), "description": self.lg.description,
+                   "sanitizer": self.lg.sanitizer,
                    "root": str(self.ws.root), "function_index": {}}
         sampler = None
         seeder = None

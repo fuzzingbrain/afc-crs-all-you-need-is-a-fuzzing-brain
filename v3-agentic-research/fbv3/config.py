@@ -71,6 +71,7 @@ def resolve_task_paths(data: dict, base: Path) -> dict:
 
 BACKENDS = ("claude", "codex")
 ROLES = (
+    "program_analyst",  # architecture, input surfaces, and ranked entry points
     "policy_analyst",  # extracts cited upstream contracts for human review
     "integrator",  # writes build.sh for a plain source tree
     "discoverer", "researcher", "harness", "reviewer",  # harness generation
@@ -79,7 +80,7 @@ ROLES = (
     "crash_auditor",  # four-principles audit of the specific crash path
     "production_reviewer",  # independent review of the submitted reproduction
 )
-STAGES = ("policy", "integrate", "discovery", "harness", "directed")
+STAGES = ("policy", "analysis", "integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
 LANGUAGES = ("c", "c++")
@@ -113,6 +114,7 @@ def _default_roles() -> dict[str, RoleConfig]:
     # to the other backend -- is what actually handles it. This default only
     # saves the seed role one wasted attempt.
     return {
+        "program_analyst": RoleConfig("codex", timeout_s=600, max_turns=60),
         "policy_analyst": RoleConfig("codex", timeout_s=900, max_turns=60),
         "integrator": RoleConfig("claude", timeout_s=3600, max_turns=120),
         "discoverer": RoleConfig("codex", timeout_s=1200, max_turns=60),
@@ -199,6 +201,14 @@ class IntegrateConfig:
     build_timeout_s: int = 3600
     build_memory_mb: int = 8192
     build_cpus: float = 4.0
+
+
+@dataclass
+class AnalysisConfig:
+    timeout_s: int = 300
+    max_rounds: int = 2
+    max_candidates: int = 8
+    max_inventory_files: int = 5000
 
 
 @dataclass
@@ -300,6 +310,7 @@ class Task:
     targets: list[Target] = field(default_factory=list)
     prebuilt: list[Prebuilt] = field(default_factory=list)
     integrate: IntegrateConfig = field(default_factory=IntegrateConfig)
+    analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     harness: HarnessConfig = field(default_factory=HarnessConfig)
     directed: DirectedConfig = field(default_factory=DirectedConfig)
@@ -321,7 +332,7 @@ class Task:
             raise ConfigError("task must be a JSON object")
         data = dict(data)
         sub = {
-            "integrate": IntegrateConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
+            "integrate": IntegrateConfig, "analysis": AnalysisConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
             "directed": DirectedConfig, "triage": TriageConfig, "limits": LimitsConfig,
         }
         kw = {}
@@ -385,8 +396,8 @@ class Task:
             raise ConfigError("revision requires repository_url")
         if "integrate" in self.stages and not (self.source_dir or self.repository_url):
             raise ConfigError("the integrate stage needs source_dir (a C/C++ source tree)")
-        if "policy" in self.stages and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
-            raise ConfigError("the policy stage needs source_dir or builder_image")
+        if {"policy", "analysis"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
+            raise ConfigError("the policy/analysis stage needs source_dir or builder_image")
         needs_image = {"harness", "discovery"} & set(self.stages)
         if needs_image and not self.builder_image and "integrate" not in self.stages:
             raise ConfigError(f"the {'/'.join(sorted(needs_image))} stage(s) need builder_image (an "
@@ -412,6 +423,7 @@ class Task:
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
         for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
+            ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
             ("discovery", ("max_targets",)),
             ("harness", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
             ("directed", ("coverage_interval_s", "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),

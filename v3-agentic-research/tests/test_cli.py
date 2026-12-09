@@ -42,7 +42,7 @@ def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkey
 
 def test_repository_url_and_revision_are_a_complete_scan():
     result = task("https://github.com/rxi/microtar.git", "--revision", "27076e1b9290e9c7842bb7890a54fcf172406c84")
-    assert result.project == "microtar" and result.stages == ("integrate", "harness", "directed")
+    assert result.project == "microtar" and result.stages == ("analysis", "integrate", "harness", "directed")
     assert result.repository_url == "https://github.com/rxi/microtar.git"
     assert result.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
     assert result.runner_image == result.integrate.base_image
@@ -53,7 +53,7 @@ def test_repository_url_and_revision_are_a_complete_scan():
 def test_a_project_and_an_image_are_enough():
     t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
     assert t.project == "libpng" and t.name == "libpng"
-    assert t.stages == ("discovery", "harness", "directed")  # discover targets, write them, hunt bugs
+    assert t.stages == ("analysis", "discovery", "harness", "directed")
     assert t.runner_image == "gcr.io/oss-fuzz/libpng"  # not base-runner: it is too old for new builds
 
 
@@ -192,7 +192,7 @@ def test_source_directory_alone_is_a_complete_scan(tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["project"] == "library"
     assert data["source_dir"] == str(source)
-    assert data["stages"] == ["integrate", "harness", "directed"]
+    assert data["stages"] == ["analysis", "integrate", "harness", "directed"]
     assert data["triage"]["enabled"]
 
 

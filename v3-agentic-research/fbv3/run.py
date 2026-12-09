@@ -78,7 +78,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     if task.repository_url and not task.source_dir:
         from fbv3.source import check_repository
         check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
-    if task.source_dir and {"integrate", "policy"} & set(task.stages):
+    if task.source_dir and {"analysis", "integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
             if not p.is_dir():
@@ -270,7 +270,8 @@ class Runner:
                 name=h.target, binary=h.binary, asan_out=Path(h.builds[san]),
                 coverage_out=Path(h.builds["coverage"]) if "coverage" in h.builds else None,
                 harness_sources=[Path(h.source_path)] if h.source_path else [],
-                description=h.notes, sanitizer=san))
+                description=getattr(h, "description", "") or h.notes,
+                entries=tuple(getattr(h, "entries", ())), sanitizer=san))
         for p in self.task.prebuilt:
             groups.append(LogicGroup(
                 name=p.name, binary=p.binary, asan_out=Path(p.asan_out),
@@ -352,7 +353,7 @@ class Runner:
             llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
             integration = None
-            needs_container = bool({"policy", "integrate", "discovery", "harness"} & set(task.stages))
+            needs_container = bool({"policy", "analysis", "integrate", "discovery", "harness"} & set(task.stages))
             if needs_container:
                 # The exploration container matches the build: an agent told the
                 # build may fetch must be able to try that while exploring.
@@ -368,6 +369,14 @@ class Runner:
                                                run_id=self.run_id, run_dir=self.run_dir)
                     if derived["status"] != "completed":
                         status, end_reason = "incomplete", "the upstream policy analysis did not finish"
+                if "analysis" in task.stages and not self.stop.is_set():
+                    from fbv3 import program_analysis
+                    self._stages.append("analysis")
+                    analyzed = program_analysis.run(task, self.store, self.pool, self.shared,
+                                                     run_id=self.run_id, run_dir=self.run_dir)
+                    if analyzed["status"] != "completed":
+                        status, end_reason = "incomplete", "the whole-program analysis did not finish"
+                    targets = program_analysis.select(task, analyzed, self.run_dir)
                 if "integrate" in task.stages and not self.stop.is_set():
                     self._stages.append("integrate")
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,
@@ -382,6 +391,10 @@ class Runner:
                         logger.info("integrated: %s via %s", integration.binary,
                                     integration.harness_path)
                         harnesses = [integration]
+                        # Reuse the proven first build as the draft for its selected entry.
+                        if targets and not targets[0].overlay:
+                            targets[0].overlay = integration.harness_path
+                            targets[0].binary = targets[0].binary or integration.binary
                         if not targets and "harness" in task.stages and integration.entry_function:
                             targets = [Target(function=integration.entry_function,
                                               description=integration.notes, overlay=integration.harness_path,

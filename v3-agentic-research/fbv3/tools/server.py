@@ -755,6 +755,18 @@ def submit_report(report: str) -> dict:
 
 
 @recorded
+def submit_program_analysis(analysis: dict) -> dict:
+    """Save architecture, input surfaces, build notes, and source-cited ranked entry points."""
+    from fbv3.program_analysis import validate
+    try:
+        value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)))
+    except (ValueError, TypeError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    (_out() / "program_analysis.json").write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+    return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]]}
+
+
+@recorded
 def submit_targets(targets: list[dict]) -> dict:
     """Submit the target functions to build harnesses for, most valuable first.
 
@@ -968,7 +980,7 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_harness, submit_review, submit_report, submit_targets, build_project, submit_build,
+    submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, verify_reproducer, submit_triage)}
 
 
