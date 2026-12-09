@@ -62,6 +62,9 @@ functions again. If source integration
 was interrupted before any build passed, it restarts the original stages from
 the saved source and latest build draft. Use `resume RUN --restart` to request
 that fresh integration explicitly; all build and instrumentation gates run again.
+The restart reuses a completed architecture analysis only when the exact source
+fingerprint, citations, and requested entries still match. Use
+`--set analysis.reuse_completed_analysis=false` to request a fresh analysis.
 Run `fbv3 collect-crashes runs/my-library --budget 20` to replay the last raw
 inputs left by the fuzzers or agent sessions. This command needs Docker but no
 model login. It preserves content-addressed inputs, complete replay logs and
@@ -118,6 +121,10 @@ remaining slots with build files, public headers, and fuzzing code. Open
 targets, and the reasoning behind each ranked entry.
 Ranked entries carry source-cited API constraints such as incompatible flags,
 ownership rules, and required call order into integration and harness review.
+Harness generation can reuse those constraints as its API research when the
+source content fingerprint still matches and the citations validate. This also
+avoids repeating a full API study just to repair an integrated harness. Set
+`harness.reuse_program_analysis=false` to require a fresh researcher session.
 Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit
@@ -830,7 +837,12 @@ zlib's one-shot buffer API.
 ```sh
 python -m pytest            # ordinary tests: no Docker daemon, network, or agent
 python -m pytest -m docker  # real build, workspace, runtime and cleanup tests
+FBV3_TEST_AGENT_BACKEND=codex python -m pytest -m agent  # opt-in source-to-report test
 ```
+
+The agent test spends subscription quota and retains its real jsmn run and
+verified report archive under `runs/agent-tests/`. See [testing.md](docs/testing.md)
+for provider selection, Daybreak, and evidence-directory options.
 
 The docker set needs one OSS-Fuzz project image and covers the machinery an
 agent drives: the project's own build compiling a candidate harness, a compile

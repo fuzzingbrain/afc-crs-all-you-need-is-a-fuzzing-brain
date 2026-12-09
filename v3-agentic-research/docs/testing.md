@@ -64,6 +64,27 @@ then run `verify-report` and `reproduce` on the exported package. The upstream
 feedback and fix-verification workflows are documented in
 [upstream-policy.md](upstream-policy.md).
 
+An opt-in pytest regression exercises the same workflow with a pinned upstream
+jsmn checkout, automatic entry selection, both real compiler builds, an
+independent harness review, measured directed coverage, and an integrity-checked
+report export. It requires a working Docker installation and an already logged
+in subscription CLI. It is excluded from both the ordinary and Docker suites:
+
+```bash
+FBV3_TEST_AGENT_BACKEND=codex python -m pytest -q -m agent
+# For an account with approved Daybreak access, explicitly add:
+FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
+  python -m pytest -q -m agent
+```
+
+Use `claude` instead of `codex` to exercise that provider. Each invocation gets
+a unique directory under `runs/agent-tests/`; set `FBV3_TEST_AGENT_OUTPUT` to
+choose a different evidence directory. The test retains the complete run and
+command log even when an assertion fails. It has a 20-minute scan budget and
+does not retry a provider security refusal. Set `FBV3_TEST_AGENT_BUDGET` to a
+different positive number of minutes when the machine needs more build time.
+A zero-crash run can pass.
+
 The repository's GitHub Actions workflow runs launcher checks on Windows,
 macOS, and Linux, explicitly exercises Windows PowerShell 5.1 and the macOS
 system Bash, runs the native unit suite and actual toolbox test image, and
