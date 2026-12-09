@@ -46,7 +46,7 @@ def apply(task) -> None:
         "discovery": {"max_targets": 1},
         "agents": {"max_sessions": 1},
         "limits": {"ws_memory_mb": 768, "ws_cpus": 1.0, "ws_pids": 512},
-        "directed": {"fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 384,
+        "directed": {"fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 512,
             "global_fork": 1, "poc_fork": 1, "finder_slots": 1, "verifier_slots": 1,
             "poc_slots": 1, "fp_seed_slots": 1},
         "triage": {"memory_mb": 1024, "cpus": 1.0},

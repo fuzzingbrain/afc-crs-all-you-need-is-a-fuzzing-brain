@@ -13,7 +13,7 @@ def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):
     task = Task.from_dict(original)
     assert task.resource_profile == "small" and task.agents.max_sessions == 1
     assert task.harness.build_memory_mb == 256 and task.integrate.build_memory_mb == 1024
-    assert task.directed.fuzzer_memory_mb == 768 and task.directed.rss_limit_mb == 384
+    assert task.directed.fuzzer_memory_mb == 768 and task.directed.rss_limit_mb == 512
     assert task.triage.enabled and task.triage.replay_attempts == 5
     assert original["agents"]["max_sessions"] == 5
 
@@ -40,3 +40,19 @@ def test_scan_profile_is_saved_and_compiler_parallelism_uses_effective_limits(mo
     assert docker.rss_limit(4096, 2048) == 384
     from fbv3.harness.smoke import script
     assert "-rss_limit_mb=384" in script("/out/fuzz", "/corpus", 10)
+
+
+def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):
+    from fbv3.harness.smoke import script, smoke
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    monkeypatch.delenv("FBV3_DOCKER_MEMORY_MB", raising=False)
+    assert "-rss_limit_mb=512" in script("/out/fuzz", "/corpus", 10)
+    assert "-rss_limit_mb=192" in script("/out/fuzz", "/corpus", 10, memory_mb=256)
+    assert "-rss_limit_mb=128" in script("/out/fuzz", "/corpus", 10, memory_mb=256, rss_limit_mb=128)
+    commands = []
+    def run(command, timeout):
+        commands.append(command)
+        return 0, "#2 INITED cov: 100 ft: 120 exec/s: 5000\n"
+    result = smoke(run, binary="/out/fuzz", work_dir="/logs", seconds=5,
+                   min_edges=20, min_exec_s=10, harness_names=[], memory_mb=256)
+    assert result["rss_limit_mb"] == 192 and "-rss_limit_mb=192" in commands[0]

@@ -96,7 +96,8 @@ def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
     sm = smoke(run, binary=binary_container, work_dir="/ws/logs", seconds=hc.smoke_seconds,
-               min_edges=hc.min_edges, min_exec_s=hc.min_exec_s, harness_names=harness_names, seed_corpus=seed_corpus)
+               min_edges=hc.min_edges, min_exec_s=hc.min_exec_s, harness_names=harness_names, seed_corpus=seed_corpus,
+               memory_mb=task.limits.ws_memory_mb, rss_limit_mb=task.directed.rss_limit_mb)
     if sm["verdict"] == "infra":
         # Nothing was learned about the harness, so it is neither passed nor failed.
         return {"passed": False, "reviewable": False, "infra": sm.get("infra", "docker"),
@@ -182,6 +183,7 @@ class HarnessStage:
             "build_cpus": hc.build_cpus, "harness_names": [target.binary] if target.binary else [],
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
+            "smoke_rss_limit_mb": self.task.directed.rss_limit_mb,
             **integrated,
             **extra,
         }

@@ -338,6 +338,9 @@ one-job parallelism limit, one agent session runs at a time, and one live fuzzer
 both ordinary seeds and directed PoC seeds. Review, repeated reproduction,
 upstream triage, and report preservation still run. The resolved task records
 the profile and limits; `resources --json` shows the effective allocation.
+Fuzzers use at most 512 MiB RSS, reduced to three quarters of the actual job
+memory when that is lower. The independent smoke check also honors a smaller
+workspace or explicitly configured RSS limit and records the applied limit.
 An explicit libFuzzer/ASan out-of-memory stop is a `resource_limit` harness
 result, not a confirmed crash. The generator is asked to reduce its own scratch
 allocation overhead while retaining the complete target input and sanitizer

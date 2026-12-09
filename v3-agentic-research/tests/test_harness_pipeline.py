@@ -137,6 +137,18 @@ def test_local_harness_deadline_defers_work_without_stopping_the_hunt(tmp_path, 
     assert {record["target"] for record in store.harnesses() if record["status"] == "deferred"} == {"compress2", "uncompress"}
 
 
+def test_harness_smoke_and_agent_tools_share_the_task_memory_limits(tmp_path, monkeypatch):
+    stage, _, _, ws, _ = make(tmp_path, monkeypatch, research=False)
+    stage.task.limits.ws_memory_mb = 256
+    stage.task.directed.rss_limit_mb = 128
+    result = pipeline.gate(ws, stage.task, code=HARNESS_CODE,
+                           binary_container="/ws/out/address/fuzz", harness_names=["fuzz"])
+    assert result["smoke"]["rss_limit_mb"] == 128
+    assert "-rss_limit_mb=128" in ws.execs[-1][-1]
+    context = stage._ctx(Target("compress2"), "compress2")
+    assert context["probe_memory_mb"] == 256 and context["smoke_rss_limit_mb"] == 128
+
+
 def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
     from fbv3.fuzz import coverage
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False, max_rounds=2)

@@ -87,16 +87,23 @@ TAIL_MARK = "==FBV3-SMOKE-TAIL=="
 EXIT_MARK = "==FBV3-SMOKE-EXIT=="
 
 
-def script(binary: str, corpus: str, seconds: int, seed_corpus: str = "") -> str:
+def _rss_limit(memory_mb: int | None, requested: int | None) -> int:
+    from fbv3.sandbox import docker
+    from fbv3.resources import selected
+    small = selected() == "small"
+    return docker.rss_limit(memory_mb if memory_mb is not None else (768 if small else 4096),
+                            requested if requested is not None else (512 if small else 2048))
+
+
+def script(binary: str, corpus: str, seconds: int, seed_corpus: str = "", *,
+           memory_mb: int | None = None, rss_limit_mb: int | None = None) -> str:
     """Fuzz briefly, and make sure the coverage lines survive the trace.
 
     A bounded tail of the raw output is not enough: one deep stack trace fills
     it and the "cov: N ft: M" lines are gone, which reads as a harness that
     covered nothing. The counters are grepped out separately first.
     """
-    from fbv3.sandbox import docker
-    from fbv3.resources import selected
-    rss_mb = docker.rss_limit(768, 384) if selected() == "small" else docker.rss_limit(4096, 2048)
+    rss_mb = _rss_limit(memory_mb, rss_limit_mb)
     log = f"{corpus}.log"
     qlog, qcorpus = shlex.quote(log), shlex.quote(corpus)
     seed = ""
@@ -129,11 +136,14 @@ def infra_failure(text: str) -> str:
 
 
 def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: str, seconds: int,
-          min_edges: int, min_exec_s: int, harness_names: list[str], seed_corpus: str = "") -> dict:
+          min_edges: int, min_exec_s: int, harness_names: list[str], seed_corpus: str = "",
+          memory_mb: int | None = None, rss_limit_mb: int | None = None) -> dict:
     """``run(shell_script, timeout_s) -> (exit_code, output)`` runs in the workspace container."""
     seconds = max(5, min(int(seconds), 300))
     corpus = f"{work_dir}/smoke-{uuid.uuid4().hex[:6]}"
-    code, text = run(script(binary, corpus, seconds, seed_corpus), seconds + 60)
+    rss_mb = _rss_limit(memory_mb, rss_limit_mb)
+    code, text = run(script(binary, corpus, seconds, seed_corpus,
+                            memory_mb=memory_mb, rss_limit_mb=rss_mb), seconds + 60)
     marker = re.search(r"(?m)^" + re.escape(EXIT_MARK) + r"([0-9]+)$", text)
     fuzzer_code = int(marker.group(1)) if marker else code
     infra = infra_failure(text)
@@ -145,10 +155,11 @@ def smoke(run: Callable[[str, int], tuple[int, str]], *, binary: str, work_dir: 
     if infra:
         return {"verdict": "infra", "edges": 0, "exec_s": 0, "detail": f"the smoke run did not complete: {infra}",
                 "stats": {}, "signature": "", "seconds": seconds, "infra": infra,
-                "exit_code": fuzzer_code, "corpus_dir": corpus, "output_tail": text[-2000:]}
+                "exit_code": fuzzer_code, "corpus_dir": corpus, "rss_limit_mb": rss_mb, "output_tail": text[-2000:]}
     out = judge(text, seconds=seconds, min_edges=min_edges, min_exec_s=min_exec_s, harness_names=harness_names)
     out["seconds"] = seconds
     out["exit_code"] = fuzzer_code
+    out["rss_limit_mb"] = rss_mb
     out["corpus_dir"] = corpus
     out["output_tail"] = text[-(5000 if out["verdict"] in ("crash", "no_run", "resource_limit") else 1500):]
     return out

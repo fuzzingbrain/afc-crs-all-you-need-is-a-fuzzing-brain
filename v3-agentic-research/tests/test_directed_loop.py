@@ -1112,7 +1112,7 @@ def test_small_profile_shares_the_live_fuzzer_and_poc_corpus(tmp_path, monkeypat
     run._start_fuzzers()
     assert len(started) == 1 and watched == ["global"]
     assert run._ctx()["poc_corpus"] == run._ctx()["seed_corpus"]
-    assert started[0].memory_mb == 768 and started[0].rss_limit_mb == 384
+    assert started[0].memory_mb == 768 and started[0].rss_limit_mb == 512
 
 
 def test_the_budget_reaches_the_pool_not_just_the_bar(tmp_path, monkeypatch):

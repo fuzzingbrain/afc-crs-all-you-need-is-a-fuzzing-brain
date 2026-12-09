@@ -133,6 +133,8 @@ class IntegrateStage:
             "sanitizers": list(self.task.harness.sanitizers),
             "smoke_seconds": self.task.harness.smoke_seconds,
             "min_edges": self.task.harness.min_edges, "min_exec_s": self.task.harness.min_exec_s,
+            "probe_memory_mb": self.task.limits.ws_memory_mb,
+            "smoke_rss_limit_mb": self.task.directed.rss_limit_mb,
         }
 
     def _session(self, system: str, task: str, slug: str):
