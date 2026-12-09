@@ -292,6 +292,30 @@ def test_existing_issue_search_cannot_continue_after_its_deadline(contract, monk
     assert not list((path.parent / "search-cache").glob("*.json"))
 
 
+def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contract, monkeypatch):
+    _, path, _ = contract
+    calls = []
+    url = "https://github.com/owner/lib/pull/9"
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            calls.append(query)
+            return {"items": [{"html_url": url, "title": "Fix parser ownership"}]
+                    if 'is:pr "parse_record"' in query else []}
+        return {"html_url": url, "body": "Repair ownership", "user": {"login": "author"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    crash = {"top_frames": [["release", "p.c", 1], ["release", "p.c", 2],
+                             ["parse_record", "p.c", 3], ["entry", "p.c", 4]]}
+    result = policy.find_existing_issues(path, "owner/lib", crash)
+    assert not result["error"] and [item["url"] for item in result["candidates"]] == [url]
+    assert calls == [f'repo:owner/lib is:{kind} "{function}"'
+                     for function in ("release", "parse_record") for kind in ("issue", "pr")]
+    assert policy.find_existing_issues(path, "owner/lib", crash)["cache_hit"]
+    other = {"top_frames": [["release", "p.c", 1], ["different", "p.c", 3]]}
+    assert not policy.find_existing_issues(path, "owner/lib", other).get("cache_hit")
+    assert calls[-1] == 'repo:owner/lib is:pr "different"'
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report

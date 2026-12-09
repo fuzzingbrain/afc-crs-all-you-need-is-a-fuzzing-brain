@@ -58,7 +58,11 @@ in `needs_review`: an unsupported issue lookup does not count as a successful
 search. Configure the correct GitHub `owner/repository` in the Security Proxy
 when applicable, or perform the upstream search manually before explicitly
 disabling the automatic lookup.
-The lookup searches issues and pull requests in the selected repository. C++
+The lookup searches issues and pull requests in the selected repository. If
+the first located function has no matches, it tries distinct callers from the
+saved stack, up to three symbols in total. This can find reports filed against
+the parser or public API when the immediate fault occurs in a cleanup helper.
+C++
 templates and operators use their source symbol; an unsearchable demangled
 name falls back to the located source filename. The exact queries and matched
 upstream links are retained with the finding.

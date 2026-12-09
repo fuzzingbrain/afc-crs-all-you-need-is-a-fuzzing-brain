@@ -445,13 +445,14 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             "Configure its GitHub owner/repository in the Security Proxy, or explicitly disable "
             "triage.upstream_lookup after checking upstream reports manually.")
         return result
-    function = _issue_search_term(crash)
-    if not function:
+    terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
+                               if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
+    if not terms:
         result["error"] = "The located fault has no searchable source symbol or filename."
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([3, repository.lower(), function, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([4, repository.lower(), terms, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -467,13 +468,17 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     seen = set()
     try:
         lists = []
-        for kind in ("issue", "pr"):
-            query = f'repo:{repository} is:{kind} "{function}"'
-            result["queries"].append(query)
-            data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)
-            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                raise ConfigError("upstream search response has no issue list")
-            lists.append(data["items"])
+        for function in terms:
+            lists = []
+            for kind in ("issue", "pr"):
+                query = f'repo:{repository} is:{kind} "{function}"'
+                result["queries"].append(query)
+                data = _fetch_github("search/issues?" + urllib.parse.urlencode({"q": query, "per_page": limit}), deadline)
+                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                    raise ConfigError("upstream search response has no issue list")
+                lists.append(data["items"])
+            if any(lists):
+                break
         # Alternate issue and PR hits so many duplicate issue reports cannot
         # hide a matching fix pull request from the bounded review queue.
         items = [items[i] for i in range(limit) for items in lists if i < len(items)]
