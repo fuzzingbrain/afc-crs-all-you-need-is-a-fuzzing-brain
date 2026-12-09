@@ -62,6 +62,14 @@ def _read_json(path: Path) -> dict:
 def read_initial_build(path: Path) -> dict:
     data = _read_json(path)
     required = ("build_sh", "harness_path", "harness_code")
+    # Older integrated-harness sessions saved their recipe in ctx.json and
+    # their most recent successful source in last_build.json/harness.json.
+    # Recover that repair without modifying the original session evidence.
+    if not data.get("build_sh") and isinstance(data.get("code"), str) and data.get("overlay"):
+        context = _read_json(path.parent.parent / "ctx.json")
+        if context.get("build_sh") and context.get("harness_path") == data["overlay"]:
+            data = {**data, "build_sh": context["build_sh"], "harness_path": data["overlay"],
+                    "harness_code": data["code"], "entry_function": context.get("entry_function", "")}
     if not all(isinstance(data.get(key), str) and data[key].strip() for key in required):
         raise ConfigError(f"saved integration draft is incomplete: {path}")
     return {key: data[key] for key in (*required, "binary", "target_name", "error", "build_log_excerpt", "entry_function")

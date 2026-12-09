@@ -669,10 +669,16 @@ def build_harness(code: str, overlay: str = "") -> dict:
 
     n = len(list(Path(CTX["builds_dir"]).glob("b*"))) + 1
     bdir = Path(CTX["builds_dir"]) / f"b{n:02d}-{CTX['session_id'][:6]}"
+    integration_draft = {}
     if CTX.get("build_sh"):  # an integrated tree: rebuild through the run's own build.sh
         from fbv3.build.workspace_build import build_workspace
+        from fbv3.crash_inputs import write as write_json
 
         overlay = CTX["harness_path"]
+        integration_draft = {"build_sh": CTX["build_sh"], "harness_path": overlay,
+            "harness_code": code, "target_name": CTX.get("expected_binary", ""),
+            "entry_function": CTX.get("entry_function", ""), "status": "building"}
+        write_json(_out() / "build_attempt.json", integration_draft)
         res = build_workspace(
             base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=CTX["build_sh"],
             harness_files={overlay: code}, build_dir=bdir, sanitizer="address", engine="libfuzzer",
@@ -697,10 +703,14 @@ def build_harness(code: str, overlay: str = "") -> dict:
     rec = {"ts": _now(), "n": n, "overlay": overlay, "ok": res.ok, "binary": res.binary, "error": res.error,
            "infra": res.infra, "build_dir": str(bdir), "code_sha1": hashlib.sha1(code.encode()).hexdigest(),
            "findings": findings}
+    if integration_draft:
+        integration_draft.update(status="built" if res.ok else "failed")
+        write_json(_out() / "build_attempt.json", {**integration_draft, **rec,
+                                                   "build_log_excerpt": res.log_excerpt})
     if res.ok:
         rec["binary_container"] = _to_container(Path(res.out_dir) / res.binary)
         (bdir / "source").write_text(code)
-        (_out() / "last_build.json").write_text(json.dumps({**rec, "code": code}, indent=2) + "\n")
+        (_out() / "last_build.json").write_text(json.dumps({**integration_draft, **rec, "code": code}, indent=2) + "\n")
     _append(_out() / "builds.jsonl", rec)
     reply = {"ok": res.ok, "binary": res.binary, "error": res.error, "principle_checks": findings}
     if not res.ok:

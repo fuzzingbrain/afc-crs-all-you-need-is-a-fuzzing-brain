@@ -174,6 +174,7 @@ class HarnessStage:
                           "allow_network": self.task.integrate.allow_network}
         return {
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
+            "entry_function": target.function,
             "builder_image": self.task.builder_image, "language": self.task.language,
             "builds_dir": str(self.ws.path(f"builds/{slug}")), "overlay_hint": target.overlay,
             "seed_corpus": str(self.ws.path(f"state/harness-seeds/{slug}")),

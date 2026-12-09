@@ -152,6 +152,26 @@ def test_explicit_restart_retains_the_original_source_stages(tmp_path):
         continuation.prepare(root, restart=True, targets=["parser"])
 
 
+def test_restart_recovers_a_later_harness_repair_from_its_original_context(tmp_path):
+    from fbv3.harness.integrate import read_initial_build
+    root = tmp_path / "old"
+    previous_run(root)
+    session = root / "shared/sessions/harness-repair"
+    (session / "out").mkdir(parents=True)
+    original = {"build_sh": "make", "harness_path": "fuzz/h.c"}
+    (session / "ctx.json").write_text(json.dumps(original))
+    saved = session / "out/harness.json"
+    saved.write_text(json.dumps({"overlay": "fuzz/h.c", "code": "void repaired(void) {}", "binary": "fuzz"}))
+    task = continuation.prepare(root, restart=True)
+    assert task.integrate.initial_build == str(saved)
+    result = read_initial_build(saved)
+    assert result["build_sh"] == "make" and result["harness_code"] == "void repaired(void) {}"
+    assert json.loads((session / "ctx.json").read_text()) == original
+    (session / "ctx.json").write_text(json.dumps({**original, "harness_path": "other.c"}))
+    with pytest.raises(ConfigError, match="incomplete"):
+        read_initial_build(saved)
+
+
 def test_imported_corpora_deduplicate_and_remain_independent(tmp_path):
     a, b, out = tmp_path / "a", tmp_path / "b", tmp_path / "out"
     a.mkdir()

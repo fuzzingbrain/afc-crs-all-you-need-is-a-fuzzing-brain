@@ -62,6 +62,8 @@ functions again. If source integration
 was interrupted before any build passed, it restarts the original stages from
 the saved source and latest build draft. Use `resume RUN --restart` to request
 that fresh integration explicitly; all build and instrumentation gates run again.
+Interrupted harness repairs also retain their latest source and build recipe,
+so a restarted integration can continue from that repair.
 The restart reuses a completed architecture analysis only when the exact source
 fingerprint, citations, and requested entries still match. Use
 `--set analysis.reuse_completed_analysis=false` to request a fresh analysis.

@@ -112,7 +112,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             data.setdefault("analysis", {})["initial_analysis"] = (str(prior_analysis)
                 if prior_analysis.is_file() and not prior_analysis.is_symlink() else "")
             from fbv3.harness.integrate import read_initial_build
-            candidates = [p for pattern in ("*/out/build.json", "*/out/last_build.json", "*/out/build_attempt.json")
+            candidates = [p for pattern in ("*/out/build.json", "*/out/harness.json", "*/out/last_build.json", "*/out/build_attempt.json")
                           for p in (root / "shared/sessions").glob(pattern)
                           if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(root)]
             draft = ""

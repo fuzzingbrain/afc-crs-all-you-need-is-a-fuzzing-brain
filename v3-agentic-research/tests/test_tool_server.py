@@ -114,6 +114,23 @@ def test_integration_draft_survives_an_interrupted_build(ctx, monkeypatch):
     assert not (ctx["session"] / "out/last_build.json").exists()
 
 
+def test_integrated_harness_repair_keeps_its_recipe_before_building(ctx, monkeypatch):
+    from fbv3.build import workspace_build
+    from fbv3.harness.integrate import read_initial_build
+    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"),
+        base_image="builder", build_sh="make corrected target", harness_path="fuzz/h.c",
+        expected_binary="fuzz", entry_function="parse_bytes")
+    def interrupted(**kwargs):
+        assert out(ctx, "build_attempt.json")["harness_code"] == "void repaired(void) {}"
+        raise subprocess.TimeoutExpired("build", 1)
+    monkeypatch.setattr(workspace_build, "build_workspace", interrupted)
+    result = server.build_harness("void repaired(void) {}")
+    assert not result["ok"] and "TimeoutExpired" in result["error"]
+    draft = read_initial_build(ctx["session"] / "out/build_attempt.json")
+    assert draft["build_sh"] == "make corrected target" and draft["harness_path"] == "fuzz/h.c"
+    assert draft["entry_function"] == "parse_bytes"
+
+
 def test_integrator_can_smoke_test_and_replay_its_actual_build(ctx, monkeypatch):
     from fbv3 import prompts
     from fbv3.build import workspace_build
