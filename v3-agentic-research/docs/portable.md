@@ -155,7 +155,10 @@ Source symlinks
 must stay within the selected tree. Existing FBv3 run directories are excluded,
 so scanning `.` with output under `runs/` does not recursively copy old results.
 `--budget` limits the whole scan in minutes, including preflight, agent stages and triage;
-`--duration` limits the fuzzing stage per target in seconds. When the whole-run
+`--duration` limits the fuzzing stage per target in seconds. If no task or CLI
+duration was specified, `--budget` also supplies that ceiling; FBv3 then shares
+the remaining time across targets and reserves time for triage. Without either
+option, the directed-stage default is 1,800 seconds per target. When the whole-run
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
 Use `cancel RUN_DIR` from another terminal to request a graceful stop and wait

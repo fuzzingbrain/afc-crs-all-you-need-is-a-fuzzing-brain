@@ -102,7 +102,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
-    g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target")
+    g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target (otherwise uses --budget when supplied)")
     g.add_argument("--budget", type=float, metavar="MINUTES", help="wall-clock limit for the whole scan (partial reports are preserved)")
     g.add_argument("--rounds", type=int, metavar="N", help="harness generate/review rounds per target")
     g.add_argument("--sessions", type=int, metavar="N", help="agent sessions in flight (default 1)")
@@ -257,7 +257,12 @@ def task_from_args(args) -> Task:
     if args.corpus:
         data.setdefault("directed", {})["corpus_dirs"] = [str(Path(p).resolve()) for p in args.corpus]
     if args.budget is not None:
-        data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(args.budget)
+        seconds = _budget_seconds(args.budget)
+        data.setdefault("limits", {})["wall_time_seconds"] = seconds
+        # A plain bounded scan should use the time left after preparation,
+        # subject to per-target sharing and the triage reserve. Keep an
+        # explicit task/CLI duration instead of silently extending it.
+        data.setdefault("directed", {}).setdefault("duration_seconds", seconds)
     if args.sanitizer:
         data.setdefault("directed", {})["sanitizer"] = args.sanitizer
         sans = list(data.setdefault("harness", {}).get("sanitizers") or ["address"])

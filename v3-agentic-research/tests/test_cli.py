@@ -252,6 +252,18 @@ def test_the_budget_flags_land_where_they_belong():
             task("--project", "p", "--image", "i", flag, "0")
 
 
+def test_whole_scan_budget_sets_only_an_unspecified_directed_duration(tmp_path):
+    args = ("--project", "p", "--image", "i")
+    assert task(*args).directed.duration_seconds == 1800
+    assert task(*args, "--budget", "60").directed.duration_seconds == 3600
+    assert task(*args, "--budget", "60", "--duration", "240").directed.duration_seconds == 240
+    assert task(*args, "--budget", "60", "--set", "directed.duration_seconds=120").directed.duration_seconds == 120
+    path = tmp_path / "task.json"
+    path.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i",
+                                "directed": {"duration_seconds": 900}}))
+    assert task(str(path), "--budget", "60").directed.duration_seconds == 900
+
+
 @pytest.mark.parametrize("backend", ["claude", "codex"])
 def test_one_backend_can_take_every_role(backend):
     t = task("--project", "p", "--image", "i", "--function", "f", "--backend", backend)
