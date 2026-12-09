@@ -94,6 +94,25 @@ def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
     assert replay.returncode == 0 and b"DONE" in replay.stdout + replay.stderr
 
 
+def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, monkeypatch):
+    from fbv3.harness.integrate import instrumented_functions
+    from fbv3.harness.reachability import check_entry
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    result = build(tmp_path, HARNESS, sanitizer="coverage")
+    assert result.ok, result.feedback()
+    kwargs = dict(image=IMAGE, cov_out=tmp_path / "build/out", binary=result.binary,
+                  run_id=RUN_ID, timeout_s=120, memory_mb=1024, cpus=1)
+    rows, error = instrumented_functions(**kwargs)
+    empty = check_entry(rows, "compress2", error=error)
+    assert not error and empty["located"] and not empty["passed"]
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "valid").write_bytes(b"\x05hello hello hello")
+    rows, error = instrumented_functions(**kwargs, corpus_dir=corpus)
+    assert check_entry(rows, "compress2", error=error)["passed"]
+    assert (corpus / "valid").read_bytes() == b"\x05hello hello hello"
+
+
 def test_a_compile_error_keeps_the_line_numbers_the_agent_wrote(tmp_path):
     broken = HARNESS.replace("free(dest);\n  return 0;", "no_such_function(dest);\n  return 0;")
     res = build(tmp_path, broken)

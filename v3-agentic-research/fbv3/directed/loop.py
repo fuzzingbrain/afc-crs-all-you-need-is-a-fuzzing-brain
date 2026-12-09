@@ -114,8 +114,15 @@ def link_tree(src: Path, dst: Path) -> None:
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(dst, ignore_errors=True)
-    if subprocess.run(["cp", "-al", str(src), str(dst)], capture_output=True).returncode != 0:
-        shutil.copytree(src, dst, symlinks=True, ignore_dangling_symlinks=True)
+    import os
+    def link_or_copy(source, destination):
+        try:
+            os.link(source, destination)
+        except OSError:
+            shutil.copy2(source, destination)
+        return destination
+    shutil.copytree(src, dst, symlinks=True, ignore_dangling_symlinks=True,
+                    copy_function=link_or_copy)
 
 
 class DirectedRun:

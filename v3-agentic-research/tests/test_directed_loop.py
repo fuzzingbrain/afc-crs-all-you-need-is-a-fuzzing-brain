@@ -24,6 +24,27 @@ from fbv3.runtime.session import SessionResult
 from fbv3.store import Store
 
 
+def test_source_tree_linking_falls_back_per_file_across_filesystems(tmp_path, monkeypatch):
+    import errno
+    import os
+    from fbv3.directed.loop import link_tree
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.mkdir()
+    (source / "one.c").write_text("one")
+    (source / "nested").mkdir()
+    (source / "nested/two.c").write_text("two")
+    linked = os.link
+    def cross_device(src, dst):
+        if str(src).endswith("two.c"):
+            raise OSError(errno.EXDEV, "different filesystem")
+        return linked(src, dst)
+    monkeypatch.setattr(os, "link", cross_device)
+    link_tree(source, destination)
+    assert (destination / "one.c").read_text() == "one"
+    assert (destination / "nested/two.c").read_text() == "two"
+    assert (destination / "one.c").stat().st_ino == (source / "one.c").stat().st_ino
+
+
 class FakePool:
     """Scripted sessions: ``files[role]`` is written into the session's out dir."""
 
