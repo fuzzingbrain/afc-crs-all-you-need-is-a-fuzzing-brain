@@ -162,11 +162,13 @@ class IntegrateStage:
 
         # The decisive check: a coverage build must know the project's own code.
         cov_dir = self.ws.path(f"builds/{slug}/coverage")
+        build_timeout = pool_timeout(self.pool, self.cfg.build_timeout_s)
+        logger.info("%s: building the independent coverage target %s (up to %ds)", slug, binary, build_timeout)
         cov = build_workspace(
             base_image=self.cfg.base_image, source_dir=self.source_dir,
             build_sh=sub["build_sh"], harness_files={sub["harness_path"]: sub["harness_code"]},
             build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
-            language=self.task.language, run_id=self.run_id, timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
+            language=self.task.language, run_id=self.run_id, timeout_s=build_timeout,
             memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
             allow_network=self.cfg.allow_network, expected_binary=binary)
         if not cov.ok:
@@ -174,8 +176,10 @@ class IntegrateStage:
                     "The same build.sh must also work for a coverage build (SANITIZER=coverage), "
                     "which the bug-hunting stage needs. It failed:\n" + cov.feedback()[:2500])
 
+        coverage_timeout = pool_timeout(self.pool, 900)
+        logger.info("%s: checking the project's coverage mapping (up to %ds)", slug, coverage_timeout)
         rows, err = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
-                                           binary=cov.binary, run_id=self.run_id, timeout_s=pool_timeout(self.pool, 900),
+                                           binary=cov.binary, run_id=self.run_id, timeout_s=coverage_timeout,
                                            memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus)
         if err:
             return ({"stage": "coverage_export", "error": err},
@@ -195,6 +199,7 @@ class IntegrateStage:
         # Then the ordinary harness gate: static principles + our own smoke run.
         shutil.rmtree(self.ws.path("out/address"), ignore_errors=True)
         copy_runtime_bundle(build_out, self.ws.path("out/address"), binary)
+        logger.info("%s: running the independent %ds smoke check", slug, self.task.harness.smoke_seconds)
         g = gate(self.ws, self.task, code=sub["harness_code"],
                  binary_container=f"/ws/out/address/{binary}", harness_names=[binary],
                  seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{slug}")))

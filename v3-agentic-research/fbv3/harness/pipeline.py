@@ -386,6 +386,7 @@ class HarnessStage:
         from fbv3.fuzz import coverage
         from fbv3.harness.reachability import check_entry
 
+        logger.info("%s: checking that %s executes in an independent coverage build", slug, target.function)
         result = self._build_final(cand, "coverage", self.ws.path(f"builds/{slug}/entry-{round_no}"))
         if result.ok:
             rows, error = coverage.collect_functions(
