@@ -1,5 +1,7 @@
 """Distinguish an incomplete replay from a completed negative result."""
 
+import re
+
 
 def failure_reason(output: str, exit_code: int | None) -> str:
     codes = {124: "replay timed out", 125: "Docker could not start the replay",
@@ -20,4 +22,9 @@ def failure_reason(output: str, exit_code: int | None) -> str:
                    "OCI runtime", "No space left on device", "error while loading shared libraries"):
         if marker in output:
             return marker
+    if re.search(r"(?m)^exec /[^\n]+: (?:no such file or directory|permission denied|exec format error)\s*$",
+                 output, re.IGNORECASE):
+        return "replay command could not execute in the selected image"
+    if re.search(r"version [`'\"]GLIBC(?:XX)?_[^`'\"\n]+[`'\"] not found", output):
+        return "replay runtime requires a different glibc version"
     return ""

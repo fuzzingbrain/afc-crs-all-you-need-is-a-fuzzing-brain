@@ -71,6 +71,31 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         if mode == "production":
             assert_git_source(destination / "source/src", case["source_commit"])
 
+    # A user-requested stop after a genuine crash is successful termination,
+    # even though deliberate cleanup ends the still-running fuzzer process.
+    unpacked = root / "unpacked"
+    run_cli("unpack", archive, "-o", unpacked, "--json", log_path=log)
+    finding = unpacked / prefix
+    recipe = json.loads((finding / "build_recipe.json").read_text())
+    toolchain_image = json.loads((root / "production/reproduction.json").read_text())["image"]["reference"]
+    runner_image = json.loads((root / "harness/reproduction.json").read_text())["image"]["reference"]
+    seeds = root / "known-input"
+    seeds.mkdir()
+    (seeds / "input").write_bytes(original)
+    stopped = root / "stop-after-crash"
+    run_cli("scan", "--project", record["project"], "--image", toolchain_image,
+        "--runner-image", runner_image, "--prebuilt", finding / "runtime",
+        "--binary", recipe["binary"], "--sanitizer", recipe["sanitizer"],
+        "--src", root / "production/source/src", "--corpus", seeds,
+        "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
+        "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", stopped,
+        timeout=240, log_path=log)
+    result = json.loads((stopped / "result.json").read_text())
+    assert result["status"] == "completed" and not result["sessions"]["total"]
+    assert result["logic_groups"][0]["crashes"] >= 1
+    assert not result["logic_groups"][0].get("fuzzer_errors")
+    assert any(path.read_bytes() == original for path in (stopped / "results/raw-crashes").rglob("*.bin"))
+
     destination = root / "fix"
     run_cli("verify-fix", archive, "--finding", case["finding"], "--patch", patch,
         "--budget", "20", "--timeout", "180", "--attempts", "3", "-o", destination,

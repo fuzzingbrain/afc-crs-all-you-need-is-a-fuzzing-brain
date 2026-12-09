@@ -497,6 +497,10 @@ class Runner:
                         llvm_dir=llvm, deadline=self._directed_deadline(groups_left, group_deadline=group_deadline), stop=self.stop)
                     self._groups.append(directed.run())
                     self._save_context()
+                    if self._groups[-1].get("fuzzer_errors"):
+                        failure = self._groups[-1]["fuzzer_errors"][0]
+                        status, end_reason = "incomplete", (
+                            f"{lg.name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
                     if task.triage.enabled and not self.stop.is_set():
                         from fbv3.triage import TriageStage
 

@@ -94,8 +94,10 @@ def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
     two-core laptop does not run slowly, it fails to create the container at
     all, and every stage that builds anything dies with it. The cap is a
     ceiling on what one container may take, so lowering it to what exists is
-    what the caller meant. Memory needs no clamp: a cap above physical RAM is
-    simply not reached.
+    what the caller meant. Memory ceilings come from the selected profile and
+    explicit environment settings. The Docker daemon may be remote, so the
+    client's physical RAM is not a reliable memory limit for that daemon.
+    These limits do not reserve memory or guarantee that a job will fit.
     """
     memory_mb, cpus = effective_limits(memory_mb, cpus)
     return [f"--memory={memory_mb}m", f"--memory-swap={memory_mb}m", f"--cpus={cpus:g}",

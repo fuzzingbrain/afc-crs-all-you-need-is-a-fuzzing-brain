@@ -32,6 +32,12 @@ explicit manual-search override. Missing, partial, failed, or mismatched
 records stay pending. This is checked through the public `findings` and
 `summary` commands rather than only through a private predicate.
 
+A second acceptance check runs a genuine zlib executable in an incompatible
+musl-only runner. Docker's own exit status establishes the failure. The scan
+must stop that target promptly, return an incomplete result, and include its
+runtime log in the exported report. A dead fuzzer cannot produce a successful
+no-findings result.
+
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least
 expensive layer that can establish the claim. Use a real upstream fixture for

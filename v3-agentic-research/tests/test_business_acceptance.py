@@ -22,6 +22,8 @@ pytestmark = pytest.mark.docker
 
 IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
+INCOMPATIBLE_IMAGE = os.environ.get("FBV3_TEST_INCOMPATIBLE_IMAGE",
+    "alpine@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1")
 
 
 @pytest.mark.parametrize(("sanitizer", "engine", "runtime_symbol"), [
@@ -86,6 +88,60 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
         assert resumed["logic_groups"][0]["sanitizer"] == sanitizer
         assert runtime_symbol in (continued / "lg/compress_fuzzer/out/address/compress_fuzzer").read_bytes()
+    finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
+
+
+def test_incompatible_runner_cannot_be_reported_as_a_successful_scan(tmp_path, monkeypatch):
+    for image, required in ((IMAGE, "FBV3_TEST_IMAGE"),
+                            (INCOMPATIBLE_IMAGE, "FBV3_TEST_INCOMPATIBLE_IMAGE")):
+        if not docker.image_exists(image):
+            if os.environ.get(required):
+                pytest.fail(f"required Docker test image is unavailable: {image}")
+            pytest.skip(f"{image} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "bad-runtime-" + uuid.uuid4().hex[:12]
+    owned_runs = [run_id]
+    try:
+        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
+        source_root = workspace.extract_source(IMAGE)
+        source = source_root / "zlib"
+        assert_git_source(source, REVISION)
+        harness = source_root / "compress_fuzzer.c"
+        built = build_harness(builder_image=IMAGE, overlay="/src/compress_fuzzer.c",
+            source=harness.read_text(), build_dir=tmp_path / "build", run_id=run_id,
+            sanitizer="address", timeout_s=180, memory_mb=1024, cpus=1)
+        assert built.ok, built.feedback()
+        # Docker itself establishes the independent failure: this unchanged
+        # glibc executable cannot load in the pinned musl-only image.
+        direct = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "",
+            *docker.label_args(run_id, "acceptance-oracle"), *docker.resource_args(512, 1, 128),
+            *docker.bind_mount(Path(built.out_dir), "/out", "ro"), INCOMPATIBLE_IMAGE,
+            "/out/compress_fuzzer", "-runs=1"], timeout=30)
+        assert direct.returncode != 0
+        assert b"no such file or directory" in (direct.stdout + direct.stderr).lower()
+        run = tmp_path / "failed scan"
+        shown = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+            "--runner-image", INCOMPATIBLE_IMAGE, "--prebuilt", built.out_dir,
+            "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
+            "--budget", "20", "--duration", "60", "-o", run, cwd=tmp_path,
+            timeout=120, log_path=tmp_path / "commands.log", expected=1)
+        result = json.loads((run / "result.json").read_text())
+        owned_runs.append(result["run_id"])
+        assert result["status"] == "incomplete" and "fuzzer" in result["end_reason"]
+        failure = result["logic_groups"][0]["fuzzer_errors"][0]
+        assert failure["exit_code"] == direct.returncode
+        assert "no such file or directory" in Path(failure["log"]).read_text().lower()
+        assert failure["log"] in shown.stdout
+        assert result["logic_groups"][0]["elapsed_s"] < 30, "a dead target consumed its whole budget"
+        assert (run / "report.md").is_file() and (run / "results.sarif").is_file()
+        archive = tmp_path / "failed scan.tar.gz"
+        run_cli("export", run, "-o", archive, cwd=tmp_path)
+        delivered = inspect_archive(archive)
+        assert failure["report_log"] in delivered["names"]
+        assert (run / failure["report_log"]).read_bytes() == Path(failure["log"]).read_bytes()
     finally:
         for owned in owned_runs:
             docker.kill_run_containers(owned)

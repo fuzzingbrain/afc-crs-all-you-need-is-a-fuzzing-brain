@@ -78,6 +78,34 @@ def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
     assert res.binary in res.binaries
 
 
+def test_small_machine_ceilings_reach_the_real_container_cgroup(monkeypatch):
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "768")
+    monkeypatch.setenv("FBV3_DOCKER_CPUS", "0.5")
+    probe = '''set -eu
+if test -f /sys/fs/cgroup/memory.max; then
+  cat /sys/fs/cgroup/memory.max
+  cat /sys/fs/cgroup/memory.swap.max
+  cat /sys/fs/cgroup/cpu.max
+  cat /sys/fs/cgroup/pids.max
+else
+  cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+  total=$(cat /sys/fs/cgroup/memory/memory.memsw.limit_in_bytes)
+  memory=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+  echo $((total - memory))
+  printf '%s %s\\n' "$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)" "$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)"
+  cat /sys/fs/cgroup/pids/pids.max
+fi'''
+    result = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh",
+        *docker.label_args(RUN_ID, "resource-oracle"), *docker.resource_args(8192, 4, 128),
+        IMAGE, "-c", probe], timeout=30)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    memory, swap, cpu, pids = result.stdout.decode().splitlines()
+    quota, period = map(int, cpu.split())
+    assert int(memory) == 768 * 1024 * 1024
+    assert int(swap) == 0 and quota / period == 0.5 and int(pids) == 128
+
+
 def test_source_integrator_build_smoke_and_single_input_tools(tmp_path, monkeypatch):
     from fbv3.tools import server
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")

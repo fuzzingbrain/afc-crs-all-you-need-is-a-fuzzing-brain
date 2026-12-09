@@ -248,7 +248,9 @@ def test_invalid_environment_resource_limits_fail_clearly(monkeypatch, name, val
         docker.resource_args(4096, 2)
 
 
-def test_memory_is_not_clamped_because_a_cap_above_ram_is_never_reached(monkeypatch):
+def test_explicit_memory_ceiling_is_preserved_without_a_lower_profile_or_environment_cap(monkeypatch):
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "standard")
+    monkeypatch.delenv("FBV3_DOCKER_MEMORY_MB", raising=False)
     monkeypatch.setattr(docker.os, "cpu_count", lambda: 1)
     args = docker.resource_args(8192, 1.0)
     assert "--memory=8192m" in args and "--memory-swap=8192m" in args

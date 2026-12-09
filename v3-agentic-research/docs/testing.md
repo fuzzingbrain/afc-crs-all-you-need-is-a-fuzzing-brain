@@ -37,6 +37,7 @@ profile and checks that compiler parallelism respects its one-CPU limit:
 
 ```bash
 docker build -f docker/test-zlib.Dockerfile -t fbv3-test-zlib .
+docker pull alpine@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1
 FBV3_TEST_IMAGE=fbv3-test-zlib python -m pytest -q -m docker
 ```
 
@@ -46,6 +47,9 @@ with LLVM, move the saved run, remove access to the original build paths,
 continue the hunt, and deliver an archive to an offline recipient. A separate
 standard-library reader recomputes every archive digest. Transit corruption
 must be rejected, and unpublished session data must stay out of the export.
+It also checks real UBSan, MSan, and AFL builds through scan and continuation.
+The pinned Alpine image provides an incompatible runtime: Docker's own loader
+failure must become an incomplete scan with its log retained in the archive.
 
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying

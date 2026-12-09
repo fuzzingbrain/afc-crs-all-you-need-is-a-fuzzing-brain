@@ -87,7 +87,7 @@ class FuzzerSpec:
 
 
 class Fuzzer:
-    def __init__(self, spec: FuzzerSpec, run_id: str = ""):
+    def __init__(self, spec: FuzzerSpec, run_id: str = "", *, on_exit: Callable[[dict], None] | None = None):
         self.spec = spec
         self.run_id = run_id
         self.container = f"fbv3-fz-{spec.name}-{uuid.uuid4().hex[:8]}"
@@ -97,6 +97,9 @@ class Fuzzer:
         self._afl_thread: threading.Thread | None = None
         self._afl_seen: set[str] = set()
         self._stop_lock = threading.Lock()
+        self._on_exit = on_exit
+        self._exit_reported = False
+        self._stopping = False
 
     def argv(self) -> list[str]:
         s = self.spec
@@ -142,12 +145,40 @@ class Fuzzer:
         self._logf.write("$ " + " ".join(argv) + "\n\n")
         self._logf.flush()
         self._proc = subprocess.Popen(argv, stdout=self._logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        if self._on_exit is not None:
+            threading.Thread(target=self._watch_exit, args=(self._proc,), daemon=True,
+                             name=f"fuzzer-exit-{self.spec.name}").start()
         if self.spec.engine == "afl":
             self._afl_thread = threading.Thread(target=self._afl_sync_loop, daemon=True)
             self._afl_thread.start()
 
     def running(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+    def _watch_exit(self, process) -> None:
+        process.wait()
+        with self._stop_lock:
+            self._report_exit_locked()
+
+    def _report_exit_locked(self) -> None:
+        if self._stopping or self._exit_reported or self._proc is None or self._on_exit is None:
+            return
+        code = self._proc.poll()
+        if code is None:
+            return
+        self._exit_reported = True
+        from fbv3.fuzz.replay_status import failure_reason
+        try:
+            with self.log.open("rb") as stream:
+                stream.seek(0, 2)
+                stream.seek(max(0, stream.tell() - 4096))
+                tail = stream.read().decode("utf-8", "replace")
+        except OSError:
+            tail = ""
+        reason = failure_reason(tail, code).replace("replay", "fuzzer")
+        self._on_exit({"name": self.spec.name, "exit_code": code,
+                       "reason": reason or "fuzzer exited before the stage finished",
+                       "log": str(self.log.resolve())})
 
     def _afl_sync_loop(self) -> None:
         while not self._afl_stop.wait(4.0):
@@ -182,6 +213,10 @@ class Fuzzer:
             self._stop()
 
     def _stop(self) -> None:
+        # Record an exit that already happened before intentional cleanup.
+        # The watcher must never label our own docker rm as a runtime failure.
+        self._report_exit_locked()
+        self._stopping = True
         if self._afl_thread is not None:
             self._afl_stop.set()
             self._afl_thread.join(timeout=15)

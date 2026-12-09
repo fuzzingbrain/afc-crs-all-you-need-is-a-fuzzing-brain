@@ -534,6 +534,10 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                      f"{cf.get('functions_covered', '?')} of {ci.get('functions_total', '?')} functions")
         L.append(f"- {lg.get('seeds', 0)} agent seeds, {lg.get('functions_analysed', 0)} function(s) "
                  f"analysed of {lg.get('functions_queued', 0)} queued")
+        for failure in lg.get("fuzzer_errors", []):
+            saved_log = failure.get("report_log") or failure.get("log", "")
+            L.append(f"- runtime failure: {failure['reason']} (exit {failure['exit_code']}); "
+                     f"[fuzzer log]({saved_log})")
         if "corpus_inputs" in lg:
             L.append(f"- {lg['corpus_inputs']} saved global corpus inputs")
         if lg.get("functions_reused"):

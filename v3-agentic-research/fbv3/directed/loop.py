@@ -156,6 +156,8 @@ class DirectedRun:
             self._deadline = min(self._deadline, self._hard_deadline)
             self._stage_budget = min(self._stage_budget, max(0.0, self._hard_deadline - now))
         self._fuzzers: list[Fuzzer] = []
+        self._fuzzer_failed = threading.Event()
+        self._fuzzer_errors: list[dict] = []
         self._monitor: CrashMonitor | None = None
         self._afl = False
         self._fn_rows: list[coverage.FunctionRow] = []
@@ -177,7 +179,7 @@ class DirectedRun:
     # -- time and bookkeeping ----------------------------------------------------------
 
     def _left(self) -> float:
-        if self.stop_flag.is_set() or self._crash_limit.is_set():
+        if self.stop_flag.is_set() or self._crash_limit.is_set() or self._fuzzer_failed.is_set():
             return 0.0
         return self._deadline - time.monotonic()
 
@@ -438,16 +440,28 @@ class DirectedRun:
             save_dir=self.ws.path("crashes"), run_id=self.run_id, afl=self._afl, on_new=self._on_crash,
             deadline=self._hard_deadline, stopped=self.stop_flag,
             raw_dir=self.ws.root.parent.parent / "results/raw-crashes" / self.lg.name)
-        glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id)
+        glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id,
+                      on_exit=self._on_fuzzer_exit)
         glob.start()
         self._fuzzers.append(glob)
         self._monitor.watch("global", glob.spec.crashes)
         if self.cfg.mode == "directed" and self.task.resource_profile != "small":
-            poc = Fuzzer(self._spec("poc", self.cfg.poc_fork), run_id=self.run_id)
+            poc = Fuzzer(self._spec("poc", self.cfg.poc_fork), run_id=self.run_id,
+                         on_exit=self._on_fuzzer_exit)
             poc.start()
             self._fuzzers.append(poc)
             self._monitor.watch("poc", poc.spec.crashes)
         self._monitor.start()
+
+    def _on_fuzzer_exit(self, failure: dict) -> None:
+        if self.stop_flag.is_set() or self._crash_limit.is_set():
+            return
+        with self._lock:
+            self._fuzzer_errors.append(failure)
+            self._fuzzer_failed.set()
+        logger.error("%s: %s (exit %s); log: %s", self.lg.name, failure["reason"],
+                     failure["exit_code"], failure["log"])
+        self.store.emit("fuzzer_failed", lg=self.lg.name, **failure)
 
     def _on_crash(self, rec: dict) -> None:
         if self.cfg.stop_on_crashes and self._monitor and \
@@ -951,7 +965,7 @@ class DirectedRun:
                         self.stop_flag.wait(min(1.0, max(0.0, self._left() - 5)))
             else:
                 while self._left() > 5:  # baseline / legacy: just let the fuzzer work
-                    time.sleep(min(30.0, max(1.0, self._left())))
+                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left() - 5)))
         except ProviderRefusal:
             self.stop_flag.set()
         finally:
@@ -1055,6 +1069,12 @@ class DirectedRun:
                 fuzzer.stop()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("%s: stopping fuzzer %s: %s", self.lg.name, fuzzer.spec.name, exc)
+        for failure in self._fuzzer_errors:
+            source_log = Path(failure["log"])
+            saved_log = Path(self.store.run_dir) / "results/runtime" / self.lg.name / (source_log.parent.name + ".log")
+            saved_log.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_log, saved_log)
+            failure["report_log"] = saved_log.relative_to(self.store.run_dir).as_posix()
         if self._monitor is not None:
             self._monitor.stop(drain=not self._crash_limit.is_set())
         rows, err = self._collect_coverage()
@@ -1083,6 +1103,7 @@ class DirectedRun:
                              if self.ws.path("fuzz/global/corpus").is_dir() else 0,
             "coverage_final": final,
             "coverage_final_error": err,
+            "fuzzer_errors": list(self._fuzzer_errors),
             "elapsed_s": round(time.monotonic() - self._t0, 1),
             "available_seconds": round(self._stage_budget, 1),
         }
