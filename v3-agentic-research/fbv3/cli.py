@@ -419,7 +419,7 @@ def _triage(args, resources) -> int:
     from fbv3.runtime.pool import AgentPool
     from fbv3.sandbox import docker
     from fbv3.store import Store
-    from fbv3.triage import TriageStage, reconcile_duplicates
+    from fbv3.triage import TriageStage, finding_id, finding_queue, reconcile_duplicates, triage_priority
     import signal
     import threading
     import time
@@ -511,10 +511,18 @@ def _triage(args, resources) -> int:
                 raise ConfigError(f"unknown finding {args.finding}")
             skip.update(known - {args.finding})
             skip.discard(args.finding)
-        stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir, source=source)
-        for lg in groups:
+        previous = {record["id"]: record for record in store.triages()}
+        queued = [(lg, finding_queue(store, lg.name, skip_ids=skip, only_id=args.finding or "")) for lg in groups]
+        queued = [(lg, queue) for lg, queue in queued if queue]
+        queued.sort(key=lambda item: min(triage_priority(previous.get(
+            finding_id(item[0].name, crashes[0]["signature_short"]), {})) for crashes in item[1]))
+        for group_no, (lg, _) in enumerate(queued):
             if pool.stopped.is_set():
                 break
+            now = time.monotonic()
+            group_deadline = now + max(0.0, deadline - now) / (len(queued) - group_no) if deadline is not None else None
+            stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir,
+                                source=source, deadline=group_deadline)
             stage.run(lg, skip_ids=skip, only_id=args.finding or "")
         reconcile_duplicates(store, run_dir)
         stages = list(dict.fromkeys([*old.get("stages", []), "triage"]))

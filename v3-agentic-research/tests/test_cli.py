@@ -123,6 +123,45 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     assert not cli.report._metadata_value(root, "active_operation")
 
 
+def test_retry_triage_orders_unfinished_targets_and_shares_remaining_time(tmp_path, monkeypatch):
+    import time
+    from fbv3 import run as runmod, triage
+    from fbv3.store import Store
+    root = tmp_path / "run"
+    (root / "shared/src").mkdir(parents=True)
+    targets = ["a_policy", "b_fresh", "c_feedback", "d_resolved"]
+    for name in targets:
+        runtime = root / "lg" / name / "out/address"
+        runtime.mkdir(parents=True)
+        (runtime / "fuzz").write_bytes(b"binary")
+    saved = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image",
+             "prebuilt": [{"name": name, "binary": "fuzz", "asan_out": "/gone"} for name in targets]}
+    store = Store(root)
+    store.start_run("t", saved)
+    for name in targets:
+        store.add_crash(name, name, "sig", artifact="/gone")
+    for name, fields in [("a_policy", {"basic_verified": True, "production_verified": True}),
+                         ("c_feedback", {"feedback_pending": True}),
+                         ("d_resolved", {"status": "harness_only"})]:
+        record = {"id": name + "-sig", "lg": name, "status": "needs_review",
+                  "report": f"results/findings/{name}-sig/report.md",
+                  "verification_version": triage.upstream.VERIFICATION_VERSION, **fields}
+        store.set_triage(record["id"], name, record["status"], record)
+    store.end_run("completed")
+    store.close()
+    clock = [100.0]
+    calls = []
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
+    def consume(stage, lg, **kw):
+        calls.append((lg.name, stage.deadline))
+        clock[0] = stage.deadline
+    monkeypatch.setattr(triage.TriageStage, "run", consume)
+    assert cli.main(["triage", str(root), "--budget", "20"]) == 0
+    assert calls == [("c_feedback", 500.0), ("b_fresh", 900.0), ("a_policy", 1300.0)]
+
+
 def test_naming_a_function_skips_discovery():
     t = task("--project", "zlib", "--image", "img", "--function", "compress2",
              "--describe", "the compression entry", "--overlay", "/src/compress_fuzzer.c")

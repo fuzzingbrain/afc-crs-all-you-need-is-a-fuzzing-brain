@@ -363,6 +363,29 @@ def test_triage_container_timeout_uses_the_remaining_wall_clock(monkeypatch, tmp
         stage._timeout(600)
 
 
+def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_path):
+    store = Store(tmp_path)
+    store.start_run("test", {})
+    cases = [
+        ("policy", {"basic_verified": True, "production_verified": True}),
+        ("fresh", {}),
+        ("partial", {"basic_verified": True}),
+        ("feedback", {"feedback_pending": True, "production_verified": True}),
+        ("resolved", {"status": "harness_only"}),
+    ]
+    for short, fields in cases:
+        store.add_crash("fuzz", short, short, artifact="missing")
+        if fields:
+            record = {"id": "fuzz-" + short, "status": "needs_review", **fields}
+            store.set_triage(record["id"], "fuzz", record["status"], record)
+    def names(**kwargs):
+        return [group[0]["signature_short"] for group in triage.finding_queue(store, "fuzz", **kwargs)]
+    assert names() == ["feedback", "fresh", "partial", "policy", "resolved"]
+    assert names(skip_ids={"fuzz-feedback", "fuzz-fresh"}) == ["partial", "policy", "resolved"]
+    assert names(only_id="fuzz-policy") == ["policy"]
+    store.close()
+
+
 def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch):
     root = tmp_path / "run"
     source = root / "shared/src"

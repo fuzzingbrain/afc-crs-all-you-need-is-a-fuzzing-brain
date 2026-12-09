@@ -628,6 +628,34 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     _json(dest / "triage.json", record)
 
 
+def triage_priority(record: dict) -> int:
+    """Spend retry time on unanswered feedback and unfinished evidence first."""
+    if record.get("feedback_pending"):
+        return 0
+    if record.get("status") in ("confirmed", "duplicate", "harness_issue", "out_of_scope", "harness_only", "unstable"):
+        return 4
+    if not record.get("basic_verified"):
+        return 1
+    if not record.get("production_verified"):
+        return 2
+    return 3
+
+
+def finding_id(name: str, signature_short: str) -> str:
+    return f"{_slug(name)}-{signature_short}"
+
+
+def finding_queue(store, name: str, *, skip_ids=frozenset(), only_id: str = "") -> list[list[dict]]:
+    from fbv3.report import merge_recursions
+
+    previous = {record["id"]: record for record in store.triages()}
+    def identifier(group):
+        return finding_id(name, group[0]["signature_short"])
+    groups = [group for group in merge_recursions(store.crashes(name))
+              if identifier(group) not in skip_ids and (not only_id or identifier(group) == only_id)]
+    return sorted(groups, key=lambda group: triage_priority(previous.get(identifier(group), {})))
+
+
 class TriageStage:
     def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path,
                  deadline: float | None = None):
@@ -645,11 +673,7 @@ class TriageStage:
 
     def run(self, lg, *, skip_ids=frozenset(), only_id: str = "") -> list[dict]:
         from fbv3.directed.loop import link_tree
-        from fbv3.report import merge_recursions
-
-        groups = [g for g in merge_recursions(self.store.crashes(lg.name))
-                  if f"{_slug(lg.name)}-{g[0]['signature_short']}" not in skip_ids
-                  and (not only_id or f"{_slug(lg.name)}-{g[0]['signature_short']}" == only_id)]
+        groups = finding_queue(self.store, lg.name, skip_ids=skip_ids, only_id=only_id)
         if not groups:
             return []
         try:

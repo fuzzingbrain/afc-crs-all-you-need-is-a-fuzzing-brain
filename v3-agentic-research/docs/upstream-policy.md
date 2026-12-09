@@ -37,7 +37,10 @@ fbv3 triage runs/mylib --finding FINDING_ID --budget 20
 
 `triage --budget` bounds the complete retry, including agent sessions and
 reproduction containers. It defaults to the saved scan's time limit. Users
-can inspect partial findings and rerun triage with a fresh budget. During
+can inspect partial findings and rerun triage with a fresh budget. Retries
+handle unanswered maintainer feedback first, then findings whose replay or
+production evidence is still incomplete. A bounded retry shares its remaining
+time across the targets that still need work. During
 a bounded scan, the remaining time is shared across remaining fuzz targets;
 each target leaves up to five minutes, and at most half its share, for report
 verification. Adjust this with `--set triage.reserve_seconds=SECONDS` (zero
