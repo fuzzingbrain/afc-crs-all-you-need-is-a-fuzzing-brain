@@ -685,11 +685,24 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     _json(dest / "triage.json", record)
 
 
+def needs_retriage(record: dict) -> bool:
+    """Whether saved evidence has an unfinished, retryable verification gate."""
+    if record.get("triage_state") in ("pending", "running", "interrupted"):
+        return True
+    checks = verification_checks(record)
+    if not checks["maintainer_feedback"]:
+        return True
+    if (record.get("status") or "needs_review") not in ("needs_review", "confirmed", "duplicate"):
+        return False
+    return any(not checks[key] for key in ("current_policy", "harness_replay", "production_reproduction",
+        "crash_path_audit", "stable_replay", "production_review", "upstream_lookup", "upstream_comparisons"))
+
+
 def triage_priority(record: dict) -> int:
     """Spend retry time on unanswered feedback and unfinished evidence first."""
-    if record.get("feedback_pending"):
+    if not verification_checks(record)["maintainer_feedback"]:
         return 0
-    if record.get("status") in ("confirmed", "duplicate", "not_reproduced", "harness_issue", "out_of_scope", "harness_only", "unstable"):
+    if record.get("status") in ("confirmed", "duplicate", "not_reproduced", "harness_issue", "out_of_scope", "harness_only", "unstable") and not needs_retriage(record):
         return 4
     if not record.get("basic_verified"):
         return 1

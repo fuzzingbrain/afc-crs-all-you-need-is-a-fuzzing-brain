@@ -42,6 +42,7 @@ def _table(headers, rows, widths) -> str:
 def data(summary: dict) -> dict:
     from fbv3 import report
     from fbv3.display import absolute_path
+    from fbv3.triage import needs_retriage
     findings = (summary.get("triage") or {}).get("findings") or []
     operation = summary.get("operation") or {}
     sessions = summary.get("sessions") or {}
@@ -61,9 +62,7 @@ def data(summary: dict) -> dict:
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
             "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
-            "triage": sum(finding.get("triage_state") in ("pending", "running", "interrupted") or
-                          (row["status"] == "needs_review" and not all(row["verification"].values()))
-                          for finding, row in zip(findings, rows)),
+            "triage": sum(needs_retriage(finding) for finding in findings),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None

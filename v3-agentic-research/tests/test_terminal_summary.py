@@ -133,3 +133,23 @@ def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
     assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--budget", "20"]
     summary["operation"] = {"kind": "triage", "status": "running", "running": True}
     assert terminal_summary.data(summary)["next_steps"] == []
+
+
+def test_summary_counts_upstream_retries_after_technical_verification(tmp_path):
+    from test_triage import current_evidence
+    from fbv3.triage import triage_priority
+    (tmp_path / "fbv3.sqlite").touch()
+    records = [
+        {**current_evidence(), "id": "feedback", "status": "confirmed", "feedback_pending": True},
+        {**current_evidence(), "id": "network", "status": "needs_review", "upstream_lookup": {"error": "rate limit"}},
+        {**current_evidence(), "id": "old", "status": "confirmed", "verification_version": 0},
+        {**current_evidence(), "id": "scope", "status": "needs_review", "security_gate": {"decision": "needs_review"}},
+    ]
+    result = terminal_summary.data({"run_dir": str(tmp_path), "status": "completed", "triage": {"findings": records}})
+    assert result["remaining_work"]["triage"] == 3
+    assert any("triage" in step["command"] for step in result["next_steps"])
+    assert triage_priority(records[0]) == 0
+    assert triage_priority(records[2]) < triage_priority({**current_evidence(), "status": "confirmed"})
+    stale = {**current_evidence(), "status": "confirmed", "upstream_feedback": [{"id": "reply", "message": "edited"}],
+             "feedback_resolution": {"answered": [], "unanswered": [], "errors": []}}
+    assert triage_priority(stale) == 0
