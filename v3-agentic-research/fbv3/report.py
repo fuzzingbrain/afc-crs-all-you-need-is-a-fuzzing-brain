@@ -106,6 +106,14 @@ def reportability(finding: dict) -> dict:
             "blocked_by": [key for key, passed in checks.items() if not passed]}
 
 
+def _recorded_tool(run_dir: Path) -> dict:
+    try:
+        value = json.loads((Path(run_dir) / "results/tool.json").read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
               logic_groups: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
     run = store.run()
@@ -159,6 +167,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "project": json.loads(run.get("task") or "{}").get("project", ""),
         "language": json.loads(run.get("task") or "{}").get("language", ""),
         "source": source_info,
+        "tool": _recorded_tool(store.run_dir),
         "program_analysis": analysis_result,
         "status": status or run.get("status", "running"),
         **({"provider_refusal": refusal} if refusal else {}),
@@ -677,7 +686,8 @@ def load(run_dir: Path) -> dict:
         try:
             result = json.loads(path.read_text())
             if isinstance(result, dict) and not pending_refresh(run_dir) and not _metadata_value(run_dir, "active_operation"):
-                return {**result, "run_dir": str(Path(run_dir).resolve())}
+                return {**result, "tool": result.get("tool") or _recorded_tool(run_dir),
+                        "run_dir": str(Path(run_dir).resolve())}
         except (OSError, ValueError):
             pass  # An older interrupted writer may have left a partial file.
     if not (Path(run_dir) / "fbv3.sqlite").is_file():

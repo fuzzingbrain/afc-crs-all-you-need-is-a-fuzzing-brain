@@ -51,6 +51,8 @@ git clone https://github.com/rxi/microtar targets/microtar
 usage without contacting Docker. `version --json` shows the installed code
 fingerprint and key dependency versions. Every new run saves the same
 information in `results/tool.json`; reproduction attempts retain it too.
+The terminal summary shows the recorded FBv3 code fingerprint, so an older
+toolbox run can be distinguished from the currently installed version.
 Every run also records the frozen checkout's commit, canonical upstream identity,
 and working-tree state in `results/source.json`, including runs with no crashes.
 Repositories hosted outside GitHub retain their credential-free remote URL in

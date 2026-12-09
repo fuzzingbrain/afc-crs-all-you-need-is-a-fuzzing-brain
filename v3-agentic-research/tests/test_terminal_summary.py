@@ -50,6 +50,22 @@ def test_empty_summary_and_failed_verification_never_claim_success():
     assert not any(data["findings"][0]["verification"].values())
 
 
+def test_summary_identifies_the_recorded_runtime_after_an_upgrade(tmp_path):
+    saved(tmp_path)
+    path = tmp_path / "results/tool.json"
+    path.parent.mkdir()
+    recorded = {"version": "0.1.0", "code_sha256": "a" * 64, "python": "3.11.9"}
+    path.write_text(json.dumps(recorded))
+    summary = report.load(tmp_path)
+    assert terminal_summary.data(summary)["tool"] == recorded
+    assert "Runtime: FBv3 0.1.0; code aaaaaaaaaaaa; Python 3.11.9" in terminal_summary.render(summary)
+    # A moved/exported result can carry its original identity without the file.
+    (tmp_path / "result.json").write_text(json.dumps(summary))
+    path.write_text("[]")
+    assert report.load(tmp_path)["tool"] == recorded
+    assert "Runtime:" not in terminal_summary.render({})
+
+
 def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_path):
     summary, _ = saved(tmp_path)
     item = summary["triage"]["findings"][0]

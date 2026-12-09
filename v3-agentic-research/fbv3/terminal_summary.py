@@ -46,6 +46,9 @@ def data(summary: dict) -> dict:
     findings = (summary.get("triage") or {}).get("findings") or []
     operation = summary.get("operation") or {}
     sessions = summary.get("sessions") or {}
+    tool = summary.get("tool") or {}
+    if not isinstance(tool, dict):
+        tool = {}
     rows = []
     for finding in findings:
         ready = report.reportability(finding)
@@ -118,6 +121,7 @@ def data(summary: dict) -> dict:
     return {"format": "fbv3-status-v1", "run_dir": absolute_path(summary["run_dir"]) if summary.get("run_dir") else "",
             "run_id": summary.get("run_id") or "", "name": summary.get("name") or "FBv3",
             "elapsed_minutes": summary.get("elapsed_minutes", 0), "stages": summary.get("stages") or [],
+            "tool": {key: tool[key] for key in ("version", "code_sha256", "python", "platform", "machine") if key in tool},
             "operation": {key: operation[key] for key in ("kind", "subject", "status", "running", "elapsed_seconds", "budget_seconds") if key in operation},
             "sessions": {key: sessions[key] for key in ("total", "agent_minutes", "by_status", "active") if key in sessions},
             "status": summary.get("status") or "unknown", "counts": {
@@ -141,6 +145,14 @@ def render(summary: dict, *, width: int | None = None) -> str:
                     (5, 5, 12, 9, 10))]
     if result["end_reason"]:
         lines.append(textwrap.fill("Run status: " + _clean(result["end_reason"]), width))
+    tool = result["tool"]
+    if tool:
+        runtime = "Runtime: FBv3 " + _clean(tool.get("version") or "unknown")
+        if tool.get("code_sha256"):
+            runtime += "; code " + _clean(tool["code_sha256"])[:12]
+        if tool.get("python"):
+            runtime += "; Python " + _clean(tool["python"])
+        lines.append(textwrap.fill(runtime, width))
     operation = result["operation"]
     if operation:
         lines.append(textwrap.fill("Operation: " + _clean(operation.get("kind")) + " "
