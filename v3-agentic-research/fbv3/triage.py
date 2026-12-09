@@ -594,6 +594,11 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
             item = assessments.get(candidate["url"], {})
             verdict = {True: "same defect", False: "different defect"}.get(item.get("same_defect"), "not established")
             lines.append(f"- [{candidate['title']}]({candidate['url']}) — **{verdict}**. {item.get('evidence', '')}")
+            for comment in candidate.get("comments") or []:
+                identity = "verified maintainer" if comment.get("verified_maintainer") else "upstream participant"
+                lines.append(f"  - [Comment by {comment.get('author') or 'unknown'}]({comment['url']}) ({identity}).")
+            if candidate.get("comments_truncated"):
+                lines.append("  - The saved discussion context is bounded; consult the upstream thread for the full conversation.")
         if not lookup.get("candidates"):
             lines.append("No matching candidates were returned." if not lookup.get("disabled") else "Upstream lookup was disabled for this run.")
         if lookup.get("error"):

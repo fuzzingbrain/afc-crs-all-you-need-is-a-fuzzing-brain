@@ -316,6 +316,51 @@ def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contrac
     assert calls[-1] == 'repo:owner/lib is:pr "different"'
 
 
+def test_upstream_issue_context_keeps_author_identity_links_and_hashes(contract, monkeypatch):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        if endpoint.startswith("search/issues?"):
+            return {"items": [{"html_url": url, "title": "Parser fault", "comments": 2}]}
+        if "/comments?" in endpoint:
+            return [{"html_url": url + "#issuecomment-1", "body": "The caller transferred ownership twice.",
+                     "user": {"login": "maintainer"}, "author_association": "MEMBER"},
+                    {"html_url": url + "#issuecomment-2", "body": "Thanks for the explanation.",
+                     "user": {"login": "reporter"}, "author_association": "NONE"}]
+        return {"html_url": url, "body": "An incomplete stack trace", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    crash = {"top_frames": [["parse", "p.c", 1]]}
+    result = policy.find_existing_issues(path, "owner/lib", crash)
+    item = result["candidates"][0]
+    assert item["comments_total"] == 2 and not item["comments_truncated"]
+    assert [comment["verified_maintainer"] for comment in item["comments"]] == [True, False]
+    assert item["comments"][0]["url"].endswith("#issuecomment-1")
+    assert all(comment["body_sha256"] == policy._hash(comment["body"].encode()) for comment in item["comments"])
+    before = len(calls)
+    assert policy.find_existing_issues(path, "owner/lib", crash)["cache_hit"] and len(calls) == before
+
+
+def test_large_issue_discussion_is_bounded_and_rejects_foreign_comments(contract, monkeypatch):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    calls = []
+    def fetch(endpoint):
+        page = int(policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["page"][0])
+        calls.append(page)
+        return [{"html_url": url + f"#issuecomment-{number}", "body": "x" * 7000 if number == 1 else str(number)}
+                for number in range((page - 1) * 100 + 1, min(page * 100, 201) + 1)]
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy._issue_comment_context(path, url, "owner/lib", 201)
+    assert calls == [1, 2, 3] and result["comments_truncated"]
+    assert [item["url"].rsplit("-", 1)[-1] for item in result["comments"]] == ["1", "2", "198", "199", "200", "201"]
+    assert result["comments"][0]["body_truncated"] and len(result["comments"][0]["body"]) < 6000
+    monkeypatch.setattr(policy, "_github_json", lambda endpoint: [{"html_url": "https://github.com/owner/lib/issues/8#issuecomment-1"}])
+    with pytest.raises(ConfigError, match="different issue"):
+        policy._issue_comment_context(path, url, "owner/lib", 1)
+
+
 def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     from fbv3.store import Store
     from fbv3.policy_cli import refresh_report

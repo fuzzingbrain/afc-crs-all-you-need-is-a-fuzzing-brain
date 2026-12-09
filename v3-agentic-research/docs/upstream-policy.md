@@ -65,7 +65,12 @@ the parser or public API when the immediate fault occurs in a cleanup helper.
 C++
 templates and operators use their source symbol; an unsearchable demangled
 name falls back to the located source filename. The exact queries and matched
-upstream links are retained with the finding.
+upstream links are retained with the finding. Candidate issues also retain up
+to six opening and recent comments, including permalinks, content hashes, and
+the author's verified GitHub association. Long comments and discussions are
+marked as shortened; full fetched comment text remains in the policy evidence
+store. This gives the triager relevant explanations and fixes that were added
+after the original report without treating every commenter as a maintainer.
 
 For private upstream repositories or authenticated GitHub rate limits, set
 `GH_TOKEN` or `GITHUB_TOKEN` in the shell that launches FBv3. Both portable

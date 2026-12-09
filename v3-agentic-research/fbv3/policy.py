@@ -432,6 +432,45 @@ def _issue_search_term(crash: dict) -> str:
     return filename if re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx)", filename) else ""
 
 
+def _issue_comment_context(proxy: Path, url: str, repository: str, count: int,
+                           deadline: float | None = None) -> dict:
+    """Retain bounded opening and recent discussion, with exact permalinks."""
+    owner, repo, number, _ = _issue_reference(url, repository)
+    if not isinstance(count, int) or count <= 0:
+        return {"comments": [], "comments_total": 0, "comments_truncated": False}
+    last = (count - 1) // 100 + 1
+    pages = {1, last}
+    if last > 2 and count % 100 in (1, 2, 3):
+        pages.add(last - 1)
+    items = []
+    for page in sorted(pages):
+        batch = _fetch_github(f"repos/{owner}/{repo}/issues/{number}/comments?per_page=100&page={page}", deadline)
+        if not isinstance(batch, list):
+            raise ConfigError("upstream comments response is not a list")
+        items.extend(batch)
+    if len(items) > 6:
+        items = [*items[:2], *items[-4:]]
+    comments, seen, truncated = [], set(), count > len(items)
+    for item in items:
+        permalink = item.get("html_url", "") if isinstance(item, dict) else ""
+        target = _issue_reference(permalink, repository)
+        if target[:3] != (owner, repo, number) or not target[3]:
+            raise ConfigError("upstream comment belongs to a different issue")
+        if permalink in seen:
+            continue
+        seen.add(permalink)
+        document = _statement(proxy, permalink, repository.lower(), item)
+        full = document["body"]
+        body = full if len(full) <= 6000 else full[:4000] + "\n[Comment shortened; full text is retained in the policy evidence store.]\n" + full[-1800:]
+        truncated |= body != full
+        comments.append({"url": permalink, "body": body, "body_sha256": _hash(body.encode()),
+                         "full_body_sha256": _hash(full.encode()), "author": document["author"],
+                         "author_association": document["author_association"],
+                         "verified_maintainer": document["verified_maintainer"],
+                         "updated_at": document["updated_at"], "body_truncated": body != full})
+    return {"comments": comments, "comments_total": count, "comments_truncated": truncated}
+
+
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None) -> dict:
@@ -452,15 +491,19 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([4, repository.lower(), terms, limit]).encode()) + ".json")
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([5, repository.lower(), terms, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
             cached = saved["result"]
             valid = 0 <= time.time() - saved["fetched_at"] < cache_seconds and cached["repository"] == repository and not cached.get("error")
             for candidate in cached["candidates"]:
-                _issue_reference(candidate["url"], repository)
+                reference = _issue_reference(candidate["url"], repository)
                 valid &= _hash(candidate["body"].encode()) == candidate["body_sha256"]
+                for comment in candidate.get("comments") or []:
+                    location = _issue_reference(comment["url"], repository)
+                    valid &= location[:3] == reference[:3] and bool(location[3])
+                    valid &= _hash(comment["body"].encode()) == comment["body_sha256"]
             if valid:
                 return {**cached, "cache_hit": True}
         except (OSError, ValueError, TypeError, KeyError):
@@ -488,10 +531,11 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             if url in seen:
                 continue
             document = import_upstream_statement(proxy, url, repository=repository, deadline=deadline)
+            discussion = _issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline)
             result["candidates"].append({"url": url, "title": item.get("title", ""),
                 "state": item.get("state", ""), "body": document["body"],
                 "author": document["author"], "verified_maintainer": document["verified_maintainer"],
-                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode())})
+                "updated_at": document["updated_at"], "body_sha256": _hash(document["body"].encode()), **discussion})
             seen.add(url)
             if len(seen) >= limit:
                 break
