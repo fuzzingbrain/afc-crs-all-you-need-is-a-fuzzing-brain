@@ -202,11 +202,12 @@ def test_silent_agent_sessions_report_progress_without_exposing_prompts(tmp_path
     assert "SYSTEM" not in caplog.text and "TASK" not in caplog.text
 
 
-def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch):
+@pytest.mark.parametrize("tool", ["build_project", "reach_probe"])
+def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch, tool):
     from fbv3.sandbox import docker
     fake_cli(tmp_path, "claude", CLAUDE_OK)
     s = session(tmp_path)
-    s.tools = ("build_project",)
+    s.tools = (tool,)
     s.ctx["run_id"] = "owned-run"
     calls = []
     monkeypatch.setattr(docker, "kill_session_containers", lambda run_id, session_id: calls.append((run_id, session_id)))

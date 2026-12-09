@@ -15,6 +15,7 @@ import os
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -198,6 +199,42 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
     finally:
         ws.stop()
     assert "fbv3-ws" in (tmp_path / "ws" / "logs" / "container.json").read_text()
+
+
+def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, monkeypatch):
+    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.tools import server
+    image.ensure_image()
+    result = build(tmp_path, HARNESS)
+    assert result.ok, result.feedback()
+    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
+    copy_runtime_bundle(Path(result.out_dir), ws.path("out/address"), result.binary)
+    session = ws.path("sessions/reviewer-debugger")
+    (session / "work").mkdir(parents=True)
+    (session / "out").mkdir()
+    (session / "work/input.bin").write_bytes(b"\x06hello from zlib")
+    ws.start(IMAGE, memory_mb=1024, cpus=1, pids=512)
+    try:
+        if ws.exec(["sh", "-c", "command -v gdb"], timeout=30).returncode == 0:
+            pytest.skip("the selected builder already supplies gdb")
+        monkeypatch.setattr(server, "CTX", {"container": ws.container, "ws_root": str(ws.root),
+            "run_id": RUN_ID, "session_id": "debug-probe", "session_dir": str(session),
+            "target_bin": "/ws/out/address/" + result.binary, "harness_names": [result.binary],
+            "probe_memory_mb": 1024, "probe_cpus": 1, "probe_pids": 512})
+        probe = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        assert probe["ok"] and probe["debugger"] == "fallback", probe
+        assert probe["reachability"] == "reached" and "compress2" in probe["hit"], probe
+        assert not probe["run_crashed"] and server._to_host(probe["gdb_log"]).is_file()
+        (session / "work/short.bin").write_bytes(b"x")
+        missed = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/short.bin")
+        assert missed["reachability"] == "not_reached" and not missed["inconclusive"], missed
+        unknown = server.reach_probe("fbv3_no_such_zlib_function", input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        assert unknown["reachability"] == "inconclusive" and not unknown["breakpoint_set"], unknown
+        left = docker.run(["docker", "ps", "-aq", "--filter", f"label=fbv3.run={RUN_ID}",
+                           "--filter", "label=fbv3.session=debug-probe"], timeout=30)
+        assert not left.stdout.strip()
+    finally:
+        ws.stop()
 
 
 def test_session_cleanup_leaves_other_work_in_the_same_run_running():

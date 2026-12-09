@@ -26,7 +26,10 @@ container with no network:
 - /ws/harness     the fuzz harness source(s)
 - {target_path}
 Read code with rg / sed -n 'a,bp' / grep -n; keep each output small (line
-ranges, not whole files). gdb, python3, file, xxd, binutils are installed.
+ranges, not whole files). The analysis image includes gdb, python3, file, xxd,
+and binutils. Project build images may omit gdb; reach_probe automatically uses
+the analysis image when necessary. An inconclusive probe is not evidence that
+the input misses the target.
 
 There is no outward network, but loopback works: a harness may start a peer on
 127.0.0.1, and in-process transports (a BIO pair, a memory stream, the

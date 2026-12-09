@@ -134,6 +134,9 @@ and harness agents can supply small valid examples for structured formats;
 the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
 originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
+Debugger probes use the existing analysis image when the project's build image
+omits gdb. Each probe retains its full debugger log and distinguishes an
+established miss from an unavailable debugger, unresolved breakpoint, or timeout.
 Projects that need additional runtime data can emit `<binary>.runtime.json`
 in `$OUT`, with `{"format":"fbv3-runtime-v1","files":["share/project-data"]}`.
 The named files or directories must remain inside `$OUT`; FBv3 includes them

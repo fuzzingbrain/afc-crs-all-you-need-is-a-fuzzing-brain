@@ -259,6 +259,78 @@ def test_reach_probe_says_when_the_symbol_is_unknown(ctx):
     ctx["state"]["run_output"] = 'Function "nope" not defined.\n'
     res = server.reach_probe("nope", generator_code="def generate(n):\n    return b'A'\n")
     assert not res["reached"] and res["breakpoint_set"] is False
+    assert res["reachability"] == "inconclusive"
+
+
+def test_missing_debugger_uses_fallback_and_retains_complete_probe_log(ctx, monkeypatch):
+    original = server._dexec
+    def missing(argv, **kwargs):
+        if argv[0] == "gdb":
+            return {"exit_code": 127, "timed_out": False, "stdout": "",
+                    "stderr": "timeout: failed to run command 'gdb': No such file or directory"}
+        return original(argv, **kwargs)
+    calls = []
+    def fallback(argv, *, timeout):
+        calls.append((argv, timeout))
+        return {"exit_code": 0, "timed_out": False, "stdout": "Breakpoint 1 at 0x1234\nBreakpoint 1.2, parser (x=1)\n#0 parser\n",
+                "stderr": ""}
+    monkeypatch.setattr(server, "_dexec", missing)
+    monkeypatch.setattr(server, "_debugger_fallback", fallback)
+    res = server.reach_probe("parser", generator_code="def generate(n):\n    return b'A'\n")
+    assert calls and res["debugger"] == "fallback" and res["reachability"] == "reached"
+    assert res["breakpoint_set"] and not res["inconclusive"] and "Breakpoint 1.2" in res["hit"]
+    saved = server._to_host(res["gdb_log"]).read_text()
+    assert "No such file" in saved and "#0 parser" in saved
+
+
+@pytest.mark.parametrize("output,code,expected", [
+    ("gdb: error while loading shared libraries", 127, "inconclusive"),
+    ("Breakpoint 1 at 0x1234\nwarning: ptrace: Operation not permitted", 1, "inconclusive"),
+    ("Breakpoint 1 at 0x1234\n[Inferior 1 (process 42) exited normally]\nNo stack.", 1, "not_reached"),
+])
+def test_probe_distinguishes_failed_debugging_from_a_completed_miss(ctx, monkeypatch, output, code, expected):
+    original = server._dexec
+    def invoke(argv, **kwargs):
+        if argv[0] == "gdb":
+            return {"exit_code": code, "timed_out": False, "stdout": output, "stderr": ""}
+        return original(argv, **kwargs)
+    monkeypatch.setattr(server, "_dexec", invoke)
+    res = server.reach_probe("parser", generator_code="def generate(n):\n    return b'A'\n")
+    assert res["reachability"] == expected and not res["reached"]
+    assert res["inconclusive"] == (expected == "inconclusive")
+
+
+def test_debugger_fallback_preserves_resource_and_workspace_boundaries(ctx, monkeypatch):
+    from fbv3.sandbox import docker, image
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    server.CTX.update(probe_memory_mb=6144, probe_cpus=4, probe_pids=512)
+    calls = []
+    def invoke(argv, *, timeout):
+        calls.append((argv, timeout))
+        return subprocess.CompletedProcess(argv, 0, b"probe", b"")
+    monkeypatch.setattr(docker, "run_container", invoke)
+    result = server._debugger_fallback(["gdb", "--version"], timeout=30)
+    argv = calls[0][0]
+    assert result["stdout"] == "probe" and calls[0][1] == 30
+    assert "--memory=1024m" in argv and "--cpus=1" in argv
+    assert "fbv3.run=r1" in argv and "fbv3.session=abc123def456" in argv
+    assert argv[argv.index("--network") + 1] == "none" and argv[argv.index("--pull") + 1] == "never"
+    assert image.TAG in argv and any("target=/src,readonly" in arg for arg in argv)
+    assert all(any("target=/ws/" + name + ",readonly" in arg for arg in argv)
+               for name in ("src", "out", "harness", "state", "crashes"))
+
+
+def test_expired_fallback_preserves_the_original_debugger_evidence(ctx, monkeypatch):
+    (ctx["session"] / "work/in.bin").write_bytes(b"x")
+    monkeypatch.setattr(server, "_dexec", lambda *a, **k:
+        {"exit_code": 127, "timed_out": False, "stdout": "", "stderr": "gdb: not found"})
+    def expired(*args, **kwargs):
+        raise TimeoutError("session expired")
+    monkeypatch.setattr(server, "_debugger_fallback", expired)
+    monkeypatch.setattr(server, "_run_input", expired)
+    result = server.reach_probe("parse", input_path="/ws/sessions/finder-abc/work/in.bin")
+    assert result["reachability"] == "inconclusive" and result["timed_out"] and result["run_skipped"]
+    assert "gdb: not found" in server._to_host(result["gdb_log"]).read_text()
 
 
 # -- directed submissions ----------------------------------------------------------------------

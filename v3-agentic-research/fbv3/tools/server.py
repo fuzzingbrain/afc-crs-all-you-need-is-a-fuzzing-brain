@@ -321,6 +321,28 @@ def run_target(input_path: str = "", generator_code: str = "") -> dict:
     return {"ok": True, "input": path, **_run_input(path)}
 
 
+def _debugger_fallback(argv: list[str], *, timeout: int) -> dict:
+    """Use the already-built analysis image when a project builder omits gdb."""
+    from fbv3.sandbox.image import TAG
+    timeout = _tool_timeout(timeout)
+    root = _ws_root()
+    command = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "",
+        "--user", docker.uid_gid(), "-e", "HOME=/tmp", "-e", "LC_ALL=C", "-e", "ASAN_OPTIONS=" + GDB_ASAN,
+        *docker.label_args(CTX.get("run_id", ""), "debugger", CTX.get("session_id", "")),
+        *docker.resource_args(int(CTX.get("probe_memory_mb", 1024)), float(CTX.get("probe_cpus", 1)),
+                              int(CTX.get("probe_pids", 512))),
+        "--cap-add", "SYS_PTRACE", "--security-opt", "seccomp=unconfined",
+        *docker.bind_mount(root, "/ws"), *docker.bind_mount(root / "src", "/src", "ro")]
+    for protected in ("src", "out", "harness", "state", "crashes"):
+        command += docker.bind_mount(root / protected, "/ws/" + protected, "ro")
+    command += ["-w", _workdir(), TAG, "timeout", "--kill-after=2s", f"{max(1, timeout - 3)}s", *argv]
+    started = time.monotonic()
+    result = docker.run_container(command, timeout=timeout)
+    return {"exit_code": result.returncode, "timed_out": result.returncode == 124,
+            "stdout": result.stdout.decode("utf-8", "replace"), "stderr": result.stderr.decode("utf-8", "replace"),
+            "duration_s": round(time.monotonic() - started, 2)}
+
+
 @recorded
 def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> dict:
     """Does this input reach `target` (a function name or file:line)? Runs the fuzz target under gdb with a
@@ -331,23 +353,49 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
         return {"ok": False, "error": err}
     binary = _target_bin()
     # A large C++ target with full debug info takes a while just to load in gdb.
-    probe_timeout = int(CTX.get("probe_timeout_s", 240))
-    gdb = _dexec(["gdb", "-q", "-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on",
-                  "-ex", f"break {target}", "-ex", "run", "-ex", "bt 25", "-ex", "info args",
-                  "--args", binary, "-runs=1", path], timeout=probe_timeout, env={"ASAN_OPTIONS": GDB_ASAN})
+    probe_timeout = max(1, int(CTX.get("probe_timeout_s", 240)))
+    deadline = time.monotonic() + probe_timeout
+    argv = ["gdb", "-q", "-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on",
+            "-ex", f"break {target}", "-ex", "run", "-ex", "bt 25", "-ex", "info args",
+            "--args", binary, "-runs=1", path]
+    gdb = _dexec(argv, timeout=probe_timeout, env={"ASAN_OPTIONS": GDB_ASAN, "LC_ALL": "C"})
+    initial = gdb["stdout"] + gdb["stderr"]
+    fallback = gdb["exit_code"] in (126, 127) and "gdb" in initial.lower() and any(
+        marker in initial.lower() for marker in ("not found", "no such file", "permission denied"))
+    if fallback:
+        try:
+            gdb = _debugger_fallback(argv, timeout=max(1, int(deadline - time.monotonic())))
+        except TimeoutError:
+            gdb = {"exit_code": 124, "timed_out": True, "stdout": "",
+                   "stderr": "The agent session budget was exhausted before the debugger fallback."}
     text = gdb["stdout"] + gdb["stderr"]
-    reached = "Breakpoint 1, " in text
+    hit = re.search(r"Breakpoint 1(?:\.\d+)?, ", text)
+    reached = bool(hit)
+    breakpoint_set = reached or bool(re.search(r"Breakpoint 1 at ", text))
+    ended = bool(re.search(r"exited normally|exited with code |Program (?:received|terminated with) signal", text))
+    inconclusive = not reached and (gdb["timed_out"] or not breakpoint_set or not ended)
+    from fbv3.files import atomic_create_text
+    log_path = _out() / "reach-probes" / (uuid.uuid4().hex + ".log")
+    atomic_create_text(log_path, ("Workspace debugger:\n" + initial + "\nFallback debugger:\n" if fallback else "") + text)
     out = {"ok": True, "input": path, "target": target, "reached": reached,
-           "breakpoint_set": "No symbol" not in text and "not defined" not in text,
-           "hit": text[text.index("Breakpoint 1, "):][:5000] if reached else "",
+           "reachability": "reached" if reached else "inconclusive" if inconclusive else "not_reached",
+           "inconclusive": inconclusive, "breakpoint_set": breakpoint_set,
+           "debugger": "fallback" if fallback else "workspace", "debugger_exit_code": gdb["exit_code"],
+           "hit": text[hit.start():][:5000] if hit else "", "gdb_log": _to_container(log_path),
            "gdb_tail": "" if reached else _tail(text, 2500)}
     if gdb["timed_out"] and not reached:
         # Do not let a slow probe read as "the input does not get there".
         out["timed_out"] = True
         out["note"] = (f"gdb did not finish within {probe_timeout}s, so this says nothing about whether the "
                        "input reaches the target; try a smaller input or a breakpoint closer to the entry")
-    run = _run_input(path)
-    out.update({f"run_{k}": v for k, v in run.items()})
+    elif inconclusive:
+        out["note"] = ("The debugger did not establish both a resolved breakpoint and a completed target execution; "
+                       "this does not show that the input misses the target. Inspect gdb_log or use coverage evidence.")
+    try:
+        run = _run_input(path)
+        out.update({f"run_{k}": v for k, v in run.items()})
+    except TimeoutError:
+        out["run_skipped"] = "The agent session budget was exhausted after the debugger probe."
     return out
 
 

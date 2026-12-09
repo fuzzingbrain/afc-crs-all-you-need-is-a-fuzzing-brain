@@ -233,7 +233,7 @@ class Session:
             if proc.poll() is None:
                 _kill_group(proc)
                 proc.wait(timeout=10)
-            if self.ctx.get("run_id") and set(self.tools) & {"build_harness", "build_project", "verify_reproducer"}:
+            if self.ctx.get("run_id") and set(self.tools) & {"build_harness", "build_project", "verify_reproducer", "reach_probe"}:
                 try:
                     from fbv3.sandbox.docker import kill_session_containers
                     kill_session_containers(self.ctx["run_id"], self.session_id)

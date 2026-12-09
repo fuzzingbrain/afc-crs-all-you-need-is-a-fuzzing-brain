@@ -179,6 +179,8 @@ class HarnessStage:
             "smoke_seconds": hc.smoke_seconds, "min_edges": hc.min_edges, "min_exec_s": hc.min_exec_s,
             "build_timeout_s": hc.build_timeout_s, "build_memory_mb": hc.build_memory_mb,
             "build_cpus": hc.build_cpus, "harness_names": [target.binary] if target.binary else [],
+            "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
+            "probe_pids": self.task.limits.ws_pids,
             **integrated,
             **extra,
         }

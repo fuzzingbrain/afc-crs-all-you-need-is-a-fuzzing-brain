@@ -253,6 +253,8 @@ class DirectedRun:
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
             "poc_corpus": str(self._poc_corpus()),
+            "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
+            "probe_pids": self.task.limits.ws_pids,
             **extra,
         }
 
