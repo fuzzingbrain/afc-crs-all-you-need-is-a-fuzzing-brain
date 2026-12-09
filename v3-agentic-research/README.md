@@ -760,7 +760,7 @@ complete local evidence. Real regression runs have exercised:
 | TinyExpr | Source-to-report scans, continuation of pending hypotheses, evidence export, and independent production replay |
 | cJSON | Report transfer, production replay, upstream-fix verification, and input minimization |
 | microtar | Upstream issue/PR context, reportability decisions, verified export, and production replay |
-| ImageMagick | Source integration, real smoke replay, and selected-entry coverage in a 1 GiB build container |
+| ImageMagick | Source integration, independent harness review, directed analysis, selected-entry coverage in a 1 GiB build container, and verified report export |
 
 These are workflow checks, not a promise that a time-limited scan exhausts a
 project or finds a new vulnerability. Actual findings, crash inputs, reports,

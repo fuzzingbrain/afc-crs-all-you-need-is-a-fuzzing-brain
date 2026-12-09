@@ -341,6 +341,8 @@ one-job parallelism limit, one agent session runs at a time, and one live fuzzer
 both ordinary seeds and directed PoC seeds. Review, repeated reproduction,
 upstream triage, and report preservation still run. The resolved task records
 the profile and limits; `resources --json` shows the effective allocation.
+LLVM profile merging and coverage export also use one worker, so a large host's
+CPU count does not make those tools exceed a small container's memory budget.
 Fuzzers use at most 512 MiB RSS, reduced to three quarters of the actual job
 memory when that is lower. The independent smoke check also honors a smaller
 workspace or explicitly configured RSS limit and records the applied limit.
@@ -357,6 +359,8 @@ back the exported report. Interrupted runs retain their evidence and can be
 continued with `resume` or `triage`. Keep enough free disk for the toolchain,
 Docker images, source snapshot, and retained reports; `doctor` checks available
 workspace space.
+`cancel RUN` also interrupts independent source builds and coverage probes;
+their partial compiler logs remain available in the saved run.
 
 Report extraction checks the destination filesystem for case and Unicode-name
 aliases before writing any archive members. Native Windows extraction also
