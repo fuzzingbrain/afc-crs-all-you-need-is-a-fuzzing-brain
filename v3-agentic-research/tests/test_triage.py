@@ -397,6 +397,19 @@ def test_retriage_keeps_disclosure_metadata_and_saved_patch(tmp_path, monkeypatc
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed", prior_disclosure=True)
 
 
+def test_reproduction_retries_keep_the_prior_disclosure_record(tmp_path, monkeypatch):
+    from fbv3 import disclosure
+    original = disclosure.archive_superseded_verification
+    checked = []
+    def archive(record, directory, environment, *, previous=None):
+        assert isinstance(previous, dict)
+        checked.append(previous["disclosure"]["status"])
+        return original(record, directory, environment, previous=previous)
+    monkeypatch.setattr(disclosure, "archive_superseded_verification", archive)
+    exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review", prior_disclosure=True)
+    assert checked == ["submitted"]
+
+
 def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, monkeypatch):
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "not_reproduced",
                     feedback_response="", replay_matches=False)

@@ -845,9 +845,9 @@ class TriageStage:
                              if re.fullmatch(r"[0-9a-f]{32}", rid) else {})
                 if data.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
                     break
-                previous = ws.to_container(result.out_dir.parent)
+                previous_session = ws.to_container(result.out_dir.parent)
                 feedback = (f"\n\nPrevious attempt {attempt_no} ({result.status}) did not submit a verified "
-                            f"reproduction. Its files remain at {previous}; inspect its mcp_calls.jsonl "
+                            f"reproduction. Its files remain at {previous_session}; inspect its mcp_calls.jsonl "
                             "and copy useful files from its work directory into your own work/reproducer. "
                             "Call verify_reproducer('reproducer'), then submit_triage even if it fails.\n"
                             f"Previous answer: {result.final_text}\n"
