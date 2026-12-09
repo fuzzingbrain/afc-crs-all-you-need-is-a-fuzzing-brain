@@ -37,7 +37,7 @@ def alive(pid):
                 return False
         os.kill(pid, 0)
         return True
-    except ProcessLookupError:
+    except (FileNotFoundError, ProcessLookupError):
         return False
 
 
