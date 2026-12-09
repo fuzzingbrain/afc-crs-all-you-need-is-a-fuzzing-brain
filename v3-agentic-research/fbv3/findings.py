@@ -128,7 +128,7 @@ def command(args) -> int:
             if record["reason"]:
                 print(record["reason"])
             for key, passed in record["checks"].items():
-                state = "pass" if passed else "blocked" if key == "new_upstream_issue" else "pending"
+                state = "pass" if passed else "blocked" if key == "new_upstream_issue" or record["readiness"] == "resolved" else "pending"
                 print(f"[{state:7}] {CHECK_NAMES[key]}")
             if record["feedback"]["total"]:
                 print(f"maintainer feedback: {record['feedback']['answered']}/{record['feedback']['total']} individually answered")

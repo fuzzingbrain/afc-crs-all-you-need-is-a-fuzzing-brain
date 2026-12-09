@@ -63,7 +63,8 @@ def render(summary: dict) -> str:
         search = _text(" ".join(str(v) for v in (fid, title, status, finding.get("upstream_status", ""))).lower())
         attrs = (f'data-finding="{anchor}" data-search="{search}" data-ready="{str(ready["reportable"]).lower()}"'
                  f' data-feedback="{str(not ready["checks"]["maintainer_feedback"]).lower()}"')
-        rows.append(f'<tr {attrs}><td data-label="Readiness">{"Ready" if ready["reportable"] else "Pending"}</td>'
+        readiness = {"ready": "Ready", "needs_review": "Needs review", "resolved": "Resolved", "held": "Held"}[ready["readiness"]]
+        rows.append(f'<tr {attrs}><td data-label="Readiness">{readiness}</td>'
                     f'<td data-label="Finding"><a href="#{anchor}">{_text(title)}</a><br><small>{_text(fid)}</small></td>'
                     f'<td data-label="Triage">{_text(status)}</td><td data-label="Upstream" class="upstream">{upstream_html(finding)}</td></tr>')
         base = f"results/findings/{fid}"

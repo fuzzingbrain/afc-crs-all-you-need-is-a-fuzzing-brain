@@ -4,6 +4,18 @@ from fbv3 import cli, triage
 from fbv3.bundles import export_bundle
 
 
+def test_report_readiness_separates_resolved_decisions_and_pending_evidence():
+    from fbv3 import report
+    from test_sarif import evidence
+    base = {**evidence(), "id": "f", "status": "confirmed"}
+    assert report.reportability(base)["readiness"] == "ready"
+    assert report.reportability({**base, "upstream_status": "known_issue"})["readiness"] == "held"
+    assert report.reportability({**base, "status": "duplicate"})["readiness"] == "resolved"
+    assert report.reportability({**base, "status": "out_of_scope", "production_verified": False})["readiness"] == "resolved"
+    assert report.reportability({**base, "status": "duplicate", "feedback_pending": True})["readiness"] == "needs_review"
+    assert report.reportability({**base, "upstream_status": "known_issue", "verification_version": 0})["readiness"] == "needs_review"
+
+
 def test_stale_individual_answer_is_visible_even_for_a_known_issue(tmp_path):
     from fbv3 import findings, policy
     statements = [{"id": "first", "message": "old", "source": "upstream"}]

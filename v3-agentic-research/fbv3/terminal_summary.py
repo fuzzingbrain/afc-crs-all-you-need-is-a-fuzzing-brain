@@ -52,6 +52,7 @@ def data(summary: dict) -> dict:
         rows.append({"id": finding.get("id", ""), "title": (finding.get("analysis") or {}).get("title") or "",
                      "status": finding.get("status") or "needs_review", "reason": finding.get("reason") or "",
                      "report": report.finding_path(summary, finding), "reportable": ready["reportable"],
+                     "readiness": ready["readiness"],
                      "blocked_by": ready["blocked_by"], "upstream_status": finding.get("upstream_status") or "",
                      "upstream": report.upstream_links(finding),
                      "verification": {"harness": bool(finding.get("basic_verified")),
@@ -205,13 +206,17 @@ def render(summary: dict, *, width: int | None = None) -> str:
         if item["reason"]:
             lines.append(textwrap.fill("Reason: " + _clean(item["reason"]), width, initial_indent="    ", subsequent_indent="    "))
         if item["blocked_by"]:
+            resolved = item["readiness"] == "resolved"
+            if resolved:
+                lines.append("    Automatic triage resolved: " + _clean(item["status"]) + ".")
             if "new_upstream_issue" in item["blocked_by"]:
                 lines.append(textwrap.fill("Submission held: an existing upstream issue or disposition is recorded.",
                     width, initial_indent="    ", subsequent_indent="    "))
             gates = ", ".join(CHECK_NAMES.get(k, k.replace("_", " ")) for k in item["blocked_by"]
-                              if k != "new_upstream_issue")
+                              if k != "new_upstream_issue" and not (resolved and k == "confirmed_status"))
             if gates:
-                lines.append(textwrap.fill("Pending: " + gates, width, initial_indent="    ", subsequent_indent="    "))
+                lines.append(textwrap.fill(("Unmet checks: " if resolved else "Pending: ") + gates,
+                    width, initial_indent="    ", subsequent_indent="    "))
         # Never truncate or hard-wrap paths and URLs: they must remain copyable.
         lines.append("    Report: " + _clean(item["report"]))
         lines.extend("    Upstream: " + link["url"] for link in item["upstream"])

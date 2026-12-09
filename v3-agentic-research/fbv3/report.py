@@ -84,13 +84,25 @@ def is_reportable(finding: dict) -> bool:
 
 def reportability(finding: dict) -> dict:
     """Explain exactly which verification or upstream gate blocks a report."""
-    from fbv3.triage import verification_checks
+    from fbv3.triage import needs_retriage, verification_checks
     checks = verification_checks(finding)
     checks["confirmed_status"] = finding.get("status") == "confirmed"
     checks["new_upstream_issue"] = finding.get("upstream_status") not in (
         "accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected") and not bool(
         (finding.get("existing_issue_gate") or {}).get("matched"))
-    return {"reportable": all(checks.values()), "checks": checks,
+    reportable = all(checks.values())
+    status = finding.get("status") or "needs_review"
+    if reportable:
+        readiness = "ready"
+    elif status == "needs_review" or needs_retriage(finding):
+        readiness = "needs_review"
+    elif status in ("duplicate", "out_of_scope", "harness_issue", "not_reproduced", "unstable", "harness_only"):
+        readiness = "resolved"
+    elif not checks["new_upstream_issue"]:
+        readiness = "held"
+    else:
+        readiness = "needs_review"
+    return {"reportable": reportable, "readiness": readiness, "checks": checks,
             "blocked_by": [key for key, passed in checks.items() if not passed]}
 
 

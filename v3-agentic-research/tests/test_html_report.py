@@ -40,6 +40,17 @@ def test_html_view_works_for_a_saved_summary_without_database(tmp_path, capsys):
     assert not (tmp_path / "fbv3.sqlite").exists()
 
 
+def test_html_readiness_distinguishes_known_and_resolved_findings():
+    from test_sarif import evidence
+    output = html_report.render({"triage": {"findings": [
+        {**evidence(), "id": "known", "status": "confirmed", "upstream_status": "known_issue"},
+        {**evidence(), "id": "duplicate", "status": "duplicate"},
+        {**evidence(), "id": "pending", "status": "needs_review"}]}})
+    assert 'data-label="Readiness">Held</td>' in output
+    assert 'data-label="Readiness">Resolved</td>' in output
+    assert 'data-label="Readiness">Needs review</td>' in output
+
+
 def test_refusal_has_a_prominent_escaped_stop_notice():
     output = html_report.render({"name": "tinyexpr", "status": "incomplete", "stages": ["directed"],
         "provider_refusal": {"backend": "codex", "role": "finder", "message": "<img src=x> denied"}})

@@ -60,6 +60,21 @@ def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_
     assert "https://github.com/example/project/pull/12" in output
 
 
+def test_resolved_duplicate_does_not_appear_to_need_confirmation(tmp_path):
+    from test_sarif import evidence
+    item = {**evidence(), "id": "duplicate", "status": "duplicate", "upstream_status": "known_issue",
+            "reason": "Same fault as original", "report": "results/findings/duplicate/report.md"}
+    summary = {"run_dir": str(tmp_path), "triage": {"findings": [item]}}
+    data = terminal_summary.data(summary)
+    assert data["findings"][0]["readiness"] == "resolved" and data["remaining_work"]["triage"] == 0
+    output = terminal_summary.render(summary)
+    assert "Automatic triage resolved: duplicate." in output
+    assert "Pending:" not in output and "Submission held:" in output
+    item["feedback_pending"] = True
+    assert terminal_summary.data(summary)["findings"][0]["readiness"] == "needs_review"
+    assert "Pending:" in terminal_summary.render(summary)
+
+
 def test_entry_point_table_shows_selection_and_copyable_architecture_path(tmp_path):
     function = "pugi::xml_node::append_buffer"
     summary = {"run_dir": str(tmp_path), "language": "c++", "program_analysis": {

@@ -164,8 +164,11 @@ and the saved global corpus size. Agent-generated seed counts remain separate
 from corpus inputs imported from the project or produced by the fuzzer. The findings table shows verification results and upstream
 status; numbered entries retain complete report paths, issue links, and blocking
 reasons. Unfinished runs also show pending verification, PoC, harness, and raw-input
-work with copyable continuation commands. Docker displays paths on the host. Every generated report also includes
-an optional `summary.html`; use `fbv3 summary RUN_DIR --html` to refresh that page
+work with copyable continuation commands. Docker displays paths on the host.
+Resolved duplicate or out-of-scope decisions remain visible without appearing
+as unfinished confirmation work. New maintainer questions reopen the review queue.
+Every generated report also includes an optional `summary.html`; use
+`fbv3 summary RUN_DIR --html` to refresh that page
 for an older or moved run. Its links remain relative so exported reports can be
 moved. `report.html` contains the detailed review.
 
