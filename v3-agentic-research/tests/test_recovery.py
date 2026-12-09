@@ -51,11 +51,15 @@ def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, eng
     reserve.write_bytes(b"reserved")
     customer = tmp_path / ".fbv3-reserve-customer-notes"
     customer.write_bytes(b"keep")
+    customer_directory = tmp_path / ".fbv3-reserve-87654321"
+    customer_directory.mkdir()
+    (customer_directory / "notes").write_bytes(b"keep directory")
     assert cli.main(["recover", str(tmp_path), "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["recovered"] and result["removed_containers"] == 2 and engine == [run_id]
     assert artifact.read_bytes() == b"preserved"
     assert not reserve.exists() and customer.read_bytes() == b"keep"
+    assert (customer_directory / "notes").read_bytes() == b"keep directory"
     assert report.load(tmp_path)["status"] == "incomplete"
     assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
     assert not recovery.recover(tmp_path)["recovered"]

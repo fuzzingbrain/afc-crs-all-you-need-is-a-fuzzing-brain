@@ -44,6 +44,8 @@ jobs:
         run: python -m pytest -q v3-agentic-research/tests/test_source.py -k "repository_selection or failed_fetch or repository_submodule_paths or selected_submodules_fetch or generic_remote_identity or non_github_source_identity"
       - name: Exercise report archive paths
         run: python -m pytest -q v3-agentic-research/tests/test_archive_paths.py
+      - name: Exercise portable storage failures
+        run: python -m pytest -q v3-agentic-research/tests/test_files.py
       - name: Validate reports against the SARIF standard
         run: python -m pytest -q v3-agentic-research/tests/test_sarif.py
       - name: Exercise cancellation of actual subprocess trees

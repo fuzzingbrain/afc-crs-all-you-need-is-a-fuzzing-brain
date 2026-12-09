@@ -18,6 +18,24 @@ def test_failed_publication_preserves_previous_complete_file(tmp_path, monkeypat
     assert list(tmp_path.iterdir()) == [target]
 
 
+def test_storage_failure_is_reported_when_the_platform_has_no_quota_errno(tmp_path, monkeypatch):
+    import errno
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.delattr(files.errno, "EDQUOT", raising=False)
+    monkeypatch.setattr(files.tempfile, "mkstemp", full)
+    reasons = []
+    guard = files.RunStorageGuard(tmp_path, reasons.append)
+    try:
+        guard.start()
+        assert reasons == [guard.reason]
+        assert "workspace disk space exhausted" in guard.reason
+        assert str(tmp_path.resolve()) in guard.reason
+    finally:
+        guard.close()
+
+
 def test_atomic_metadata_replaces_a_link_without_touching_its_target(tmp_path):
     if os.name == "nt":
         pytest.skip("Windows symlink privileges vary")

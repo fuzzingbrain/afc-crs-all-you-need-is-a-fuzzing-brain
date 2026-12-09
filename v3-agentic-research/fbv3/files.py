@@ -44,7 +44,7 @@ class RunStorageGuard:
                 os.fsync(stream.fileno())
         except BaseException as exc:
             self.release()
-            if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
                 self._stop(f"could not reserve result space at {self.path}: {exc.strerror}")
                 return
             raise
