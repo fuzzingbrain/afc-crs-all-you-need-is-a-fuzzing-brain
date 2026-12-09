@@ -112,6 +112,16 @@ def test_both_logins_are_left_alone(tmp_path, stub):
     assert t.agents.fallback is True
 
 
+def test_requested_daybreak_is_visible_in_preflight(tmp_path, stub, monkeypatch):
+    t = task(tmp_path, builder_image="img", runner_image="runner", agents={"codex_daybreak": True})
+    monkeypatch.setattr(runmod.auth, "check_codex_daybreak", lambda: "requested; provider verifies access")
+    result = runmod.preflight(t)
+    assert result.ok and "Codex Daybreak" in result.text()
+    stub["logins"].pop("codex")
+    result = runmod.preflight(t)
+    assert not result.ok and "no Codex backend" in result.text()
+
+
 def test_preflight_fails_without_docker(tmp_path, stub):
     stub["docker"] = (1, b"", b"Cannot connect to the Docker daemon")
     pre = runmod.preflight(task(tmp_path))

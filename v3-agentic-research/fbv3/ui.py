@@ -23,7 +23,10 @@ def run_overview(summary: dict) -> str:
                  + escape(str(refusal.get("role", ""))) + '</p><details><summary>Provider response</summary>'
                  '<div class="prose">' + escape(str(refusal.get("message", "")))
                  + '</div></details><p class="notice-foot">Your source snapshot, completed builds, '
-                 'and existing evidence remain available.</p></div></section>')
+                 'and existing evidence remain available.</p>'
+                 + ('<p class="notice-foot">For Codex, check your approved Daybreak access. '
+                    'Use <code>--daybreak</code> when starting a new run with an eligible account.</p>'
+                    if refusal.get("backend") == "codex" else '') + '</div></section>')
     elif filtered:
         alert = ('<section class="notice danger" role="alert"><div class="notice-icon">!</div><div>'
                  '<h2>Provider refusals limited this scan</h2><p>' + escape(str(filtered))

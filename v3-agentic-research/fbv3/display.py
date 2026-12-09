@@ -13,10 +13,12 @@ import textwrap
 
 def refusal_notice(detail: dict) -> str:
     message = re.sub(r"[\x00-\x1f\x7f]", " ", str(detail.get("message") or "The provider declined this security request."))
+    access = ("Codex access: https://chatgpt.com/cyber. Approved accounts can start a new run with --daybreak.\n"
+              if detail.get("backend") == "codex" else "")
     return ("\nSCAN STOPPED · SECURITY REFUSAL\n"
             f"Provider: {detail.get('backend', '?')}   Role: {detail.get('role', '?')}\n"
             + textwrap.fill(message, width=88) + "\n"
-            "Existing evidence and reports are preserved. Review the saved session before starting another run.\n")
+            "Existing evidence and reports are preserved. Review the saved session before starting another run.\n" + access)
 
 
 class ConsoleFormatter(logging.Formatter):

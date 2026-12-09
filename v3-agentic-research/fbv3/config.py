@@ -135,6 +135,7 @@ def _default_roles() -> dict[str, RoleConfig]:
 @dataclass
 class AgentsConfig:
     max_sessions: int = 1  # agent sessions in flight across the whole run
+    codex_daybreak: bool = False  # request the account's approved Codex Daybreak access
     fallback: bool = True  # retry on the other backend on rate limit / startup error
     alternate: tuple[str, ...] = ()  # roles that alternate claude/codex per session
     rate_limit_backoff_s: int = 300  # first wait when every backend is rate limited

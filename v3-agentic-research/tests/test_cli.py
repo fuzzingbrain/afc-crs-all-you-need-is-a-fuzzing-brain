@@ -15,6 +15,13 @@ def task(*argv):
     return cli.task_from_args(args)
 
 
+def test_daybreak_is_explicit_and_saved_in_the_task():
+    assert not task("--project", "p", "--image", "i").agents.codex_daybreak
+    assert task("--project", "p", "--image", "i", "--daybreak").to_dict()["agents"]["codex_daybreak"] is True
+    args = cli.build_parser().parse_args(["resume", "saved-run", "--daybreak", "--dry-run"])
+    assert args.daybreak
+
+
 def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkeypatch):
     config = tmp_path / "project/config/task.json"
     config.parent.mkdir(parents=True)

@@ -110,6 +110,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--mode", choices=("directed", "legacy", "baseline"),
                    help="directed (default), legacy (seed agent + fuzzer), baseline (fuzzer only)")
     g.add_argument("--backend", choices=("claude", "codex"), help="send every role to this backend")
+    g.add_argument("--daybreak", action="store_true", help="request Daybreak for Codex sessions (requires approved account access)")
     g.add_argument("--no-review", action="store_true", help="skip the harness reviewer agent")
     g.add_argument("--no-research", action="store_true", help="skip the API research agent")
     g.add_argument("--no-breaker", action="store_true", help="skip the frontier (breaker) agent")
@@ -268,6 +269,8 @@ def task_from_args(args) -> Task:
             roles.setdefault(role, {})["backend"] = args.backend
     if args.output:
         data["output"] = str(Path(args.output).resolve())
+    if getattr(args, "daybreak", False):
+        data.setdefault("agents", {})["codex_daybreak"] = True
     for item in args.set:
         _apply_set(data, item)
     if host_workspace:

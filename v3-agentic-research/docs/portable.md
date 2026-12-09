@@ -65,6 +65,22 @@ Use `import-login codex --from /path/to/auth.json` when the selected file is
 stored somewhere else. This works in both launchers, including paths with
 spaces or Unicode characters; credential contents never become command arguments.
 
+If your account has approved Daybreak access, pass `--daybreak` to `scan`,
+`check`, or `resume`. FBv3 then explicitly requests Daybreak on each Codex
+invocation, including inside the toolbox. Local Codex preferences are otherwise
+isolated from scans. For example:
+
+```bash
+./fbv3.sh scan targets/tinyexpr --backend codex --daybreak --budget 20
+```
+
+This option requires Codex CLI 0.163.0 or later and does not grant account
+access. Preflight checks the CLI version; the provider checks eligibility for
+the selected model and request. The setting is saved as
+`agents.codex_daybreak` in the task. Security refusals still stop the entire
+run immediately. See the [official CLI instructions](https://help.openai.com/en/articles/20001607-using-daybreak-in-codex-cli)
+and [Daybreak access information](https://help.openai.com/en/articles/20001258-openai-daybreak-trusted-access).
+
 ## First run on Windows
 
 Open PowerShell in `v3-agentic-research/` after starting Docker Desktop:

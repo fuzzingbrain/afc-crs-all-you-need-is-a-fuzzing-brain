@@ -80,6 +80,25 @@ def test_the_codex_command_line_wires_the_tool_server(tmp_path):
     assert argv[-1].startswith("SYSTEM") and argv[-1].endswith("TASK")  # codex has one prompt
 
 
+def test_daybreak_is_forwarded_without_loading_user_configuration(tmp_path):
+    for enabled in (False, True):
+        s = session(tmp_path, backend="codex", daybreak=enabled)
+        argv = s.codex_argv(s.dir / "ctx.json")
+        assert "--ignore-user-config" in argv
+        assert "daybreak=" + str(enabled).lower() in argv
+
+
+@pytest.mark.parametrize("version,accepted", [("codex-cli 0.162.0", False), ("codex-cli 0.163.0", True),
+                                               ("codex-cli 0.174.0", True), ("unknown", False)])
+def test_daybreak_checks_the_cli_version(monkeypatch, version, accepted):
+    monkeypatch.setattr(auth, "_run", lambda argv: (0, version))
+    if accepted:
+        assert "provider verifies account access" in auth.check_codex_daybreak()
+    else:
+        with pytest.raises(auth.SubscriptionError, match="0.163.0"):
+            auth.check_codex_daybreak()
+
+
 def test_an_unknown_backend_is_refused(tmp_path):
     with pytest.raises(ValueError, match="unknown backend"):
         session(tmp_path, backend="gemini").run()

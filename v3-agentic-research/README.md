@@ -337,6 +337,9 @@ FBv3 preserves existing evidence, records the provider's response, and returns
 a nonzero exit status. It never switches backends or continues baseline fuzzing
 after a security refusal. A valid CLI login does not guarantee that the provider
 accepts every security-analysis request.
+Accounts approved for Daybreak can add `--daybreak` to a scan or resume. FBv3
+checks the supported Codex CLI version and explicitly passes the selection to
+each Codex session; see [portable Daybreak setup](docs/portable.md#first-run-on-macos-or-linux).
 After a role fails before its first turn, the pool prefers the
 other available backend for that role for five minutes. It then retries the
 configured preference. Set `agents.role_failure_backoff_s=0` to disable this

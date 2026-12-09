@@ -155,6 +155,7 @@ class AgentPool:
                     role=role, backend=backend, session_root=session_root, system_prompt=system,
                     task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline}, tool_python=self.tool_python,
                     model=rc.model if backend == rc.backend else "",
+                    daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=stopped,
                 )

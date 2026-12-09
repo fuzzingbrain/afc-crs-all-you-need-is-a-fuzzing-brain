@@ -115,6 +115,7 @@ class Session:
     ctx: dict  # handed to the tool server
     tool_python: Path
     model: str = ""
+    daybreak: bool = False
     timeout_s: int = 900
     max_turns: int = 60
     stop_event: threading.Event | None = field(default=None, repr=False)
@@ -178,6 +179,7 @@ class Session:
             "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
             "--sandbox", "read-only",
             "--json",
+            "-c", "daybreak=" + str(self.daybreak).lower(),
             "-c", f"mcp_servers.fb.command={json.dumps(str(self.tool_python))}",
             "-c", "mcp_servers.fb.args=" + json.dumps([str(SERVER_SCRIPT), "--ctx", str(ctx_path)]),
             "-c", "mcp_servers.fb.startup_timeout_sec=60",

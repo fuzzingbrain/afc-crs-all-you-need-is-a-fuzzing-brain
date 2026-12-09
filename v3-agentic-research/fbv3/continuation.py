@@ -130,7 +130,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
 
 def command(args) -> int:
     from fbv3.run import Runner, preflight
-    task = prepare(Path(args.run_dir), targets=args.target, overrides=args.set, output=args.output or "",
+    overrides = [*(["agents.codex_daybreak=true"] if args.daybreak else []), *args.set]
+    task = prepare(Path(args.run_dir), targets=args.target, overrides=overrides, output=args.output or "",
                    duration=args.duration, budget=args.budget, mode=args.mode or "", backend=args.backend or "",
                    no_triage=args.no_triage, restart=args.restart)
     if args.dry_run:
@@ -166,6 +167,7 @@ def add_command(sub) -> None:
     parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     parser.add_argument("--mode", choices=("directed", "legacy", "baseline"))
     parser.add_argument("--backend", choices=("claude", "codex"))
+    parser.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
     parser.add_argument("--no-triage", action="store_true")
     parser.add_argument("--set", action="append", default=[], metavar="a.b=value")
     parser.add_argument("-o", "--output", help="new run directory")

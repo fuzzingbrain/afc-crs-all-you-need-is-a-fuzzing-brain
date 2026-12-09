@@ -104,6 +104,18 @@ def test_the_role_decides_the_backend():
                                                ("poc", "claude", "completed")]
 
 
+def test_daybreak_only_reaches_codex_sessions():
+    p, _ = pool(codex_daybreak=True)
+    created = []
+    def factory(**kwargs):
+        created.append(kwargs)
+        return FakeSession(**kwargs)
+    p._make = factory
+    go(p)
+    go(p, role="poc")
+    assert [item["daybreak"] for item in created] == [True, False]
+
+
 def test_a_content_filter_stops_the_whole_pool_without_fallback():
     p, store = pool()
     FakeSession.script = {("finder", "codex"): ["content_filtered"]}

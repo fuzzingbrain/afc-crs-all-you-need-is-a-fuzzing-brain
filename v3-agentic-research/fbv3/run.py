@@ -116,6 +116,13 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     if needs_agents:
         for backend, good, detail in _backends(task, deadline=deadline):
             checks.append((f"{backend} login", good, detail))
+        if task.agents.codex_daybreak:
+            def daybreak_check():
+                if "codex" not in task.backends_used():
+                    raise PreflightError("Daybreak was requested but no Codex backend is available")
+                with auth.deadline_scope(deadline):
+                    return auth.check_codex_daybreak()
+            check("Codex Daybreak", daybreak_check)
     for p in task.prebuilt:
         check(f"prebuilt {p.name}", lambda p=p: _check_prebuilt(p))
     for path in [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]:
