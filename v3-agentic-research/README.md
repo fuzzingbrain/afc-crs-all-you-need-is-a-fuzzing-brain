@@ -468,6 +468,11 @@ until the verifier has scored it:
 mapper --> finder --> verifier --> PoC agent
 ```
 
+When a verifier has already triggered the specific hypothesis, it can identify
+that crash by its returned signature. FBv3 independently replays the saved input
+and reuses it as the PoC only when the signature matches, saving another agent
+session. The resulting crash still goes through the full report triage gates.
+
 Coverage collection also uses the remaining stage budget. libFuzzer coverage
 builds replay saved corpus entries in a batch; a slow or crashing input falls
 back to bounded individual replay. The collection process has its own timeout
@@ -667,7 +672,8 @@ Per fuzz target:
 * **priority**: verify and PoC before new finders, false-positive seeds last,
   so hypotheses in flight finish instead of piling up;
 * a hypothesis walks `pending_verify → verifying → rejected | pending_poc →
-  generating_poc → poc_generated | poc_failed`;
+  generating_poc → poc_generated | poc_failed`; a verifier's explicitly linked,
+  independently replayed crash can move directly to `poc_generated`;
 * **only the orchestrator can promote a VH**: a PoC agent's claim is checked by
   reproducing its candidates in the runner image through the same monitor as
   the fuzzers. An agent cannot mark its own hypothesis solved.

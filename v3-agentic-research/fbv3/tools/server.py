@@ -519,19 +519,24 @@ def submit_vh(function_name: str, description: str, score: float, important_cont
 
 @recorded
 def submit_verdict(score: float, evidence: str, verification_notes: str, poc_guidance: str,
-                   description: str = "", important_controlflow: str = "") -> dict:
+                   description: str = "", important_controlflow: str = "", poc_signature: str = "") -> dict:
     """Finish verifying the VH with ONE call.
 
     score: 1.0 a sanitizer report was produced; 0.75-1 real, no report yet; 0.5-0.75 probably real;
     0.25-0.5 probably not; 0-0.25 not real (with evidence); 0 if the sanitizer cannot detect it.
     evidence: facts for and against, each with file:line or a reach_probe result. poc_guidance: how to
     trigger it, with ONE generator (`def generate(variant) -> bytes`) and how far it got.
-    description / important_controlflow: only to correct the VH's.
+    description / important_controlflow: only to correct the VH's. poc_signature: the exact
+    signature returned by run_target/reach_probe when you already triggered this specific VH.
+    The orchestrator must independently reproduce that signature before reusing the input as its PoC.
     """
+    if poc_signature and not re.fullmatch(r"[0-9a-f]{16}", poc_signature):
+        return {"ok": False, "error": "poc_signature must be the exact 16-character crash signature returned by a target run"}
     (_out() / "verdict.json").write_text(json.dumps({
         "ts": _now(), "vh_id": CTX.get("vh_id", ""), "score": max(0.0, min(1.0, float(score))),
         "evidence": evidence, "verification_notes": verification_notes, "poc_guidance": poc_guidance,
-        "description": description, "important_controlflow": important_controlflow}, indent=2) + "\n")
+        "description": description, "important_controlflow": important_controlflow,
+        "poc_signature": poc_signature}, indent=2) + "\n")
     return {"ok": True, "recorded": True}
 
 

@@ -20,7 +20,8 @@
   breaker lane keeps growing A. Every session goes through the AgentPool, so
   ``agents.max_sessions`` bounds the whole stage.
 * VH lifecycle is FBv2's: pending_verify -> verifying -> rejected | pending_poc
-  -> generating_poc -> poc_generated | poc_failed.
+  -> generating_poc -> poc_generated | poc_failed. An explicitly linked verifier
+  crash can go directly to poc_generated after independent replay.
 * A PoC agent's "crashed" counts only once the orchestrator has reproduced the
   crash itself, in the runner image, through the same crash monitor as the
   fuzzers: an agent cannot promote its own VH.
@@ -271,7 +272,7 @@ class DirectedRun:
     def _targets_str(self) -> str:
         return ", ".join(self.lg.entries) or self.lg.binary
 
-    def _harvest_crashes(self, result, vh_id: str | None = None) -> int:
+    def _harvest_crashes(self, result, vh_id: str | None = None) -> list[dict]:
         """Reproduce whatever a session crashed on while it worked.
 
         Any role can stumble on a crash -- a verifier running a candidate
@@ -281,8 +282,8 @@ class DirectedRun:
         session's scratch space.
         """
         if self._monitor is None or not result.session_id:
-            return 0
-        found = 0
+            return []
+        found = []
         for blob in sorted((result.out_dir / "crashing").glob("*.bin"))[:12]:
             if self._crash_limit.is_set():
                 break
@@ -290,7 +291,7 @@ class DirectedRun:
                 continue
             rec = self._monitor.handle(f"{result.role}_agent", blob, vh_id=vh_id)
             if rec is not None:
-                found += 1
+                found.append(rec)
                 poc_corpus = self._poc_corpus()
                 if poc_corpus.is_dir():  # let the PoC fuzzer mutate around it
                     shutil.copyfile(blob, poc_corpus / f"{result.role}-{blob.name}")
@@ -676,7 +677,7 @@ class DirectedRun:
                      "source, harness, and binary; do not inherit an earlier verdict:\n" +
                      json.dumps({key: vh.get(key) for key in ("evidence", "verification_notes", "poc_guidance")}, indent=2))
         res = self._session("verifier", system=system, task=task, subject=vh["function_name"], vh_id=vh_id)
-        self._harvest_crashes(res, vh_id)
+        reproduced = self._harvest_crashes(res, vh_id)
         verdict = _json(res.out_dir / "verdict.json") if res.session_id else {}
         if not verdict:
             self.store.update_vh(vh_id, verifier_session=res.session_id)
@@ -690,6 +691,15 @@ class DirectedRun:
             poc_guidance=verdict.get("poc_guidance", ""),
             description=verdict.get("description") or vh["description"],
             important_controlflow=verdict.get("important_controlflow") or vh["important_controlflow"])
+        claimed = verdict.get("poc_signature")
+        crash = next((item for item in reproduced if claimed and item["signature"] == claimed), None)
+        if score >= self.cfg.poc_threshold and crash is not None:
+            self.store.update_vh(vh_id, poc_status="crashed", poc_blob=crash["artifact"], crash_id=crash["crash_id"])
+            self.store.move_vh(vh_id, "poc_generated", session=res.session_id,
+                               reason=f"independently reproduced the verifier's claimed PoC {crash['signature']}: {crash['describe']}")
+            logger.info("%s: verifier %s -> score %.2f, retained reproduced PoC %s  (%.0fs, %d turns)",
+                        self.lg.name, vh["function_name"], score, crash["signature"], res.duration_s, res.turns)
+            return
         logger.info("%s: verifier %s -> score %.2f, %s  (%.0fs, %d turns)", self.lg.name,
                     vh["function_name"], score,
                     "PoC next" if score >= self.cfg.poc_threshold else "rejected",

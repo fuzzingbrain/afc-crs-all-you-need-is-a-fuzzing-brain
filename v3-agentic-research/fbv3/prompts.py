@@ -550,6 +550,9 @@ Steps:
    and against, each with file:line or a probe result), verification_notes and
    poc_guidance (how to trigger it, with ONE `def generate(variant) -> bytes`
    and how far it got). Correct the description/control flow only if wrong.
+   If your target run already triggered this specific VH, also give its exact
+   returned signature as poc_signature. The orchestrator will replay the saved
+   input and can retain it as the PoC without another generation session.
 
 Score: 1.0 a sanitizer report was produced; 0.75-1 real, no report yet;
 0.5-0.75 probably real; 0.25-0.5 probably not; 0-0.25 not real (with

@@ -296,9 +296,11 @@ def test_submit_vh_records_each_hypothesis(ctx):
 
 
 def test_submit_verdict_is_one_record(ctx):
-    server.submit_verdict(0.8, "evidence", "notes", "guidance")
+    assert not server.submit_verdict(0.8, "evidence", "notes", "guidance", poc_signature="invented")["ok"]
+    server.submit_verdict(0.8, "evidence", "notes", "guidance", poc_signature="a" * 16)
     v = out(ctx, "verdict.json")
     assert v["score"] == 0.8 and v["vh_id"] == "vh1" and v["poc_guidance"] == "guidance"
+    assert v["poc_signature"] == "a" * 16
 
 
 def test_create_poc_runs_three_variants_and_keeps_them(ctx):

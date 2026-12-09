@@ -99,8 +99,9 @@ class FakePool:
 class FakeMonitor:
     """Reproduces only the blobs listed in ``crashing``."""
 
-    def __init__(self, crashing=()):
+    def __init__(self, crashing=(), signature="abcd1234"):
         self.crashing = set(crashing)
+        self.signature = signature
         self.handled: list[tuple[str, str]] = []
         self.new_crashes = 0
         self.skipped: dict[str, int] = {}
@@ -110,7 +111,7 @@ class FakeMonitor:
         if Path(art).name not in self.crashing:
             return None
         self.new_crashes += 1
-        return {"crash_id": "c1", "new": True, "signature": "abcd1234", "key": "k",
+        return {"crash_id": "c1", "new": True, "signature": self.signature, "key": "k",
                 "crash_class": "heap-buffer-overflow", "describe": "wpng_byte at wpng.c:712",
                 "artifact": str(art)}
 
@@ -505,9 +506,34 @@ def test_a_crash_a_verifier_stumbled_on_is_reproduced_and_kept(tmp_path):
     pool.files["verifier"] = verdict_with_crash
     run._verify(vh)
     assert run._monitor.handled == [("verifier_agent", "sig-abc.bin")]
-    assert store.get_vh(vh)["status"] == "pending_poc"  # the PoC agent still has to own it
+    assert store.get_vh(vh)["status"] == "pending_poc"  # no explicit claim ties this crash to the VH
     # and the PoC fuzzer gets it to mutate around
     assert [p.name for p in run.ws.path("fuzz/poc/corpus").iterdir()] == ["verifier-sig-abc.bin"]
+
+
+@pytest.mark.parametrize("claim,reproduces,expected", [
+    ("a" * 16, True, "poc_generated"), ("b" * 16, True, "pending_poc"),
+    ("a" * 16, False, "pending_poc"), ("", True, "pending_poc")])
+def test_verifier_poc_reuse_requires_its_explicit_claim_and_independent_replay(tmp_path, claim, reproduces, expected):
+    run, pool, store = make(tmp_path)
+    run._monitor = FakeMonitor(crashing=["saved.bin"] if reproduces else [], signature="a" * 16)
+    vh = store.create_vh("fuzz", function_name="parse")
+    def submitted(out_dir):
+        directory = out_dir / "crashing"
+        directory.mkdir()
+        (directory / "saved.bin").write_bytes(b"reproduction input")
+        return verdict(1.0, poc_signature=claim)
+    pool.files["verifier"] = submitted
+    run._verify(vh)
+    row = store.get_vh(vh)
+    assert row["status"] == expected
+    assert run._monitor.handled == [("verifier_agent", "saved.bin")]
+    if expected == "poc_generated":
+        assert row["poc_status"] == "crashed" and row["crash_id"] == "c1"
+        assert Path(row["poc_blob"]).read_bytes() == b"reproduction input"
+        assert queued(run) == []
+    else:
+        assert len(queued(run)) == 1 and not row["poc_status"]
 
 
 def test_harvesting_is_quiet_when_a_session_crashed_on_nothing(tmp_path):
