@@ -66,7 +66,10 @@ feedback and fix-verification workflows are documented in
 The repository's GitHub Actions workflow runs launcher checks on Windows,
 macOS, and Linux, explicitly exercises Windows PowerShell 5.1 and the macOS
 system Bash, runs the native unit suite and actual toolbox test image, and
-executes the real Docker integration suite on Linux. A locally successful
+checks cancellation of real subprocess trees on all three platforms. Windows
+uses a kill-on-close Job Object, so timed-out Git transport children cannot
+keep the operation's output pipes open. The workflow also executes the real
+Docker integration suite on Linux. A locally successful
 Linux run does not establish that the hosted Windows/macOS jobs have passed;
 check their results for the commit being released.
 

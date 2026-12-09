@@ -35,9 +35,14 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
     """Cancel the isolated subprocess group, including Git transport helpers."""
     deadline = time.monotonic() + timeout
     remaining_timeout(1, deadline, stopped)
-    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
-                            env=env, start_new_session=os.name != "nt")
-    failure = None
+    job = None
+    if os.name == "nt":
+        from fbv3.windows_job import popen
+        proc, job = popen(argv, text=text, env=env)
+    else:
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+                                env=env, start_new_session=True)
+    failure, finished = None, False
     try:
         while True:
             if stopped is not None and stopped.is_set():
@@ -47,6 +52,7 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
                 raise subprocess.TimeoutExpired(argv, timeout)
             try:
                 stdout, stderr = proc.communicate(timeout=min(0.25, left))
+                finished = True
                 return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
             except subprocess.TimeoutExpired:
                 pass
@@ -55,12 +61,11 @@ def run_process(argv: list[str], *, timeout: float, stopped=None, text: bool = F
         raise
     finally:
         running = proc.poll() is None
-        if running:
+        if job is not None:
+            job.close()
+        elif running or not finished:
             try:
-                if os.name == "nt":
-                    proc.kill()
-                else:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
         if running or failure is not None:

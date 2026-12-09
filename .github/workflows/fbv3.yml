@@ -37,6 +37,8 @@ jobs:
         run: python -m pytest -q v3-agentic-research/tests/test_source.py -k "repository_selection or failed_fetch or repository_submodule_paths or selected_submodules_fetch or generic_remote_identity or non_github_source_identity"
       - name: Exercise report archive paths
         run: python -m pytest -q v3-agentic-research/tests/test_archive_paths.py
+      - name: Exercise cancellation of actual subprocess trees
+        run: python -m pytest -q v3-agentic-research/tests/test_process_tree.py
       - name: Exercise Windows PowerShell 5.1
         if: runner.os == 'Windows'
         shell: powershell
