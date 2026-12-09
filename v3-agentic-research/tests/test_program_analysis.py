@@ -221,6 +221,59 @@ def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_p
     store.close()
 
 
+def test_restart_reuses_validated_analysis_without_an_agent_session(tmp_path):
+    from fbv3.provenance import source_fingerprint
+    root = tmp_path / "run"
+    ws = Workspace(root / "shared", run_id="run").layout()
+    src = source(ws.path("src"))
+    prior = tmp_path / "old-analysis.json"
+    digest = source_fingerprint(src)
+    prior.write_text(json.dumps({"status": "completed", "analysis": submission(),
+        "source_version": {"source_content_sha256": digest}}))
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(src), "stages": ["analysis"],
+                          "analysis": {"initial_analysis": str(prior)}})
+    class Pool:
+        deadline = None
+        stopped = threading.Event()
+        def run(self, *args, **kwargs):
+            pytest.fail("reusing the exact completed analysis must not start an agent")
+    store = Store(root)
+    store.start_run("p", task.to_dict())
+    result = analysis.run(task, store, Pool(), ws, run_id=store.run_id, run_dir=root)
+    assert result["status"] == "completed" and not result["sessions"]
+    assert result["reused_from"] == str(prior)
+    assert result["source_version"]["source_content_sha256"] == digest
+    assert "parse_bytes" in (root / "results/program/program.md").read_text()
+    assert (root / "results/program/inventory.json").is_file()
+    store.close()
+
+
+@pytest.mark.parametrize("change", ["source", "digest", "citation", "status", "target", "disabled"])
+def test_restart_analysis_does_not_reuse_changed_or_unverified_context(tmp_path, change):
+    from fbv3.provenance import source_fingerprint
+    src = source(tmp_path / "src")
+    digest = source_fingerprint(src)
+    prior = tmp_path / "old-analysis.json"
+    value = {"status": "completed", "analysis": submission(),
+             "source_version": {"source_content_sha256": digest}}
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(src), "stages": ["analysis"],
+                          "analysis": {"initial_analysis": str(prior)}})
+    if change == "source":
+        (src / "api.c").write_text("int changed(void) { return 1; }\n")
+    elif change == "digest":
+        value["source_version"]["source_content_sha256"] = "0" * 64
+    elif change == "citation":
+        value["analysis"]["candidates"][0]["citations"] = ["missing.h:1"]
+    elif change == "status":
+        value["status"] = "incomplete"
+    elif change == "target":
+        task.targets = [Target("another_entry")]
+    else:
+        task.analysis.reuse_completed_analysis = False
+    prior.write_text(json.dumps(value))
+    assert not analysis._initial_analysis(task, src, digest)
+
+
 def test_analysis_tool_rejects_bad_evidence_before_saving(tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     source(ws / "src")

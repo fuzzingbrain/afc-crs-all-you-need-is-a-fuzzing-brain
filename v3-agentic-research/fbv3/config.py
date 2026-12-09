@@ -59,6 +59,7 @@ def map_task_paths(data: dict, convert) -> dict:
         fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir"), ("harness_sources", "corpus_dirs"))
     fields_in(result.get("directed"), arrays=("corpus_dirs",))
     fields_in(result.get("integrate"), ("initial_build",))
+    fields_in(result.get("analysis"), ("initial_analysis",))
     fields_in(result.get("triage"), ("policy_dir", "security_proxy"))
     return result
 
@@ -205,6 +206,8 @@ class IntegrateConfig:
 
 @dataclass
 class AnalysisConfig:
+    initial_analysis: str = ""  # previous completed architecture analysis for the same source
+    reuse_completed_analysis: bool = True
     timeout_s: int = 300
     max_rounds: int = 2
     max_candidates: int = 8

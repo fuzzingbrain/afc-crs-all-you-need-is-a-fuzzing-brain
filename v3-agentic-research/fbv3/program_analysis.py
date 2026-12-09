@@ -226,6 +226,30 @@ def research_for_target(run_dir: Path, source: Path, function: str, *, deadline=
             + json.dumps(candidate, ensure_ascii=False, indent=2) + "\n")
 
 
+def _initial_analysis(task, source: Path, digest: str, *, deadline=None) -> dict:
+    """Accept saved architecture facts only for their exact source and entries."""
+    cfg = task.analysis
+    if not cfg.reuse_completed_analysis or not cfg.initial_analysis:
+        return {}
+    from fbv3.provenance import source_fingerprint
+    try:
+        prior = json.loads(Path(cfg.initial_analysis).read_text(encoding="utf-8"))
+        if (prior.get("status") != "completed" or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or (prior.get("source_version") or {}).get("source_content_sha256") != digest
+                or source_fingerprint(source, deadline=deadline) != digest):
+            return {}
+        value = prior["analysis"]
+        available = {item["function"] for item in value.get("candidates") or []}
+        if any(target.function not in available for target in task.targets):
+            return {}
+        value = {**value, "candidates": value["candidates"][:cfg.max_candidates]}
+        if any(target.function not in {item["function"] for item in value["candidates"]} for target in task.targets):
+            return {}
+        return validate(value, source, cfg.max_candidates)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
 def targets(result: dict, limit: int) -> list[Target]:
     out = []
     for item in (result.get("analysis") or {}).get("candidates", [])[:limit]:
@@ -275,7 +299,15 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     digest = source_info.get("source_content_sha256") or source_fingerprint(source, deadline=deadline)
     result = {"status": "incomplete", "analysis": {}, "sessions": [],
               "source_version": {**git_metadata(source), "source_content_sha256": digest}}
+    reused = _initial_analysis(task, source, digest, deadline=deadline)
+    if reused:
+        result.update(status="completed", analysis=reused, reused_from=cfg.initial_analysis)
+        store.emit("program_analysis_reused", source=cfg.initial_analysis,
+                   source_content_sha256=digest)
+        logger.info("program analysis: reusing the completed analysis for this exact source snapshot")
     for _ in range(cfg.max_rounds):
+        if reused:
+            break
         if pool.stopped.is_set() or deadline - time.monotonic() < 5:
             break
         session = pool.run("program_analyst", scope="analysis", system=system, task=prompt,

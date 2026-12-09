@@ -130,9 +130,13 @@ def test_resume_restarts_interrupted_integration_from_its_latest_draft(tmp_path)
     draft.parent.mkdir(parents=True)
     payload = {"build_sh": "make", "harness_path": "fuzz/h.c", "harness_code": "void f() {}", "status": "building"}
     draft.write_text(json.dumps(payload))
+    analysis = root / "results/program/analysis.json"
+    analysis.parent.mkdir(parents=True, exist_ok=True)
+    analysis.write_text('{"status":"completed"}')
     task = continuation.prepare(root, budget=3, no_triage=True)
     assert task.parent_run_id == rid and "integrate" in task.stages
     assert task.integrate.initial_build == str(draft)
+    assert task.analysis.initial_analysis == str(analysis)
     assert task.source_dir == str(root / "shared/src") and task.prebuilt == []
     assert not task.triage.enabled and task.limits.wall_time_seconds == 180
     assert json.loads(draft.read_text()) == payload
