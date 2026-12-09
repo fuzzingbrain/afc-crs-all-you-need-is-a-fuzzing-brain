@@ -83,3 +83,59 @@ def test_public_reporter_feedback_preserves_evidence_without_creating_a_maintain
     assert previous[0]["directory"] + "/report.md" in delivered["names"]
     assert "results/feedback/" + imported[0]["id"] + ".json" in delivered["names"]
     assert hashlib.sha256((source / "result.json").read_bytes()).hexdigest() == before_source
+
+
+def test_real_maintainer_discussion_sync_is_repeatable_and_keeps_each_statement():
+    selected = os.environ.get("FBV3_TEST_MAINTAINER_CASE")
+    if not selected:
+        pytest.skip("set FBV3_TEST_MAINTAINER_CASE to independently reviewed discussion expectations")
+    case_path = Path(selected).resolve(strict=True)
+    case = json.loads(case_path.read_text())
+    source = (case_path.parent / case["run"]).resolve(strict=True)
+    before_source = hashlib.sha256((source / "result.json").read_bytes()).hexdigest()
+    expected = {item["url"]: item for item in case["statements"]}
+    assert expected and all(item["association"] in {"OWNER", "MEMBER", "COLLABORATOR"}
+                            for item in expected.values())
+    output = Path(os.environ.get("FBV3_TEST_REPORT_OUTPUT", "runs/report-tests")).resolve()
+    root = output / ("maintainer-" + uuid.uuid4().hex[:12])
+    root.mkdir(parents=True)
+    run = root / "run"
+    shutil.copytree(source, run, symlinks=True)
+    log = root / "commands.log"
+    assert_git_source(run / "shared/src", case["source_commit"])
+    finding_id = case["finding"]
+    finding = run / "results/findings" / finding_id
+    original = (finding / "crash_input.bin").read_bytes()
+    original_report = (finding / "report.md").read_bytes()
+    record = json.loads((finding / "triage.json").read_text())
+    policies = root / "policies"
+    run_cli("policy", "init", "--project", record["project"], "--src", run / "shared/src",
+            "--policy-dir", policies, log_path=log)
+    run_cli("feedback", run, finding_id, "--decision", "needs_information", "--url", next(iter(expected)),
+            "--policy-dir", policies, "--budget", "20", timeout=180, log_path=log)
+    sync = ("sync-feedback", run, "--finding", finding_id, "--policy-dir", policies, "--budget", "20", "--json")
+    first = json.loads(run_cli(*sync, timeout=300, log_path=log).stdout)
+    assert first["issues"] >= 1 and not first["errors"]
+    second = json.loads(run_cli(*sync, timeout=300, log_path=log).stdout)
+    assert second["added"] == 0 and not second["errors"]
+    saved = json.loads(run_cli("feedback", run, finding_id, "--list", log_path=log).stdout)
+    actual = {item["document"]["url"]: item for item in saved
+              if (item.get("document") or {}).get("url") in expected}
+    assert set(actual) == set(expected)
+    for url, item in actual.items():
+        doc, oracle = item["document"], expected[url]
+        assert doc["author"] == oracle["author"] and doc["author_association"] == oracle["association"]
+        assert doc["verified_maintainer"] is True
+        assert hashlib.sha256(doc["body"].encode()).hexdigest() == oracle["body_sha256"]
+    current = json.loads(run_cli("findings", run, finding_id, "--json", log_path=log).stdout)[0]
+    assert not current["reportable"] and "maintainer_feedback" in current["blocked_by"]
+    assert (finding / "crash_input.bin").read_bytes() == original
+    revisions = json.loads(run_cli("history", run, "--finding", finding_id, "--json", log_path=log).stdout)
+    first_id = actual[next(iter(expected))]["id"]
+    previous = next(item for item in revisions["revisions"] if item["feedback_id"] == first_id)
+    assert (run / previous["directory"] / "report.md").read_bytes() == original_report
+    archive = root / "maintainer-history.tar.gz"
+    run_cli("export", run, "--finding", finding_id, "--include-history", "-o", archive, log_path=log)
+    delivered = inspect_archive(archive)
+    assert all("results/feedback/" + item["id"] + ".json" in delivered["names"] for item in actual.values())
+    assert hashlib.sha256((source / "result.json").read_bytes()).hexdigest() == before_source

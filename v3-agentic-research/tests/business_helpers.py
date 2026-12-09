@@ -10,10 +10,50 @@ import hashlib
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 import tarfile
+import uuid
 from pathlib import Path, PurePosixPath
+
+
+def retain_acceptance_evidence(root, name, *, failed=False):
+    """Keep real Docker failures and crash evidence outside pytest retention."""
+    root = Path(root)
+    meaningful = failed or any(root.rglob("triage.json"))
+    if not meaningful:
+        meaningful = any(path.is_file() for path in root.rglob("crash-*")
+                         if "crashes" in path.parts)
+    if not meaningful:
+        for database in root.rglob("fbv3.sqlite"):
+            try:
+                with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as db:
+                    meaningful = db.execute("SELECT 1 FROM crashes LIMIT 1").fetchone() is not None
+            except sqlite3.Error:
+                # Preserve an unreadable real test database for investigation.
+                meaningful = True
+            if meaningful:
+                break
+    if not meaningful:
+        return None
+    destination = Path(os.environ.get("FBV3_TEST_ACCEPTANCE_EVIDENCE", "runs/acceptance-evidence")).resolve()
+    assert not destination.is_relative_to(root.resolve()), "evidence output must be outside pytest's temporary tree"
+    destination.mkdir(parents=True, exist_ok=True)
+    safe = "".join(character if character.isascii() and (character.isalnum() or character in "-_")
+                   else "_" for character in name)[:100]
+    archive = destination / (safe + "-" + uuid.uuid4().hex[:12] + ".tar.gz")
+    temporary = archive.with_suffix(".gz.partial")
+    try:
+        with tarfile.open(temporary, "w:gz", compresslevel=1) as output:
+            output.add(root, arcname="evidence")
+        temporary.replace(archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    Path(str(archive) + ".sha256").write_text(digest + "  " + archive.name + "\n")
+    return archive
 
 
 def run_cli(*args, cwd=None, timeout=120, log_path=None, expected=0, env=None):

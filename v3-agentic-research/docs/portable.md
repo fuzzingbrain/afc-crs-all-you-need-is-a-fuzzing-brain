@@ -201,6 +201,18 @@ and accumulated global/PoC corpus. The new report links to its parent run.
 resolved continuation task. Add `scan ... --corpus DIR` to start a new hunt
 with your own seeds; repeat the flag to import multiple directories. Seed
 contents are copied and deduplicated without modifying their originals.
+Targets that ship `<binary>.dict` automatically use that dictionary with
+libFuzzer or AFL++. AFL++ receives later generated seeds through a numbered
+peer queue and copies its discovered queue back into the saved corpus. This
+keeps directed inputs usable during the hunt and preserves engine discoveries
+for continuation.
+
+Before a scan or continuation starts, FBv3 checks the filesystem containing
+the selected output directory. With less than 256 MiB available it exits
+before starting agents or preparing images. This is a minimum reserve;
+source builds and saved reproduction files normally need several GiB.
+`doctor` also shows the available workspace space. After freeing space, use
+`recover RUN` for an interrupted scan, then `resume RUN` to continue it.
 
 Use `compare OLD_RUN NEW_RUN` to compare observed findings, current verification
 status, and coverage after a continuation or a new source revision. Either

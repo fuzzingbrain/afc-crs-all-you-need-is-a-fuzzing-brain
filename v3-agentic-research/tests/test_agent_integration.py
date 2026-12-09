@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import os
+import re
 import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 
 from business_helpers import assert_git_source, inspect_archive, run_cli
 
@@ -37,6 +40,8 @@ def test_real_source_to_verified_report():
     daybreak = os.environ.get("FBV3_TEST_AGENT_DAYBREAK", "0")
     assert daybreak in {"0", "1"}, "FBV3_TEST_AGENT_DAYBREAK must be 0 or 1"
     assert daybreak != "1" or backend == "codex", "Daybreak requires the Codex backend"
+    prepare_policy = os.environ.get("FBV3_TEST_AGENT_PREPARE_POLICY", "0")
+    assert prepare_policy in {"0", "1"}, "FBV3_TEST_AGENT_PREPARE_POLICY must be 0 or 1"
     budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
     minutes = float(budget)
     assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
@@ -48,6 +53,7 @@ def test_real_source_to_verified_report():
     run = root / (project + "-" + uuid.uuid4().hex[:12])
     archive = root / (run.name + ".tar.gz")
     log_path = root / (run.name + ".log")
+    policies = root / (run.name + "-policies")
 
     def invoke(*args):
         return run_cli(*args, timeout=max(180, int(minutes * 60) + 120), log_path=log_path)
@@ -55,6 +61,8 @@ def test_real_source_to_verified_report():
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
            "--profile", "small", "--budget", budget, "--duration", "180",
            "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
+           *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]
+             if prepare_policy == "1" else []),
            *(["--daybreak"] if daybreak == "1" else []), "-o", run)
     summary = json.loads((run / "result.json").read_text(encoding="utf-8"))
     assert summary["status"] == "completed", f"incomplete run: {run}"
@@ -72,6 +80,29 @@ def test_real_source_to_verified_report():
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
     assert summary["sessions"]["by_role"].get("reviewer", 0) > 0
     assert set(summary["sessions"]["by_backend"]) == {backend}
+    if prepare_policy == "1":
+        assert "policy" in summary["stages"] and summary["sessions"]["by_role"].get("policy_analyst", 0) > 0
+        derivation = json.loads((run / "results/policy/derivation.json").read_text())
+        assert derivation["status"] == "completed" and derivation["source_version"]["source_commit"] == revision
+        assert all(item["status"] == "pending_review" for item in derivation["proposals"])
+        proxy = Path(derivation["proxy"])
+        rules = yaml.safe_load(proxy.read_text())["rules"] if proxy.is_file() else []
+        assert {rule["id"] for rule in rules} == {item["id"] for item in derivation["proposals"]}
+        for rule in rules:
+            assert rule["reviewed"] is False
+            citation = re.fullmatch(r"DOC:([^#]+)#L([1-9][0-9]*)(?:-L?([1-9][0-9]*))?", rule["source"])
+            assert citation, "the isolated source-only policy needs a source-file citation"
+            relative, begin, end = citation.groups()
+            document = (run / "shared/src" / relative).resolve(strict=True)
+            assert document.is_relative_to((run / "shared/src").resolve())
+            contents = document.read_bytes()
+            assert hashlib.sha256(contents).hexdigest() == rule["source_sha256"]
+            excerpt = "\n".join(contents.decode("utf-8", "replace").splitlines()[int(begin)-1:int(end or begin)])
+            assert rule["quote"].strip() and rule["quote"].strip() in excerpt
+        checked = json.loads(run_cli("policy", "check", "--project", project,
+            "--src", run / "shared/src", "--policy-dir", policies,
+            expected=1 if rules else 0, log_path=log_path).stdout)
+        assert checked["active_rules"] == []
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
                for group in summary["logic_groups"]), f"no measured directed analysis: {run}"
     for name in ("report.md", "report.html", "summary.html", "results.sarif"):

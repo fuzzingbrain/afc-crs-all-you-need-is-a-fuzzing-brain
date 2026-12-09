@@ -48,6 +48,11 @@ continue the hunt, and deliver an archive to an offline recipient. A separate
 standard-library reader recomputes every archive digest. Transit corruption
 must be rejected, and unpublished session data must stay out of the export.
 It also checks real UBSan, MSan, and AFL builds through scan and continuation.
+Each engine must load the target's saved `.dict` file, including after a
+continuation. A separate real AFL test publishes a seed after initialization
+with an old modification time and observes the engine opening the numbered
+peer input through Linux inotify. It then independently hashes the AFL queue
+and requires every final input in the saved corpus.
 The pinned Alpine image provides an incompatible runtime: Docker's own loader
 failure must become an incomplete scan with its log retained in the archive.
 Controlled provider executables replay fixed refusal events through a real CLI
@@ -66,6 +71,12 @@ Every toolbox build independently compares the installed wheel's Python files
 with the selected source and exercises its console entry point from an unrelated
 directory. The toolbox test stage removes the source package before running the
 ordinary suite, so missing wheel contents cannot be hidden by checkout imports.
+The toolbox CI also invokes the installed CLI with its output on an actual
+32 MiB Docker tmpfs. The scan must reject that filesystem before checking
+provider logins or preparing images, preserve existing customer files, and
+leave no partially initialized run directory. The check then fills only that
+dedicated tmpfs, verifies that a real `ENOSPC` cannot truncate existing metadata,
+frees the test space, and publishes a complete replacement.
 
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying
@@ -75,6 +86,11 @@ their own run labels. To use an existing compatible OSS-Fuzz zlib image, set
 business acceptance suite requires the pinned fixture built above.
 An explicitly selected image must be available; otherwise the integration
 suite fails instead of reporting an entirely skipped successful run.
+When a real Docker test fails or its saved run contains a crash, its complete
+temporary directory is retained as a compressed archive with a SHA-256 sidecar
+under `runs/acceptance-evidence/`. Set `FBV3_TEST_ACCEPTANCE_EVIDENCE` to choose
+another durable directory. These private archives include the original builds,
+inputs, logs, and reports; they must not be committed or published as CI artifacts.
 
 For a complete source-to-report check, use a real checkout and the portable
 instructions in [portable.md](portable.md). Keep a finite whole-run budget:
@@ -113,7 +129,10 @@ Use `claude` instead of `codex` to exercise that provider. Set
 `FBV3_TEST_AGENT_PROJECT=tinyexpr` or
 `FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser or
 C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
-from the upstream public APIs. Backend fallback is
+from the upstream public APIs. Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
+derive a policy from the real source. The test independently checks every
+proposed source quotation and document hash, and requires explicit review
+before any proposal becomes active. Backend fallback is
 disabled so the test verifies that the selected CLI can handle every role. Each invocation gets
 a unique directory under `runs/agent-tests/`; set `FBV3_TEST_AGENT_OUTPUT` to
 choose a different evidence directory. The test retains the complete run and
@@ -164,6 +183,13 @@ input, blocks submission while feedback is unanswered, rejects an attempted
 maintainer rule, and exports the preserved history. It only reads upstream;
 it never posts an issue or comment. A changed upstream statement invalidates
 the recorded expectation and needs independent review before updating the case.
+
+For verified maintainer discussion sync, set `FBV3_TEST_MAINTAINER_CASE` to a
+separate private JSON containing `run`, `source_commit`, `finding`, and
+`statements`. Each statement records an independently checked `url`, `author`,
+`association`, and `body_sha256`. The same test module imports the real comments,
+syncs twice, checks that the second sync adds nothing, and exports each retained
+statement with the original report history. This case also remains outside Git.
 
 The optional `tests/test_real_image_transfer.py` accepts
 `FBV3_TEST_IMAGE_REPORT=/path/to/completed-clean-run`. It exports the run's

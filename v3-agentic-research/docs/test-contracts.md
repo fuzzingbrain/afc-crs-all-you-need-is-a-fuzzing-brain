@@ -11,13 +11,16 @@ The December 2026 audit started with 56 modules and 830 test functions. Every
 module was assigned to a business obligation below; the added acceptance
 modules close gaps without discarding useful deterministic boundary tests.
 See [testing.md](testing.md) for executable commands and private-evidence rules.
+Real Docker test failures and crash-bearing runs are archived outside pytest's
+temporary-directory retention, so a later successful test cannot erase the
+reproduction material.
 
 | Business obligation | Fast regression modules (`test_*.py`) | Independent acceptance evidence |
 | --- | --- | --- |
 | A user can install, configure, and invoke the same workflow on each supported host. | `config`, `cli`, `commands`, `container_cli`, `resources`, `display`, `portable_launcher` | Actual Bash and PowerShell argument round trips; hosted Windows/macOS/Linux jobs; real toolbox image and nested engine; independent installed-wheel file comparison and CLI checks; full toolbox suite with the source package removed. |
 | The report identifies the exact selected source, and entry selection is supported by that source. | `source`, `provenance_links`, `program_analysis` | Real Git repositories/worktrees/submodules; pinned upstream jsmn; Git independently verifies the frozen revision and tracked files. |
 | An accepted harness compiles, obeys the API contract, and executes the selected entry. | `builder`, `integrate`, `harness_pipeline`, `harness_checks`, `entry_reachability` | Unchanged pinned zlib builds; real debugger hit/miss; independent LLVM export from the saved binary; separate reviewer in pinned C and C++ source-to-report runs, with public API entry expectations from upstream. |
-| Directed work spends its budget productively and preserves actual crash inputs. | `directed_loop`, `coverage_index`, `crash_monitor`, `collect_crashes` | Real libFuzzer execution, measured coverage and corpus; UBSan/MSan/AFL scans and continuations against pinned zlib, with runtime symbols and engine-produced output; source-to-report subscription run; real retained crash replay. Scripted clocks remain useful for scheduler edge cases. |
+| Directed work spends its budget productively and preserves actual crash inputs. | `directed_loop`, `coverage_index`, `crash_monitor`, `collect_crashes`, `afl_business` | Real libFuzzer execution, measured coverage and corpus; UBSan/MSan/AFL scans and continuations against pinned zlib, with runtime symbols, engine-produced output, and dictionary loading; a kernel event observes AFL opening a late input, then independent hashes check its final saved queue; source-to-report subscription run; real retained crash replay. Scripted clocks remain useful for scheduler edge cases. |
 | Provider refusal, timeout, and tool boundaries behave correctly without silently changing authorization or losing evidence. | `pool`, `session`, `prompts`, `tool_server` | Real subprocess-tree tests and separate single-provider acceptance runs. Public CLI scans consume fixed provider refusal events through real subprocesses and Docker workspaces, then independently check the call count and exported result. No test asks a real provider to induce a refusal. Prompt-text checks alone do not prove model behavior. |
 | A finding is technically confirmed only when independent evidence supports it. | `triage`, `evidence`, `replay`, `minimize`, `verify_fix`, `findings`, `reporting_contract` | Real retained upstream finding: original harness replay, production rebuild/replay, a smaller input with three matching located sanitizer traces, and three fresh clean executions after an upstream fix. Public CLI contract tests remove each mandatory review obligation independently. |
 | Existing upstream issues, scope decisions, and maintainer feedback cannot disappear or become a new report by default. | `policy`, `upstream_patches`, `disclosure`, `finding_updates`, `history` | Reviewed external case expectations; known-issue submission hold; exact source and patch hashes. A real public issue is imported through the CLI into a copy of a completed scan; independent author/body expectations, retained history, and rejection of an unverified maintainer rule are checked. HTTP simulations cover rate limits, incomplete searches, changed PR heads, and edited/deleted comments. |
@@ -50,6 +53,14 @@ Linux `personality` values that add `ADDR_NO_RANDOMIZE`. The real Docker test
 checks the syscall result and that seccomp remains enabled; pinned zlib must
 then actually initialize libFuzzer under MSan. Standalone replay scripts carry
 the same profile and its Apache-2.0 license. No host sysctl change is needed.
+
+The audit itself encountered a full shared disk. The installed-toolbox check
+now uses a real 32 MiB tmpfs to require a clear refusal to start in an undersized
+output filesystem. Existing customer data must remain unchanged, and no model
+login, image preparation, or partial run may begin. Filling that dedicated
+filesystem also verifies that the kernel's real `ENOSPC` leaves previously
+published metadata intact. The ordinary `recover`
+workflow remains necessary if another workload fills the disk during a scan.
 
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least
