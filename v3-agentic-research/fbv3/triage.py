@@ -561,6 +561,9 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              "- `build_recipe.json`: original build settings and harness provenance",
              "- `inputs/`: preserved crash variants", "- `../../environment/`: source snapshot and image identities", ""]
     audit = record.get("path_audit") or {}
+    for attempt in record.get("reproduction_attempts") or []:
+        lines += [f"- `{attempt['directory']}/`: saved reproduction attempt and logs "
+                  "(independent verification is recorded separately)"]
     lines += ["## Upstream verification", "", "### Crash-path audit", ""]
     for key in ("P1", "P2", "P3", "P4"):
         item = (audit.get("principles") or {}).get(key, {})
@@ -867,7 +870,7 @@ class TriageStage:
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
-            feedback, data = "", {}
+            feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, cfg.max_rounds + 1):
                 self._timeout(1)
                 result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback, deadline=self.deadline,
@@ -881,11 +884,37 @@ class TriageStage:
                          "security_rule_ids": [r["id"] for r in contract["active_rules"]],
                          "feedback_ids": [item["id"] for item in upstream_feedback],
                          "existing_issue_urls": [item["url"] for item in lookup["candidates"]]})
-                data = _read(result.out_dir / "triage.json") if result.session_id else {}
-                rid = data.get("reproduction_id", "")
+                submitted = _read(result.out_dir / "triage.json") if result.session_id else {}
+                rid = submitted.get("reproduction_id", "")
                 attempted = (_read(result.out_dir / "reproductions" / rid / "result.json")
                              if re.fullmatch(r"[0-9a-f]{32}", rid) else {})
-                if data.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
+                if submitted:
+                    data, selected_result = submitted, result
+                    rec["analysis"], rec["session_id"] = data, result.session_id
+                    rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
+                    rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"
+                        and audit_passed(audit) and rec["stable_replay"]["passed"]
+                        and data.get("root_cause") and data.get("harness_review"))
+                    if upstream_feedback:
+                        resolution = upstream.evaluate_feedback(upstream_feedback, data.get("feedback_responses") or [])
+                        rec["feedback_resolution"] = resolution
+                        rec["feedback_pending"] = bool(resolution["unanswered"] or resolution["errors"])
+                    if re.fullmatch(r"[0-9a-f]{32}", rid):
+                        source_attempt = result.out_dir / "reproductions" / rid
+                        saved_attempt = dest / "reproduction_attempts" / rid
+                        if (source_attempt / "bundle/reproduce.sh").is_file() and not saved_attempt.exists():
+                            saved_attempt.mkdir(parents=True)
+                            snapshot_bundle(source_attempt / "bundle", saved_attempt / "bundle")
+                            for name in ("result.json", "command.json", "stdout.log", "stderr.log", "output.log"):
+                                if (source_attempt / name).is_file():
+                                    shutil.copy2(source_attempt / name, saved_attempt / name)
+                            rec.setdefault("reproduction_attempts", []).append({"id": rid,
+                                "session_id": result.session_id, "directory": str(saved_attempt.relative_to(dest)),
+                                "matched": bool(attempted.get("matched"))})
+                    # Checkpoint before a retry can exhaust the remaining budget.
+                    write_finding(dest, rec, crash, env)
+                    self.store.set_triage(fid, lg.name, rec["status"], rec)
+                if submitted.get("verdict") == "harness_issue" or attempted.get("matched") or not result.session_id:
                     break
                 previous_session = ws.to_container(result.out_dir.parent)
                 feedback = (f"\n\nPrevious attempt {attempt_no} ({result.status}) did not submit a verified "
@@ -893,24 +922,14 @@ class TriageStage:
                             "and copy useful files from its work directory into your own work/reproducer. "
                             "Call verify_reproducer('reproducer'), then submit_triage even if it fails.\n"
                             f"Previous answer: {result.final_text}\n"
-                            f"Previous submission: {json.dumps(data)}\n")
-            rec["analysis"], rec["session_id"] = data, result.session_id
-            if upstream_feedback:
-                resolution = upstream.evaluate_feedback(upstream_feedback, data.get("feedback_responses") or [])
-                rec["feedback_resolution"] = resolution
-                rec["feedback_pending"] = bool(resolution["unanswered"] or resolution["errors"])
-            if result.session_id:
-                rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
-            rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"
-                                         and audit_passed(audit) and rec["stable_replay"]["passed"]
-                                         and data.get("root_cause") and data.get("harness_review"))
+                            f"Previous submission: {json.dumps(submitted)}\n")
             rec["policy_proposals"].extend(upstream.propose_rules(proxy, self.task.project, self.source,
                                                                   data.get("policy_candidates") or []))
             if data.get("verdict") == "harness_issue":
                 rec["status"], rec["reason"] = "harness_issue", data.get("harness_review", "")
             rid = data.get("reproduction_id", "")
-            if re.fullmatch(r"[0-9a-f]{32}", rid):
-                attempt = result.out_dir / "reproductions" / rid
+            if selected_result is not None and re.fullmatch(r"[0-9a-f]{32}", rid):
+                attempt = selected_result.out_dir / "reproductions" / rid
                 if (attempt / "bundle" / "reproduce.sh").is_file():
                     shutil.copytree(attempt / "bundle", dest / "reproducer", dirs_exist_ok=True)
                     verified = run_reproducer(image=image, source=self.source, artifact=dest / "crash_input.bin",

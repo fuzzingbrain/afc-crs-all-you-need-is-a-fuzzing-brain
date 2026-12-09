@@ -439,6 +439,27 @@ def test_reproduction_retries_keep_the_prior_disclosure_record(tmp_path, monkeyp
     assert checked == ["submitted"]
 
 
+def test_interrupted_retry_preserves_submitted_analysis_and_reproducer(tmp_path, monkeypatch):
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review",
+                                      stop_after_submission=True)
+    record = records[0]
+    assert record["triage_state"] == "interrupted" and record["basic_verified"]
+    assert record["analysis"]["root_cause"] == "parse.c:42"
+    assert record["session_id"] == "test"
+    saved = tmp_path / "run/results/findings" / record["id"] / record["reproduction_attempts"][0]["directory"]
+    assert (saved / "bundle/reproduce.sh").read_text() == "exit 0\n"
+    assert json.loads((saved / "result.json").read_text()) == {"matched": False}
+    assert not record["production_verified"] and summary["reportable_bugs"] == 0
+
+
+def test_missing_retry_submission_keeps_the_previous_valid_result(tmp_path, monkeypatch):
+    records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review",
+                                 missing_later_submission=True)
+    assert records[0]["analysis"]["title"] == "Finding"
+    assert records[0]["basic_verified"]
+    assert len(records[0]["reproduction_attempts"]) == 1
+
+
 def test_failed_original_replay_does_not_clear_unanswered_feedback(tmp_path, monkeypatch):
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "not_reproduced",
                     feedback_response="", replay_matches=False)
@@ -463,7 +484,8 @@ def test_exhausted_production_build_failure_is_not_harness_only(tmp_path, monkey
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False, feedback_response=None,
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
                     prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None,
-                    replay_failure=None, production_failure=""):
+                    replay_failure=None, production_failure="", stop_after_submission=False,
+                    missing_later_submission=False):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -528,6 +550,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
 
     class Pool:
         n = 0
+        submissions = 0
 
         def run(self, *args, **kw):
             self.n += 1
@@ -540,6 +563,9 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 if mutate_bundle:
                     (Path(kw["ctx"]["production_bundle"]) / "reproduce.sh").write_text("changed during review\n")
                 return SimpleNamespace(session_id="production-review", out_dir=root, status="completed", final_text="")
+            self.submissions += 1
+            if missing_later_submission and self.submissions > 1:
+                return SimpleNamespace(session_id="empty", out_dir=root, status="completed", final_text="")
             bundle = root / "reproductions" / ("a" * 32) / "bundle"
             bundle.mkdir(parents=True)
             (bundle / "reproduce.sh").write_text("exit 0\n")
@@ -553,6 +579,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     for fid in kw["ctx"].get("feedback_ids", [])] if feedback_response else [],
                 "existing_issues": existing_issues or [],
                 "security_assessment": {"attacker_controlled": True, "evidence": "public parser consumes the input"}})
+            if stop_after_submission:
+                stopped.set()
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")
 
     lg = LogicGroup("fuzz", "fuzz", out, harness_sources=[harness])
@@ -564,7 +592,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure)
+    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure) or stop_after_submission
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()
