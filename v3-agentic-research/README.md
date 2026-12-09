@@ -43,7 +43,10 @@ feedback to `runs/fbv3-dashboard.html`. If an orchestrator was killed or its hos
 restarted, use `fbv3 recover runs/my-library` before resuming. Recovery refuses
 a live scan, stops only verified process groups and containers belonging to
 that run, preserves all saved evidence, and writes an incomplete report.
-`resume` reuses accepted builds and corpus when available. If source integration
+`resume` reuses usable builds and corpus when available. It carries unfinished
+hypotheses into independent verification, before new function analysis, and saves
+their original records in `results/continuation.json`. A previous verdict or PoC
+claim is never treated as proof in the new run. If source integration
 was interrupted before any build passed, it restarts the original stages from
 the saved source and latest build draft. Use `resume RUN --restart` to request
 that fresh integration explicitly; all build and instrumentation gates run again.

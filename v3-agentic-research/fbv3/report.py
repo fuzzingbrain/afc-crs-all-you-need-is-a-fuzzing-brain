@@ -103,6 +103,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     operation = current_operation(store)
     refusal_rows = store._rows("SELECT value FROM run_metadata WHERE key='provider_refusal'")
     refusal = json.loads(refusal_rows[0]["value"]) if refusal_rows else None
+    continuation_rows = store._rows("SELECT value FROM run_metadata WHERE key='continuation_imported'")
     try:
         source_info = json.loads((Path(store.run_dir) / "results/source.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, AttributeError):
@@ -127,6 +128,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
+        "continued_hypotheses": int(continuation_rows[0]["value"]) if continuation_rows else 0,
         "name": run.get("name", ""),
         "project": json.loads(run.get("task") or "{}").get("project", ""),
         "source": source_info,
@@ -228,6 +230,8 @@ def render(summary: dict) -> str:
              + f"   {s['elapsed_minutes']} min   stages: {', '.join(s['stages']) or '-'}"]
     if s.get("parent_run_id"):
         lines.append("continued from: " + s["parent_run_id"])
+        if s.get("continued_hypotheses"):
+            lines.append(f"unfinished hypotheses carried forward for verification: {s['continued_hypotheses']}")
     if s.get("provider_refusal"):
         from fbv3.display import refusal_notice
         lines.insert(0, refusal_notice(s["provider_refusal"]))
@@ -378,6 +382,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                  + (" (modified working tree)" if source.get("source_dirty") else ""))
     if summary.get("parent_run_id"):
         L.append(f"- continued from run: `{summary['parent_run_id']}`")
+        if summary.get("continued_hypotheses"):
+            L.append(f"- unfinished hypotheses: {summary['continued_hypotheses']} ([provenance](results/continuation.json))")
     L.append("")
 
     crashes = store.crashes()

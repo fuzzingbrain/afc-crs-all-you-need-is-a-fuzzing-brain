@@ -181,12 +181,13 @@ def test_a_rejected_vh_goes_to_the_fp_seed_lane(tmp_path):
     assert [i[0] for i in items] == [2]  # the fp-seed priority, behind every bug task
 
 
-def test_a_verifier_that_submits_nothing_rejects_the_vh(tmp_path):
+def test_a_verifier_that_submits_nothing_leaves_the_vh_pending(tmp_path):
     run, pool, store = make(tmp_path)
     vh = store.create_vh("fuzz", function_name="deflate")
     pool.status["verifier"] = "timeout"
     run._verify(vh)
-    assert store.get_vh(vh)["status"] == "rejected"
+    assert store.get_vh(vh)["status"] == "pending_verify"
+    assert store.get_vh(vh)["score"] is None
     assert "no verdict" in store.vh_events(vh)[-1]["reason"]
 
 

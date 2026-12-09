@@ -422,6 +422,10 @@ class Runner:
             if "directed" in task.stages and not self.stop.is_set():
                 self._stages.append("directed")
                 groups = self._logic_groups(harnesses)
+                from fbv3.continuation import import_pending
+                continued = import_pending(task, self.store, groups)
+                if continued:
+                    logger.info("continued %d unfinished hypothesis(es) for independent verification", continued)
                 if not groups:
                     status = "incomplete"
                     end_reason = "no usable fuzz target for the directed stage"

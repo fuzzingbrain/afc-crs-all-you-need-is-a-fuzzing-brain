@@ -35,7 +35,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             raise ConfigError("--restart needs a source integration run and cannot be combined with --target")
         metadata = {p.name: {"target": p.name, "binary": p.binary, "sanitizer": p.sanitizer,
                             "entries": p.entries, "notes": p.description} for p in original.prebuilt}
-        metadata.update({h["target"]: h for h in store.harnesses() if h["status"] in ("accepted", "integrated")})
+        metadata.update({h["target"]: h for h in store.harnesses()
+                         if h["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated")})
         for group in old.get("logic_groups", []):
             metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
         # An improved harness supersedes the integrator's initial binary.
@@ -83,7 +84,8 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         destination = Path(output).resolve() if output else root.with_name(root.name + "-continue-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
         if destination.is_relative_to(root):
             raise ConfigError("write the continuation outside the previous run directory")
-        data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"], output=str(destination),
+        data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"],
+                    parent_run_dir="" if restart else str(root), output=str(destination),
                     stages=["directed"], targets=[], prebuilt=prebuilt, source_dir=str(source),
                     builder_image=original.builder_image or original.integrate.base_image)
         if restart:
@@ -126,6 +128,52 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         return Task.from_dict(data)
     finally:
         store.close()
+
+
+def import_pending(task: Task, store: Store, groups) -> int:
+    """Copy unfinished leads as unverified work, retaining the original record."""
+    if not task.parent_run_dir or not task.parent_run_id:
+        return 0
+    import sqlite3
+    from fbv3.files import atomic_text
+
+    root = Path(task.parent_run_dir).resolve()
+    database = root / "fbv3.sqlite"
+    if not database.is_file():
+        raise ConfigError(f"the continuation database is missing: {database}")
+    if store._rows("SELECT value FROM run_metadata WHERE key='continuation_imported'"):
+        return 0
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as previous:
+        previous.row_factory = sqlite3.Row
+        parent = previous.execute("SELECT id,status FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
+        if not parent or parent["id"] != task.parent_run_id or parent["status"] == "running":
+            raise ConfigError("the continuation source is not the selected finished run")
+        names = {group.name for group in groups}
+        pending = [dict(row) for row in previous.execute(
+            "SELECT * FROM vhs WHERE status IN ('pending_verify','verifying','pending_poc','generating_poc','poc_failed') "
+            "ORDER BY created_at,id") if row["lg"] in names]
+    # Reuse source-grounded architecture context only for the same saved tree.
+    if task.source_dir and Path(task.source_dir).resolve() == (root / "shared/src").resolve():
+        for name in ("analysis.json", "inventory.json", "program.md"):
+            path = root / "results/program" / name
+            if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
+                atomic_text(Path(store.run_dir) / "results/program" / name, path.read_text(encoding="utf-8"))
+    imported = []
+    fields = ("function_name", "function_file", "description", "finder_score", "important_controlflow",
+              "sink_code", "sink_line")
+    for row in pending:
+        identifier = store.create_vh(row["lg"], **{key: row.get(key) for key in fields})
+        store.update_vh(identifier, evidence=row.get("evidence") or "",
+                        verification_notes=row.get("verification_notes") or "",
+                        poc_guidance=row.get("poc_guidance") or "")
+        origin = {"parent_run_id": task.parent_run_id, "parent_vh_id": row["id"],
+                  "parent_status": row["status"], "vh_id": identifier, "lg": row["lg"], "record": row}
+        imported.append(origin)
+        store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
+    record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported}
+    atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
+    store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
+    return len(imported)
 
 
 def command(args) -> int:

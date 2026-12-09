@@ -131,6 +131,8 @@ class DirectedRun:
         self.src_dir, self.llvm_dir = src_dir, llvm_dir
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, src_dir)
+        from fbv3.program_analysis import context
+        self.policy_context += context(Path(store.run_dir))
         self.ws = Workspace(root=lg_root.resolve(), run_id=run_id)
         self.ws_image = ws_image
         self.stop_flag = stop or threading.Event()
@@ -633,9 +635,18 @@ class DirectedRun:
             description=vh["description"], controlflow=vh["important_controlflow"] or "(none given)",
             finder_score=vh["finder_score"], sink_code=vh["sink_code"] or "(not given)",
             sink_line=vh["sink_line"])
+        if any(vh.get(key) for key in ("evidence", "verification_notes", "poc_guidance")):
+            task += ("\n\nPrevious work, retained only as unverified leads. Independently check it against the current "
+                     "source, harness, and binary; do not inherit an earlier verdict:\n" +
+                     json.dumps({key: vh.get(key) for key in ("evidence", "verification_notes", "poc_guidance")}, indent=2))
         res = self._session("verifier", system=system, task=task, subject=vh["function_name"], vh_id=vh_id)
         self._harvest_crashes(res, vh_id)
         verdict = _json(res.out_dir / "verdict.json") if res.session_id else {}
+        if not verdict:
+            self.store.update_vh(vh_id, verifier_session=res.session_id)
+            self.store.move_vh(vh_id, "pending_verify", session=res.session_id,
+                               reason=f"the verifier submitted no verdict (session {res.status})")
+            return
         score = float(verdict.get("score", 0.0))
         self.store.update_vh(
             vh_id, verifier_session=res.session_id, score=score, evidence=verdict.get("evidence", ""),
@@ -643,10 +654,6 @@ class DirectedRun:
             poc_guidance=verdict.get("poc_guidance", ""),
             description=verdict.get("description") or vh["description"],
             important_controlflow=verdict.get("important_controlflow") or vh["important_controlflow"])
-        if not verdict:
-            self.store.move_vh(vh_id, "rejected", session=res.session_id,
-                               reason=f"the verifier submitted no verdict (session {res.status})")
-            return
         logger.info("%s: verifier %s -> score %.2f, %s  (%.0fs, %d turns)", self.lg.name,
                     vh["function_name"], score,
                     "PoC next" if score >= self.cfg.poc_threshold else "rejected",
@@ -869,6 +876,9 @@ class DirectedRun:
             elif seeding and not afl:
                 self._seed_agent()
             if self.cfg.mode == "directed":
+                for vh in self.store.vhs(self.lg.name):
+                    if vh["status"] == "pending_verify":
+                        self._enqueue(PRIO_VERIFY, self._verify, vh["id"])
                 self._fill_queue(self._mapper())
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()

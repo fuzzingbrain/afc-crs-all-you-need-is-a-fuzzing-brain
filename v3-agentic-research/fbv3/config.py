@@ -53,7 +53,7 @@ def map_task_paths(data: dict, convert) -> dict:
             if isinstance(section.get(key), (list, tuple)):
                 section[key] = [convert(value) if isinstance(value, str) and value else value for value in section[key]]
 
-    fields_in(result, ("source_dir", "output"))
+    fields_in(result, ("source_dir", "output", "parent_run_dir"))
     prebuilt_items = result.get("prebuilt")
     for prebuilt in prebuilt_items if isinstance(prebuilt_items, (list, tuple)) else []:
         fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir"), ("harness_sources", "corpus_dirs"))
@@ -298,6 +298,7 @@ class Task:
     project: str
     resource_profile: str = "standard"
     parent_run_id: str = ""  # previous run whose builds/corpus this run continues
+    parent_run_dir: str = ""  # saved run containing unfinished hypotheses
     builder_image: str = ""  # OSS-Fuzz project image (has /src and build.sh)
     runner_image: str = "gcr.io/oss-fuzz-base/base-runner:latest"
     language: str = "c"
@@ -402,8 +403,8 @@ class Task:
         if needs_image and not self.builder_image and "integrate" not in self.stages:
             raise ConfigError(f"the {'/'.join(sorted(needs_image))} stage(s) need builder_image (an "
                               "OSS-Fuzz project image), or the integrate stage to build the tree")
-        if "harness" in self.stages and not self.targets and not {"discovery", "integrate"} & set(self.stages):
-            raise ConfigError("the harness stage needs targets, or the discovery stage to find them")
+        if "harness" in self.stages and not self.targets and not {"analysis", "discovery", "integrate"} & set(self.stages):
+            raise ConfigError("the harness stage needs targets, or analysis/discovery to find them")
         if "directed" in self.stages and not self.prebuilt and not (
                 {"harness", "integrate"} & set(self.stages)):
             raise ConfigError("the directed stage needs a fuzz target: the integrate or harness stage "

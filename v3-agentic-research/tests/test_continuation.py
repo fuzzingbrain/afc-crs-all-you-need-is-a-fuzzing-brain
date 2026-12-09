@@ -41,6 +41,7 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     shutil.copytree(old, moved)
     task = continuation.prepare(moved, duration=77, budget=3, mode="baseline", no_triage=True)
     assert task.parent_run_id == rid and task.stages == ("directed",)
+    assert task.parent_run_dir == str(moved)
     assert task.builder_image == task.runner_image == "builder"
     assert task.limits.wall_time_seconds == 180 and task.directed.duration_seconds == 77
     assert not task.triage.enabled and task.agents.max_sessions == 1
@@ -99,6 +100,7 @@ def test_explicit_restart_retains_the_original_source_stages(tmp_path):
     previous_run(root)
     task = continuation.prepare(root, restart=True)
     assert task.stages == ("integrate", "harness", "directed") and not task.prebuilt
+    assert task.parent_run_dir == ""
     with pytest.raises(ConfigError, match="cannot be combined"):
         continuation.prepare(root, restart=True, targets=["parser"])
 
@@ -123,3 +125,55 @@ def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
     rid = previous_run(root)
     assert cli.main(["resume", str(root), "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["parent_run_id"] == rid
+
+
+def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):
+    from types import SimpleNamespace
+    root = tmp_path / "old"
+    parent = previous_run(root)
+    analysis = root / "results/program/analysis.json"
+    analysis.parent.mkdir(parents=True)
+    analysis.write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
+    old = Store(root)
+    identifiers = {}
+    for status in ("pending_verify", "verifying", "pending_poc", "generating_poc", "poc_failed", "poc_generated", "rejected"):
+        identifier = old.create_vh("parser", function_name="parse", description=status, finder_score=0.8,
+                                   sink_code="read(input)", sink_line=12)
+        old.move_vh(identifier, status)
+        old.update_vh(identifier, score=1.0, evidence="old evidence", poc_status="claimed")
+        identifiers[status] = identifier
+    old.create_vh("other", function_name="unselected")
+    old.close()
+    task = continuation.prepare(root, output=str(tmp_path / "new"))
+    fresh = Store(Path(task.output))
+    fresh.start_run(task.name, task.to_dict())
+    assert continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")]) == 5
+    assert continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")]) == 0
+    rows = fresh.vhs()
+    assert len(rows) == 5 and all(row["status"] == "pending_verify" for row in rows)
+    assert all(row["score"] is None and not row["poc_status"] and not row["finder_session"] for row in rows)
+    assert all(row["evidence"] == "old evidence" for row in rows)
+    saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
+    assert saved["parent_run_id"] == parent
+    assert {row["parent_vh_id"] for row in saved["hypotheses"]} == {
+        identifier for status, identifier in identifiers.items() if status not in ("poc_generated", "rejected")}
+    assert all(row["record"]["score"] == 1 for row in saved["hypotheses"])
+    assert json.loads((Path(task.output) / "results/program/analysis.json").read_text())["analysis"]["overview"] == "saved architecture"
+    fresh.close()
+    old = Store(root)
+    assert old.get_vh(identifiers["pending_poc"])["status"] == "pending_poc"
+    old.close()
+
+
+def test_continuation_rejects_replaced_parent_database(tmp_path):
+    from types import SimpleNamespace
+    root = tmp_path / "old"
+    previous_run(root)
+    task = continuation.prepare(root, output=str(tmp_path / "new"))
+    task.parent_run_id = "wrong run"
+    fresh = Store(Path(task.output))
+    fresh.start_run(task.name, task.to_dict())
+    with pytest.raises(ConfigError, match="selected finished run"):
+        continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")])
+    assert fresh.vhs() == []
+    fresh.close()
