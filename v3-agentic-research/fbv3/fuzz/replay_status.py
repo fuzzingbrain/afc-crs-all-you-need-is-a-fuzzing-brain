@@ -1,7 +1,7 @@
 """Distinguish an incomplete replay from a completed negative result."""
 
 
-def failure_reason(output: str, exit_code: int) -> str:
+def failure_reason(output: str, exit_code: int | None) -> str:
     codes = {124: "replay timed out", 125: "Docker could not start the replay",
              126: "replay command could not execute", 127: "replay command was not found",
              137: "replay was killed before a result (possible resource limit)",
@@ -11,7 +11,7 @@ def failure_reason(output: str, exit_code: int) -> str:
     # Docker targets run in Linux. Shell-style 128+signal statuses and Python's
     # negative subprocess statuses both describe an interrupted execution, not
     # a completed negative replay. Memory-fault signals remain crash evidence.
-    signal = -exit_code if exit_code < 0 else exit_code - 128
+    signal = (-exit_code if exit_code < 0 else exit_code - 128) if exit_code is not None else None
     interrupted = {1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 13: "SIGPIPE", 15: "SIGTERM",
                    24: "SIGXCPU", 25: "SIGXFSZ"}
     if signal in interrupted:
