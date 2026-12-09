@@ -161,6 +161,9 @@ the remaining time across targets and reserves time for triage. Without either
 option, the directed-stage default is 1,800 seconds per target. When the whole-run
 budget expires, FBv3 stops its sessions and containers and preserves a partial
 report. Use `triage RUN_DIR` later to finish saved crashes without rerunning the hunt.
+The terminal summary counts planned functions that have not completed analysis,
+pending verification/PoCs, and unfinished report checks. Its next-step commands
+choose `resume` for remaining hunt work and `triage` for saved crash evidence.
 Use `cancel RUN_DIR` from another terminal to request a graceful stop and wait
 up to 30 seconds for the saved reports. It signals only the recorded scan owner
 after checking its process identity in the original toolbox. `--wait 0` returns

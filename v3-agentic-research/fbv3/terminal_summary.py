@@ -61,6 +61,8 @@ def data(summary: dict) -> dict:
     states = (summary.get("vhs") or {}).get("by_status") or {}
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
+            "functions": sum(max(0, int(group.get("functions_queued") or 0) - int(group.get("functions_analysed") or 0))
+                             for group in summary.get("logic_groups") or []),
             "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
             "triage": sum(needs_retriage(finding) for finding in findings),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
@@ -104,7 +106,9 @@ def data(summary: dict) -> dict:
             if work["triage"]:
                 actions.append({"reason": "Finish independent verification of saved crash reports",
                                 "command": cli_command("triage", location, "--budget", 20)})
-            if work["verification"] or work["poc"] or work["harnesses"] or summary.get("status") in ("incomplete", "cancelled", "error"):
+            unfinished_scan = (summary.get("status") in ("incomplete", "cancelled", "error")
+                               and summary.get("end_reason") != "one or more report triages did not finish")
+            if work["functions"] or work["verification"] or work["poc"] or work["harnesses"] or unfinished_scan:
                 actions.append({"reason": "Continue unfinished work in a new run",
                                 "command": cli_command("resume", location, "--budget", 20)})
             if any(item["status"] == "needs_review" for item in rows):
@@ -172,8 +176,9 @@ def render(summary: dict, *, width: int | None = None) -> str:
             "Analysed includes reused function analyses. Corpus counts saved global inputs."]
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
-        lines += ["", "WORK REMAINING", _table(("Verify", "PoC", "Harness", "Triage", "Raw inputs"),
-            [[work[key] for key in ("verification", "poc", "harnesses", "triage", "raw_inputs")]], (7, 7, 7, 8, 10))]
+        lines += ["", "WORK REMAINING", _table(("Analyse", "Verify", "PoC", "Harness", "Triage", "Raw"),
+            [[work[key] for key in ("functions", "verification", "poc", "harnesses", "triage", "raw_inputs")]], (7, 6, 5, 7, 6, 8)),
+            "Analyse counts planned functions that have not completed source analysis. Raw counts uncollected crash inputs."]
     actions = ["", "NEXT STEPS"] if result["next_steps"] else []
     for action in result["next_steps"]:
         actions += ["  " + action["reason"] + ":", "  " + action["command"]]
