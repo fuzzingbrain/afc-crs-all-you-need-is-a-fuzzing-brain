@@ -81,11 +81,12 @@ if [ "$batch_ok" = false ] && [ -d "$corpus" ]; then
   done
 fi
 LLVM_PROFILE_FILE="$prof/empty.profraw" timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
-llvm-profdata merge -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
-llvm-cov export -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\
+llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
+# LLVM's host CPU autodetection can exceed a container's CPU and memory limits.
+llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\
   "$binary" 2>"$prof/export.err" \\
   || {{ echo "demangling export failed:" >&2; cat "$prof/export.err" >&2; \\
-       llvm-cov export -instr-profile="$prof/merged.profdata" "$binary"; }}
+       llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions "$binary"; }}
 """
 
 DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"

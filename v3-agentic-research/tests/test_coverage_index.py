@@ -86,6 +86,8 @@ def test_the_export_script_is_bounded_and_isolated():
     assert 'LLVMFuzzerRunDriver' in script and '-runs=0' in script
     assert "PATH=/ws/out/llvm" in script  # the tools that match the build
     assert "empty_input" in script  # always at least one profile
+    assert 'llvm-profdata merge -num-threads=1' in script
+    assert script.count('llvm-cov export -num-threads=1') == 2
 
 
 def test_index_round_trip(tmp_path):
