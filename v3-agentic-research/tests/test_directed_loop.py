@@ -693,6 +693,33 @@ def test_coverage_cannot_consume_the_remaining_stage_budget(tmp_path, monkeypatc
     assert len(calls) == 1
 
 
+def test_slow_initial_export_reserves_time_for_measured_final_coverage(tmp_path, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    run, _, _ = make(tmp_path, mode="baseline", duration_seconds=900)
+    run._deadline = now[0] + 900
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
+    remaining = []
+
+    def collect(timeout_s=600):
+        remaining.append(min(timeout_s, run._left()))
+        assert remaining[-1] >= 50, "the final report needs the measured export time"
+        now[0] += 50
+        return [FunctionRow("f", "/src/f.c", 1, 2, 1)], ""
+
+    monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_collect_coverage", collect)
+    monkeypatch.setattr(run, "_detect_engine", lambda: None)
+    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
+    monkeypatch.setattr(run, "_sampler", lambda: None)
+    monkeypatch.setattr(run.ws, "stop", lambda: None)
+    monkeypatch.setattr(run._fuzzer_failed, "wait", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    result = run.run()
+    assert len(remaining) == 2 and result["coverage_final"]["functions_covered"] == 1
+    assert result["coverage_final_error"] == "" and now[0] <= 1900
+
+
 def test_the_summary_counts_functions_a_finder_reached_not_queued(tmp_path):
     """A 900s stage can queue forty functions and reach two; saying 40 is a lie."""
     run, pool, store = make(tmp_path)

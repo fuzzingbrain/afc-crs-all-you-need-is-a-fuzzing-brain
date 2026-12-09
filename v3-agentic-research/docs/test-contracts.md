@@ -94,6 +94,20 @@ host failure. A separate unchanged-zlib acceptance replays 96 inputs with only
 97 runs, including the empty input. LLVM online merging avoids retaining one
 full profile per corpus input.
 
+A long ImageMagick continuation also produced repeated kernel OOM events in
+its 768 MiB fuzzer container. The old RSS cap covered one process even though
+libFuzzer fork mode runs a coordinator and workers. The effective RSS budget
+now accounts for that process count and keeps container headroom. A follow-up
+run exposed ASan's default quarantine exhausting the coordinator's own budget;
+the hunt therefore retains a bounded, nonzero quarantine, while independent
+reproduction keeps the usual sanitizer settings. The real
+continuation must complete with the unchanged target and saved corpus; an
+OOM-killed engine still produces an incomplete report with its runtime log.
+That completed hunt also exposed a five-second final-coverage window that was
+too short for the real ImageMagick mapping. Hunt scheduling now reserves time
+based on the measured initial export, within the original stage deadline. A
+finished hunt must retain a fresh measured final snapshot in its report.
+
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least
 expensive layer that can establish the claim. Use a real upstream fixture for

@@ -923,9 +923,20 @@ class DirectedRun:
                    "root": str(self.ws.root), "function_index": {}}
         sampler = None
         seeder = None
+        completion_deadline = self._deadline
         try:
             self._prepare()
+            coverage_started = time.monotonic()
             summary["coverage_initial"] = self._build_function_index()
+            if self._has_coverage():
+                # Large binaries can take tens of seconds to export even a
+                # tiny corpus. Reserve time based on the export we just ran,
+                # and give both model sessions and baseline fuzzing the same
+                # earlier deadline. Finalization restores the full budget.
+                reserve = min(120.0, max(5.0, (time.monotonic() - coverage_started) * 1.5 + 5.0),
+                              max(0.0, self._left() / 3.0))
+                self._deadline -= reserve
+                summary["coverage_finish_reserve_s"] = round(reserve, 1)
             summary["function_index"] = {"source": self.index_source,
                                          "functions": len(self._fn_rows),
                                          "error": self.index_error}
@@ -963,9 +974,6 @@ class DirectedRun:
                 seeder.start()
             elif seeding:
                 self._seed_agent()
-            # Keep a small window for the final measured coverage snapshot.
-            # Targets without a coverage build can use their whole budget.
-            finish_reserve = min(5.0, max(1.0, self._stage_budget / 10.0)) if self._has_coverage() else 0.0
             if self.cfg.mode == "directed":
                 for vh in self.store.vhs(self.lg.name):
                     if vh["status"] == "pending_verify":
@@ -973,14 +981,14 @@ class DirectedRun:
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
-                if self._fuzzers and self._left() > finish_reserve:
+                if self._fuzzers and self._left() > 0:
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
                                 self.lg.name, self._left())
-                    while self._left() > finish_reserve:
-                        self.stop_flag.wait(min(1.0, max(0.0, self._left() - finish_reserve)))
+                    while self._left() > 0:
+                        self.stop_flag.wait(min(1.0, max(0.0, self._left())))
             else:
-                while self._left() > finish_reserve:  # baseline / legacy: just let the fuzzer work
-                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left() - finish_reserve)))
+                while self._left() > 0:  # baseline / legacy: just let the fuzzer work
+                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left())))
         except ProviderRefusal:
             self.stop_flag.set()
         finally:
@@ -991,6 +999,7 @@ class DirectedRun:
                 if seeder.is_alive():
                     logger.warning("%s: the seed agent is still running at the end of the stage; "
                                    "its remaining inputs are lost", self.lg.name)
+            self._deadline = max(self._deadline, completion_deadline)
             summary.update(self._finish())
             from fbv3.files import atomic_text
             atomic_text(self.ws.root / "report.json", json.dumps(summary, indent=2) + "\n")

@@ -72,7 +72,8 @@ def command(args) -> int:
              "available_cpus": cpus, "container_memory_mb": limit_mb,
              "container_cpus": limit_cpus, "fuzzer_memory_mb": fuzzer_mb,
              "fuzzer_cpus": fuzzer_cpus,
-             "fuzzer_rss_limit_mb": docker.rss_limit(fuzzer_mb, defaults.directed.rss_limit_mb),
+             "fuzzer_rss_limit_mb": docker.fuzzer_rss_limit(fuzzer_mb, defaults.directed.rss_limit_mb,
+                                                           defaults.directed.global_fork),
              "suggested_profile": "small" if memory < 8 * 1024 ** 3 or cpus < 2 else "standard"}
     if args.json:
         print(json.dumps(value, indent=2))

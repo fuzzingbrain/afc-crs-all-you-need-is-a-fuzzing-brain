@@ -25,7 +25,7 @@ def test_small_profile_applies_to_every_native_command_and_restores_environment(
     value = json.loads(capsys.readouterr().out)
     assert value["profile"] == "small" and value["container_memory_mb"] == 1024
     assert value["container_cpus"] == 1
-    assert value["fuzzer_memory_mb"] == 768 and value["fuzzer_rss_limit_mb"] == 512
+    assert value["fuzzer_memory_mb"] == 768 and value["fuzzer_rss_limit_mb"] == 288
     assert docker.effective_limits(4096, 2)[0] == 4096
 
 
@@ -50,6 +50,28 @@ def test_resource_profile_can_follow_operational_commands():
         assert parser.parse_args(["--profile", "small", *command]).profile == "small"
         assert parser.parse_args([*command, "--profile", "small"]).profile == "small"
         assert parser.parse_args(["--profile", "standard", *command, "--profile", "small"]).profile == "small"
+
+
+def test_forked_fuzzers_share_the_actual_container_budget(tmp_path, monkeypatch):
+    from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec
+
+    monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "768")
+    for workers in (0, 1, 2, 4):
+        spec = FuzzerSpec(name="bounded", image="image", build_out=tmp_path / "out", binary="fuzz",
+                          corpus=tmp_path / "corpus", crashes=tmp_path / "crashes", fork=workers,
+                          memory_mb=4096, rss_limit_mb=2048)
+        command = Fuzzer(spec, run_id="test").argv()
+        rss = int(next(arg.split("=", 1)[1] for arg in command if arg.startswith("-rss_limit_mb=")))
+        assert "--memory=768m" in command
+        assert rss * max(1, workers + 1) <= 576
+        options = next(arg.removeprefix("ASAN_OPTIONS=") for arg in command if arg.startswith("ASAN_OPTIONS="))
+        quarantine = int(next(item.split("=", 1)[1] for item in options.split(":")
+                              if item.startswith("quarantine_size_mb=")))
+        assert 0 < quarantine <= rss // 8
+        assert "symbolize=1" in options and "allocator_may_return_null=1" in options
+    assert docker.fuzzer_rss_limit(768, 64, 1) == 64
+    from fbv3.fuzz.fuzzer import ASAN_OPTIONS
+    assert "quarantine_size_mb" not in ASAN_OPTIONS
 
 
 def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):

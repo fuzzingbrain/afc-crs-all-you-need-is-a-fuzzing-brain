@@ -105,6 +105,12 @@ def rss_limit(memory_mb: int, requested: int) -> int:
     return min(requested, max(1, effective_limits(memory_mb, 1.0)[0] * 3 // 4))
 
 
+def fuzzer_rss_limit(memory_mb: int, requested: int, fork: int) -> int:
+    """Share the container budget between libFuzzer's coordinator and workers."""
+    processes = max(1, int(fork) + 1)
+    return min(requested, max(1, effective_limits(memory_mb, 1.0)[0] * 3 // (4 * processes)))
+
+
 def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
     """The cgroup caps for one container, clamped to a machine that has less.
 

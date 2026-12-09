@@ -370,8 +370,15 @@ Some large coverage mappings still need more memory: the retained ImageMagick
 validation target exports successfully with a 1 GiB job, while a 512 MiB job
 is OOM-killed. An export terminated by SIGKILL reports an infrastructure hint;
 increase the job allocation and resume without disabling instrumentation.
-Fuzzers use at most 512 MiB RSS, reduced to three quarters of the actual job
-memory when that is lower. The independent smoke check also honors a smaller
+The small profile requests at most 512 MiB RSS. Forked libFuzzer divides three
+quarters of the actual container memory between its coordinator and workers;
+the default 768 MiB container with one worker therefore uses a 288 MiB limit
+per process. This leaves room for RSS growth between libFuzzer's periodic
+checks. During fuzzing, ASan's quarantine is capped at one eighth of that
+process budget (at most 256 MiB); the small default is 36 MiB. This reduces
+the retained history for delayed use-after-free detection while allowing the
+coordinator to keep running. Independent reproduction and triage retain the
+normal sanitizer settings. The independent smoke check also honors a smaller
 workspace or explicitly configured RSS limit and records the applied limit.
 An explicit libFuzzer/ASan out-of-memory stop is a `resource_limit` harness
 result, not a confirmed crash. The generator is asked to reduce its own scratch

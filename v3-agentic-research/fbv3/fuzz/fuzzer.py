@@ -146,12 +146,17 @@ class Fuzzer:
             cmd += ["--", f"/out/{s.binary}"]
             return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
                            *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
-        base += ["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
+        rss = docker.fuzzer_rss_limit(s.memory_mb, s.rss_limit_mb, s.fork)
+        # ASan's default 256 MiB quarantine can exhaust a small coordinator
+        # without the target retaining any live allocations. Keep a nonzero
+        # quarantine during the hunt; independent replay uses ASAN_OPTIONS.
+        quarantine = min(256, max(1, rss // 8))
+        base += ["-e", f"ASAN_OPTIONS={ASAN_OPTIONS}:quarantine_size_mb={quarantine}", "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
                  *docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(s.corpus, "/corpus"),
                  *docker.bind_mount(s.crashes, "/crashes"), s.image,
                  f"/out/{s.binary}", "/corpus", "-artifact_prefix=/crashes/", f"-fork={s.fork}",
                  "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1", "-detect_leaks=0", "-reload=1",
-                 f"-rss_limit_mb={docker.rss_limit(s.memory_mb, s.rss_limit_mb)}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
+                 f"-rss_limit_mb={rss}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
         if dictionary:
             base.append(f"-dict={dictionary}")
         if s.max_total_time > 0:

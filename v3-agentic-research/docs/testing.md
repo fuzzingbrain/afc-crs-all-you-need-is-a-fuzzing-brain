@@ -159,7 +159,9 @@ absolute `parent` and `output` directories, `group`, `binary`, an independently
 checked `source_commit` and `binary_sha256`, and `backend` (`claude` or `codex`).
 Optional `daybreak: true` requests already-approved Codex access. An optional
 `cli` argument array can select the real portable launcher and its workspace;
-otherwise the test uses the installed native CLI. Run:
+otherwise the test uses the installed native CLI. `duration_seconds` can select
+a shorter positive target duration (the default and maximum are 900 seconds).
+The source, coverage, new-analysis, and delivery requirements stay the same. Run:
 
 ```bash
 FBV3_TEST_CONTINUATION_CASE=/private/continuation-case.json \
