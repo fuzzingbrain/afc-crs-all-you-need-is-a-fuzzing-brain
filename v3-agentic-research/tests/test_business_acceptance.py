@@ -7,8 +7,12 @@ import io
 import json
 import os
 import shutil
+import signal
+import sqlite3
+import subprocess
 import sys
 import tarfile
+import time
 import uuid
 from pathlib import Path
 
@@ -93,6 +97,118 @@ else:
             docker.kill_run_containers(owned)
 
 
+@pytest.mark.parametrize("operation", ["cancel", "recover", "recover_legacy"])
+def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeypatch, operation):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    fixture_id = "cancel-" + uuid.uuid4().hex[:12]
+    unrelated_id = fixture_id + "-unrelated"
+    owned_runs = [fixture_id, unrelated_id]
+    process = None
+    run = tmp_path / "active scan"
+    log = tmp_path / "commands.log"
+    try:
+        workspace = Workspace(root=tmp_path / "workspace", run_id=fixture_id).layout()
+        source_root = workspace.extract_source(IMAGE)
+        source = source_root / "zlib"
+        assert_git_source(source, REVISION)
+        harness = source_root / "compress_fuzzer.c"
+        built = build_harness(builder_image=IMAGE, overlay="/src/compress_fuzzer.c",
+            source=harness.read_text(), build_dir=tmp_path / "build", run_id=fixture_id,
+            sanitizer="address", timeout_s=180, memory_mb=1024, cpus=1)
+        assert built.ok, built.feedback()
+        sentinel = docker.run(["docker", "run", "--rm", "-d", "--network", "none", "--entrypoint", "sleep",
+            *docker.label_args(unrelated_id, "acceptance-sentinel"), *docker.resource_args(128, 1, 64),
+            IMAGE, "120"], timeout=30)
+        assert sentinel.returncode == 0, sentinel.stderr.decode(errors="replace")
+        sentinel_id = sentinel.stdout.decode().strip()
+        seeds = tmp_path / "seeds"
+        seeds.mkdir()
+        original = b"preserve this customer's corpus" * 20
+        (seeds / "customer-input").write_bytes(original)
+        argv = ["timeout", "180", sys.executable, "-m", "fbv3", "scan", "--project", "zlib",
+            "--image", IMAGE, "--prebuilt", built.out_dir, "--binary", "compress_fuzzer",
+            "--src", str(source), "--harness", str(harness), "--corpus", str(seeds),
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
+            "--budget", "20", "--duration", "120", "-o", str(run)]
+        with log.open("w") as output:
+            process = subprocess.Popen(argv, cwd=tmp_path, stdout=output, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            fuzzer_log = run / "lg/compress_fuzzer/fuzz/global/fuzzer.log"
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if fuzzer_log.is_file() and "INFO: Loaded" in fuzzer_log.read_text(errors="replace"):
+                    break
+                assert process.poll() is None, log.read_text()[-3000:]
+                time.sleep(0.1)
+            else:
+                pytest.fail("the real fuzzer never started: " + log.read_text()[-3000:])
+            with sqlite3.connect("file:" + str(run / "fbv3.sqlite") + "?mode=ro", uri=True) as db:
+                active_id, active_status = db.execute("SELECT id,status FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
+                owner = json.loads(db.execute("SELECT value FROM run_metadata WHERE key='orchestrator_process'").fetchone()[0])
+            owned_runs.append(active_id)
+            assert active_status == "running"
+            if operation == "cancel":
+                cancelled = json.loads(run_cli("cancel", run, "--wait", "30", "--json",
+                                              cwd=tmp_path, timeout=60).stdout)
+                assert cancelled["requested"] and cancelled["status"] == "cancelled"
+                assert process.wait(timeout=30) == 1, log.read_text()[-3000:]
+                expected_status = "cancelled"
+            else:
+                # The PID comes from this test's newly created, still-running
+                # child. A hard exit leaves cleanup and finalization to recover.
+                os.kill(owner["pid"], signal.SIGKILL)
+                assert process.wait(timeout=30) != 0
+                if operation == "recover_legacy":
+                    # Older releases only saved a group after it finished.
+                    # Recreate that metadata layout without changing any
+                    # upstream source, runtime, corpus, or process evidence.
+                    with sqlite3.connect(run / "fbv3.sqlite") as db:
+                        row = db.execute("SELECT value FROM run_metadata WHERE key='finalization_context'").fetchone()
+                        context = json.loads(row[0])
+                        context["logic_groups"] = []
+                        db.execute("UPDATE run_metadata SET value=? WHERE key='finalization_context'",
+                                   (json.dumps(context),))
+                recovered = json.loads(run_cli("recover", run, "--json", cwd=tmp_path, timeout=90).stdout)
+                assert recovered["recovered"] and recovered["status"] == "incomplete"
+                assert recovered["removed_containers"] >= 1
+                expected_status = "incomplete"
+        result = json.loads((run / "result.json").read_text())
+        assert result["status"] == expected_status and not result["sessions"]["total"]
+        assert result["logic_groups"][0]["binary"] == "compress_fuzzer"
+        assert result["logic_groups"][0]["corpus_inputs"] >= 1
+        assert not result["logic_groups"][0].get("fuzzer_errors")
+        remaining = docker.run(["docker", "ps", "-aq", "--filter", f"label=fbv3.run={active_id}"], timeout=30)
+        assert remaining.returncode == 0 and not remaining.stdout.strip()
+        alive = docker.run(["docker", "inspect", "--format", "{{.State.Running}}", sentinel_id], timeout=30)
+        assert alive.returncode == 0 and alive.stdout.strip() == b"true"
+        archive = tmp_path / "cancelled report.tar.gz"
+        run_cli("export", run, "-o", archive, cwd=tmp_path)
+        assert inspect_archive(archive)["documents"]["result.json"]["status"] == expected_status
+        continued = tmp_path / "continued scan"
+        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
+            "--duration", "5", "-o", continued, cwd=tmp_path, timeout=180)
+        resumed = json.loads((continued / "result.json").read_text())
+        owned_runs.append(resumed["run_id"])
+        assert resumed["status"] == "completed" and resumed["parent_run_id"] == active_id
+        corpus = continued / "lg/compress_fuzzer/fuzz/global/corpus"
+        assert any(path.is_file() and path.read_bytes() == original for path in corpus.iterdir())
+        assert_git_source(continued / "shared/src", REVISION)
+    finally:
+        if process is not None and process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=15)
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
+
+
 @pytest.mark.parametrize(("sanitizer", "engine", "runtime_symbol"), [
     ("undefined", "libfuzzer", b"__ubsan_handle_"),
     ("memory", "libfuzzer", b"__msan_init"),
@@ -127,17 +243,20 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         (seed / "customer-input").write_bytes(b"ordinary compression input" * 16)
         run = tmp_path / "scan"
         duration = "15" if engine == "afl" else "8"
-        run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
+        scanned = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
             "--binary", binary.name, "--sanitizer", sanitizer, "--set", f"engine={engine}",
             "--src", source, "--harness", harness, "--entry", "compress2", "--corpus", seed,
             "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
             "--budget", "20", "--duration", duration, "-o", run, cwd=tmp_path,
-            timeout=240, log_path=log)
+            timeout=240, log_path=log, expected=None)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
-        assert result["status"] == "completed" and not result["sessions"]["total"]
-        assert result["logic_groups"][0]["sanitizer"] == sanitizer
         execution = run / "lg/compress_fuzzer/fuzz/global"
+        assert scanned.returncode == 0 and result["status"] == "completed", (
+            scanned.stdout[-2000:] + scanned.stderr[-1000:] +
+            (execution / "fuzzer.log").read_text(errors="replace")[-4000:])
+        assert not result["sessions"]["total"]
+        assert result["logic_groups"][0]["sanitizer"] == sanitizer
         if engine == "afl":
             stats = list((execution / "afl_out").rglob("fuzzer_stats"))
             assert stats, "AFL did not produce its own execution statistics"

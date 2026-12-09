@@ -490,12 +490,17 @@ class Runner:
                     logger.info("directed stage on %s (%s)", lg.name, lg.binary)
                     groups_left = len(groups) - group_no
                     group_deadline = self._group_deadline(groups_left)
+                    self._groups.append({"lg": lg.name, "binary": lg.binary,
+                        "mode": task.directed.mode, "entries": list(lg.entries),
+                        "description": lg.description, "sanitizer": lg.sanitizer,
+                        "root": str(self.run_dir / "lg" / lg.name), "stage_status": "running"})
+                    self._save_context()
                     directed = DirectedRun(
                         task, lg, self.store, self.pool, run_id=self.run_id,
                         lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
                         runner_image=task.runner_image or task.builder_image, src_dir=src,
                         llvm_dir=llvm, deadline=self._directed_deadline(groups_left, group_deadline=group_deadline), stop=self.stop)
-                    self._groups.append(directed.run())
+                    self._groups[-1] = directed.run()
                     self._save_context()
                     if self._groups[-1].get("fuzzer_errors"):
                         failure = self._groups[-1]["fuzzer_errors"][0]
@@ -544,6 +549,9 @@ class Runner:
         self._save_context()
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
         self.store.end_run(status, end_reason, error)
+        if any(group.get("stage_status") == "running" for group in self._groups):
+            from fbv3.recovery import _recover_target_progress
+            self._groups = _recover_target_progress(self.store, self.run_dir, self.store.run())
         from fbv3.finding_updates import recover as recover_updates, refresh_metadata
         try:
             recover_updates(self.store, self.run_dir)

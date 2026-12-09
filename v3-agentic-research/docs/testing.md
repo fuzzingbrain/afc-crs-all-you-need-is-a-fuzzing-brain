@@ -53,6 +53,10 @@ failure must become an incomplete scan with its log retained in the archive.
 Controlled provider executables replay fixed refusal events through a real CLI
 scan and Docker workspace. Both providers must stop immediately without fallback,
 and the resulting report must remain exportable.
+Another journey cancels or forcibly interrupts a live scan, recovers it through
+the public CLI, checks that an unrelated container survives, and continues from
+the saved source and corpus. It covers the metadata layout of older interrupted
+runs as well as current runs.
 
 Every toolbox build independently compares the installed wheel's Python files
 with the selected source and exercises its console entry point from an unrelated

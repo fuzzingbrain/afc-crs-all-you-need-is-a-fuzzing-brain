@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -13,6 +14,69 @@ from fbv3.locks import run_lock
 from fbv3.runtime.process import stop_owned
 from fbv3.sandbox import docker
 from fbv3.store import Store
+
+
+def _recover_target_progress(store, root: Path, run: dict) -> list[dict]:
+    """Recover target identity and measured work from committed local evidence."""
+    def read(path, default):
+        try:
+            value = json.loads(path.read_text())
+            return value if isinstance(value, type(default)) else default
+        except (OSError, ValueError):
+            return default
+
+    rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
+    try:
+        context = json.loads(rows[0]["value"]) if rows else {}
+        task = json.loads(run["task"])
+    except (ValueError, TypeError):
+        context, task = {}, {}
+    context = context if isinstance(context, dict) else {}
+    task = task if isinstance(task, dict) else {}
+    groups = {item["lg"]: dict(item) for item in context.get("logic_groups") or []
+              if isinstance(item, dict) and isinstance(item.get("lg"), str)}
+    candidates = {item["name"]: {"lg": item["name"], **item}
+                  for item in task.get("prebuilt") or []
+                  if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]}
+    for item in store.harnesses():
+        if item["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated"):
+            wanted = (task.get("directed") or {}).get("sanitizer", "address")
+            candidates[item["target"]] = {"lg": item["target"], "binary": item["binary"],
+                "description": item.get("description") or item.get("notes", ""),
+                "sanitizer": wanted if wanted in item.get("builds", {}) else "address"}
+    for name, candidate in candidates.items():
+        binary = candidate.get("binary", "")
+        if (re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", name)
+                and isinstance(binary, str) and Path(binary).name == binary
+                and (root / "lg" / name / "out/address" / binary).is_file()):
+            groups.setdefault(name, {"lg": name, "binary": binary,
+                "entries": candidate.get("entries", []), "description": candidate.get("description", ""),
+                "sanitizer": candidate.get("sanitizer", "address"), "stage_status": "running"})
+    for name, group in groups.items():
+        if group.get("stage_status") != "running":
+            continue
+        directory = root / "lg" / name
+        if not directory.resolve().is_relative_to((root / "lg").resolve()):
+            raise ConfigError("saved target leaves the run's logic-group directory")
+        vhs, crashes = store.vhs(name), store.crashes(name)
+        completed = {item["subject"] for item in store.sessions("directed")
+                     if item["role"] == "finder" and item["status"] == "completed"
+                     and (item.get("subject") or "").startswith(name + "/")}
+        corpus = directory / "fuzz/global/corpus"
+        group.update(stage_status="interrupted", root=str(directory),
+            mode=(task.get("directed") or {}).get("mode", "directed"),
+            functions_analysed=len(completed), vhs=len(vhs),
+            vhs_by_status={state: sum(row["status"] == state for row in vhs)
+                           for state in {row["status"] for row in vhs}},
+            pocs=sum(row["poc_status"] == "crashed" for row in vhs), crashes=len(crashes),
+            crash_signatures=[row["signature_short"] for row in crashes], seeds=store.seed_count(name),
+            corpus_inputs=sum(path.is_file() for path in corpus.iterdir()) if corpus.is_dir() else 0,
+            coverage_initial=read(directory / "coverage/snapshot_initial.json", {}),
+            coverage_final=read(directory / "coverage/snapshot_final.json", {}))
+    context["logic_groups"] = list(groups.values())
+    store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+             (json.dumps(context),))
+    return context["logic_groups"]
 
 
 def _finished_report_needs_repair(store, root: Path) -> bool:
@@ -129,12 +193,13 @@ def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False
             cleanup = _cleanup_interrupted(store, run["id"], force=force)
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
             store.end_run("incomplete", "recovered after interrupted orchestrator")
+            groups = _recover_target_progress(store, root, run)
             from fbv3.finding_updates import recover as recover_updates, refresh_metadata
             recovered_findings = recover_updates(store, root)
             refresh_metadata(store, root)
             try:
                 from fbv3.triage import package_pending
-                package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src")
+                package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src", logic_groups=groups)
             except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
                 logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))
