@@ -241,7 +241,7 @@ def render(summary: dict) -> str:
         lines.insert(0, refusal_notice(s["provider_refusal"]))
     if (s.get("source") or {}).get("source_commit"):
         source = s["source"]
-        lines.append("source: " + (source.get("source_repository") or "local checkout") + " at " + source["source_commit"]
+        lines.append("source: " + (source.get("source_repository") or source.get("source_repository_url") or "local checkout") + " at " + source["source_commit"]
                      + (" (modified working tree)" if source.get("source_dirty") else ""))
     if s.get("operation"):
         operation = s["operation"]
@@ -383,10 +383,10 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                   "", "> " + str(refusal.get("message", "")).replace("\n", "\n> "), ""])
     if (summary.get("source") or {}).get("source_commit"):
         source = summary["source"]
-        L.append(f"- source: `{source.get('source_repository') or 'local checkout'}` at `{source['source_commit']}`"
+        L.append(f"- source: `{source.get('source_repository') or source.get('source_repository_url') or 'local checkout'}` at `{source['source_commit']}`"
                  + (" (modified working tree)" if source.get("source_dirty") else ""))
         for item in source.get("source_dependencies") or []:
-            L.append(f"- dependency `{item['path']}`: `{item.get('source_repository') or 'local checkout'}` "
+            L.append(f"- dependency `{item['path']}`: `{item.get('source_repository') or item.get('source_repository_url') or 'local checkout'}` "
                      f"at `{item['source_commit']}`" + (" (modified working tree)" if item.get("source_dirty") else ""))
     if summary.get("parent_run_id"):
         L.append(f"- continued from run: `{summary['parent_run_id']}`")

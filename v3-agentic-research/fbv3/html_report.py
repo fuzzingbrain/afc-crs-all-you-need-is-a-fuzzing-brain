@@ -86,7 +86,7 @@ def render(summary: dict) -> str:
     cards = "".join(f'<div class="card"><strong>{_text(value)}</strong><span>{label}</span></div>' for label, value in counts)
     title = _text(summary.get("name") or "FBv3 report")
     source = summary.get("source") or {}
-    source_line = (f'<p>Source <code>{_text(source.get("source_repository") or "local checkout")}</code> at '
+    source_line = (f'<p>Source <code>{_text(source.get("source_repository") or source.get("source_repository_url") or "local checkout")}</code> at '
                    f'<code>{_text(source["source_commit"])}</code>'
                    + (' · modified working tree' if source.get("source_dirty") else '') + '</p>') if source.get("source_commit") else ''
     stages = ", ".join(str(s) for s in summary.get("stages", []) if isinstance(s, str))

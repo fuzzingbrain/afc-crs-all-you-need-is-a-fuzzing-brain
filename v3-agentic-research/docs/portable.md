@@ -44,6 +44,8 @@ fingerprint and key dependency versions. Every new run saves the same
 information in `results/tool.json`; reproduction attempts retain it too.
 Every run also records the frozen checkout's commit, canonical upstream identity,
 and working-tree state in `results/source.json`, including runs with no crashes.
+Repositories hosted outside GitHub retain their credential-free remote URL in
+reports and SARIF as well.
 These fields appear in the report and its export. `recover RUN --refresh-reports`
 can add this metadata to older runs from their saved source; it explicitly marks
 that the metadata was collected after the original scan.

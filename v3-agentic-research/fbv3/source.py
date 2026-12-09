@@ -231,6 +231,40 @@ def _safe_remote(value: str) -> str:
     return value.split("?", 1)[0].split("#", 1)[0]
 
 
+def public_repository_url(value: str) -> str:
+    """A credential-free remote URI, excluding local filesystem locations."""
+    if not isinstance(value, str):
+        return ""
+    value = _safe_remote(value)
+    if value.startswith("git@") and ":" in value:
+        host, path = value[4:].split(":", 1)
+        value = "ssh://" + host + "/" + path.lstrip("/")
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        return value if parsed.scheme in ("http", "https", "ssh", "git") and parsed.hostname else ""
+    except ValueError:
+        return ""
+
+
+def repository_identity(value: str) -> str:
+    """Compare remote identities across HTTPS and SSH transport spellings."""
+    from fbv3.policy import github_repository
+    if not isinstance(value, str):
+        return ""
+    if canonical := github_repository(value):
+        return canonical
+    url = public_repository_url(value)
+    if not url:
+        return ""
+    parsed = urllib.parse.urlsplit(url)
+    host = parsed.hostname.lower()
+    if ":" in host:
+        host = "[" + host + "]"
+    if parsed.port and parsed.port != {"http": 80, "https": 443, "ssh": 22, "git": 9418}.get(parsed.scheme):
+        host += ":" + str(parsed.port)
+    return host + "/" + parsed.path.strip("/").removesuffix(".git")
+
+
 def _git_metadata(source: Path) -> tuple[Path, Path] | None:
     marker = source / ".git"
     if marker.is_dir():
@@ -418,10 +452,11 @@ def git_metadata(source: Path, *, deadline=None, stopped=None) -> dict:
         commit = output("rev-parse", "HEAD") or ""
         dirty = output("status", "--porcelain") if commit else None
         from fbv3.policy import github_repository
+        remote = public_repository_url(output("remote", "get-url", "origin") or "")
         return {"source_commit": commit, "source_dirty": None if dirty is None else bool(dirty),
-                "source_repository": github_repository(output("remote", "get-url", "origin") or "")}
+                "source_repository": github_repository(remote), "source_repository_url": remote}
     except (OSError, subprocess.TimeoutExpired):
-        return {"source_commit": "", "source_dirty": None, "source_repository": ""}
+        return {"source_commit": "", "source_dirty": None, "source_repository": "", "source_repository_url": ""}
 
 
 def dependency_metadata(source: Path, *, deadline=None, stopped=None) -> list[dict]:

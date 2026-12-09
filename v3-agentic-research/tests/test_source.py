@@ -205,7 +205,7 @@ def test_unversioned_source_never_inherits_enclosing_repository_identity(tmp_pat
     source.mkdir()
     (source / "target.c").write_text("int target(void) { return 0; }\n")
     monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
-    assert git_metadata(source) == {"source_commit": "", "source_dirty": None, "source_repository": ""}
+    assert git_metadata(source) == {"source_commit": "", "source_dirty": None, "source_repository": "", "source_repository_url": ""}
     assert repository_name(source) == ""
     saved = snapshot_source(source, outer / "saved-source")
     assert git_metadata(saved)["source_repository"] == ""
@@ -219,7 +219,8 @@ def test_linked_worktree_identity_belongs_to_selected_repository(tmp_path):
     worktree = tmp_path / "worktree"
     git(repo, "worktree", "add", "--detach", str(worktree), "HEAD")
     assert git_metadata(worktree) == {"source_commit": git(repo, "rev-parse", "HEAD"),
-        "source_dirty": False, "source_repository": "example/selected"}
+        "source_dirty": False, "source_repository": "example/selected",
+        "source_repository_url": "https://github.com/example/selected.git"}
     assert repository_name(worktree) == "example/selected"
 
 
@@ -234,6 +235,44 @@ def test_source_fingerprint_detects_content_and_ignores_git_administration(tmp_p
     assert source_fingerprint(root) == before
     (root / "file.c").write_text("second")
     assert source_fingerprint(root) != before
+
+
+@pytest.mark.parametrize("remote,public,identity", [
+    ("https://name:secret@gitlab.example/team/library.git?token=secret#fragment",
+     "https://gitlab.example/team/library.git", "gitlab.example/team/library"),
+    ("git@gitlab.example:team/library.git", "ssh://gitlab.example/team/library.git", "gitlab.example/team/library"),
+    ("/home/user/private-checkout", "", ""), ("file:///home/user/private-checkout", "", "")])
+def test_generic_remote_identity_removes_credentials_and_local_paths(remote, public, identity):
+    from fbv3.source import public_repository_url, repository_identity
+    assert public_repository_url(remote) == public
+    assert repository_identity(remote) == identity
+
+
+def test_non_github_source_identity_reaches_reports_and_sarif(tmp_path):
+    import json
+    from fbv3 import report
+    from fbv3.provenance import record_source
+    from fbv3.store import Store
+    repo = repository(tmp_path / "repo")
+    git(repo, "remote", "set-url", "origin", "https://user:secret@gitlab.example/team/library.git?token=secret")
+    root = tmp_path / "run"
+    info = record_source(root, repo)
+    expected = "https://gitlab.example/team/library.git"
+    assert info["source_repository"] == "" and info["source_repository_url"] == expected
+    store = Store(root)
+    try:
+        store.start_run("test", {})
+        store.end_run("completed")
+        summary = report.summarize(store)
+        report.write_markdown(store, summary, root)
+        report.write_result(summary, root)
+    finally:
+        store.close()
+    assert expected in (root / "report.md").read_text()
+    assert expected in (root / "report.html").read_text()
+    sarif = json.loads((root / "results.sarif").read_text())
+    assert sarif["runs"][0]["versionControlProvenance"][0]["repositoryUri"] == expected
+    assert "secret" not in (root / "results/source.json").read_text()
 
 
 def test_clean_run_export_retains_initial_source_identity(tmp_path):
@@ -297,7 +336,8 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     info = record_source(root, saved)
     item = info["source_dependencies"][0]
     assert item == {"path": "deps/lib", "source_commit": git(dependency, "rev-parse", "HEAD"),
-                    "source_dirty": True, "source_repository": "example/dependency"}
+                    "source_dirty": True, "source_repository": "example/dependency",
+                    "source_repository_url": "https://github.com/example/dependency.git"}
     store = Store(root)
     try:
         store.start_run("test", {})

@@ -60,7 +60,7 @@ def render(summary: dict) -> str:
               ("Reportable", sum(report.is_reportable(f) for f in findings)))
     cards = ''.join(f'<div class="card"><strong>{text(value)}</strong><span>{label}</span></div>' for label, value in totals)
     source = summary.get("source") or {}
-    source_text = ' at '.join(str(v) for v in (source.get("source_repository"), source.get("source_commit")) if v)
+    source_text = ' at '.join(str(v) for v in (source.get("source_repository") or source.get("source_repository_url"), source.get("source_commit")) if v)
     architecture_link = '<a href="results/program/program.md">Program analysis</a>' if summary.get("program_analysis") else ''
     body = (ui.chrome("Run summary") + f'<header><p class="eyebrow">Review queue</p><h1>{text(summary.get("name") or "FBv3")} results</h1>'
             f'<p>Run <code>{text(str(summary.get("run_id") or "")[:12])}</code> · {text(summary.get("status") or "unknown")}'

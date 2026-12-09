@@ -58,6 +58,21 @@ def test_clean_runs_compare_their_saved_source_identity(tmp_path):
         compare.compare(before, after)
 
 
+def test_non_github_repositories_compare_across_transport_spellings(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    for root, url in ((before, "https://gitlab.example/team/library.git"),
+                      (after, "ssh://gitlab.example:22/team/library.git")):
+        triage._json(root / "result.json", {"run_id": root.name, "project": "lib", "status": "completed",
+            "source": {"source_repository_url": url, "source_commit": "a" * 40}})
+    result = compare.compare(before, after)
+    assert result["before"]["source_repository"] == result["after"]["source_repository"] == "gitlab.example/team/library"
+    data = json.loads((after / "result.json").read_text())
+    data["source"]["source_repository_url"] = "https://gitlab.example/team/another.git"
+    triage._json(after / "result.json", data)
+    with pytest.raises(ConfigError, match="same upstream repository"):
+        compare.compare(before, after)
+
+
 def test_exported_comparison_is_offline_and_cleans_temporary_paths(tmp_path, capsys):
     from fbv3.bundles import export_bundle
     root = saved(tmp_path / "old", [{"id": "a", "signatures": ["heap-buffer-overflow|parse@parse.c:42"]}])

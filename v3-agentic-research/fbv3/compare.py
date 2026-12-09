@@ -57,10 +57,12 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
         projects.add(environment["project"])
     if len(projects) > 1:
         raise ConfigError(f"inconsistent project identities in {original}")
+    from fbv3.source import repository_identity
     info = {"path": str(original), "run_id": summary.get("run_id", ""),
             "project": next(iter(projects), ""), "status": summary.get("status", ""),
             "source_commit": source_info.get("source_commit") or environment.get("source_commit", ""),
-            "source_repository": source_info.get("source_repository") or environment.get("source_repository", ""),
+            "source_repository": source_info.get("source_repository") or environment.get("source_repository") or
+                repository_identity(source_info.get("source_repository_url") or environment.get("source_repository_url") or ""),
             "source_dirty": source_info.get("source_dirty", environment.get("source_dirty")),
             "source_sha256": environment.get("source_sha256", ""),
             "elapsed_minutes": summary.get("elapsed_minutes", 0),

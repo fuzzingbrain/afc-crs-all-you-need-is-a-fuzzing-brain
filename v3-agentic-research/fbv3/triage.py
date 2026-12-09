@@ -546,7 +546,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              "", "### Harness and entry-point validity", "", data.get("harness_review") or "Not reviewed.",
              "", "### Affected code and version", "", f"Commit: `{environment.get('source_commit') or 'unknown'}`.",
              data.get("affected_component") or "", data.get("feature_validity") or "",
-             *[f"- Dependency `{item['path']}`: `{item.get('source_repository') or 'local checkout'}` at "
+             *[f"- Dependency `{item['path']}`: `{item.get('source_repository') or item.get('source_repository_url') or 'local checkout'}` at "
                f"`{item['source_commit']}`" + (" (modified working tree)" if item.get("source_dirty") else "")
                for item in environment.get("source_dependencies") or []], "", "## PoC", "",
              steps, "", f"Input SHA-256: `{record.get('input_sha256', '')}`", "",

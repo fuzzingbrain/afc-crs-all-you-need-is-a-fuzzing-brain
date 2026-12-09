@@ -113,8 +113,11 @@ def generate(store, run_dir: Path, *, include_all: bool = False) -> dict:
     except (OSError, ValueError):
         source_info = {}
     provenance = {}
-    if isinstance(source_info, dict) and source_info.get("source_repository") and source_info.get("source_commit"):
-        provenance["versionControlProvenance"] = [{"repositoryUri": "https://github.com/" + source_info["source_repository"],
+    from fbv3.source import public_repository_url
+    repository_url = (("https://github.com/" + source_info["source_repository"]) if source_info.get("source_repository") else
+                      public_repository_url(source_info.get("source_repository_url") or "")) if isinstance(source_info, dict) else ""
+    if repository_url and source_info.get("source_commit"):
+        provenance["versionControlProvenance"] = [{"repositoryUri": repository_url,
             "revisionId": source_info["source_commit"], "properties": {"workingTreeModified": source_info.get("source_dirty")}}]
     return {"$schema": SCHEMA, "version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "FBv3", "informationUri": "https://fuzzingbrain.github.io/",
