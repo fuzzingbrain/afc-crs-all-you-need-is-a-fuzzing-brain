@@ -75,7 +75,9 @@ to six opening and recent comments, including permalinks, content hashes, and
 the author's verified GitHub association. Long comments and discussions are
 marked as shortened; the full text of each retained comment remains in the policy evidence
 store and the finding's `upstream_lookup.json`. Only the bounded excerpts enter
-the agent context. This gives the triager relevant explanations and fixes that were added
+the agent context. Long issue bodies are also shortened only in the prompt;
+the complete saved body remains available to the triager and in the export.
+This gives the triager relevant explanations and fixes that were added
 after the original report without treating every commenter as a maintainer.
 Candidate pull requests also retain their exact base and head commits and up to
 300 changed files, including the available patches and their hashes. FBv3
@@ -93,7 +95,10 @@ receive an environment with these credentials removed.
 Successful searches are cached for five minutes per repository, function, and
 result limit. Use `policy search ... --refresh` to refetch immediately, or set
 `triage.upstream_cache_seconds=0` to disable the cache. Failed searches never
-replace a successful cached result. Imported private correspondence and search
+replace a successful cached result. Searches for different crash functions
+share a verified PR snapshot during the same cache window, reducing repeated
+GitHub API requests. Refreshing or disabling the cache applies to those
+snapshots as well. Imported private correspondence and search
 documents are written with owner-only file permissions.
 
 A finished run can be moved to another workspace and retriaged there. Saved

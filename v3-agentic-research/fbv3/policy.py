@@ -525,6 +525,33 @@ def _pull_request_context(url: str, repository: str, deadline: float | None = No
     return result
 
 
+def _valid_pull_context(value, url: str) -> bool:
+    return (isinstance(value, dict) and not value.get("error") and value.get("url") == url
+            and isinstance(value.get("files"), list)
+            and all(isinstance(value.get(key), str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value[key])
+                    for key in ("base_sha", "head_sha"))
+            and _hash(json.dumps({key: item for key, item in value.items() if key != "content_sha256"},
+                                 sort_keys=True, ensure_ascii=False).encode()) == value.get("content_sha256"))
+
+
+def _cached_pull_context(proxy: Path, url: str, repository: str, *, cache_seconds: int,
+                         refresh: bool, deadline: float | None) -> dict:
+    """Share exact PR snapshots between crash searches without caching failures."""
+    _issue_reference(url, repository)
+    cache = proxy.parent / "pull-request-cache" / (_hash(json.dumps([1, repository.lower(), url]).encode()) + ".json")
+    if cache_seconds and not refresh:
+        try:
+            saved = json.loads(cache.read_text())
+            if 0 <= time.time() - saved["fetched_at"] < cache_seconds and _valid_pull_context(saved["result"], url):
+                return saved["result"]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    result = _pull_request_context(url, repository, deadline)
+    if cache_seconds:
+        atomic_text(cache, json.dumps({"fetched_at": time.time(), "result": result}, ensure_ascii=False) + "\n")
+    return result
+
+
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None) -> dict:
@@ -560,10 +587,7 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                     valid &= _hash(comment["body"].encode()) == comment["body_sha256"]
                     valid &= _hash(comment.get("full_body", comment["body"]).encode()) == comment["full_body_sha256"]
                 if "/pull/" in candidate["url"]:
-                    pull = candidate.get("pull_request") or {}
-                    valid &= not bool(pull.get("error")) and pull.get("url") == candidate["url"]
-                    valid &= _hash(json.dumps({key: value for key, value in pull.items() if key != "content_sha256"},
-                                              sort_keys=True, ensure_ascii=False).encode()) == pull.get("content_sha256")
+                    valid &= _valid_pull_context(candidate.get("pull_request"), candidate["url"])
             if valid:
                 return {**cached, "cache_hit": True}
         except (OSError, ValueError, TypeError, KeyError):
@@ -600,7 +624,8 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             candidate.update(_issue_comment_context(proxy, url, repository, item.get("comments", 0), deadline))
             if "/pull/" in url:
                 try:
-                    candidate["pull_request"] = _pull_request_context(url, repository, deadline)
+                    candidate["pull_request"] = _cached_pull_context(proxy, url, repository,
+                        cache_seconds=cache_seconds, refresh=refresh, deadline=deadline)
                 except (OSError, ValueError, urllib.error.HTTPError) as exc:
                     candidate["pull_request"] = {"url": url, "error": str(exc)}
             if len(seen) >= limit:

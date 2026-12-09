@@ -125,3 +125,69 @@ def test_multiple_pull_requests_share_a_bounded_prompt_budget():
     context = prompts._triager_upstream_context({"candidates": candidates}, {})
     sizes = [len(item["pull_request"]["files"][0]["patch"]) for item in context["candidates"]]
     assert all(size > 0 for size in sizes) and sum(sizes) <= 48000
+
+
+def test_large_issue_bodies_and_comments_are_bounded_without_editing_evidence():
+    candidates = [{"url": URL + str(i), "body": "x" * 100000,
+                   "comments": [{"body": "y" * 6000, "full_body": "z" * 100000} for _ in range(6)]}
+                  for i in range(20)]
+    context = prompts._triager_upstream_context({"candidates": candidates}, {})["candidates"]
+    assert sum(len(item["body"]) for item in context) <= 32000
+    assert sum(len(comment["body"]) for item in context for comment in item["comments"]) <= 24000
+    assert all(item["context_body_truncated"] for item in context)
+    assert all(comment["body_truncated"] and "full_body" not in comment for item in context for comment in item["comments"])
+    assert len(candidates[0]["body"]) == len(candidates[0]["comments"][0]["full_body"]) == 100000
+
+
+def test_different_crash_searches_share_fresh_pr_snapshots(tmp_path, monkeypatch):
+    proxy = tmp_path / "policy/security_proxy.yaml"
+    clock, calls = [1000], []
+    monkeypatch.setattr(policy.time, "time", lambda: clock[0])
+    def fetch(endpoint):
+        calls.append(endpoint)
+        if endpoint.startswith("search/issues?"):
+            return {"items": [{"html_url": URL}]}
+        if endpoint == ENDPOINT:
+            return metadata()
+        if endpoint.startswith(ENDPOINT + "/files?"):
+            return [changed_file(0)]
+        return {"html_url": URL, "body": "Saved upstream explanation"}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    def lookup(function, **kwargs):
+        return policy.find_existing_issues(proxy, "owner/lib", {"top_frames": [[function, "src/lib.c", 1]]}, **kwargs)
+    first = lookup("parse")
+    assert calls.count(ENDPOINT) == 2
+    second = lookup("release")
+    assert not second.get("cache_hit") and calls.count(ENDPOINT) == 2
+    assert first["candidates"][0]["pull_request"] == second["candidates"][0]["pull_request"]
+    lookup("release", refresh=True)
+    assert calls.count(ENDPOINT) == 4
+    clock[0] += 301
+    lookup("parse")
+    assert calls.count(ENDPOINT) == 6
+    lookup("parse", cache_seconds=0)
+    assert calls.count(ENDPOINT) == 8
+
+
+def test_bad_pr_snapshot_is_refetched_without_losing_old_success(tmp_path, monkeypatch):
+    proxy = tmp_path / "policy/security_proxy.yaml"
+    calls = []
+    def fetch(endpoint):
+        calls.append(endpoint)
+        return metadata() if endpoint == ENDPOINT else [changed_file(0)]
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    def lookup(**kwargs):
+        return policy._cached_pull_context(proxy, URL, "owner/lib", cache_seconds=300, deadline=None, **kwargs)
+    original = lookup(refresh=False)
+    cache = next((proxy.parent / "pull-request-cache").glob("*.json"))
+    altered = json.loads(cache.read_text())
+    altered["result"]["files"][0]["patch"] = "fabricated patch"
+    cache.write_text(json.dumps(altered))
+    repaired = lookup(refresh=False)
+    assert repaired["files"] == original["files"] and len(calls) == 6
+    previous = cache.read_bytes()
+    monkeypatch.setattr(policy, "_github_json", lambda endpoint: (_ for _ in ()).throw(OSError("offline")))
+    with pytest.raises(OSError, match="offline"):
+        lookup(refresh=True)
+    assert cache.read_bytes() == previous
+    assert lookup(refresh=False) == repaired
