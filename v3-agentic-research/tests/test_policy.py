@@ -1,9 +1,67 @@
 import json
+import io
 
 import pytest
 
 from fbv3 import cli, policy
 from fbv3.config import ConfigError
+
+
+def test_github_rate_limit_cooldown_respects_resource_and_credentials(monkeypatch):
+    monkeypatch.setattr(policy, "_RATE_LIMITS", {})
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    clock, calls = [1000.0], []
+    monkeypatch.setattr(policy.time, "time", lambda: clock[0])
+    def fetch(request, **kwargs):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise policy.urllib.error.HTTPError(request.full_url, 403, "Forbidden",
+                {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1090"},
+                io.BytesIO(b'{"message":"API rate limit exceeded"}'))
+        return io.BytesIO(b'{"items":[]}')
+    monkeypatch.setattr(policy.urllib.request, "urlopen", fetch)
+    with pytest.raises(policy.UpstreamRateLimited) as stopped:
+        policy._github_json("search/issues?q=one")
+    assert stopped.value.retry_at == 1090
+    with pytest.raises(policy.UpstreamRateLimited):
+        policy._github_json("search/issues?q=two")
+    assert len(calls) == 1
+    assert policy._github_json("repos/owner/lib/issues/9") == {"items": []}
+    monkeypatch.setenv("GH_TOKEN", "test-account-with-independent-quota")
+    policy._github_json("search/issues?q=three")
+    monkeypatch.delenv("GH_TOKEN")
+    clock[0] = 1091
+    policy._github_json("search/issues?q=four")
+    assert len(calls) == 4
+
+
+def test_secondary_github_limit_pauses_all_rest_resources(monkeypatch):
+    monkeypatch.setattr(policy, "_RATE_LIMITS", {})
+    monkeypatch.setattr(policy.time, "time", lambda: 1000.0)
+    calls = []
+    def fetch(request, **kwargs):
+        calls.append(request.full_url)
+        raise policy.urllib.error.HTTPError(request.full_url, 429, "Too Many Requests",
+            {"Retry-After": "120"}, io.BytesIO(b'{"message":"secondary rate limit"}'))
+    monkeypatch.setattr(policy.urllib.request, "urlopen", fetch)
+    with pytest.raises(policy.UpstreamRateLimited):
+        policy._github_json("search/issues?q=one")
+    with pytest.raises(policy.UpstreamRateLimited, match="REST API"):
+        policy._github_json("repos/owner/lib/issues/9")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("code,headers,body,expected", [
+    (429, {"Retry-After": "120"}, b"{}", 1120),
+    (403, {"Retry-After": "Thu, 01 Jan 1970 00:20:00 GMT"}, b"{}", 1200),
+    (403, {}, b'{"message":"You have exceeded a secondary rate limit"}', 1060),
+    (403, {}, b'{"message":"Resource not accessible by integration"}', None),
+    (404, {}, b"{}", None),
+])
+def test_rate_limit_headers_do_not_hide_access_errors(code, headers, body, expected):
+    error = policy.urllib.error.HTTPError("https://api.github.com/search/issues", code, "error", headers, io.BytesIO(body))
+    assert policy._rate_limit_reset(error, 1000) == expected
 
 
 @pytest.mark.parametrize("remote", ["https://github.com/Owner/Library.git", "git@github.com:Owner/Library.git",
@@ -349,6 +407,24 @@ def test_partial_or_tampered_query_cache_is_not_reused(contract, monkeypatch):
     cache.write_text(json.dumps(saved))
     policy._cached_issue_search(path, "owner/lib", query, 5, **kwargs)
     assert len(calls) == 3
+
+
+def test_failed_second_search_preserves_the_first_search_issue_links(contract, monkeypatch):
+    _, path, _ = contract
+    url = "https://github.com/owner/lib/issues/9"
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            if "is:pr" in query:
+                raise OSError("search rate limit")
+            return {"items": [{"html_url": url, "title": "Parser fault"}]}
+        return {"html_url": url, "body": "An existing report", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert result["error"] == "search rate limit"
+    assert [item["url"] for item in result["candidates"]] == [url]
+    assert result["candidates"][0]["body"] == "An existing report"
+    assert not list((path.parent / "search-cache").glob("*.json"))
 
 
 def test_empty_upstream_search_uses_distinct_callers_and_separates_cache(contract, monkeypatch):

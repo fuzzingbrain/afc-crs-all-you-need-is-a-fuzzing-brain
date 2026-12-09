@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -26,6 +27,7 @@ from fbv3.files import atomic_create_text, atomic_text
 
 POLICY_VERSION = 1
 VERIFICATION_VERSION = 3
+_RATE_LIMITS: dict[tuple[str, str], float] = {}
 PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
 DECISIONS = ("accepted", "fixed", "duplicate", "known_issue", "needs_information", "not_security", "rejected")
 MEMORY_SAFETY = frozenset(("heap-buffer-overflow", "stack-buffer-overflow", "global-buffer-overflow",
@@ -338,14 +340,77 @@ def _issue_reference(url: str, repository: str) -> tuple[str, str, str, str]:
     return owner, repo, number, parsed.fragment
 
 
+class UpstreamRateLimited(ConfigError):
+    def __init__(self, resource: str, retry_at: float):
+        self.resource, self.retry_at = resource, retry_at
+        try:
+            when = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(retry_at))
+        except (OverflowError, OSError, ValueError):
+            when = f"Unix time {retry_at:.0f}"
+        super().__init__(f"GitHub {resource} API rate limit; retry after {when}. "
+                         "GH_TOKEN or GITHUB_TOKEN can provide authenticated API limits.")
+
+
+def _rate_limit_reset(error: urllib.error.HTTPError, now: float) -> float | None:
+    """Honor GitHub's retry headers without mistaking a permissions error for a quota."""
+    if error.code not in (403, 429):
+        return None
+    headers = error.headers or {}
+    retry = headers.get("Retry-After", "")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    try:
+        message = json.loads(error.read(65536)).get("message", "").lower()
+    except (OSError, ValueError, AttributeError):
+        message = ""
+    if not (error.code == 429 or retry or exhausted or "rate limit" in message or "abuse detection" in message):
+        return None
+    until = now + 60
+    if exhausted:
+        try:
+            value = float(headers.get("X-RateLimit-Reset", ""))
+            if math.isfinite(value) and value > now:
+                until = value
+        except ValueError:
+            pass
+    if retry:
+        try:
+            seconds = float(retry)
+            value = now + max(0, seconds) if math.isfinite(seconds) else now + 60
+        except ValueError:
+            from email.utils import parsedate_to_datetime
+            try:
+                value = parsedate_to_datetime(retry).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                value = now + 60
+        if math.isfinite(value):
+            until = max(until, value)
+    return min(253402300799.0, max(now + 1, until))
+
+
 def _github_json(endpoint: str, *, timeout: float = 30):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "FBv3-upstream-verification"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    resource = "search" if endpoint.startswith("search/") else "core"
+    key = (_hash((token or "").encode()), resource)
+    now = time.time()
+    if _RATE_LIMITS.get((key[0], "all"), 0) > now:
+        raise UpstreamRateLimited("REST", _RATE_LIMITS[(key[0], "all")])
+    if _RATE_LIMITS.get(key, 0) > now:
+        raise UpstreamRateLimited(resource, _RATE_LIMITS[key])
     if token:
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request("https://api.github.com/" + endpoint, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        raw = response.read(2 * 1024 * 1024 + 1)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(2 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        if (retry_at := _rate_limit_reset(exc, time.time())) is not None:
+            # A primary quota belongs to its API resource. A secondary quota
+            # is broader, so pause all REST requests for these credentials.
+            bucket = key if (exc.headers or {}).get("X-RateLimit-Remaining") == "0" else (key[0], "all")
+            _RATE_LIMITS[bucket] = max(retry_at, _RATE_LIMITS.get(bucket, 0))
+            raise UpstreamRateLimited(resource, retry_at) from exc
+        raise
     if len(raw) > 2 * 1024 * 1024:
         raise ConfigError("upstream response is too large")
     return json.loads(raw)
@@ -628,14 +693,18 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
             for kind in ("issue", "pr"):
                 query = f'repo:{repository} is:{kind} "{function}"'
                 result["queries"].append(query)
-                data = _cached_issue_search(proxy, repository, query, limit, cache_seconds=cache_seconds,
-                                            refresh=refresh, deadline=deadline)
+                try:
+                    data = _cached_issue_search(proxy, repository, query, limit, cache_seconds=cache_seconds,
+                                                refresh=refresh, deadline=deadline)
+                except (OSError, ValueError, urllib.error.HTTPError) as exc:
+                    result["error"] = str(exc)
+                    break
                 if data.get("incomplete_results") is True:
                     result.setdefault("incomplete_queries", []).append(query)
                     result["error"] = ("GitHub returned incomplete search results. The saved candidates remain valid "
                                        "evidence, but the upstream lookup must be completed before submission.")
                 lists.append(data["items"])
-            if any(lists):
+            if any(lists) or result["error"]:
                 break
         # Alternate issue and PR hits so many duplicate issue reports cannot
         # hide a matching fix pull request from the bounded review queue.

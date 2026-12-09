@@ -60,6 +60,9 @@ that the lookup was disabled. A network or rate-limit failure keeps the finding
 in `needs_review` until the lookup can be completed or explicitly disabled.
 The same applies when GitHub marks a successful response as incomplete: FBv3
 retains the returned candidates but does not cache or clear that partial search.
+If the API rate limit is reached, the diagnostic includes its retry time. The
+running process honors the server's cooldown for that API resource and account,
+while retaining issue results already found before a later search failed.
 An unidentified repository or an upstream hosted outside GitHub also remains
 in `needs_review`: an unsupported issue lookup does not count as a successful
 search. Configure the correct GitHub `owner/repository` in the Security Proxy
