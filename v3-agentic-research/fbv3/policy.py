@@ -439,7 +439,11 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
     result = {"repository": repository, "queries": [], "candidates": [], "error": ""}
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or ""):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or "") or not github_repository(
+            "https://github.com/" + (repository or "")):
+        result["error"] = ("The selected upstream repository cannot be searched by the GitHub issue lookup. "
+            "Configure its GitHub owner/repository in the Security Proxy, or explicitly disable "
+            "triage.upstream_lookup after checking upstream reports manually.")
         return result
     function = _issue_search_term(crash)
     if not function:

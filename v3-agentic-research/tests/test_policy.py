@@ -220,6 +220,14 @@ def test_deleted_statement_invalidates_rule_without_losing_evidence(contract, mo
     assert list((path.parent / "documents/history").rglob("*.json"))
 
 
+@pytest.mark.parametrize("repository", ["", "../..", "https://gitlab.com/group/project", "gitlab.com/group/project"])
+def test_unknown_or_unsupported_upstream_is_not_a_successful_empty_search(contract, monkeypatch, repository):
+    _, path, _ = contract
+    monkeypatch.setattr(policy, "_github_json", lambda *a, **k: pytest.fail("must not search another repository"))
+    result = policy.find_existing_issues(path, repository, {"top_frames": [["parse", "p.c", 1]]})
+    assert result["error"] and not result["queries"] and not result["candidates"]
+
+
 def test_existing_issue_lookup_stays_in_the_selected_repository(contract, monkeypatch):
     source, path, rule = contract
     url = "https://github.com/owner/lib/issues/9"

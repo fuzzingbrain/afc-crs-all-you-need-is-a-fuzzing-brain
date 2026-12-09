@@ -22,6 +22,12 @@ SUMMARY: AddressSanitizer: heap-buffer-overflow /src/project/parse.c:42:3
 """
 
 
+@pytest.fixture(autouse=True)
+def offline_issue_lookup(monkeypatch):
+    monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda proxy, repository, crash, **kwargs:
+        {"repository": repository, "queries": [], "candidates": [], "error": ""})
+
+
 def crash_fields():
     sig = compute_signature(TRACE)
     return {"signature": sig.key, "signature_short": sig.short,

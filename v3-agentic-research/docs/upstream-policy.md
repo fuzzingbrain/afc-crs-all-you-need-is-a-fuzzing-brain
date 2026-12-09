@@ -49,6 +49,11 @@ the whole-run deadline. Offline
 users can set `--set triage.upstream_lookup=false`; the resulting report records
 that the lookup was disabled. A network or rate-limit failure keeps the finding
 in `needs_review` until the lookup can be completed or explicitly disabled.
+An unidentified repository or an upstream hosted outside GitHub also remains
+in `needs_review`: an unsupported issue lookup does not count as a successful
+search. Configure the correct GitHub `owner/repository` in the Security Proxy
+when applicable, or perform the upstream search manually before explicitly
+disabling the automatic lookup.
 The lookup searches issues and pull requests in the selected repository. C++
 templates and operators use their source symbol; an unsearchable demangled
 name falls back to the located source filename. The exact queries and matched
