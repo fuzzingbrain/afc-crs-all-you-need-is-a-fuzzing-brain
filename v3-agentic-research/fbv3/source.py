@@ -54,8 +54,12 @@ def _repository_git(*arguments: str, timeout: int = 60, stopped=None) -> subproc
 
 def check_repository(url: str, revision: str = "", *, deadline=None) -> str:
     validate_repository(url, revision)
-    result = _repository_git("ls-remote", "--exit-code", "--", url, "HEAD", timeout=remaining_timeout(60, deadline))
+    pinned = bool(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision))
+    refs = (revision, "refs/heads/" + revision, "refs/tags/" + revision) if revision and not pinned else ("HEAD",)
+    result = _repository_git("ls-remote", "--exit-code", "--", url, *refs, timeout=remaining_timeout(60, deadline))
     if result.returncode:
+        if result.returncode == 2 and revision and not pinned:
+            raise ConfigError(f"the selected Git branch or tag is not advertised: {revision}")
         raise ConfigError("cannot access the selected Git repository: " + result.stderr.strip()[-600:])
     return url + (" at " + revision if revision else " at remote HEAD")
 

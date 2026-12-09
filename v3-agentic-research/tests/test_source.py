@@ -30,6 +30,22 @@ def test_failed_fetch_does_not_publish_partial_source(tmp_path, monkeypatch):
     assert any(args[-3:] == ("--", "origin", "v1.2") for args in calls)
 
 
+def test_repository_preflight_checks_named_refs_but_allows_pinned_commits(monkeypatch):
+    from fbv3 import source
+    calls = []
+    def git(*args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 2 if "missing" in args else 0, "", "")
+    monkeypatch.setattr(source, "_repository_git", git)
+    url = "https://example.com/repo.git"
+    with pytest.raises(ConfigError, match="branch or tag is not advertised: missing"):
+        source.check_repository(url, "missing")
+    assert calls[-1][-3:] == ("missing", "refs/heads/missing", "refs/tags/missing")
+    assert source.check_repository(url, "a" * 40).endswith(" at " + "a" * 40)
+    assert calls[-1][-2:] == (url, "HEAD")
+    assert source.check_repository(url, "v1.2").endswith(" at v1.2")
+
+
 def test_snapshot_is_independent_of_later_checkout_edits(tmp_path):
     source = tmp_path / "checkout"
     source.mkdir()
