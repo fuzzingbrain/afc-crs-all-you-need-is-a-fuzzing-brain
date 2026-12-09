@@ -134,6 +134,7 @@ def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path
     analysis = root / "results/program/analysis.json"
     analysis.parent.mkdir(parents=True)
     analysis.write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
+    (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
     old = Store(root)
     identifiers = {}
     for status in ("pending_verify", "verifying", "pending_poc", "generating_poc", "poc_failed", "poc_generated", "rejected"):
@@ -147,6 +148,8 @@ def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path
     task = continuation.prepare(root, output=str(tmp_path / "new"))
     fresh = Store(Path(task.output))
     fresh.start_run(task.name, task.to_dict())
+    (Path(task.output) / "results").mkdir(exist_ok=True)
+    (Path(task.output) / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
     assert continuation.import_pending(task, fresh, task.prebuilt) == 5
     assert continuation.import_pending(task, fresh, task.prebuilt) == 0
     rows = fresh.vhs()
@@ -179,7 +182,7 @@ def test_continuation_rejects_replaced_parent_database(tmp_path):
     fresh.close()
 
 
-@pytest.mark.parametrize("changed", ["", "binary", "source", "disabled"])
+@pytest.mark.parametrize("changed", ["", "binary", "source", "disabled", "unknown_source"])
 def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
     from fbv3.runtime.session import SessionResult
     root = tmp_path / "old"
@@ -190,12 +193,16 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     old.close()
     (root / "results").mkdir(exist_ok=True)
     (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
+    (root / "results/program").mkdir()
+    (root / "results/program/analysis.json").write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
     task = continuation.prepare(root, output=str(tmp_path / "new"))
     fresh = Store(Path(task.output))
     fresh.start_run(task.name, task.to_dict())
     metadata = Path(task.output) / "results/source.json"
     metadata.parent.mkdir(parents=True, exist_ok=True)
     metadata.write_text(json.dumps({"source_content_sha256": "different" if changed == "source" else "original"}))
+    if changed == "unknown_source":
+        metadata.unlink()
     if changed == "binary":
         altered = tmp_path / "altered"
         altered.mkdir()
@@ -206,4 +213,6 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     continuation.import_pending(task, fresh, task.prebuilt)
     saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
     assert saved["completed_functions"] == ({"parser": ["parsed"]} if not changed else {})
+    assert saved["source_unchanged"] == (changed not in ("source", "unknown_source"))
+    assert (Path(task.output) / "results/program/analysis.json").exists() == saved["source_unchanged"]
     fresh.close()

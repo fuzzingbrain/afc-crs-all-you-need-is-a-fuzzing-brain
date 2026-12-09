@@ -163,7 +163,8 @@ def import_pending(task: Task, store: Store, groups) -> int:
         new_source = json.loads((Path(store.run_dir) / "results/source.json").read_text()).get("source_content_sha256")
     except (OSError, ValueError):
         old_source = new_source = None
-    if same_source and old_source and old_source == new_source and task.directed.reuse_completed_analysis:
+    source_unchanged = bool(same_source and old_source and old_source == new_source)
+    if source_unchanged and task.directed.reuse_completed_analysis:
         from fbv3.triage import sha256
         try:
             ancestors = json.loads((root / "results/continuation.json").read_text()).get("completed_functions") or {}
@@ -178,7 +179,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
                 names.update(str(name) for name in ancestors.get(group.name, []))
                 reused[group.name] = sorted(names)
     # Reuse source-grounded architecture context only for the same saved tree.
-    if same_source:
+    if source_unchanged:
         for name in ("analysis.json", "inventory.json", "program.md"):
             path = root / "results/program" / name
             if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
@@ -196,7 +197,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
         imported.append(origin)
         store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
     record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported,
-              "completed_functions": reused}
+              "source_unchanged": source_unchanged, "completed_functions": reused}
     atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
     return len(imported)
