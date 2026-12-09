@@ -73,8 +73,10 @@ def popen(argv: list[str], *, text: bool, env=None) -> tuple[subprocess.Popen, J
     job = Job()
     proc = None
     # EOF means the controller died before assigning the job. No target starts.
-    launcher = ("import os,sys; token=os.read(0,1); "
-                "sys.exit(125) if token != b'1' else os.execvpe(sys.argv[1],sys.argv[1:],os.environ)")
+    # Windows exec* uses CRT overlay semantics rather than a POSIX process
+    # replacement. Keep the assigned launcher alive until the target exits.
+    launcher = ("import os,subprocess,sys; token=os.read(0,1); "
+                "sys.exit(subprocess.call(sys.argv[1:]) if token == b'1' else 125)")
     try:
         proc = subprocess.Popen([sys.executable, "-I", "-c", launcher, *argv],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
