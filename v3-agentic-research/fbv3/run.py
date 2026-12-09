@@ -89,10 +89,10 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
             for _, directories, files in os.walk(p):
                 remaining_timeout(1, deadline)
                 directories[:] = [name for name in directories if name != ".git"]
-                n += sum(Path(name).suffix.lower() in (".c", ".cc", ".cpp", ".cxx") for name in files)
+                n += sum(Path(name).suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx") for name in files)
             if n == 0 and "integrate" in task.stages:
-                raise PreflightError(f"{p} holds no C/C++ sources")
-            return f"{p} ({n} C/C++ source files)"
+                raise PreflightError(f"{p} holds no C/C++ source or header files")
+            return f"{p} ({n} C/C++ source/header files)"
 
         check("source tree", tree_ok)
     if task.integrate.initial_build and "integrate" in task.stages:
@@ -286,6 +286,16 @@ class Runner:
 
     # -- the run -----------------------------------------------------------------------
 
+    def _resolve_language(self, source: Path, *, result=None, selected=()) -> None:
+        from fbv3.files import atomic_text
+        from fbv3.program_analysis import resolve_language
+        decision = resolve_language(source, result=result, selected=selected, deadline=self.pool.deadline)
+        self.task.language = decision["language"]
+        self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(self.task.to_dict()), self.run_id))
+        atomic_text(self.run_dir / "results/program/language.json", json.dumps({"requested": "auto", **decision}, indent=2) + "\n")
+        self.store.emit("language_selected", **decision)
+        logger.info("harness language: %s (%s)", decision["language"], decision["reason"].replace("_", " "))
+
     def _harness_deadline(self, integration) -> float | None:
         if self.pool.deadline is None or "directed" not in self.task.stages or not (integration and integration.usable):
             return self.pool.deadline
@@ -329,6 +339,7 @@ class Runner:
 
     def _run(self) -> dict:
         task = self.task
+        auto_language = task.language == "auto"
         self.run_id = self.store.start_run(task.name, task.to_dict())
         self._handle_signals()
         from fbv3.runtime.process import identity
@@ -364,6 +375,8 @@ class Runner:
             from fbv3.provenance import record_source
             source_info = record_source(self.run_dir, src, requested_revision=task.revision,
                                         deadline=self.pool.deadline, stopped=self.stop)
+            if auto_language:
+                self._resolve_language(src)
             from fbv3.display import cli_command
             for item in source_info.get("missing_submodules") or []:
                 logger.warning("source submodule %s is not checked out%s", item["path"],
@@ -404,6 +417,8 @@ class Runner:
                     if analyzed["status"] != "completed":
                         status, end_reason = "incomplete", "the whole-program analysis did not finish"
                     targets = program_analysis.select(task, analyzed, self.run_dir)
+                    if auto_language and analyzed.get("analysis"):
+                        self._resolve_language(src, result=analyzed, selected=targets)
                 if "integrate" in task.stages and not self.stop.is_set():
                     self._stages.append("integrate")
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,

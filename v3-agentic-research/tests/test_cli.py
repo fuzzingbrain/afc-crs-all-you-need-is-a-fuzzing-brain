@@ -45,9 +45,17 @@ def test_repository_url_and_revision_are_a_complete_scan():
     assert result.project == "microtar" and result.stages == ("analysis", "integrate", "harness", "directed")
     assert result.repository_url == "https://github.com/rxi/microtar.git"
     assert result.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
+    assert result.language == "auto"
     assert result.runner_image == result.integrate.base_image
     with pytest.raises(ConfigError, match="cannot be combined"):
         task("https://github.com/rxi/microtar", "--src", ".")
+
+
+def test_explicit_harness_language_overrides_source_detection():
+    assert task(".").language == "auto"
+    assert task(".", "--language", "c").language == "c"
+    assert task(".", "--language", "c++").language == "c++"
+    assert task("--project", "p", "--image", "i").language == "c"
 
 
 def test_explicit_repository_submodules_are_saved_and_validated():

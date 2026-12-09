@@ -63,6 +63,16 @@ def test_preflight_passes_when_everything_is_in_place(tmp_path, stub):
     assert "claude: max" in pre.text() and "codex: ChatGPT" in pre.text()
 
 
+def test_preflight_accepts_a_header_only_cpp_library(tmp_path, stub):
+    source = tmp_path / "header-only"
+    source.mkdir()
+    (source / "parser.hpp").write_text("inline int parse() { return 0; }\n")
+    t = task(tmp_path, source_dir=str(source), language="auto", runner_image="runner", stages=["integrate"], prebuilt=[])
+    pre = runmod.preflight(t)
+    assert pre.ok, pre.text()
+    assert "1 C/C++ source/header files" in pre.text()
+
+
 def test_preflight_fails_on_a_missing_image(tmp_path, stub):
     pre = runmod.preflight(task(tmp_path, builder_image="nope"))
     assert not pre.ok and "docker pull nope" in pre.text()

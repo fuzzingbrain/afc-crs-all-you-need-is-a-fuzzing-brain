@@ -92,6 +92,40 @@ def test_target_selection_preserves_user_priority_and_small_profile_limit(tmp_pa
     assert saved["source"] == "user_requested" and saved["max_targets"] == 1
 
 
+def test_language_detection_uses_the_selected_entry_before_source_fallback(tmp_path):
+    src = source(tmp_path / "src")
+    (src / "tests").mkdir()
+    (src / "tests/example.cpp").write_text("// optional C++ test\n")
+    assert analysis.resolve_language(src)["language"] == "c"
+    (src / "parser.cpp").write_text("// core C++ source\n")
+    assert analysis.resolve_language(src)["language"] == "c++"
+    data = submission()
+    data["language"] = "c++"
+    data["candidates"][0]["language"] = "c"
+    result = {"analysis": analysis.validate(data, src, 2)}
+    selected = analysis.resolve_language(src, result=result, selected=[Target("parse_bytes")])
+    assert selected["language"] == "c" and selected["reason"] == "selected_entry_analysis"
+    assert analysis.resolve_language(src, result=result)["language"] == "c++"
+    data["candidates"][0]["language"] = "rust"
+    with pytest.raises(ValueError, match="language must be"):
+        analysis.validate(data, src, 2)
+
+
+def test_resolved_language_is_persisted_for_builds_and_continuations(tmp_path):
+    from fbv3.run import Runner
+    src = source(tmp_path / "src")
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(src), "language": "auto", "stages": ["analysis"]})
+    runner = Runner(task, out_dir=tmp_path / "run")
+    try:
+        runner.run_id = runner.store.start_run(task.name, task.to_dict())
+        runner._resolve_language(src, result={"analysis": {"language": "c++"}})
+        assert task.language == "c++" and json.loads(runner.store.run()["task"])["language"] == "c++"
+        saved = json.loads((runner.run_dir / "results/program/language.json").read_text())
+        assert saved == {"requested": "auto", "language": "c++", "reason": "whole_program_analysis", "evidence": []}
+    finally:
+        runner.store.close()
+
+
 def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_path):
     root = tmp_path / "run"
     ws = Workspace(root / "shared", run_id="run").layout()

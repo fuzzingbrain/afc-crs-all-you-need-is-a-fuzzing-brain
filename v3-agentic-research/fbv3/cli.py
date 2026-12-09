@@ -71,7 +71,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                    help="fetch this explicitly selected Git submodule at its pinned commit (repeatable)")
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
     g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
-    g.add_argument("--language", choices=("c", "c++"), default=None)
+    g.add_argument("--language", choices=("auto", "c", "c++"), default=None,
+                   help="harness language (plain source scans detect it automatically)")
     g.add_argument("--name", help="a name for the run (default: the project)")
     g = p.add_argument_group("what to fuzz")
     g.add_argument("--function", action="append", default=[], metavar="FN",
@@ -204,6 +205,8 @@ def task_from_args(args) -> Task:
     # integrate: the agent writes its build.sh.
     if args.src and not args.prebuilt:
         data["source_dir"] = str(Path(args.src).resolve())
+    if data.get("source_dir") or data.get("repository_url"):
+        data.setdefault("language", "auto")
     if args.base_image:
         data.setdefault("integrate", {})["base_image"] = args.base_image
     if (data.get("source_dir") or data.get("repository_url")) and not data.get("runner_image") and not args.runner_image:

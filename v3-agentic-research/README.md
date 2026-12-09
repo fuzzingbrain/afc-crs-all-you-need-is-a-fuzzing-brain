@@ -26,6 +26,10 @@ fbv3 view runs/my-library --html
 The directory name becomes the project name; add `--project NAME` or
 `--function API_NAME` when you want to choose them. `scan` and `run` accept
 the same flags and task files. `--dry-run` prints the resolved task.
+Plain source scans detect the harness language from the source tree and the
+selected entry's whole-program analysis. Use `--language c` or
+`--language c++` to choose it explicitly. The automatic decision is saved in
+`results/program/language.json`.
 You can also scan an HTTPS Git repository directly, for example
 `fbv3 scan https://github.com/rxi/microtar.git --revision 27076e1b9290e9c7842bb7890a54fcf172406c84 --budget 20`.
 Omit `--revision` to use its current default branch. The selected revision is

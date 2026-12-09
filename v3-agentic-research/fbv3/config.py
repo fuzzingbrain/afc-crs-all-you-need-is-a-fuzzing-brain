@@ -83,7 +83,7 @@ ROLES = (
 STAGES = ("policy", "analysis", "integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
-LANGUAGES = ("c", "c++")
+LANGUAGES = ("auto", "c", "c++")
 
 
 class ConfigError(ValueError):

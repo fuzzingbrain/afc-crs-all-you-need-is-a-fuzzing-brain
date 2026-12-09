@@ -138,11 +138,47 @@ def validate(value: dict, source: Path, max_candidates: int) -> dict:
             raise ValueError(f"{function}: cite a declaration, definition, or real call containing the function name")
         if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):
             raise ValueError(f"{function}: entries must be function names")
+        if "language" in item and item["language"] not in ("c", "c++"):
+            raise ValueError(f"{function}: language must be c or c++")
         item["rank"] = rank
+    if "language" in value and value["language"] not in ("c", "c++"):
+        raise ValueError("language must be c or c++")
     return {"overview": overview, "components": components, "input_surfaces": surfaces,
             "build_notes": description(value, "build_notes"),
             "existing_fuzzers": cited(value.get("existing_fuzzers", []), "existing_fuzzers"),
-            "candidates": candidates}
+            "candidates": candidates, **({"language": value["language"]} if "language" in value else {})}
+
+
+def resolve_language(source: Path, *, result=None, selected=(), deadline=None) -> dict:
+    """Choose a concrete harness language from analysis or the saved source tree."""
+    analysis = (result or {}).get("analysis") or {}
+    candidates = {item.get("function"): item for item in analysis.get("candidates") or []}
+    for target in selected:
+        candidate = candidates.get(target.function) or {}
+        if candidate.get("language") in ("c", "c++"):
+            return {"language": candidate["language"], "reason": "selected_entry_analysis",
+                    "evidence": candidate.get("citations") or []}
+    if analysis.get("language") in ("c", "c++"):
+        return {"language": analysis["language"], "reason": "whole_program_analysis", "evidence": []}
+    primary, all_sources = {"c": [], "c++": []}, {"c": [], "c++": []}
+    optional = {"test", "tests", "testing", "example", "examples", "fuzz", "fuzzing", "vendor", "third_party",
+                "third-party", "deps", "dependencies", "external", "benchmark", "benchmarks"}
+    for parent, directories, files in os.walk(source, followlinks=False):
+        remaining_timeout(1, deadline)
+        directories[:] = sorted(name for name in directories if name != ".git")
+        for name in sorted(files):
+            suffix = Path(name).suffix
+            language = "c++" if suffix == ".C" or suffix.lower() in (".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".hh") else "c" if suffix == ".c" else ""
+            if not language:
+                continue
+            relative = (Path(parent) / name).relative_to(source)
+            if len(all_sources[language]) < 8:
+                all_sources[language].append(relative.as_posix())
+            if not any(part.lower() in optional for part in relative.parts[:-1]) and len(primary[language]) < 8:
+                primary[language].append(relative.as_posix())
+    considered = primary if any(primary.values()) else all_sources
+    language = "c++" if considered["c++"] else "c"
+    return {"language": language, "reason": "source_files", "evidence": considered[language]}
 
 
 def context(run_dir: Path) -> str:

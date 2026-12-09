@@ -134,6 +134,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "continued_hypotheses": int(continuation_rows[0]["value"]) if continuation_rows else 0,
         "name": run.get("name", ""),
         "project": json.loads(run.get("task") or "{}").get("project", ""),
+        "language": json.loads(run.get("task") or "{}").get("language", ""),
         "source": source_info,
         "program_analysis": analysis_result,
         "status": status or run.get("status", "running"),
@@ -243,6 +244,8 @@ def render(summary: dict) -> str:
         source = s["source"]
         lines.append("source: " + (source.get("source_repository") or source.get("source_repository_url") or "local checkout") + " at " + source["source_commit"]
                      + (" (modified working tree)" if source.get("source_dirty") else ""))
+    if s.get("language"):
+        lines.append("harness language: " + s["language"])
     if s.get("operation"):
         operation = s["operation"]
         lines.append(f"operation: {operation.get('kind', '?')} {operation.get('status', '')}"
@@ -375,6 +378,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
              + ", ".join(summary.get("stages", [])))
     from fbv3.display import absolute_path
     L.append(f"- run directory: `{absolute_path(run_dir)}`")
+    if summary.get("language"):
+        L.append(f"- harness language: `{summary['language']}`")
     if summary.get("provider_refusal"):
         refusal = summary["provider_refusal"]
         L.extend(["", "## Scan stopped: provider security refusal", "",

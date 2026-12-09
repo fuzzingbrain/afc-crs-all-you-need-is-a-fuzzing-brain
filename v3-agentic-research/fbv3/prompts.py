@@ -763,10 +763,12 @@ but their presence alone does not establish coverage. Do not modify the source o
 Use exec to inspect /src and the saved inventory. Submit one complete analysis with
 submit_program_analysis. Its object has: overview (string), components (list of name,
 responsibility, citations), input_surfaces (list of name, input, trust_boundary, citations),
-build_notes (string), existing_fuzzers (list of path, coverage_notes, citations; may be empty),
+language (c or c++, the primary library language), build_notes (string),
+existing_fuzzers (list of path, coverage_notes, citations; may be empty),
 and candidates (ranked list). Each candidate has function (exact source symbol, without a filename
 or parameter list), description, input, call_path,
-prerequisites, selection_reason, citations, and optional entries/overlay. Cite actual /src-relative
+prerequisites, selection_reason, citations, language (c or c++, suitable for this entry),
+and optional entries/overlay. Cite actual /src-relative
 file:line or file:start-end locations. Every candidate must cite its real declaration, definition,
 or call. Clearly separate observed facts from uncertainties. Empty or invented evidence is rejected.
 After the tool accepts the complete analysis, finish immediately with ANALYSIS SUBMITTED.
