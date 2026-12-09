@@ -161,6 +161,8 @@ class DirectedRun:
         self._fn_rows: list[coverage.FunctionRow] = []
         self._queued_fns: set[str] = set()
         self._analysed_fns: set[str] = set()
+        continued = _json(Path(store.run_dir) / "results/continuation.json")
+        self._previously_analysed_fns = set((continued.get("completed_functions") or {}).get(lg.name, []))
         self._bugq: queue.PriorityQueue = queue.PriorityQueue()
         self._seq = 0
         self._lock = threading.Lock()
@@ -536,6 +538,8 @@ class DirectedRun:
         system, task = self._prompt("mapper", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)",
                                     max_functions=self.cfg.phase1_max_functions)
+        if self._previously_analysed_fns:
+            task += "\nPreviously completed finder analyses on this exact binary; prioritize other functions:\n" + ", ".join(sorted(self._previously_analysed_fns))
         res = self._session("mapper", system=system, task=task, subject="mapper")
         return _jsonl(res.out_dir / "functions.jsonl") if res.session_id else []
 
@@ -544,7 +548,7 @@ class DirectedRun:
         for fn in mapped:
             if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
                 continue
-            if fn["name"] not in self._queued_fns:
+            if fn["name"] not in self._queued_fns and fn["name"] not in self._previously_analysed_fns:
                 self._queued_fns.add(fn["name"])
                 self._enqueue(PRIO_FINDER, self._finder, fn)
         self._queue_covered()
@@ -554,7 +558,7 @@ class DirectedRun:
         for row in sorted(self._fn_rows, key=lambda r: -r.execution_count):
             if coverage.is_harness_function(row.name, row.file, self._harness_src):
                 continue
-            if row.execution_count <= 0 or row.name in self._queued_fns:
+            if row.execution_count <= 0 or row.name in self._queued_fns or row.name in self._previously_analysed_fns:
                 continue
             if len(self._queued_fns) >= self.cfg.max_functions:
                 break
@@ -1008,6 +1012,7 @@ class DirectedRun:
             # What a finder actually ran on, not what was queued: a 900s stage
             # can queue forty functions and reach two.
             "functions_analysed": len(self._analysed_fns),
+            "functions_reused": len(self._previously_analysed_fns),
             "functions_queued": len(self._queued_fns),
             "vhs": len(vhs),
             "vhs_by_status": {s: sum(1 for v in vhs if v["status"] == s) for s in {v["status"] for v in vhs}},

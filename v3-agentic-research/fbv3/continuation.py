@@ -138,6 +138,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
     from fbv3.files import atomic_text
 
     root = Path(task.parent_run_dir).resolve()
+    groups = list(groups)
     database = root / "fbv3.sqlite"
     if not database.is_file():
         raise ConfigError(f"the continuation database is missing: {database}")
@@ -152,8 +153,31 @@ def import_pending(task: Task, store: Store, groups) -> int:
         pending = [dict(row) for row in previous.execute(
             "SELECT * FROM vhs WHERE status IN ('pending_verify','verifying','pending_poc','generating_poc','poc_failed') "
             "ORDER BY created_at,id") if row["lg"] in names]
+        completed = [row["subject"] for row in previous.execute(
+            "SELECT subject FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'")]
+    reused = {}
+    same_source = bool(task.source_dir and Path(task.source_dir).resolve() == (root / "shared/src").resolve())
+    try:
+        old_source = json.loads((root / "results/source.json").read_text()).get("source_content_sha256")
+        new_source = json.loads((Path(store.run_dir) / "results/source.json").read_text()).get("source_content_sha256")
+    except (OSError, ValueError):
+        old_source = new_source = None
+    if same_source and old_source and old_source == new_source and task.directed.reuse_completed_analysis:
+        from fbv3.triage import sha256
+        try:
+            ancestors = json.loads((root / "results/continuation.json").read_text()).get("completed_functions") or {}
+        except (OSError, ValueError):
+            ancestors = {}
+        for group in groups:
+            prior = root / "lg" / group.name / "out/address" / group.binary
+            current = Path(group.asan_out) / group.binary
+            if prior.is_file() and current.is_file() and sha256(prior) == sha256(current):
+                prefix = group.name + "/"
+                names = {subject.removeprefix(prefix) for subject in completed if subject and subject.startswith(prefix)}
+                names.update(str(name) for name in ancestors.get(group.name, []))
+                reused[group.name] = sorted(names)
     # Reuse source-grounded architecture context only for the same saved tree.
-    if task.source_dir and Path(task.source_dir).resolve() == (root / "shared/src").resolve():
+    if same_source:
         for name in ("analysis.json", "inventory.json", "program.md"):
             path = root / "results/program" / name
             if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
@@ -170,7 +194,8 @@ def import_pending(task: Task, store: Store, groups) -> int:
                   "parent_status": row["status"], "vh_id": identifier, "lg": row["lg"], "record": row}
         imported.append(origin)
         store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
-    record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported}
+    record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported,
+              "completed_functions": reused}
     atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
     return len(imported)

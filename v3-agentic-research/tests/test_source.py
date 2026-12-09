@@ -223,6 +223,19 @@ def test_linked_worktree_identity_belongs_to_selected_repository(tmp_path):
     assert repository_name(worktree) == "example/selected"
 
 
+def test_source_fingerprint_detects_content_and_ignores_git_administration(tmp_path):
+    from fbv3.provenance import source_fingerprint
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "file.c").write_text("first")
+    before = source_fingerprint(root)
+    (root / ".git").mkdir()
+    (root / ".git/config").write_text("administrative metadata")
+    assert source_fingerprint(root) == before
+    (root / "file.c").write_text("second")
+    assert source_fingerprint(root) != before
+
+
 def test_clean_run_export_retains_initial_source_identity(tmp_path):
     import json
     import tarfile

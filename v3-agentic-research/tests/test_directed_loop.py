@@ -45,6 +45,16 @@ def test_source_tree_linking_falls_back_per_file_across_filesystems(tmp_path, mo
     assert (destination / "one.c").stat().st_ino == (source / "one.c").stat().st_ino
 
 
+def test_previous_completed_functions_are_not_queued_again(tmp_path):
+    run, _, _ = make(tmp_path)
+    run._previously_analysed_fns = {"old"}
+    run._fn_rows = [FunctionRow("old", "/src/a.c", 1, 5, 10), FunctionRow("new", "/src/a.c", 6, 9, 2)]
+    run._fill_queue([{"name": "old", "file": "/src/a.c"}])
+    assert run._queued_fns == {"new"}
+    assert run._analysed_fns == set()
+    assert [item[3][0]["name"] for item in queued(run)] == ["new"]
+
+
 class FakePool:
     """Scripted sessions: ``files[role]`` is written into the session's out dir."""
 

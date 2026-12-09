@@ -10,6 +10,37 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def source_fingerprint(source: Path, *, deadline=None, stopped=None) -> str:
+    """Content identity of the source tree, independent of Git administration."""
+    import json
+    import os
+    import stat
+    from fbv3.budget import remaining_timeout
+    digest = hashlib.sha256()
+    root = Path(source).resolve()
+    for parent, directories, files in os.walk(root, followlinks=False):
+        directories[:] = sorted(name for name in directories if name != ".git")
+        for name in sorted([*directories, *files]):
+            if name == ".git":
+                continue
+            remaining_timeout(1, deadline, stopped)
+            path = Path(parent) / name
+            relative = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                item = (relative, "symlink", str(path.readlink()))
+            elif path.is_file():
+                content = hashlib.sha256()
+                with path.open("rb") as stream:
+                    while chunk := stream.read(1024 * 1024):
+                        remaining_timeout(1, deadline, stopped)
+                        content.update(chunk)
+                item = (relative, "file", bool(path.stat().st_mode & stat.S_IXUSR), content.hexdigest())
+            else:
+                item = (relative, "directory")
+            digest.update(json.dumps(item, separators=(",", ":")).encode() + b"\n")
+    return digest.hexdigest()
+
+
 def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", recovered: bool = False,
                   deadline=None, stopped=None) -> dict:
     import json
@@ -19,6 +50,7 @@ def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", 
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     info = {**git_metadata(source, deadline=deadline, stopped=stopped),
+            "source_content_sha256": source_fingerprint(source, deadline=deadline, stopped=stopped),
             "requested_revision": requested_revision,
             "recorded_from": "saved_source_after_run" if recovered else "initial_source_snapshot"}
     atomic_text(path, json.dumps(info, indent=2, ensure_ascii=False) + "\n")

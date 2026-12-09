@@ -147,8 +147,8 @@ def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path
     task = continuation.prepare(root, output=str(tmp_path / "new"))
     fresh = Store(Path(task.output))
     fresh.start_run(task.name, task.to_dict())
-    assert continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")]) == 5
-    assert continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")]) == 0
+    assert continuation.import_pending(task, fresh, task.prebuilt) == 5
+    assert continuation.import_pending(task, fresh, task.prebuilt) == 0
     rows = fresh.vhs()
     assert len(rows) == 5 and all(row["status"] == "pending_verify" for row in rows)
     assert all(row["score"] is None and not row["poc_status"] and not row["finder_session"] for row in rows)
@@ -176,4 +176,34 @@ def test_continuation_rejects_replaced_parent_database(tmp_path):
     with pytest.raises(ConfigError, match="selected finished run"):
         continuation.import_pending(task, fresh, [SimpleNamespace(name="parser")])
     assert fresh.vhs() == []
+    fresh.close()
+
+
+@pytest.mark.parametrize("changed", ["", "binary", "source", "disabled"])
+def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
+    from fbv3.runtime.session import SessionResult
+    root = tmp_path / "old"
+    previous_run(root)
+    old = Store(root)
+    old.record_session(SessionResult("done", "finder", "codex", "completed"), "directed", "parser/parsed")
+    old.record_session(SessionResult("timeout", "finder", "codex", "timeout"), "directed", "parser/incomplete")
+    old.close()
+    (root / "results").mkdir(exist_ok=True)
+    (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
+    task = continuation.prepare(root, output=str(tmp_path / "new"))
+    fresh = Store(Path(task.output))
+    fresh.start_run(task.name, task.to_dict())
+    metadata = Path(task.output) / "results/source.json"
+    metadata.parent.mkdir(parents=True, exist_ok=True)
+    metadata.write_text(json.dumps({"source_content_sha256": "different" if changed == "source" else "original"}))
+    if changed == "binary":
+        altered = tmp_path / "altered"
+        altered.mkdir()
+        (altered / "fuzz").write_bytes(b"new binary")
+        task.prebuilt[0].asan_out = str(altered)
+    if changed == "disabled":
+        task.directed.reuse_completed_analysis = False
+    continuation.import_pending(task, fresh, task.prebuilt)
+    saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
+    assert saved["completed_functions"] == ({"parser": ["parsed"]} if not changed else {})
     fresh.close()

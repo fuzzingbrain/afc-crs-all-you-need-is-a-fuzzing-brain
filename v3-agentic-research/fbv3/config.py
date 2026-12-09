@@ -233,6 +233,7 @@ class HarnessConfig:
 @dataclass
 class DirectedConfig:
     duration_seconds: int = 1800
+    reuse_completed_analysis: bool = True  # unchanged resumed binaries only
     corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
     mode: str = "directed"  # directed | legacy (seed agent + fuzz) | baseline (fuzz only)
     # Which of the harness's builds to fuzz. The others are still produced (the
