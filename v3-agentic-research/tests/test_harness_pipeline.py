@@ -290,6 +290,35 @@ def test_rejected_integrated_entry_runs_research_and_repairs(tmp_path, monkeypat
     assert [row["verdict"] for row in store.harness_rounds("compress2")] == ["request_fix", "accept"]
 
 
+def test_rejected_fallback_releases_reserve_until_a_repair_is_usable(tmp_path, monkeypatch):
+    from fbv3 import budget
+    from fbv3.build import workspace_build
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2)
+    integrated_candidate(stage, ws, tmp_path)
+    clock = [100.0]
+    monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])
+    pool.deadline = 300.0
+    monkeypatch.setattr(workspace_build, "build_workspace", lambda **kw:
+        build_result(tmp_path, out_dir=Path(kw["build_dir"]) / "out"))
+    pool.files["harness"] = submission(tmp_path, build="fixed")
+    reviews = iter([{"review.json": {"verdict": "request_fix", "feedback": "Fix ownership"}},
+                    {"review.json": {"verdict": "accept"}}])
+    pool.files["reviewer"] = lambda _: next(reviews)
+    original, deadlines = pool.run, []
+    def consume(role, **kwargs):
+        deadlines.append((role, kwargs["deadline"]))
+        result = original(role, **kwargs)
+        if role == "harness":
+            clock[0] = 170.0
+        return result
+    monkeypatch.setattr(pool, "run", consume)
+    outcomes = stage.run([Target("compress2"), Target("uncompress")], deadline=150.0)
+    assert [item.status for item in outcomes] == ["accepted", "deferred"]
+    assert deadlines == [("reviewer", 150.0), ("harness", 300.0), ("reviewer", 300.0)]
+    assert stage.deadline == 150.0 and pool.deadline == 300.0
+    assert not pool.stopped.is_set()
+
+
 @pytest.mark.parametrize("reuse", [True, False])
 def test_integrated_harness_repair_reuses_cited_research_when_enabled(tmp_path, monkeypatch, reuse):
     from fbv3 import program_analysis

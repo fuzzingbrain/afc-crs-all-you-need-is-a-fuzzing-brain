@@ -147,6 +147,7 @@ class HarnessStage:
                  integration=None):
         self.task, self.store, self.pool, self.ws = task, store, pool, ws
         self.deadline = getattr(pool, "deadline", None)
+        self._has_usable_target = False
         self.run_id, self.run_dir = run_id, run_dir
         # When the tree was integrated in this run, every build goes through the
         # build.sh the integrator wrote instead of a project image's own.
@@ -353,6 +354,15 @@ class HarnessStage:
                     builds=self.integration.builds, rounds=self.integration.rounds,
                     notes="Independent harness review requested changes: " + str(review.get("feedback") or ""),
                     entries=self.integration.entries, description=self.integration.description)
+                # There is no saved target left to hunt. Its reserved time is
+                # useful only after a repair passes the independent checks.
+                overall_deadline = getattr(self.pool, "deadline", None)
+                if not self._has_usable_target and self.deadline is not None and (
+                        overall_deadline is None or self.deadline < overall_deadline):
+                    self.deadline = overall_deadline
+                    self.store.emit("harness_reserve_released", target=slug,
+                                    reason="the integrated harness was rejected")
+                    logger.info("%s: released the hunt reserve to repair the rejected harness", slug)
             if verdict == "accept" and (g["passed"] or g["smoke"]["verdict"] == "crash"):
                 best = cand
                 outcome.status = "accepted" if hc.review else "gate_only"
@@ -447,11 +457,17 @@ class HarnessStage:
     def run(self, targets: list[Target], deadline: float | None = None) -> list[HarnessOutcome]:
         deadlines = [value for value in (deadline, getattr(self.pool, "deadline", None)) if value is not None]
         self.deadline = min(deadlines) if deadlines else None
+        improvement_deadline = self.deadline
+        self._has_usable_target = False
         out = []
         for index, t in enumerate(targets):
             try:
                 self._timeout(1)
-                out.append(self.run_target(t))
+                outcome = self.run_target(t)
+                out.append(outcome)
+                if outcome.usable:
+                    self._has_usable_target = True
+                    self.deadline = improvement_deadline
             except ProviderRefusal:
                 raise
             except BudgetExpired:
