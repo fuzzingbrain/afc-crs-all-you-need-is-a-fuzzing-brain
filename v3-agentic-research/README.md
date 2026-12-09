@@ -29,8 +29,10 @@ the same flags and task files. `--dry-run` prints the resolved task.
 You can also scan an HTTPS Git repository directly, for example
 `fbv3 scan https://github.com/rxi/microtar.git --revision 27076e1b9290e9c7842bb7890a54fcf172406c84 --budget 20`.
 Omit `--revision` to use its current default branch. The selected revision is
-fetched into the run and frozen before any build starts. Use an existing local
-checkout for private credentials, LFS, or separately authorized submodules.
+fetched into the run and frozen before any build starts. Add repeatable
+`--submodule PATH=HTTPS_URL` arguments for explicitly selected dependencies;
+FBv3 checks out each at the commit pinned by its parent repository. Use an
+existing local checkout for private credentials or LFS.
 Each completed run also writes `report.html`: an offline, searchable review
 page with triage status, upstream disposition, submission gates, and links to
 the complete evidence. Open that file in a browser on any supported platform.

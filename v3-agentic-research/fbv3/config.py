@@ -309,6 +309,7 @@ class Task:
     source_dir: str = ""  # a plain source tree, for the integrate stage
     repository_url: str = ""  # selected HTTPS Git repository, fetched into the run
     revision: str = ""  # branch, tag, or commit; empty selects the remote HEAD
+    repository_submodules: dict[str, str] = field(default_factory=dict)  # explicitly selected path -> HTTPS URL
     stages: tuple[str, ...] = ("harness", "directed")
     targets: list[Target] = field(default_factory=list)
     prebuilt: list[Prebuilt] = field(default_factory=list)
@@ -397,6 +398,11 @@ class Task:
             validate_repository(self.repository_url, self.revision)
         elif self.revision:
             raise ConfigError("revision requires repository_url")
+        if self.repository_submodules:
+            from fbv3.source import validate_submodules
+            if not self.repository_url or self.source_dir:
+                raise ConfigError("repository_submodules requires an HTTPS repository checkout")
+            validate_submodules(self.repository_submodules)
         if "integrate" in self.stages and not (self.source_dir or self.repository_url):
             raise ConfigError("the integrate stage needs source_dir (a C/C++ source tree)")
         if {"policy", "analysis"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):

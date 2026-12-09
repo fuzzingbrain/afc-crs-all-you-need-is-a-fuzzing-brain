@@ -78,6 +78,8 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     if task.repository_url and not task.source_dir:
         from fbv3.source import check_repository
         check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
+        for path, url in sorted(task.repository_submodules.items()):
+            check("Git submodule " + path, lambda url=url: check_repository(url, deadline=deadline))
     if task.source_dir and {"analysis", "integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
@@ -240,7 +242,7 @@ class Runner:
         elif self.task.repository_url:
             from fbv3.source import checkout_repository
             checkout_repository(self.task.repository_url, self.task.revision, self.shared.path("src"),
-                                deadline=self.pool.deadline, stopped=self.stop)
+                                submodules=self.task.repository_submodules, deadline=self.pool.deadline, stopped=self.stop)
         elif self.task.builder_image:
             self.shared.extract_source(self.task.builder_image)
         return self.shared.path("src")

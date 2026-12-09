@@ -103,6 +103,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"],
                     parent_run_dir="" if restart else str(root), output=str(destination),
                     stages=["directed"], targets=[], prebuilt=prebuilt, source_dir=str(source),
+                    repository_submodules={},
                     builder_image=original.builder_image or original.integrate.base_image)
         if restart:
             data.update(stages=list(original.stages), targets=[asdict(item) for item in original.targets], prebuilt=[],

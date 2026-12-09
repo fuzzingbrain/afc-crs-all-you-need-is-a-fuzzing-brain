@@ -50,6 +50,18 @@ def test_repository_url_and_revision_are_a_complete_scan():
         task("https://github.com/rxi/microtar", "--src", ".")
 
 
+def test_explicit_repository_submodules_are_saved_and_validated():
+    result = task("https://example.com/main.git", "--submodule", "deps/json=https://example.com/json.git")
+    assert result.to_dict()["repository_submodules"] == {"deps/json": "https://example.com/json.git"}
+    with pytest.raises(ConfigError, match="expects PATH"):
+        task("https://example.com/main.git", "--submodule", "deps/json")
+    with pytest.raises(ConfigError, match="conflicting repositories"):
+        task("https://example.com/main.git", "--submodule", "deps/json=https://example.com/one.git",
+             "--submodule", "deps/json=https://example.com/two.git")
+    with pytest.raises(ConfigError, match="requires an HTTPS repository checkout"):
+        task(".", "--submodule", "deps/json=https://example.com/json.git")
+
+
 def test_a_project_and_an_image_are_enough():
     t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
     assert t.project == "libpng" and t.name == "libpng"

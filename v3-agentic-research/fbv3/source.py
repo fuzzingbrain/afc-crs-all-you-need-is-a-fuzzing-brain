@@ -30,6 +30,20 @@ def validate_repository(url: str, revision: str = "") -> None:
         raise ConfigError("revision must be one Git branch, tag, or commit")
 
 
+def validate_submodules(submodules: dict[str, str]) -> None:
+    """Require explicit, portable paths and repository URLs for every fetch."""
+    seen = set()
+    for path, url in submodules.items():
+        parts = path.split("/")
+        if (not path or any(ord(c) < 32 or ord(c) == 127 or c in "\\:*?\"<>|" for c in path)
+                or any(p in ("", ".", "..") or p.casefold() == ".git" or p.endswith((".", " "))
+                       or re.fullmatch(r"(?i)(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", p)
+                       for p in parts) or path.casefold() in seen):
+            raise ConfigError("repository_submodules paths must be unique portable relative Git paths")
+        seen.add(path.casefold())
+        validate_repository(url)
+
+
 def _repository_git(*arguments: str, timeout: int = 60, stopped=None) -> subprocess.CompletedProcess:
     return run_process(["git", "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
         "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
@@ -45,25 +59,55 @@ def check_repository(url: str, revision: str = "", *, deadline=None) -> str:
     return url + (" at " + revision if revision else " at remote HEAD")
 
 
-def checkout_repository(url: str, revision: str, destination: Path, *, deadline=None, stopped=None) -> Path:
+def _fetch_repository(url: str, revision: str, destination: Path, *, deadline=None, stopped=None) -> None:
+    for arguments in (("init", "--quiet", str(destination)),
+            ("-C", str(destination), "remote", "add", "origin", url),
+            ("-C", str(destination), "fetch", "--quiet", "--depth=1", "--no-tags", "--", "origin", revision or "HEAD"),
+            ("-C", str(destination), "checkout", "--quiet", "--detach", "FETCH_HEAD")):
+        try:
+            result = _repository_git(*arguments, timeout=remaining_timeout(1800, deadline, stopped), stopped=stopped)
+        except subprocess.TimeoutExpired as exc:
+            remaining_timeout(1, deadline, stopped)
+            raise ConfigError("fetching the selected Git repository timed out") from exc
+        if result.returncode:
+            remaining_timeout(1, deadline, stopped)
+            raise ConfigError("could not prepare the selected Git revision: " + result.stderr.strip()[-1000:])
+    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision):
+        result = _repository_git("-C", str(destination), "rev-parse", "--verify", "HEAD",
+                                 timeout=remaining_timeout(60, deadline, stopped), stopped=stopped)
+        if result.returncode or result.stdout.strip() != revision:
+            raise ConfigError("the fetched Git revision does not match the selected commit")
+
+
+def _checkout_submodules(root: Path, submodules: dict[str, str], *, deadline=None, stopped=None) -> None:
+    checked_out = [root]
+    for path, url in sorted(submodules.items(), key=lambda item: (item[0].count("/"), item[0])):
+        destination = root / path
+        parent = max((repo for repo in checked_out if destination.is_relative_to(repo)), key=lambda p: len(p.parts))
+        relative = destination.relative_to(parent).as_posix()
+        result = _repository_git("-C", str(parent), "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", relative,
+                                 timeout=remaining_timeout(60, deadline, stopped), stopped=stopped)
+        match = re.fullmatch(r"160000 commit ([0-9a-f]{40}|[0-9a-f]{64})\t" + re.escape(relative) + "\x00", result.stdout)
+        if result.returncode or not match:
+            raise ConfigError(f"selected submodule is not a pinned Git submodule: {path}")
+        if destination.resolve() != destination or (destination.exists() and (not destination.is_dir() or any(destination.iterdir()))):
+            raise ConfigError(f"selected submodule destination is not an empty directory: {path}")
+        destination.mkdir(parents=True, exist_ok=True)
+        _fetch_repository(url, match[1], destination, deadline=deadline, stopped=stopped)
+        checked_out.append(destination)
+
+
+def checkout_repository(url: str, revision: str, destination: Path, *, submodules: dict[str, str] | None = None,
+                        deadline=None, stopped=None) -> Path:
     """Fetch only the selected repository, then publish its frozen source tree."""
     validate_repository(url, revision)
+    validate_submodules(submodules or {})
     destination = destination.resolve()
     staging = destination.with_name(".fbv3-checkout-" + uuid.uuid4().hex)
     staging.mkdir(parents=True)
     try:
-        for arguments in (("init", "--quiet", str(staging)),
-                ("-C", str(staging), "remote", "add", "origin", url),
-                ("-C", str(staging), "fetch", "--quiet", "--depth=1", "--no-tags", "--", "origin", revision or "HEAD"),
-                ("-C", str(staging), "checkout", "--quiet", "--detach", "FETCH_HEAD")):
-            try:
-                result = _repository_git(*arguments, timeout=remaining_timeout(1800, deadline, stopped), stopped=stopped)
-            except subprocess.TimeoutExpired as exc:
-                remaining_timeout(1, deadline, stopped)
-                raise ConfigError("fetching the selected Git repository timed out") from exc
-            if result.returncode:
-                remaining_timeout(1, deadline, stopped)
-                raise ConfigError("could not prepare the selected Git revision: " + result.stderr.strip()[-1000:])
+        _fetch_repository(url, revision, staging, deadline=deadline, stopped=stopped)
+        _checkout_submodules(staging, submodules or {}, deadline=deadline, stopped=stopped)
         return snapshot_source(staging, destination, deadline=deadline, stopped=stopped)
     finally:
         shutil.rmtree(staging, ignore_errors=True)

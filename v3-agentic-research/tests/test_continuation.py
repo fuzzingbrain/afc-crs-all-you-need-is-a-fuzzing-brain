@@ -35,6 +35,20 @@ def previous_run(root):
     return rid
 
 
+def test_resume_preserves_frozen_submodules_without_fetching_again(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    store = Store(root)
+    data = json.loads(store._rows("SELECT task FROM runs")[0]["task"])
+    data.update(source_dir="", repository_url="https://example.com/parent.git",
+                repository_submodules={"deps/library": "https://example.com/library.git"})
+    store._x("UPDATE runs SET task=?", (json.dumps(data),))
+    store.close()
+    resumed = continuation.prepare(root)
+    assert resumed.source_dir == str(root / "shared/src")
+    assert resumed.repository_submodules == {}
+
+
 def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     old, moved = tmp_path / "old", tmp_path / "moved"
     rid = previous_run(old)

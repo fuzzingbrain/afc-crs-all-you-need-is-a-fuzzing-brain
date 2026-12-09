@@ -55,8 +55,15 @@ The source argument may also be an HTTPS Git URL. For example,
 `./fbv3.sh scan https://github.com/rxi/microtar.git --revision master --budget 20`
 fetches that selected branch into the run. A tag or full commit works too;
 without `--revision`, FBv3 selects the remote default branch. The fetched commit
-is retained with the report's source metadata. Git hooks, local Git configuration,
-and submodule downloads are not used by this checkout operation.
+is retained with the report's source metadata. Git hooks and local Git
+configuration are not used by this checkout operation. To include a Git
+submodule, pass `--submodule deps/library=https://github.com/owner/library.git`.
+Repeat this option for every dependency you select, including both parent and
+child paths for nested submodules. FBv3 fetches exactly those HTTPS repositories
+at their pinned commits; it does not follow other `.gitmodules` URLs. Task files
+can express the same selection as a `repository_submodules` object mapping
+relative paths to HTTPS URLs. The frozen source keeps each selected dependency's
+independent Git metadata for later reproduction.
 If the host CLI is already logged in and stores credentials in a file, use
 `import-login codex` or `import-login claude` instead. Only the selected login
 file is transferred through standard input; FBv3 verifies that it represents a

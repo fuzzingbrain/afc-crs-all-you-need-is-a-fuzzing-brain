@@ -287,3 +287,56 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     assert git(saved / "deps/lib", "rev-parse", "HEAD") == git(dependency, "rev-parse", "HEAD")
     assert git(saved / "deps/lib", "config", "remote.origin.url") == "https://example.invalid/dependency.git"
     assert not git(saved, "status", "--porcelain")
+
+
+@pytest.mark.parametrize("path", ["../escape", "/absolute", "a//b", "a/./b", "a/../b", "a\\b",
+    "C:/path", ".git/config", "a/.GIT", "a/b.", "a/b ", "CON", "aux.txt", "a\nname"])
+def test_repository_submodule_paths_are_portable_and_contained(path):
+    from fbv3.source import validate_submodules
+    with pytest.raises(ConfigError, match="relative Git paths"):
+        validate_submodules({path: "https://example.com/library.git"})
+
+
+def test_selected_submodules_fetch_only_explicit_urls_and_pinned_commits(tmp_path, monkeypatch):
+    from fbv3 import source
+    leaf = repository(tmp_path / "leaf")
+    child = repository(tmp_path / "child")
+    parent = repository(tmp_path / "parent")
+    leaf_oid, child_old = git(leaf, "rev-parse", "HEAD"), git(child, "rev-parse", "HEAD")
+    git(child, "update-index", "--add", "--cacheinfo", "160000," + leaf_oid + ",nested/leaf")
+    git(child, "commit", "-m", "Pin nested dependency")
+    child_oid = git(child, "rev-parse", "HEAD")
+    git(parent, "update-index", "--add", "--cacheinfo", "160000," + child_oid + ",deps/selected")
+    git(parent, "update-index", "--add", "--cacheinfo", "160000," + child_old + ",deps/ignored")
+    (parent / ".gitmodules").write_text('[submodule "ignored"]\npath = deps/ignored\nurl = https://never-fetch.invalid/repo\n')
+    git(parent, "add", ".gitmodules")
+    git(parent, "commit", "-m", "Pin selected dependencies")
+    locations = {"https://example.com/parent.git": parent, "https://example.com/child.git": child,
+                 "https://example.com/leaf.git": leaf}
+    original, remotes, fetched = source._repository_git, {}, []
+
+    def local_transport(*args, **kwargs):
+        if "remote" in args and "add" in args:
+            remotes[args[1]] = args[-1]
+        if "fetch" in args:
+            url = remotes[args[1]]
+            fetched.append((url, args[-1]))
+            args = ("-c", "protocol.file.allow=always", *args[:-2], str(locations[url]), args[-1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(source, "_repository_git", local_transport)
+    selected = {"deps/selected/nested/leaf": "https://example.com/leaf.git",
+                "deps/selected": "https://example.com/child.git"}
+    saved = source.checkout_repository("https://example.com/parent.git", "main", tmp_path / "saved", submodules=selected)
+    assert fetched == [("https://example.com/parent.git", "main"),
+                       ("https://example.com/child.git", child_oid), ("https://example.com/leaf.git", leaf_oid)]
+    assert git(saved / "deps/selected", "rev-parse", "HEAD") == child_oid
+    assert git(saved / "deps/selected/nested/leaf", "rev-parse", "HEAD") == leaf_oid
+    assert not (saved / "deps/ignored/.git").exists()
+    assert not git(saved, "status", "--porcelain")
+    fetched.clear()
+    with pytest.raises(ConfigError, match="not a pinned Git submodule"):
+        source.checkout_repository("https://example.com/parent.git", "main", tmp_path / "invalid",
+                                   submodules={"library.c": "https://example.com/child.git"})
+    assert fetched == [("https://example.com/parent.git", "main")]
+    assert not (tmp_path / "invalid").exists()

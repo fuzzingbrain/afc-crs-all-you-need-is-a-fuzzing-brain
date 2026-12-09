@@ -67,6 +67,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("the project")
     g.add_argument("--project", help="project name, e.g. libpng")
     g.add_argument("--revision", help="branch, tag, or commit when scanning an HTTPS Git repository")
+    g.add_argument("--submodule", action="append", default=[], metavar="PATH=HTTPS_URL",
+                   help="fetch this explicitly selected Git submodule at its pinned commit (repeatable)")
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
     g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
     g.add_argument("--language", choices=("c", "c++"), default=None)
@@ -159,6 +161,16 @@ def task_from_args(args) -> Task:
         data["project"] = args.project
     if args.revision:
         data["revision"] = args.revision
+    if args.submodule:
+        selected = dict(data.get("repository_submodules") or {})
+        for value in args.submodule:
+            path, separator, url = value.partition("=")
+            if not separator or not path or not url:
+                raise ConfigError("--submodule expects PATH=HTTPS_URL")
+            if path in selected and selected[path] != url:
+                raise ConfigError(f"conflicting repositories for submodule {path}")
+            selected[path] = url
+        data["repository_submodules"] = selected
     if args.image:
         data["builder_image"] = args.image
     if args.runner_image:
