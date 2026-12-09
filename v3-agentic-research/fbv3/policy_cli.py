@@ -248,8 +248,8 @@ def cmd_feedback(args) -> int:
             print(f"{args.finding} still needs a response to saved maintainer feedback")
         return result or int(pending)
     if added:
-        from fbv3.display import cli_command
-        print("retriage: " + cli_command("triage", root, "--finding", args.finding))
+        from fbv3.display import absolute_path, cli_command
+        print("retriage: " + cli_command("triage", absolute_path(root), "--finding", args.finding))
     return 0
 
 

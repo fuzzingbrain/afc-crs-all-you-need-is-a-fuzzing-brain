@@ -19,7 +19,7 @@ def absolute_path(value: object) -> str:
     if ntpath.splitdrive(value)[0]:
         return ntpath.normpath(value)
     host = os.environ.get("FBV3_HOST_WORKSPACE", "")
-    container_path = posixpath.normpath(value)
+    container_path = posixpath.normpath(value.replace("\\", "/") if host else value)
     if host and (container_path == "/workspace" or container_path.startswith("/workspace/")):
         parts = PurePosixPath(container_path).relative_to("/workspace").parts
         return ntpath.join(host, *parts) if ntpath.splitdrive(host)[0] else posixpath.join(host, *parts)

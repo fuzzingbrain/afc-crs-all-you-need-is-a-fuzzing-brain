@@ -149,13 +149,13 @@ def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False
 
 
 def command(args) -> int:
+    from fbv3.display import absolute_path, cli_command
     result = recover(Path(args.run_dir), force=args.force, refresh_reports=args.refresh_reports)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(f"{result['run_id'][:12]}: {result['reason']}\n{result['directory']}")
+        print(f"{result['run_id'][:12]}: {result['reason']}\n{absolute_path(result['directory'])}")
         if result["recovered"] and not result.get("report_repaired"):
-            from fbv3.display import cli_command
             print(f"Removed {result['removed_containers']} container(s). Continue with `" +
-                  cli_command("resume", result['directory'], "--budget", 20) + "`.")
+                  cli_command("resume", absolute_path(result['directory']), "--budget", 20) + "`.")
     return 0

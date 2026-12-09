@@ -12,7 +12,7 @@ from fbv3 import report
 from fbv3.config import ConfigError
 from fbv3.store import Store
 from fbv3.budget import remaining_timeout
-from fbv3.display import cli_command
+from fbv3.display import absolute_path, cli_command
 
 CHECK_NAMES = {
     "current_policy": "current verification policy",
@@ -32,9 +32,12 @@ CHECK_NAMES = {
 
 def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
     data = rec.get("analysis") or {}
+    relative = rec.get("report") or f"results/findings/{rec['id']}/report.md"
+    location = (absolute_path(root) + "!/" + relative if root.is_file() else
+                absolute_path(root / "report.md") if (root / "triage.json").is_file() else absolute_path(root / relative))
     result = {"id": rec["id"], "title": data.get("title") or rec["id"],
               "status": rec.get("status", ""), "upstream_status": rec.get("upstream_status", ""),
-              "reason": rec.get("reason", ""), "report": rec.get("report", ""),
+              "reason": rec.get("reason", ""), "report": location,
               "tracked_upstream": rec.get("tracked_upstream") or [], **report.reportability(rec)}
     import hashlib
     statements = rec.get("upstream_feedback") or []
@@ -49,14 +52,14 @@ def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
     if result["reportable"]:
         result["next_step"] = "The report is ready for human review and upstream submission."
     elif result["feedback"]["pending"]:
-        result["next_step"] = (cli_command("triage", root, "--finding", rec['id'], "--budget", 20) if editable else
+        result["next_step"] = (cli_command("triage", absolute_path(root), "--finding", rec['id'], "--budget", 20) if editable else
             "Retriage the original saved run to answer the recorded maintainer feedback.")
     elif "new_upstream_issue" in result["blocked_by"]:
         result["next_step"] = "Review the existing upstream disposition before submitting another report."
     elif rec.get("status") in ("out_of_scope", "harness_issue", "not_reproduced", "unstable", "harness_only", "duplicate"):
         result["next_step"] = "Review the saved evidence and reason; retriage if you have new information."
     else:
-        result["next_step"] = (cli_command("triage", root, "--finding", rec['id'], "--budget", 20) if editable else
+        result["next_step"] = (cli_command("triage", absolute_path(root), "--finding", rec['id'], "--budget", 20) if editable else
             "Retriage the original saved run to finish these checks; this report copy can be inspected with verify-report and reproduce.")
     return result
 
@@ -130,15 +133,13 @@ def command(args) -> int:
                 print(f"maintainer feedback: {record['feedback']['answered']}/{record['feedback']['total']} individually answered")
                 if record["feedback"]["unanswered"]:
                     print("unanswered IDs: " + ", ".join(record["feedback"]["unanswered"]))
-            location = (str(root) + "!/" + record["report"] if root.is_file() else
-                        str(root / "report.md") if (root / "triage.json").is_file() else str(root / record["report"]))
-            print(f"report: {location}\nnext: {record['next_step']}")
+            print(f"report: {record['report']}\nnext: {record['next_step']}")
         elif records:
             print(f"{'READY':5} {'STATUS':18} {'UPSTREAM':16} FINDING")
             for record in records:
                 print(f"{'yes' if record['reportable'] else 'no':5} {record['status']:18} "
                       f"{record['upstream_status'] or '-':16} {record['id']}")
-            print("Inspect a finding: " + cli_command("findings", root, "FINDING_ID"))
+            print("Inspect a finding: " + cli_command("findings", absolute_path(root), "FINDING_ID"))
         else:
             print("No matching triaged findings.")
     return 0

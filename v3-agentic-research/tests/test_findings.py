@@ -32,6 +32,7 @@ def test_exported_findings_can_be_inspected_without_a_database(tmp_path, capsys)
     assert cli.main(["findings", str(archive), "f", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)[0]
     assert result["id"] == "f" and not result["reportable"]
+    assert result["report"] == str(archive) + "!/results/findings/f/report.md"
     assert "original saved run" in result["next_step"]
     assert "fbv3-findings-" not in json.dumps(result)
     assert not (root / "fbv3.sqlite").exists()
@@ -46,3 +47,12 @@ def test_single_finding_and_empty_report_are_readable(tmp_path, capsys):
     empty = saved(tmp_path / "empty", [])
     assert cli.main(["findings", str(export_bundle(empty)), "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+def test_finding_paths_and_retriage_hints_use_the_host_workspace(monkeypatch):
+    from pathlib import Path
+    from fbv3 import findings
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\Owner\FBv3")
+    result = findings.inspect_record({"id": "f", "status": "needs_review"}, Path("/workspace/runs/example"))
+    assert result["report"] == r"C:\Users\Owner\FBv3\runs\example\results\findings\f\report.md"
+    assert r"C:\Users\Owner\FBv3\runs\example" in result["next_step"]
