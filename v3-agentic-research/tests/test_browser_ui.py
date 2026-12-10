@@ -2,11 +2,12 @@
 
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
 
-from fbv3.progress import Publisher
+from fbv3.progress import Publisher, render_html, snapshot
 from fbv3.runtime.process import identity
 from fbv3.store import Store
 
@@ -63,4 +64,35 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 browser.close()
     finally:
         publisher.close()
+        store.close()
+
+
+def test_stale_local_page_explains_how_to_inspect_work_without_inventing_a_failure(tmp_path):
+    browser_api = pytest.importorskip("playwright.sync_api")
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("Slow storage", {"stages": ["directed"]})
+    value = snapshot(root)
+    value["updated_at"] = time.time() - 30
+    page_file = root / "live.html"
+    page_file.write_text(render_html(value))
+    try:
+        with browser_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.goto(page_file.as_uri())
+                notice = page.get_by_role("heading", name="Status updates are delayed", exact=True)
+                browser_api.expect(notice).to_be_visible()
+                browser_api.expect(page.locator("#status-delay code")).to_contain_text("--live --once")
+                assert page.get_by_role("heading", name="Recorded process has stopped", exact=True).count() == 0
+                page.get_by_role("button", name="Pause updates", exact=True).click()
+                browser_api.expect(notice).to_be_hidden()
+                value["updated_at"] = time.time()
+                page_file.write_text(render_html(value))
+                page.get_by_role("button", name="Resume updates", exact=True).click()
+                browser_api.expect(notice).to_be_hidden()
+            finally:
+                browser.close()
+    finally:
         store.close()

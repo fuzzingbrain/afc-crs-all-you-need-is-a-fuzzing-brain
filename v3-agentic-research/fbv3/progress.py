@@ -369,6 +369,9 @@ def render_html(value: dict) -> str:
     remaining = f' · {duration(value["remaining_seconds"])} left' if value["remaining_seconds"] is not None else ''
     stopped = ('<section class="notice"><div><h2>Recorded process has stopped</h2><p>Recover this run to preserve and continue unfinished work.</p><code>'
                + text(cli_command("recover", value["run_dir"])) + '</code></div></section>' if value["owner_state"] == "gone" else '')
+    delayed = ('<section id="status-delay" class="notice" role="status" hidden><div><h2>Status updates are delayed</h2>'
+               '<p>The page has not received a recent saved update. Check the original terminal or inspect the current run:</p><code>'
+               + text(cli_command("watch", value["run_dir"], "--live", "--once")) + '</code></div></section>' if value["active"] else '')
     refusal = value.get("provider_refusal") or {}
     if refusal:
         stopped += ('<section class="notice danger" role="alert"><div><h2>Scan stopped by the provider</h2><p>'
@@ -393,7 +396,7 @@ def render_html(value: dict) -> str:
     budget_bar = (f'<div class="budget"><label for="time-used">Time budget used <strong>{used:.0f}%</strong></label>'
                   f'<progress id="time-used" max="100" value="{used:.1f}">{used:.0f}%</progress></div>' if used is not None else '')
     body = (ui.chrome("Live run") + '<header><p class="eyebrow">' + ('Work in progress' if value["active"] else 'Saved scan') + '</p><h1>' + text(value["name"]) + '</h1><p>Run <code>' + text(value["run_id"][:12]) + '</code> · ' + text(status_text(value)) + ' · ' + text(duration(value["elapsed_seconds"]) + remaining) + '</p></header><main>' + stopped
-        + stages + '<section class="current"><div class="eyebrow">Current activity</div><h2>' + text(value["phase_title"]) + '</h2><p>' + text(working_text(value)) + '</p>' + budget_bar
+        + stages + delayed + '<section class="current"><div class="eyebrow">Current activity</div><h2>' + text(value["phase_title"]) + '</h2><p>' + text(working_text(value)) + '</p>' + budget_bar
         + '<div class="live-controls"><small id="freshness" role="status">Updated just now</small>' + controls + '</div></section>'
         + f'<div class="cards">{cards}</div><p class="links">{links}</p>'
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
@@ -407,8 +410,21 @@ def render_html(value: dict) -> str:
         'The last saved timestamp remains visible if the process stops.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0}.current{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:9px;padding:22px 24px}.current h2{margin:6px 0}.current p{margin:8px 0;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.step.pending{color:#7b899c;background:#fff}.agents{list-style:none;padding:0;display:grid;gap:8px}.agents li{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:15px}.agents small{margin-left:auto}table{width:100%;border-collapse:collapse;text-align:left;background:#fff}.timeline{list-style:none;padding:0}.timeline li{display:flex;gap:18px;padding:9px 0;border-bottom:1px solid var(--line)}.timeline time{color:var(--muted);font:12px ui-monospace,monospace;white-space:nowrap}.timeline span{overflow-wrap:anywhere}.stale{color:#a53635;font-weight:700}.live-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.live-controls button{border:1px solid var(--line);border-radius:6px;background:#fff;padding:6px 10px;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.budget{max-width:620px;margin:17px 0}.budget label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.budget progress{display:block;width:100%;height:7px;margin-top:7px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent)}.budget progress::-webkit-progress-bar{background:#e8eef5}.budget progress::-webkit-progress-value{background:var(--accent)}@media(max-width:680px){.timeline li{gap:10px}.current{padding:17px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.step{min-width:0;padding:11px 12px}.step:nth-child(even){border-right:0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:nth-child(even){border-right:0}.card:last-child:nth-child(odd){grid-column:1/-1;border-top:1px solid var(--line)}}'''
     css += '''.coverage-trends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.coverage-trend{margin:0;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:0}.coverage-trend figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;overflow-wrap:anywhere}.coverage-trend figcaption span,.trend-labels{font-size:12px;color:var(--muted)}.coverage-trend svg{display:block;width:100%;height:auto;margin:12px 0 3px}.trend-axis{stroke:var(--line);fill:none}.trend-line{stroke:var(--accent);stroke-width:2.4;fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.trend-labels{display:flex;justify-content:space-between;gap:12px}.trend-labels strong{color:var(--ink)}'''
+    css += '.notice[hidden]{display:none}'
     stamp = value["updated_at"] if math.isfinite(value["updated_at"]) else 0
-    script = f'''const stamp={stamp},active={str(value['active']).lower()},key='fbv3.live.paused:'+location.pathname;let paused=false;try{{paused=sessionStorage.getItem(key)==='yes';}}catch(e){{}}const button=document.getElementById('refresh-toggle');function age(){{const n=Math.max(0,Math.floor(Date.now()/1000-stamp)),e=document.getElementById('freshness');e.textContent=(paused?'Updates paused · ':'')+'Last saved '+n+'s ago';e.classList.toggle('stale',n>20&&active&&!paused);if(button){{button.textContent=paused?'Resume updates':'Pause updates';button.setAttribute('aria-pressed',String(paused));}}}}if(button)button.addEventListener('click',()=>{{paused=!paused;try{{sessionStorage.setItem(key,paused?'yes':'no');}}catch(e){{}}age();if(!paused)location.reload();}});age();setInterval(age,1000);if(active)setInterval(()=>{{if(!paused)location.reload();}},3000);'''
+    script = f'''const stamp={stamp},active={str(value['active']).lower()},key='fbv3.live.paused:'+location.pathname;
+let paused=false;
+try{{paused=sessionStorage.getItem(key)==='yes';}}catch(e){{}}
+const button=document.getElementById('refresh-toggle'),delayed=document.getElementById('status-delay');
+function age(){{
+  const n=Math.max(0,Math.floor(Date.now()/1000-stamp)),e=document.getElementById('freshness'),stale=n>20&&active&&!paused;
+  e.textContent=(paused?'Updates paused · ':'')+'Last saved '+n+'s ago';
+  e.classList.toggle('stale',stale);
+  if(delayed)delayed.hidden=!stale;
+  if(button){{button.textContent=paused?'Resume updates':'Pause updates';button.setAttribute('aria-pressed',String(paused));}}
+}}
+if(button)button.addEventListener('click',()=>{{paused=!paused;try{{sessionStorage.setItem(key,paused?'yes':'no');}}catch(e){{}}age();if(!paused)location.reload();}});
+age();setInterval(age,1000);if(active)setInterval(()=>{{if(!paused)location.reload();}},3000);'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
         + f'<title>{text(value["name"])} — FBv3 live</title><style>{ui.CSS}{css}</style></head><body>{body}<script>{script}</script></body></html>\n')
