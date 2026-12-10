@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
+import time
 
 import pytest
 
@@ -175,6 +177,44 @@ def test_collect_functions_parses_a_good_export(tmp_path):
     ws = FakeWS(tmp_path, stdout=json.dumps(EXPORT).encode())
     rows, err = coverage.collect_functions(ws, coverage_binary="/ws/b", corpus_dir="/ws/c")
     assert not err and len(rows) == 3
+
+
+def test_agent_and_orchestrator_exports_share_one_process_lock(tmp_path):
+    script = '''import sys, time
+from pathlib import Path
+from fbv3.locks import file_lock
+root = Path(sys.argv[1])
+with file_lock(root / "coverage/.fbv3-export.lock", "other coverage process"):
+    (root / "ready").touch()
+    deadline = time.monotonic() + 10
+    while not (root / "release").exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+'''
+    process = subprocess.Popen([sys.executable, "-c", script, str(tmp_path)],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    calls = []
+    class WS(FakeWS):
+        def exec(self, argv, **kwargs):
+            calls.append(argv)
+            return super().exec(argv, **kwargs)
+    ws = WS(tmp_path, stdout=json.dumps(EXPORT).encode())
+    try:
+        until = time.monotonic() + 5
+        while not (tmp_path / "ready").exists() and process.poll() is None and time.monotonic() < until:
+            time.sleep(0.02)
+        assert (tmp_path / "ready").exists(), "coverage lock owner did not start"
+        started = time.monotonic()
+        rows, error = coverage.collect_functions(ws, coverage_binary="/ws/b", corpus_dir="/ws/c", timeout_s=1)
+        assert not rows and "lock" in error and not calls
+        assert time.monotonic() - started < 3
+        (tmp_path / "release").touch()
+        assert process.wait(timeout=5) == 0
+        rows, error = coverage.collect_functions(ws, coverage_binary="/ws/b", corpus_dir="/ws/c", timeout_s=2)
+        assert rows and not error and len(calls) == 1
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=5)
 
 
 def test_coverage_timeout_runs_inside_the_workspace(tmp_path):
@@ -448,7 +488,8 @@ def test_integration_probe_forwards_demangler_stdin(tmp_path, monkeypatch):
 
 def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
     from fbv3.tools import server
-    monkeypatch.setattr(server, "CTX", {"container": "ws", "coverage_bin": "/ws/bin", "union_corpus": "/ws/corpus"})
+    monkeypatch.setattr(server, "CTX", {"container": "ws", "ws_root": str(tmp_path),
+                                       "coverage_bin": "/ws/bin", "union_corpus": "/ws/corpus"})
     calls = []
 
     def invoke(argv, **kwargs):
@@ -456,6 +497,7 @@ def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(argv, 0, b"json11::Json::parse()\n", b"")
 
     def collect(ws, **kwargs):
+        assert ws.root == tmp_path
         rows = [coverage.FunctionRow("_ZN6json114Json5parseEv", "/src/json11.cpp", 1, 9, 0)]
         assert coverage.demangle(ws, rows)[0].name == "json11::Json::parse()"
         return rows, ""
@@ -507,12 +549,12 @@ def test_submit_functions_resolves_unique_cpp_aliases_and_rejects_overloads(tmp_
     assert [r["name"] for r in saved] == [indexed[2]["name"], indexed[1]["name"]]
 
 
-def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(monkeypatch):
+def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(tmp_path, monkeypatch):
     from fbv3.tools import server
     rows = [coverage.FunctionRow("ns::entry()", "/src/a.cc", 1, 5, 12),
             coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 0),
             coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0)]
-    monkeypatch.setattr(server, "CTX", {"coverage_bin": "bin", "union_corpus": "corpus"})
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(tmp_path), "coverage_bin": "bin", "union_corpus": "corpus"})
     monkeypatch.setattr(coverage, "collect_functions", lambda *a, **k: (rows, ""))
     monkeypatch.setattr(server, "_read_lines", lambda file, start, end: "ns::parse(1);" if start == 1 else "memcpy(dst, src, len);")
     result = server.coverage_frontier.__wrapped__()

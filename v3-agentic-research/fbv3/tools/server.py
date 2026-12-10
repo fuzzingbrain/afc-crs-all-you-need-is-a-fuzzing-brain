@@ -451,13 +451,15 @@ def coverage_frontier(max_targets: int = 25) -> dict:
     from fbv3.fuzz import coverage
 
     class _WS:
+        root = _ws_root()
+
         def exec(self, argv, timeout=900, stdin=None):
             r = _dexec(argv, timeout=timeout, workdir="/ws", stdin=stdin)
             import subprocess
             return subprocess.CompletedProcess(argv, r["exit_code"], r["stdout"].encode(), r["stderr"].encode())
 
     rows, err = coverage.collect_functions(_WS(), coverage_binary=CTX["coverage_bin"],
-                                           corpus_dir=CTX["union_corpus"], timeout_s=600)
+                                           corpus_dir=CTX["union_corpus"], timeout_s=_tool_timeout(600))
     if err:
         return {"ok": False, "error": err}
     rows = [row for row in rows if not coverage.is_harness_function(

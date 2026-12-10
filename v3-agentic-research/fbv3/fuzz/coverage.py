@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import shlex
 import time
@@ -231,7 +232,28 @@ def parse_export(data: dict) -> list[FunctionRow]:
 
 
 def collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int = 900) -> tuple[list[FunctionRow], str]:
-    """(rows, error). Each call uses its own profile dir, so concurrent exports never clash."""
+    """(rows, error), with one LLVM export per shared workspace at a time."""
+    from fbv3.config import ConfigError
+    from fbv3.locks import file_lock
+    timeout_s = max(1, int(timeout_s))
+    root = getattr(ws, "root", None)
+    if root is None:
+        # A throwaway probe has its own container and profile directory.
+        return _collect_functions(ws, coverage_binary=coverage_binary, corpus_dir=corpus_dir, timeout_s=timeout_s)
+    deadline = time.monotonic() + timeout_s
+    try:
+        with file_lock(Path(root) / "coverage/.fbv3-export.lock", "coverage measurement", wait_s=timeout_s):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return [], "coverage measurement budget exhausted while waiting for another export"
+            return _collect_functions(ws, coverage_binary=coverage_binary, corpus_dir=corpus_dir,
+                                      timeout_s=max(1, math.ceil(remaining)))
+    except (ConfigError, OSError) as exc:
+        return [], "coverage measurement lock failed: " + str(exc)
+
+
+def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int) -> tuple[list[FunctionRow], str]:
+    """Run one bounded export while the workspace lock is held."""
     prof_dir = f"/ws/coverage/prof-{uuid.uuid4().hex[:12]}"
     timeout_s = max(1, int(timeout_s))
     started = time.monotonic()
