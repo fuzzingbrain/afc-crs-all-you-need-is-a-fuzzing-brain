@@ -173,6 +173,11 @@ Default scans first analyze the whole program: components, supported input
 surfaces, public API contracts, build constraints, and existing fuzzers. The
 analysis ranks source-cited entry points before integration builds the first
 harness. Its source inventory and decisions are retained under `results/program/`.
+New rankings also retain a separate `public_contract` with source citations for
+each candidate. The analyst must distinguish supported external APIs from
+implementation-only helpers that happen to be exported or declared in a header.
+An older saved ranking without that evidence is analysed again before automatic
+reuse; its original report remains readable.
 The integrator can smoke-test each real build and replay individual inputs with
 the same resource settings used by the independent harness gate. A successful
 compile still requires fresh coverage and entry-reachability checks.

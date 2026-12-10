@@ -24,9 +24,12 @@ def entry_plan(result: dict) -> dict:
         return {}
     names = {str(item.get("function") or "") for item in selected}
     def compact(item):
+        contract = item.get("public_contract")
+        contract = contract if isinstance(contract, dict) else {}
         return {key: str(item.get(key) or "")[:1200]
                 for key in ("function", "input", "call_path", "selection_reason", "description")} | {
             "citations": [str(value)[:240] for value in items(item.get("citations"))[:8]],
+            "public_contract": str(contract.get("description") or "")[:1200],
             "api_constraints": [str(value.get("constraint") or "")[:600]
                                 for value in items(item.get("api_constraints"))[:6] if isinstance(value, dict)]}
     indexed = {str(item.get("function") or ""): item for item in candidates}
@@ -50,6 +53,7 @@ def entry_selection(plan: dict) -> str:
         cards.append('<article class="entry-card"><h3><code>' + text(item.get("function")) + '</code></h3>'
             + '<p><strong>Input</strong> ' + text(item.get("input") or item.get("description")) + '</p>'
             + ('<p><strong>Why this entry</strong> ' + text(item["selection_reason"]) + '</p>' if item.get("selection_reason") else '')
+            + ('<p><strong>Public API contract</strong> ' + text(item["public_contract"]) + '</p>' if item.get("public_contract") else '')
             + ('<p><strong>Call path</strong> ' + text(item["call_path"]) + '</p>' if item.get("call_path") else '')
             + ('<p><strong>API constraints</strong></p><ul>' + constraints + '</ul>' if constraints else '')
             + '<p class="entry-citations">' + text(', '.join(item.get("citations") or [])) + '</p></article>')

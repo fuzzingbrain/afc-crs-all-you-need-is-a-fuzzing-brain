@@ -157,10 +157,14 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
 Use `claude` instead of `codex` to exercise that provider. Set
 `FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
 builds in addition to coverage. Set
-`FBV3_TEST_AGENT_PROJECT=inih`, `FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`, or
-`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned INI parser, C expression
-parser, YAML stream parser, or C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
-from the upstream public APIs. Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
+`FBV3_TEST_AGENT_PROJECT=inih`, `FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`,
+`FBV3_TEST_AGENT_PROJECT=pugixml`, or `FBV3_TEST_AGENT_PROJECT=yyjson` to exercise the pinned INI parser, C expression
+parser, YAML stream parser, C++ XML/XPath library, or JSON reader; the default is `jsmn`. Their accepted entry points come
+from the upstream public APIs. With yyjson selected, the separate
+`test_real_yyjson_entry_analysis_uses_the_documented_public_api` test runs a
+five-minute analysis and checks every ranked symbol against the pinned
+header's documented API declarations, before its implementation section.
+Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
 derive a policy from the real source. The test independently checks every
 proposed source quotation and document hash, and requires explicit review
 before any proposal becomes active. Backend fallback is

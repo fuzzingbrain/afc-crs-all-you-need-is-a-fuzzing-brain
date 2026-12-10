@@ -18,7 +18,9 @@ def submission():
         "build_notes": "Compile api.c with sanitizer flags.", "existing_fuzzers": [],
         "candidates": [{"function": "parse_bytes", "description": "Exercise the byte parser.", "input": "bytes",
             "call_path": "parse_bytes reads the buffer", "prerequisites": "valid buffer and length",
-            "selection_reason": "public API with direct input access", "citations": ["/src/api.h:1"]}]}
+            "selection_reason": "public API with direct input access", "citations": ["/src/api.h:1"],
+            "public_contract": {"description": "The public header exposes the byte parser to callers.",
+                                "citations": ["/src/api.h:1"]}}]}
 
 
 def source(root):
@@ -60,6 +62,42 @@ def test_inventory_counts_whole_tree_but_bounds_model_input(tmp_path):
     result = analysis.inventory(src, 1)
     assert result["total_files"] == 3 and result["directory_counts"] == {".": 2, "module": 1}
     assert len(result["listed_files"]) == 1 and result["list_truncated"]
+
+
+def test_internal_helper_cannot_borrow_the_public_wrappers_contract(tmp_path):
+    src = source(tmp_path / "src")
+    (src / "api.h").write_text("/* Supported byte-buffer API. */\n"
+        "int parse_bytes(const char *data, unsigned size);\n" + "\n" * 12 +
+        "/* Implementation detail: requires a validated buffer. */\n"
+        "int unchecked_parse(const char *data, unsigned size);\n")
+    value = submission()
+    candidate = value["candidates"][0]
+    candidate.update(function="unchecked_parse", citations=["api.h:16"])
+    with pytest.raises(ValueError, match="public_contract must cite"):
+        analysis.validate(value, src, 2, require_public_contract=True)
+    del candidate["public_contract"]
+    with pytest.raises(ValueError, match="public_contract needs"):
+        analysis.validate(value, src, 2, require_public_contract=True)
+    # Historical analysis remains inspectable; a fresh tool submission must
+    # supply the stronger evidence before a new automatic selection is saved.
+    assert analysis.validate(value, src, 2)["candidates"][0]["function"] == "unchecked_parse"
+    candidate.update(function="parse_bytes", citations=["api.h:2"],
+                     public_contract={"description": "The documented byte-buffer API validates the input.",
+                                      "citations": ["api.h:1-2"]})
+    result = analysis.validate(value, src, 2, require_public_contract=True)
+    assert "Public API contract:" in analysis.targets({"analysis": result}, 1)[0].description
+
+
+def test_ordered_call_path_from_a_real_analysis_shape_is_retained(tmp_path):
+    src = source(tmp_path / "src")
+    value = submission()
+    value["candidates"][0]["call_path"] = ["create parser", "parse_bytes", "release parser"]
+    result = analysis.validate(value, src, 2, require_public_contract=True)
+    assert result["candidates"][0]["call_path"] == "create parser -> parse_bytes -> release parser"
+    assert "Call path: create parser -> parse_bytes -> release parser" in analysis.targets({"analysis": result}, 1)[0].description
+    value["candidates"][0]["call_path"] = ["parse_bytes", {"unverified": "nested object"}]
+    with pytest.raises(ValueError, match="call_path is required"):
+        analysis.validate(value, src, 2, require_public_contract=True)
 
 
 def test_source_cited_api_constraints_follow_the_selected_entry(tmp_path):
@@ -248,7 +286,7 @@ def test_restart_reuses_validated_analysis_without_an_agent_session(tmp_path):
     store.close()
 
 
-@pytest.mark.parametrize("change", ["source", "digest", "citation", "status", "target", "disabled"])
+@pytest.mark.parametrize("change", ["source", "digest", "citation", "contract", "status", "target", "disabled"])
 def test_restart_analysis_does_not_reuse_changed_or_unverified_context(tmp_path, change):
     from fbv3.provenance import source_fingerprint
     src = source(tmp_path / "src")
@@ -264,6 +302,8 @@ def test_restart_analysis_does_not_reuse_changed_or_unverified_context(tmp_path,
         value["source_version"]["source_content_sha256"] = "0" * 64
     elif change == "citation":
         value["analysis"]["candidates"][0]["citations"] = ["missing.h:1"]
+    elif change == "contract":
+        del value["analysis"]["candidates"][0]["public_contract"]
     elif change == "status":
         value["status"] = "incomplete"
     elif change == "target":

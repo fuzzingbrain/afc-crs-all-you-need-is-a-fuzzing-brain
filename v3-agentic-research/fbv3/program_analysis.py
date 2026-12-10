@@ -88,7 +88,7 @@ def _citation(source: Path, value: str) -> tuple[str, str]:
     return f"{relative}:{start}" + (f"-{end}" if end != start else ""), ''.join(lines)
 
 
-def validate(value: dict, source: Path, max_candidates: int) -> dict:
+def validate(value: dict, source: Path, max_candidates: int, *, require_public_contract: bool = False) -> dict:
     """Reject invented locations and require evidence for each selected API."""
     if not isinstance(value, dict):
         raise ValueError("analysis must be an object")
@@ -130,6 +130,10 @@ def validate(value: dict, source: Path, max_candidates: int) -> dict:
         if function in seen:
             raise ValueError(f"duplicate candidate: {function}")
         seen.add(function)
+        call_path = item.get("call_path")
+        if (isinstance(call_path, list) and 1 <= len(call_path) <= 32
+                and all(isinstance(step, str) and step.strip() for step in call_path)):
+            item["call_path"] = " -> ".join(step.strip() for step in call_path)
         for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
             description(item, key)
         symbol = function.rsplit("::", 1)[-1]
@@ -138,6 +142,15 @@ def validate(value: dict, source: Path, max_candidates: int) -> dict:
         pattern = re.compile(r"(?<!\w)" + spelling + r"\s*\(")
         if not symbol or not any(pattern.search(_citation(source, citation)[1]) for citation in item["citations"]):
             raise ValueError(f"{function}: cite a declaration, definition, or real call containing the function name")
+        contract = item.get("public_contract")
+        if contract is not None or require_public_contract:
+            if not isinstance(contract, dict):
+                raise ValueError(f"{function}: public_contract needs a description and source citations")
+            contract = cited([contract], "public contract")[0]
+            description(contract, "description")
+            if not any(pattern.search(_citation(source, citation)[1]) for citation in contract["citations"]):
+                raise ValueError(f"{function}: public_contract must cite this supported entry's declaration or use")
+            item["public_contract"] = contract
         if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):
             raise ValueError(f"{function}: entries must be function names")
         if "language" in item and item["language"] not in ("c", "c++"):
@@ -245,7 +258,7 @@ def _initial_analysis(task, source: Path, digest: str, *, deadline=None) -> dict
         value = {**value, "candidates": value["candidates"][:cfg.max_candidates]}
         if any(target.function not in {item["function"] for item in value["candidates"]} for target in task.targets):
             return {}
-        return validate(value, source, cfg.max_candidates)
+        return validate(value, source, cfg.max_candidates, require_public_contract=True)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {}
 
@@ -256,6 +269,9 @@ def targets(result: dict, limit: int) -> list[Target]:
         detail = '\n'.join([item["description"], "Input: " + item["input"], "Call path: " + item["call_path"],
                             "API prerequisites: " + item["prerequisites"], "Selected because: " + item["selection_reason"],
                             "Source: " + ", ".join(item["citations"])])
+        if item.get("public_contract"):
+            contract = item["public_contract"]
+            detail += "\nPublic API contract: " + contract["description"] + " (" + ", ".join(contract["citations"]) + ")"
         for constraint in item.get("api_constraints") or []:
             detail += "\nAPI constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"
         out.append(Target(function=item["function"], description=detail, entries=tuple(item.get("entries") or ()),
@@ -321,7 +337,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         result["sessions"].append({"id": session.session_id, "status": session.status})
         try:
             submitted = json.loads((session.out_dir / "program_analysis.json").read_text()) if session.session_id else {}
-            result["analysis"] = validate(submitted, source, cfg.max_candidates)
+            result["analysis"] = validate(submitted, source, cfg.max_candidates, require_public_contract=True)
             result["status"] = "completed"
             break
         except (OSError, ValueError, TypeError) as exc:
@@ -349,6 +365,9 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         lines += ["", f"### {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
                   "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
                   "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
+        if item.get("public_contract"):
+            contract = item["public_contract"]
+            lines += ["", "Public API contract: " + contract["description"], "", "Contract sources: " + ", ".join(contract["citations"])]
         for constraint in item.get("api_constraints") or []:
             lines += ["", "- API constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"]
     atomic_text(destination / "program.md", "\n".join(lines) + "\n")

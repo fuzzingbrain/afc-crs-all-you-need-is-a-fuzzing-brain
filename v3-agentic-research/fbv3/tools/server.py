@@ -920,9 +920,20 @@ def submit_program_analysis(analysis: dict) -> dict:
     """Save architecture, input surfaces, build notes, and source-cited ranked entry points."""
     from fbv3.program_analysis import validate
     try:
-        value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)))
+        value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)),
+                         require_public_contract=True)
     except (ValueError, TypeError, OSError) as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": str(exc),
+                "retry": "Submit the entire corrected analysis object, including all previously supplied fields.",
+                "required_fields": {"overview": "nonempty string", "build_notes": "nonempty string",
+                    "components": "nonempty list of {name, responsibility, citations}",
+                    "input_surfaces": "nonempty list of {name, input, trust_boundary, citations}",
+                    "candidates": "nonempty ranked list; every item needs all candidate_fields"},
+                "candidate_fields": {"function": "exact source symbol", "description": "nonempty string",
+                    "input": "nonempty string", "call_path": "nonempty string or ordered list of strings",
+                    "prerequisites": "nonempty string", "selection_reason": "nonempty string",
+                    "citations": "nonempty list of real file:line or file:start-end strings; ranges <= 100 lines",
+                    "public_contract": "object with nonempty description and source citations for this public entry"}}
     (_out() / "program_analysis.json").write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]]}
 

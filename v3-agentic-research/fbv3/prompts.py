@@ -899,7 +899,12 @@ every combination is valid. Keep the constraints useful to the first harness aut
 Compare several candidates across the program. Prefer reachable, supported input surfaces with
 meaningful uncovered logic and practical builds. Avoid private helpers, duplicate wrappers, test-only
 features, and harnesses that must fabricate invalid objects. Existing fuzz targets are useful evidence,
-but their presence alone does not establish coverage. Do not modify the source or build a harness yet.
+but their presence alone does not establish coverage. An exported symbol or a declaration in an installed
+header does not by itself establish a supported public contract: headers can expose implementation-only
+and unchecked helpers. Inspect the documented API section, examples, and the checks performed by public
+wrappers. Select the supported wrapper as the entry and put its interesting inner helpers in call_path.
+Explain the source evidence that makes each candidate supported for external callers. Do not modify
+the source or build a harness yet.
 
 Use exec to inspect /src and the saved inventory. Submit one complete analysis with
 submit_program_analysis. Its object has: overview (string), components (list of name,
@@ -907,11 +912,15 @@ responsibility, citations), input_surfaces (list of name, input, trust_boundary,
 language (c or c++, the primary library language), build_notes (string),
 existing_fuzzers (list of path, coverage_notes, citations; may be empty),
 and candidates (ranked list). Each candidate has function (exact source symbol, without a filename
-or parameter list), description, input, call_path,
-prerequisites, selection_reason, citations, language (c or c++, suitable for this entry),
+or parameter list), description, input, call_path, prerequisites, and selection_reason (all nonempty
+strings; express a call chain as one string), citations (list of source-location strings),
+language (c or c++, suitable for this entry),
+public_contract (object with description and citations showing this exact function's supported external
+contract; cite its public declaration or documented external use, not merely an internal definition),
 api_constraints (up to 12 objects with constraint and citations; empty when none are established),
 and optional entries/overlay. Cite actual /src-relative
-file:line or file:start-end locations. Every candidate must cite its real declaration, definition,
+file:line or file:start-end locations; keep each range to at most 100 lines and prefer the exact
+declaration or contract. Every candidate must cite its real declaration, definition,
 or call. Clearly separate observed facts from uncertainties. Empty or invented evidence is rejected.
 After the tool accepts the complete analysis, finish immediately with ANALYSIS SUBMITTED.
 """ + "\n" + ws_text()

@@ -49,6 +49,8 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 (program / "analysis.json").write_text(json.dumps({"status": "completed", "analysis": {
                     "overview": "A public byte parser.", "candidates": [{"function": "parse_document",
                     "input": "Untrusted document bytes", "selection_reason": "The public API reaches the decoder.",
+                    "public_contract": {"description": "The supported document parser accepts external byte buffers.",
+                                        "citations": ["parser.h:20"]},
                     "citations": ["parser.h:20"], "api_constraints": [{"constraint": "Release each returned document."}]}]}}))
                 (program / "selection.json").write_text(json.dumps({"source": "ranked_analysis",
                     "targets": [{"function": "parse_document"}]}))
@@ -66,6 +68,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.get_by_role("button", name="Pause updates", exact=True).click()
                 page.locator(".entry-plan summary").click()
                 browser_api.expect(page.locator(".entry-plan")).to_contain_text("Release each returned document.")
+                browser_api.expect(page.locator(".entry-plan")).to_contain_text("The supported document parser accepts external byte buffers.")
                 browser_api.expect(page.get_by_role("link", name="Read the complete program analysis", exact=True)).to_be_visible()
                 screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
                 if screenshots:

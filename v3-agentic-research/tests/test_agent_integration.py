@@ -19,6 +19,11 @@ pytestmark = pytest.mark.agent
 
 CASES = {
     "jsmn": ("zserge/jsmn", "25647e692c7906b96ffd2b05ca54c097948e879c", {"jsmn_parse"}, "c"),
+    # yyjson 0.13.0 documents both complete-buffer and incremental JSON
+    # readers, including the public number parser, in src/yyjson.h.
+    "yyjson": ("ibireme/yyjson", "6447536015f3d600f3d65323b10976103b337ca7",
+               {"yyjson_read", "yyjson_read_opts", "yyjson_read_file", "yyjson_read_fp",
+                "yyjson_incr_read", "yyjson_read_number", "yyjson_mut_read_number"}, "c"),
     "inih": ("benhoyt/inih", "611ab51f8dd7ec583543815b0de693495045fbf8",
              {"ini_parse_string_length", "ini_parse_string", "ini_parse_stream", "ini_parse_file", "ini_parse"}, "c"),
     "tinyexpr": ("codeplea/tinyexpr", "ba2e32bbcc2d1e644a7e132d24c2f542821cabe0",
@@ -33,6 +38,39 @@ CASES = {
                 {"load_buffer", "load_buffer_inplace", "load_buffer_inplace_own",
                  "load_string", "load_file", "load", "xpath_query"}, "c++"),
 }
+
+
+def test_real_yyjson_entry_analysis_uses_the_documented_public_api():
+    backend = os.environ.get("FBV3_TEST_AGENT_BACKEND", "")
+    if not backend or os.environ.get("FBV3_TEST_AGENT_PROJECT") != "yyjson":
+        pytest.skip("select the real yyjson project and agent backend for entry-contract acceptance")
+    assert backend in {"claude", "codex"}
+    repository, revision, _, _ = CASES["yyjson"]
+    root = Path(os.environ.get("FBV3_TEST_AGENT_OUTPUT", "runs/agent-tests")).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    run = root / ("yyjson-entries-" + uuid.uuid4().hex[:12])
+    log_path = root / (run.name + ".log")
+    run_cli("scan", "https://github.com/" + repository + ".git", "--revision", revision,
+            "--stage", "analysis", "--profile", "small", "--budget", "5", "--sessions", "1",
+            "--backend", backend, "--set", "agents.fallback=false", "-o", run,
+            timeout=420, log_path=log_path)
+    summary = json.loads((run / "result.json").read_text())
+    assert summary["status"] == "completed" and summary["source"]["source_commit"] == revision
+    assert_git_source(run / "shared/src", revision)
+    header = (run / "shared/src/src/yyjson.h").read_text()
+    # This pinned upstream header explicitly separates documented public
+    # declarations from the later implementation and its unchecked helpers.
+    marker = "MARK: - JSON Structure (Implementation)"
+    assert header.count(marker) == 1
+    public = header.split(marker)[0]
+    candidates = summary["program_analysis"]["analysis"]["candidates"]
+    assert candidates
+    for candidate in candidates:
+        function = candidate["function"]
+        assert re.search(r"\b" + re.escape(function) + r"\s*\(", public), function
+        contract = candidate["public_contract"]
+        assert contract["description"].strip() and contract["citations"]
+    assert "Public API contract:" in (run / "results/program/program.md").read_text()
 
 
 def test_real_source_to_verified_report():
