@@ -49,6 +49,7 @@ def stub(monkeypatch):
 
     monkeypatch.setattr(runmod.docker, "run", fake_run)
     monkeypatch.setattr(runmod.image, "ensure_image", lambda *a, **k: "fbv3-ws:test")
+    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a, **k: None)
 
     def login(backend):
         value = state["logins"].get(backend)
@@ -87,6 +88,8 @@ def test_prebuilt_triage_checks_its_toolchain_before_spending_sessions(tmp_path,
     assert "triage toolchain image" in runmod.preflight(t).text()
     assert not runmod.preflight(t).ok
     t.triage.enabled = False
+    assert not runmod.preflight(t).ok
+    stub["images"].add(IntegrateConfig().base_image)
     assert runmod.preflight(t).ok
 
 
@@ -622,6 +625,23 @@ def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub)
     assert not any("login" in name for name, _, _ in pre.checks)
     t.directed.mode = "baseline"
     assert runmod.preflight(t).ok
+
+
+def test_prebuilt_scan_requires_its_coverage_toolchain_even_without_triage(tmp_path, stub, monkeypatch):
+    t = task(tmp_path, runner_image="runner", directed={"mode": "baseline"}, triage={"enabled": False})
+    stub["images"].remove(t.integrate.base_image)
+    pre = runmod.preflight(t)
+    assert not pre.ok and "coverage toolchain image" in pre.text()
+    stub["images"].add(t.integrate.base_image)
+    assert runmod.preflight(t).ok
+    asked = []
+    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda self, image: asked.append(image))
+    monkeypatch.setattr(runmod.Workspace, "stop", lambda self: None)
+    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path)
+    monkeypatch.setattr(runmod.Runner, "_logic_groups", lambda self, harnesses: [])
+    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
+    runmod.Runner(t, out_dir=tmp_path / "run").run()
+    assert asked == [t.integrate.base_image]
 
 
 def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):

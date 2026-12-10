@@ -26,6 +26,7 @@ import json
 import logging
 import shutil
 import subprocess
+import tempfile
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -135,7 +136,7 @@ class Workspace:
 
         dest = self.root / "out" / "llvm"
         dest.mkdir(parents=True, exist_ok=True)
-        if all((dest / t).is_file() for t in LLVM_TOOLS):
+        if all((dest / t).is_file() and (dest / t).stat().st_size for t in LLVM_TOOLS):
             return dest
         created = docker.run(["docker", "create", *docker.label_args(self.run_id, "tools"),
                               *docker.resource_args(4096, 2.0), builder_image, "true"],
@@ -144,9 +145,18 @@ class Workspace:
             raise RuntimeError(f"docker create {builder_image}: {created.stderr.decode()[-500:]}")
         cid = created.stdout.decode().strip()
         try:
-            for tool in LLVM_TOOLS:
-                docker.run(["docker", "cp", f"{cid}:/usr/local/bin/{tool}", str(dest / tool)],
-                           timeout=remaining_timeout(300, self.deadline))
+            with tempfile.TemporaryDirectory(prefix=".llvm-", dir=dest.parent) as temporary:
+                staging = Path(temporary)
+                for tool in LLVM_TOOLS:
+                    result = docker.run(["docker", "cp", f"{cid}:/usr/local/bin/{tool}", str(staging / tool)],
+                                        timeout=remaining_timeout(300, self.deadline))
+                    remaining_timeout(1, self.deadline)
+                    if result.returncode or not (staging / tool).is_file() or not (staging / tool).stat().st_size:
+                        raise RuntimeError(f"cannot extract {tool} from {builder_image}: "
+                            f"{result.stderr.decode(errors='replace')[-500:]}. "
+                            "Select the image that built the target with --image or --base-image.")
+                for tool in LLVM_TOOLS:
+                    (staging / tool).replace(dest / tool)
         finally:
             docker.run(["docker", "rm", "-f", cid], timeout=120)
         return dest

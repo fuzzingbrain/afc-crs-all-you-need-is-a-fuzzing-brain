@@ -110,3 +110,23 @@ def test_interrupted_image_source_copy_never_publishes_partial_source(tmp_path, 
     assert not list(ws.path("src").iterdir())
     assert not list(ws.root.glob(".source-image-*"))
     assert calls[-1] == ["docker", "rm", "-f", "owned"]
+
+
+def test_missing_matching_llvm_tool_does_not_publish_a_partial_toolset(tmp_path, monkeypatch):
+    calls = []
+    def invoke(argv, **kwargs):
+        calls.append(argv)
+        if argv[1] == "create":
+            return subprocess.CompletedProcess(argv, 0, b"owned\n", b"")
+        if argv[1] == "cp":
+            if argv[-2].endswith("llvm-profdata"):
+                return subprocess.CompletedProcess(argv, 1, b"", b"file not found")
+            Path(argv[-1]).write_bytes(b"complete tool")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(workspace.docker, "run", invoke)
+    ws = workspace.Workspace(tmp_path / "ws", run_id="run1").layout()
+    with pytest.raises(RuntimeError, match="llvm-profdata.*file not found"):
+        ws.extract_llvm_tools("selected-builder")
+    assert not list(ws.path("out/llvm").iterdir())
+    assert not list(ws.path("out").glob(".llvm-*"))
+    assert calls[-1] == ["docker", "rm", "-f", "owned"]

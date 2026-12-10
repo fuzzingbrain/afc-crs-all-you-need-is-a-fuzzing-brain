@@ -124,10 +124,10 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     images = [("builder image", task.builder_image), ("runner image", task.runner_image)]
     if "integrate" in task.stages:
         images.append(("toolchain image", task.integrate.base_image))
-    elif task.triage.enabled and "directed" in task.stages:
+    elif "directed" in task.stages:
         toolchain = task.builder_image or task.integrate.base_image
         if toolchain not in {tag for _, tag in images}:
-            images.append(("triage toolchain image", toolchain))
+            images.append(("triage toolchain image" if task.triage.enabled else "coverage toolchain image", toolchain))
     for name, tag in images:
         if not tag:
             continue
@@ -450,7 +450,7 @@ class Runner:
             # from coverage and from the symbol fallback, and says so only in a
             # warning while appearing to run normally.
             tools_image = (task.integrate.base_image if "integrate" in task.stages
-                           else task.builder_image)
+                           else task.builder_image or (task.integrate.base_image if "directed" in task.stages else ""))
             llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
             integration = None
