@@ -102,6 +102,22 @@ def test_forked_fuzzers_share_the_actual_container_budget(tmp_path, monkeypatch)
     assert "quarantine_size_mb" not in ASAN_OPTIONS
 
 
+def test_large_customer_seed_is_fuzzed_in_full_and_an_explicit_cap_is_visible(tmp_path, caplog):
+    from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    seed = corpus / "large-document"
+    with seed.open("wb") as stream:
+        stream.truncate(2097169)
+    spec = FuzzerSpec(name="parser", image="image", build_out=tmp_path / "out", binary="fuzz",
+                      corpus=corpus, crashes=tmp_path / "crashes")
+    assert "-max_len=2097169" in Fuzzer(spec).argv()
+    spec.max_len = 4096
+    assert "-max_len=4096" in Fuzzer(spec).argv()
+    assert "smaller than the largest saved seed" in caplog.text
+    assert seed.stat().st_size == 2097169
+
+
 def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):
     from fbv3.harness.smoke import script, smoke
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")

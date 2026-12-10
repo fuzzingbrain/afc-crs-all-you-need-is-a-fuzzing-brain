@@ -478,6 +478,7 @@ class DirectedRun:
             binary=self.lg.binary, corpus=self.ws.path(f"fuzz/{name}/corpus"),
             crashes=self.ws.path(f"fuzz/{name}/crashes"), fork=fork, rss_limit_mb=self.cfg.rss_limit_mb,
             per_input_timeout_s=self.cfg.per_input_timeout_s,
+            max_len=self.cfg.libfuzzer_max_len,
             engine="afl" if self._afl else "libfuzzer", sanitizer=self.lg.sanitizer,
             memory_mb=self.cfg.fuzzer_memory_mb, cpus=self.cfg.fuzzer_cpus, dict_file=self.lg.dict_file)
 

@@ -27,6 +27,7 @@ from typing import Callable
 
 from fbv3.fuzz import signature as sigmod
 from fbv3.budget import BudgetExpired, remaining_timeout
+from fbv3.config import ConfigError
 from fbv3.sandbox import docker
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ class FuzzerSpec:
     rss_limit_mb: int = 2048
     per_input_timeout_s: int = 25
     max_total_time: int = 0
+    max_len: int = 0
     engine: str = "libfuzzer"
     sanitizer: str = "address"
     memory_mb: int = 4096
@@ -147,6 +149,21 @@ class Fuzzer:
             return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
                            *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
         rss = docker.fuzzer_rss_limit(s.memory_mb, s.rss_limit_mb, s.fork)
+        largest = 0
+        for path in s.corpus.iterdir():
+            try:
+                if path.is_file():
+                    largest = max(largest, path.stat().st_size)
+            except FileNotFoundError:
+                continue  # another corpus worker removed a duplicate
+        max_len = s.max_len or max(4096, largest)
+        if not 0 < max_len <= 2147483647:
+            raise ConfigError("the initial corpus exceeds libFuzzer's input-size range; "
+                              "select a smaller corpus or set directed.libfuzzer_max_len")
+        if largest > max_len:
+            logger.warning("%s: the configured %d-byte input limit is smaller than the largest "
+                           "saved seed (%d bytes); its original bytes are preserved", s.name, max_len, largest)
+        logger.info("%s: libFuzzer input limit %d bytes; largest initial seed %d bytes", s.name, max_len, largest)
         # ASan's default 256 MiB quarantine can exhaust a small coordinator
         # without the target retaining any live allocations. Keep a nonzero
         # quarantine during the hunt; independent replay uses ASAN_OPTIONS.
@@ -156,7 +173,7 @@ class Fuzzer:
                  *docker.bind_mount(s.crashes, "/crashes"), s.image,
                  f"/out/{s.binary}", "/corpus", "-artifact_prefix=/crashes/", f"-fork={s.fork}",
                  "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1", "-detect_leaks=0", "-reload=1",
-                 f"-rss_limit_mb={rss}", f"-timeout={s.per_input_timeout_s}", "-print_final_stats=1"]
+                 f"-rss_limit_mb={rss}", f"-timeout={s.per_input_timeout_s}", f"-max_len={max_len}", "-print_final_stats=1"]
         if dictionary:
             base.append(f"-dict={dictionary}")
         if s.max_total_time > 0:

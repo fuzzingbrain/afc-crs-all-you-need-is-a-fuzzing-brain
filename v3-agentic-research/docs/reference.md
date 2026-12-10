@@ -613,6 +613,13 @@ Directed analysis requires a working coverage build. If only the runnable
 binary is available, explicitly select `--mode baseline`. Source integration
 and harness generation repair failed required builds before accepting a target;
 they require coverage and every requested sanitizer within the scan budget.
+For a prebuilt target without a project image, select the exact image that
+compiled it with `--base-image`; FBv3 copies that image's matching LLVM tools.
+The libFuzzer input limit automatically includes the largest initial corpus
+input, with a 4096-byte minimum. This prevents a large supplied seed from being
+silently shortened by the engine's automatic limit. Set
+`--set directed.libfuzzer_max_len=1048576` to enforce a specific byte limit;
+larger saved inputs remain intact and produce a warning.
 
 And the rest:
 

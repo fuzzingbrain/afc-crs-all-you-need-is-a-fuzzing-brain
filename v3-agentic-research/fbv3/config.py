@@ -271,6 +271,7 @@ class DirectedConfig:
     poc_fork: int = 1
     rss_limit_mb: int = 2048
     per_input_timeout_s: int = 25
+    libfuzzer_max_len: int = 0  # 0: at least 4096 bytes and the largest initial corpus input
     fuzzer_memory_mb: int = 4096
     fuzzer_cpus: float = 2.0
     stop_on_crashes: int = 0  # stop once this many distinct crashes are found (0: never)
@@ -452,9 +453,11 @@ class Task:
                     raise ConfigError(f"{section}.{name} must be positive")
         for name in ("phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
                      "breaker_max_rounds", "breaker_stagnant_rounds", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
-                     "global_fork", "poc_fork", "stop_on_crashes"):
+                     "global_fork", "poc_fork", "stop_on_crashes", "libfuzzer_max_len"):
             if getattr(self.directed, name) < 0:
                 raise ConfigError(f"directed.{name} must be nonnegative")
+        if self.directed.libfuzzer_max_len > 2147483647:
+            raise ConfigError("directed.libfuzzer_max_len exceeds libFuzzer's integer limit")
         for name in ("verify_threshold", "poc_threshold"):
             if not 0 <= getattr(self.directed, name) <= 1:
                 raise ConfigError(f"directed.{name} must be between 0 and 1")
