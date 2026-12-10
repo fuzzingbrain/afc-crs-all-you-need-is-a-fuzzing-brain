@@ -50,6 +50,11 @@ for scripts. Open `RUN/live.html` while a scan runs for a local, automatically
 refreshing view of its current activity, agents, coverage, and time budget.
 `watch RUN --live` shows the same operational state in the terminal;
 `watch RUN --live --once --json` returns one read-only snapshot.
+LLVM function-body branch and region measurements guide coverage-based plans:
+reachable functions with unexplored decisions take priority over fully explored
+hot helpers. The coverage-frontier tool also identifies untaken source lines
+inside functions already reached by the corpus. These are exploration hints;
+they do not count as vulnerability evidence.
 `watch --compact --json` emits concise status snapshots with counts,
 active sessions, target progress and finding decisions, without repeating full
 source analysis or report evidence on every refresh. `fbv3 dashboard runs` writes an offline,

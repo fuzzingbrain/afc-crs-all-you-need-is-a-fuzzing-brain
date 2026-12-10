@@ -532,6 +532,9 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         if ci or cf:
             L.append(f"- coverage: {ci.get('functions_covered', '?')} -> "
                      f"{cf.get('functions_covered', '?')} of {ci.get('functions_total', '?')} functions")
+            if cf.get("branches_total"):
+                L.append(f"- function-body branches: {ci.get('branches_covered', '?')} -> "
+                         f"{cf.get('branches_covered', '?')} of {cf['branches_total']} taken")
         L.append(f"- {lg.get('seeds', 0)} agent seeds, {lg.get('functions_analysed', 0)} function(s) "
                  f"analysed of {lg.get('functions_queued', 0)} queued")
         for failure in lg.get("fuzzer_errors", []):

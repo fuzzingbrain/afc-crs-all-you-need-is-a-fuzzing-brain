@@ -35,6 +35,11 @@ class FunctionRow:
     start_line: int
     end_line: int
     execution_count: int
+    regions_total: int = 0
+    regions_covered: int = 0
+    branches_total: int = 0
+    branches_covered: int = 0
+    uncovered_lines: tuple[int, ...] = ()
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -178,6 +183,8 @@ def is_harness_function(name: str, file: str = "", harness_files=()) -> bool:
 
 def parse_export(data: dict) -> list[FunctionRow]:
     rows: list[FunctionRow] = []
+    region_hits: dict[tuple, dict[tuple, bool]] = {}
+    branch_hits: dict[tuple, dict[tuple, bool]] = {}
     for export in data.get("data", []):
         for fn in export.get("functions", []):
             filenames = fn.get("filenames") or []
@@ -186,8 +193,23 @@ def parse_export(data: dict) -> list[FunctionRow]:
             regions = _code_regions(fn.get("regions") or [])
             start = min((r[0] for r in regions), default=0)
             end = max((r[2] for r in regions), default=start)
-            rows.append(FunctionRow(_plain_name(fn.get("name", ""), filenames[0]), filenames[0],
-                                    int(start), int(end), int(fn.get("count", 0))))
+            row = FunctionRow(_plain_name(fn.get("name", ""), filenames[0]), filenames[0],
+                              int(start), int(end), int(fn.get("count", 0)))
+            rows.append(row)
+            key = row.name, row.file
+            measured = region_hits.setdefault(key, {})
+            for region in fn.get("regions") or []:
+                if len(region) > REGION_KIND and region[REGION_KIND] == 0 and region[REGION_FILE_ID] == 0:
+                    coordinate = tuple(region[:4])
+                    measured[coordinate] = measured.get(coordinate, False) or region[4] > 0
+            measured = branch_hits.setdefault(key, {})
+            # LLVM branches carry true/false counts at 4/5 and file ID at 6.
+            # Keep the function's own file: expanded macros have other locations.
+            for branch in fn.get("branches") or []:
+                if len(branch) >= 9 and branch[6] == 0:
+                    for direction in (4, 5):
+                        coordinate = (*branch[:4], direction)
+                        measured[coordinate] = measured.get(coordinate, False) or branch[direction] > 0
     merged: dict[tuple, FunctionRow] = {}
     for row in rows:  # one row per instantiation: keep the max count, widest span
         cur = merged.get((row.name, row.file))
@@ -197,6 +219,12 @@ def parse_export(data: dict) -> list[FunctionRow]:
             cur.execution_count = max(cur.execution_count, row.execution_count)
             cur.start_line = min(cur.start_line, row.start_line) or cur.start_line
             cur.end_line = max(cur.end_line, row.end_line)
+    for key, row in merged.items():
+        regions, branches = region_hits[key], branch_hits[key]
+        row.regions_total, row.regions_covered = len(regions), sum(regions.values())
+        row.branches_total, row.branches_covered = len(branches), sum(branches.values())
+        row.uncovered_lines = tuple(sorted({location[0] for samples in (regions, branches)
+                                            for location, hit in samples.items() if not hit}))[:32]
     return list(merged.values())
 
 
@@ -252,6 +280,19 @@ def write_index(rows: list[FunctionRow], path: Path) -> None:
     path.write_text(json.dumps([r.to_dict() for r in rows], indent=1) + "\n")
 
 
+def exploration_order(row: FunctionRow) -> tuple:
+    """Reachable functions with unexplored decisions precede hot simple helpers."""
+    return (-(row.branches_total - row.branches_covered),
+            -(row.regions_total - row.regions_covered), -row.execution_count,
+            row.file, row.start_line, row.name)
+
+
+def exploration_evidence(row: FunctionRow) -> dict:
+    return {"execution_count": row.execution_count, "regions_covered": row.regions_covered,
+            "regions_total": row.regions_total, "branches_covered": row.branches_covered,
+            "branches_total": row.branches_total, "uncovered_lines": list(row.uncovered_lines)}
+
+
 def load_index(path: Path) -> list[FunctionRow]:
     try:
         return [FunctionRow(**r) for r in json.loads(Path(path).read_text())]
@@ -262,7 +303,11 @@ def load_index(path: Path) -> list[FunctionRow]:
 def snapshot(rows: list[FunctionRow], path: Path) -> dict:
     covered = [r for r in rows if r.execution_count > 0]
     summary = {"functions_total": len(rows), "functions_covered": len(covered),
-               "covered_names": sorted(r.name for r in covered)}
+               "covered_names": sorted(r.name for r in covered),
+               "regions_total": sum(r.regions_total for r in rows),
+               "regions_covered": sum(r.regions_covered for r in rows),
+               "branches_total": sum(r.branches_total for r in rows),
+               "branches_covered": sum(r.branches_covered for r in rows)}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(summary, indent=1) + "\n")
     return summary

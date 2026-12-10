@@ -71,6 +71,19 @@ def test_parse_export_survives_empty_input():
     assert coverage.parse_export({"data": [{"functions": []}]}) == []
 
 
+def test_function_body_branch_feedback_merges_instantiations_and_excludes_macro_files():
+    first = {"name": "parse", "count": 2, "filenames": ["/src/parser.c", "/src/macros.h"],
+        "regions": [[10, 1, 30, 2, 2, 0, 0, 0], [20, 1, 23, 2, 0, 0, 0, 0]],
+        "branches": [[15, 2, 15, 9, 2, 0, 0, 0, 4], [2, 1, 2, 4, 0, 0, 1, 0, 4]]}
+    second = {**first, "count": 3,
+        "regions": [[10, 1, 30, 2, 3, 0, 0, 0], [20, 1, 23, 2, 0, 0, 0, 0]],
+        "branches": [[15, 2, 15, 9, 0, 3, 0, 0, 4]]}
+    row, = coverage.parse_export({"data": [{"functions": [first, second]}]})
+    assert (row.branches_covered, row.branches_total) == (2, 2)
+    assert (row.regions_covered, row.regions_total) == (1, 2)
+    assert row.uncovered_lines == (20,)
+
+
 def test_harness_filter_uses_exact_files_and_entry_symbols():
     assert coverage.is_harness_function("LLVMFuzzerTestOneInput", "/src/project/entry.cc")
     assert coverage.is_harness_function("driver_helper(int)", "/src/fuzz driver.cc", ["fuzz driver.cc"])

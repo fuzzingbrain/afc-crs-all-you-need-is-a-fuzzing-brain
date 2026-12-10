@@ -534,7 +534,9 @@ class DirectedRun:
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
                  "coverage_initial": {"functions_total": len(self._fn_rows),
-                    "functions_covered": sum(row.execution_count > 0 for row in self._fn_rows)}, **(final or {})}
+                    "functions_covered": sum(row.execution_count > 0 for row in self._fn_rows),
+                    "branches_total": sum(row.branches_total for row in self._fn_rows),
+                    "branches_covered": sum(row.branches_covered for row in self._fn_rows)}, **(final or {})}
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
 
@@ -572,9 +574,10 @@ class DirectedRun:
             return None
         entries = set(self.lg.entries)
         rows = sorted(self._fn_rows, key=lambda row: (not bool(coverage.function_aliases(row.name) & entries),
-                                                       -row.execution_count, row.file, row.start_line, row.name))
+                                                       *coverage.exploration_order(row)))
         planned = [{"name": row.name, "file": row.file, "start_line": row.start_line, "end_line": row.end_line,
-                    "reason": "selected entry or independently executed function"}
+                    "reason": "selected entry or independently executed function",
+                    "coverage": coverage.exploration_evidence(row)}
                    for row in rows if row.execution_count > 0 or coverage.function_aliases(row.name) & entries]
         if not planned:
             return None
@@ -609,8 +612,10 @@ class DirectedRun:
         return _jsonl(res.out_dir / "functions.jsonl") if res.session_id else []
 
     def _fill_queue(self, mapped: list[dict]) -> None:
-        """The mapper's ranked list first, then A (executed functions), most used first."""
+        """The model's ranked list first, then measured, unexplored function bodies."""
         for fn in mapped:
+            if len(self._queued_fns) >= self.cfg.max_functions:
+                break
             if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
                 continue
             if fn["name"] not in self._queued_fns and fn["name"] not in self._previously_analysed_fns:
@@ -620,7 +625,7 @@ class DirectedRun:
 
     def _queue_covered(self, reason: str = "covered by the fuzzer") -> int:
         added = 0
-        for row in sorted(self._fn_rows, key=lambda r: -r.execution_count):
+        for row in sorted(self._fn_rows, key=coverage.exploration_order):
             if coverage.is_harness_function(row.name, row.file, self._harness_src):
                 continue
             if row.execution_count <= 0 or row.name in self._queued_fns or row.name in self._previously_analysed_fns:
@@ -630,7 +635,8 @@ class DirectedRun:
             self._queued_fns.add(row.name)
             self._enqueue(PRIO_FINDER, self._finder,
                           {"name": row.name, "file": row.file, "start_line": row.start_line,
-                           "end_line": row.end_line, "reason": reason})
+                           "end_line": row.end_line, "reason": reason,
+                           "coverage": coverage.exploration_evidence(row)})
             added += 1
         return added
 
@@ -668,6 +674,8 @@ class DirectedRun:
             "finder", name=fn["name"], file=fn.get("file", ""), start=fn.get("start_line", 0),
             end=fn.get("end_line", 0), call_path=fn.get("call_path") or "(from coverage)",
             reason=fn.get("reason") or "(covered)")
+        if fn.get("coverage"):
+            task += "\nMeasured function-body coverage (missing branches are exploration hints, not proof of a bug):\n" + json.dumps(fn["coverage"], sort_keys=True)
         res = self._session("finder", system=system, task=task, subject=fn["name"], function=fn)
         if res.status == "skipped":
             return

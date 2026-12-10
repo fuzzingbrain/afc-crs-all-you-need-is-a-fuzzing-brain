@@ -446,7 +446,8 @@ def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
 def coverage_frontier(max_targets: int = 25) -> dict:
     """The coverage frontier: functions that are linked into the target but not yet executed, called from
     functions that are. Re-measures coverage over the current corpus first. Ranked with callees that do
-    parsing / copying / length arithmetic first. Each item: {target, file, lines, called_from, hint}."""
+    parsing / copying / length arithmetic first. Also returns partial_functions with measured
+    untaken branches and exact uncovered source lines inside already reached functions."""
     from fbv3.fuzz import coverage
 
     class _WS:
@@ -484,8 +485,11 @@ def coverage_frontier(max_targets: int = 25) -> dict:
                                  "called_from": caller.name, "hint": "parsing/copy/length ops" if interesting else "",
                                  "_rank": (int(interesting), caller.execution_count)})
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
+    partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
+                **coverage.exploration_evidence(row)} for row in sorted(covered, key=coverage.exploration_order)
+               if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
     return {"ok": True, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
-            "frontier": frontier[: max(1, int(max_targets))]}
+            "frontier": frontier[: max(1, int(max_targets))], "partial_functions": partial[:max(1, int(max_targets))]}
 
 
 def _read_lines(cfile: str, start: int, end: int) -> str:
@@ -1014,6 +1018,37 @@ def submit_production_review(checks: dict, entry_point: str) -> dict:
 
 
 @recorded
+def submit_security_impact(decision: str, impact_types: list[str], attacker_input: str,
+                           entry_point: str, trust_boundary: str, preconditions: str,
+                           observed_effect: str, limitations: str, checks: dict) -> dict:
+    """Record an independent, source-cited attacker and security-impact review."""
+    from fbv3.security_impact import passed, validate
+    data = {"decision": decision, "impact_types": impact_types, "attacker_input": attacker_input,
+            "entry_point": entry_point, "trust_boundary": trust_boundary, "preconditions": preconditions,
+            "observed_effect": observed_effect, "limitations": limitations, "checks": checks}
+    try:
+        validate(data)
+        roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
+        cited = set()
+        for item in checks.values():
+            for location in item["citations"]:
+                match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", location)
+                if not match:
+                    raise ValueError(f"invalid citation {location!r}")
+                path = _to_host(match.group(1)).resolve()
+                allowed = {i for i, root in enumerate(roots) if path.is_relative_to(root)}
+                if not allowed or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
+                    raise ValueError(f"citation does not resolve in source or bundle: {location}")
+                cited.update(allowed)
+        if passed(data) and cited != {0, 1}:
+            raise ValueError("a positive review must cite both the original target source and production bundle")
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    (_out() / "security_impact.json").write_text(json.dumps(data, indent=2) + "\n")
+    return {"ok": True, "passed": passed(data)}
+
+
+@recorded
 def verify_reproducer(bundle_dir: str) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
@@ -1118,7 +1153,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
-    submit_policy_candidates, submit_path_audit, submit_production_review, verify_reproducer, submit_triage)}
+    submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage)}
 
 
 def main() -> None:

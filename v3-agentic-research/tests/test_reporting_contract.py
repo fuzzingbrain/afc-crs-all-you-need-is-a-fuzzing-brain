@@ -46,6 +46,31 @@ def test_each_independent_review_obligation_is_mandatory(tmp_path, missing):
                             "crash_path_audit" if missing.startswith("P") else "production_review")
 
 
+@pytest.mark.parametrize("missing", ["attacker_control", "production_path", "security_consequence", "feasibility"])
+def test_real_crash_is_not_reportable_without_each_security_obligation(tmp_path, missing):
+    evidence = verification_evidence()
+    evidence["security_impact"]["checks"][missing]["verdict"] = "unknown"
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, "security_impact")
+
+
+def test_a_previous_verified_report_needs_the_new_independent_security_review(tmp_path):
+    evidence = verification_evidence()
+    evidence["verification_version"] = 3
+    del evidence["security_impact"]
+    root = write_record(tmp_path / "run", evidence)
+    assert_submission_state(root, False, "security_impact")
+    assert "current_policy" in json.loads(run_cli("findings", root, "--json").stdout)[0]["blocked_by"]
+
+
+@pytest.mark.parametrize("decision,expected", [("credible", True), ("demonstrated", True),
+    ("needs_review", False), ("not_security", False)])
+def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, expected):
+    evidence = verification_evidence()
+    evidence["security_impact"]["decision"] = decision
+    assert_submission_state(write_record(tmp_path / "run", evidence), expected,
+                            "" if expected else "security_impact")
+
+
 @pytest.mark.parametrize("field,value,blocker", [
     ("basic_verified", False, "harness_replay"),
     ("basic_verified", "false", "harness_replay"),

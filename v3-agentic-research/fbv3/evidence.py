@@ -76,6 +76,11 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
         warnings.append("This legacy report has no independent production-review fingerprint; retriage it before submission.")
     else:
         warnings.append("No independently reviewed production reproducer was recorded.")
+    impact = record.get("security_impact") or {}
+    if impact.get("bundle_sha256") or impact.get("input_sha256"):
+        checked("security_impact_binding", lambda: bool(impact.get("bundle_sha256")) and
+                impact["bundle_sha256"] == reviewed and impact.get("input_sha256") == record.get("input_sha256") and
+                triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == impact["bundle_sha256"])
     fix = (record.get("disclosure") or {}).get("fix") or {}
     def saved_path(name):
         from fbv3.bundles import _safe_name

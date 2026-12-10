@@ -502,6 +502,23 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         raw_coverage = json.loads((measured / "coverage.json").read_text())
         assert any(row["name"] == "compress2" and row["count"] > 0
                    for unit in raw_coverage["data"] for row in unit["functions"])
+        # Compare our exploration feedback with the real compiler's branch
+        # records, independently of FBv3's saved summary or ranking code.
+        # This pinned zlib implements compress2 as a branch-free wrapper;
+        # compress2_z is the actual checked compression loop it calls.
+        compiler_rows = [row for unit in raw_coverage["data"] for row in unit["functions"]
+                         if row["name"] == "compress2_z"]
+        compiler_branches = {(*branch[:4], direction): branch[direction] > 0
+            for row in compiler_rows for branch in row["branches"] if branch[6] == 0
+            for direction in (4, 5)}
+        from fbv3.fuzz.coverage import parse_export
+        indexed = next(row for row in parse_export(raw_coverage) if row.name == "compress2_z")
+        assert indexed.branches_total == len(compiler_branches) > 0
+        assert indexed.branches_covered == sum(compiler_branches.values()) > 0
+        actual_lines = {coordinate[0] for coordinate, hit in compiler_branches.items() if not hit}
+        assert actual_lines <= set(indexed.uncovered_lines)
+        measured_final = first["logic_groups"][0]["coverage_final"]
+        assert 0 < measured_final["branches_covered"] <= measured_final["branches_total"]
         measured_names = set()
         for key in ("coverage_initial", "coverage_final"):
             measured_names.update(first["logic_groups"][0].get(key, {}).get("covered_names", []))

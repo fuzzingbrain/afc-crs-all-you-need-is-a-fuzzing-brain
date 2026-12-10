@@ -26,7 +26,7 @@ from fbv3.config import ConfigError
 from fbv3.files import atomic_create_text, atomic_text
 
 POLICY_VERSION = 1
-VERIFICATION_VERSION = 3
+VERIFICATION_VERSION = 4
 _RATE_LIMITS: dict[tuple[str, str], float] = {}
 PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
 DECISIONS = ("accepted", "fixed", "duplicate", "known_issue", "needs_information", "not_security", "rejected")
@@ -296,7 +296,8 @@ def eligible(rule: dict, crash: dict) -> bool:
                for key, patterns in rule["match"].items())
 
 
-def evaluate(policy: dict, crash: dict, assessment: dict) -> dict:
+def evaluate(policy: dict, crash: dict, assessment: dict, impact_review: dict | None = None) -> dict:
+    from fbv3.security_impact import passed as impact_passed
     applicable = [r for r in policy["active_rules"] if eligible(r, crash)]
     observations = {item.get("rule_id"): item for item in assessment.get("rules", []) if isinstance(item, dict)}
     unresolved, matches = [], []
@@ -315,6 +316,8 @@ def evaluate(policy: dict, crash: dict, assessment: dict) -> dict:
         decision, reason = "needs_review", "The potentially applicable exclusions were not resolved: " + ", ".join(unresolved)
     elif any(r["decision"] == "in_scope" for r in matches):
         decision, reason = "in_scope", "Matches a reviewed upstream inclusion."
+    elif impact_passed(impact_review):
+        decision, reason = "in_scope", "Independent review establishes a feasible attacker-controlled security impact."
     elif crash.get("crash_class") in MEMORY_SAFETY and assessment.get("attacker_controlled") is True and assessment.get("evidence"):
         decision, reason = "in_scope", "Unambiguous memory-safety fault on an evidenced attacker-controlled path."
     else:

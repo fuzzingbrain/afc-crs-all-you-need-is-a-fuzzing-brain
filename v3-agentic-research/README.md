@@ -78,8 +78,9 @@ The output directory contains `report.md`, `report.html`, `summary.html`,
 `result.json`, and the complete `results/` evidence directory. Each finding has
 its own report, crash inputs, build/replay scripts, source locations, sanitizer
 logs, upstream links, and a clear **reportable / needs review / resolved** decision.
-A crash is reportable only after independent verification and the security and
-upstream checks pass. An incomplete scan or a run with no findings is shown as
+A crash is reportable only after independent reproduction, a source-cited review
+of attacker control and practical security impact, and the upstream checks pass.
+An incomplete scan or a run with no findings is shown as
 such.
 
 ```sh

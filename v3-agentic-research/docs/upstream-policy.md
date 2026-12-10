@@ -6,7 +6,8 @@ owner/repository path. New evidence manifests retain that canonical identity;
 lookalike hosts and extra URL path components cannot redirect issue searches
 or maintainer attribution to a different project.
 A report moves through a crash-path audit, repeated stable harness execution,
-an independent production reproduction and bundle review, and an upstream security-scope
+an independent production reproduction and bundle review, an independent security-impact
+review, and an upstream security-scope
 decision. A reproducible crash alone is insufficient for a reportable security
 finding. Rejected candidates remain inspectable under `results/findings/` and
 `results/dropped_crashes/`.
@@ -30,6 +31,18 @@ New production bundles separate compilation in `build.sh` from execution in
 sources, and an orchestration script. The generated input must match the saved
 input byte for byte before the build runs. Existing one-script reproducer
 packages remain usable and retain their original reviewed fingerprints.
+
+The security reviewer separately establishes attacker control, a supported
+production path, a concrete security consequence, and practical feasibility.
+Its source-cited decision and limitations are saved in `security_impact.json`.
+Credible memory corruption does not require a weaponized exploit. Claims such
+as code execution or information disclosure need evidence beyond a crash;
+denial-of-service claims must account for documented input limits and recovery.
+A demonstrated or credible consequence can establish security relevance even
+when it is not one of the default memory-safety categories. Reviewed upstream
+exclusions still apply. Missing or contradictory evidence remains `needs_review`.
+Reports created before verification version 4 need retriage before they can be
+exported as newly reportable findings; their original files remain intact.
 
 Before writing a security report, FBv3 searches the selected project's GitHub
 issues and pull requests for the located faulting function. The triager must

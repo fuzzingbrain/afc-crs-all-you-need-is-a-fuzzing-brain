@@ -369,6 +369,22 @@ def test_covered_functions_are_queued_most_used_first(tmp_path):
     assert names == ["hot", "cold"]  # "never" was not executed
 
 
+def test_reachable_unexplored_parser_precedes_fully_explored_hot_helper(tmp_path):
+    run, pool, _ = make(tmp_path)
+    run._fn_rows = [FunctionRow("copy_byte", "/src/a.c", 1, 5, 900000,
+                        regions_total=1, regions_covered=1, branches_total=2, branches_covered=2),
+                    FunctionRow("parse_optional_record", "/src/a.c", 10, 70, 2,
+                        regions_total=20, regions_covered=6, branches_total=14, branches_covered=3,
+                        uncovered_lines=(20, 45)),
+                    FunctionRow("unreachable_internal", "/src/a.c", 80, 99, 0,
+                        branches_total=50)]
+    assert run._queue_covered() == 2
+    tasks = queued(run)
+    assert [item[3][0]["name"] for item in tasks] == ["parse_optional_record", "copy_byte"]
+    run._finder(tasks[0][3][0])
+    assert '"uncovered_lines": [20, 45]' in pool.prompts[0][2]
+
+
 def test_the_function_queue_is_capped_and_never_repeats(tmp_path):
     run, _, _ = make(tmp_path, max_functions=2)
     run._fn_rows = [FunctionRow(f"f{i}", "/src/a.c", i, i + 5, 10 - i) for i in range(5)]

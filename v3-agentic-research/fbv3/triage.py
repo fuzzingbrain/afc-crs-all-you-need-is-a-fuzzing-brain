@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 from fbv3 import prompts
+from fbv3.security_impact import passed as security_impact_passed
 from fbv3 import policy as upstream
 from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
@@ -132,6 +133,7 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
             "stable_replay": object_field("stable_replay").get("passed") is True,
             "production_review": production_review_passed(record.get("production_review") or {}),
+            "security_impact": security_impact_passed(record.get("security_impact") or {}),
             "security_scope": object_field("security_gate").get("decision") == "in_scope",
             "upstream_lookup": upstream.existing_issue_lookup_completed(lookup),
             "upstream_comparisons": not bool(upstream.evaluate_existing_issues(lookup,
@@ -654,6 +656,19 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
             lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
     if production_review.get("bundle_sha256"):
         lines += ["", f"Reviewed bundle SHA-256: `{production_review['bundle_sha256']}`."]
+    impact = record.get("security_impact") or {}
+    lines += ["", "### Independent security impact", "",
+              f"Decision: **{impact.get('decision', 'not established')}**."]
+    for key, label in (("impact_types", "Consequences"), ("attacker_input", "Attacker control"),
+            ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
+            ("preconditions", "Preconditions"), ("observed_effect", "Observed effect"), ("limitations", "Limitations")):
+        value = impact.get(key)
+        if value:
+            lines.append(f"- {label}: " + (", ".join(value) if isinstance(value, list) else str(value)))
+    for key, item in (impact.get("checks") or {}).items():
+        lines.append(f"- {key}: **{item.get('verdict', 'not recorded')}** — {item.get('evidence', '')}")
+        if item.get("citations"):
+            lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
     lines += ["", "### Upstream security scope", ""]
     security = record.get("security_gate") or {}
     lines.append(f"Decision: **{security.get('decision', 'not established')}**. {security.get('reason', '')}")
@@ -733,7 +748,7 @@ def needs_retriage(record: dict) -> bool:
     if (record.get("status") or "needs_review") not in ("needs_review", "confirmed", "duplicate"):
         return False
     return any(not checks[key] for key in ("current_policy", "harness_replay", "production_reproduction",
-        "crash_path_audit", "stable_replay", "production_review", "upstream_lookup", "upstream_comparisons"))
+        "crash_path_audit", "stable_replay", "production_review", "security_impact", "upstream_lookup", "upstream_comparisons"))
 
 
 def triage_priority(record: dict) -> int:
@@ -1109,11 +1124,38 @@ class TriageStage:
                         if not rec["production_verified"]:
                             rec["reason"] = "The standalone production reproducer did not pass independent validity review."
             if rec["production_verified"]:
-                security = upstream.evaluate(contract, expected, data.get("security_assessment") or {})
+                checkpoint()
+                impact_evidence = {**review_evidence, "production_review": review,
+                    "security_proxy": evidence["security_proxy"], "upstream_feedback": upstream_feedback}
+                impact_system, impact_prompt = prompts.security_reviewer(
+                    project=self.task.project, binary=lg.binary, evidence=impact_evidence)
+                impact, impact_session = {}, None
+                for impact_no in range(cfg.max_rounds):
+                    self._timeout(1)
+                    impact_session = self.pool.run("security_reviewer", scope="triage", system=impact_system,
+                        task=impact_prompt, deadline=self.deadline, tools=prompts.ROLE_TOOLS["security_reviewer"],
+                        session_root=ws.path("sessions"), subject=fid,
+                        ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
+                             "production_bundle": str(review_bundle)})
+                    impact = _read(impact_session.out_dir / "security_impact.json") if impact_session.session_id else {}
+                    if impact.get("checks") or not impact_session.session_id or self.pool.stopped.is_set():
+                        break
+                    impact_prompt += "\nThe previous review did not submit its result. Call submit_security_impact."
+                if bundle_fingerprint(review_bundle) != fingerprint:
+                    impact["error"] = "The security review changed the submitted bundle."
+                    impact["checks"] = {}
+                impact["bundle_sha256"] = fingerprint
+                impact["input_sha256"] = rec["input_sha256"]
+                rec["security_impact"] = impact
+                rec["security_review_session_id"] = impact_session.session_id if impact_session else ""
+                _json(dest / "security_impact.json", impact)
+                security = upstream.evaluate(contract, expected, data.get("security_assessment") or {}, impact)
                 rec["security_gate"] = security
                 existing = rec["existing_issue_gate"]
                 rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
                 rec["reason"] = security["reason"]
+                if rec["status"] == "confirmed" and not security_impact_passed(impact):
+                    rec["status"], rec["reason"] = "needs_review", "Independent security-impact review did not establish a feasible attacker-controlled consequence."
                 if rec["status"] == "confirmed" and existing["unresolved"]:
                     rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
                 if rec["status"] == "confirmed" and not upstream.existing_issue_lookup_completed(lookup):

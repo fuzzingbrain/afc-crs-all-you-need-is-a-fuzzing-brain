@@ -14,6 +14,7 @@ from fbv3.config import Task
 from fbv3.directed.loop import LogicGroup
 from fbv3.fuzz.signature import compute_signature, recursion_cycle, replay_identity
 from fbv3.store import Store
+from report_contract import security_review
 
 _REAL_ISSUE_LOOKUP = triage.upstream.find_existing_issues
 
@@ -44,9 +45,10 @@ def path_audit(verdict="pass"):
 
 def current_evidence():
     return {"policy_version": 1,
-            "verification_version": 3, "basic_verified": True,
+            "verification_version": 4, "basic_verified": True,
             "production_verified": True, "path_audit": path_audit(),
             "production_review": production_review(),
+            "security_impact": security_review(),
             "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"},
             "upstream_lookup": {"disabled": True}}
 
@@ -100,6 +102,28 @@ def test_recursive_triage_reaches_production_review_with_rotated_frames(tmp_path
     assert records[0]["production_verified"]
     assert records[0]["security_gate"]["decision"] == "needs_review"
     assert summary["reportable_bugs"] == 0
+
+
+def test_feasible_production_availability_impact_can_make_a_recursive_fault_reportable(tmp_path, monkeypatch):
+    impact = security_review()
+    impact.update(impact_types=["denial_of_service"],
+        observed_effect="The supported request-processing process exits on the retained input.",
+        limitations="No memory corruption or code execution was demonstrated.")
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed",
+        original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
+        for i in range(4)], impact_review=impact)
+    assert records[0]["security_impact"]["impact_types"] == ["denial_of_service"]
+    assert records[0]["security_gate"]["decision"] == "in_scope"
+    assert summary["reportable_bugs"] == 1
+
+
+def test_verified_memory_fault_with_unknown_attacker_control_stays_reviewable(tmp_path, monkeypatch):
+    impact = security_review()
+    impact["decision"] = "needs_review"
+    impact["checks"]["attacker_control"].update(verdict="unknown", evidence="The caller's trust boundary is not established.")
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", impact_review=impact)
+    assert records[0]["production_verified"] and records[0]["basic_verified"]
+    assert "security-impact" in records[0]["reason"] and summary["reportable_bugs"] == 0
 
 
 def test_dedup_ignores_outer_callers_but_keeps_distinct_fault_lines():
@@ -595,7 +619,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
                     prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None,
                     replay_failure=None, production_failure="", stop_after_submission=False,
-                    missing_later_submission=False):
+                    missing_later_submission=False, impact_review=None):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -680,6 +704,15 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 if mutate_bundle:
                     (Path(kw["ctx"]["production_bundle"]) / "reproduce.sh").write_text("changed during review\n")
                 return SimpleNamespace(session_id="production-review", out_dir=root, status="completed", final_text="")
+            if args[0] == "security_reviewer":
+                assert saved["production_verified"]
+                impact = impact_review if impact_review is not None else security_review()
+                if impact_review is None and fields["crash_class"] == "stack-overflow":
+                    impact.update(decision="needs_review", impact_types=["denial_of_service"])
+                    impact["checks"]["security_consequence"].update(verdict="unknown",
+                        evidence="No supported service or shared availability impact was established.")
+                triage._json(root / "security_impact.json", impact)
+                return SimpleNamespace(session_id="security-review", out_dir=root, status="completed", final_text="")
             self.submissions += 1
             if missing_later_submission and self.submissions > 1:
                 return SimpleNamespace(session_id="empty", out_dir=root, status="completed", final_text="")

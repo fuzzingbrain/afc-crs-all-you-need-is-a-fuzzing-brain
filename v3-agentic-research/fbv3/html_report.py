@@ -74,6 +74,13 @@ def render(summary: dict) -> str:
         sections = "".join(f'<h3>{label}</h3><div class="prose">{_text(data.get(key) or "Not established.")}</div>'
             for key, label in (("summary", "Summary"), ("root_cause", "Root cause"), ("harness_review", "Entry-point validity"),
                                ("impact", "Impact"), ("suggested_fix", "Suggested fix")))
+        impact = finding.get("security_impact") or {}
+        sections += '<h3>Independent security impact</h3><div class="prose">' + _text(
+            "Decision: " + str(impact.get("decision") or "not established") + "\n" + "\n".join(
+                label + ": " + str(impact[key]) for key, label in (("attacker_input", "Attacker control"),
+                ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
+                ("preconditions", "Preconditions"), ("observed_effect", "Observed effect"),
+                ("limitations", "Limitations")) if impact.get(key))) + '</div>'
         gates = "".join(f'<li class="{"pass" if passed else "pending"}">{"✓" if passed else "○"} {_text(name.replace("_", " "))}</li>'
                         for name, passed in ready["checks"].items())
         details.append(f'<details id="{anchor}" {attrs}><summary>{_text(title)} — {_text(status)}</summary>'

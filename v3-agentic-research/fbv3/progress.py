@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 from html import escape
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from fbv3.config import ConfigError
 from fbv3.display import absolute_path, cli_command
@@ -65,13 +65,19 @@ def duration(seconds) -> str:
 
 
 def _safe_session(root: Path, original: str, value: str) -> Path | None:
+    if not value:
+        return None
+    kind = PureWindowsPath if PureWindowsPath(original).drive else PurePosixPath
+    saved = kind(value)
     path = Path(value)
     try:
-        if original and path.is_absolute():
+        if original and saved.is_absolute():
             try:
-                path = root / path.relative_to(original)
+                path = root.joinpath(*saved.relative_to(kind(original)).parts)
             except ValueError:
                 pass
+        elif not saved.is_absolute():
+            path = root.joinpath(*saved.parts)
         path = path.resolve()
         return path if path.is_relative_to(root) else None
     except (OSError, ValueError, RuntimeError):
@@ -184,13 +190,14 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
         counts.update(rows("SELECT count(*) AS hypotheses, coalesce(sum(poc_status='crashed'),0) AS pocs FROM vhs")[0])
         counts["crashes"] = rows("SELECT count(*) AS n FROM crashes")[0]["n"]
         from fbv3.report import is_reportable
-        finding_rows = rows("SELECT id,status,data FROM triage ORDER BY updated_at DESC")
+        confirmed = rows("SELECT data FROM triage WHERE status='confirmed'")
+        counts["confirmed"] = len(confirmed)
+        counts["reportable"] = sum(is_reportable(_decode(item["data"], {})) for item in confirmed)
+        finding_rows = rows("SELECT id,status,data FROM triage ORDER BY updated_at DESC LIMIT 100")
         findings = []
         for finding in finding_rows:
             record = _decode(finding["data"], {})
             ready = is_reportable(record)
-            counts["confirmed"] += finding["status"] == "confirmed"
-            counts["reportable"] += ready
             findings.append({"id": finding["id"], "status": finding["status"], "reportable": ready,
                              "title": (record.get("analysis") or {}).get("title") or finding["id"]})
         harnesses = rows("SELECT target,status,binary,rounds FROM harnesses ORDER BY updated_at")
@@ -207,6 +214,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "planned": item.get("functions_queued"), "reused": item.get("functions_reused", 0),
                 "functions_covered": latest.get("functions_covered") if latest.get("functions_covered") is not None else coverage.get("functions_covered"),
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
+                "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges")})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []
         return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
@@ -216,7 +224,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             "description": PHASES.get(phase, ("", "Working"))[1], "stages": stages,
             "planned_stages": list(dict.fromkeys(planned)), "elapsed_seconds": round(max(0, ended - started), 1),
             "remaining_seconds": round(max(0, deadline - now), 1) if active and deadline else None,
-            "budget_seconds": seconds, "operation": {key: operation[key] for key in ("kind", "subject") if key in operation},
+            "budget_seconds": seconds, "operation": {key: operation[key] for key in ("kind", "subject", "status") if key in operation},
             "end_reason": run.get("end_reason") or run.get("error") or "", "sessions": sessions,
             "activities": activities, "counts": counts, "harnesses": harnesses, "targets": targets,
             "findings": findings[:100], "events": _events(root),
@@ -252,10 +260,16 @@ def working_text(value: dict) -> str:
     return "; ".join(parts) or value.get("description") or "Waiting for the next step"
 
 
+def status_text(value: dict) -> str:
+    operation = value.get("operation") or {}
+    return (f"{operation['kind']} {operation.get('status', 'running')} · scan {value['status']}"
+            if operation.get("kind") else str(value["status"]))
+
+
 def render(value: dict) -> str:
     from fbv3.terminal_summary import _clean, _table
     c = value["counts"]
-    lines = ["FBv3 · LIVE RUN", f"{_clean(value['name'])}  {value['run_id'][:12]}  {_clean(value['status'])}",
+    lines = ["FBv3 · LIVE RUN", f"{_clean(value['name'])}  {value['run_id'][:12]}  {_clean(status_text(value))}",
         f"Now: {_clean(value['phase_title'])} — {_clean(working_text(value))}",
         f"Time: {duration(value['elapsed_seconds'])} elapsed" + (f" · {duration(value['remaining_seconds'])} left" if value["remaining_seconds"] is not None else ""),
         _table(("Hypotheses", "PoCs", "Crash signals", "Confirmed", "Reportable"),
@@ -281,7 +295,7 @@ def render_html(value: dict) -> str:
     active = ''.join('<li><strong>' + text(s["backend"] + ' / ' + s["role"]) + '</strong><span>'
         + text(s.get("subject") or "Project") + '</span><small>' + text(duration(s["elapsed_seconds"])) + '</small></li>' for s in value["sessions"])
     targets = ''.join(f'<tr><td>{text(t["name"])}</td><td>{text(t["analysed"])} / {text(t.get("planned"))}</td>'
-        f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
+        f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
     events = ''.join('<li><time>' + text(time.strftime('%H:%M:%S', time.localtime(e["at"]))) + '</time><span>' + text(e["text"]) + '</span></li>' for e in reversed(value["events"]))
     links = ''.join(f'<a href="{name}">{text({"summary.html":"Findings table", "report.html":"Detailed review", "report.md":"Markdown report", "result.json":"Result JSON"}[name])}</a>' for name in value["reports"])
     remaining = f' · {duration(value["remaining_seconds"])} left' if value["remaining_seconds"] is not None else ''
@@ -294,12 +308,12 @@ def render_html(value: dict) -> str:
         steps.append(f'<li class="step {state}"><span class="step-number">{number:02}</span><span>{text(PHASES.get(stage, (stage,))[0])}</span></li>')
     stages = '<nav aria-label="Scan stages"><ol class="steps">' + ''.join(steps) + '</ol></nav>'
     refresh = '<meta http-equiv="refresh" content="3">' if value["active"] else ''
-    body = (ui.chrome("Live run") + '<header><p class="eyebrow">' + ('Scan in progress' if value["active"] else 'Saved scan') + '</p><h1>' + text(value["name"]) + '</h1><p>Run <code>' + text(value["run_id"][:12]) + '</code> · ' + text(value["status"]) + ' · ' + text(duration(value["elapsed_seconds"]) + remaining) + '</p></header><main>' + stopped
+    body = (ui.chrome("Live run") + '<header><p class="eyebrow">' + ('Work in progress' if value["active"] else 'Saved scan') + '</p><h1>' + text(value["name"]) + '</h1><p>Run <code>' + text(value["run_id"][:12]) + '</code> · ' + text(status_text(value)) + ' · ' + text(duration(value["elapsed_seconds"]) + remaining) + '</p></header><main>' + stopped
         + stages + '<section class="current"><div class="eyebrow">Current activity</div><h2>' + text(value["phase_title"]) + '</h2><p>' + text(working_text(value)) + '</p><small id="freshness" role="status">Updated just now</small></section>'
         + f'<div class="cards">{cards}</div><p class="links">{links}</p>'
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
-        + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
-        + (targets or '<tr><td colspan="5">The first target is being prepared.</td></tr>') + '</tbody></table></div>'
+        + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Branches taken</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
+        + (targets or '<tr><td colspan="6">The first target is being prepared.</td></tr>') + '</tbody></table></div>'
         + ('<h2>Result</h2><p>' + text(value["end_reason"]) + '</p>' if value["end_reason"] else '')
         + '<h2>Recent activity</h2><ol class="timeline">' + (events or '<li>Waiting for the first recorded event.</li>') + '</ol>'
         + '<footer>This local page refreshes while work is running. It needs no web server or account. '

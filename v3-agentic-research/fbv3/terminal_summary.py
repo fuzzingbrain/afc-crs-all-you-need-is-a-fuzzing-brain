@@ -61,7 +61,8 @@ def data(summary: dict) -> dict:
                      "verification": {"harness": ready["checks"]["harness_replay"],
                          "stable": ready["checks"]["stable_replay"],
                          "production": ready["checks"]["production_reproduction"],
-                         "review": ready["checks"]["production_review"]}})
+                         "review": ready["checks"]["production_review"],
+                         "security": ready["checks"]["security_impact"]}})
     states = (summary.get("vhs") or {}).get("by_status") or {}
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
@@ -97,6 +98,7 @@ def data(summary: dict) -> dict:
         targets.append({"name": group.get("lg") or "", "analysed": group.get("functions_analysed", 0),
                         "planned": group.get("functions_queued"), "reused": group.get("functions_reused", 0),
                         "functions_covered": covered.get("functions_covered"), "functions_total": total,
+                        "branches_covered": covered.get("branches_covered"), "branches_total": covered.get("branches_total"),
                         "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs")})
     editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
     if editable and summary.get("status") != "running" and not operation.get("running"):
@@ -189,6 +191,10 @@ def render(summary: dict, *, width: int | None = None) -> str:
               target["corpus_inputs"] if target["corpus_inputs"] is not None else "-"]
              for target in result["targets"]], (width - 43, 10, 10, 10)),
             "Analysed includes reused function analyses. Corpus counts saved global inputs."]
+        for target in result["targets"]:
+            if target.get("branches_total"):
+                lines.append(_clean(target["name"]) + ": function-body branches " + ratio(
+                    target.get("branches_covered"), target["branches_total"]) + " taken.")
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
         lines += ["", "WORK REMAINING", _table(("Analyse", "Verify", "PoC", "Harness", "Triage", "Raw"),
@@ -201,16 +207,16 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append("No triaged findings were recorded.")
         return "\n".join(lines + actions)
     wide = width >= 100
-    headers = ["#", "Finding", "Status", "H S P R"] + (["Upstream"] if wide else [])
-    fixed = [3, 18, 7] + ([15] if wide else [])
+    headers = ["#", "Finding", "Status", "H S P R I"] + (["Upstream"] if wide else [])
+    fixed = [3, 18, 9] + ([15] if wide else [])
     name_width = max(12, width - sum(fixed) - 3 * len(headers) - 1)
-    widths = [3, name_width, 18, 7] + ([15] if wide else [])
+    widths = [3, name_width, 18, 9] + ([15] if wide else [])
     rows = []
     for number, item in enumerate(result["findings"], 1):
         evidence = " ".join("Y" if passed else "-" for passed in item["verification"].values())
         rows.append([number, item["id"], item["status"], evidence] + ([item["upstream_status"] or "-"] if wide else []))
     lines += ["", "FINDINGS", _table(headers, rows, widths),
-              "H = harness, S = stable replay, P = production, R = independent review; Y = passed."]
+              "H = harness, S = stable replay, P = production, R = independent review, I = security impact; Y = passed."]
     for number, item in enumerate(result["findings"], 1):
         lines += ["", f"[{number}] {_clean(item['id'])}"]
         if item["title"]:

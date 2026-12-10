@@ -577,6 +577,25 @@ def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
     assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
 
 
+def test_security_review_requires_resolvable_source_and_production_evidence(ctx):
+    from report_contract import security_review
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
+    bundle = ctx["ws"] / "state/reproducer"
+    bundle.mkdir(parents=True)
+    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
+    server.CTX["production_bundle"] = str(bundle)
+    value = security_review()
+    for item in value["checks"].values():
+        item["citations"] = ["/src/parser.c:1"]
+    assert not server.submit_security_impact(**value)["ok"]
+    value["checks"]["production_path"]["citations"].append("/ws/state/reproducer/reproduce.sh:1")
+    assert server.submit_security_impact(**value)["passed"]
+    value["checks"]["feasibility"]["citations"] = ["/src/parser.c:999"]
+    assert not server.submit_security_impact(**value)["ok"]
+    value["checks"]["feasibility"]["citations"] = ["/src/../../outside:1"]
+    assert not server.submit_security_impact(**value)["ok"]
+
+
 def test_production_review_cites_original_source_and_saved_bundle(ctx):
     source = ctx["ws"] / "src/parser.c"
     source.write_text("int parse(void) { return 0; }\n")

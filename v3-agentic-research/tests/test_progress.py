@@ -45,6 +45,22 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
         store.close()
 
 
+def test_moved_windows_run_resolves_its_saved_session_on_another_platform(tmp_path):
+    root = tmp_path / "moved"
+    store = begin(root)
+    session = root / "shared/sessions/example"
+    session.mkdir(parents=True)
+    (session / "activity.json").write_text(json.dumps({"tool": "build_project", "state": "running",
+                                                       "started_at": time.time()}))
+    store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES ('original_directory',?)", (r"C:\work\scan",))
+    store.start_session("example", "integrator", "codex", "integrate", "parse", r"C:\work\scan\shared\sessions\example")
+    try:
+        assert progress.snapshot(root)["sessions"][0]["activity"]["tool"] == "build_project"
+        assert progress._safe_session(root, r"C:\work\scan", r"C:\work\outside\secret") is None
+    finally:
+        store.close()
+
+
 def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_path, monkeypatch):
     root = tmp_path / "run"
     store = begin(root)
@@ -111,3 +127,38 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
     page = (root / "live.html").read_text()
     assert not data["active"] and data["status"] == "completed"
     assert 'http-equiv="refresh"' not in page and 'href="report.md"' in page
+
+
+def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tmp_path):
+    from fbv3 import operations
+    root = tmp_path / "run"
+    store = begin(root)
+    store.end_run("completed")
+    operation = operations.start(store, "triage", seconds=120, subject="finding")
+    try:
+        value = progress.snapshot(root)
+        assert value["status"] == "completed" and value["active"]
+        assert "triage running · scan completed" in progress.render(value)
+        assert "triage running · scan completed" in progress.render_html(value)
+    finally:
+        operations.finish(store, operation, "completed")
+        store._x("DELETE FROM run_metadata WHERE key='finalization_state'")
+        store.close()
+
+
+def test_live_finding_details_stay_bounded_without_truncating_the_totals(tmp_path):
+    from report_contract import verification_evidence
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        for number in range(103):
+            record = {**verification_evidence(), "id": str(number), "status": "confirmed"}
+            if number < 101:
+                record["upstream_status"] = "known_issue"
+            store.set_triage(str(number), "parser", "confirmed", record)
+        value = progress.snapshot(root)
+        assert len(value["findings"]) == 100
+        assert value["counts"]["confirmed"] == 103
+        assert value["counts"]["reportable"] == 2
+    finally:
+        store.close()

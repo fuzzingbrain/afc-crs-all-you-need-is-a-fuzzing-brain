@@ -192,6 +192,25 @@ def test_exclusion_matches_require_path_specific_evidence(contract):
     assert policy.evaluate(loaded, {**crash, "crash_class": "stack-overflow"}, default)["decision"] == "needs_review"
 
 
+def test_independent_security_consequence_covers_non_memory_faults_without_bypassing_exclusions(contract):
+    from report_contract import security_review
+    source, path, rule = contract
+    impact = security_review()
+    impact.update(impact_types=["denial_of_service"], observed_effect="The supported service exits on the input.")
+    crash = {"crash_class": "stack-overflow", "top_frames": [["parse_schema", "parser.c", 20]]}
+    assessment = {"attacker_controlled": True, "evidence": "The public parser consumes a remote message."}
+    empty = {"active_rules": [], "inactive_rules": []}
+    assert policy.evaluate(empty, crash, assessment)["decision"] == "needs_review"
+    assert policy.evaluate(empty, crash, assessment, impact)["decision"] == "in_scope"
+    rule = {**rule, "match": {"functions": ["parse_schema*"]}}
+    policy.propose_rules(path, "lib", source, [rule])
+    policy.review_rule(path, "TB-1", source, accept=True)
+    loaded = policy.load_policy(path, source, "lib")
+    assert policy.evaluate(loaded, crash, assessment, impact)["decision"] == "needs_review"
+    assessment["rules"] = [{"rule_id": "TB-1", "applies": True, "evidence": "The input is in the reviewed exclusion."}]
+    assert policy.evaluate(loaded, crash, assessment, impact)["decision"] == "out_of_scope"
+
+
 def test_citation_cannot_leave_the_source_tree(contract, tmp_path):
     source, path, rule = contract
     (tmp_path / "secret").write_text("Callers must validate trusted schemas.\n")

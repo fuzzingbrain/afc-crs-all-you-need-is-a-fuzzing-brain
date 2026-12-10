@@ -223,6 +223,22 @@ missing or invalid case fails. With no case selected, this optional private
 evidence test is skipped. Never commit the case, report, crash input, or patch
 from an actual finding.
 
+The independent security-impact reviewer has a separate real-subscription
+acceptance journey. Create a private case with `source_run`, `finding`,
+`source_commit`, `crash_class`, `fault_function`, `upstream_url`, and `backend`.
+Select a previously retained real defect whose security impact and existing
+upstream report you have independently checked. The test copies the saved run,
+repeats production triage, requires a separately recorded security review,
+checks that the upstream duplicate stays held, and verifies the delivered
+evidence. It does not publish an issue or alter the original run.
+
+```bash
+FBV3_TEST_SECURITY_CASE=/private/security-case.json \
+  python -m pytest -q -m agent tests/test_real_security_acceptance.py
+```
+
+Set `FBV3_TEST_SECURITY_OUTPUT` to choose where to preserve the new evidence.
+
 The optional `tests/test_real_feedback_acceptance.py` reads a real public
 upstream issue into a copy of a completed scan. Extend the private case with
 `feedback_source_run`, `feedback_finding`, and `feedback_statement` containing

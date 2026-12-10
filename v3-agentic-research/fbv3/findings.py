@@ -21,6 +21,7 @@ CHECK_NAMES = {
     "crash_path_audit": "P1–P4 crash-path audit",
     "stable_replay": "stable located sanitizer replays",
     "production_review": "independent production bundle review",
+    "security_impact": "independent security impact and exploitability review",
     "security_scope": "upstream security scope",
     "upstream_lookup": "upstream issue lookup",
     "upstream_comparisons": "root-cause comparison with existing issues",

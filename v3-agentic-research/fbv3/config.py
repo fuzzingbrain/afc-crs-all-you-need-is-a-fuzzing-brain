@@ -80,6 +80,7 @@ ROLES = (
     "triager",  # root cause, harness validity, production reproduction
     "crash_auditor",  # four-principles audit of the specific crash path
     "production_reviewer",  # independent review of the submitted reproduction
+    "security_reviewer",  # attacker control, production impact, and feasibility
 )
 STAGES = ("policy", "analysis", "integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
@@ -132,6 +133,7 @@ def _default_roles() -> dict[str, RoleConfig]:
         "triager": RoleConfig("claude", timeout_s=1200, max_turns=80),
         "crash_auditor": RoleConfig("claude", timeout_s=900, max_turns=50),
         "production_reviewer": RoleConfig("claude", timeout_s=900, max_turns=50),
+        "security_reviewer": RoleConfig("claude", timeout_s=900, max_turns=50),
     }
 
 
