@@ -94,7 +94,11 @@ def _stack_bounds_identity(output: str) -> tuple | None:
     return access[1], int(access[2]), item[3], int(item[4]), end - start, offset - start, item[6]
 
 
-def _exact_source_location(frame) -> tuple:
+def _exact_source_location(frame) -> tuple | None:
+    if (not isinstance(frame, (list, tuple)) or len(frame) < 3
+            or not isinstance(frame[0], str) or not isinstance(frame[1], str)
+            or type(frame[2]) is not int):
+        return None
     path = posixpath.normpath(str(frame[1]).replace("\\", "/"))
     for prefix in ("/src/", "/source/"):
         if path.startswith(prefix):
@@ -110,15 +114,19 @@ def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *,
         return False
     frames = expected.get("top_frames") or []
     if actual.crash_class != expected.get("crash_class"):
-        if {actual.crash_class, expected.get("crash_class")} != _STACK_BOUNDS_CLASSES or not frames or not actual.frames:
+        wanted_class = expected.get("crash_class")
+        if (not isinstance(wanted_class, str) or {actual.crash_class, wanted_class} != _STACK_BOUNDS_CLASSES
+                or not isinstance(frames, (list, tuple)) or not frames or not actual.frames):
             return False
         original = expected.get("output_tail") or ""
+        if not isinstance(original, str):
+            return False
         original_sig = compute_signature(original, harness_names=harness_names)
         original_locations = source_frames(original, harness_names)
         actual_locations = source_frames(output, harness_names)
         identity = _stack_bounds_identity(original)
         want = _exact_source_location(frames[0])
-        return bool(identity is not None and identity == _stack_bounds_identity(output)
+        return bool(want is not None and identity is not None and identity == _stack_bounds_identity(output)
                     and want[1] and want[2] > 0 and original_sig.crash_class == expected["crash_class"]
                     and original_sig.frames and _exact_source_location(original_sig.frames[0]) == want
                     and _exact_source_location(actual.frames[0]) == want

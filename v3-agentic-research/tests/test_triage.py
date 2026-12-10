@@ -111,6 +111,16 @@ def test_stack_label_equivalence_requires_the_same_located_access(before, after)
     assert not triage.same_fault(expected, stack_bounds_trace("underflow", 48, "/source").replace(before, after), 1)
 
 
+@pytest.mark.parametrize("field,value", [("crash_class", []), ("crash_class", {}),
+    ("output_tail", {}), ("top_frames", "parse.c"), ("top_frames", [["parse_record", "parse.c", None]]),
+    ("top_frames", [["parse_record", "parse.c", "42"]])])
+def test_incomplete_stack_fault_records_do_not_gain_label_equivalence(field, value):
+    original = stack_bounds_trace()
+    sig = compute_signature(original)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": original, field: value}
+    assert not triage.same_fault(expected, stack_bounds_trace("underflow", 48, "/source"), 1)
+
+
 def recursive_trace(rotation=0, line=10, file="tree.c", functions=("walk", "visit")):
     frames = [functions[(i + rotation) % len(functions)] for i in range(8)]
     return "ERROR: AddressSanitizer: stack-overflow\n" + "".join(
