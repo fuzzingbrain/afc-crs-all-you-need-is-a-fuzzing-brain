@@ -158,3 +158,42 @@ def test_customer_can_filter_reportable_held_and_resolved_findings_in_the_local_
                 page.screenshot(path=str(destination / "summary-mobile.png"), full_page=True)
         finally:
             browser.close()
+
+
+def test_customer_can_continue_a_zero_finding_scan_from_its_offline_summary(tmp_path):
+    browser_api = pytest.importorskip("playwright.sync_api")
+    from fbv3 import summary_ui
+    store = Store(tmp_path)
+    store.start_run("Parser with unfinished work", {})
+    store.end_run("incomplete", "whole-run wall-clock budget exhausted")
+    page_file = summary_ui.write({"name": "Parser with unfinished work", "status": "incomplete",
+        "end_reason": "whole-run wall-clock budget exhausted", "vhs": {"by_status": {"pending_verify": 2}},
+        "logic_groups": [{"lg": "parse_document", "functions_analysed": 3, "functions_reused": 2,
+            "functions_queued": 8, "corpus_inputs": 27, "coverage_final": {"functions_covered": 11,
+            "functions_total": 14, "branches_covered": 31, "branches_total": 50}}]}, tmp_path)
+    store.close()
+    with browser_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1200, "height": 900})
+            requests = []
+            page.on("request", lambda request: requests.append(request.url))
+            page.goto(page_file.as_uri())
+            browser_api.expect(page.get_by_role("region", name="Hunt targets")).to_contain_text("11 / 14")
+            browser_api.expect(page.get_by_role("region", name="Work remaining")).to_contain_text("Hypotheses to verify")
+            browser_api.expect(page.get_by_role("region", name="Next steps").locator("code")).to_contain_text("resume")
+            page.get_by_role("combobox", name="Show findings", exact=True).select_option("ready")
+            browser_api.expect(page.get_by_role("region", name="Hunt targets")).to_be_visible()
+            assert all(url.startswith("file:") for url in requests), requests
+            screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
+            if screenshots:
+                destination = Path(screenshots)
+                destination.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(destination / "unfinished-summary-desktop.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+            browser_api.expect(page.get_by_role("region", name="Next steps")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            if screenshots:
+                page.screenshot(path=str(destination / "unfinished-summary-mobile.png"), full_page=True)
+        finally:
+            browser.close()

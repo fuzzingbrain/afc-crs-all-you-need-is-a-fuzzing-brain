@@ -68,3 +68,24 @@ def test_old_or_moved_summary_uses_current_location_and_creates_no_database(tmp_
     html_report.write(loaded, tmp_path)
     assert 'href="summary.html"' in (tmp_path / "report.html").read_text()
     assert str(tmp_path / item["report"]) in (tmp_path / "summary.html").read_text()
+
+
+def test_zero_findings_summary_explains_coverage_and_real_next_actions(tmp_path):
+    from fbv3.store import Store
+    store = Store(tmp_path)
+    store.start_run("customer parser", {})
+    store.end_run("incomplete", "budget exhausted")
+    summary = {"run_dir": str(tmp_path), "status": "incomplete", "end_reason": "budget exhausted",
+               "vhs": {"by_status": {"pending_verify": 2}}, "logic_groups": [{"lg": "parser<unsafe>",
+               "functions_analysed": 3, "functions_reused": 2, "functions_queued": 8, "corpus_inputs": 27,
+               "coverage_final": {"functions_covered": 11, "functions_total": 14,
+                                  "branches_covered": 31, "branches_total": 50}}]}
+    content = summary_ui.render(summary)
+    assert "Hunt targets" in content and "parser&lt;unsafe&gt;" in content
+    assert "5 / 10" in content and "11 / 14" in content and "31 / 50" in content
+    assert "Functions to analyse" in content and "Hypotheses to verify" in content
+    assert "Continue unfinished work in a new run" in content and "resume" in content
+    assert "No triaged findings were recorded." in content
+    archived = summary_ui.render({**summary, "exported_findings": ["parser"]})
+    assert 'id="next-steps"' not in archived
+    store.close()

@@ -22,6 +22,44 @@ def upstream_html(finding: dict) -> str:
     return f'<span>{text(finding.get("upstream_status") or "Not recorded")}</span>' + links
 
 
+def hunt_summary(summary: dict) -> str:
+    from fbv3.terminal_summary import data
+    result = data(summary)
+    parts = []
+    def ratio(current, total):
+        return text(current if current is not None else "—") + " / " + text(total if total is not None else "—")
+    if result["targets"]:
+        rows = []
+        for target in result["targets"]:
+            analysed = target["analysed"] + target["reused"]
+            planned = target["planned"] + target["reused"] if target["planned"] is not None else None
+            cells = (("Target", text(target["name"])), ("Analysed", ratio(analysed, planned)),
+                     ("Functions reached", ratio(target["functions_covered"], target["functions_total"])),
+                     ("Branches taken", ratio(target["branches_covered"], target["branches_total"])),
+                     ("Saved inputs", text(target["corpus_inputs"] if target["corpus_inputs"] is not None else "—")))
+            rows.append('<tr>' + ''.join('<td data-label="' + label + '">' + value + '</td>' for label, value in cells) + '</tr>')
+        parts.append('<section aria-labelledby="hunt-targets"><h2 id="hunt-targets">Hunt targets</h2>'
+            '<p class="muted">Analysed includes reused source analyses. Coverage comes from executed, instrumented code.</p>'
+            '<div class="table"><table class="hunt-table"><thead><tr><th>Target</th><th>Analysed</th>'
+            '<th>Functions reached</th><th>Branches taken</th><th>Saved inputs</th></tr></thead><tbody>'
+            + ''.join(rows) + '</tbody></table></div></section>')
+    work = result["remaining_work"]
+    if any(work.values()):
+        labels = (("functions", "Functions to analyse"), ("verification", "Hypotheses to verify"),
+                  ("poc", "Reproductions to complete"), ("harnesses", "Harnesses to repair"),
+                  ("triage", "Reports to verify"), ("raw_inputs", "Inputs to replay"))
+        items = ''.join('<div><dt>' + label + '</dt><dd>' + text(work[key]) + '</dd></div>' for key, label in labels if work[key])
+        parts.append('<section aria-labelledby="work-remaining"><h2 id="work-remaining">Work remaining</h2>'
+                     '<p class="muted">The saved results cover completed work. These items still need attention.</p>'
+                     '<dl class="remaining-work">' + items + '</dl></section>')
+    if result["next_steps"]:
+        items = ''.join('<li><p>' + text(item["reason"]) + '</p><code class="command">' + text(item["command"])
+                        + '</code></li>' for item in result["next_steps"])
+        parts.append('<section aria-labelledby="next-steps"><h2 id="next-steps">Next steps</h2>'
+                     '<p class="muted">Run these commands from your FBv3 terminal.</p><ol class="next-steps">' + items + '</ol></section>')
+    return ''.join(parts)
+
+
 def render(summary: dict) -> str:
     from fbv3.html_report import _link
     from fbv3.findings import CHECK_NAMES
@@ -76,7 +114,7 @@ def render(summary: dict) -> str:
             f' · {text(summary.get("elapsed_minutes", "—"))} minutes</p><p>{text(source_text)}</p></header><main>'
             + ui.run_overview(summary) + ui.entry_selection(ui.entry_plan(summary.get("program_analysis"))) + f'<div class="cards">{cards}</div>'
             '<p class="links"><a href="report.html">Detailed review</a><a href="report.md">Markdown report</a>'
-            '<a href="result.json">Result JSON</a>' + architecture_link + '</p><h2>Findings</h2>'
+            '<a href="result.json">Result JSON</a>' + architecture_link + '</p>' + hunt_summary(summary) + '<h2>Findings</h2>'
             '<div class="filters"><label>Search <input id="search" type="search" aria-label="Search findings" placeholder="Finding, reason or upstream URL"></label>'
             '<label>Show <select id="filter" aria-label="Show findings"><option value="all">All findings</option><option value="ready">Reportable</option>'
             '<option value="needs_review">Needs review</option><option value="held">Held</option>'
@@ -86,6 +124,7 @@ def render(summary: dict) -> str:
             + (''.join(rows) or '<tr><td colspan="5">No triaged findings were recorded.</td></tr>')
             + '</tbody></table></div><footer>Saved evidence stays beside this page. Refresh with <code>fbv3 summary RUN_DIR --html</code>.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0}a,code,p,small,strong{overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.card span,small,footer{color:var(--muted)}.links{display:flex;flex-wrap:wrap;gap:18px}.filters{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0}.filters label{display:flex;align-items:center;gap:8px}input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:9px;max-width:100%}input{width:280px}.table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:white}table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}th,td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f8;font-size:12px}th:nth-child(1){width:20%}th:nth-child(2){width:27%}th:nth-child(3){width:15%}th:nth-child(4){width:18%}th:nth-child(5){width:20%}td small,.check,.upstream a,.upstream span,.path{display:block;margin-top:7px}.path{white-space:pre-wrap;word-break:break-word}td p{margin:9px 0}.badge{display:inline-block;padding:3px 8px;border-radius:5px;font-weight:700;font-size:12px}.good{color:#176b44;background:#e4f5ea}.hold{color:#805600;background:#fff2d6}.pass{color:#176b44}.pending{color:#805600}footer{margin-top:24px}[hidden]{display:none!important}@media(max-width:700px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:8px 14px}td[data-label]:before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:4px}tr{padding:10px 0;border-bottom:1px solid var(--line)}.filters{align-items:stretch;flex-direction:column}.filters label{flex-wrap:wrap}input{width:100%}}'''
+    css += '''.hunt-table th{width:20%}.remaining-work{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:16px 0}.remaining-work div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px}.remaining-work dt{color:var(--muted);font-size:12px}.remaining-work dd{margin:6px 0 0;font-size:23px;font-weight:700}.next-steps{padding-left:22px}.next-steps li{padding:0 0 14px 5px}.next-steps p{margin:6px 0}.command{display:block;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;background:#edf2f8;border:1px solid var(--line);border-radius:6px;padding:12px;font-size:12px}.muted{color:var(--muted)}'''
     script = '''const search=document.getElementById('search'),select=document.getElementById('filter');function filter(){let count=0;const q=search.value.toLowerCase(),mode=select.value;document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(mode==='known'?e.dataset.known!=='true':mode!=='all'&&e.dataset.readiness!==mode);if(!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);select.addEventListener('change',filter);filter();'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
