@@ -20,7 +20,7 @@ from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
-from fbv3.fuzz.signature import compute_signature, cycles_overlap, located_recursion_cycle, recursion_locations, replay_identity
+from fbv3.fuzz.signature import compute_signature, cycles_overlap, recursion_cycle, recursion_locations, replay_identity
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
@@ -73,9 +73,18 @@ def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *,
         cycle = set(expected.get("cycle") or expected.get("recursion_cycle") or [])
         if not cycle:
             cycle = {f[0] for f in frames if sum(other[0] == f[0] for other in frames) > 1}
-        located = {(fn, Path(path).name) for fn, path, line in frames if fn in cycle and int(line) > 0}
+        # Stack exhaustion can occur in an allocator or token helper before
+        # the recursive frames appear in the short fault signature. Use the
+        # saved, source-located cycle from the full diagnostic when present.
+        original = {**expected, "cycle": sorted(cycle)}
+        located = recursion_locations(original)
         if located:
-            return bool(located & set(located_recursion_cycle(output, harness_names)))
+            replay = {"crash_class": actual.crash_class,
+                      "cycle": recursion_cycle(output, harness_names), "output_tail": output}
+            replay_locations = recursion_locations(replay)
+            return bool(replay_locations and cycles_overlap(
+                {**original, "recursion_locations": sorted(located)},
+                {**replay, "recursion_locations": sorted(replay_locations)}))
     got, want = actual.frames[0], frames[0]
     if got[0] != want[0] or Path(got[1]).name != Path(want[1]).name:
         return False
@@ -574,8 +583,9 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
 def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> None:
     """O2-compatible metadata, exact verification lines, and the maintainer report."""
     data = record.get("analysis") or {}
-    _json(dest / "crash.json", {key: crash.get(key) for key in
-          ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")})
+    _json(dest / "crash.json", {**{key: crash.get(key) for key in
+          ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")},
+          "recursion_locations": sorted(recursion_locations(crash))})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
     basic = "TP" if record.get("basic_verified") else "FP"
     binary = "TP" if record.get("production_verified") else "FP"

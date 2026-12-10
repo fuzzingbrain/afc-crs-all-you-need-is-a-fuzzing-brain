@@ -93,6 +93,26 @@ def test_recursive_fault_matches_a_located_cycle_despite_stack_rotation():
     assert replay_identity(original) != replay_identity(recursive_trace(functions=("walk", "another")))
 
 
+def test_recursive_fault_can_exhaust_the_stack_in_different_nonrecursive_helpers(tmp_path):
+    from fbv3 import replay
+    def helpers(name):
+        return "".join(f"    #{i} 0x123 in {name}{i} /src/helpers.c:{20+i}:1\n" for i in range(3))
+    original = recursive_trace(file="parsers/a/tree.c").replace("\n", "\n" + helpers("first"), 1)
+    rotated = recursive_trace(rotation=1, file="parsers/a/tree.c").replace("\n", "\n" + helpers("later"), 1)
+    sig = compute_signature(original)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames),
+                "cycle": recursion_cycle(original), "output_tail": original}
+    assert not any(frame[0] in expected["cycle"] for frame in expected["top_frames"])
+    assert triage.same_fault(expected, rotated, 1)
+    assert not triage.same_fault(expected, rotated.replace("parsers/a/tree.c", "parsers/b/tree.c"), 1)
+    assert not triage.same_fault(expected, recursive_trace(functions=("unrelated",)), 1)
+    # An older recipient bundle has the complete diagnostic but only short
+    # top frames in crash.json. It must remain independently replayable.
+    (tmp_path / "crash.json").write_text(json.dumps({key: value for key, value in expected.items() if key != "output_tail"}))
+    (tmp_path / "sanitizer.log").write_text(original)
+    assert triage.same_fault(replay.saved_fault(tmp_path), rotated, 1)
+
+
 def test_recursive_triage_reaches_production_review_with_rotated_frames(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
         original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)

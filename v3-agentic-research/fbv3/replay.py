@@ -163,6 +163,10 @@ def _select(root: Path, finding_id: str) -> Path:
 
 def saved_fault(finding: Path) -> dict:
     expected = _read(finding / "crash.json") if (finding / "crash.json").is_file() else {}
+    if expected.get("cycle") and "recursion_locations" not in expected and (finding / "sanitizer.log").is_file():
+        from fbv3.fuzz.signature import recursion_locations
+        expected["recursion_locations"] = sorted(recursion_locations({**expected,
+            "output_tail": (finding / "sanitizer.log").read_text(errors="replace")}))
     if not expected.get("top_frames"):
         signature = compute_signature((finding / "sanitizer.log").read_text(errors="replace"))
         expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames)}
