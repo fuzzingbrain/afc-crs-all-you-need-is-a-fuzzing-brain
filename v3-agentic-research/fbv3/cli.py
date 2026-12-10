@@ -314,6 +314,9 @@ def task_from_args(args) -> Task:
         data = map_task_config(data, host_workspace, task_base)
     else:
         data = resolve_task_paths(data, task_base)
+    if "resource_profile" not in data:
+        from fbv3.resources import selected
+        data["resource_profile"] = selected(os.environ.get("FBV3_RESOURCE_PROFILE", "auto"))
     return Task.from_dict(data)
 
 
@@ -341,11 +344,12 @@ def cmd_run(args) -> int:
     from fbv3.run import Runner, preflight
     import time
 
+    started = getattr(args, "_invoked_at", time.monotonic())
     task = task_from_args(args)
     if args.dry_run:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
-    deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
+    deadline = started + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     pre = preflight(task, **({"deadline": deadline} if deadline is not None else {}))
     print("preflight:")
     print(pre.text())
@@ -679,8 +683,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def dispatch(args) -> int:
+    import time
     from fbv3.budget import BudgetExpired
     from fbv3.display import configure_logging
+    args._invoked_at = time.monotonic()
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     try:
         from fbv3.resources import environment, selected

@@ -101,11 +101,18 @@ def test_run_exit_code_reflects_whether_the_scan_completed(monkeypatch, status, 
     assert cli.main(["run", "--project", "p", "--image", "i"]) == exit_code
 
 
-def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch):
+@pytest.mark.parametrize("profile_args", [[], ["--profile", "auto"]])
+def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch, profile_args):
     from fbv3 import run as runmod
+    from fbv3 import resources
     now = [100.0]
     observed = []
     monkeypatch.setattr(runmod.time, "monotonic", lambda: now[0])
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+    def detect_capacity():
+        now[0] += 5
+        return "standard"
+    monkeypatch.setattr(resources, "automatic", detect_capacity)
     def preflight(task, *, deadline):
         observed.append(deadline)
         now[0] += 8
@@ -117,7 +124,7 @@ def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch):
     monkeypatch.setattr(runmod, "preflight", preflight)
     monkeypatch.setattr(runmod, "Runner", runner)
     monkeypatch.setattr(cli.report, "render", lambda result: result["status"])
-    assert cli.main(["scan", "--project", "p", "--image", "i", "--budget", "20"]) == 0
+    assert cli.main(["scan", "--project", "p", "--image", "i", "--budget", "20", *profile_args]) == 0
     assert observed == [1300.0, 1300.0]
 
 
@@ -265,7 +272,7 @@ def test_prebuilt_cli_preserves_the_selected_runtime_and_explicit_target_metadat
 
 
 def test_the_budget_flags_land_where_they_belong():
-    t = task("--project", "p", "--image", "i", "--function", "f", "--duration", "600", "--rounds", "2",
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--function", "f", "--duration", "600", "--rounds", "2",
              "--sessions", "3", "--mode", "baseline", "--no-review", "--no-research", "--no-breaker")
     assert t.directed.duration_seconds == 600 and t.directed.mode == "baseline"
     assert not t.directed.breaker
@@ -329,12 +336,12 @@ def test_stages_can_be_chosen_explicitly():
 
 
 def test_discover_asks_for_a_number_of_targets():
-    t = task("--project", "p", "--image", "i", "--discover", "3")
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--discover", "3")
     assert t.discovery.max_targets == 3 and "discovery" in t.stages
 
 
 def test_set_overrides_any_field():
-    t = task("--project", "p", "--image", "i", "--function", "f",
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--function", "f",
              "--set", "directed.poc_threshold=0.7", "--set", "limits.ws_cpus=2",
              "--set", "agents.roles.poc.max_turns=120")
     assert t.directed.poc_threshold == 0.7 and t.limits.ws_cpus == 2

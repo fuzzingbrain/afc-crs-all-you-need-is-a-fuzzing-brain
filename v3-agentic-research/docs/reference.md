@@ -28,9 +28,11 @@ fbv3 view runs/my-library --html
 The directory name becomes the project name; add `--project NAME` or
 `--function API_NAME` when you want to choose them. `scan` and `run` accept
 the same flags and task files. `--dry-run` prints the resolved task.
-Native commands also accept `--profile auto`: the active Docker engine's
+New native scans default to `--profile auto`: the active Docker engine's
 available memory and CPU count select `small` or `standard`, and the resolved
-profile is saved with the task. An unavailable capacity check chooses `small`;
+profile is saved with the task. An explicit task profile or `--profile standard`
+preserves the requested configuration, subject to any launcher's stricter resource
+ceiling. An unavailable capacity check chooses `small`;
 the ordinary preflight still reports any Docker connection failure.
 Plain source scans detect the harness language from the source tree and the
 selected entry's whole-program analysis. Use `--language c` or

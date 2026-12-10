@@ -8,7 +8,8 @@ from fbv3.sandbox import docker
 
 @pytest.mark.parametrize("gib,cpus,expected", [(2, 1, "small"), (4, 4, "small"),
                                                 (8, 1, "small"), (8, 2, "standard")])
-def test_native_auto_profile_saves_a_concrete_choice_for_the_selected_engine(monkeypatch, capsys, gib, cpus, expected):
+@pytest.mark.parametrize("profile_args", [[], ["--profile", "auto"]])
+def test_native_auto_profile_saves_a_concrete_choice_for_the_selected_engine(monkeypatch, capsys, gib, cpus, expected, profile_args):
     from fbv3 import commands
     monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
     calls = []
@@ -17,7 +18,7 @@ def test_native_auto_profile_saves_a_concrete_choice_for_the_selected_engine(mon
         return {"memory_bytes": gib * 1024 ** 3, "cpus": cpus}
     monkeypatch.setattr(docker, "engine_info", engine_info)
     monkeypatch.setattr(commands, "_effective_engine_resources", lambda info: (info["memory_bytes"], info["cpus"]))
-    assert cli.main(["scan", "--project", "p", "--image", "i", "--profile", "auto", "--dry-run"]) == 0
+    assert cli.main(["scan", "--project", "p", "--image", "i", *profile_args, "--dry-run"]) == 0
     saved = json.loads(capsys.readouterr().out)
     assert saved["resource_profile"] == expected and calls == [{"timeout": 10}]
     if expected == "small":
@@ -31,6 +32,18 @@ def test_auto_profile_keeps_offline_configuration_usable_when_docker_is_unavaila
     monkeypatch.setattr(docker, "engine_info", unavailable)
     assert cli.main(["scan", "--project", "p", "--image", "i", "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["resource_profile"] == "small"
+
+
+def test_explicit_native_task_profile_avoids_capacity_autodetection(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+    monkeypatch.setattr(docker, "engine_info", lambda **kwargs: pytest.fail("explicit profile queried Docker capacity"))
+    task = tmp_path / "task.json"
+    task.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i", "resource_profile": "standard"}))
+    assert cli.main(["scan", str(task), "--sessions", "3", "--dry-run"]) == 0
+    saved = json.loads(capsys.readouterr().out)
+    assert saved["resource_profile"] == "standard" and saved["agents"]["max_sessions"] == 3
+    assert cli.main(["scan", "--project", "p", "--image", "i", "--set", "resource_profile=standard", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["resource_profile"] == "standard"
 
 
 def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):
