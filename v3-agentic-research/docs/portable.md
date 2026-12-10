@@ -198,6 +198,9 @@ HTML, SARIF and JSON from the saved database without restarting agents. A
 report-writing failure marks delivery incomplete; successful recovery restores
 the original scan outcome. Use `--refresh-reports` to explicitly regenerate
 reports after updating FBv3.
+Interrupted crash-evidence copies are also retryable. Recovery keeps their
+earlier partial reports in history and finishes the input, runtime, and replay
+bundle before treating report delivery as complete.
 
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,

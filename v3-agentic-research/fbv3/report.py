@@ -645,8 +645,13 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     return "\n".join(L)
 
 
-def write_markdown(store, summary: dict, run_dir: Path) -> Path:
-    outcome_rows = store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'")
+def write_markdown(store, summary: dict, run_dir: Path, *, restore_outcome: bool = True) -> Path:
+    from fbv3.triage import evidence_packaged
+    incomplete = [record["id"] for record in store.triages() if not evidence_packaged(record)]
+    if incomplete and restore_outcome:
+        from fbv3.config import ConfigError
+        raise ConfigError("incomplete crash evidence; run recover before refreshing reports: " + ", ".join(incomplete))
+    outcome_rows = store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'") if restore_outcome else []
     try:
         outcome = json.loads(outcome_rows[0]["value"]) if outcome_rows else {}
     except (ValueError, TypeError):

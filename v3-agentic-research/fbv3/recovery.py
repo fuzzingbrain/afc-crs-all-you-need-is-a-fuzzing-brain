@@ -81,6 +81,9 @@ def _recover_target_progress(store, root: Path, run: dict) -> list[dict]:
 
 def _finished_report_needs_repair(store, root: Path) -> bool:
     from fbv3.finding_updates import pending
+    from fbv3.triage import evidence_packaged
+    if any(not evidence_packaged(record) for record in store.triages()):
+        return True
     if pending(root):
         return True
     if store._rows("SELECT value FROM run_metadata WHERE key='active_operation'"):
@@ -162,6 +165,8 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
         package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src", logic_groups=groups)
     except Exception as exc:
         logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
+        if store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'"):
+            raise ConfigError(f"saved crash evidence is still incomplete: {exc}") from exc
     summary = report.summarize(store, stages=context.get("stages") or old.get("stages") or [],
         logic_groups=groups, elapsed_s=max(0, (run["ended_at"] or time.time()) - run["started_at"]))
     summary.update(error=run.get("error") or "", packaged=report.package(store, root), run_dir=str(root))

@@ -16,6 +16,7 @@ from fbv3.display import absolute_path, cli_command
 
 CHECK_NAMES = {
     "current_policy": "current verification policy",
+    "evidence_packaging": "complete preserved crash evidence",
     "harness_replay": "original harness replay",
     "production_reproduction": "independent production reproduction",
     "crash_path_audit": "P1–P4 crash-path audit",

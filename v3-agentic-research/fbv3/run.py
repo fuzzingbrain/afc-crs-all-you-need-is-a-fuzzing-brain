@@ -618,6 +618,7 @@ class Runner:
             logger.warning("interrupted finding update recovery failed: %s", exc)
         from fbv3.triage import package_pending, reconcile_duplicates
 
+        packaging_error = ""
         try:
             if any((self.run_dir / "results/raw-crashes").glob("*/*.bin")):
                 from fbv3.triage import preserve_environment
@@ -625,29 +626,41 @@ class Runner:
             package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src", logic_groups=self._groups)
         except Exception as exc:  # noqa: BLE001 -- a partial package must not hide the run result
             logger.warning("pending crash packaging failed: %s", exc)
+            packaging_error = f"pending crash packaging failed: {exc}"
 
-        reconcile_duplicates(self.store, self.run_dir)
-        pocs = report.package(self.store, self.run_dir)
+        pocs = []
+        try:
+            reconcile_duplicates(self.store, self.run_dir)
+            pocs = report.package(self.store, self.run_dir)
+        except Exception as exc:  # noqa: BLE001 -- original inputs remain in the run
+            logger.warning("crash report packaging failed: %s", exc)
+            packaging_error = (packaging_error + "; " if packaging_error else "") + f"crash report packaging failed: {exc}"
         summary = report.summarize(self.store, status=status, end_reason=end_reason, stages=self._stages,
                                    logic_groups=self._groups, elapsed_s=time.monotonic() - self._t0)
         summary["error"] = error
         summary["packaged"] = pocs
         summary["run_dir"] = str(self.run_dir)
-        report_written = False
-        try:
-            summary["report"] = str(report.write_markdown(self.store, summary, self.run_dir))
-        except Exception as exc:  # noqa: BLE001 -- a report is not worth losing a run over
-            logger.warning("the report could not be written: %s", exc)
+        def delivery_failed(reason):
             self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('report_scan_outcome',?)",
                           (json.dumps({"status": status, "end_reason": end_reason, "error": error}),))
-            reason = "report generation failed: " + str(exc)
-            summary.update(status="incomplete", end_reason=(end_reason + "; " if end_reason else "") + reason,
-                           error=error or reason)
+            previous_reason = summary.get("end_reason") or ""
+            summary.update(status="incomplete", end_reason=(previous_reason + "; " if previous_reason else "") + reason,
+                           error=summary.get("error") or reason)
             self.store.end_run(summary["status"], summary["end_reason"], summary["error"])
+        if packaging_error:
+            delivery_failed("report generation failed: " + packaging_error)
+        report_written = False
+        try:
+            summary["report"] = str(report.write_markdown(self.store, summary, self.run_dir,
+                                                          restore_outcome=not bool(packaging_error)))
+        except Exception as exc:  # noqa: BLE001 -- a report is not worth losing a run over
+            logger.warning("the report could not be written: %s", exc)
+            delivery_failed("report generation failed: " + str(exc))
+        else:
+            report_written = not bool(packaging_error)
+        if not report_written:
             from fbv3.display import absolute_path, cli_command
             logger.warning("repair the saved reports with: %s", cli_command("recover", absolute_path(self.run_dir), "--refresh-reports"))
-        else:
-            report_written = True
         report.write_result(summary, self.run_dir)
         if report_written:
             self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")

@@ -123,6 +123,8 @@ def test_credible_invalid_read_does_not_claim_a_write_or_disclosure(tmp_path):
     ("stable_replay", {"passed": 1}, "stable_replay"),
     ("security_gate", {"decision": "needs_review"}, "security_scope"),
     ("verification_version", 0, "current_policy"),
+    ("evidence_packaging", {"complete": False}, "evidence_packaging"),
+    ("evidence_packaging", {"complete": "true"}, "evidence_packaging"),
 ])
 def test_saved_reproduction_claims_require_explicit_success(tmp_path, field, value, blocker):
     evidence = verification_evidence()

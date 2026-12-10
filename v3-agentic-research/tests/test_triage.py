@@ -523,7 +523,8 @@ def test_previous_triage_submission_cannot_follow_an_external_link(tmp_path):
     store.close()
 
 
-def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch):
+@pytest.mark.parametrize("interrupted_copy", [False, True])
+def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch, interrupted_copy):
     root = tmp_path / "run"
     source = root / "shared/src"
     source.mkdir(parents=True)
@@ -544,11 +545,30 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
         crash_class="heap-buffer-overflow", top_frames=[["parse_record", "parse.c", 42]], output_tail="truncated")
     monkeypatch.setattr(triage, "_image_ref", lambda tag: {"reference": tag, "id": tag})
     monkeypatch.setattr(triage, "reproduce", lambda **kw: pytest.fail("pending packaging must not execute a target"))
+    if interrupted_copy:
+        original_copy = triage.copy_runtime_bundle
+        def failed_copy(*args, **kwargs):
+            raise OSError("temporary storage failure")
+        monkeypatch.setattr(triage, "copy_runtime_bundle", failed_copy)
+        with pytest.raises(triage.ConfigError, match="incomplete crash evidence"):
+            triage.package_pending(task, store, root, source)
+        partial = store.triages()[0]
+        assert partial["evidence_packaging"]["complete"] is False
+        assert "evidence_packaging" in report.reportability(partial)["blocked_by"]
+        assert crash.read_bytes() == b"original"
+        assert (root / partial["report"]).is_file()
+        partial["disclosure"] = {"discoverer": "Recorded researcher"}
+        store.set_triage(partial["id"], "fuzz", partial["status"], partial)
+        monkeypatch.setattr(triage, "copy_runtime_bundle", original_copy)
     assert triage.package_pending(task, store, root, source) == 1
     assert triage.package_pending(task, store, root, source) == 0
     rec = store.triages()[0]
     dest = root / "results/findings" / rec["id"]
     assert rec["status"] == "needs_review" and rec["triage_state"] == "pending" and not report.is_reportable(rec)
+    assert rec["evidence_packaging"]["complete"] is True
+    if interrupted_copy:
+        assert rec["disclosure"]["discoverer"] == "Recorded researcher"
+        assert any((root / "results/history").glob("*/triage.json"))
     assert (dest / "inputs/abc/abc-second.bin").read_bytes() == b"variant"
     assert (dest / "sanitizer.log").read_text() == TRACE
     assert (dest / "runtime/fuzz").read_bytes() == b"saved binary"

@@ -121,6 +121,11 @@ def current_verification(record: dict) -> bool:
     return all(verification_checks(record).values())
 
 
+def evidence_packaged(record: dict) -> bool:
+    value = record.get("evidence_packaging")
+    return "evidence_packaging" not in record or isinstance(value, dict) and value.get("complete") is True
+
+
 def verification_checks(record: dict) -> dict[str, bool]:
     """Named gates shared by reportability and the finding inspector."""
     def object_field(key):
@@ -137,6 +142,7 @@ def verification_checks(record: dict) -> dict[str, bool]:
         feedback_ok = (feedback_ok and resolution == record.get("feedback_resolution")
                        and not (resolution["unanswered"] or resolution["errors"]))
     return {"current_policy": record.get("verification_version") == upstream.VERIFICATION_VERSION,
+            "evidence_packaging": evidence_packaged(record),
             "harness_replay": record.get("basic_verified") is True,
             "production_reproduction": record.get("production_verified") is True,
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
@@ -481,6 +487,7 @@ def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
             "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
             "recursion_locations": sorted({location for c in crashes for location in recursion_locations(c)}),
             "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
+            "evidence_packaging": {"complete": False},
             "verification_environment": env, "discoverer": task.triage.discoverer,
             "report": f"results/findings/{fid}/report.md"}
 
@@ -530,6 +537,7 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
     if not log.is_file():
         log = original.parent / (crashes[0]["signature_short"] + ".txt")
     (dest / "sanitizer.log").write_text(log.read_text(errors="replace") if log.is_file() else crashes[0].get("output_tail", ""))
+    rec["evidence_packaging"] = {"complete": True}
     return afl
 
 
@@ -541,7 +549,8 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
     metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
     for group in logic_groups:
         metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
-    known = {item["id"] for item in store.triages()}
+    previous_records = {item["id"]: item for item in store.triages()}
+    known = {identifier for identifier, item in previous_records.items() if evidence_packaged(item)}
     pending = []
     for name in sorted({c["lg"] for c in store.crashes()}):
         info = metadata.get(name, {})
@@ -559,8 +568,10 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
         return 0
     env = preserve_environment(task, run_dir, source)
     runner_image = env["runner"].get("reference") or env["runner"].get("requested") or task.runner_image
+    failures = []
     for lg, crashes in pending:
         rec = _initial_record(task, lg, crashes, env)
+        rec = {**previous_records.get(rec["id"], {}), **rec}
         rec["reason"] = "The crash input and runtime are preserved; strict triage has not run."
         dest = run_dir / "results/findings" / rec["id"]
         if dest.exists():
@@ -574,9 +585,13 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
         except Exception as exc:  # noqa: BLE001 -- retain partial evidence and an actionable report
             dest.mkdir(parents=True, exist_ok=True)
             rec["reason"] += f" Packaging error: {type(exc).__name__}: {exc}"
+            rec["evidence_packaging"] = {"complete": False, "error": f"{type(exc).__name__}: {exc}"}
+            failures.append(rec["id"])
             logger.warning("could not package all pending evidence for %s: %s", rec["id"], exc)
         write_finding(dest, rec, crashes[0], env)
         store.set_triage(rec["id"], lg.name, rec["status"], rec)
+    if failures:
+        raise ConfigError("incomplete crash evidence: " + ", ".join(failures))
     return len(pending)
 
 
@@ -757,7 +772,7 @@ def needs_retriage(record: dict) -> bool:
         return True
     if (record.get("status") or "needs_review") not in ("needs_review", "confirmed", "duplicate"):
         return False
-    return any(not checks[key] for key in ("current_policy", "harness_replay", "production_reproduction",
+    return any(not checks[key] for key in ("current_policy", "evidence_packaging", "harness_replay", "production_reproduction",
         "crash_path_audit", "stable_replay", "production_review", "security_impact", "upstream_lookup", "upstream_comparisons"))
 
 
