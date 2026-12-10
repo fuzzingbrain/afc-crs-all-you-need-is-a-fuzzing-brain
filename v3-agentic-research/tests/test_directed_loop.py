@@ -1046,6 +1046,29 @@ def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
     assert not run._periodic_frontier_ready()
 
 
+def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
+    from dataclasses import replace
+    run, pool, store = make(tmp_path, breaker=True)
+    row = FunctionRow("parse", "/src/parser.c", 1, 90, 10, branches_total=8, branches_covered=3)
+    run._accept_coverage([row])
+    started_before_seeds = time.monotonic()
+    monkeypatch.setattr(run, "_collect_coverage", lambda *a, **k: pytest.fail("periodic exploration blocked the agent slot"))
+    run._breaker(60)
+    assert not run._frontier_ready()
+    run._resolve_coverage_push([row], started_before_seeds)
+    assert not run._frontier_ready() and run._breaker_no_progress == 0
+    improved = [replace(row, branches_covered=4)]
+    run._accept_coverage(improved)
+    run._resolve_coverage_push(improved, time.monotonic(), 1)
+    assert run._frontier_ready() and run._breaker_no_progress == 0
+    run._breaker(60)
+    run._resolve_coverage_push(improved, time.monotonic())
+    assert run._breaker_no_progress == 1
+    events = [json.loads(line) for line in store.events.read_text().splitlines()]
+    assert [(event["gained"], event["new_functions"]) for event in events
+            if event["event"] == "coverage_push"] == [(True, 1), (False, 0)]
+
+
 def test_single_agent_priority_finishes_verification_and_poc_before_new_finders(tmp_path, monkeypatch):
     run, _, _ = make(tmp_path, breaker=False)
     assert run.task.agents.max_sessions == 1

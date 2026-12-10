@@ -190,6 +190,7 @@ class DirectedRun:
         self._coverage_lock = threading.Lock()
         self._breaker_no_progress = 0
         self._breaker_runs = 0
+        self._pending_coverage_push: tuple[str, tuple, float] | None = None
         self._last_coverage_gain = now
         self._last_breaker_analysed = 0
         self._queued_fns: set[str] = set()
@@ -282,6 +283,7 @@ class DirectedRun:
             "coverage_bin": "/ws/out/coverage/" + self.lg.binary,
             "union_corpus": "/ws/fuzz/global/corpus",
             "function_index": str(self.function_index),
+            "function_index_source": self.index_source, "coverage_interval_s": self.cfg.coverage_interval_s,
             "harness_files": list(self._harness_src),
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
@@ -771,6 +773,7 @@ class DirectedRun:
             if self._left() < 200:
                 return
             try:
+                measurement_started = time.monotonic()
                 rows, err = self._collect_coverage()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("%s: coverage refresh failed: %s", self.lg.name, exc)
@@ -781,6 +784,7 @@ class DirectedRun:
             self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
             added = self._queue_covered("newly covered", fresh=True) if self.cfg.mode == "directed" else 0
+            self._resolve_coverage_push(rows, measurement_started, added)
             self._save_progress()
             if added:
                 logger.info("%s: %d newly covered functions queued", self.lg.name, added)
@@ -980,21 +984,37 @@ class DirectedRun:
         self._record_seeds(res, "breaker")
         self._harvest_crashes(res)
         self._breaker_runs += 1
+        if session_budget is not None:
+            with self._lock:
+                self._pending_coverage_push = (res.session_id, before, time.monotonic())
+            self.store.emit("coverage_push_pending", lg=self.lg.name, session=res.session_id)
+            return
         if self._left() < BAR_FLOOR:
             return
         rows, error = self._collect_coverage(timeout_s=90)
         if error:
             return
-        after = coverage.exploration_state(rows)
-        gained = coverage.exploration_gained(before, after)
         self._accept_coverage(rows)
         coverage.write_index(rows, self.function_index)
         added = self._queue_covered("newly reached after a coverage push", fresh=True)
+        self._record_coverage_push(res.session_id, before, rows, added)
+
+    def _resolve_coverage_push(self, rows, measurement_started: float, added: int = 0) -> None:
+        with self._lock:
+            pending = self._pending_coverage_push
+            if pending is None or measurement_started < pending[2]:
+                return
+            self._pending_coverage_push = None
+        self._record_coverage_push(pending[0], pending[1], rows, added)
+
+    def _record_coverage_push(self, session_id: str, before: tuple, rows, added: int) -> None:
+        after = coverage.exploration_state(rows)
+        gained = coverage.exploration_gained(before, after)
         with self._lock:
             if self._coverage_state == after:
                 self._breaker_no_progress = 0 if gained else self._breaker_no_progress + 1
             stagnant = self._breaker_no_progress
-        self.store.emit("coverage_push", lg=self.lg.name, session=res.session_id,
+        self.store.emit("coverage_push", lg=self.lg.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
         if self.cfg.breaker_stagnant_rounds and stagnant == self.cfg.breaker_stagnant_rounds:
             logger.info("%s: %d coverage pushes opened no new code; baseline fuzzing continues and the frontier lane will resume when coverage changes",
@@ -1003,7 +1023,9 @@ class DirectedRun:
     # -- the scheduler -------------------------------------------------------------------
 
     def _frontier_ready(self) -> bool:
-        return not self.cfg.breaker_stagnant_rounds or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds
+        with self._lock:
+            return self._pending_coverage_push is None and (not self.cfg.breaker_stagnant_rounds
+                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds)
 
     def _periodic_frontier_ready(self) -> bool:
         """Give stalled coverage a bounded turn after useful code analysis."""
@@ -1310,9 +1332,12 @@ class DirectedRun:
             failure["report_log"] = saved_log.relative_to(self.store.run_dir).as_posix()
         if self._monitor is not None:
             self._monitor.stop(drain=not self._crash_limit.is_set())
+        measurement_started = time.monotonic()
         rows, err = self._collect_coverage()
         final = {}
         if not err:
+            self._accept_coverage(rows)
+            self._resolve_coverage_push(rows, measurement_started)
             final = coverage.snapshot(rows, self.ws.path("coverage/snapshot_final.json"))
         self.ws.stop()
         vhs = self.store.vhs(self.lg.name)

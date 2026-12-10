@@ -448,9 +448,10 @@ def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
 
 
 @recorded
-def coverage_frontier(max_targets: int = 25) -> dict:
+def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     """The coverage frontier: functions that are linked into the target but not yet executed, called from
-    functions that are. Re-measures coverage over the current corpus first. Ranked with callees that do
+    functions that are. Reuses a recent measured index; refresh=True explicitly re-measures the corpus.
+    The result includes its measurement source and age. Ranked with callees that do
     parsing / copying / length arithmetic first. Also returns partial_functions with measured
     untaken branches and exact uncovered source lines inside already reached functions."""
     from fbv3.fuzz import coverage
@@ -463,8 +464,22 @@ def coverage_frontier(max_targets: int = 25) -> dict:
             import subprocess
             return subprocess.CompletedProcess(argv, r["exit_code"], r["stdout"].encode(), r["stderr"].encode())
 
-    rows, err = coverage.collect_functions(_WS(), coverage_binary=CTX["coverage_bin"],
-                                           corpus_dir=CTX["union_corpus"], timeout_s=_tool_timeout(600))
+    rows, err = [], ""
+    measurement = {"source": "fresh_export", "age_seconds": 0}
+    if not refresh and CTX.get("function_index_source") == "coverage" and CTX.get("function_index"):
+        index = Path(CTX["function_index"])
+        try:
+            age = max(0.0, time.time() - index.stat().st_mtime)
+            max_age = max(300, min(3600, int(CTX.get("coverage_interval_s") or 180) * 2))
+            if age <= max_age:
+                rows = coverage.load_index(index)
+                if rows:
+                    measurement = {"source": "saved_index", "age_seconds": round(age, 1)}
+        except (OSError, ValueError, TypeError):
+            pass
+    if not rows:
+        rows, err = coverage.collect_functions(_WS(), coverage_binary=CTX["coverage_bin"],
+                                               corpus_dir=CTX["union_corpus"], timeout_s=_tool_timeout(600))
     if err:
         return {"ok": False, "error": err}
     rows = [row for row in rows if not coverage.is_harness_function(
@@ -495,7 +510,7 @@ def coverage_frontier(max_targets: int = 25) -> dict:
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
                 **coverage.exploration_evidence(row)} for row in sorted(covered, key=coverage.exploration_order)
                if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
-    return {"ok": True, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
+    return {"ok": True, "measurement": measurement, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
             "frontier": frontier[: max(1, int(max_targets))], "partial_functions": partial[:max(1, int(max_targets))]}
 
 

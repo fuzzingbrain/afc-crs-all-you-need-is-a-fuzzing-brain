@@ -116,6 +116,8 @@ def _event_text(item: dict) -> str:
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
     if kind == "coverage_interleave":
         return f"{item.get('lg', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
+    if kind == "coverage_push_pending":
+        return f"{item.get('lg', '')}: coverage exploration finished; background measurement pending"
     if kind == "finder_replaced":
         return f"{item.get('lg', '')}: prioritizing newly reached {item.get('newly_reached', '')}"
     if kind == "fuzzer_input_limit":

@@ -561,3 +561,31 @@ def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(tmp_path, 
     assert result["covered_functions"] == 1 and result["uncovered_linked"] == 2
     assert {r["target"] for r in result["frontier"]} == {rows[1].name, rows[2].name}
     assert {tuple(r["lines"]) for r in result["frontier"]} == {(10, 15), (20, 25)}
+
+
+def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monkeypatch):
+    import os
+    from fbv3.tools import server
+    rows = [coverage.FunctionRow("parse", "/src/a.c", 1, 5, 1, branches_total=4, branches_covered=2)]
+    index = tmp_path / "index.json"
+    coverage.write_index(rows, index)
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(tmp_path), "coverage_bin": "bin",
+        "union_corpus": "corpus", "function_index": str(index), "function_index_source": "coverage",
+        "coverage_interval_s": 60})
+    monkeypatch.setattr(server, "_read_lines", lambda *args: "")
+    calls = []
+    def collect(*args, **kwargs):
+        calls.append(True)
+        return rows, ""
+    monkeypatch.setattr(coverage, "collect_functions", collect)
+    saved = server.coverage_frontier.__wrapped__()
+    assert saved["measurement"]["source"] == "saved_index"
+    assert saved["partial_functions"][0]["branches_covered"] == 2
+    assert not calls
+    assert server.coverage_frontier.__wrapped__(refresh=True)["measurement"]["source"] == "fresh_export"
+    os.utime(index, (time.time() - 301, time.time() - 301))
+    assert server.coverage_frontier.__wrapped__()["measurement"]["source"] == "fresh_export"
+    server.CTX["function_index_source"] = "symbols"
+    os.utime(index, None)
+    assert server.coverage_frontier.__wrapped__()["measurement"]["source"] == "fresh_export"
+    assert len(calls) == 3
