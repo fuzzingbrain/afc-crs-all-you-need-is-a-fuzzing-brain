@@ -304,8 +304,12 @@ PY
     results = json.loads(replay.stdout)
     for item in results.values():
         metadata = item["replay"]
-        assert 0 < metadata["replayed"] < metadata["selected"] == 4000
-        assert not metadata["replay_complete"]
+        # Selection itself must fit the short replay window. LLVM's counts
+        # and the persisted acknowledgements independently prove that every
+        # reported execution happened, even when the smaller batch finishes.
+        assert metadata["available"] == 4000
+        assert 0 < metadata["replayed"] <= metadata["selected"] <= 32
+        assert metadata["replay_complete"] == (metadata["replayed"] == metadata["selected"])
         assert item["main"] == metadata["replayed"] + 1 and item["deflate"] > 0
         assert len(item["acknowledged"]) == metadata["replayed"]
     assert not set(results["first"]["acknowledged"]) & set(results["second"]["acknowledged"])
