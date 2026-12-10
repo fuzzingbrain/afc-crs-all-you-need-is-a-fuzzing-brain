@@ -114,6 +114,8 @@ def _event_text(item: dict) -> str:
         return f"Saved {item.get('crash_class', 'crash')} in {item.get('lg', '')}"
     if kind == "coverage_push":
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
+    if kind == "coverage_continued":
+        return f"{item.get('lg', '')}: retained measured coverage from the previous run"
     if kind == "coverage_interleave":
         return f"{item.get('lg', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
     if kind == "coverage_push_pending":

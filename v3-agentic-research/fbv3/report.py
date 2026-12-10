@@ -143,6 +143,10 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     refusal = json.loads(refusal_rows[0]["value"]) if refusal_rows else None
     continuation_rows = store._rows("SELECT value FROM run_metadata WHERE key='continuation_imported'")
     try:
+        continued_coverage = json.loads((Path(store.run_dir) / "results/continuation.json").read_text()).get("coverage_profiles") or {}
+    except (OSError, ValueError, AttributeError):
+        continued_coverage = {}
+    try:
         source_info = json.loads((Path(store.run_dir) / "results/source.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, AttributeError):
         source_info = {}
@@ -167,6 +171,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "run_id": run.get("id", store.run_id),
         "parent_run_id": json.loads(run.get("task") or "{}").get("parent_run_id", ""),
         "continued_hypotheses": int(continuation_rows[0]["value"]) if continuation_rows else 0,
+        "continued_coverage": continued_coverage,
         "name": run.get("name", ""),
         "project": json.loads(run.get("task") or "{}").get("project", ""),
         "language": json.loads(run.get("task") or "{}").get("language", ""),
@@ -273,6 +278,8 @@ def render(summary: dict) -> str:
         lines.append("continued from: " + s["parent_run_id"])
         if s.get("continued_hypotheses"):
             lines.append(f"unfinished hypotheses carried forward for verification: {s['continued_hypotheses']}")
+        if s.get("continued_coverage"):
+            lines.append("measured coverage retained for: " + ", ".join(sorted(s["continued_coverage"])))
     if s.get("provider_refusal"):
         from fbv3.display import refusal_notice
         lines.insert(0, refusal_notice(s["provider_refusal"]))
@@ -438,6 +445,9 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         L.append(f"- continued from run: `{summary['parent_run_id']}`")
         if summary.get("continued_hypotheses"):
             L.append(f"- unfinished hypotheses: {summary['continued_hypotheses']} ([provenance](results/continuation.json))")
+        if summary.get("continued_coverage"):
+            L.append("- measured coverage retained for: " + ", ".join(sorted(summary["continued_coverage"]))
+                     + " ([provenance](results/continuation.json))")
     L.append("")
 
     crashes = store.crashes()

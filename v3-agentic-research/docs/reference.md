@@ -107,7 +107,11 @@ their original records in `results/continuation.json`. A previous verdict or PoC
 claim is never treated as proof in the new run. Completed finder analyses are
 reused only when the saved source-content fingerprint and target binary hash
 both match. Use `--set directed.reuse_completed_analysis=false` to analyze those
-functions again. If source integration
+functions again. The continuation also retains cumulative LLVM coverage when
+the source fingerprint and coverage binary are identical. Its next measurement
+merges new execution evidence with that saved profile; changed binaries start
+fresh. Profile hashes and origins are recorded in `results/continuation.json`.
+If source integration
 was interrupted before any build passed, it restarts the original stages from
 the saved source and latest build draft. Use `resume RUN --restart` to request
 that fresh integration explicitly; all build and instrumentation gates run again.

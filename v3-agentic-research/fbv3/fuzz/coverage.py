@@ -50,10 +50,14 @@ class FunctionRow:
         return asdict(self)
 
 
+def measurement_key(coverage_binary: str, corpus_dir: str) -> str:
+    return hashlib.sha256((coverage_binary + "\0" + corpus_dir).encode()).hexdigest()[:16]
+
+
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
                   replay_seconds: int = 300, *, cumulative: bool = False) -> str:
     selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
-    key = hashlib.sha256((coverage_binary + "\0" + corpus_dir).encode()).hexdigest()[:16]
+    key = measurement_key(coverage_binary, corpus_dir)
     selection_state = str(PurePosixPath(prof_dir).parent / ("selection-" + key + ".json"))
     cache_base = str(PurePosixPath(prof_dir).parent / ("profile-" + key))
     return f"""

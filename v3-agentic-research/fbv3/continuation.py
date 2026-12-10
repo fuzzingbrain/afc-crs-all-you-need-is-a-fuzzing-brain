@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -10,6 +11,8 @@ from pathlib import Path
 from fbv3 import report
 from fbv3.config import ConfigError, Target, Task
 from fbv3.store import Store
+
+logger = logging.getLogger(__name__)
 
 
 def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), output: str = "",
@@ -215,11 +218,66 @@ def import_pending(task: Task, store: Store, groups) -> int:
                   "parent_status": row["status"], "vh_id": identifier, "lg": row["lg"], "record": row}
         imported.append(origin)
         store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
+    coverage = _preserve_coverage(root, Path(store.run_dir), groups) if source_unchanged else {}
+    for name, metadata in coverage.items():
+        store.emit("coverage_continued", lg=name, **metadata)
+        logger.info("%s: retained measured LLVM coverage from the previous run", name)
     record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported,
-              "source_unchanged": source_unchanged, "completed_functions": reused}
+              "source_unchanged": source_unchanged, "completed_functions": reused, "coverage_profiles": coverage}
     atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
     return len(imported)
+
+
+def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
+    """Retain real indexed profiles only for an identical coverage binary."""
+    import os
+    import shutil
+    import tempfile
+    from fbv3.files import atomic_text
+    from fbv3.fuzz.coverage import measurement_key
+    from fbv3.triage import sha256
+
+    retained = {}
+    for group in groups:
+        temporary = ""
+        if not getattr(group, "coverage_out", None) or Path(group.name).name != group.name or Path(group.binary).name != group.binary:
+            continue
+        try:
+            prior = root / "lg" / group.name / "out/coverage" / group.binary
+            current = Path(group.coverage_out) / group.binary
+            if not prior.is_file() or prior.is_symlink() or not prior.resolve().is_relative_to(root) or not current.is_file():
+                continue
+            binary_sha = sha256(prior)
+            if sha256(current) != binary_sha:
+                continue
+            key = measurement_key("/ws/out/coverage/" + group.binary, "/ws/fuzz/global/corpus")
+            prefix = "profile-" + key
+            name = prefix + "-" + binary_sha + ".profdata"
+            source = root / "lg" / group.name / "coverage" / name
+            if not source.is_file() or source.is_symlink() or not source.resolve().is_relative_to(root):
+                continue
+            target = destination / "lg" / group.name / "coverage" / name
+            if not target.resolve().is_relative_to(destination.resolve()):
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            descriptor, temporary = tempfile.mkstemp(prefix=".fbv3-profile-", dir=target.parent)
+            with os.fdopen(descriptor, "wb") as output, source.open("rb") as saved:
+                shutil.copyfileobj(saved, output)
+            profile_sha = sha256(Path(temporary))
+            os.replace(temporary, target)
+            temporary = ""
+            atomic_text(target.parent / (prefix + ".current"), binary_sha + "\n")
+            # Imported corpus names and inode identities change. Start its
+            # scheduler afresh while retaining LLVM's measured execution data.
+            retained[group.name] = {"binary_sha256": binary_sha, "profile_sha256": profile_sha,
+                                    "profile": str(target.relative_to(destination)), "parent_profile": str(source)}
+        except OSError as exc:
+            logger.warning("%s: could not retain optional coverage profile: %s", group.name, exc)
+        finally:
+            if temporary:
+                Path(temporary).unlink(missing_ok=True)
+    return retained
 
 
 def _preserve_selection(root: Path, destination: Path, task: Task, groups) -> None:

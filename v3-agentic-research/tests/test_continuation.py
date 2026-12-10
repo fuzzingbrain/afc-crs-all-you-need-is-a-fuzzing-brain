@@ -371,3 +371,50 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     assert saved["source_unchanged"] == (changed not in ("source", "unknown_source"))
     assert (Path(task.output) / "results/program/analysis.json").exists() == saved["source_unchanged"]
     fresh.close()
+
+
+@pytest.mark.parametrize("changed", ["", "binary", "source", "unknown_source", "profile_link", "directory_link"])
+def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
+    import hashlib
+    from fbv3.fuzz.coverage import measurement_key
+    root = tmp_path / "old"
+    previous_run(root)
+    (root / "results").mkdir(exist_ok=True)
+    (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
+    binary_sha = hashlib.sha256(b"coverage").hexdigest()
+    name = "profile-" + measurement_key("/ws/out/coverage/fuzz", "/ws/fuzz/global/corpus") + "-" + binary_sha + ".profdata"
+    coverage = root / "lg/parser/coverage"
+    coverage.mkdir()
+    (coverage / name).write_bytes(b"saved indexed profile")
+    if changed in ("profile_link", "directory_link"):
+        outside = tmp_path / "outside"
+        shutil.move(str(coverage), outside)
+        if changed == "directory_link":
+            coverage.symlink_to(outside, target_is_directory=True)
+        else:
+            coverage.mkdir()
+            (coverage / name).symlink_to(outside / name)
+    task = continuation.prepare(root, output=str(tmp_path / "new"))
+    if changed == "binary":
+        replacement = tmp_path / "rebuilt"
+        replacement.mkdir()
+        (replacement / "fuzz").write_bytes(b"new instrumented binary")
+        task.prebuilt[0].coverage_out = str(replacement)
+    fresh = Store(Path(task.output))
+    fresh.start_run(task.name, task.to_dict())
+    metadata = Path(task.output) / "results/source.json"
+    metadata.parent.mkdir(parents=True, exist_ok=True)
+    if changed != "unknown_source":
+        metadata.write_text(json.dumps({"source_content_sha256": "different" if changed == "source" else "original"}))
+    continuation.import_pending(task, fresh, task.prebuilt)
+    saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
+    retained = saved["coverage_profiles"]
+    assert bool(retained) == (not changed)
+    if not changed:
+        item = retained["parser"]
+        assert item["binary_sha256"] == binary_sha
+        assert (Path(task.output) / item["profile"]).read_bytes() == b"saved indexed profile"
+        assert item["profile_sha256"] == hashlib.sha256(b"saved indexed profile").hexdigest()
+        from fbv3 import report
+        assert "measured coverage retained for: parser" in report.render(report.summarize(fresh))
+    fresh.close()
