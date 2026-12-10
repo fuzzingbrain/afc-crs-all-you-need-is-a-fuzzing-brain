@@ -190,7 +190,9 @@ class IntegrateStage:
                                            stopped=self.pool.stopped)
         if err:
             return ({"stage": "coverage_export", "error": err},
-                    "The coverage build produced no usable coverage data: " + err[:1200])
+                    "The coverage build produced no usable coverage data: " + err[:1200]
+                    + "\nKeep $CFLAGS/$CXXFLAGS on the final compiler link command as well as compilation, "
+                      "and link $LIB_FUZZING_ENGINE. A fixed -fsanitize=address link can omit the LLVM profile runtime.")
         files = sorted({r.file for r in rows})
         if not rows:
             return ({"stage": "instrumentation", "functions": 0},

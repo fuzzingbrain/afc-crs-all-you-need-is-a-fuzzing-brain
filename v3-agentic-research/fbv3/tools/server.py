@@ -922,6 +922,7 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     else:
         reply["binary_container"] = rec["binary_container"]
         reply["note"] = ("it builds. Before you submit, make sure the LIBRARY was compiled with $CFLAGS "
+                         "and the final link retains $CFLAGS/$CXXFLAGS and $LIB_FUZZING_ENGINE "
                          "-- a build that only instruments the harness passes this step and then finds "
                          "nothing, and the gate after you submit will reject it. Run smoke_test with the "
                          "actual resource limits before submit_build.")

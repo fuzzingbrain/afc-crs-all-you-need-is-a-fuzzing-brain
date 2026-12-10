@@ -116,6 +116,12 @@ Concretely: pass ``$CFLAGS`` / ``$CXXFLAGS`` into the build system
 (``CC=$CC CFLAGS="$CFLAGS" ./configure``, ``cmake
 -DCMAKE_C_FLAGS="$CFLAGS"``, ``make CFLAGS="$CFLAGS"``), prefer a static
 library, and disable shared libraries where the build system allows it.
+Keep the supplied flags on the final link command too, for example
+``$CXX $CXXFLAGS harness.o libproject.a $LIB_FUZZING_ENGINE -o "$OUT/target"``.
+Compiling coverage-instrumented objects and then linking with a hard-coded
+``-fsanitize=address`` can produce a runnable binary that never writes LLVM
+profiles. Use the supplied compiler flags and engine for every sanitizer;
+do not replace them with a fixed ASan or libFuzzer command.
 If the target needs runtime data beyond its binary, shared libraries, dictionary,
 and seed corpus, place those assets under ``$OUT`` and write
 ``$OUT/<binary>.runtime.json`` with
