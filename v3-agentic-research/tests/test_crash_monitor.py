@@ -277,6 +277,24 @@ def test_same_named_functions_in_distinct_files_are_not_a_recursion_cycle():
     assert recursion_cycle(trace) == []
 
 
+def test_long_diagnostics_keep_recursive_identity_after_reopening_the_run(tmp_path):
+    from fbv3 import triage
+    helpers = ''.join(f"    #{i} 0x123 in helper{i} /src/helpers.c:{20+i}:1\n" for i in range(3))
+    original = STACK_OVERFLOW_A.replace("\n", "\n" + helpers, 1) + "diagnostic detail\n" * 1000
+    m, store = monitor(tmp_path)
+    m.handle("global", artifact(tmp_path), output=original)
+    store.close()
+    with_store = Store(tmp_path / "run")
+    try:
+        saved = with_store.crashes()[0]
+        assert "skip_array_like" not in saved["output_tail"]
+        assert not any(frame[0] == "skip_array_like<char>" for frame in saved["top_frames"])
+        assert triage.same_fault(saved, STACK_OVERFLOW_B, 1)
+        assert not triage.same_fault(saved, STACK_OVERFLOW_B.replace("toml11/", "another/"), 1)
+    finally:
+        with_store.close()
+
+
 def test_recursion_groups_keep_same_named_functions_in_separate_modules(tmp_path):
     from fbv3 import report, triage
     from fbv3.fuzz.signature import recursion_locations

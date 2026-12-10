@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS crashes (
   crash_class TEXT, source TEXT, vh_id TEXT, artifact TEXT, top_frames TEXT, cycle TEXT, output_tail TEXT,
   created_at REAL NOT NULL, UNIQUE (lg, signature_short)
 );
+CREATE TABLE IF NOT EXISTS crash_context (crash_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS seeds (
   lg TEXT NOT NULL, session TEXT, role TEXT, sha1 TEXT NOT NULL, size INTEGER,
   corpus TEXT, created_at REAL NOT NULL
@@ -335,13 +336,18 @@ class Store:
             if not new:
                 cid = self._rows("SELECT id FROM crashes WHERE lg=? AND signature_short=?",
                                  (lg, signature_short))[0]["id"]
+            elif "recursion_locations" in f:
+                self._x("INSERT INTO crash_context (crash_id,data) VALUES (?,?)",
+                        (cid, json.dumps({"recursion_locations": f["recursion_locations"]})))
         if new:
             self.emit("crash", lg=lg, crash_id=cid, signature=signature_short, crash_class=f.get("crash_class"),
                       source=f.get("source"), vh_id=f.get("vh_id"))
         return cid, new
 
     def crashes(self, lg: str | None = None) -> list[dict]:
-        rows = self._rows("SELECT * FROM crashes" + (" WHERE lg=?" if lg else "") + " ORDER BY created_at",
+        rows = self._rows("SELECT crashes.*, crash_context.data AS context_data FROM crashes "
+                          "LEFT JOIN crash_context ON crash_context.crash_id=crashes.id" +
+                          (" WHERE lg=?" if lg else "") + " ORDER BY created_at",
                           (lg,) if lg else ())
         for r in rows:
             # A run recorded before a column existed still has to be readable:
@@ -349,6 +355,9 @@ class Store:
             # traceback on one that predates a schema change.
             r["top_frames"] = json.loads(r.get("top_frames") or "[]")
             r["cycle"] = json.loads(r.get("cycle") or "[]")
+            context = json.loads(r.pop("context_data") or "{}")
+            if "recursion_locations" in context:
+                r["recursion_locations"] = context["recursion_locations"]
             if r.get("artifact"):
                 r["artifact"] = str(self.resolve_saved_path(r["artifact"]))
         return rows
