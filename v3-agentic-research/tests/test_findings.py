@@ -68,3 +68,16 @@ def test_finding_paths_and_retriage_hints_use_the_host_workspace(monkeypatch):
     result = findings.inspect_record({"id": "f", "status": "needs_review"}, Path("/workspace/runs/example"))
     assert result["report"] == r"C:\Users\Owner\FBv3\runs\example\results\findings\f\report.md"
     assert r"C:\Users\Owner\FBv3\runs\example" in result["next_step"]
+
+
+def test_individual_finding_explains_verified_impact_without_terminal_controls(tmp_path, capsys):
+    from report_contract import verification_evidence
+    item = {**verification_evidence(), "id": "known", "status": "confirmed", "upstream_status": "known_issue",
+            "reason": "Existing report", "analysis": {"title": "Parser\x1b[2J report"}}
+    item["security_impact"]["limitations"] = "No code execution\x1b[31m demonstrated."
+    saved(tmp_path, [item])
+    assert cli.main(["findings", str(tmp_path), "known"]) == 0
+    output = capsys.readouterr().out
+    assert "decision: Held" in output and "security impact: Credible: memory corruption" in output
+    assert "observed effect:" in output and "limitations:" in output
+    assert "\x1b" not in output

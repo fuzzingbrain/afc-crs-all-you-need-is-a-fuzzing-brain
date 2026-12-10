@@ -146,12 +146,15 @@ def _events(root: Path) -> list[dict]:
 
 def _finding(root: Path, record: dict) -> dict:
     from fbv3 import report
+    from fbv3.security_impact import summary as impact_summary
     ready = report.reportability(record)
     name = record.get("report") or f"results/findings/{record.get('id', '')}/report.md"
     path = _safe_session(root, "", str(name))
     location = path.relative_to(root).as_posix() if path and path.is_file() else ""
     return {"id": record.get("id", ""), "status": record.get("status", "needs_review"),
             "reportable": ready["reportable"], "readiness": ready["readiness"],
+            "decision": report.READINESS_LABELS[ready["readiness"]],
+            "impact": impact_summary(record.get("security_impact"), verified=ready["checks"]["security_impact"]),
             "title": (record.get("analysis") or {}).get("title") or record.get("id", ""),
             "reason": record.get("reason") or "", "upstream": report.upstream_links(record),
             "report": absolute_path(path) if location else "", "report_relative": location}
@@ -324,7 +327,7 @@ def render(value: dict) -> str:
               metric(t.get("corpus")), metric(t.get("exec_s"))] for t in value["targets"]], (22, 10, 13, 13, 8, 10)))
     if value["findings"]:
         lines.append(_table(("Finding", "Decision", "Title"),
-            [[item["id"], item.get("readiness") or item["status"], item["title"]]
+            [[item["id"], item.get("decision") or item["status"], item["title"]]
              for item in value["findings"][:10]], (28, 16, 42)))
         for item in value["findings"][:10]:
             if item.get("report"):
@@ -363,7 +366,8 @@ def render_html(value: dict) -> str:
             title = '<a href="' + text(quote(finding["report_relative"], safe="/")) + '">' + title + '</a>'
         upstream = ' · '.join('<a href="' + text(item["url"]) + '">' + text(item["title"]) + '</a>' for item in finding.get("upstream") or [])
         finding_rows.append('<tr><td>' + title + '<br><small>' + text(finding["id"]) + '</small></td><td>'
-            + text(finding.get("readiness") or finding["status"]) + '</td><td>' + (upstream or '—') + '</td></tr>')
+            + text(finding.get("decision") or finding["status"]) + '<br><small>'
+            + text((finding.get("impact") or {}).get("label", "")) + '</small></td><td>' + (upstream or '—') + '</td></tr>')
     findings = ('<h2>Findings reviewed so far</h2><div class="table"><table><thead><tr><th>Finding</th><th>Decision</th><th>Upstream</th></tr></thead><tbody>'
                 + ''.join(finding_rows) + '</tbody></table></div>' if finding_rows else '')
     remaining = f' · {duration(value["remaining_seconds"])} left' if value["remaining_seconds"] is not None else ''

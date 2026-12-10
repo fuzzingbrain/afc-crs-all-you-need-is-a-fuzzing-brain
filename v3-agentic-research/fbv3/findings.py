@@ -32,6 +32,7 @@ CHECK_NAMES = {
 
 
 def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
+    from fbv3.security_impact import summary as impact_summary
     data = rec.get("analysis") or {}
     relative = rec.get("report") or f"results/findings/{rec['id']}/report.md"
     location = (absolute_path(root) + "!/" + relative if root.is_file() else
@@ -40,6 +41,7 @@ def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
               "status": rec.get("status", ""), "upstream_status": rec.get("upstream_status", ""),
               "reason": rec.get("reason", ""), "report": location,
               "tracked_upstream": rec.get("tracked_upstream") or [], **report.reportability(rec)}
+    result["impact"] = impact_summary(rec.get("security_impact"), verified=result["checks"]["security_impact"])
     import hashlib
     statements = rec.get("upstream_feedback") or []
     answers = {item.get("feedback_id"): item for item in
@@ -109,6 +111,7 @@ def saved_findings(path: Path, *, deadline: float | None = None):
 
 def command(args) -> int:
     from fbv3.cli import _budget_seconds
+    from fbv3.terminal_summary import _clean
     deadline = time.monotonic() + _budget_seconds(args.budget)
     with saved_findings(Path(args.run_dir), deadline=deadline) as (rows, root, editable):
         if args.finding:
@@ -124,23 +127,28 @@ def command(args) -> int:
             print(json.dumps(records, indent=2, ensure_ascii=False))
         elif args.finding and records:
             record = records[0]
-            print(f"{record['id']}: {record['title']}\nstatus: {record['status']}"
-                  + (f"; upstream {record['upstream_status']}" if record['upstream_status'] else ""))
+            print(f"{_clean(record['id'])}: {_clean(record['title'])}\nstatus: {_clean(record['status'])}"
+                  + (f"; upstream {_clean(record['upstream_status'])}" if record['upstream_status'] else ""))
             if record["reason"]:
-                print(record["reason"])
+                print(_clean(record["reason"]))
+            print("decision: " + report.READINESS_LABELS[record["readiness"]])
+            print("security impact: " + record["impact"]["label"])
+            if record["impact"]["verified"]:
+                print("observed effect: " + _clean(record["impact"]["observed_effect"]))
+                print("limitations: " + _clean(record["impact"]["limitations"]))
             for key, passed in record["checks"].items():
                 state = "pass" if passed else "blocked" if key == "new_upstream_issue" or record["readiness"] == "resolved" else "pending"
                 print(f"[{state:7}] {CHECK_NAMES[key]}")
             if record["feedback"]["total"]:
                 print(f"maintainer feedback: {record['feedback']['answered']}/{record['feedback']['total']} individually answered")
                 if record["feedback"]["unanswered"]:
-                    print("unanswered IDs: " + ", ".join(record["feedback"]["unanswered"]))
-            print(f"report: {record['report']}\nnext: {record['next_step']}")
+                    print("unanswered IDs: " + ", ".join(_clean(item) for item in record["feedback"]["unanswered"]))
+            print(f"report: {_clean(record['report'])}\nnext: {_clean(record['next_step'])}")
         elif records:
             print(f"{'READY':5} {'STATUS':18} {'UPSTREAM':16} FINDING")
             for record in records:
-                print(f"{'yes' if record['reportable'] else 'no':5} {record['status']:18} "
-                      f"{record['upstream_status'] or '-':16} {record['id']}")
+                print(f"{'yes' if record['reportable'] else 'no':5} {_clean(record['status']):18} "
+                      f"{_clean(record['upstream_status']) or '-':16} {_clean(record['id'])}")
             print("Inspect a finding: " + cli_command("findings", absolute_path(root), "FINDING_ID"))
         else:
             print("No matching triaged findings.")

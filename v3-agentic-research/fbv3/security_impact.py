@@ -6,6 +6,9 @@ CHECKS = frozenset(("attacker_control", "production_path", "security_consequence
 IMPACTS = frozenset(("memory_corruption", "information_disclosure", "denial_of_service",
                     "code_execution", "authorization_bypass", "integrity_violation"))
 FIELDS = ("attacker_input", "entry_point", "trust_boundary", "preconditions", "observed_effect", "limitations")
+IMPACT_LABELS = {"memory_corruption": "memory corruption", "information_disclosure": "information disclosure",
+                "denial_of_service": "denial of service", "code_execution": "code execution",
+                "authorization_bypass": "authorization bypass", "integrity_violation": "integrity violation"}
 
 
 def validate(value: dict) -> dict:
@@ -45,3 +48,18 @@ def passed(value) -> bool:
     except (ValueError, TypeError):
         return False
     return value["decision"] in ("demonstrated", "credible")
+
+
+def summary(value, *, verified: bool) -> dict:
+    """Present the saved assessment without upgrading an unverified claim."""
+    value = value if isinstance(value, dict) else {}
+    decision = value.get("decision") if value.get("decision") in (
+        "demonstrated", "credible", "needs_review", "not_security") else "needs_review"
+    types = list(dict.fromkeys(item for item in value.get("impact_types", [])
+                              if isinstance(item, str) and item in IMPACTS)) if isinstance(value.get("impact_types"), list) else []
+    verified = bool(verified and passed(value))
+    label = (decision.capitalize() + ": " + ", ".join(IMPACT_LABELS[item] for item in types) if verified else
+             "Assessed as not security" if decision == "not_security" else "Needs independent review")
+    return {"decision": decision, "types": types, "verified": verified, "label": label,
+            **{key: value[key] if isinstance(value.get(key), str) else ""
+               for key in ("observed_effect", "limitations")}}

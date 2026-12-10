@@ -96,3 +96,42 @@ def test_stale_local_page_explains_how_to_inspect_work_without_inventing_a_failu
                 browser.close()
     finally:
         store.close()
+
+
+def test_customer_can_filter_reportable_held_and_resolved_findings_in_the_local_summary(tmp_path):
+    browser_api = pytest.importorskip("playwright.sync_api")
+    from fbv3 import summary_ui
+    from report_contract import verification_evidence
+    def finding(name, **changes):
+        return {**verification_evidence(), "id": name, "status": "confirmed",
+                "analysis": {"title": name + " parser finding"}, **changes}
+    rows = [finding("ready"), finding("known", upstream_status="known_issue"),
+            finding("pending", security_impact={}), finding("resolved", status="duplicate")]
+    page_file = summary_ui.write({"name": "Review queue", "triage": {"findings": rows}}, tmp_path)
+    with browser_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1200, "height": 900})
+            page.goto(page_file.as_uri())
+            visible = page.locator("tr[data-finding]:visible")
+            browser_api.expect(visible).to_have_count(4)
+            for selection, expected in (("ready", "ready parser"), ("held", "known parser"),
+                                        ("needs_review", "pending parser"), ("resolved", "resolved parser")):
+                page.get_by_role("combobox", name="Show findings", exact=True).select_option(selection)
+                browser_api.expect(visible).to_have_count(1)
+                browser_api.expect(visible).to_contain_text(expected)
+            page.get_by_role("combobox", name="Show findings", exact=True).select_option("held")
+            browser_api.expect(visible).to_contain_text("Credible: memory corruption")
+            browser_api.expect(visible).to_contain_text("Triage: confirmed")
+            screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
+            if screenshots:
+                destination = Path(screenshots)
+                destination.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(destination / "summary-desktop.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+            browser_api.expect(visible).to_have_count(1)
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            if screenshots:
+                page.screenshot(path=str(destination / "summary-mobile.png"), full_page=True)
+        finally:
+            browser.close()

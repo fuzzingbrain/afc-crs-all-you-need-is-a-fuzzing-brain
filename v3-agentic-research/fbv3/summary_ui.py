@@ -25,16 +25,18 @@ def upstream_html(finding: dict) -> str:
 def render(summary: dict) -> str:
     from fbv3.html_report import _link
     from fbv3.findings import CHECK_NAMES
+    from fbv3.security_impact import summary as impact_summary
     findings = (summary.get("triage") or {}).get("findings") or []
     rows = []
     for finding in findings:
         fid = str(finding.get("id", ""))
         title = (finding.get("analysis") or {}).get("title") or fid
         ready = report.reportability(finding)
+        impact = impact_summary(finding.get("security_impact"), verified=ready["checks"]["security_impact"])
         status = finding.get("status") or "needs_review"
         upstream = report.upstream_links(finding)
         search = text(' '.join(str(v) for v in (fid, title, status, finding.get("reason", ""),
-                      finding.get("upstream_status", ""), *(i["url"] for i in upstream))).lower())
+                      finding.get("upstream_status", ""), impact["label"], *(i["url"] for i in upstream))).lower())
         checks = (("Harness", ready["checks"]["harness_replay"]),
                   ("Stable", ready["checks"]["stable_replay"]),
                   ("Production", ready["checks"]["production_reproduction"]),
@@ -43,14 +45,20 @@ def render(summary: dict) -> str:
         verification = ''.join(f'<span class="check {"pass" if passed else "pending"}">{text(label)}: '
                                f'{"passed" if passed else "pending"}</span>' for label, passed in checks)
         reason = finding.get("reason") or "No additional review notes."
-        gates = ', '.join(CHECK_NAMES.get(key, key.replace('_', ' ')) for key in ready["blocked_by"])
+        gates = ', '.join(CHECK_NAMES.get(key, key.replace('_', ' ')) for key in ready["blocked_by"]
+                          if key != "new_upstream_issue")
+        gate_note = ("Submission held: an existing upstream issue or disposition is recorded. "
+                     if "new_upstream_issue" in ready["blocked_by"] else "")
+        if gates:
+            gate_note += "Unmet checks: " + gates + "."
         relative = finding.get("report") or f"results/findings/{fid}/report.md"
         rows.append(f'<tr data-finding data-search="{search}" data-ready="{str(ready["reportable"]).lower()}" '
+            f'data-readiness="{ready["readiness"]}" '
             f'data-known="{str(bool(upstream) or finding.get("upstream_status") == "known_issue").lower()}">'
-            f'<td data-label="Finding"><strong>{text(title)}</strong><small>{text(fid)}</small></td>'
+            f'<td data-label="Finding"><strong>{text(title)}</strong><small>{text(fid)}</small><small>{text(impact["label"])}</small></td>'
             f'<td data-label="Decision"><span class="badge {"good" if ready["reportable"] else "hold"}">'
-            f'{"Reportable" if ready["reportable"] else text(status)}</span><p>{text(reason)}</p>'
-            f'<small>{text(gates)}</small></td><td data-label="Verification">{verification}</td>'
+            f'{text(report.READINESS_LABELS[ready["readiness"]])}</span><small>Triage: {text(status)}</small><p>{text(reason)}</p>'
+            f'<small>{text(gate_note.strip())}</small></td><td data-label="Verification">{verification}</td>'
             f'<td data-label="Upstream" class="upstream">{upstream_html(finding)}</td>'
             f'<td data-label="Report">{_link(relative, "Open report")}<code class="path">'
             f'{text(report.finding_path(summary, finding))}</code></td></tr>')
@@ -69,15 +77,16 @@ def render(summary: dict) -> str:
             + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
             '<p class="links"><a href="report.html">Detailed review</a><a href="report.md">Markdown report</a>'
             '<a href="result.json">Result JSON</a>' + architecture_link + '</p><h2>Findings</h2>'
-            '<div class="filters"><label>Search <input id="search" type="search" placeholder="Finding, reason or upstream URL"></label>'
-            '<label>Show <select id="filter"><option value="all">All findings</option><option value="ready">Reportable</option>'
-            '<option value="pending">Needs attention</option><option value="known">Upstream linked</option></select></label>'
+            '<div class="filters"><label>Search <input id="search" type="search" aria-label="Search findings" placeholder="Finding, reason or upstream URL"></label>'
+            '<label>Show <select id="filter" aria-label="Show findings"><option value="all">All findings</option><option value="ready">Reportable</option>'
+            '<option value="needs_review">Needs review</option><option value="held">Held</option>'
+            '<option value="resolved">Resolved</option><option value="known">Upstream linked</option></select></label>'
             '<span id="count" role="status"></span></div><div class="table"><table><thead><tr>'
             '<th>Finding</th><th>Decision</th><th>Verification</th><th>Upstream</th><th>Report</th></tr></thead><tbody>'
             + (''.join(rows) or '<tr><td colspan="5">No triaged findings were recorded.</td></tr>')
             + '</tbody></table></div><footer>Saved evidence stays beside this page. Refresh with <code>fbv3 summary RUN_DIR --html</code>.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0}a,code,p,small,strong{overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.card span,small,footer{color:var(--muted)}.links{display:flex;flex-wrap:wrap;gap:18px}.filters{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0}.filters label{display:flex;align-items:center;gap:8px}input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:9px;max-width:100%}input{width:280px}.table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:white}table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}th,td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f8;font-size:12px}th:nth-child(1){width:20%}th:nth-child(2){width:27%}th:nth-child(3){width:15%}th:nth-child(4){width:18%}th:nth-child(5){width:20%}td small,.check,.upstream a,.upstream span,.path{display:block;margin-top:7px}.path{white-space:pre-wrap;word-break:break-word}td p{margin:9px 0}.badge{display:inline-block;padding:3px 8px;border-radius:5px;font-weight:700;font-size:12px}.good{color:#176b44;background:#e4f5ea}.hold{color:#805600;background:#fff2d6}.pass{color:#176b44}.pending{color:#805600}footer{margin-top:24px}[hidden]{display:none!important}@media(max-width:700px){thead{display:none}table,tbody,tr,td{display:block;width:100%}td{border:0;padding:8px 14px}td[data-label]:before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:4px}tr{padding:10px 0;border-bottom:1px solid var(--line)}.filters{align-items:stretch;flex-direction:column}.filters label{flex-wrap:wrap}input{width:100%}}'''
-    script = '''const search=document.getElementById('search'),select=document.getElementById('filter');function filter(){let count=0;const q=search.value.toLowerCase(),mode=select.value;document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(mode==='ready'&&e.dataset.ready!=='true')||(mode==='pending'&&e.dataset.ready==='true')||(mode==='known'&&e.dataset.known!=='true');if(!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);select.addEventListener('change',filter);filter();'''
+    script = '''const search=document.getElementById('search'),select=document.getElementById('filter');function filter(){let count=0;const q=search.value.toLowerCase(),mode=select.value;document.querySelectorAll('[data-finding]').forEach(e=>{e.hidden=!e.dataset.search.includes(q)||(mode==='known'?e.dataset.known!=='true':mode!=='all'&&e.dataset.readiness!==mode);if(!e.hidden)count++;});document.getElementById('count').textContent=count+' visible';}search.addEventListener('input',filter);select.addEventListener('change',filter);filter();'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             f'<title>{text(summary.get("name") or "Run")} summary — FBv3</title><style>{ui.CSS}{css}</style></head>'

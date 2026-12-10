@@ -78,9 +78,10 @@ security refusal stops the run immediately and preserves the evidence.
 The output directory contains `report.md`, `report.html`, `summary.html`,
 `result.json`, and the complete `results/` evidence directory. Each finding has
 its own report, crash inputs, build/replay scripts, source locations, sanitizer
-logs, upstream links, and a clear **reportable / needs review / resolved** decision.
+logs, upstream links, and a clear **reportable / needs review / held / resolved** decision.
 A crash is reportable only after independent reproduction, a source-cited review
 of attacker control and practical security impact, and the upstream checks pass.
+Confirmed issues already known upstream are held with their existing links.
 An incomplete scan or a run with no findings is shown as
 such.
 

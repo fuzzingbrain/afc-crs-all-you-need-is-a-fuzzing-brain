@@ -41,6 +41,7 @@ def _table(headers, rows, widths) -> str:
 
 def data(summary: dict) -> dict:
     from fbv3 import report
+    from fbv3.security_impact import summary as impact_summary
     from fbv3.display import absolute_path
     from fbv3.triage import needs_retriage
     findings = (summary.get("triage") or {}).get("findings") or []
@@ -56,6 +57,7 @@ def data(summary: dict) -> dict:
                      "status": finding.get("status") or "needs_review", "reason": finding.get("reason") or "",
                      "report": report.finding_path(summary, finding), "reportable": ready["reportable"],
                      "readiness": ready["readiness"],
+                     "impact": impact_summary(finding.get("security_impact"), verified=ready["checks"]["security_impact"]),
                      "blocked_by": ready["blocked_by"], "upstream_status": finding.get("upstream_status") or "",
                      "upstream": report.upstream_links(finding),
                      "verification": {"harness": ready["checks"]["harness_replay"],
@@ -140,6 +142,7 @@ def data(summary: dict) -> dict:
 
 def render(summary: dict, *, width: int | None = None) -> str:
     from fbv3.findings import CHECK_NAMES
+    from fbv3.report import READINESS_LABELS
     result = data(summary)
     width = max(60, min(width or shutil.get_terminal_size((100, 24)).columns, 140))
     counts = result["counts"]
@@ -207,22 +210,25 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append("No triaged findings were recorded.")
         return "\n".join(lines + actions)
     wide = width >= 100
-    headers = ["#", "Finding", "Status", "H S P R I"] + (["Upstream"] if wide else [])
+    headers = ["#", "Finding", "Decision", "H S P R I"] + (["Upstream"] if wide else [])
     fixed = [3, 18, 9] + ([15] if wide else [])
     name_width = max(12, width - sum(fixed) - 3 * len(headers) - 1)
     widths = [3, name_width, 18, 9] + ([15] if wide else [])
     rows = []
     for number, item in enumerate(result["findings"], 1):
         evidence = " ".join("Y" if passed else "-" for passed in item["verification"].values())
-        rows.append([number, item["id"], item["status"], evidence] + ([item["upstream_status"] or "-"] if wide else []))
+        rows.append([number, item["id"], READINESS_LABELS[item["readiness"]], evidence] + ([item["upstream_status"] or "-"] if wide else []))
     lines += ["", "FINDINGS", _table(headers, rows, widths),
               "H = harness, S = stable replay, P = production, R = independent review, I = security impact; Y = passed."]
     for number, item in enumerate(result["findings"], 1):
         lines += ["", f"[{number}] {_clean(item['id'])}"]
         if item["title"]:
             lines.append(textwrap.fill(_clean(item["title"]), width, initial_indent="    ", subsequent_indent="    "))
-        lines.append("    Decision: " + ("reportable" if item["reportable"] else _clean(item["status"]))
+        lines.append("    Decision: " + READINESS_LABELS[item["readiness"]] + "; triage " + _clean(item["status"])
                      + ("; upstream " + _clean(item["upstream_status"]) if item["upstream_status"] else ""))
+        if item["impact"]["verified"] or item["impact"]["decision"] == "not_security":
+            lines.append(textwrap.fill("Security impact: " + item["impact"]["label"], width,
+                                       initial_indent="    ", subsequent_indent="    "))
         if item["reason"]:
             lines.append(textwrap.fill("Reason: " + _clean(item["reason"]), width, initial_indent="    ", subsequent_indent="    "))
         if item["blocked_by"]:

@@ -87,6 +87,18 @@ def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_
     assert "https://github.com/example/project/pull/12" in output
 
 
+def test_confirmed_known_security_bug_is_clearly_held_in_the_customer_summary(tmp_path):
+    from report_contract import verification_evidence
+    item = {**verification_evidence(), "id": "known", "status": "confirmed", "upstream_status": "known_issue"}
+    summary = {"run_dir": str(tmp_path), "triage": {"findings": [item]}}
+    output = terminal_summary.render(summary)
+    assert "Decision: Held; triage confirmed; upstream known_issue" in output
+    assert "Security impact: Credible: memory corruption" in output
+    assert terminal_summary.data(summary)["findings"][0]["impact"]["verified"]
+    del item["security_impact"]["checks"]["feasibility"]
+    assert "Credible: memory corruption" not in terminal_summary.render(summary)
+
+
 def test_resolved_duplicate_does_not_appear_to_need_confirmation(tmp_path):
     from test_sarif import evidence
     item = {**evidence(), "id": "duplicate", "status": "duplicate", "upstream_status": "known_issue",

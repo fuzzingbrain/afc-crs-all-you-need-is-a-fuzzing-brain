@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 
 from fbv3.files import atomic_text
 
+READINESS_LABELS = {"ready": "Reportable", "needs_review": "Needs review", "held": "Held", "resolved": "Resolved"}
+
 
 def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
     """Group crashes that are one unbounded-recursion defect seen several ways.
