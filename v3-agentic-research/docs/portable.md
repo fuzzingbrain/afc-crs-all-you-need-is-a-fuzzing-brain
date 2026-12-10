@@ -37,14 +37,12 @@ cd fbv3/v3-agentic-research
 From `v3-agentic-research/`:
 
 ```bash
-mkdir -p targets
-git clone https://github.com/rxi/microtar targets/microtar
 ./fbv3.sh setup
 ./fbv3.sh login codex       # or: ./fbv3.sh login claude
-./fbv3.sh doctor
-./fbv3.sh scan targets/microtar --budget 20 --duration 600 -o runs/microtar
-./fbv3.sh view runs/microtar --report
-./fbv3.sh view runs/microtar --html
+./fbv3.sh doctor --smoke
+./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --budget 20 --duration 600 -o runs/first-scan
+./fbv3.sh open runs/first-scan
+./fbv3.sh findings runs/first-scan
 ```
 
 `./fbv3.sh --help` (or `.\fbv3.ps1 --help`) shows the launcher's top-level
@@ -70,8 +68,9 @@ retry's completion state separately.
 several images; subsequent runs reuse them. Login prints a URL/code that you
 open in your normal browser. One subscription is enough.
 The source argument may also be an HTTPS Git URL. For example,
-`./fbv3.sh scan https://github.com/rxi/microtar.git --revision master --budget 20`
-fetches that selected branch into the run. A tag or full commit works too;
+`./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20`
+fetches the repository's current default branch into the run. Use `--revision`
+to select a branch, tag, or full commit;
 without `--revision`, FBv3 selects the remote default branch. The fetched commit
 is retained with the report's source metadata. Git hooks and local Git
 configuration are not used by this checkout operation. To include a Git
@@ -115,13 +114,12 @@ and [Daybreak access information](https://help.openai.com/en/articles/20001258-o
 Open PowerShell in `v3-agentic-research/` after starting Docker Desktop:
 
 ```powershell
-New-Item -ItemType Directory -Force targets | Out-Null
-git clone https://github.com/rxi/microtar targets/microtar
 .\fbv3.ps1 setup
 .\fbv3.ps1 login codex
-.\fbv3.ps1 doctor
-.\fbv3.ps1 scan .\targets\microtar --budget 20 --duration 600 -o .\runs\microtar
-.\fbv3.ps1 view .\runs\microtar --report
+.\fbv3.ps1 doctor --smoke
+.\fbv3.ps1 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --budget 20 --duration 600 -o runs/first-scan
+.\fbv3.ps1 open runs/first-scan
+.\fbv3.ps1 findings runs/first-scan
 ```
 
 Use PowerShell 5.1 or newer. If your local script policy requires signed or

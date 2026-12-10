@@ -111,7 +111,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                    help="seed corpus directory (repeatable; copied into each target's corpus)")
     g = p.add_argument_group("how much")
     g.add_argument("--profile", choices=("auto", "standard", "small"), default=argparse.SUPPRESS,
-                   help="resource ceiling profile (auto checks Docker; small uses one worker and less memory)")
+                   help="resource ceiling profile (default auto checks Docker; small uses one worker and less memory)")
     g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
