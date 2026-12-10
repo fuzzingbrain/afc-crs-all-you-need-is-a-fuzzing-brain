@@ -228,11 +228,12 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             data = json.loads((root / "progress.json").read_text())
-            if data["phase"] == "directed" and data["targets"]:
+            if (data["phase"] == "directed" and data["targets"]
+                    and data["targets"][0]["functions_covered"] == 6):
                 break
             time.sleep(0.01)
         else:
-            pytest.fail("live page did not receive the new phase")
+            pytest.fail("live page did not receive the new phase and coverage")
         assert data["targets"][0]["analysed"] == 3
         assert data["targets"][0]["functions_covered"] == 6
         assert data["targets"][0]["corpus"] == 7
