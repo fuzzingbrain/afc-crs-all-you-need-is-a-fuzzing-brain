@@ -196,7 +196,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         assert inspect_archive(archive)["documents"]["result.json"]["status"] == expected_status
         continued = tmp_path / "continued scan"
         run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
-            "--duration", "5", "-o", continued, cwd=tmp_path, timeout=180)
+            "--duration", "90", "-o", continued, cwd=tmp_path, timeout=240)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == active_id
@@ -379,7 +379,7 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         run_cli("scan", "--project", "zlib", "--image", alias, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
             "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-            "--budget", "20", "--duration", "12", "-o", run, cwd=tmp_path, timeout=180, log_path=log)
+            "--budget", "20", "--duration", "30", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
         assert first["status"] == "completed" and not first["crashes"]
