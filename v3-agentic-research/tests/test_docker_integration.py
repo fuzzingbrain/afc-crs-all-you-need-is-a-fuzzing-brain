@@ -261,6 +261,56 @@ for i in $(seq 1 120); do : > /scratch/corpus/$i; done
     assert any(function["name"] == "deflate" and function["count"] > 0 for function in functions)
 
 
+def test_short_coverage_replays_advance_through_real_zlib_inputs():
+    import json
+    import shlex
+    from fbv3.fuzz.coverage import export_script
+
+    setup = '''set -eu
+cp -a /src/zlib/. /scratch/
+cd /scratch
+export CC=clang CFLAGS="-O0 -g -fprofile-instr-generate -fcoverage-mapping"
+./configure --static >/dev/null
+make -j1 libz.a >/dev/null
+clang $CFLAGS -DZ_SOLO -I. test/example.c libz.a -o /scratch/example
+mkdir /scratch/corpus
+python3 -c 'from pathlib import Path; [(Path("/scratch/corpus") / str(i)).touch() for i in range(4000)]'
+'''
+    for label in ("first", "second"):
+        script = export_script("/scratch/example", "/scratch/corpus", "/profiles/replay-" + label,
+                               max_inputs=4000, replay_seconds=2)
+        setup += "bash -lc " + shlex.quote(script) + f" >/scratch/{label}.json 2>/scratch/{label}.log\n"
+        setup += f"cp /profiles/selection-*.json /scratch/{label}-selection.json\n"
+    setup += '''python3 - <<'PY'
+import json
+from pathlib import Path
+result={}
+for label in ('first','second'):
+    exported=json.loads(Path('/scratch/'+label+'.json').read_text())
+    functions=[f for item in exported['data'] for f in item['functions']]
+    meta=next(json.loads(line.partition('=')[2]) for line in Path('/scratch/'+label+'.log').read_text().splitlines() if line.startswith('FBV3_COVERAGE_REPLAY='))
+    state=json.loads(Path('/scratch/'+label+'-selection.json').read_text())
+    result[label]={'replay':meta,'main':next(f['count'] for f in functions if f['name']=='main'),
+        'deflate':next(f['count'] for f in functions if f['name']=='deflate'),
+        'acknowledged':[name for name,record in state['files'].items() if record[4]==meta['generation']]}
+print(json.dumps(result))
+PY
+'''
+    replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+        *docker.label_args(RUN_ID, "coverage-fairness"), *docker.resource_args(768, 1, 128),
+        "--tmpfs", "/scratch:rw,exec,size=128m,mode=1777", "--tmpfs", "/profiles:rw,size=32m,mode=1777",
+        IMAGE, "-lc", setup], timeout=180)
+    assert replay.returncode == 0, replay.stderr.decode(errors="replace")
+    results = json.loads(replay.stdout)
+    for item in results.values():
+        metadata = item["replay"]
+        assert 0 < metadata["replayed"] < metadata["selected"] == 4000
+        assert not metadata["replay_complete"]
+        assert item["main"] == metadata["replayed"] + 1 and item["deflate"] > 0
+        assert len(item["acknowledged"]) == metadata["replayed"]
+    assert not set(results["first"]["acknowledged"]) & set(results["second"]["acknowledged"])
+
+
 def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     """The level-zero compressor is reached only by the full late input."""
     import hashlib

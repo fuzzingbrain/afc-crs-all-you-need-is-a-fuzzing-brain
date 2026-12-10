@@ -8,7 +8,7 @@ from importlib import resources
 
 import pytest
 
-from fbv3.fuzz.corpus_selection import select
+from fbv3.fuzz.corpus_selection import finish, select
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="selector executes inside a Linux toolchain container")
 
@@ -56,7 +56,7 @@ def test_container_selector_is_standalone_and_keeps_full_large_inputs(tmp_path):
     (corpus / "external link").symlink_to(tmp_path / "outside")
     state, destination = tmp_path / "state.json", tmp_path / "selected"
     script = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text()
-    result = subprocess.run([sys.executable, "-I", "-c", script, str(corpus), str(destination), str(state), "4"],
+    result = subprocess.run([sys.executable, "-I", "-c", script, "select", str(corpus), str(destination), str(state), "4", ""],
                             capture_output=True, text=True, timeout=10, check=True, cwd=tmp_path)
     assert json.loads(result.stdout)["max_size"] == len(payload)
     assert [path.read_bytes() for path in destination.iterdir()] == [payload]
@@ -72,3 +72,59 @@ def test_rebuilt_coverage_binary_starts_its_own_corpus_rotation(tmp_path):
     assert select(corpus, tmp_path / "second", state, 2, "binary-one")["generation"] == 2
     assert select(corpus, tmp_path / "rebuilt", state, 2, "binary-two")["generation"] == 1
     assert json.loads(state.read_text())["identity"] == "binary-two"
+
+
+def test_time_limited_replays_do_not_starve_the_unfinished_part_of_a_small_corpus(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for number in range(7):
+        (corpus / str(number)).write_bytes(bytes([number]))
+    state = tmp_path / "state.json"
+    seen = []
+    for number in range(4):
+        destination = tmp_path / f"round-{number}"
+        report = select(corpus, destination, state, 4000, "same-binary", track_replay=True)
+        attempted = sorted(destination.iterdir())[:2]
+        seen.extend(path.read_bytes() for path in attempted)
+        finish(state, report["generation"], {int(path.name) for path in attempted}, reservation=report["reservation"])
+    assert len(set(seen[:7])) == 7, "selecting the whole corpus must not repeatedly favor its same prefix"
+    assert "pending" not in json.loads(state.read_text())
+
+
+def test_interrupted_replay_retries_inputs_and_ignores_stale_completion(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for number in range(5):
+        (corpus / str(number)).write_bytes(bytes([number]))
+    state = tmp_path / "state.json"
+    first = select(corpus, tmp_path / "first", state, 2, "binary", track_replay=True)
+    second = select(corpus, tmp_path / "second", state, 2, "binary", track_replay=True)
+    assert {p.read_bytes() for p in (tmp_path / "first").iterdir()} == {p.read_bytes() for p in (tmp_path / "second").iterdir()}
+    before = state.read_bytes()
+    finish(state, first["generation"], {0, 1}, reservation=first["reservation"], complete=True)
+    assert state.read_bytes() == before
+    finish(state, second["generation"], set(), reservation=second["reservation"], complete=True)
+    select(corpus, tmp_path / "third", state, 2, "binary", track_replay=True)
+    assert not ({p.read_bytes() for p in (tmp_path / "second").iterdir()} & {p.read_bytes() for p in (tmp_path / "third").iterdir()})
+
+
+def test_missing_selected_input_does_not_acknowledge_the_wrong_file(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for number in range(4):
+        (corpus / str(number)).write_bytes(bytes([number]))
+    state = tmp_path / "state.json"
+    first = select(corpus, tmp_path / "first", state, 4, "binary", track_replay=True)
+    selected = sorted((tmp_path / "first").iterdir())
+    selected[0].resolve().unlink()
+    attempted = selected[1].read_bytes()
+    finish(state, first["generation"], {1}, reservation=first["reservation"])
+    select(corpus, tmp_path / "second", state, 2, "binary", track_replay=True)
+    assert attempted not in {path.read_bytes() for path in (tmp_path / "second").iterdir()}
+    # A rebuilt binary restarts generation numbering, but an older process
+    # must not accidentally acknowledge this new binary's reservation.
+    fresh = select(corpus, tmp_path / "rebuilt", state, 2, "new-binary", track_replay=True)
+    assert fresh["generation"] == first["generation"]
+    before = state.read_bytes()
+    finish(state, first["generation"], {0, 1}, reservation=first["reservation"], complete=True)
+    assert state.read_bytes() == before

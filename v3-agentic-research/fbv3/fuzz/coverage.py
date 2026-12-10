@@ -88,13 +88,15 @@ fi
 export LLVM_PROFILE_FILE="$prof/replay-%m.profraw"
 # Share a fair selection between the batch and individual replay paths. The
 # state records scheduling only; LLVM remains the source of coverage evidence.
-python3 - "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} "$binary_sha" >"$prof/selection.json" <<'FBV3_CORPUS_SELECTION'
+cat >"$prof/corpus_selection.py" <<'FBV3_CORPUS_SELECTION'
 {selector}
 FBV3_CORPUS_SELECTION
+python3 "$prof/corpus_selection.py" select "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} "$binary_sha" >"$prof/selection.json"
 max_len=$(python3 -c 'import json,sys; print(max(1,json.load(open(sys.argv[1]))["max_size"]))' "$prof/selection.json")
 # A libFuzzer coverage binary can replay its initial corpus in one process.
 # This avoids thousands of startup/loader costs on a resumed hunt.
 batch_ok=false
+: > "$prof/replayed.list"
 if nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
   if timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
@@ -108,10 +110,13 @@ if [ "$batch_ok" = false ]; then
     [ "$remaining" -gt 0 ] || break
     [ "$remaining" -le 2 ] || remaining=2
     timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1 || true
+    printf '%s\\n' "${{f##*/}}" >> "$prof/replayed.list"
     i=$((i+1))
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
+python3 "$prof/corpus_selection.py" finish "$selection_state" "$prof/selection.json" "$prof/replayed.list" "$batch_ok" \\
+  || echo "could not acknowledge the coverage replay; unacknowledged inputs will be retried" >&2
 timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
 llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/fresh.profdata"
 if [ "$cumulative" = true ] && [ -f "$cache" ] && [ ! -L "$cache" ]; then
@@ -152,7 +157,7 @@ if [ "$cumulative" = true ]; then
     echo "could not retain cumulative coverage; current measurement remains valid" >&2
   fi
 fi
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replay_complete"]=sys.argv[2]=="true" or int(sys.argv[3])==d["selected"]; d.update(cumulative=sys.argv[4]=="true",cache_reused=sys.argv[5]=="true",cache_saved=sys.argv[6]=="true",binary_sha256=sys.argv[7]); print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i" "$cumulative" "$cache_reused" "$cache_saved" "$binary_sha"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replayed"]=d["selected"] if sys.argv[2]=="true" else int(sys.argv[3]); d["replay_complete"]=d["replayed"]==d["selected"]; d.update(cumulative=sys.argv[4]=="true",cache_reused=sys.argv[5]=="true",cache_saved=sys.argv[6]=="true",binary_sha256=sys.argv[7]); print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i" "$cumulative" "$cache_reused" "$cache_saved" "$binary_sha"
 """
 
 DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
@@ -337,7 +342,8 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
             if getattr(ws, "root", None) is not None:
                 atomic_text(Path(ws.root) / "coverage/measurement.json", json.dumps(measured) + "\n")
             if replay["selected"] < replay["available"] or not replay.get("replay_complete"):
-                logger.info("coverage replay selected %d/%d corpus inputs%s", replay["selected"], replay["available"],
+                detail = (f"; replayed {replay['replayed']}" if type(replay.get("replayed")) is int else "")
+                logger.info("coverage replay selected %d/%d corpus inputs%s%s", replay["selected"], replay["available"], detail,
                             "; replay time limit reached" if not replay.get("replay_complete") else "")
         except (ValueError, TypeError, OSError):
             continue

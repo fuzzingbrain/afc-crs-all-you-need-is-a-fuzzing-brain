@@ -12,10 +12,42 @@ import os
 import stat
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 
-def select(corpus: Path, destination: Path, state_path: Path, limit: int, identity: str = "") -> dict:
+def _write_state(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".selection-", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w") as stream:
+            json.dump(state, stream, separators=(",", ":"))
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def _restore_pending(state: dict, completed: frozenset[int] | set[int] = frozenset()) -> None:
+    """Unacknowledged selections may have been interrupted before replay."""
+    state.pop("reservation", None)
+    for number, (name, previous) in enumerate(state.pop("pending", [])):
+        if number in completed:
+            continue
+        item = state["files"].get(name)
+        if isinstance(item, list) and len(item) == 5 and item[4] == state["generation"]:
+            item[4] = previous
+
+
+def finish(state_path: Path, generation: int, replayed: set[int], *, reservation: str, complete: bool = False) -> None:
+    state = json.loads(state_path.read_text())
+    if state.get("generation") != generation or state.get("reservation") != reservation:
+        return
+    _restore_pending(state, set(range(len(state.get("pending", [])))) if complete else replayed)
+    _write_state(state_path, state)
+
+
+def select(corpus: Path, destination: Path, state_path: Path, limit: int, identity: str = "", *,
+           track_replay: bool = False) -> dict:
     limit = max(1, int(limit))
     try:
         state = json.loads(state_path.read_text())
@@ -23,6 +55,7 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int, identi
         previous = state["files"]
         if not isinstance(previous, dict) or state.get("identity", "") != identity:
             raise ValueError("invalid selection state")
+        _restore_pending(state)
     except (OSError, ValueError, TypeError, KeyError):
         generation, previous = 1, {}
     current = {}
@@ -45,7 +78,7 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int, identi
                 # mtime. Afterwards replay the least recently selected files.
                 yield last, -info.st_ctime_ns, entry.name
     destination.mkdir(parents=True, exist_ok=True)
-    selected, largest = 0, 0
+    selected, largest, pending = 0, 0, []
     for _, _, name in heapq.nsmallest(limit, candidates()):
         source = (corpus / name).absolute()
         try:
@@ -54,22 +87,25 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int, identi
             (destination / f"{selected:08d}").symlink_to(source)
         except FileNotFoundError:
             continue
+        pending.append([name, current[name][4]])
         current[name][4] = generation
         largest = max(largest, current[name][0])
         selected += 1
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix=".selection-", dir=state_path.parent)
-    try:
-        with os.fdopen(descriptor, "w") as stream:
-            json.dump({"generation": generation, "identity": identity, "files": current}, stream, separators=(",", ":"))
-        os.replace(temporary, state_path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    reservation = uuid.uuid4().hex if track_replay else ""
+    _write_state(state_path, {"generation": generation, "identity": identity, "files": current,
+                             **({"pending": pending, "reservation": reservation} if track_replay else {})})
     return {"available": len(current), "selected": selected, "max_size": largest,
-            "generation": generation, "selection": "new_then_least_recently_selected"}
+            "generation": generation, "selection": "new_then_least_recently_" + ("replayed" if track_replay else "selected"),
+            **({"reservation": reservation} if track_replay else {})}
 
 
 if __name__ == "__main__":
-    result = select(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]),
-                    sys.argv[5] if len(sys.argv) > 5 else "")
-    print(json.dumps(result, separators=(",", ":")))
+    if sys.argv[1] == "finish":
+        selection = json.loads(Path(sys.argv[3]).read_text())
+        replayed = {int(value) for value in Path(sys.argv[4]).read_text().splitlines()}
+        finish(Path(sys.argv[2]), selection["generation"], replayed,
+               reservation=selection["reservation"], complete=sys.argv[5] == "true")
+    else:
+        result = select(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), int(sys.argv[5]), sys.argv[6],
+                        track_replay=True)
+        print(json.dumps(result, separators=(",", ":")))

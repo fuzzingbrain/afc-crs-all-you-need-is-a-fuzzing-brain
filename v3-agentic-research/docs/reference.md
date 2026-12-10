@@ -578,6 +578,9 @@ Coverage collection also uses the remaining stage budget. libFuzzer coverage
 builds replay saved corpus entries in a batch; a slow or crashing input falls
 back to bounded individual replay. The collection process has its own timeout
 inside the workspace, so an expired Docker client cannot leave it running.
+Only completed replay attempts advance the corpus scheduler. Inputs left over
+after a time limit or interrupted measurement receive priority next time;
+the live status records how many selected inputs were actually replayed.
 
 Sessions in flight shorten the *total*, by letting a finder read function B
 while a verifier works on function A's hypothesis, but they cannot start a link
