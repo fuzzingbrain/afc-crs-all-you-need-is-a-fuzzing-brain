@@ -104,7 +104,22 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     assert result["status"] == "completed" and not result["sessions"]["total"]
     assert result["logic_groups"][0]["crashes"] >= 1
     assert not result["logic_groups"][0].get("fuzzer_errors")
-    assert any(path.read_bytes() == original for path in (stopped / "results/raw-crashes").rglob("*.bin"))
+    assert any(path.is_file() and path.read_bytes() == original
+               for path in stopped.glob("lg/*/fuzz/global/corpus/*")), "the supplied real seed was lost"
+    # The fuzzer may mutate a seed or discover another reproducer first. Bind
+    # the new report to its actual fault and input, rather than requiring the
+    # random first crash to preserve the supplied seed byte for byte.
+    fresh_crashes = {}
+    for saved in (stopped / "results/findings").glob("*/triage.json"):
+        item = json.loads(saved.read_text())
+        trace = (saved.parent / "sanitizer.log").read_text()
+        if (item.get("crash_class") == case["crash_class"]
+                and re.search(r"\bin " + re.escape(case["fault_function"]) + r"\b", trace)):
+            data = (saved.parent / "crash_input.bin").read_bytes()
+            assert hashlib.sha256(data).hexdigest() == item["input_sha256"]
+            assert any(path.read_bytes() == data for path in (stopped / "results/raw-crashes").rglob("*.bin"))
+            fresh_crashes[saved.parent.name] = data
+    assert fresh_crashes, "the fresh scan did not retain the independently known real fault"
     all_findings = root / "all-findings.sarif"
     run_cli("sarif", stopped, "--all", "-o", all_findings, log_path=log)
     sarif = json.loads(all_findings.read_text())
@@ -119,7 +134,8 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     fresh = root / "fresh-recipient"
     run_cli("unpack", fresh_archive, "-o", fresh, "--json", log_path=log)
     scripts = [script for script in (fresh / "results/findings").glob("*/replay.sh")
-               if (script.parent / "crash_input.bin").read_bytes() == original]
+               if script.parent.name in fresh_crashes
+               and (script.parent / "crash_input.bin").read_bytes() == fresh_crashes[script.parent.name]]
     assert scripts, "a real saved crash has no standalone replay"
     for script in scripts:
         assert (script.parent / "sanitizer-seccomp.json").is_file()
