@@ -61,6 +61,11 @@ fbv3 triage runs/mylib --finding FINDING_ID --budget 20
 `triage --budget` bounds the complete retry, including agent sessions and
 reproduction containers. It defaults to the saved scan's time limit. Users
 can inspect partial findings and rerun triage with a fresh budget. Retries
+can select a currently logged-in provider with `--backend claude` or
+`--backend codex`; choosing Claude clears an inherited Codex Daybreak request.
+Use `--daybreak` only when explicitly requesting approved Codex access.
+Triage defaults to one agent session at a time; `--sessions` changes that limit.
+Retries
 include the same finding's recent saved triager sessions and standalone
 reproducer files as unverified starting points. New submissions still receive
 fresh replay and independent review, so a previous PoC claim is never enough.

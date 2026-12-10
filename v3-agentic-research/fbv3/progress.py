@@ -291,6 +291,8 @@ def working_text(value: dict) -> str:
         work = session.get("activity") or {}
         detail = (TOOL_LABELS.get(work.get("tool"), str(work.get("tool") or "Working").replace("_", " "))
                   if work.get("state") == "running" else "Reasoning")
+        if session.get("elapsed_seconds") is not None:
+            detail += " (" + duration(session["elapsed_seconds"]) + " in this session)"
         parts.append(f"{role_label(session['role'])} ({session['backend']}) / {session.get('subject') or 'project'}: {detail}")
     return "; ".join(parts) or value.get("description") or "Waiting for the next step"
 

@@ -22,6 +22,16 @@ def test_daybreak_is_explicit_and_saved_in_the_task():
     assert args.daybreak
 
 
+def test_explicit_provider_selection_replaces_inherited_provider_mode(tmp_path):
+    saved = tmp_path / "task.json"
+    saved.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i", "runner_image": "i",
+                                 "agents": {"codex_daybreak": True}}))
+    assert task(str(saved)).agents.codex_daybreak
+    assert not task(str(saved), "--backend", "claude").agents.codex_daybreak
+    assert task(str(saved), "--backend", "claude", "--daybreak").agents.codex_daybreak
+    assert task(str(saved), "--backend", "claude", "--set", "agents.codex_daybreak=true").agents.codex_daybreak
+
+
 def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkeypatch):
     config = tmp_path / "project/config/task.json"
     config.parent.mkdir(parents=True)
@@ -135,21 +145,27 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     (runtime / "fuzz").write_bytes(b"binary")
     (root / "shared/src").mkdir(parents=True)
     task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image", "resource_profile": "small",
-            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone"}]}
+            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone"}],
+            "agents": {"codex_daybreak": True}}
     store = Store(root)
     store.start_run("t", task)
     store.add_crash("f", "key", "short", artifact="/gone")
     store.end_run("incomplete", "previous scan was incomplete")
     store.close()
     calls = []
-    monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
+    def preflight(task, **kwargs):
+        assert not task.agents.codex_daybreak
+        assert {role.backend for role in task.agents.roles.values()} == {"claude"}
+        assert task.agents.max_sessions == 1  # The small profile caps parallel sessions.
+        return runmod.Preflight(True, [])
+    monkeypatch.setattr(runmod, "preflight", preflight)
     def retry(self, lg, **kw):
         self.interrupted = interrupted
         assert runmod.docker.effective_limits(4096, 2) == (1024, 1)
         calls.append((lg.name, lg.asan_out))
     monkeypatch.setattr(triage.TriageStage, "run", retry)
     monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    assert cli.main(["triage", str(root)]) == expected_exit
+    assert cli.main(["triage", str(root), "--backend", "claude", "--sessions", "2"]) == expected_exit
     assert calls == [("f", runtime)]
     assert runmod.docker.effective_limits(4096, 2)[0] == 4096
     result = json.loads((root / "result.json").read_text())

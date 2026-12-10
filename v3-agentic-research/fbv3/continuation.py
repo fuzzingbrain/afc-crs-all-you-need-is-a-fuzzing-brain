@@ -15,8 +15,7 @@ from fbv3.store import Store
 def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), output: str = "",
             duration: int | None = None, budget: float = 20, mode: str = "", backend: str = "",
             no_triage: bool = False, restart: bool = False) -> Task:
-    from fbv3.cli import _apply_set, _budget_seconds
-    from fbv3.config import ROLES
+    from fbv3.cli import _apply_set, _budget_seconds, _select_backend
     root = run_dir.resolve()
     if not (root / "fbv3.sqlite").is_file():
         raise ConfigError(f"no run found in {root}")
@@ -135,8 +134,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         if no_triage:
             data.setdefault("triage", {})["enabled"] = False
         if backend:
-            for role in ROLES:
-                data["agents"].setdefault("roles", {}).setdefault(role, {})["backend"] = backend
+            _select_backend(data, backend)
         for item in overrides:
             _apply_set(data, item)
         import os

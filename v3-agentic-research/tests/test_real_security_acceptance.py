@@ -38,14 +38,11 @@ def test_real_known_security_defect_gets_independent_impact_review():
     log = root / "commands.log"
     # Configure the actual subscription roles; there is no recorded-model
     # response or injected verdict in this acceptance journey.
-    args = ["triage", run, "--finding", case["finding"], "--budget", "20",
-            "--set", "agents.fallback=false", "--set", "agents.max_sessions=1",
+    args = ["triage", run, "--finding", case["finding"], "--budget", "20", "--backend", case["backend"], "--sessions", "1",
+            "--set", "agents.fallback=false",
             "--set", "triage.enabled=true", "--set", "triage.upstream_lookup=true"]
-    from fbv3.config import ROLES
-    for role in ROLES:
-        args += ["--set", f"agents.roles.{role}.backend={case['backend']}"]
     if case.get("daybreak"):
-        args += ["--set", "agents.codex_daybreak=true"]
+        args += ["--daybreak"]
     run_cli(*args, timeout=1320, log_path=log)
     record = json.loads((finding / "triage.json").read_text())
     impact = json.loads((finding / "security_impact.json").read_text())

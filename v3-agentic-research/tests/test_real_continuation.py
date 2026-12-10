@@ -54,6 +54,8 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
         "--set", "agents.max_sessions=1", "--set", "directed.planning_mode=auto",
         "--set", "directed.reuse_completed_analysis=true",
         *(["--daybreak"] if case.get("daybreak") else []), "-o", run, timeout=1320, expected=None)
+    assert (run / "result.json").is_file(), (
+        f"continuation did not start (exit {process.returncode}); see {log}\n{process.stderr[-3000:]}")
     summary = json.loads((run / "result.json").read_text())
     assert not summary.get("provider_refusal"), "the real provider refused; preserve this run and stop"
     assert summary["status"] == "completed" or (

@@ -64,6 +64,16 @@ def _budget_seconds(minutes: float) -> int:
     return max(1, int(seconds))
 
 
+def _select_backend(data: dict, backend: str) -> None:
+    """Apply an explicit provider choice without inheriting another provider's mode."""
+    agents = data.setdefault("agents", {})
+    if backend != "codex":
+        agents["codex_daybreak"] = False
+    roles = agents.setdefault("roles", {})
+    for role in ROLES:
+        roles.setdefault(role, {})["backend"] = backend
+
+
 def _add_task_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("task", nargs="?", help="a source directory or task JSON file")
     g = p.add_argument_group("the project")
@@ -286,10 +296,7 @@ def task_from_args(args) -> Task:
     if args.sessions is not None:
         data.setdefault("agents", {})["max_sessions"] = args.sessions
     if args.backend:
-        agents = data.setdefault("agents", {})
-        roles = agents.setdefault("roles", {})
-        for role in ROLES:
-            roles.setdefault(role, {})["backend"] = args.backend
+        _select_backend(data, args.backend)
     if args.output:
         data["output"] = str(Path(args.output).resolve())
     if getattr(args, "daybreak", False):
@@ -470,6 +477,13 @@ def _triage(args, resources) -> int:
             raise ConfigError("triage requires a finished run")
         store.run_id = rows[0]["id"]
         data = json.loads(rows[0]["task"])
+        data.setdefault("agents", {})["max_sessions"] = 1
+        if args.backend:
+            _select_backend(data, args.backend)
+        if args.sessions is not None:
+            data.setdefault("agents", {})["max_sessions"] = args.sessions
+        if args.daybreak:
+            data.setdefault("agents", {})["codex_daybreak"] = True
         for item in args.set:
             _apply_set(data, item)
         import os
@@ -484,7 +498,6 @@ def _triage(args, resources) -> int:
             task.limits.wall_time_seconds = _budget_seconds(args.budget)
         deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
         task.triage.enabled = True
-        task.agents.max_sessions = 1
         source = run_dir / "shared/src"
         if not source.is_dir():
             raise ConfigError(f"saved source tree is missing: {source}")
@@ -640,6 +653,9 @@ def build_parser() -> argparse.ArgumentParser:
     triage.add_argument("run_dir")
     triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
     triage.add_argument("--finding", help="retriage only this finding ID")
+    triage.add_argument("--backend", choices=("claude", "codex"), help="send every review role to this backend")
+    triage.add_argument("--sessions", type=int, help="maximum agent sessions at once")
+    triage.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
     triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")
     triage.set_defaults(func=cmd_triage)
     from fbv3.commands import add_commands

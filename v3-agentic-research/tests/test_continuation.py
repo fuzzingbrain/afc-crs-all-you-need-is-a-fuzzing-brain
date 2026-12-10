@@ -50,6 +50,22 @@ def test_resume_preserves_frozen_submodules_without_fetching_again(tmp_path):
     assert resumed.repository_submodules == {}
 
 
+def test_resume_can_change_provider_without_inheriting_codex_access_mode(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    store = Store(root)
+    data = json.loads(store._rows("SELECT task FROM runs")[0]["task"])
+    data["agents"]["codex_daybreak"] = True
+    store._x("UPDATE runs SET task=?", (json.dumps(data),))
+    store.close()
+    assert continuation.prepare(root).agents.codex_daybreak
+    changed = continuation.prepare(root, backend="claude")
+    assert not changed.agents.codex_daybreak
+    assert {role.backend for role in changed.agents.roles.values()} == {"claude"}
+    assert continuation.prepare(root, backend="claude",
+        overrides=["agents.codex_daybreak=true"]).agents.codex_daybreak
+
+
 def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     old, moved = tmp_path / "old", tmp_path / "moved"
     rid = previous_run(old)
