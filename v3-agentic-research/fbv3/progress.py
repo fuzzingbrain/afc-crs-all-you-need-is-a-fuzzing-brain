@@ -221,7 +221,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 if running:
                     work = min(running, key=lambda item: item.get("started_at", now))
             session["elapsed_seconds"] = round(max(0, now - session.pop("created_at")), 1)
-            session["activity"] = {key: work[key] for key in ("tool", "state", "started_at", "updated_at", "elapsed_seconds") if key in work}
+            session["activity"] = {key: work[key] for key in ("tool", "state", "command_kind", "started_at", "updated_at", "elapsed_seconds") if key in work}
             if work.get("state") == "running":
                 session["activity"]["elapsed_seconds"] = round(max(0, now - work.get("started_at", now)), 1)
         counts = {"hypotheses": 0, "pocs": 0, "crashes": 0, "confirmed": 0, "reportable": 0}
@@ -299,13 +299,14 @@ def _from_saved(root: Path, saved: dict, now: float) -> dict:
 
 
 def working_text(value: dict) -> str:
+    from fbv3.activity import LABELS
     parts = []
     for work in value.get("activities") or []:
         if work.get("label"):
             parts.append(str(work["label"]))
     for session in value.get("sessions") or []:
         work = session.get("activity") or {}
-        detail = (TOOL_LABELS.get(work.get("tool"), str(work.get("tool") or "Working").replace("_", " "))
+        detail = (LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(work.get("tool"), str(work.get("tool") or "Working").replace("_", " "))
                   if work.get("state") == "running" else "Reasoning")
         if session.get("elapsed_seconds") is not None:
             detail += " (" + duration(session["elapsed_seconds"]) + " in this session)"

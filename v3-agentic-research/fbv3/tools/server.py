@@ -97,6 +97,11 @@ def recorded(fn):
     def wrapper(*args, **kwargs):
         started = time.monotonic()
         activity = {"tool": fn.__name__, "state": "running", "started_at": time.time()}
+        if fn.__name__ == "exec":
+            from fbv3.activity import command_kind
+            kind = command_kind(kwargs.get("command", args[0] if args else ""))
+            if kind:
+                activity["command_kind"] = kind
         activity_path = _sdir() / "activity" / (uuid.uuid4().hex + ".json")
         def publish_activity(value):
             from fbv3.files import atomic_text

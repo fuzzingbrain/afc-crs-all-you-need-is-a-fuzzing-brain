@@ -123,6 +123,40 @@ def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_pat
     assert json.loads((session / "activity.json").read_text())["state"] == "completed"
 
 
+@pytest.mark.parametrize("command,label", [
+    ("cd /src && CC=clang cmake --build /ws/build --parallel 1", "Compile the project"),
+    ("make check PRIVATE_TOKEN=private-value", "Run project tests"),
+    ("llvm-cov-18 export /ws/out/coverage/parser", "Measure code coverage"),
+    ("rg --line-number private-value /src", "Inspect or prepare source files"),
+    ("gdb -batch -ex 'print private-value' ./parser", "Inspect a failure in the debugger"),
+])
+def test_shell_activity_explains_the_work_without_disclosing_arguments(tmp_path, monkeypatch, command, label):
+    root = tmp_path / "run"
+    store = begin(root)
+    session = root / "shared/sessions/example"
+    session.mkdir(parents=True)
+    store.start_session("example", "integrator", "codex", "integrate", "parse", str(session))
+    monkeypatch.setattr(server, "CTX", {"session_dir": str(session)})
+    entered, finish = threading.Event(), threading.Event()
+    def execute(*args, **kwargs):
+        entered.set()
+        assert finish.wait(5)
+        return {"exit_code": 0, "timed_out": False, "stdout": "", "stderr": "", "duration_s": 0}
+    monkeypatch.setattr(server, "_dexec", execute)
+    thread = threading.Thread(target=lambda: server.exec(command))
+    thread.start()
+    try:
+        assert entered.wait(5)
+        value = progress.snapshot(root)
+        for output in (progress.render(value), progress.render_html(value)):
+            assert label in output
+            assert "private-value" not in output and command not in output
+    finally:
+        finish.set()
+        thread.join(timeout=5)
+        store.close()
+
+
 def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
     root = tmp_path / "run"
     store = begin(root)
