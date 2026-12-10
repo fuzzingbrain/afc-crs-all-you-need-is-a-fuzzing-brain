@@ -37,6 +37,7 @@ def stage(parent: Path, destination: Path, *, run_root: Path, key: str, identity
 class ImportHistory:
     def __init__(self, workspace: Path, binary: str):
         self.current: dict[str, list[int]] = {}
+        self._parents: dict[Path, Path] = {}
         self.state = {}
         self.parent = None
         key = measurement_key("/ws/out/coverage/" + binary, "/ws/fuzz/global/corpus")
@@ -53,7 +54,13 @@ class ImportHistory:
             logger.info("continued corpus replay order is unavailable: %s", exc)
 
     def observe(self, source: Path, target: Path, stamp: list[int] | None) -> None:
-        if self.parent is None or stamp is None or source.parent.resolve() != self.parent:
+        if self.parent is None or stamp is None:
+            return
+        parent = self._parents.get(source.parent)
+        if parent is None:
+            parent = source.parent.resolve()
+            self._parents[source.parent] = parent
+        if parent != self.parent:
             return
         prior = self.state["files"].get(source.name)
         if not prior or prior[:4] != stamp or prior[4] <= 0:

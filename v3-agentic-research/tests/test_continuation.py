@@ -271,6 +271,60 @@ def test_seed_import_publishes_only_complete_inputs_when_interrupted(tmp_path, m
     assert next(corpus.iterdir()).read_bytes() == b"complete customer input"
 
 
+def test_concurrent_seed_import_deduplicates_and_observes_in_source_order(tmp_path, monkeypatch):
+    import tempfile
+    import threading
+    source, corpus = tmp_path / "source", tmp_path / "corpus"
+    source.mkdir()
+    content = bytes(range(256)) * 4096
+    for index in range(8):
+        (source / str(index)).write_bytes(content)
+    barrier = threading.Barrier(4, timeout=10)
+    create = tempfile.mkstemp
+    lock, waiting = threading.Lock(), 0
+
+    def together(*args, **kwargs):
+        nonlocal waiting
+        with lock:
+            waiting += 1
+            first_batch = waiting <= 4
+        if first_batch:
+            barrier.wait()
+        return create(*args, **kwargs)
+
+    monkeypatch.setattr(tempfile, "mkstemp", together)
+    observations = []
+    owner = threading.get_ident()
+
+    def observe(path, target, stamp):
+        assert threading.get_ident() == owner
+        assert target.read_bytes() == content and stamp is not None
+        observations.append(path.name)
+
+    assert import_directories([source], corpus, observed=observe) == 1
+    assert observations == [str(index) for index in range(8)]
+    assert len(list(corpus.iterdir())) == 1
+    assert not list(tmp_path.glob(".fbv3-seed-*"))
+
+
+@pytest.mark.parametrize("reason", ["deadline", "cancel"])
+def test_seed_import_respects_expired_operation_before_publishing(tmp_path, reason):
+    import threading
+    import time
+    from fbv3.budget import BudgetExpired
+    source, corpus = tmp_path / "source", tmp_path / "corpus"
+    source.mkdir()
+    (source / "seed").write_bytes(b"complete input")
+    stopped = threading.Event()
+    if reason == "cancel":
+        stopped.set()
+    with pytest.raises(BudgetExpired):
+        import_directories([source], corpus, stopped=stopped,
+                           deadline=time.monotonic() - 1 if reason == "deadline" else None)
+    assert not list(corpus.iterdir())
+    assert not list(tmp_path.glob(".fbv3-seed-*"))
+
+
 def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
     root = tmp_path / "old"
     rid = previous_run(root)

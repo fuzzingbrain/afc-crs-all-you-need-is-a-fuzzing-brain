@@ -395,7 +395,8 @@ class DirectedRun:
         from fbv3.fuzz.corpus_history import ImportHistory
         history = ImportHistory(self.ws.root, self.lg.binary)
         for directory in [*map(Path, self.task.directed.corpus_dirs), *self.lg.corpus_dirs]:
-            added = import_directories([directory], corpus, observed=history.observe)
+            added = import_directories([directory], corpus, observed=history.observe,
+                                       deadline=self._deadline, stopped=self.stop_flag)
             self.store.emit("seed_corpus", lg=self.lg.name, inputs=added, source=str(directory))
             logger.info("%s: %d input(s) from %s", self.lg.name, added, directory)
         restored = history.publish()
