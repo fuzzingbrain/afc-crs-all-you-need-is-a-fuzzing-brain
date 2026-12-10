@@ -146,4 +146,5 @@ case "$action" in
         [[ -z "${GITHUB_TOKEN:-}" ]] || policy_env+=(--env GITHUB_TOKEN)
         ;;
 esac
-exec "${compose[@]}" exec ${tty[@]+"${tty[@]}"} ${policy_env[@]+"${policy_env[@]}"} --user fbv3 --workdir /workspace toolbox fbv3-container "$@"
+export FBV3_COMMAND_LAUNCHER="$script_dir/fbv3.sh" FBV3_COMMAND_INSTANCE="$instance" FBV3_COMMAND_PROFILE="$profile"
+exec "${compose[@]}" exec ${tty[@]+"${tty[@]}"} ${policy_env[@]+"${policy_env[@]}"} --env FBV3_COMMAND_SHELL=bash --env FBV3_COMMAND_LAUNCHER --env FBV3_COMMAND_INSTANCE --env FBV3_COMMAND_PROFILE --user fbv3 --workdir /workspace toolbox fbv3-container "$@"

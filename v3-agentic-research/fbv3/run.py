@@ -434,9 +434,15 @@ class Runner:
                 self._resolve_language(src)
             from fbv3.display import cli_command
             for item in source_info.get("missing_submodules") or []:
+                selected_submodules = {**task.repository_submodules}
+                if item.get("repository_url"):
+                    selected_submodules[item["path"]] = item["repository_url"]
+                command = cli_command("scan", task.repository_url,
+                    *(["--revision", task.revision] if task.revision else []),
+                    *(argument for name, url in sorted(selected_submodules.items()) for argument in ("--submodule", name + "=" + url)),
+                    "--budget", 20) if task.repository_url and item.get("repository_url") else ""
                 logger.warning("source submodule %s is not checked out%s", item["path"],
-                    "; select it with " + cli_command("--submodule", item["path"] + "=" + item["repository_url"]).removeprefix("fbv3 ")
-                    if item.get("repository_url") else "; initialize it in a local checkout if it is required")
+                    "; select it with " + command if command else "; initialize it in a local checkout if it is required")
             # llvm-cov and llvm-symbolizer must match the clang that built the
             # targets, and they come out of that image. An integrated tree has
             # no project image, so they come from the toolchain image instead:

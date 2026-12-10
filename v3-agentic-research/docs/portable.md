@@ -141,6 +141,9 @@ Choose a different root with `--workspace` **before** the command:
 
 PowerShell uses the same option. Files outside that workspace are rejected with
 an actionable message; choose a workspace containing your source and output.
+Follow-up commands printed by the toolbox retain the host launcher, selected
+workspace, instance, and resource profile, so they can be pasted into a new
+host terminal.
 The source is copied into each run, so a saved finding can retain its exact
 version. Reports appear directly in the host's `runs/` directory.
 Paths inside a task JSON file resolve relative to that file, on both native

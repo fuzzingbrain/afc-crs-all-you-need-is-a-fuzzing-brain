@@ -68,6 +68,9 @@ elif a[:1] == ["exec"] and "label=fbv3.run" in a:
 elif a[:1] == ["exec"] and "active-jobs" in a:
     print(os.environ.get("FBV3_TEST_COMMAND_ACTIVE", ""))
 elif "exec" in a:
+    if "fbv3-container" in a and os.environ.get("FBV3_TEST_COMMAND_CONTEXT_LOG"):
+        with open(os.environ["FBV3_TEST_COMMAND_CONTEXT_LOG"], "w") as f:
+            json.dump({key: os.environ.get(key) for key in ("FBV3_COMMAND_LAUNCHER", "FBV3_COMMAND_INSTANCE", "FBV3_COMMAND_PROFILE")}, f)
     if "import-login" in a and os.environ.get("FBV3_TEST_STDIN"):
         with open(os.environ["FBV3_TEST_STDIN"], "wb") as f:
             f.write(sys.stdin.buffer.read())
@@ -144,6 +147,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         pytest.skip(f"{launcher} is unavailable")
     env["FBV3_TEST_EXIT"] = "7"
     env["GH_TOKEN"] = "test-secret-not-for-argv"
+    env["FBV3_TEST_COMMAND_CONTEXT_LOG"] = str(workspace / "command-context.json")
     p = subprocess.run([*prefix, "--workspace", str(workspace), "--instance", "portable-test",
         "scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"],
         env=env, capture_output=True, text=True, timeout=30)
@@ -159,6 +163,11 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
     assert any("up" in a and "--no-build" in a and "--no-recreate" in a for a in calls)
     assert invocation[invocation.index("--env") + 1] == "GH_TOKEN"
     assert "test-secret-not-for-argv" not in commands.read_text()
+    context = json.loads((workspace / "command-context.json").read_text())
+    assert Path(context["FBV3_COMMAND_LAUNCHER"]).resolve() == (ROOT / ("fbv3.sh" if launcher == "bash" else "fbv3.ps1")).resolve()
+    assert context["FBV3_COMMAND_INSTANCE"] == "portable-test"
+    assert context["FBV3_COMMAND_PROFILE"] == "standard"
+    assert all(variable in invocation for variable in context)
 
 
 def test_shell_launcher_refuses_to_reassign_an_existing_workspace(fake_docker):
@@ -186,7 +195,7 @@ def test_shell_launcher_accepts_empty_optional_argument_arrays(fake_docker, acti
     assert result.returncode == 0, result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     invocation = next(call for call in calls if "fbv3-container" in call)
-    assert invocation[-1] == action and "--env" not in invocation
+    assert invocation[-1] == action and not {"GH_TOKEN", "GITHUB_TOKEN"}.intersection(invocation)
     up = next(call for call in calls if "up" in call)
     assert ("--no-recreate" in up) == (action != "setup")
 
@@ -210,7 +219,7 @@ def test_shell_launcher_accepts_an_interactive_terminal_without_optional_flags(f
         os.close(master)
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     invocation = next(call for call in calls if "fbv3-container" in call)
-    assert "-T" not in invocation and "--env" not in invocation
+    assert "-T" not in invocation and not {"GH_TOKEN", "GITHUB_TOKEN"}.intersection(invocation)
 
 
 def test_powershell_legacy_argument_mode_reads_existing_workspace_labels(fake_docker):

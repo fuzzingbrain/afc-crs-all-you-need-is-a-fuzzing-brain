@@ -179,7 +179,10 @@ if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'sync-feedback',
         if ([Environment]::GetEnvironmentVariable($tokenName)) { $execArgs += @('--env', $tokenName) }
     }
 }
-$execArgs += @('--env', 'FBV3_COMMAND_SHELL=powershell', '--user', 'fbv3', '--workdir', '/workspace', 'toolbox', 'fbv3-container')
+$env:FBV3_COMMAND_LAUNCHER = $PSCommandPath
+$env:FBV3_COMMAND_INSTANCE = $instance
+$env:FBV3_COMMAND_PROFILE = $profile
+$execArgs += @('--env', 'FBV3_COMMAND_SHELL=powershell', '--env', 'FBV3_COMMAND_LAUNCHER', '--env', 'FBV3_COMMAND_INSTANCE', '--env', 'FBV3_COMMAND_PROFILE', '--user', 'fbv3', '--workdir', '/workspace', 'toolbox', 'fbv3-container')
 if (-not $remaining.Count) { $remaining.Add('--help') }
 # Windows PowerShell 5.1's native argument binder removes embedded quotes.
 # Carry the user's argv as one shell-neutral value and decode it in Python.

@@ -59,6 +59,36 @@ def test_posix_command_hints_preserve_literal_arguments(monkeypatch):
     assert shlex.split(cli_command(*arguments)) == ["fbv3", *arguments]
 
 
+def test_portable_posix_hints_reuse_the_actual_launcher_and_workspace(monkeypatch):
+    monkeypatch.setenv("FBV3_COMMAND_SHELL", "bash")
+    monkeypatch.setenv("FBV3_COMMAND_LAUNCHER", "/tools/owner's tools/fbv3.sh")
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", "/work/target $(false)")
+    monkeypatch.setenv("FBV3_COMMAND_INSTANCE", "customer-one")
+    monkeypatch.setenv("FBV3_COMMAND_PROFILE", "small")
+    assert shlex.split(cli_command("watch", "/work/target $(false)/run", "--live")) == [
+        "/tools/owner's tools/fbv3.sh", "--workspace", "/work/target $(false)",
+        "--instance", "customer-one", "--profile", "small", "watch", "/work/target $(false)/run", "--live"]
+
+
+def test_portable_powershell_hint_invokes_a_quoted_script_path(tmp_path, monkeypatch):
+    selected = os.environ.get("FBV3_TEST_POWERSHELL")
+    shell = shutil.which(selected or "pwsh") or (None if selected else shutil.which("powershell"))
+    if not shell:
+        pytest.skip("PowerShell is not installed")
+    launcher = tmp_path / "owner's tools" / "fbv3.ps1"
+    launcher.parent.mkdir()
+    launcher.write_text("ConvertTo-Json -InputObject @($args) -Compress\n")
+    monkeypatch.setenv("FBV3_COMMAND_SHELL", "powershell")
+    monkeypatch.setenv("FBV3_COMMAND_LAUNCHER", str(launcher))
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work with 'quotes'\$(throw 'unexpected')")
+    monkeypatch.setenv("FBV3_COMMAND_INSTANCE", "customer-one")
+    monkeypatch.setenv("FBV3_COMMAND_PROFILE", "small")
+    result = subprocess.run([shell, "-NoLogo", "-NoProfile", "-Command", cli_command("summary", "run one")],
+                            capture_output=True, encoding="utf-8", check=True, timeout=30)
+    assert json.loads(result.stdout) == ["--workspace", r"C:\work with 'quotes'\$(throw 'unexpected')",
+        "--instance", "customer-one", "--profile", "small", "summary", "run one"]
+
+
 @pytest.mark.parametrize("host,selected_shell", [(r"C:\work", ""), ("/tmp/work", "powershell")])
 def test_windows_command_hints_round_trip_through_powershell(monkeypatch, host, selected_shell):
     selected = os.environ.get("FBV3_TEST_POWERSHELL")
