@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import posixpath
 import re
 import shlex
 import shutil
@@ -74,12 +75,55 @@ def sha256(path: Path, *, deadline: float | None = None) -> str:
     return h.hexdigest()
 
 
+_STACK_BOUNDS_CLASSES = {"stack-buffer-overflow", "stack-buffer-underflow"}
+_MEMORY_ACCESS = re.compile(r"^(READ|WRITE) of size ([1-9][0-9]*) at ", re.MULTILINE)
+_STACK_OBJECT = re.compile(
+    r"^\s*\[([0-9]+),\s*([0-9]+)\) '([^'\n]+)' \(line ([1-9][0-9]*)\)"
+    r" <== Memory access at offset (-?[0-9]+) (underflows|overflows) this variable\b", re.MULTILINE)
+
+
+def _stack_bounds_identity(output: str) -> tuple | None:
+    """ASan's left/mid redzone label can change with the stack layout."""
+    access, objects = _MEMORY_ACCESS.search(output), list(_STACK_OBJECT.finditer(output))
+    if access is None or len(objects) != 1:
+        return None
+    item = objects[0]
+    start, end, offset = int(item[1]), int(item[2]), int(item[5])
+    if end <= start or (item[6] == "underflows" and offset >= start) or (item[6] == "overflows" and offset < end):
+        return None
+    return access[1], int(access[2]), item[3], int(item[4]), end - start, offset - start, item[6]
+
+
+def _exact_source_location(frame) -> tuple:
+    path = posixpath.normpath(str(frame[1]).replace("\\", "/"))
+    for prefix in ("/src/", "/source/"):
+        if path.startswith(prefix):
+            path = path[len(prefix):]
+            break
+    return frame[0], path, int(frame[2])
+
+
 def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *, allow_unlocated=False) -> bool:
     """A different crash in the reproducer does not verify the submitted defect."""
     actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
-    if not actual.crash_class or actual.crash_class != expected.get("crash_class"):
+    if not actual.crash_class:
         return False
     frames = expected.get("top_frames") or []
+    if actual.crash_class != expected.get("crash_class"):
+        if {actual.crash_class, expected.get("crash_class")} != _STACK_BOUNDS_CLASSES or not frames or not actual.frames:
+            return False
+        original = expected.get("output_tail") or ""
+        original_sig = compute_signature(original, harness_names=harness_names)
+        original_locations = source_frames(original, harness_names)
+        actual_locations = source_frames(output, harness_names)
+        identity = _stack_bounds_identity(original)
+        want = _exact_source_location(frames[0])
+        return bool(identity is not None and identity == _stack_bounds_identity(output)
+                    and want[1] and want[2] > 0 and original_sig.crash_class == expected["crash_class"]
+                    and original_sig.frames and _exact_source_location(original_sig.frames[0]) == want
+                    and _exact_source_location(actual.frames[0]) == want
+                    and original_locations and actual_locations
+                    and _exact_source_location(original_locations[0]) == _exact_source_location(actual_locations[0]))
     if not frames:
         return allow_unlocated
     if not actual.frames:
@@ -1007,7 +1051,7 @@ class TriageStage:
             if replayed:
                 path = list(dict.fromkeys(tuple(frame) for frame in
                     [*(expected.get("source_frames") or []), *source_frames(output, lg.names())]))
-                expected = {**expected, "source_frames": [list(frame) for frame in path]}
+                expected = {**expected, "source_frames": [list(frame) for frame in path], "output_tail": output}
                 rec["security_call_path"] = expected["source_frames"]
             incomplete = failure_reason(output, code) if not replayed else ""
             rec["replay"] = {"matched": replayed, "exit_code": code, "incomplete_reason": incomplete}

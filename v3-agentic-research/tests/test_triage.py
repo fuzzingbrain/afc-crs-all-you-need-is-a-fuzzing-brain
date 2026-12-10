@@ -71,6 +71,46 @@ def test_production_reproduction_must_match_the_original_fault():
     assert not triage.same_fault(unlocated, TRACE, 1)
 
 
+def stack_bounds_trace(kind="overflow", base=224, root="/src"):
+    return (f"ERROR: AddressSanitizer: stack-buffer-{kind}\n"
+            "READ of size 1 at 0x1234 thread T0\n"
+            f"    #0 0x123 in parse_record {root}/parser/parse.c:42:3\n"
+            f"    [{base}, {base + 16}) 'chunk' (line 23) <== Memory access at offset {base - 1} underflows this variable\n"
+            f"SUMMARY: AddressSanitizer: stack-buffer-{kind} {root}/parser/parse.c:42:3\n")
+
+
+def test_same_stack_underread_can_have_a_different_asan_redzone_label(tmp_path):
+    from fbv3 import replay
+    original, production = stack_bounds_trace(), stack_bounds_trace("underflow", 48, "/source")
+    sig = compute_signature(original)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": original}
+    assert triage.same_fault(expected, production, 1)
+    reverse = {"crash_class": "stack-buffer-underflow", "top_frames": list(compute_signature(production).frames),
+               "output_tail": production}
+    assert triage.same_fault(reverse, original, 1)
+    # Old recipient bundles retain the complete diagnostic outside crash.json.
+    (tmp_path / "crash.json").write_text(json.dumps({k: v for k, v in expected.items() if k != "output_tail"}))
+    (tmp_path / "sanitizer.log").write_text(original)
+    assert triage.same_fault(replay.saved_fault(tmp_path), production, 1)
+    assert not triage.same_fault({k: v for k, v in expected.items() if k != "output_tail"}, production, 1)
+    assert not triage.same_fault({**expected, "top_frames": []}, production, 1, allow_unlocated=True)
+
+
+@pytest.mark.parametrize("before,after", [
+    ("READ of size 1", "WRITE of size 1"), ("READ of size 1", "READ of size 2"),
+    ("'chunk'", "'other'"), ("line 23", "line 24"), ("[48, 64)", "[48, 80)"),
+    ("offset 47", "offset 46"), ("offset 47 underflows", "offset 64 overflows"),
+    ("parser/parse.c", "another/parse.c"), (":42:3", ":43:3"),
+    ("stack-buffer-underflow", "heap-buffer-overflow"),
+    (" <== Memory access", " Memory access"),
+])
+def test_stack_label_equivalence_requires_the_same_located_access(before, after):
+    original = stack_bounds_trace()
+    sig = compute_signature(original)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": original}
+    assert not triage.same_fault(expected, stack_bounds_trace("underflow", 48, "/source").replace(before, after), 1)
+
+
 def recursive_trace(rotation=0, line=10, file="tree.c", functions=("walk", "visit")):
     frames = [functions[(i + rotation) % len(functions)] for i in range(8)]
     return "ERROR: AddressSanitizer: stack-overflow\n" + "".join(
