@@ -282,7 +282,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     destination = Path(run_dir) / "results/program"
     destination.mkdir(parents=True, exist_ok=True)
     source = workspace.path("src")
-    listing = inventory(source, cfg.max_inventory_files, deadline=deadline)
+    with store.working("source", "Inventory the program's source and input surfaces"):
+        listing = inventory(source, cfg.max_inventory_files, deadline=deadline)
     try:
         source_info = json.loads((Path(run_dir) / "results/source.json").read_text())
     except (OSError, ValueError):
@@ -296,10 +297,12 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     system, prompt = prompts.program_analyst(project=task.project, max_candidates=cfg.max_candidates,
         requested=[t.function for t in task.targets], inventory_path="/ws/state/program-inventory.json")
     from fbv3.provenance import source_fingerprint
-    digest = source_info.get("source_content_sha256") or source_fingerprint(source, deadline=deadline)
+    with store.working("source", "Check the frozen source identity"):
+        digest = source_info.get("source_content_sha256") or source_fingerprint(source, deadline=deadline)
     result = {"status": "incomplete", "analysis": {}, "sessions": [],
               "source_version": {**git_metadata(source), "source_content_sha256": digest}}
-    reused = _initial_analysis(task, source, digest, deadline=deadline)
+    with store.working("source", "Check reusable program analysis"):
+        reused = _initial_analysis(task, source, digest, deadline=deadline)
     if reused:
         result.update(status="completed", analysis=reused, reused_from=cfg.initial_analysis)
         store.emit("program_analysis_reused", source=cfg.initial_analysis,

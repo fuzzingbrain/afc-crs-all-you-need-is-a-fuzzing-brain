@@ -875,7 +875,8 @@ class TriageStage:
         except _BudgetExpired:
             self.interrupted = True
             return []
-        env = preserve_environment(self.task, self.run_dir, self.source)
+        with self.store.working("evidence", "Preserve the source and build environment for triage", target=lg.name):
+            env = preserve_environment(self.task, self.run_dir, self.source)
         try:
             self._timeout(1)
             env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or self.task.integrate.base_image,
@@ -948,11 +949,13 @@ class TriageStage:
             write_finding(dest, rec, crash, env)
             self.store.set_triage(fid, lg.name, rec["status"], rec)
         try:
-            afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
+            with self.store.working("evidence", "Preserve crash evidence for " + fid, finding=fid):
+                afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
             checkpoint()
-            output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
-                                     artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
-                                     timeout_s=self._timeout(120), stopped=self.pool.stopped)
+            with self.store.working("replay", "Replay the original crash for " + fid, finding=fid):
+                output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                                         artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
+                                         timeout_s=self._timeout(120), stopped=self.pool.stopped)
             (dest / "sanitizer.log").write_text(output)
             replayed = same_fault(crash, output, code, lg.names(), allow_unlocated=True)
             expected = crash
@@ -1038,9 +1041,10 @@ class TriageStage:
             checkpoint()
             replays, baseline = [], None
             for replay_no in range(1, cfg.replay_attempts + 1):
-                replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
-                    artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
-                    timeout_s=self._timeout(120), stopped=self.pool.stopped)
+                with self.store.working("replay", f"Check stable replay {replay_no}/{cfg.replay_attempts} for {fid}", finding=fid):
+                    replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                        artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
+                        timeout_s=self._timeout(120), stopped=self.pool.stopped)
                 replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code)
                 located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
                 identity = replay_identity(replay_output, lg.names(), replay_code)
@@ -1068,9 +1072,10 @@ class TriageStage:
             checkpoint()
             repository = contract.get("repository") or upstream.repository_name(self.source)
             self._timeout(1)
-            lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
-                        cache_seconds=cfg.upstream_cache_seconds, deadline=self.deadline) if cfg.upstream_lookup else
-                      {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
+            with self.store.working("upstream", "Check existing upstream reports for " + fid, finding=fid):
+                lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
+                            cache_seconds=cfg.upstream_cache_seconds, deadline=self.deadline) if cfg.upstream_lookup else
+                          {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)
             upstream_evidence = ws.path("state") / f"{fid}-upstream-{uuid.uuid4().hex[:8]}.json"
@@ -1142,9 +1147,10 @@ class TriageStage:
                 attempt = selected_result.out_dir / "reproductions" / rid
                 if (attempt / "bundle" / "reproduce.sh").is_file():
                     shutil.copytree(attempt / "bundle", dest / "reproducer", dirs_exist_ok=True)
-                    verified = run_reproducer(image=image, source=self.source, artifact=dest / "crash_input.bin",
-                        bundle=dest / "reproducer", out=dest / "production", expected=expected, run_id=self.run_id,
-                        timeout_s=self._timeout(cfg.reproduce_timeout_s), memory_mb=cfg.memory_mb, cpus=cfg.cpus)
+                    with self.store.working("production", "Build and replay the production reproducer for " + fid, finding=fid):
+                        verified = run_reproducer(image=image, source=self.source, artifact=dest / "crash_input.bin",
+                            bundle=dest / "reproducer", out=dest / "production", expected=expected, run_id=self.run_id,
+                            timeout_s=self._timeout(cfg.reproduce_timeout_s), memory_mb=cfg.memory_mb, cpus=cfg.cpus)
                     rec["production_replay"] = verified
                     self._production_script(dest, image)
                     checkpoint()
