@@ -21,6 +21,10 @@ CASES = {
     "jsmn": ("zserge/jsmn", "25647e692c7906b96ffd2b05ca54c097948e879c", {"jsmn_parse"}, "c"),
     "tinyexpr": ("codeplea/tinyexpr", "ba2e32bbcc2d1e644a7e132d24c2f542821cabe0",
                  {"te_compile", "te_interp"}, "c"),
+    # LibYAML's public stream scanner, event parser, and document loader
+    # consume bytes from caller-selected input sources.
+    "libyaml": ("yaml/libyaml", "2c891fc7a770e8ba2fec34fc6b545c672beb37e6",
+                {"yaml_parser_scan", "yaml_parser_parse", "yaml_parser_load"}, "c"),
     # Public document loaders and XPath query construction are documented
     # untrusted-text entry points in pugixml's upstream manual.
     "pugixml": ("zeux/pugixml", "ee86beb30e4973f5feffe3ce63bfa4fbadf72f38",

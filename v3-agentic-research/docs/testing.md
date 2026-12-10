@@ -157,9 +157,9 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
 Use `claude` instead of `codex` to exercise that provider. Set
 `FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
 builds in addition to coverage. Set
-`FBV3_TEST_AGENT_PROJECT=tinyexpr` or
-`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser or
-C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
+`FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`, or
+`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser,
+YAML stream parser, or C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
 from the upstream public APIs. Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
 derive a policy from the real source. The test independently checks every
 proposed source quotation and document hash, and requires explicit review
@@ -230,7 +230,10 @@ Select a previously retained real defect whose security impact and existing
 upstream report you have independently checked. The test copies the saved run,
 repeats production triage, requires a separately recorded security review,
 checks that the upstream duplicate stays held, and verifies the delivered
-evidence. It does not publish an issue or alter the original run.
+evidence. Optional `required_impacts` and `forbidden_impacts` lists pin the
+security consequences established by the external evidence; for example, a
+known availability flaw must not become an unsupported code-execution claim.
+It does not publish an issue or alter the original run.
 
 ```bash
 FBV3_TEST_SECURITY_CASE=/private/security-case.json \

@@ -23,6 +23,8 @@ def test_real_known_security_defect_gets_independent_impact_review():
     required = {"source_run", "finding", "source_commit", "crash_class", "fault_function", "upstream_url", "backend"}
     assert required <= case.keys(), required - case.keys()
     assert case["backend"] in ("claude", "codex")
+    for key in ("required_impacts", "forbidden_impacts"):
+        assert isinstance(case.get(key, []), list) and all(isinstance(item, str) for item in case.get(key, []))
     source = (case_path.parent / case["source_run"]).resolve(strict=True)
     original_result = hashlib.sha256((source / "result.json").read_bytes()).hexdigest()
     output = Path(os.environ.get("FBV3_TEST_SECURITY_OUTPUT", "runs/security-tests")).resolve()
@@ -50,6 +52,8 @@ def test_real_known_security_defect_gets_independent_impact_review():
     assert record["basic_verified"] is True and record["production_verified"] is True
     assert impact == record["security_impact"]
     assert impact["decision"] in ("credible", "demonstrated")
+    assert set(case.get("required_impacts", [])) <= set(impact["impact_types"])
+    assert not set(case.get("forbidden_impacts", [])) & set(impact["impact_types"])
     assert set(impact["checks"]) == {"attacker_control", "production_path", "security_consequence", "feasibility"}
     assert all(item["verdict"] == "pass" and item["evidence"] and item["citations"] for item in impact["checks"].values())
     assert impact["input_sha256"] == before_input == record["input_sha256"]
