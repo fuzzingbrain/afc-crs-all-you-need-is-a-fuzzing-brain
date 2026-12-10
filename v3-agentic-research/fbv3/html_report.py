@@ -71,7 +71,9 @@ def render(summary: dict) -> str:
         links = " · ".join(_link(base + "/" + name, label) for name, label in
             (("report.md", "Full report"), ("issue.md", "Issue draft"), ("VERIFY.md", "Verification"),
              ("triage.json", "Evidence JSON"), ("crash_input.bin", "Crash input"), ("reproduce.sh", "Reproduce")))
-        sections = "".join(f'<h3>{label}</h3><div class="prose">{_text(data.get(key) or "Not established.")}</div>'
+        from fbv3.security_impact import narrative as impact_narrative
+        displayed = {**data, "impact": impact_narrative(finding.get("security_impact"))}
+        sections = "".join(f'<h3>{label}</h3><div class="prose">{_text(displayed.get(key) or "Not established.")}</div>'
             for key, label in (("summary", "Summary"), ("root_cause", "Root cause"), ("harness_review", "Entry-point validity"),
                                ("impact", "Impact"), ("suggested_fix", "Suggested fix")))
         impact = finding.get("security_impact") or {}

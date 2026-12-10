@@ -71,6 +71,33 @@ def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, 
                             "" if expected else "security_impact")
 
 
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, reviewed):
+    from fbv3 import html_report, triage
+    evidence = verification_evidence()
+    initial_claim = "The crash permits arbitrary code execution."
+    record = {**evidence, "id": "parser-read", "project": "parser", "status": "needs_review",
+              "analysis": {"title": "Out-of-bounds read", "impact": initial_claim}}
+    if reviewed:
+        record["security_impact"].update(impact_types=["denial_of_service"],
+            observed_effect="The production process exits on the retained input.",
+            limitations="No read or write primitive beyond the recorded fault is demonstrated.")
+    else:
+        record.pop("security_impact")
+    triage.write_finding(tmp_path, record, {"crash_class": "stack-buffer-overflow"}, {})
+    documents = [(tmp_path / name).read_text() for name in ("report.md", "issue.md")]
+    documents.append(html_report.render({"triage": {"findings": [record]}}))
+    for document in documents:
+        assert initial_claim not in document
+        if reviewed:
+            assert "denial of service" in document
+            assert record["security_impact"]["observed_effect"] in document
+            assert record["security_impact"]["limitations"] in document
+        else:
+            assert "Independent security impact has not been established" in document
+    assert json.loads((tmp_path / "triage.json").read_text())["analysis"]["impact"] == initial_claim
+
+
 @pytest.mark.parametrize("field,value,blocker", [
     ("basic_verified", False, "harness_replay"),
     ("basic_verified", "false", "harness_replay"),

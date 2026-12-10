@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from fbv3 import prompts
-from fbv3.security_impact import passed as security_impact_passed
+from fbv3.security_impact import narrative as security_impact_narrative, passed as security_impact_passed
 from fbv3 import policy as upstream
 from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
@@ -639,7 +639,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              record.get("reason", ""), data.get("production_notes") or "",
              "An FP verification line means that step is not verified; see triage status and notes for the reason.",
              "", "### Stack Trace", "", "```text", trace, "```", "", "## Impact", "",
-             data.get("impact") or "Not established beyond the observed crash.", "", "## Suggested Fix", "",
+             security_impact_narrative(record.get("security_impact")), "", "## Suggested Fix", "",
              data.get("suggested_fix") or "Requires root-cause analysis.", "",
              "## Evidence", "", "- `triage.json`: analysis and independent verification results",
              "- `sanitizer.log`: complete replay output", "- `runtime/`: tested fuzzer and runtime dependencies",

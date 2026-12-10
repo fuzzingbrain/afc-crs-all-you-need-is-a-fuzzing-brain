@@ -50,6 +50,22 @@ def passed(value) -> bool:
     return value["decision"] in ("demonstrated", "credible")
 
 
+def narrative(value) -> str:
+    """Use the independent assessment as the report's authoritative impact."""
+    try:
+        validate(value)
+    except (ValueError, TypeError):
+        return "Independent security impact has not been established. The observed fault and original analysis are preserved in the evidence."
+    lines = ["Independent assessment: " + value["decision"].replace("_", " ") + "."]
+    if passed(value):
+        lines.append("Supported consequences: " + ", ".join(IMPACT_LABELS[item] for item in dict.fromkeys(value["impact_types"])) + ".")
+    lines.extend(label + ": " + value[key] for key, label in (
+        ("observed_effect", "Observed effect"), ("attacker_input", "Attacker control"),
+        ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
+        ("preconditions", "Preconditions"), ("limitations", "Limitations")))
+    return "\n\n".join(lines)
+
+
 def summary(value, *, verified: bool) -> dict:
     """Present the saved assessment without upgrading an unverified claim."""
     value = value if isinstance(value, dict) else {}

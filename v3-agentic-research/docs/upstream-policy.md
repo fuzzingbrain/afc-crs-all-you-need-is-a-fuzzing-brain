@@ -35,6 +35,8 @@ packages remain usable and retain their original reviewed fingerprints.
 The security reviewer separately establishes attacker control, a supported
 production path, a concrete security consequence, and practical feasibility.
 Its source-cited decision and limitations are saved in `security_impact.json`.
+The report's main Impact section uses this independent assessment; the initial
+triager's claims remain available in `triage.json` for inspection.
 Credible memory corruption does not require a weaponized exploit. Claims such
 as code execution or information disclosure need evidence beyond a crash;
 denial-of-service claims must account for documented input limits and recovery.
