@@ -263,6 +263,8 @@ work before replacing the instance.
 ```bash
 ./fbv3.sh runs
 ./fbv3.sh dashboard runs
+./fbv3.sh open runs/YOUR_RUN
+./fbv3.sh open runs/YOUR_RUN --live
 ./fbv3.sh summary runs/YOUR_RUN
 ./fbv3.sh watch runs/microtar
 ./fbv3.sh export runs/microtar -o microtar-reports.tar.gz
@@ -278,6 +280,11 @@ work before replacing the instance.
 ./fbv3.sh logs --tail 100
 ./fbv3.sh stop
 ```
+
+`open RUN` opens the saved summary in your host browser; add `--live` for current
+progress or `--report` for the detailed report. It works while the toolbox is
+stopped and resolves relative paths inside `--workspace`. Use `--print` on a
+headless machine to get the absolute page path.
 
 `dashboard runs` creates `runs/fbv3-dashboard.html`, an offline workspace index
 with search and filters for active hunts, ready reports, and findings that need

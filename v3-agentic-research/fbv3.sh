@@ -19,7 +19,7 @@ FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Reports: dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
+Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
@@ -33,6 +33,39 @@ if [[ ! "$instance" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
 fi
 if [[ ! -d "$workspace" ]]; then echo "workspace is not a directory: $workspace" >&2; exit 2; fi
 export FBV3_WORKSPACE="$(cd -- "$workspace" && pwd)"
+if [[ "$action" == open ]]; then
+    if [[ $# -lt 2 || "${2:-}" == --help || "${2:-}" == -h ]]; then
+        echo 'Usage: open RUN [--live|--report] [--print]'
+        [[ $# -ge 2 ]] && exit 0 || exit 2
+    fi
+    page_root="$2"; shift 2
+    page_mode=auto; page_print=false
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --live|--report) [[ "$page_mode" == auto ]] || { echo 'Choose either --live or --report.' >&2; exit 2; }; page_mode="${1#--}" ;;
+            --print) page_print=true ;;
+            *) echo "Unknown open option: $1" >&2; exit 2 ;;
+        esac
+        shift
+    done
+    [[ "$page_root" == /* ]] || page_root="$FBV3_WORKSPACE/$page_root"
+    [[ -d "$page_root" ]] || { echo "Saved run directory not found: $page_root" >&2; exit 2; }
+    page_root="$(cd -- "$page_root" && pwd)"
+    page_names=(summary.html report.html live.html)
+    [[ "$page_mode" != live ]] || page_names=(live.html)
+    [[ "$page_mode" != report ]] || page_names=(report.html)
+    page_path=""
+    for page_name in "${page_names[@]}"; do
+        if [[ -f "$page_root/$page_name" && ! -L "$page_root/$page_name" ]]; then page_path="$page_root/$page_name"; break; fi
+    done
+    [[ -n "$page_path" ]] || { echo "No requested HTML page is available in $page_root" >&2; exit 2; }
+    if [[ "$page_print" == true ]]; then printf '%s\n' "$page_path"; exit 0; fi
+    echo "Opening $page_path" >&2
+    if [[ "$(uname -s)" == Darwin ]]; then exec open -- "$page_path"
+    elif command -v wslview >/dev/null; then exec wslview "$page_path"
+    elif command -v xdg-open >/dev/null; then exec xdg-open "$page_path"
+    else echo "No desktop browser opener found. Open this file manually: $page_path" >&2; exit 2; fi
+fi
 export FBV3_UID="${FBV3_UID:-$(id -u)}" FBV3_GID="${FBV3_GID:-$(id -g)}"
 [[ "$FBV3_UID" != 0 ]] || export FBV3_UID=10001
 [[ "$FBV3_GID" != 0 ]] || export FBV3_GID=10001

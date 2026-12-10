@@ -6,6 +6,7 @@ Start with a repository URL or a local source directory:
 
 Follow the work, inspect the findings, and deliver the evidence:
 
+    fbv3 open runs/first-scan --live
     fbv3 watch runs/first-scan --live
     fbv3 summary runs/first-scan
     fbv3 export runs/first-scan -o first-scan.tar.gz

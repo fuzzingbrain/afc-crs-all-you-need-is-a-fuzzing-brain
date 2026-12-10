@@ -301,6 +301,29 @@ def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_opening_saved_pages_resolves_host_paths_without_contacting_docker(fake_docker, launcher):
+    workspace, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    root = workspace / "runs" / "parser [one]"
+    root.mkdir(parents=True)
+    for name in ("live.html", "summary.html", "report.html"):
+        (root / name).write_text("<!doctype html><title>Saved page</title>")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    for flags, name in (([], "summary.html"), (["--live"], "live.html"), (["--report"], "report.html")):
+        result = subprocess.run([*prefix, "--workspace", str(workspace), "open", "runs/parser [one]", *flags, "--print"],
+                                env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert Path(result.stdout.strip()) == root / name
+    (root / "live.html").unlink()
+    missing = subprocess.run([*prefix, "--workspace", str(workspace), "open", str(root), "--live", "--print"],
+                             env=env, capture_output=True, text=True, timeout=30)
+    assert missing.returncode != 0 and "No requested HTML page" in missing.stderr
+    assert not commands.exists()
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_launchers_explain_windows_container_mode_before_building(fake_docker, launcher):
     workspace, commands, env = fake_docker
     executable = bash() if launcher == "bash" else powershell()

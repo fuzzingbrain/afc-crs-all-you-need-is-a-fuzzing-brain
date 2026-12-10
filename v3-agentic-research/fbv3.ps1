@@ -17,7 +17,7 @@ FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Reports: dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
+Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
@@ -29,6 +29,36 @@ installation and workspace examples.
 if ($instance -notmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid --instance name' }
 if (-not (Test-Path -LiteralPath $workspace -PathType Container)) { throw "Workspace is not a directory: $workspace" }
 $env:FBV3_WORKSPACE = (Resolve-Path -LiteralPath $workspace).Path
+if ($action -eq 'open') {
+    if ($remaining.Count -lt 2 -or $remaining[1] -in @('--help', '-h')) {
+        Write-Output 'Usage: open RUN [--live|--report] [--print]'
+        if ($remaining.Count -lt 2) { exit 2 }; exit 0
+    }
+    $pageRoot = $remaining[1]
+    $pageMode = 'auto'; $pagePrint = $false
+    for ($i = 2; $i -lt $remaining.Count; $i++) {
+        switch ($remaining[$i]) {
+            '--live' { if ($pageMode -ne 'auto') { throw 'Choose either --live or --report.' }; $pageMode = 'live' }
+            '--report' { if ($pageMode -ne 'auto') { throw 'Choose either --live or --report.' }; $pageMode = 'report' }
+            '--print' { $pagePrint = $true }
+            default { throw "Unknown open option: $($remaining[$i])" }
+        }
+    }
+    if (-not [IO.Path]::IsPathRooted($pageRoot)) { $pageRoot = Join-Path $env:FBV3_WORKSPACE $pageRoot }
+    if (-not (Test-Path -LiteralPath $pageRoot -PathType Container)) { throw "Saved run directory not found: $pageRoot" }
+    $pageRoot = (Resolve-Path -LiteralPath $pageRoot).Path
+    $pageNames = if ($pageMode -eq 'live') { @('live.html') } elseif ($pageMode -eq 'report') { @('report.html') } else { @('summary.html', 'report.html', 'live.html') }
+    $pagePath = $null
+    foreach ($pageName in $pageNames) {
+        $candidate = Join-Path $pageRoot $pageName
+        if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and -not ((Get-Item -LiteralPath $candidate).Attributes -band [IO.FileAttributes]::ReparsePoint)) { $pagePath = $candidate; break }
+    }
+    if (-not $pagePath) { throw "No requested HTML page is available in $pageRoot" }
+    if ($pagePrint) { Write-Output $pagePath; exit 0 }
+    Write-Host "Opening $pagePath"
+    Start-Process -FilePath $pagePath
+    exit 0
+}
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     if (-not $env:FBV3_UID) { $env:FBV3_UID = [string](& id -u) }
     if (-not $env:FBV3_GID) { $env:FBV3_GID = [string](& id -g) }

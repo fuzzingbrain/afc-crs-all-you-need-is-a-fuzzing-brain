@@ -224,6 +224,8 @@ def reproduce_report(args) -> int:
 def add_commands(sub) -> None:
     from fbv3.summary_ui import add_command as add_summary
     add_summary(sub)
+    from fbv3.open_ui import add_command as add_open
+    add_open(sub)
     from fbv3.resources import command as resource_command
     resources = sub.add_parser("resources", help="show effective Docker capacity and resource ceilings")
     resources.add_argument("--json", action="store_true")

@@ -50,8 +50,10 @@ the complete evidence. Open that file in a browser on any supported platform.
 Use `fbv3 runs` to find recent runs and `fbv3 watch runs/my-library` to follow
 one until it finishes, including the active agent role and elapsed time. Add
 `--once` for an immediate status snapshot. Both commands have a `--json` option
-for scripts. Open `RUN/live.html` while a scan runs for a local, automatically
+for scripts. Use `fbv3 open RUN --live` while a scan runs for a local, automatically
 refreshing view of its current activity, agents, coverage, and time budget.
+`fbv3 open RUN` selects the saved summary, and `--report` selects the detailed
+report. Add `--print` to get its absolute path without starting a browser.
 Pause page updates to inspect evidence without interrupting the scan. The live
 findings table links each saved report and its relevant upstream discussions.
 `watch RUN --live` shows the same operational state in the terminal;
