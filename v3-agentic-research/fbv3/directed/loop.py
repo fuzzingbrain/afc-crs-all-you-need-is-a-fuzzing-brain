@@ -384,10 +384,16 @@ class DirectedRun:
         corpus = self.ws.path("fuzz/global/corpus")
         corpus.mkdir(parents=True, exist_ok=True)
         from fbv3.fuzz.corpus import import_directories
+        from fbv3.fuzz.corpus_history import ImportHistory
+        history = ImportHistory(self.ws.root, self.lg.binary)
         for directory in [*map(Path, self.task.directed.corpus_dirs), *self.lg.corpus_dirs]:
-            added = import_directories([directory], corpus)
+            added = import_directories([directory], corpus, observed=history.observe)
             self.store.emit("seed_corpus", lg=self.lg.name, inputs=added, source=str(directory))
             logger.info("%s: %d input(s) from %s", self.lg.name, added, directory)
+        restored = history.publish()
+        if restored:
+            self.store.emit("corpus_schedule_continued", lg=self.lg.name, inputs=restored)
+            logger.info("%s: retained replay order for %d imported input(s)", self.lg.name, restored)
         name = f"{self.lg.binary}_seed_corpus.zip"
         candidates = [p for p in (self.lg.seed_corpus_zip, self.ws.path("out/address") / name,
                                   self.lg.asan_out / name) if p is not None]

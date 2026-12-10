@@ -422,6 +422,51 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
     assert not (current / "fuzz/global/corpus/old").exists()
 
 
+def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
+    import json
+    import shutil
+    from types import SimpleNamespace
+    from fbv3.continuation import _preserve_coverage
+    from fbv3.fuzz.corpus import import_directories
+    from fbv3.fuzz.corpus_history import ImportHistory
+    from fbv3.fuzz.coverage import export_script, parse_export
+
+    result = build(tmp_path, HARNESS, sanitizer="coverage")
+    assert result.ok, result.feedback()
+    old, new = tmp_path / "finished", tmp_path / "continued"
+    prior, current = old / "lg/compress", new / "lg/compress"
+    for workspace in (prior, current):
+        shutil.copytree(result.out_dir, workspace / "out/coverage")
+        (workspace / "fuzz/global/corpus").mkdir(parents=True)
+        (workspace / "coverage").mkdir()
+    corpus = prior / "fuzz/global/corpus"
+    (corpus / "older").write_bytes(b"\x06" + b"customer input " * 100)
+    (corpus / "newer").write_bytes(b"\x00" + b"customer input " * 100)
+
+    def measure(workspace):
+        replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+            "--user", docker.uid_gid(), "-e", "HOME=/tmp", *docker.label_args(RUN_ID, "coverage-history"),
+            *docker.resource_args(768, 1), *docker.bind_mount(workspace, "/ws"), IMAGE, "-lc",
+            export_script("/ws/out/coverage/" + result.binary, "/ws/fuzz/global/corpus",
+                          "/ws/coverage/replay", max_inputs=1, replay_seconds=30, cumulative=True)], timeout=90)
+        assert replay.returncode == 0, replay.stderr.decode(errors="replace")
+        metadata = next(json.loads(line.partition("=")[2]) for line in replay.stderr.decode().splitlines()
+                        if line.startswith("FBV3_COVERAGE_REPLAY="))
+        return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
+
+    before, first = measure(prior)
+    assert before["deflate_stored"] > 0 and before["deflate_slow"] == 0
+    groups = [SimpleNamespace(name="compress", binary=result.binary, coverage_out=current / "out/coverage")]
+    retained = _preserve_coverage(old, new, groups)
+    assert retained["compress"]["schedule_generation"] == first["generation"]
+    history = ImportHistory(current, result.binary)
+    assert import_directories([corpus], current / "fuzz/global/corpus", observed=history.observe) == 2
+    assert history.publish() == 1
+    after, second = measure(current)
+    assert second["cache_reused"] and second["generation"] == first["generation"] + 1 and second["replayed"] == 1
+    assert after["deflate_stored"] > 0 and after["deflate_slow"] > 0
+
+
 def test_real_standalone_build_distinguishes_failure_from_clean_execution(tmp_path):
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer
     bundle, source = tmp_path / "bundle", tmp_path / "source"

@@ -268,10 +268,11 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
             os.replace(temporary, target)
             temporary = ""
             atomic_text(target.parent / (prefix + ".current"), binary_sha + "\n")
-            # Imported corpus names and inode identities change. Start its
-            # scheduler afresh while retaining LLVM's measured execution data.
+            from fbv3.fuzz.corpus_history import stage as stage_corpus_history
+            history = stage_corpus_history(root / "lg" / group.name, target.parent,
+                                           run_root=root, key=key, identity=binary_sha)
             retained[group.name] = {"binary_sha256": binary_sha, "profile_sha256": profile_sha,
-                                    "profile": str(target.relative_to(destination)), "parent_profile": str(source)}
+                                    "profile": str(target.relative_to(destination)), "parent_profile": str(source), **history}
         except OSError as exc:
             logger.warning("%s: could not retain optional coverage profile: %s", group.name, exc)
         finally:

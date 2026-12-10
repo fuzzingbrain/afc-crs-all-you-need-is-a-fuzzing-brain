@@ -110,7 +110,10 @@ both match. Use `--set directed.reuse_completed_analysis=false` to analyze those
 functions again. The continuation also retains cumulative LLVM coverage when
 the source fingerprint and coverage binary are identical. Its next measurement
 merges new execution evidence with that saved profile; changed binaries start
-fresh. Profile hashes and origins are recorded in `results/continuation.json`.
+fresh. Compatible acknowledged replay history also follows imported inputs,
+so short continuations prioritize corpus entries that still need replay.
+Changed inputs and interrupted replay attempts are scheduled again. Profile
+hashes and origins are recorded in `results/continuation.json`.
 If source integration
 was interrupted before any build passed, it restarts the original stages from
 the saved source and latest build draft. Use `resume RUN --restart` to request

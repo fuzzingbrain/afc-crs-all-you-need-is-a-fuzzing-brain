@@ -116,6 +116,8 @@ def _event_text(item: dict) -> str:
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
     if kind == "coverage_continued":
         return f"{item.get('lg', '')}: retained measured coverage from the previous run"
+    if kind == "corpus_schedule_continued":
+        return f"{item.get('lg', '')}: retained replay order for {item.get('inputs', 0)} inputs"
     if kind == "coverage_interleave":
         return f"{item.get('lg', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
     if kind == "coverage_push_pending":

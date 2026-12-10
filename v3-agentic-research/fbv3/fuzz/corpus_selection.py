@@ -15,6 +15,26 @@ import tempfile
 import uuid
 from pathlib import Path
 
+REPLAY_FORMAT = "fbv3-corpus-replay-v1"
+
+
+def file_stamp(info) -> list[int]:
+    return [info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino]
+
+
+def committed_state(state: dict, identity: str) -> dict:
+    """Validate saved replay scheduling and discard unacknowledged work."""
+    if (not isinstance(state, dict) or state.get("format") != REPLAY_FORMAT
+            or state.get("identity") != identity or type(state.get("generation")) is not int
+            or state["generation"] < 0 or not isinstance(state.get("files"), dict)):
+        raise ValueError("incompatible corpus replay history")
+    _restore_pending(state)
+    if any(not isinstance(name, str) or not isinstance(row, list) or len(row) != 5
+           or any(type(value) is not int for value in row) or not 0 <= row[4] <= state["generation"]
+           for name, row in state["files"].items()):
+        raise ValueError("invalid corpus replay history")
+    return state
+
 
 def _write_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +90,7 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int, identi
                     continue
                 if not stat.S_ISREG(info.st_mode):
                     continue
-                stamp = [info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino]
+                stamp = file_stamp(info)
                 old = previous.get(entry.name)
                 last = old[4] if isinstance(old, list) and len(old) == 5 and old[:4] == stamp and type(old[4]) is int else 0
                 current[entry.name] = [*stamp, last]
@@ -93,6 +113,7 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int, identi
         selected += 1
     reservation = uuid.uuid4().hex if track_replay else ""
     _write_state(state_path, {"generation": generation, "identity": identity, "files": current,
+                             **({"format": REPLAY_FORMAT} if track_replay else {}),
                              **({"pending": pending, "reservation": reservation} if track_replay else {})})
     return {"available": len(current), "selected": selected, "max_size": largest,
             "generation": generation, "selection": "new_then_least_recently_" + ("replayed" if track_replay else "selected"),

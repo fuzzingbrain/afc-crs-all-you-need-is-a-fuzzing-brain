@@ -6,11 +6,14 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 from fbv3.config import ConfigError
 
 
-def import_directories(directories: list[Path], destination: Path) -> int:
+def import_directories(directories: list[Path], destination: Path, *,
+                       observed: Callable[[Path, Path, list[int] | None], None] | None = None) -> int:
+    from fbv3.fuzz.corpus_selection import file_stamp
     destination.mkdir(parents=True, exist_ok=True)
     added = 0
     for directory in directories:
@@ -28,17 +31,22 @@ def import_directories(directories: list[Path], destination: Path) -> int:
             try:
                 digest = hashlib.sha256()
                 with os.fdopen(descriptor, "wb") as output, path.open("rb") as stream:
+                    before = file_stamp(os.fstat(stream.fileno()))
                     for block in iter(lambda: stream.read(1024 * 1024), b""):
                         output.write(block)
                         digest.update(block)
+                    after = file_stamp(os.fstat(stream.fileno()))
                 target = destination / ("import-" + digest.hexdigest())
+                matches = False
                 if target.is_file() and not target.is_symlink():
                     with target.open("rb") as existing:
-                        if hashlib.file_digest(existing, "sha256").hexdigest() == digest.hexdigest():
-                            continue
-                os.chmod(temporary, 0o644)
-                os.replace(temporary, target)
-                added += 1
+                        matches = hashlib.file_digest(existing, "sha256").hexdigest() == digest.hexdigest()
+                if not matches:
+                    os.chmod(temporary, 0o644)
+                    os.replace(temporary, target)
+                    added += 1
+                if observed is not None:
+                    observed(path, target, before if before == after else None)
             finally:
                 Path(temporary).unlink(missing_ok=True)
     return added
