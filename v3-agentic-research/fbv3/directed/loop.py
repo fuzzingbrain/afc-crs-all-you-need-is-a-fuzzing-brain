@@ -370,7 +370,8 @@ class DirectedRun:
                 if tool.is_file() and not (dest / tool.name).exists():
                     shutil.copy2(tool, dest / tool.name)
         link_tree(self.src_dir, self.ws.path("src"))
-        self._seed_corpus()
+        with self.store.working("corpus", f"Import {self.lg.name} seed corpus", target=self.lg.name):
+            self._seed_corpus()
         self.ws.start(self.ws_image, memory_mb=self.task.limits.ws_memory_mb,
                       cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
 
@@ -1171,7 +1172,8 @@ class DirectedRun:
         seeder = None
         completion_deadline = self._deadline
         try:
-            self._prepare()
+            with self.store.working("workspace", f"Prepare {self.lg.name} fuzzing workspace", target=self.lg.name):
+                self._prepare()
             coverage_started = time.monotonic()
             summary["coverage_initial"] = self._build_function_index()
             self._save_progress()

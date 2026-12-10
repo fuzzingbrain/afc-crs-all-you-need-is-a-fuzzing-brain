@@ -451,6 +451,9 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
             "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "1",
             "-o", short, cwd=tmp_path, timeout=120, log_path=log, expected=None, env=slow_environment)
         short_result = json.loads((short / "result.json").read_text())
+        preparation = [json.loads(line) for line in (short / "events.jsonl").read_text().splitlines()]
+        labels = {item.get("label") for item in preparation if item.get("event") == "activity_started"}
+        assert "Prepare compress_fuzzer fuzzing workspace" in labels and "Import compress_fuzzer seed corpus" in labels
         owned_runs.append(short_result["run_id"])
         if short_result["status"] == "completed":
             actual_log = short / "lg/compress_fuzzer/fuzz/global/fuzzer.log"
