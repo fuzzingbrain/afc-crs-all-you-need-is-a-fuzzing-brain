@@ -120,6 +120,18 @@ def test_the_export_script_is_bounded_and_isolated():
     assert script.count('llvm-cov export -num-threads=1') == 2
 
 
+@pytest.mark.parametrize(("seconds", "requested", "selected"), [
+    (1, 4000, 16), (24, 4000, 384), (300, 4000, 4000), (24, 7, 7),
+])
+def test_short_exports_bound_corpus_preparation(seconds, requested, selected):
+    script = coverage.export_script("/coverage/fuzz", "/corpus", "/profiles/current",
+                                    max_inputs=requested, replay_seconds=seconds, cumulative=True)
+    assert f'"$selection_state" {selected} "$binary_sha"' in script
+    assert 'batch_seconds=$((deadline - SECONDS))' in script
+    assert 'if [ "$batch_seconds" -gt 0 ]' in script
+    assert 'timeout -k 1 "$batch_seconds"' in script
+
+
 def test_index_round_trip(tmp_path):
     rows = coverage.parse_export(EXPORT)
     path = tmp_path / "index.json"

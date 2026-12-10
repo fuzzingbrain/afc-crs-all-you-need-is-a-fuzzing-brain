@@ -56,6 +56,11 @@ def measurement_key(coverage_binary: str, corpus_dir: str) -> str:
 
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
                   replay_seconds: int = 300, *, cumulative: bool = False) -> str:
+    # Preparing thousands of links on a mounted filesystem can consume the
+    # entire replay window. Bound that preparation too; the persistent fair
+    # selector and cumulative LLVM profile continue the work on later exports.
+    replay_seconds = max(1, int(replay_seconds))
+    max_inputs = min(max(1, int(max_inputs)), 16 * replay_seconds)
     selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
     key = measurement_key(coverage_binary, corpus_dir)
     selection_state = str(PurePosixPath(prof_dir).parent / ("selection-" + key + ".json"))
@@ -97,8 +102,10 @@ max_len=$(python3 -c 'import json,sys; print(max(1,json.load(open(sys.argv[1]))[
 # This avoids thousands of startup/loader costs on a resumed hunt.
 batch_ok=false
 : > "$prof/replayed.list"
-if nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
-  if timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
+batch_seconds=$((deadline - SECONDS))
+[ "$batch_seconds" -le {min(10, max(1, replay_seconds // 3))} ] || batch_seconds={min(10, max(1, replay_seconds // 3))}
+if [ "$batch_seconds" -gt 0 ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
+  if timeout -k 1 "$batch_seconds" "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
   fi
 fi
