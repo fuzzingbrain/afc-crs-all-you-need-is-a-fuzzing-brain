@@ -151,8 +151,13 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"binary")
     (root / "shared/src").mkdir(parents=True)
+    saved_build = root / "lg/f/build.sh"
+    saved_build.write_text("#!/bin/sh\nexit 0\n")
     task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image", "resource_profile": "small",
-            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone"}],
+            "output": "/gone/run", "directed": {"corpus_dirs": ["/gone/seeds"]},
+            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone",
+                          "coverage_out": "/gone/coverage", "build_recipe": "/gone/build.sh",
+                          "corpus_dirs": ["/gone/target-seeds"]}],
             "agents": {"codex_daybreak": True}}
     store = Store(root)
     store.start_run("t", task)
@@ -161,6 +166,10 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
     store.close()
     calls = []
     def preflight(task, **kwargs):
+        assert kwargs["triage_only"] is True
+        assert task.output == str(root) and task.source_dir == str(root / "shared/src")
+        assert not task.directed.corpus_dirs and not task.prebuilt[0].corpus_dirs
+        assert task.prebuilt[0].build_recipe == str(saved_build) and not task.prebuilt[0].coverage_out
         assert not task.agents.codex_daybreak
         assert {role.backend for role in task.agents.roles.values()} == {"claude"}
         assert task.agents.max_sessions == 1  # The small profile caps parallel sessions.

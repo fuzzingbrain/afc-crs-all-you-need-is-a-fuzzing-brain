@@ -526,8 +526,9 @@ def _triage(args, resources) -> int:
         source = run_dir / "shared/src"
         if not source.is_dir():
             raise ConfigError(f"saved source tree is missing: {source}")
-        if "integrate" in task.stages:
-            task.source_dir = str(source)
+        task.output, task.source_dir = str(run_dir), str(source)
+        task.repository_submodules = {}
+        task.directed.corpus_dirs = ()
         metadata = {h["target"]: h for h in store.harnesses()}
         metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
         metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
@@ -545,8 +546,11 @@ def _triage(args, resources) -> int:
         for p in task.prebuilt:
             saved = run_dir / "lg" / p.name
             p.asan_out, p.source_dir = str(saved / "out/address"), str(source)
+            p.coverage_out = str(saved / "out/coverage") if (saved / "out/coverage" / p.binary).is_file() else ""
+            p.build_recipe = str(saved / "build.sh") if (saved / "build.sh").is_file() else ""
             p.harness_sources = tuple(str(h) for h in (saved / "harness").glob("*") if h.is_file())
-        pre = preflight(task, build_image=False, deadline=deadline)
+            p.corpus_dirs = ()
+        pre = preflight(task, build_image=False, deadline=deadline, triage_only=True)
         print("preflight:\n" + pre.text())
         if not pre.ok:
             return 2

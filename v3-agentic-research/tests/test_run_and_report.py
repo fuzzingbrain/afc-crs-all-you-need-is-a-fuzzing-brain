@@ -93,6 +93,24 @@ def test_prebuilt_triage_checks_its_toolchain_before_spending_sessions(tmp_path,
     assert runmod.preflight(t).ok
 
 
+def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, stub):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "parser.h").write_text("int parse(const char *, unsigned);\n")
+    t = task(tmp_path, builder_image="img", runner_image="runner", source_dir=str(source),
+             stages=["integrate", "directed"],
+             integrate={"initial_build": str(tmp_path / "removed-build-draft.json")},
+             directed={"corpus_dirs": [str(tmp_path / "removed-seeds")]})
+    (tmp_path / "coverage/fuzz").unlink()
+    assert not runmod.preflight(t, build_image=False).ok
+    replay = runmod.preflight(t, build_image=False, triage_only=True)
+    assert replay.ok, replay.text()
+    assert not {"fuzz coverage", "integration draft", "seed corpus"} & {name for name, _, _ in replay.checks}
+    (tmp_path / "out/fuzz").unlink()
+    replay = runmod.preflight(t, build_image=False, triage_only=True)
+    assert not replay.ok and "does not exist" in replay.text()
+
+
 def test_one_subscription_is_enough_and_moves_every_role_to_it(tmp_path, stub):
     # Two backends is a default, not a requirement. A reader with one plan was
     # being told to fix an error that was only ever an opportunity.

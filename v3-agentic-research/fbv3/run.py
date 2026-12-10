@@ -54,13 +54,15 @@ class Preflight:
                          for name, good, detail in self.checks)
 
 
-def preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
+def preflight(task: Task, *, build_image: bool = True, deadline: float | None = None,
+              triage_only: bool = False) -> Preflight:
     from fbv3.resources import environment, selected
     with environment("small" if selected() == "small" else task.resource_profile):
-        return _preflight(task, build_image=build_image, deadline=deadline)
+        return _preflight(task, build_image=build_image, deadline=deadline, triage_only=triage_only)
 
 
-def _preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
+def _preflight(task: Task, *, build_image: bool = True, deadline: float | None = None,
+               triage_only: bool = False) -> Preflight:
     """Everything that must hold before a run spends an agent session."""
     from fbv3.display import console_activity
     checks: list[tuple[str, bool, str]] = []
@@ -87,7 +89,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     for target in task.prebuilt:
         check(f"prebuilt {target.name}", lambda p=target: _check_prebuilt(p))
-    if "directed" in task.stages and task.directed.mode != "baseline":
+    if not triage_only and "directed" in task.stages and task.directed.mode != "baseline":
         for target in task.prebuilt:
             def coverage_ok(p=target):
                 if not p.coverage_out or not (Path(p.coverage_out) / p.binary).is_file():
@@ -118,7 +120,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
             return f"{p} ({n} C/C++ source/header files)"
 
         check("source tree", tree_ok)
-    if task.integrate.initial_build and "integrate" in task.stages:
+    if not triage_only and task.integrate.initial_build and "integrate" in task.stages:
         from fbv3.harness.integrate import read_initial_build
         check("integration draft", lambda: (read_initial_build(Path(task.integrate.initial_build)) and task.integrate.initial_build))
     images = [("builder image", task.builder_image), ("runner image", task.runner_image)]
@@ -149,7 +151,8 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
                 with auth.deadline_scope(deadline):
                     return auth.check_codex_daybreak()
             check("Codex Daybreak", daybreak_check)
-    for path in [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]:
+    for path in ([] if triage_only else
+                 [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]):
         check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
               else (_ for _ in ()).throw(PreflightError(f"seed corpus directory does not exist: {p}")))
     if deadline is not None:
