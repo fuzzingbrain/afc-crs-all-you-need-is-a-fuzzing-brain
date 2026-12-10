@@ -6,6 +6,8 @@ and the generator prompt; these tests pin all of that down.
 
 from __future__ import annotations
 
+import pytest
+
 from fbv3.harness import smoke
 from fbv3.harness.principles import PRINCIPLES, classify_reachability, principles_text, static_findings
 
@@ -133,6 +135,20 @@ def test_a_filter_copied_from_the_project_is_still_the_agents_to_remove():
     # the gate's feedback round is where it deletes the guard.
     upstream = "// Limit input size to 1MB to prevent OOMs and timeouts\n" + GOOD
     assert of(static_findings(upstream), "P6", "error")
+
+
+@pytest.mark.parametrize("comment", ["/* avoid overflow wrap */",
+    "/* Bound harness-only scratch allocation to prevent OOM. */"])
+def test_harness_internal_protection_needs_review_without_a_false_input_filter(comment):
+    findings = static_findings(comment + "\n" + GOOD)
+    assert not of(findings, "P6", "error")
+    assert len(of(findings, "P6", "warning")) == 1
+    assert "own arithmetic and storage" in of(findings, "P6", "warning")[0].message
+
+
+def test_calling_an_input_filter_harness_protection_does_not_exempt_it():
+    source = "/* Limit input size to prevent OOM in the harness. */\n" + GOOD
+    assert of(static_findings(source), "P6", "error")
 
 
 def test_the_prompt_text_matches_the_task_sanitizers():

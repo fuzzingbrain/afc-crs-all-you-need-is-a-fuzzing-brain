@@ -104,14 +104,21 @@ _INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 # guard that hid libyaml's stack overflow was introduced by its own comment,
 # "Rough nesting-depth bound to avoid uninteresting stack exhaustion from
 # unbounded recursion", and the reviewer agreed with it. A harness that
-# announces which fault it is keeping out has named a P6 violation, so the
-# comments are worth reading.
+# announces an input restriction and the fault it keeps out has named a P6
+# violation. Generic overflow/OOM protection can instead belong to the
+# harness's own arithmetic or storage, which P1 requires to be correct.
 _COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 _AVOIDING = re.compile(
     r"\b(?:avoid|avoids|avoiding|prevent|prevents|preventing|skip|skips|skipping|reject|rejects|"
     r"rejecting|guard|guards|bound|bounds|bounding|limit|limits|cap|caps)\b[^.;]{0,100}?"
     r"(stack (?:exhaustion|overflow)|unbounded recursion|deep(?:ly nested| recursion)|recursion depth|"
     r"nesting depth|overflow|crash(?:es|ing)?|out-of-memory|\boom\b|timeout|hang)", re.I)
+_RESTRICTION = r"(?:skip\w*|reject\w*|filter\w*|clamp\w*|limit\w*|bound\w*|cap\w*|truncat\w*)"
+_INPUT_RESTRICTION = re.compile(
+    rf"\b{_RESTRICTION}\b[^.;]{{0,80}}\b(?:input|payload|document)s?\b|"
+    rf"\b(?:input|payload)s?\s+(?:size|length|depth)\b[^.;]{{0,40}}\b{_RESTRICTION}\b|"
+    rf"\b(?:nesting|recursion)[ -]depth\b[^.;]{{0,40}}\b{_RESTRICTION}\b|"
+    rf"\b{_RESTRICTION}\b[^.;]{{0,40}}\b(?:nesting|recursion)[ -]depth\b", re.I)
 # The second is silent: an early return on an input larger than some constant.
 # A lower bound ("size < 4", the header the format needs) is not a filter; an
 # upper bound throws away every input the fuzzer grew past it.
@@ -151,9 +158,15 @@ def static_findings(source: str, sanitizers: tuple[str, ...] | list[str] = ("add
     for m in _COMMENT.finditer(source):
         a = _AVOIDING.search(m.group(0))
         if a:
-            out.append(Finding("P6", "error", f"the harness says it keeps {a.group(1).lower()} out "
-                               f"({m.group(0).strip()[:90]!r}); that fault is what the run is looking for, "
-                               "and screening its inputs makes it unreachable for the whole run",
+            comment = m.group(0).strip()
+            filtering = bool(_INPUT_RESTRICTION.search(comment))
+            message = (f"the harness says it keeps {a.group(1).lower()} out ({comment[:90]!r}); "
+                       "that fault is what the run is looking for, and screening its inputs makes it "
+                       "unreachable for the whole run" if filtering else
+                       f"review the stated {a.group(1).lower()} protection ({comment[:90]!r}): "
+                       "keep checks needed for the harness's own arithmetic and storage, but verify "
+                       "that accepted input still reaches the library without a defensive filter")
+            out.append(Finding("P6", "error" if filtering else "warning", message,
                                _line_of(source, m.start())))
     for m in _SIZE_CAP.finditer(source):
         if "return" not in source[m.end():m.end() + 80]:
