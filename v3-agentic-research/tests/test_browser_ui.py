@@ -31,8 +31,12 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.on("request", lambda request: requested.append(request.url))
                 page.goto((root / "live.html").as_uri())
                 browser_api.expect(page.get_by_role("heading", name="Prepare", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Pause updates", exact=True).click()
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
                          (json.dumps({"stages": ["analysis"]}),))
+                page.wait_for_timeout(3300)
+                browser_api.expect(page.get_by_role("heading", name="Prepare", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Resume updates", exact=True).click()
                 browser_api.expect(page.get_by_role("heading", name="Understand", exact=True)).to_be_visible(timeout=12000)
                 screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
                 if screenshots:
@@ -47,7 +51,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 store.end_run("completed")
                 publisher.close()
                 browser_api.expect(page.get_by_role("link", name="Markdown report", exact=True)).to_be_visible(timeout=12000)
-                assert page.locator('meta[http-equiv="refresh"]').count() == 0
+                assert page.get_by_role("button", name="Pause updates", exact=True).count() == 0
                 assert all(url.startswith("file:") for url in requested), requested
             finally:
                 browser.close()

@@ -48,6 +48,8 @@ one until it finishes, including the active agent role and elapsed time. Add
 `--once` for an immediate status snapshot. Both commands have a `--json` option
 for scripts. Open `RUN/live.html` while a scan runs for a local, automatically
 refreshing view of its current activity, agents, coverage, and time budget.
+Pause page updates to inspect evidence without interrupting the scan. The live
+findings table links each saved report and its relevant upstream discussions.
 `watch RUN --live` shows the same operational state in the terminal;
 `watch RUN --live --once --json` returns one read-only snapshot.
 LLVM function-body branch and region measurements guide coverage-based plans:

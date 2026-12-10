@@ -100,7 +100,7 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
     publisher = progress.Publisher(root, interval=0.02, console_interval=999).start()
     try:
         initial = json.loads((root / "progress.json").read_text())
-        assert initial["active"] and 'http-equiv="refresh"' in (root / "live.html").read_text()
+        assert initial["active"] and 'id="refresh-toggle"' in (root / "live.html").read_text()
         store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
                  (json.dumps({"stages": ["directed"]}),))
         store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
@@ -126,7 +126,46 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
     data = json.loads((root / "progress.json").read_text())
     page = (root / "live.html").read_text()
     assert not data["active"] and data["status"] == "completed"
-    assert 'http-equiv="refresh"' not in page and 'href="report.md"' in page
+    assert 'id="refresh-toggle"' not in page and 'href="report.md"' in page
+
+
+def test_saved_live_view_keeps_corpus_counts_and_links_only_local_evidence(tmp_path):
+    root = tmp_path / "saved"
+    root.mkdir()
+    finding = root / "results/findings/parse #1/report.md"
+    finding.parent.mkdir(parents=True)
+    finding.write_text("# Preserved finding\n")
+    (root / "result.json").write_text(json.dumps({"name": "Parser", "status": "completed",
+        "logic_groups": [{"lg": "parse", "functions_analysed": 3, "functions_queued": 9,
+                          "corpus_inputs": 27, "coverage_final": {"functions_covered": 5,
+                              "functions_total": 10, "branches_covered": 8, "branches_total": 20}}],
+        "triage": {"findings": [{"id": "parse #1", "status": "needs_review",
+            "report": "results/findings/parse #1/report.md", "analysis": {"title": "Saved evidence"}},
+            {"id": "outside", "status": "needs_review", "report": "../../../outside.md"}]}}))
+    value = progress.snapshot(root)
+    assert value["targets"][0]["corpus"] == 27
+    assert value["findings"][0]["report"] == str(finding)
+    assert not value["findings"][1]["report"]
+    terminal, html = progress.render(value), progress.render_html(value)
+    assert "Branches hit" in terminal and "8/20" in terminal and str(finding) in terminal
+    assert 'href="results/findings/parse%20%231/report.md"' in html
+    assert 'href="../../../outside.md"' not in html
+
+
+def test_live_view_explains_a_provider_refusal_without_hiding_its_message(tmp_path):
+    root = tmp_path / "run"
+    store = begin(root)
+    refusal = {"backend": "codex", "role": "integrator", "message": "Rejected <request>"}
+    store._x("INSERT INTO run_metadata(key,value) VALUES ('provider_refusal',?)", (json.dumps(refusal),))
+    store.end_run("incomplete", end_reason="provider security refusal")
+    try:
+        value = progress.snapshot(root)
+        assert value["provider_refusal"] == refusal and not value["active"]
+        assert "SCAN STOPPED · SECURITY REFUSAL" in progress.render(value)
+        assert "Rejected &lt;request&gt;" in progress.render_html(value)
+        assert "Scan stopped by the provider" in progress.render_html(value)
+    finally:
+        store.close()
 
 
 def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tmp_path):
