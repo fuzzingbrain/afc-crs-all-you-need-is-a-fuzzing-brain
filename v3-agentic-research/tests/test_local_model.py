@@ -62,6 +62,10 @@ def model_server():
                 return
             if any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
+            elif any("NEVER_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) or (
+                    any("MISSING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
+                    "required submission has not been accepted" in str(m.get("content", "")) for m in body["messages"])):
+                chunks = [{"delta": {"reasoning_content": "I still need to submit the result."}, "finish_reason": "stop"}]
             elif any("TRUNCATED_CALL_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
                     "last response exceeded" in str(m.get("content", "")) for m in body["messages"]):
                 tool = body["tools"][0]["function"]["name"]
@@ -178,6 +182,27 @@ def test_rejected_submission_gets_corrected_before_the_session_completes(tmp_pat
     assert (result.out_dir / "report.md").read_text() == RESEARCH
     tool = next(m for m in requests[1]["messages"] if m["role"] == "tool")
     assert json.loads(tool["content"])["ok"] is False
+
+
+@pytest.mark.parametrize("marker,expected,requests_expected", [
+    ("MISSING_SUBMISSION_TEST", "completed", 2),
+    ("NEVER_SUBMISSION_TEST", "error", 3),
+])
+def test_terminal_role_repairs_a_missing_submission_with_a_finite_limit(
+        tmp_path, model_server, marker, expected, requests_expected):
+    url, requests = model_server
+    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Research the public API.", task_prompt=marker,
+                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+    result = session.run()
+    assert result.status == expected, result.error
+    assert len([request for request in requests if request.get("stream")]) == requests_expected
+    if expected == "completed":
+        assert (result.out_dir / "report.md").read_text() == RESEARCH
+    else:
+        assert "without an accepted submit_report" in result.error
+        assert not (result.out_dir / "report.md").exists()
 
 
 def test_an_oversized_initial_task_fails_before_inference(tmp_path, model_server):

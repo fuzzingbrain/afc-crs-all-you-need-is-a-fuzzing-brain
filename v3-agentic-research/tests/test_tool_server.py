@@ -81,12 +81,17 @@ def test_mcp_review_schemas_expose_every_required_evidence_check():
     from fastmcp import Client, FastMCP
     from jsonschema import ValidationError, validate
     api = FastMCP("review-schema-test")
-    for function in (server.submit_path_audit, server.submit_production_review, server.submit_security_impact):
+    for function in (server.submit_path_audit, server.submit_production_review, server.submit_security_impact,
+                     server.submit_triage):
         api.tool(function)
     async def schemas():
         async with Client(api) as client:
             return {tool.name: tool.input_schema for tool in await client.list_tools()}
     schemas = asyncio.run(schemas())
+    assert set(schemas["submit_triage"]["properties"]["severity"]["enum"]) == {
+        "", "critical", "high", "medium", "low", "info"}
+    assert set(schemas["submit_triage"]["properties"]["verdict"]["enum"]) == {
+        "library_bug", "harness_issue", "needs_review"}
     check = {"verdict": "pass", "evidence": "Inspected the public entry and its caller.",
              "citations": ["/src/parser.c:7"]}
     value = {"principles": {name: check for name in ("P1", "P2", "P3", "P4")},

@@ -1207,15 +1207,17 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
 
 
 @recorded
-def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harness_review: str,
+def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review"],
+                  title: str, summary: str, root_cause: str, harness_review: str,
                   impact: str, suggested_fix: str, production_notes: str,
-                  reproduction_id: str = "", severity: str = "", cwe: str = "",
+                  reproduction_id: str = "", severity: Literal["", "critical", "high", "medium", "low", "info"] = "", cwe: str = "",
                   affected_component: str = "", feature_validity: str = "",
                   security_assessment: SecurityAssessment | None = None, policy_candidates: list[dict] | None = None,
                   production_exhausted: bool = False, feedback_response: str = "",
                   existing_issues: list[ExistingIssueAssessment] | None = None,
                   feedback_responses: list[FeedbackResponse] | None = None) -> dict:
     """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
+    Severity is critical, high, medium, low, info, or empty when unassessed.
     Describe all four harness validity principles and cite exact source locations.
     reproduction_id must come from verify_reproducer; success is independently checked."""
     rejected = _validate_policy_candidates(policy_candidates or [])
@@ -1224,7 +1226,7 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
     if verdict not in ("library_bug", "harness_issue", "needs_review"):
         return {"ok": False, "error": "invalid triage verdict"}
     if severity not in ("", "critical", "high", "medium", "low", "info"):
-        return {"ok": False, "error": "invalid severity"}
+        return {"ok": False, "error": "invalid severity; use critical, high, medium, low, info, or an empty string"}
     if not all(str(x).strip() for x in (title, summary, harness_review)):
         return {"ok": False, "error": "title, summary and harness_review are required"}
     if verdict == "library_bug" and not root_cause.strip():

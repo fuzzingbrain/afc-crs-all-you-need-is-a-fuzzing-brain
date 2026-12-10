@@ -139,5 +139,9 @@ defaults so quality results can be traced to the actual inference setup.
 Long tool responses are saved in the agent's session directory. The model receives
 an excerpt and a path it can read, so large compiler logs and upstream discussions
 remain available without filling the next request.
+Roles that must submit an artifact receive at most two follow-up turns if the
+model stops without an accepted submission. These turns retain the original
+permissions and deadline. A missing submission after those attempts is recorded
+as a session error, so a text-only answer cannot count as completed analysis.
 The live page and terminal retain the current role, model activity, remaining
 time, tool execution, and report paths.

@@ -234,6 +234,7 @@ async def run(ctx_path: Path) -> int:
                 {"role": "user", "content": (root / "prompt.md").read_text()}]
     tokenizer_available = None
     truncated_repairs = 0
+    missing_submission_repairs = 0
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
         listed = await client.list_tools()
         allowed = set(ctx["tools"])
@@ -308,6 +309,19 @@ async def run(ctx_path: Path) -> int:
             messages.append(message)
             if not calls:
                 event("item.completed", item={"type": "agent_message", "text": text})
+                required = TERMINAL_SUBMISSIONS.get(ctx["role"])
+                if required:
+                    if missing_submission_repairs >= 2:
+                        raise RuntimeError(f"local model ended without an accepted {required[0]} submission")
+                    missing_submission_repairs += 1
+                    messages.append({"role": "user", "content":
+                        f"The required submission has not been accepted. Continue the task using the available tools, "
+                        f"then call {required[0]} to submit {required[1]}. Preserve every required evidence check; "
+                        "state missing evidence or incomplete work honestly."})
+                    event("local.context", action="repair_missing_submission", tool=required[0],
+                          attempt=missing_submission_repairs)
+                    event("turn.completed", usage=usage)
+                    continue
                 event("turn.completed", usage=usage, final=True)
                 return 0
             for call in calls:
