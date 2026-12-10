@@ -1,7 +1,9 @@
 """Real AFL seed exchange against unchanged pinned upstream zlib."""
 
 import ctypes
+import errno
 import hashlib
+import json
 import os
 import select
 import sys
@@ -19,7 +21,8 @@ pytestmark = pytest.mark.docker
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="independent Linux inotify read oracle")
-def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_path, monkeypatch):
+@pytest.mark.parametrize("observation", ("file_open", "peer_cursor"))
+def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_path, monkeypatch, observation):
     image = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
     if not docker.image_exists(image):
         if os.environ.get("FBV3_TEST_IMAGE"):
@@ -47,6 +50,7 @@ def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_p
     fuzzer = Fuzzer(spec, run_id=run_id)
     descriptor = -1
     observed = False
+    oracle = "inotify"
     paused = False
     try:
         fuzzer.start()
@@ -75,20 +79,45 @@ def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_p
         libc = ctypes.CDLL(None, use_errno=True)
         libc.inotify_init1.argtypes = [ctypes.c_int]
         libc.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
-        descriptor = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
-        assert descriptor >= 0, ctypes.get_errno()
+        descriptor = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC) if observation == "file_open" else -1
         # AFL opens inputs read-only and mmaps them. Mmap access does not
         # generate IN_ACCESS, so observe the actual open after publication.
-        assert libc.inotify_add_watch(descriptor, os.fsencode(peers[0]), 0x20) >= 0, ctypes.get_errno()
+        watched = descriptor >= 0 and libc.inotify_add_watch(descriptor, os.fsencode(peers[0]), 0x20) >= 0
+        if not watched:
+            if observation == "file_open":
+                error = ctypes.get_errno()
+                assert error in (errno.ENOSPC, errno.EMFILE, errno.ENFILE), error
+            if descriptor >= 0:
+                os.close(descriptor)
+                descriptor = -1
+            # Shared Linux machines can exhaust their per-user inotify quota.
+            # AFL itself writes this 32-bit next-input cursor after its peer
+            # synchronization pass. An unchanged, readable, nonempty 10 KiB
+            # input below AFL's size limit must be processed before it advances.
+            oracle = "afl_peer_cursor"
+        peer_id = int(peers[0].name.split(":", 1)[1].split(",", 1)[0])
+        cursor = spec.crashes.parent / "afl_out/default/.synced" / peers[0].parent.parent.name
+        def consumed():
+            try:
+                value = cursor.read_bytes()
+                return len(value) == 4 and int.from_bytes(value, "little") > peer_id
+            except FileNotFoundError:
+                return False
+        assert not consumed(), "the paused engine already consumed the supposedly late input"
         assert docker.run(["docker", "unpause", fuzzer.container], timeout=30).returncode == 0
         paused = False
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
-            if select.select([descriptor], [], [], 0.1)[0]:
+            if descriptor >= 0 and select.select([descriptor], [], [], 0.1)[0]:
                 observed = bool(os.read(descriptor, 4096))
+                break
+            if descriptor < 0 and consumed():
+                observed = True
                 break
             if not fuzzer.running():
                 break
+            if descriptor < 0:
+                time.sleep(0.1)
     finally:
         if paused:
             docker.run(["docker", "unpause", fuzzer.container], timeout=30)
@@ -97,6 +126,9 @@ def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_p
         fuzzer.stop()
         docker.kill_run_containers(run_id)
     assert observed, "the real AFL engine never read an input published after startup"
+    (tmp_path / "late-input-observation.json").write_text(json.dumps({
+        "oracle": oracle, "peer_id": peer_id, "input_sha256": hashlib.sha256(payload).hexdigest(),
+        "cursor_advanced": consumed()}))
     queue = list((spec.crashes.parent / "afl_out").glob("*/queue/id:*"))
     assert len(queue) > 1, "AFL did not retain any newly discovered test cases"
     saved = {hashlib.sha256(path.read_bytes()).digest() for path in corpus.iterdir() if path.is_file()}
