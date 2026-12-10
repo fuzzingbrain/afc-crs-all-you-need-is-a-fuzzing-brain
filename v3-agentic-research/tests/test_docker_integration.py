@@ -383,10 +383,10 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
 
 def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
     import json
-    import shutil
     from types import SimpleNamespace
     from fbv3.continuation import _preserve_coverage
     from fbv3.fuzz.coverage import export_script, parse_export
+    from fbv3.sandbox.workspace import copy_runtime_bundle
 
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -394,7 +394,7 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
     prior = old / "lg/compress"
     current = new / "lg/compress"
     for workspace in (prior, current):
-        shutil.copytree(result.out_dir, workspace / "out/coverage")
+        copy_runtime_bundle(Path(result.out_dir), workspace / "out/coverage", result.binary)
         (workspace / "fuzz/global/corpus").mkdir(parents=True)
         (workspace / "coverage").mkdir()
     (prior / "fuzz/global/corpus/old").write_bytes(b"\x06" + b"customer input " * 100)
@@ -424,19 +424,19 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
 
 def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
     import json
-    import shutil
     from types import SimpleNamespace
     from fbv3.continuation import _preserve_coverage
     from fbv3.fuzz.corpus import import_directories
     from fbv3.fuzz.corpus_history import ImportHistory
     from fbv3.fuzz.coverage import export_script, parse_export
+    from fbv3.sandbox.workspace import copy_runtime_bundle
 
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
     old, new = tmp_path / "finished", tmp_path / "continued"
     prior, current = old / "lg/compress", new / "lg/compress"
     for workspace in (prior, current):
-        shutil.copytree(result.out_dir, workspace / "out/coverage")
+        copy_runtime_bundle(Path(result.out_dir), workspace / "out/coverage", result.binary)
         (workspace / "fuzz/global/corpus").mkdir(parents=True)
         (workspace / "coverage").mkdir()
     corpus = prior / "fuzz/global/corpus"
