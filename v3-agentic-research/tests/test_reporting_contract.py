@@ -98,6 +98,19 @@ def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, revi
     assert json.loads((tmp_path / "triage.json").read_text())["analysis"]["impact"] == initial_claim
 
 
+def test_credible_invalid_read_does_not_claim_a_write_or_disclosure(tmp_path):
+    from fbv3.security_impact import narrative, summary
+    evidence = verification_evidence()
+    impact = evidence["security_impact"]
+    impact.update(impact_types=["invalid_memory_read"],
+                  observed_effect="The supported parser reads one byte before its line buffer.",
+                  limitations="No attacker-visible disclosure or invalid write was observed.")
+    assert_submission_state(write_record(tmp_path / "run", evidence), True)
+    assert summary(impact, verified=True)["label"] == "Credible: invalid memory read"
+    assert "Supported consequences: invalid memory read." in narrative(impact)
+    assert "memory corruption" not in narrative(impact)
+
+
 @pytest.mark.parametrize("field,value,blocker", [
     ("basic_verified", False, "harness_replay"),
     ("basic_verified", "false", "harness_replay"),

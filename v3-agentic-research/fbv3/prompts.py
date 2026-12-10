@@ -861,6 +861,9 @@ claiming a denial of service; distinguish failure of a disposable local process
 from an evidenced availability impact. A memory-safety fault on an authentic
 attacker-controlled path can be credible without a weaponized exploit. Do not
 claim code execution, data disclosure, or privilege gain from a crash alone.
+Use invalid_memory_read for an evidenced out-of-bounds, stale, or uninitialized
+read when no disclosure to the attacker has been established. Reserve
+memory_corruption for an evidenced invalid write or memory-management operation.
 For code-execution or disclosure claims, identify the specific demonstrated
 primitive and evidence. Consider a concrete alternative supported call path if
 the initial scenario appears non-security; do not invent affected deployments.
@@ -868,7 +871,7 @@ Explicit reviewed upstream exclusions remain binding. If evidence contradicts
 one, explain the discrepancy for human review rather than silently ignoring it.
 
 Call submit_security_impact with decision demonstrated|credible|needs_review|
-not_security, impact_types (memory_corruption, information_disclosure,
+not_security, impact_types (memory_corruption, invalid_memory_read, information_disclosure,
 denial_of_service, code_execution, authorization_bypass, integrity_violation),
 attacker_input, entry_point, trust_boundary, preconditions, observed_effect,
 limitations, and all four checks. A positive decision requires four passing

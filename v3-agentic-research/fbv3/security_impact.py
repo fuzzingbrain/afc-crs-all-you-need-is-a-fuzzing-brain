@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 CHECKS = frozenset(("attacker_control", "production_path", "security_consequence", "feasibility"))
-IMPACTS = frozenset(("memory_corruption", "information_disclosure", "denial_of_service",
+IMPACTS = frozenset(("memory_corruption", "invalid_memory_read", "information_disclosure", "denial_of_service",
                     "code_execution", "authorization_bypass", "integrity_violation"))
 FIELDS = ("attacker_input", "entry_point", "trust_boundary", "preconditions", "observed_effect", "limitations")
-IMPACT_LABELS = {"memory_corruption": "memory corruption", "information_disclosure": "information disclosure",
+IMPACT_LABELS = {"memory_corruption": "memory corruption", "invalid_memory_read": "invalid memory read",
+                "information_disclosure": "information disclosure",
                 "denial_of_service": "denial of service", "code_execution": "code execution",
                 "authorization_bypass": "authorization bypass", "integrity_violation": "integrity violation"}
 

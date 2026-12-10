@@ -40,6 +40,8 @@ triager's claims remain available in `triage.json` for inspection.
 Credible memory corruption does not require a weaponized exploit. Claims such
 as code execution or information disclosure need evidence beyond a crash;
 denial-of-service claims must account for documented input limits and recovery.
+An invalid memory read is recorded separately from memory corruption and data
+disclosure, so a demonstrated read does not imply a write or an attacker-visible leak.
 A demonstrated or credible consequence can establish security relevance even
 when it is not one of the default memory-safety categories. Reviewed upstream
 exclusions still apply. Missing or contradictory evidence remains `needs_review`.
