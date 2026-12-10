@@ -1,23 +1,17 @@
-"""``fbv3`` -- the command line.
+"""Scan C/C++ source and preserve independently verified bug reports.
 
-Any C/C++ project, with no task file to write:
+Start with a repository URL or a local source directory:
 
-    # write harnesses for the targets an agent picks, then hunt bugs in them
-    fbv3 run --project libpng --image gcr.io/oss-fuzz/libpng
+    fbv3 scan https://github.com/zserge/jsmn.git --budget 20 -o runs/first-scan
 
-    # one target you name
-    fbv3 run --project zlib --image gcr.io/oss-fuzz/zlib \\
-        --function compress2 --overlay /src/compress_fuzzer.c
+Follow the work, inspect the findings, and deliver the evidence:
 
-    # a fuzz target that already exists: the directed stage alone
-    fbv3 run --project binutils --prebuilt out/ --binary fuzz_disassemble \\
-        --src src/binutils --harness harness/fuzz_disassemble.c
+    fbv3 watch runs/first-scan --live
+    fbv3 summary runs/first-scan
+    fbv3 export runs/first-scan -o first-scan.tar.gz
 
-    fbv3 check ...      the same arguments, preflight only (no agent runs)
-    fbv3 init ... -o task.json      write the task file those flags describe
-    fbv3 run task.json --duration 3600     a task file, with overrides
-    fbv3 view runs/<run>            the summary of a finished or running run
-    fbv3 clean <run id>             remove containers a crashed run left behind
+Use `fbv3 doctor --smoke` to check the installation and `fbv3 scan --help`
+for source, prebuilt-target, resource, and time-budget options.
 """
 
 from __future__ import annotations
@@ -35,19 +29,27 @@ LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)-28s %(message)s"
 
 EXAMPLES = """\
 examples:
-  # let an agent pick the targets, write harnesses for them, then hunt bugs
-  fbv3 %(cmd)s --project libpng --image gcr.io/oss-fuzz/libpng
+  # analyse a source repository, choose public entries, and produce reports
+  fbv3 %(cmd)s https://github.com/zserge/jsmn.git --budget 20 -o runs/first-scan
+
+  # use a local checkout and select a particular public function
+  fbv3 %(cmd)s ./my-library --function parse_document --budget 20
 
   # one target you name, with the existing fuzzer source it replaces
   fbv3 %(cmd)s --project zlib --image gcr.io/oss-fuzz/zlib \\
       --function compress2 --describe "the compression entry point" \\
-      --overlay /src/compress_fuzzer.c --duration 1800
+      --overlay /src/compress_fuzzer.c --budget 20 --duration 600
 
   # a fuzz target that already exists: the directed stage alone
   fbv3 %(cmd)s --project binutils --image gcr.io/oss-fuzz/binutils \\
-      --prebuilt out/ --binary fuzz_disassemble --harness fuzz_disassemble.c
+      --prebuilt out/address --coverage-build out/coverage \\
+      --binary fuzz_disassemble --harness fuzz_disassemble.c --budget 20
 
-the knobs: --duration (directed seconds per target), --rounds (harness rounds),
+  # save a reusable task without starting a scan
+  fbv3 init ./my-library --budget 20 -f task.json
+
+the knobs: --budget (whole-run minutes), --duration (fuzzing seconds per target),
+--rounds (harness rounds),
 --sessions (agent sessions at once, default 1), --stage, --mode, --backend,
 --no-research / --no-review / --no-breaker, and --set a.b=value for any other
 task field. --dry-run prints the task the flags resolved to and starts nothing.
