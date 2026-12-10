@@ -645,13 +645,16 @@ class DirectedRun:
                     int(max(0.0, left)) // 60, int(max(0.0, left)) % 60)
 
     def _save_progress(self, *, final: dict | None = None) -> None:
+        rows = self._fn_rows
+        measured = {"functions_total": len(rows),
+                    "functions_covered": sum(row.execution_count > 0 for row in rows),
+                    "branches_total": sum(row.branches_total for row in rows),
+                    "branches_covered": sum(row.branches_covered for row in rows)}
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
                  "exploration": self._exploration_progress(),
-                 "coverage_initial": {"functions_total": len(self._fn_rows),
-                    "functions_covered": sum(row.execution_count > 0 for row in self._fn_rows),
-                    "branches_total": sum(row.branches_total for row in self._fn_rows),
-                    "branches_covered": sum(row.branches_covered for row in self._fn_rows)}, **(final or {})}
+                 "coverage_initial": measured,
+                 "coverage_current": measured, **(final or {})}
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
 

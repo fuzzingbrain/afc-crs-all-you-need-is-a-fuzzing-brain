@@ -269,12 +269,21 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
         by_name.update({item.get("lg"): item for item in current_targets if item.get("lg")})
         targets = []
         for name, item in by_name.items():
-            coverage = item.get("coverage_final") or item.get("coverage_initial") or {}
+            measured = item.get("coverage_final") or item.get("coverage_current") or {}
+            coverage = measured or item.get("coverage_initial") or {}
             samples = rows("SELECT t,edges,features,exec_s,corpus,functions_covered FROM coverage WHERE lg=? ORDER BY t DESC LIMIT 60", (name,))
             latest = samples[0] if samples else {}
+            # The cheap sampler may still be enumerating a large corpus after
+            # LLVM has completed a newer export. Use that measured result
+            # directly; older runs without it retain their sampler fallback.
+            covered = measured.get("functions_covered")
+            if covered is None:
+                covered = latest.get("functions_covered")
+            if covered is None:
+                covered = coverage.get("functions_covered")
             targets.append({"name": name, "analysed": item.get("functions_analysed", 0),
                 "planned": item.get("functions_queued"), "reused": item.get("functions_reused", 0),
-                "functions_covered": latest.get("functions_covered") if latest.get("functions_covered") is not None else coverage.get("functions_covered"),
+                "functions_covered": covered,
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),

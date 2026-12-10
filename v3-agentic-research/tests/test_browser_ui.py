@@ -38,7 +38,8 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
                          (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
                                       "exploration": {"coverage_agent": "paused", "coverage_pushes": 2, "stagnant_rounds": 2},
-                                      "coverage_initial": {"functions_covered": 8, "functions_total": 12}}),))
+                                      "coverage_initial": {"functions_covered": 8, "functions_total": 12},
+                                      "coverage_current": {"functions_covered": 9, "functions_total": 12}}),))
                 session = root / "shared/sessions/build"
                 session.mkdir(parents=True)
                 (session / "activity.json").write_text(json.dumps({"tool": "exec", "command_kind": "build",
@@ -63,6 +64,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.get_by_role("button", name="Resume updates", exact=True).click()
                 browser_api.expect(page.get_by_role("heading", name="Understand", exact=True)).to_be_visible(timeout=12000)
                 browser_api.expect(page.get_by_role("img", name="parser: Measured functions, 3 to 8 · 0m 30s recorded")).to_be_visible()
+                browser_api.expect(page.get_by_role("cell", name="9 / 12", exact=True)).to_be_visible()
                 browser_api.expect(page.locator(".agents")).to_contain_text("Compile the project")
                 browser_api.expect(page.locator(".agents")).to_contain_text("on this step")
                 browser_api.expect(page.locator(".agents")).to_contain_text("until session limit")

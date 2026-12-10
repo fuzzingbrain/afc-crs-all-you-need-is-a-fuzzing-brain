@@ -123,6 +123,29 @@ def test_large_corpus_sampling_limits_are_visible_to_the_user(tmp_path):
         store.close()
 
 
+@pytest.mark.parametrize("covered", [0, 8])
+def test_latest_llvm_measurement_is_not_hidden_by_a_stale_sampler(tmp_path, covered):
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        store.add_coverage("parser", 10, corpus=12, functions_covered=5)
+        current = {"functions_covered": covered, "functions_total": 11,
+                   "branches_covered": 19, "branches_total": 40}
+        item = {"lg": "parser", "coverage_initial": {"functions_covered": 3},
+                "coverage_current": current}
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+                 (json.dumps(item),))
+        target = progress.snapshot(root)["targets"][0]
+        assert target["functions_covered"] == covered
+        assert target["functions_total"] == 11 and target["branches_covered"] == 19
+        assert target["corpus"] == 12 and target["history"][-1]["functions_covered"] == 5
+        item["coverage_final"] = {**current, "functions_covered": 9}
+        store._x("UPDATE run_metadata SET value=? WHERE key='progress:lg:parser'", (json.dumps(item),))
+        assert progress.snapshot(root)["targets"][0]["functions_covered"] == 9
+    finally:
+        store.close()
+
+
 def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_path, monkeypatch):
     root = tmp_path / "run"
     store = begin(root)
