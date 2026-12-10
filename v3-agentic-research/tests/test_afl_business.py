@@ -111,8 +111,13 @@ def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_p
             if descriptor >= 0 and select.select([descriptor], [], [], 0.1)[0]:
                 observed = bool(os.read(descriptor, 4096))
                 break
-            if descriptor < 0 and consumed():
+            # DrvFS can accept an inotify watch without forwarding opens
+            # performed through a Docker bind mount. AFL's own persisted
+            # cursor remains independent proof that this peer input was read.
+            if consumed():
                 observed = True
+                if descriptor >= 0:
+                    oracle = "afl_peer_cursor"
                 break
             if not fuzzer.running():
                 break
