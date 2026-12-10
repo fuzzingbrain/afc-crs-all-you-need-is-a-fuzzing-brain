@@ -442,6 +442,34 @@ def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_pa
     store.close()
 
 
+def test_report_queue_prioritizes_maintainers_and_new_security_impact(tmp_path):
+    store = Store(tmp_path)
+    store.start_run("test", {})
+    cases = [
+        ("resource", "stack-overflow", {}),
+        ("known", "heap-use-after-free", {"upstream_status": "known_issue", "basic_verified": True}),
+        ("memory", "heap-buffer-overflow", {"basic_verified": True}),
+        ("other", "undefined-behavior", {}),
+        ("feedback", "stack-overflow", {"feedback_pending": True}),
+    ]
+    try:
+        for short, crash_class, fields in cases:
+            store.add_crash("fuzz", short, short, artifact="missing", crash_class=crash_class)
+            if fields:
+                record = {"id": "fuzz-" + short, "status": "needs_review", **fields}
+                store.set_triage(record["id"], "fuzz", record["status"], record)
+        order = [group[0]["signature_short"] for group in triage.finding_queue(store, "fuzz")]
+        assert order == ["feedback", "memory", "other", "resource", "known"]
+        # A reviewed attacker-controlled denial of service remains valuable;
+        # the crash class alone must never silently discard it.
+        from report_contract import security_review
+        record = {"status": "needs_review", "security_impact": {**security_review(), "impact_types": ["denial_of_service"]}}
+        assert triage.finding_priority(record, [{"crash_class": "stack-overflow"}]) < \
+               triage.finding_priority({}, [{"crash_class": "undefined-behavior"}])
+    finally:
+        store.close()
+
+
 def test_previous_triage_work_is_finding_specific_and_stays_inside_its_workspace(tmp_path):
     from fbv3.sandbox.workspace import Workspace
     root = tmp_path / "run"

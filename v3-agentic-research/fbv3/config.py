@@ -279,7 +279,7 @@ class DirectedConfig:
 @dataclass
 class TriageConfig:
     enabled: bool = True
-    reserve_seconds: int = 300  # report verification share in a bounded scan (0: disabled)
+    reserve_seconds: int = 600  # replay, production, and security review share (0: disabled)
     max_rounds: int = 3
     replay_attempts: int = 3
     reproduce_timeout_s: int = 600

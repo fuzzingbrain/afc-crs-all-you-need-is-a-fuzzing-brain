@@ -764,6 +764,22 @@ def triage_priority(record: dict) -> int:
     return 3
 
 
+def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int]:
+    """Use scarce verification time on likely security reports first."""
+    progress = triage_priority(record)
+    held = record.get("upstream_status") in ("accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected") or bool(
+        (record.get("existing_issue_gate") or {}).get("matched"))
+    tier = 0 if progress == 0 else 3 if progress == 4 else 2 if held else 1
+    classes = {item.get("crash_class", "") for item in crashes}
+    if classes & upstream.MEMORY_SAFETY or security_impact_passed(record.get("security_impact") or {}):
+        impact = 0
+    elif classes & {"stack-overflow", "timeout", "oom", "out-of-memory", "slow-unit"}:
+        impact = 2
+    else:
+        impact = 1
+    return tier, impact, progress
+
+
 def finding_id(name: str, signature_short: str) -> str:
     return f"{_slug(name)}-{signature_short}"
 
@@ -776,7 +792,7 @@ def finding_queue(store, name: str, *, skip_ids=frozenset(), only_id: str = "") 
         return finding_id(name, group[0]["signature_short"])
     groups = [group for group in merge_recursions(store.crashes(name))
               if identifier(group) not in skip_ids and (not only_id or identifier(group) == only_id)]
-    return sorted(groups, key=lambda group: triage_priority(previous.get(identifier(group), {})))
+    return sorted(groups, key=lambda group: finding_priority(previous.get(identifier(group), {}), group))
 
 
 def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[dict]:
@@ -819,6 +835,11 @@ class TriageStage:
         groups = finding_queue(self.store, lg.name, skip_ids=skip_ids, only_id=only_id)
         if not groups:
             return []
+        logger.info("%s: %d crash group(s) queued for report verification; first: %s (%s)",
+                    lg.name, len(groups), finding_id(lg.name, groups[0][0]["signature_short"]),
+                    groups[0][0].get("crash_class") or "unclassified")
+        self.store.emit("triage_queue", lg=lg.name, total=len(groups),
+                        first=finding_id(lg.name, groups[0][0]["signature_short"]))
         try:
             self._timeout(1)
         except _BudgetExpired:

@@ -116,6 +116,8 @@ def _event_text(item: dict) -> str:
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
     if kind in ("triage", "triage_updated"):
         return f"{item.get('finding_id') or item.get('id') or 'Finding'}: {item.get('status', '')}"
+    if kind == "triage_queue":
+        return f"{item.get('lg', '')}: reviewing {item.get('total', 0)} crash group(s); first {item.get('first', '')}"
     if kind in ("run_ended", "operation_finished"):
         return f"{item.get('kind') or 'Scan'}: {item.get('status', '')}"
     if kind in ("provider_refusal", "budget_expired", "fuzzer_failed"):

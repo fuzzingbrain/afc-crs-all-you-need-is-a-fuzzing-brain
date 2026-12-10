@@ -65,11 +65,14 @@ include the same finding's recent saved triager sessions and standalone
 reproducer files as unverified starting points. New submissions still receive
 fresh replay and independent review, so a previous PoC claim is never enough.
 Retries
-handle unanswered maintainer feedback first, then findings whose replay or
-production evidence is still incomplete. A bounded retry shares its remaining
+handle unanswered maintainer feedback first, then prioritize new memory-safety
+faults and independently evidenced security impact over unclassified and
+resource-exhaustion signals. Already known upstream reports are retained and
+reviewed after new candidates. Within the same priority, unfinished replay and
+production evidence come first. A bounded retry shares its remaining
 time across the targets that still need work. During
 a bounded scan, the remaining time is shared across remaining fuzz targets;
-each target leaves up to five minutes, and at most half its share, for report
+each target leaves up to ten minutes, and at most half its share, for report
 verification. Adjust this with `--set triage.reserve_seconds=SECONDS` (zero
 disables the reserve). This gives strict triage time to work without extending
 the whole-run deadline. Offline

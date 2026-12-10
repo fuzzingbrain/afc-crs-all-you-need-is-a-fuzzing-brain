@@ -448,7 +448,7 @@ def _triage(args, resources) -> int:
     from fbv3.runtime.pool import AgentPool
     from fbv3.sandbox import docker
     from fbv3.store import Store
-    from fbv3.triage import TriageStage, finding_id, finding_queue, reconcile_duplicates, triage_priority
+    from fbv3.triage import TriageStage, finding_id, finding_queue, finding_priority, reconcile_duplicates
     import signal
     import threading
     import time
@@ -543,8 +543,8 @@ def _triage(args, resources) -> int:
         previous = {record["id"]: record for record in store.triages()}
         queued = [(lg, finding_queue(store, lg.name, skip_ids=skip, only_id=args.finding or "")) for lg in groups]
         queued = [(lg, queue) for lg, queue in queued if queue]
-        queued.sort(key=lambda item: min(triage_priority(previous.get(
-            finding_id(item[0].name, crashes[0]["signature_short"]), {})) for crashes in item[1]))
+        queued.sort(key=lambda item: min(finding_priority(previous.get(
+            finding_id(item[0].name, crashes[0]["signature_short"]), {}), crashes) for crashes in item[1]))
         interrupted = False
         for group_no, (lg, _) in enumerate(queued):
             if pool.stopped.is_set():

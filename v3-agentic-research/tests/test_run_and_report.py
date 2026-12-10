@@ -422,7 +422,7 @@ def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, mon
         assert runner._harness_deadline(SimpleNamespace(usable=True)) == 700.0
         assert runner._group_deadline(2) == 700.0
         assert runner._directed_deadline(2, group_deadline=600.0) == 350.0
-        assert runner._directed_deadline(1) == 1000.0
+        assert runner._directed_deadline(1) == 700.0
         assert runner._directed_deadline(2) == 400.0
         assert runner._directed_deadline(4) == 250.0
         t.triage.enabled = False
