@@ -90,6 +90,22 @@ def test_moved_windows_run_resolves_its_saved_session_on_another_platform(tmp_pa
         store.close()
 
 
+def test_continuation_keeps_reused_analysis_visible_while_new_work_runs(tmp_path):
+    root = tmp_path / "continued"
+    store = begin(root)
+    try:
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+            (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_reused": 71,
+                         "functions_queued": 200}),))
+        value = progress.snapshot(root)
+        assert value["targets"][0]["analysed"] == 3
+        assert "74/271" in progress.render(value)
+        assert "74 / 271" in progress.render_html(value)
+        assert "71 reused" in progress.render_html(value)
+    finally:
+        store.close()
+
+
 def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_path, monkeypatch):
     root = tmp_path / "run"
     store = begin(root)

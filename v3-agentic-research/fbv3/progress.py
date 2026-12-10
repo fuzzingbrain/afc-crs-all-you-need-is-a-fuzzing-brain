@@ -302,16 +302,25 @@ def _from_saved(root: Path, saved: dict, now: float) -> dict:
         "events": _events(root), "reports": [name for name in ("summary.html", "report.html", "report.md", "result.json") if (root / name).is_file()]}
 
 
-def working_text(value: dict) -> str:
+def session_activity(session: dict) -> str:
     from fbv3.activity import LABELS
+    work = session.get("activity") or {}
+    if work.get("state") != "running":
+        return "Reasoning"
+    label = LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(work.get("tool"),
+        str(work.get("tool") or "Working").replace("_", " "))
+    if work.get("elapsed_seconds") is not None:
+        label += " · " + duration(work["elapsed_seconds"]) + " on this step"
+    return label
+
+
+def working_text(value: dict) -> str:
     parts = []
     for work in value.get("activities") or []:
         if work.get("label"):
             parts.append(str(work["label"]))
     for session in value.get("sessions") or []:
-        work = session.get("activity") or {}
-        detail = (LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(work.get("tool"), str(work.get("tool") or "Working").replace("_", " "))
-                  if work.get("state") == "running" else "Reasoning")
+        detail = session_activity(session)
         if session.get("elapsed_seconds") is not None:
             detail += " (" + duration(session["elapsed_seconds"]) + " in this session)"
         parts.append(f"{role_label(session['role'])} ({session['backend']}) / {session.get('subject') or 'project'}: {detail}")
@@ -322,6 +331,12 @@ def status_text(value: dict) -> str:
     operation = value.get("operation") or {}
     return (f"{operation['kind']} {operation.get('status', 'running')} · scan {value['status']}"
             if operation.get("kind") else str(value["status"]))
+
+
+def analysis_counts(target: dict) -> tuple[int, int | None]:
+    reused = target.get("reused", 0)
+    planned = target.get("planned")
+    return target.get("analysed", 0) + reused, planned + reused if planned is not None else None
 
 
 def render(value: dict) -> str:
@@ -339,10 +354,12 @@ def render(value: dict) -> str:
         lines.append("Selected entries: " + ", ".join(_clean(item.get("function", "")) for item in entries))
     if value["targets"]:
         lines.append(_table(("Target", "Analysed", "Functions hit", "Branches hit", "Corpus", "Exec/s"),
-            [[t["name"], f"{t['analysed']}/{metric(t.get('planned'))}",
+            [[t["name"], f"{analysis_counts(t)[0]}/{metric(analysis_counts(t)[1])}",
               f"{metric(t.get('functions_covered'))}/{metric(t.get('functions_total'))}",
               f"{metric(t.get('branches_covered'))}/{metric(t.get('branches_total'))}",
               metric(t.get("corpus")), metric(t.get("exec_s"))] for t in value["targets"]], (22, 10, 13, 13, 8, 10)))
+        if any(t.get("reused") for t in value["targets"]):
+            lines.append("Analysed includes completed work reused from the identical saved binary.")
     if value["findings"]:
         lines.append(_table(("Finding", "Decision", "Title"),
             [[item["id"], item.get("decision") or item["status"], item["title"]]
@@ -370,9 +387,11 @@ def render_html(value: dict) -> str:
     c = value["counts"]
     cards = ''.join(f'<div class="card"><strong>{text(c.get(key, 0))}</strong><span>{label}</span></div>' for key, label in
         (("hypotheses", "Hypotheses"), ("pocs", "PoCs"), ("crashes", "Crash signals"), ("confirmed", "Confirmed"), ("reportable", "Ready reports")))
-    active = ''.join('<li><strong>' + text(role_label(s["role"]) + ' · ' + s["backend"]) + '</strong><span>'
-        + text(s.get("subject") or "Project") + '</span><small>' + text(duration(s["elapsed_seconds"])) + '</small></li>' for s in value["sessions"])
-    targets = ''.join(f'<tr><td>{text(t["name"])}</td><td>{text(t["analysed"])} / {text(t.get("planned"))}</td>'
+    active = ''.join('<li><div class="agent-heading"><strong>' + text(role_label(s["role"]) + ' · ' + s["backend"])
+        + '</strong><small>' + text(duration(s["elapsed_seconds"]) + " in session") + '</small></div><div class="agent-work"><span>'
+        + text(s.get("subject") or "Project") + '</span><span class="agent-action">' + text(session_activity(s)) + '</span></div></li>' for s in value["sessions"])
+    targets = ''.join(f'<tr><td>{text(t["name"])}</td><td>{text(analysis_counts(t)[0])} / {text(analysis_counts(t)[1])}'
+        + (f'<br><small>{text(t["reused"])} reused</small>' if t.get("reused") else '') + '</td>'
         f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
     trends = ''.join(chart(target) for target in value["targets"])
     events = ''.join('<li><time>' + text(time.strftime('%H:%M:%S', time.localtime(e["at"]))) + '</time><span>' + text(e["text"]) + '</span></li>' for e in reversed(value["events"]))
@@ -431,7 +450,7 @@ def render_html(value: dict) -> str:
         + '<h2>Recent activity</h2><ol class="timeline">' + (events or '<li>Waiting for the first recorded event.</li>') + '</ol>'
         + '<footer>This local page refreshes while work is running. It needs no web server or account. '
         'The last saved timestamp remains visible if the process stops.</footer></main>')
-    css = '''*{box-sizing:border-box}body{margin:0}.current{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:9px;padding:22px 24px}.current h2{margin:6px 0}.current p{margin:8px 0;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.step.pending{color:#7b899c;background:#fff}.agents{list-style:none;padding:0;display:grid;gap:8px}.agents li{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:15px}.agents small{margin-left:auto}table{width:100%;border-collapse:collapse;text-align:left;background:#fff}.timeline{list-style:none;padding:0}.timeline li{display:flex;gap:18px;padding:9px 0;border-bottom:1px solid var(--line)}.timeline time{color:var(--muted);font:12px ui-monospace,monospace;white-space:nowrap}.timeline span{overflow-wrap:anywhere}.stale{color:#a53635;font-weight:700}.live-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.live-controls button{border:1px solid var(--line);border-radius:6px;background:#fff;padding:6px 10px;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.budget{max-width:620px;margin:17px 0}.budget label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.budget progress{display:block;width:100%;height:7px;margin-top:7px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent)}.budget progress::-webkit-progress-bar{background:#e8eef5}.budget progress::-webkit-progress-value{background:var(--accent)}@media(max-width:680px){.timeline li{gap:10px}.current{padding:17px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.step{min-width:0;padding:11px 12px}.step:nth-child(even){border-right:0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:nth-child(even){border-right:0}.card:last-child:nth-child(odd){grid-column:1/-1;border-top:1px solid var(--line)}}'''
+    css = '''*{box-sizing:border-box}body{margin:0}.current{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:9px;padding:22px 24px}.current h2{margin:6px 0}.current p{margin:8px 0;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.step.pending{color:#7b899c;background:#fff}.agents{list-style:none;padding:0;display:grid;gap:8px}.agents li{background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 16px;min-width:0}.agent-heading,.agent-work{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.agent-heading small{white-space:nowrap}.agent-work{margin-top:7px;overflow-wrap:anywhere}.agent-action{color:var(--muted);font-size:12px}table{width:100%;border-collapse:collapse;text-align:left;background:#fff}.timeline{list-style:none;padding:0}.timeline li{display:flex;gap:18px;padding:9px 0;border-bottom:1px solid var(--line)}.timeline time{color:var(--muted);font:12px ui-monospace,monospace;white-space:nowrap}.timeline span{overflow-wrap:anywhere}.stale{color:#a53635;font-weight:700}.live-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.live-controls button{border:1px solid var(--line);border-radius:6px;background:#fff;padding:6px 10px;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.budget{max-width:620px;margin:17px 0}.budget label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.budget progress{display:block;width:100%;height:7px;margin-top:7px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent)}.budget progress::-webkit-progress-bar{background:#e8eef5}.budget progress::-webkit-progress-value{background:var(--accent)}@media(max-width:680px){.timeline li{gap:10px}.current{padding:17px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.step{min-width:0;padding:11px 12px}.step:nth-child(even){border-right:0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:nth-child(even){border-right:0}.card:last-child:nth-child(odd){grid-column:1/-1;border-top:1px solid var(--line)}}'''
     css += '''.coverage-trends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.coverage-trend{margin:0;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:0}.coverage-trend figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;overflow-wrap:anywhere}.coverage-trend figcaption span,.trend-labels{font-size:12px;color:var(--muted)}.coverage-trend svg{display:block;width:100%;height:auto;margin:12px 0 3px}.trend-axis{stroke:var(--line);fill:none}.trend-line{stroke:var(--accent);stroke-width:2.4;fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.trend-labels{display:flex;justify-content:space-between;gap:12px}.trend-labels strong{color:var(--ink)}'''
     css += '.notice[hidden]{display:none}'
     stamp = value["updated_at"] if math.isfinite(value["updated_at"]) else 0
