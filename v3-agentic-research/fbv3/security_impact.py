@@ -53,6 +53,14 @@ def passed(value) -> bool:
     return value["decision"] in ("demonstrated", "credible")
 
 
+def not_security(value) -> bool:
+    try:
+        validate(value)
+    except (ValueError, TypeError):
+        return False
+    return value["decision"] == "not_security"
+
+
 def bound_to(value, *, input_sha256, bundle_sha256) -> bool:
     """The assessment must describe this exact input and reviewed application."""
     return (isinstance(value, dict) and isinstance(input_sha256, str) and

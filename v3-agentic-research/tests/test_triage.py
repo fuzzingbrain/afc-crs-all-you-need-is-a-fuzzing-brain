@@ -160,6 +160,20 @@ def test_verified_memory_fault_with_unknown_attacker_control_stays_reviewable(tm
     assert "security-impact" in records[0]["reason"] and summary["reportable_bugs"] == 0
 
 
+def test_independently_reviewed_nonsecurity_event_is_resolved(tmp_path, monkeypatch):
+    impact = security_review()
+    impact.update(decision="not_security", impact_types=[],
+        observed_effect="The disposable local process exits without a supported-production consequence.")
+    impact["checks"]["security_consequence"].update(verdict="fail",
+        evidence="The documented production caller enforces a finite nesting limit.")
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "out_of_scope",
+        original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
+        for i in range(4)], impact_review=impact)
+    assert records[0]["production_verified"] and records[0]["basic_verified"]
+    assert records[0]["security_gate"]["decision"] == "out_of_scope"
+    assert summary["reportable_bugs"] == 0
+
+
 def test_dedup_ignores_outer_callers_but_keeps_distinct_fault_lines():
     assert triage.fault_locations(["overflow|parse@p.c:12|caller_a@p.c"]) == \
         triage.fault_locations(["overflow|parse@p.c:12|caller_b@p.c"])

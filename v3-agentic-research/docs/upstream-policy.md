@@ -48,6 +48,9 @@ disclosure, so a demonstrated read does not imply a write or an attacker-visible
 A demonstrated or credible consequence can establish security relevance even
 when it is not one of the default memory-safety categories. Reviewed upstream
 exclusions still apply. Missing or contradictory evidence remains `needs_review`.
+A complete, source-cited `not_security` assessment resolves the finding as
+`out_of_scope`. Missing citations, unresolved impact claims, or an incomplete
+assessment cannot close the finding this way.
 The policy review considers the full source-located sanitizer call path, including
 outer callers omitted from the short crash-deduplication signature. A matching
 selector only identifies a potentially applicable rule; the reviewer must still

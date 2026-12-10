@@ -306,7 +306,7 @@ def eligible(rule: dict, crash: dict) -> bool:
 
 
 def evaluate(policy: dict, crash: dict, assessment: dict, impact_review: dict | None = None) -> dict:
-    from fbv3.security_impact import passed as impact_passed
+    from fbv3.security_impact import not_security as impact_not_security, passed as impact_passed
     applicable = [r for r in policy["active_rules"] if eligible(r, crash)]
     observations = {item.get("rule_id"): item for item in assessment.get("rules", []) if isinstance(item, dict)}
     unresolved, matches = [], []
@@ -321,6 +321,8 @@ def evaluate(policy: dict, crash: dict, assessment: dict, impact_review: dict | 
     denied = [r for r in matches if r["decision"] == "out_of_scope"]
     if denied:
         decision, reason = "out_of_scope", "Matches a reviewed upstream exclusion."
+    elif impact_not_security(impact_review):
+        decision, reason = "out_of_scope", "Independent review establishes that the reproduced event is not security-relevant."
     elif unresolved:
         decision, reason = "needs_review", "The potentially applicable exclusions were not resolved: " + ", ".join(unresolved)
     elif any(r["decision"] == "in_scope" for r in matches):

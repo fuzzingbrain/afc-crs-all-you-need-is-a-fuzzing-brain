@@ -211,6 +211,24 @@ def test_independent_security_consequence_covers_non_memory_faults_without_bypas
     assert policy.evaluate(loaded, crash, assessment, impact)["decision"] == "out_of_scope"
 
 
+def test_independent_negative_review_resolves_only_with_complete_evidence():
+    from copy import deepcopy
+    from report_contract import security_review
+    empty = {"active_rules": [], "inactive_rules": []}
+    crash = {"crash_class": "undefined-behavior", "top_frames": [["parse", "parser.c", 7]]}
+    assessment = {"attacker_controlled": True, "evidence": "The public parser accepts these bytes."}
+    impact = security_review()
+    impact.update(decision="not_security", impact_types=[], observed_effect="Defined unsigned wrapping preserves the result.")
+    impact["checks"]["security_consequence"].update(verdict="fail", evidence="The supported application returns the correct result.")
+    assert policy.evaluate(empty, crash, assessment, impact)["decision"] == "out_of_scope"
+    unknown, uncited, missing = (deepcopy(impact) for _ in range(3))
+    unknown["checks"]["security_consequence"]["verdict"] = "unknown"
+    uncited["checks"]["security_consequence"]["citations"] = []
+    del missing["checks"]["feasibility"]
+    for broken in (None, {"decision": "not_security"}, unknown, uncited, missing):
+        assert policy.evaluate(empty, crash, assessment, broken)["decision"] == "needs_review"
+
+
 def test_outer_public_caller_rule_requires_path_specific_review(contract):
     from fbv3.fuzz.signature import source_frames
     source, path, rule = contract
