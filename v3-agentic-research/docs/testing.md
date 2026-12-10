@@ -157,9 +157,9 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
 Use `claude` instead of `codex` to exercise that provider. Set
 `FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
 builds in addition to coverage. Set
-`FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`, or
-`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser,
-YAML stream parser, or C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
+`FBV3_TEST_AGENT_PROJECT=inih`, `FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`, or
+`FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned INI parser, C expression
+parser, YAML stream parser, or C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come
 from the upstream public APIs. Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
 derive a policy from the real source. The test independently checks every
 proposed source quotation and document hash, and requires explicit review

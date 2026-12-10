@@ -19,6 +19,8 @@ pytestmark = pytest.mark.agent
 
 CASES = {
     "jsmn": ("zserge/jsmn", "25647e692c7906b96ffd2b05ca54c097948e879c", {"jsmn_parse"}, "c"),
+    "inih": ("benhoyt/inih", "611ab51f8dd7ec583543815b0de693495045fbf8",
+             {"ini_parse_string_length", "ini_parse_string", "ini_parse_stream", "ini_parse_file", "ini_parse"}, "c"),
     "tinyexpr": ("codeplea/tinyexpr", "ba2e32bbcc2d1e644a7e132d24c2f542821cabe0",
                  {"te_compile", "te_interp"}, "c"),
     # LibYAML's public stream scanner, event parser, and document loader
