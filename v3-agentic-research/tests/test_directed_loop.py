@@ -1003,6 +1003,49 @@ def test_the_breaker_waits_until_the_bug_lane_is_idle(tmp_path, monkeypatch):
     assert sorted(order) == ["finder:a", "finder:b"]
 
 
+def test_stalled_coverage_gets_a_bounded_turn_without_delaying_a_known_hypothesis(tmp_path, monkeypatch):
+    run, pool, store = make(tmp_path, breaker=True, breaker_finder_interval=2, breaker_slice_s=60)
+    run.ws.path("out/coverage").mkdir(parents=True, exist_ok=True)
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
+    run._analysed_fns.update(("already-a", "already-b"))
+    run._last_coverage_gain = time.monotonic() - 600
+    run._deadline = time.monotonic() + 1800
+    order = []
+    monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
+    def verify(identifier):
+        order.append("verify")
+        run._enqueue(0, run._poc, identifier, 0)
+    def poc(identifier, attempt):
+        order.append("poc")
+    def breaker(seconds):
+        order.append(("coverage", seconds))
+    def finder(function):
+        order.append("finder")
+        run.stop_flag.set()
+    monkeypatch.setattr(run, "_verify", verify)
+    monkeypatch.setattr(run, "_poc", poc)
+    monkeypatch.setattr(run, "_breaker", breaker)
+    monkeypatch.setattr(run, "_finder", finder)
+    run._enqueue(0, run._verify, "known-hypothesis")
+    run._enqueue(2, run._finder, {"name": "waiting"})
+    run._schedule()
+    assert order == ["verify", "poc", ("coverage", 60), "finder"]
+
+
+def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
+    run, pool, _ = make(tmp_path, breaker_finder_interval=2, breaker_slice_s=60)
+    run._analysed_fns.update(("a", "b"))
+    run._deadline = time.monotonic() + 1800
+    assert not run._periodic_frontier_ready()
+    run._last_coverage_gain = time.monotonic() - 600
+    assert run._periodic_frontier_ready()
+    run._session("breaker", system="coverage", task="inspect one frontier", session_budget=60)
+    assert pool.budgets[-1] == ("breaker", 60)
+    assert pool.min_runtimes[-1][1] <= 60
+    run._deadline = time.monotonic() + 65
+    assert not run._periodic_frontier_ready()
+
+
 def test_single_agent_priority_finishes_verification_and_poc_before_new_finders(tmp_path, monkeypatch):
     run, _, _ = make(tmp_path, breaker=False)
     assert run.task.agents.max_sessions == 1

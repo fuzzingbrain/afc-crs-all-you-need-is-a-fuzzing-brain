@@ -56,6 +56,10 @@ PRIO_VERIFY, PRIO_POC, PRIO_NEW_FINDER, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2, 3
 
 
 class _WorkQueue(queue.PriorityQueue):
+    def has_priority_before(self, priority: int) -> bool:
+        with self.mutex:
+            return bool(self.queue and self.queue[0][0] < priority)
+
     def remove_latest(self, predicate):
         """Atomically remove the last matching pending item, never active work."""
         with self.mutex:
@@ -186,6 +190,8 @@ class DirectedRun:
         self._coverage_lock = threading.Lock()
         self._breaker_no_progress = 0
         self._breaker_runs = 0
+        self._last_coverage_gain = now
+        self._last_breaker_analysed = 0
         self._queued_fns: set[str] = set()
         self._seen_reachable: set[tuple[str, str]] = set()
         self._analysed_fns: set[str] = set()
@@ -285,13 +291,15 @@ class DirectedRun:
             **extra,
         }
 
-    def _session(self, role: str, *, system: str, task: str, subject: str = "", **ctx_extra):
+    def _session(self, role: str, *, system: str, task: str, subject: str = "", session_budget: float | None = None, **ctx_extra):
+        budget = min(self._budget(role), session_budget) if session_budget is not None else self._budget(role)
+        minimum = min(self._bar(role), max(BAR_FLOOR, budget / 3)) if session_budget is not None else self._bar(role)
         res = self.pool.run(role, scope="directed", system=system, task=task + self.policy_context,
                             tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(**ctx_extra),
                             session_root=self.ws.path("sessions"),
                             subject=f"{self.lg.name}/{subject}" if subject else self.lg.name,
-                            deadline=self._deadline, min_runtime=self._bar(role),
-                            budget_s=self._budget(role), cancel_event=self._crash_limit)
+                            deadline=self._deadline, min_runtime=minimum,
+                            budget_s=budget, cancel_event=self._crash_limit)
         self._observe(role, res)
         return res
 
@@ -432,6 +440,7 @@ class DirectedRun:
             gained = coverage.exploration_gained(self._coverage_best, state)
             if gained:
                 self._breaker_no_progress = 0
+                self._last_coverage_gain = time.monotonic()
             self._coverage_state, self._fn_rows = state, rows
             self._coverage_best = coverage.exploration_union(self._coverage_best, state)
             self._index_function_keys()
@@ -958,14 +967,16 @@ class DirectedRun:
         self.store.update_vh(vh_id, fp_seed_session=res.session_id)
         self._record_seeds(res, "fp_seed")
 
-    def _breaker(self) -> None:
-        if not self._enough_time("breaker"):
+    def _breaker(self, session_budget: float | None = None) -> None:
+        if self._left() < (BAR_FLOOR if session_budget is not None else self._bar("breaker")):
             return
         with self._lock:
             before = self._coverage_best
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)")
-        res = self._session("breaker", system=system, task=task, subject="breaker")
+        if session_budget is not None:
+            task += f"\nThis coverage pass has at most {int(session_budget)} seconds. Choose one reachable frontier and submit useful seeds promptly."
+        res = self._session("breaker", system=system, task=task, subject="breaker", session_budget=session_budget)
         self._record_seeds(res, "breaker")
         self._harvest_crashes(res)
         self._breaker_runs += 1
@@ -994,6 +1005,18 @@ class DirectedRun:
     def _frontier_ready(self) -> bool:
         return not self.cfg.breaker_stagnant_rounds or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds
 
+    def _periodic_frontier_ready(self) -> bool:
+        """Give stalled coverage a bounded turn after useful code analysis."""
+        interval = self.cfg.breaker_finder_interval
+        allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
+        with self._lock:
+            analysed = len(self._analysed_fns) - self._last_breaker_analysed
+            plateau = time.monotonic() - self._last_coverage_gain
+        return bool(interval and allowance >= BAR_FLOOR and analysed >= interval
+                    and plateau >= max(60, self.cfg.coverage_interval_s)
+                    and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
+                    and self._left() >= allowance + self._bar("finder"))
+
     @staticmethod
     def _run_slot(fn, args, release):
         try:
@@ -1004,12 +1027,9 @@ class DirectedRun:
     def _schedule(self) -> None:
         """One pool, two lanes. The bug lane drains the priority queue under a
         per-role cap, so verify and PoC never starve behind a crowd of finders
-        (and the reverse). The frontier lane grows A with a breaker, but only
-        when the bug lane has nothing to run: the breaker exists to open ground
-        *for* the finders, so taking a slot while they queue defeats it. Three
-        live runs showed the cost -- a breaker held the single slot for 657s and
-        left its finders 30 seconds, and in another the finders never ran at
-        all while 200 functions sat in the queue."""
+        (and the reverse). An idle bug lane permits a normal coverage pass.
+        A long finder queue permits a shorter pass only after useful analysis
+        and a measured plateau; verification and PoC retain priority."""
         slots = {"finder": max(1, self.cfg.finder_slots), "verifier": max(1, self.cfg.verifier_slots),
                  "poc": max(1, self.cfg.poc_slots), "fp_seed": max(1, self.cfg.fp_seed_slots)}
         sem = {r: threading.Semaphore(n) for r, n in slots.items()}
@@ -1029,6 +1049,7 @@ class DirectedRun:
         rounds: int = 0
         inflight: set[Future] = set()
         breaker_futures: set[Future] = set()
+        inflight_roles: dict[Future, str] = {}
 
         def done(fut: Future) -> None:
             if not fut.cancelled() and fut.exception() is not None:
@@ -1038,11 +1059,20 @@ class DirectedRun:
             while self._left() > self._dispatch_bar():
                 bug_lane_idle = self._bugq.empty() and not any(
                     not f.done() and f not in breaker_futures for f in inflight)
-                if breaker_slots and self._frontier_ready() and bug_lane_idle and sum(not f.done() for f in inflight) < capacity and (
+                periodic = bool(breaker_slots and self._frontier_ready() and not bug_lane_idle
+                    and not any(not f.done() and role in ("verifier", "poc") for f, role in inflight_roles.items())
+                    and self._periodic_frontier_ready())
+                if breaker_slots and self._frontier_ready() and (bug_lane_idle or periodic) and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
-                        if self._enough_time("breaker"):
-                            fut = pool.submit(self._run_slot, self._breaker, (), breaker_sem.release)
+                        if periodic or self._enough_time("breaker"):
+                            args = (min(self.cfg.breaker_slice_s, self._budget("breaker")),) if periodic else ()
+                            with self._lock:
+                                self._last_breaker_analysed = len(self._analysed_fns)
+                            if periodic:
+                                self.store.emit("coverage_interleave", lg=self.lg.name, budget_s=args[0],
+                                                analysed=self._last_breaker_analysed)
+                            fut = pool.submit(self._run_slot, self._breaker, args, breaker_sem.release)
                             fut.add_done_callback(done)
                             inflight.add(fut)
                             breaker_futures.add(fut)
@@ -1063,6 +1093,7 @@ class DirectedRun:
                         fut = pool.submit(self._run_slot, fn, args, sem[role].release)
                         fut.add_done_callback(done)
                         inflight.add(fut)
+                        inflight_roles[fut] = role
                         progressed = True
                     else:
                         deferred.append(item)
@@ -1070,6 +1101,7 @@ class DirectedRun:
                     self._bugq.put(item)
                 inflight = {f for f in inflight if not f.done()}
                 breaker_futures &= inflight
+                inflight_roles = {f: role for f, role in inflight_roles.items() if f in inflight}
                 if not progressed:
                     time.sleep(2.0)
             self._drain(pool, sem, role_of, inflight)

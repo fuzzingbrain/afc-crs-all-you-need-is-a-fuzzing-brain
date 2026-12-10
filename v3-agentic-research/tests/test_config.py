@@ -37,6 +37,8 @@ def test_unknown_keys_are_errors_at_every_level():
     ({"directed": {"fuzzer_cpus": float("nan")}}, "fuzzer_cpus"),
     ({"directed": {"poc_threshold": 2.0}}, "poc_threshold"),
     ({"directed": {"libfuzzer_max_len": -1}}, "libfuzzer_max_len"),
+    ({"directed": {"breaker_finder_interval": -1}}, "breaker_finder_interval"),
+    ({"directed": {"breaker_slice_s": -1}}, "breaker_slice_s"),
     ({"directed": {"libfuzzer_max_len": 2147483648}}, "libfuzzer_max_len"),
     ({"triage": {"enabled": "false"}}, "triage.enabled"),
     ({"agents": {"max_sessions": True}}, "max_sessions"),

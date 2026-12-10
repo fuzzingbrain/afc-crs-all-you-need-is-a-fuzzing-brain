@@ -70,6 +70,11 @@ Newly reached functions move ahead of older analysis tasks, while verification
 and reproduction keep priority. If the function limit is already full, a newly
 reached function can replace an older finder task that has not started. Active
 and completed analyses still count against the configured limit.
+When measured coverage stalls, every 12 completed finder analyses allow a
+coverage agent session of up to 120 seconds, provided enough time remains for follow-up.
+Pending verification and PoC work keeps priority. Set
+`directed.breaker_finder_interval: 0` to use coverage passes only when the bug
+queue is idle; `directed.breaker_slice_s` controls the bounded pass.
 After two measured coverage pushes open no new
 code, FBv3 pauses that agent lane and keeps baseline fuzzing running. New measured
 coverage resumes the lane. Set `directed.breaker_stagnant_rounds: 0` to disable
