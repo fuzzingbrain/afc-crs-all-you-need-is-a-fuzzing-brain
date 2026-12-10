@@ -64,7 +64,10 @@ hot helpers. The coverage-frontier tool also identifies untaken source lines
 inside functions already reached by the corpus. These are exploration hints;
 they do not count as vulnerability evidence.
 Newly reached functions move ahead of older analysis tasks, while verification
-and reproduction keep priority. After two measured coverage pushes open no new
+and reproduction keep priority. If the function limit is already full, a newly
+reached function can replace an older finder task that has not started. Active
+and completed analyses still count against the configured limit.
+After two measured coverage pushes open no new
 code, FBv3 pauses that agent lane and keeps baseline fuzzing running. New measured
 coverage resumes the lane. Set `directed.breaker_stagnant_rounds: 0` to disable
 this pause, or choose another nonnegative round count. Coverage exports for a

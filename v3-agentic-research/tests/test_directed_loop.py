@@ -431,6 +431,42 @@ def test_newly_reached_code_waits_for_bug_evidence_but_precedes_old_analysis(tmp
     assert [item[3][0]["name"] for item in tasks[2:]] == ["new_parser", "old_helper"]
 
 
+def test_newly_reached_parser_can_replace_unstarted_work_at_the_function_limit(tmp_path):
+    from dataclasses import replace
+    run, pool, store = make(tmp_path, max_functions=2)
+    first = FunctionRow("first", "/src/a.c", 1, 9, 100)
+    waiting = FunctionRow("waiting", "/src/a.c", 10, 19, 50)
+    omitted = FunctionRow("already_reachable", "/src/a.c", 20, 29, 1)
+    new = FunctionRow("new_parser", "/src/a.c", 30, 90, 0)
+    run._accept_coverage([first, waiting, omitted, new])
+    assert run._queue_covered() == 2
+    active = run._bugq.get_nowait()
+    run._finder(*active[3])
+    run._enqueue(0, run._verify, "evidence")
+    run._enqueue(0, run._poc, "evidence", 0)
+    run._accept_coverage([first, waiting, omitted, replace(new, execution_count=1)])
+    assert run._queue_covered("newly covered", fresh=True) == 1
+    assert run._queue_covered("same coverage again", fresh=True) == 0
+    tasks = queued(run)
+    assert [item[2].__name__ for item in tasks] == ["_verify", "_poc", "_finder"]
+    assert tasks[-1][3][0]["name"] == "new_parser"
+    run._finder(*tasks[-1][3])
+    assert len(run._queued_fns) == 2 and run._analysed_fns == {"first", "new_parser"}
+    assert [subject for role, subject in pool.calls if role == "finder"] == ["fuzz/first", "fuzz/new_parser"]
+    assert '"event": "finder_replaced"' in store.events.read_text()
+
+
+def test_function_limit_does_not_replace_already_started_analysis(tmp_path):
+    run, _, _ = make(tmp_path, max_functions=1)
+    run._accept_coverage([FunctionRow("active", "/src/a.c", 1, 9, 1)])
+    run._queue_covered()
+    active = run._bugq.get_nowait()
+    run._accept_coverage([*run._fn_rows, FunctionRow("new", "/src/a.c", 20, 30, 1)])
+    assert run._queue_covered("newly covered", fresh=True) == 0
+    run._finder(*active[3])
+    assert run._analysed_fns == {"active"}
+
+
 def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_path, monkeypatch):
     from dataclasses import replace
     run, pool, store = make(tmp_path, breaker=True)

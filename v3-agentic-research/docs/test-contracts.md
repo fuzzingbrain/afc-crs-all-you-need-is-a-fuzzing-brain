@@ -19,7 +19,7 @@ and verifies that an unrelated process stays alive.
 
 | Business obligation | Fast regression modules (`test_*.py`) | Independent acceptance evidence |
 | --- | --- | --- |
-| A user can install, configure, and invoke the same workflow on each supported host. | `config`, `cli`, `commands`, `container_cli`, `resources`, `display`, `portable_launcher` | Actual Bash and PowerShell argument round trips; hosted Windows/macOS/Linux jobs; real toolbox image and nested engine; independent installed-wheel file comparison and CLI checks; full toolbox suite with the source package removed. |
+| A user can install, configure, and invoke the same workflow on each supported host. | `config`, `cli`, `commands`, `container_cli`, `resources`, `display`, `portable_launcher`, `open_ui` | Actual Bash and PowerShell argument round trips, including opening host-side reports with Docker stopped; hosted Windows/macOS/Linux jobs; real toolbox image and nested engine; independent installed-wheel file comparison and CLI checks; full toolbox suite with the source package removed. |
 | The report identifies the exact selected source, and entry selection is supported by that source. | `source`, `provenance_links`, `program_analysis` | Real Git repositories/worktrees/submodules; pinned upstream jsmn; Git independently verifies the frozen revision and tracked files. |
 | An accepted harness compiles, obeys the API contract, and executes the selected entry. | `builder`, `integrate`, `harness_pipeline`, `harness_checks`, `entry_reachability`, `required_builds_business` | Unchanged pinned zlib builds; a real coverage compiler error must return to the repair round, with all requested builds retained and LLVM independently observing `compress2`; real debugger hit/miss; independent LLVM export from the saved binary; separate reviewer in pinned C and C++ source-to-report runs, with public API entry expectations from upstream. |
 | Directed work spends its budget productively and preserves actual crash inputs. | `directed_loop`, `coverage_index`, `crash_monitor`, `collect_crashes`, `afl_business` | Real libFuzzer execution, measured coverage and corpus; UBSan/MSan/AFL scans and continuations against pinned zlib, with runtime symbols, engine-produced output, and dictionary loading; a kernel event observes AFL opening a late input, then independent hashes check its final saved queue; source-to-report subscription run; real retained crash replay. Scripted clocks remain useful for scheduler edge cases. |
@@ -108,6 +108,23 @@ That completed hunt also exposed a five-second final-coverage window that was
 too short for the real ImageMagick mapping. Hunt scheduling now reserves time
 based on the measured initial export, within the original stage deadline. A
 finished hunt must retain a fresh measured final snapshot in its report.
+Its retained LLVM snapshots also show a newly reached `SubstituteString`
+while the initial analysis queue was already at its 200-function limit. A
+fresh reachable function may now replace an unstarted ordinary finder task;
+existing evidence keeps priority, and started/completed analyses retain their
+place in the limit. The queue regression checks those customer-visible
+obligations independently of heap ordering details.
+
+A retained public Expat denial-of-service case exposed three independent
+workflow defects: direct prebuilt runs needed the matching LLVM tools, the
+engine's default input cap excluded a legitimate large seed, and a production
+stack overflow could exhaust the stack in a different nonrecursive helper.
+The unchanged upstream command-line tool and fuzzer establish the expected
+failure independently. Acceptance now requires the full input to reach the
+engine, the real production replay to match the source-located recursion,
+and the independent security review to retain the externally established
+availability impact without inventing code execution or data disclosure.
+The existing upstream issue must remain linked and held from resubmission.
 
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least

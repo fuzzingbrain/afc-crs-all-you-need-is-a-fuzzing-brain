@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import json
+import heapq
 import logging
 import queue
 import shutil
@@ -52,6 +53,23 @@ from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 logger = logging.getLogger(__name__)
 
 PRIO_VERIFY, PRIO_POC, PRIO_NEW_FINDER, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2, 3
+
+
+class _WorkQueue(queue.PriorityQueue):
+    def remove_latest(self, predicate):
+        """Atomically remove the last matching pending item, never active work."""
+        with self.mutex:
+            candidates = [(item[:2], index) for index, item in enumerate(self.queue) if predicate(item)]
+            if not candidates:
+                return None
+            _, index = max(candidates)
+            item = self.queue.pop(index)
+            heapq.heapify(self.queue)
+            self.unfinished_tasks -= 1
+            if not self.unfinished_tasks:
+                self.all_tasks_done.notify_all()
+            self.not_full.notify()
+            return item
 
 # The largest share of a directed stage one agent session may take. Four tenths
 # leaves room for the chain that follows it: a mapper, then a finder, then the
@@ -169,10 +187,11 @@ class DirectedRun:
         self._breaker_no_progress = 0
         self._breaker_runs = 0
         self._queued_fns: set[str] = set()
+        self._seen_reachable: set[tuple[str, str]] = set()
         self._analysed_fns: set[str] = set()
         continued = _json(Path(store.run_dir) / "results/continuation.json")
         self._previously_analysed_fns = set((continued.get("completed_functions") or {}).get(lg.name, []))
-        self._bugq: queue.PriorityQueue = queue.PriorityQueue()
+        self._bugq = _WorkQueue()
         self._seq = 0
         self._lock = threading.Lock()
         self._stop_threads = threading.Event()
@@ -669,24 +688,40 @@ class DirectedRun:
         self._queue_covered()
         self._save_progress()
 
-    def _claim_function(self, name: str, file: str = "") -> bool:
+    def _claim_function(self, name: str, file: str = "", *, fresh: bool = False) -> bool:
         with self._lock:
             key = self._function_key(name, file)
-            if not key or key in self._queued_fns or key in self._previously_analysed_fns or len(self._queued_fns) >= self.cfg.max_functions:
+            if not key or key in self._queued_fns or key in self._previously_analysed_fns:
                 return False
+            if len(self._queued_fns) >= self.cfg.max_functions:
+                if not fresh:
+                    return False
+                removed = self._bugq.remove_latest(lambda item: item[0] == PRIO_FINDER and item[2] == self._finder)
+                if removed is None:
+                    return False
+                old = removed[3][0]
+                replaced = self._function_key(old["name"], old.get("file", ""))
+                self._queued_fns.discard(replaced)
+                self.store.emit("finder_replaced", lg=self.lg.name, deferred=replaced, newly_reached=key)
             self._queued_fns.add(key)
             return True
 
     def _queue_covered(self, reason: str = "covered by the fuzzer", *, fresh: bool = False) -> int:
         added = 0
-        for row in sorted(self._fn_rows, key=coverage.exploration_order):
+        rows = sorted(self._fn_rows, key=coverage.exploration_order)
+        with self._lock:
+            previously_reached = set(self._seen_reachable)
+            self._seen_reachable.update((row.name, self._function_file(row.file)) for row in rows if row.execution_count > 0)
+        for row in rows:
             if coverage.is_harness_function(row.name, row.file, self._harness_src):
                 continue
             if row.execution_count <= 0:
                 continue
-            if len(self._queued_fns) >= self.cfg.max_functions:
+            if fresh and (row.name, self._function_file(row.file)) in previously_reached:
+                continue
+            if not fresh and len(self._queued_fns) >= self.cfg.max_functions:
                 break
-            if not self._claim_function(row.name, row.file):
+            if not self._claim_function(row.name, row.file, fresh=fresh):
                 continue
             self._enqueue(PRIO_NEW_FINDER if fresh else PRIO_FINDER, self._finder,
                           {"name": row.name, "file": row.file, "start_line": row.start_line,
