@@ -69,6 +69,8 @@ class FakePool:
         self.budgets = []
         self.durations: dict[str, float] = {}  # what a session of this role "took"
         self.turns: dict[str, int] = {}
+        self.assessments = True
+        self.final_text = ""
         self._n = 0
 
     def run(self, role, *, scope, system, task, tools, ctx, session_root, subject="", deadline=None,
@@ -92,8 +94,13 @@ class FakePool:
                 path.write_text("".join(json.dumps(r) + "\n" for r in content))
             else:
                 path.write_text(json.dumps(content))
+        assessment = d / "out/finder_assessment.json"
+        if role == "finder" and self.assessments and ctx.get("function") and not assessment.exists():
+            assessment.write_text(json.dumps({"version": 1, "status": "complete", "function": ctx["function"]["name"],
+                "evidence": "Inspected the indexed function's input-dependent memory operations.",
+                "citations": ["a.c:1"], "remaining": ""}))
         return SessionResult(sid, role, "claude", self.status.get(role, "completed"), session_dir=str(d),
-                             duration_s=self.durations.get(role, 0.0), turns=self.turns.get(role, 0))
+                             duration_s=self.durations.get(role, 0.0), turns=self.turns.get(role, 0), final_text=self.final_text)
 
 
 class FakeMonitor:
@@ -969,6 +976,17 @@ def test_incomplete_finders_are_not_reported_as_no_bug(tmp_path, caplog, status)
     assert any(e["event"] == "finder_incomplete" and e["status"] == status for e in events)
 
 
+def test_normal_exit_with_a_partial_assessment_is_not_reported_as_no_bug(tmp_path, caplog):
+    run, pool, store = make(tmp_path)
+    run._monitor = FakeMonitor()
+    pool.assessments = False
+    pool.final_text = "ASSESSMENT COMPLETE (partial; further callers remain unexamined)."
+    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+        run._finder(dict(FN))
+    assert run._finish()["functions_analysed"] == 0
+    assert "incomplete (missing_assessment)" in caplog.text and "-> no bug" not in caplog.text
+
+
 def test_partial_finder_hypotheses_still_receive_verification(tmp_path):
     run, pool, store = make(tmp_path)
     pool.status["finder"] = "max_turns"
@@ -1450,6 +1468,16 @@ def test_the_budget_reaches_the_pool_not_just_the_bar(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "_prompt", lambda role, **kw: ("s", "t"))
     run._session("finder", system="s", task="t")
     assert pool.budgets == [("finder", 240.0)]
+
+
+def test_short_cpu_model_hunt_can_finish_one_analysis(tmp_path):
+    run, pool, _ = make(tmp_path, duration_seconds=261)
+    run.task.agents.roles["finder"].backend = "local"
+    run._session("finder", system="s", task="t")
+    budget = pool.budgets[0][1]
+    assert 180 <= budget < 261
+    run.task.agents.roles["finder"].timeout_s = 90
+    assert run._budget("finder") == 90
 
 
 # -- the bar a role has to clear ---------------------------------------------------------------

@@ -376,8 +376,14 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     root = tmp_path / "old"
     previous_run(root)
     old = Store(root)
-    old.record_session(SessionResult("done", "finder", "codex", "completed"), "directed", "parser/parsed")
-    old.record_session(SessionResult("local", "finder", "codex", "completed"), "directed", "parser/decode@formats/text.c")
+    for identifier, subject in (("done", "parser/parsed"), ("local", "parser/decode@formats/text.c")):
+        session = root / "lg/parser/sessions" / identifier
+        (session / "out").mkdir(parents=True)
+        (session / "out/finder_assessment.json").write_text(json.dumps({"version": 1, "status": "complete",
+            "function": subject.split("/", 1)[1].split("@", 1)[0],
+            "evidence": "Checked the complete indexed function.", "citations": ["parser.c:1"], "remaining": ""}))
+        old.record_session(SessionResult(identifier, "finder", "codex", "completed", session_dir=str(session)), "directed", subject)
+    old.record_session(SessionResult("partial", "finder", "codex", "completed"), "directed", "parser/partial")
     old.record_session(SessionResult("timeout", "finder", "codex", "timeout"), "directed", "parser/incomplete")
     old.close()
     (root / "results").mkdir(exist_ok=True)

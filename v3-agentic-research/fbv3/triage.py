@@ -37,6 +37,21 @@ def _json(path: Path, value) -> None:
     atomic_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
 
 
+def _model_evidence(ws, finding: str, phase: str, value: dict) -> dict:
+    """Keep the complete evidence readable without repeating long crash logs."""
+    saved = ws.path("state") / f"{finding}-{phase}-evidence-{uuid.uuid4().hex[:8]}.json"
+    _json(saved, value)
+    def shorten(item, key=""):
+        if isinstance(item, dict):
+            return {k: shorten(v, k) for k, v in item.items()}
+        if isinstance(item, list):
+            return [shorten(v) for v in item]
+        if key in ("output_tail", "replay_output") and isinstance(item, str) and len(item) > 4000:
+            return item[:3000] + "\n[Middle omitted; read complete_evidence_path for the full log.]\n" + item[-1000:]
+        return item
+    return {**shorten(value), "complete_evidence_path": ws.to_container(saved)}
+
+
 def _read(path: Path) -> dict:
     try:
         value = json.loads(path.read_text())
@@ -980,9 +995,12 @@ class TriageStage:
             checkpoint()
             state = ws.path("state") / f"{fid}.bin"
             shutil.copy2(dest / "crash_input.bin", state)
-            evidence = {"crash": expected, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
+            replay_log = ws.path("state") / f"{fid}-sanitizer.log"
+            atomic_text(replay_log, output)
+            agent_crash = {key: value for key, value in expected.items() if key != "output_tail"}
+            evidence = {"crash": agent_crash, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + p.name for p in lg.harness_sources],
-                        "replay_output": output[-16000:]}
+                        "replay_output": output, "replay_log": ws.to_container(replay_log)}
             if previous_dir is not None:
                 previous = _read(previous_dir / "triage.json")
                 rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
@@ -1010,7 +1028,8 @@ class TriageStage:
             evidence["project_feedback"] = upstream.feedback_for(proxy)[-30:]
             evidence["security_proxy"] = {"active_rules": contract["active_rules"],
                                             "inactive_rules": contract["inactive_rules"]}
-            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=lg.binary, evidence=evidence)
+            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=lg.binary,
+                evidence=_model_evidence(ws, fid, "path-audit", evidence))
             audit, audit_result = {}, None
             for audit_no in range(cfg.max_rounds):
                 self._timeout(1)
@@ -1082,7 +1101,9 @@ class TriageStage:
             _json(upstream_evidence, lookup)
             evidence["upstream_evidence_path"] = ws.to_container(upstream_evidence)
             checkpoint()
-            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary, evidence=evidence)
+            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary,
+                evidence=_model_evidence(ws, fid, "triage", evidence),
+                compact_upstream=self.task.agents.roles["triager"].backend == "local")
             feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, cfg.max_rounds + 1):
                 self._timeout(1)
@@ -1158,11 +1179,12 @@ class TriageStage:
                         review_bundle = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
                         shutil.copytree(dest / "reproducer", review_bundle)
                         fingerprint = bundle_fingerprint(review_bundle)
-                        review_evidence = {"crash": expected, "bundle": ws.to_container(review_bundle),
+                        review_evidence = {"crash": agent_crash, "bundle": ws.to_container(review_bundle),
                             "bundle_sha256": fingerprint, "replay": verified, "analysis": data,
                             "path_audit": audit, "source_commit": env.get("source_commit")}
                         review_system, review_prompt = prompts.production_reviewer(
-                            project=self.task.project, binary=lg.binary, evidence=review_evidence)
+                            project=self.task.project, binary=lg.binary,
+                            evidence=_model_evidence(ws, fid, "production-review", review_evidence))
                         review = {}
                         for review_no in range(cfg.max_rounds):
                             self._timeout(1)
@@ -1190,7 +1212,8 @@ class TriageStage:
                 impact_evidence = {**review_evidence, "production_review": review,
                     "security_proxy": evidence["security_proxy"], "upstream_feedback": upstream_feedback}
                 impact_system, impact_prompt = prompts.security_reviewer(
-                    project=self.task.project, binary=lg.binary, evidence=impact_evidence)
+                    project=self.task.project, binary=lg.binary,
+                    evidence=_model_evidence(ws, fid, "security-impact", impact_evidence))
                 impact, impact_session = {}, None
                 for impact_no in range(cfg.max_rounds):
                     self._timeout(1)

@@ -6,7 +6,7 @@ import json
 import logging
 import time
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from fbv3 import report
 from fbv3.config import ConfigError, Target, Task
@@ -175,8 +175,20 @@ def import_pending(task: Task, store: Store, groups) -> int:
         pending = [dict(row) for row in previous.execute(
             "SELECT * FROM vhs WHERE status IN ('pending_verify','verifying','pending_poc','generating_poc','poc_failed') "
             "ORDER BY created_at,id") if row["lg"] in names]
-        completed = [row["subject"] for row in previous.execute(
-            "SELECT subject FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'")]
+        origin = previous.execute("SELECT value FROM run_metadata WHERE key='original_directory'").fetchone()
+        original = origin[0] if origin else str(root)
+        completed = []
+        from fbv3.directed.assessment import read as read_assessment
+        for row in previous.execute(
+                "SELECT subject,session_dir FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'"):
+            kind = PureWindowsPath if PureWindowsPath(original).drive else PurePosixPath
+            try:
+                relative = kind(row["session_dir"] or "").relative_to(kind(original))
+            except ValueError:
+                continue
+            saved = root.joinpath(*relative.parts) / "out/finder_assessment.json"
+            if saved.resolve().is_relative_to(root) and read_assessment(saved).get("status") == "complete":
+                completed.append(row["subject"])
     reused = {}
     same_source = bool(task.source_dir and Path(task.source_dir).resolve() == (root / "shared/src").resolve())
     try:
@@ -188,7 +200,8 @@ def import_pending(task: Task, store: Store, groups) -> int:
     if source_unchanged and task.directed.reuse_completed_analysis:
         from fbv3.triage import sha256
         try:
-            ancestors = json.loads((root / "results/continuation.json").read_text()).get("completed_functions") or {}
+            saved_continuation = json.loads((root / "results/continuation.json").read_text())
+            ancestors = (saved_continuation.get("completed_functions") or {}) if saved_continuation.get("assessment_version") == 1 else {}
         except (OSError, ValueError):
             ancestors = {}
         for group in groups:
@@ -223,7 +236,8 @@ def import_pending(task: Task, store: Store, groups) -> int:
         store.emit("coverage_continued", lg=name, **metadata)
         logger.info("%s: retained measured LLVM coverage from the previous run", name)
     record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported,
-              "source_unchanged": source_unchanged, "completed_functions": reused, "coverage_profiles": coverage}
+              "source_unchanged": source_unchanged, "assessment_version": 1,
+              "completed_functions": reused, "coverage_profiles": coverage}
     atomic_text(Path(store.run_dir) / "results/continuation.json", json.dumps(record, indent=2) + "\n")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('continuation_imported',?)", (str(len(imported)),))
     return len(imported)

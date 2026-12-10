@@ -72,6 +72,9 @@ Newly reached functions move ahead of older analysis tasks, while verification
 and reproduction keep priority. If the function limit is already full, a newly
 reached function can replace an older finder task that has not started. Active
 and completed analyses still count against the configured limit.
+A finder counts as complete only after submitting its source-cited assessment.
+Partial or missing assessments keep their hypotheses but remain unfinished;
+continuation reuses only explicit completions on the identical source and binary.
 When measured coverage stalls, every 12 completed finder analyses allow a
 coverage agent session of up to 120 seconds, provided enough time remains for follow-up.
 Pending verification and PoC work keeps priority. Set
@@ -740,7 +743,7 @@ submitted. A run is auditable after the fact without re-running anything.
 | directed | `seed` | seeds that reach the target logic | `create_seed`, `run_target`, `reach_probe` |
 | directed | `mapper` | the ranked list of functions to analyse | `reach_probe`, `submit_functions` |
 | directed | `breaker` | one input that reaches uncovered code | `coverage_frontier`, `create_seed` |
-| directed | `finder` | vulnerability hypotheses in one function | `submit_vh` |
+| directed | `finder` | hypotheses and a source-cited completion record for one function | `submit_vh`, `submit_assessment` |
 | directed | `verifier` | is it real, and can this harness show it | `reach_probe`, `submit_verdict` |
 | directed | `poc` | an input that makes the sanitizer report it | `create_poc`, `submit_poc` |
 | triage | `triager` | harness validity, root cause, impact, standalone reproduction | `exec`, `verify_reproducer`, `submit_triage` |

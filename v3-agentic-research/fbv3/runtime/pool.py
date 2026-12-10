@@ -185,8 +185,9 @@ class AgentPool:
                 # The session died before it did anything (a service-side gate, a
                 # crashed CLI): nothing was accomplished, so the other
                 # subscription gets the work instead of losing this step.
-                logger.warning("%s session on %s died before its first turn (%s); trying the other backend",
-                               role, backend, last.error[:200])
+                logger.warning("%s session on %s died before its first turn (%s)%s",
+                               role, backend, last.error[:200],
+                               "; trying the other backend" if any(b != backend and b not in failed_startups for b in order) else "")
                 with self._lock:
                     self._role_failed_until[role, backend] = self._now() + self.cfg.role_failure_backoff_s
                 failed_startups.add(backend)

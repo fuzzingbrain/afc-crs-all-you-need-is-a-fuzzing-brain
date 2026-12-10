@@ -31,12 +31,22 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
 
     assert binary_hash(parent) == case["binary_sha256"]
     with sqlite3.connect((parent / "fbv3.sqlite").as_uri() + "?mode=ro", uri=True) as db:
-        completed = {row[0].removeprefix(group + "/") for row in db.execute(
-            "SELECT subject FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'")
-            if row[0].startswith(group + "/")}
+        original = db.execute("SELECT value FROM run_metadata WHERE key='original_directory'").fetchone()
+        original = Path(original[0]) if original else parent
+        completed = set()
+        for subject, directory in db.execute(
+                "SELECT subject,session_dir FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'"):
+            if not subject.startswith(group + "/"):
+                continue
+            try:
+                saved = json.loads((parent / Path(directory).relative_to(original) / "out/finder_assessment.json").read_text())
+            except (OSError, ValueError):
+                continue
+            if saved.get("version") == 1 and saved.get("status") == "complete" and saved.get("citations") and saved.get("evidence"):
+                completed.add(subject.removeprefix(group + "/"))
     assert completed, "the external case has no completed function analysis to preserve"
     backend = case["backend"]
-    assert backend in {"claude", "codex"}
+    assert backend in {"claude", "codex", "local"}
     duration = case.get("duration_seconds", 900)
     assert type(duration) is int and 0 < duration <= 900
     assert not case.get("daybreak") or backend == "codex"
@@ -53,6 +63,8 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
         "--profile", "small", "--backend", backend, "--set", "agents.fallback=false",
         "--set", "agents.max_sessions=1", "--set", "directed.planning_mode=auto",
         "--set", "directed.reuse_completed_analysis=true",
+        *(["--local-url", case["local_url"]] if case.get("local_url") else []),
+        *(["--local-model", case["local_model"]] if case.get("local_model") else []),
         *(["--daybreak"] if case.get("daybreak") else []), "-o", run, timeout=1320, expected=None)
     assert (run / "result.json").is_file(), (
         f"continuation did not start (exit {process.returncode}); see {log}\n{process.stderr[-3000:]}")

@@ -16,7 +16,7 @@ fbv3-container = "fbv3.container_cli:main"
 testpaths = ["tests"]
 markers = [
   "docker: needs a local Docker daemon and the project images",
-  "agent: launches a real claude/codex session (spends subscription quota)",
+  "agent: launches a real model (uses subscription quota or local compute)",
   "browser: needs Playwright and its Chromium headless shell",
 ]
 addopts = "-m 'not docker and not agent and not browser'"

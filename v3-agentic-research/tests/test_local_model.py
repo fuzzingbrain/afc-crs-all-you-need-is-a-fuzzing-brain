@@ -47,9 +47,13 @@ def model_server():
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            history = any("HISTORY_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
+            previous = [m for m in body.get("messages", []) if m["role"] == "tool"]
             if self.path == "/v1/chat/completions/input_tokens":
                 oversized = any("CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
-                self.send_json({"input_tokens": 20000 if oversized else 100})
+                near_limit = any("NEAR_LIMIT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
+                self.send_json({"input_tokens": 20000 if oversized else 15000 if near_limit else
+                                13800 if history and len(previous) >= 2 else 100})
                 return
             requests.append(body)
             assert self.path == "/v1/chat/completions"
@@ -57,14 +61,18 @@ def model_server():
                 self.send_json({"choices": [{"message": {"tool_calls": [{"function": {
                     "name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]}}]})
                 return
-            previous = [m for m in body["messages"] if m["role"] == "tool"]
             if any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
-            elif previous and json.loads(previous[-1]["content"]).get("ok"):
+            elif history and previous and any(item.get("name") == "parse2" for item in json.loads(previous[-1]["content"]).get("accepted", [])):
+                chunks = [{"delta": {"content": "Completed the map."},
+                           "finish_reason": "length" if body["max_tokens"] < 4096 else "stop"}]
+            elif previous and json.loads(previous[-1]["content"]).get("ok") and not history:
                 chunks = [{"delta": {"content": "Submitted the source-backed research."}, "finish_reason": "stop"}]
             else:
                 tool = body["tools"][0]["function"]["name"]
                 arguments = {"functions": [{"name": "parse", "reason": "Public parser"}]} if tool == "submit_functions" else {"report": RESEARCH}
+                if history and previous:
+                    arguments = {"functions": [{"name": "parse2", "reason": "Second public parser"}]}
                 if not previous and any("SHORT_REPORT_TEST" in str(m.get("content", "")) for m in body["messages"]):
                     arguments = {"report": "Too short."}
                 serialized = json.dumps(arguments)
@@ -172,6 +180,33 @@ def test_an_oversized_initial_task_fails_before_inference(tmp_path, model_server
     assert not requests
 
 
+def test_large_evidence_can_use_the_context_left_for_a_short_submission(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Research the public API.", task_prompt="NEAR_LIMIT_TEST",
+                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+    result = session.run()
+    assert result.status == "completed", result.error
+    assert (result.out_dir / "report.md").read_text() == RESEARCH
+    assert 1024 <= requests[0]["max_tokens"] < 4096
+    assert 15000 + requests[0]["max_tokens"] <= 16384
+
+
+def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tools(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST",
+                      tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 3, result.error
+    records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
+    assert [item["name"] for item in records] == ["parse", "parse2"]
+    assert len(requests) == 4 and 2048 <= requests[2]["max_tokens"] < 4096
+    assert requests[3]["max_tokens"] == 4096
+
+
 def test_local_preflight_never_probes_cloud_logins(tmp_path, model_server, monkeypatch):
     from fbv3.run import _backends
     from fbv3.runtime import auth
@@ -206,8 +241,8 @@ def test_actual_token_count_keeps_source_history_that_still_fits(model_server):
                 {"role": "tool", "tool_call_id": "first", "content": "source line\n" * 2000},
                 {"role": "assistant", "tool_calls": [{"id": "second"}]},
                 {"role": "tool", "tool_call_id": "second", "content": "README contract"}]
-    fitted, supported = fit_messages(url, {"model": "test-local-model", "messages": messages}, 4096, 1024, 10, None)
-    assert supported and fitted == messages
+    fitted, supported, output = fit_messages(url, {"model": "test-local-model", "messages": messages}, 4096, 1024, 10, None)
+    assert supported and fitted == messages and output == 1024
 
 
 @pytest.mark.parametrize("launcher", ["bash", "pwsh"])

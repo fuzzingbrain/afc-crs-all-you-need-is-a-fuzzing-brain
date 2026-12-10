@@ -20,6 +20,7 @@ TERMINAL_SUBMISSIONS = {
     "researcher": ("submit_report", "report.md"),
     "harness": ("submit_harness", "harness.json"),
     "reviewer": ("submit_review", "review.json"),
+    "finder": ("submit_assessment", "finder_assessment.json"),
     "verifier": ("submit_verdict", "verdict.json"),
     "poc": ("submit_poc", "poc_result.json"),
     "triager": ("submit_triage", "triage.json"),
@@ -112,7 +113,7 @@ def drop_oldest_exchange(messages: list[dict]) -> list[dict] | None:
 
 
 def fit_messages(base: str, payload: dict, context: int, output: int, timeout: float,
-                 tokenizer_available: bool | None) -> tuple[list[dict], bool]:
+                 tokenizer_available: bool | None, preserve_history: bool = True) -> tuple[list[dict], bool, int]:
     messages = payload["messages"]
     if tokenizer_available is not False:
         while True:
@@ -126,14 +127,23 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
                     raise
                 break
             if tokens + output + 64 <= context:
-                return messages, True
+                return messages, True, output
+            available = context - tokens - 64
+            if preserve_history and available >= min(output, 2048):
+                event("local.context", action="reduce_output_budget", input_tokens=tokens,
+                      max_output_tokens=available, context_tokens=context)
+                return messages, True, available
             reduced = drop_oldest_exchange(messages)
             if reduced is None:
+                if available >= min(output, 1024):
+                    event("local.context", action="reduce_output_budget", input_tokens=tokens,
+                          max_output_tokens=available, context_tokens=context)
+                    return messages, True, available
                 raise RuntimeError(f"local prompt needs {tokens} tokens plus {output} output tokens; increase the server context and agents.local.context_tokens")
             messages = reduced
             event("local.context", action="drop_oldest_exchange", input_tokens=tokens, context_tokens=context)
     tool_tokens = (len(json.dumps(payload.get("tools", []), ensure_ascii=False)) + 2) // 3
-    return compact(messages, max(1024, context-tool_tokens), output), False
+    return compact(messages, max(1024, context-tool_tokens), output), False, output
 
 
 async def run(ctx_path: Path) -> int:
@@ -159,7 +169,7 @@ async def run(ctx_path: Path) -> int:
         listed = await client.list_tools()
         allowed = set(ctx["tools"])
         tools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
-                  "parameters": t.inputSchema}} for t in listed if t.name in allowed]
+                  "parameters": t.input_schema}} for t in listed if t.name in allowed]
         if {t["function"]["name"] for t in tools} != allowed:
             raise RuntimeError("local MCP tool list does not match the role's allowed tools")
         for turn in range(ctx["max_turns"]):
@@ -172,9 +182,10 @@ async def run(ctx_path: Path) -> int:
             if cfg.get("reasoning_effort"):
                 payload["chat_template_kwargs"] = {"reasoning_effort": cfg["reasoning_effort"],
                                                    "enable_thinking": cfg["reasoning_effort"] != "off"}
-            messages, tokenizer_available = await asyncio.to_thread(
+            messages, tokenizer_available, output_budget = await asyncio.to_thread(
                 fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"], left, tokenizer_available)
             payload["messages"] = messages
+            payload["max_tokens"] = output_budget
             activity = {"tool": "local_inference", "state": "running", "started_at": time.time()}
             activity_path = root / "activity" / "local-inference.json"
             atomic_text(activity_path, json.dumps(activity) + "\n")
@@ -184,11 +195,28 @@ async def run(ctx_path: Path) -> int:
                 atomic_text(activity_path, json.dumps(data) + "\n")
                 atomic_text(root / "activity.json", json.dumps(data) + "\n")
             try:
-                message, finish, usage = await asyncio.to_thread(complete, cfg["base_url"], payload, left, progress)
+                usage = {}
+                for attempt in range(2):
+                    message, finish, used = await asyncio.to_thread(complete, cfg["base_url"], payload,
+                                                                  max(0.1, deadline-time.monotonic()), progress)
+                    event("local.response", message=message, finish_reason=finish, usage=used)
+                    for key, value in used.items():
+                        usage[key] = usage.get(key, 0) + value if isinstance(value, (int, float)) else value
+                    refused = finish == "content_filter" or message.get("refusal") or security_refusal(message.get("content") or "")
+                    if finish != "length" or refused or attempt or output_budget >= cfg["max_output_tokens"]:
+                        break
+                    retry_messages, tokenizer_available, retry_output = await asyncio.to_thread(
+                        fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"],
+                        max(0.1, deadline-time.monotonic()), tokenizer_available, False)
+                    if retry_output <= output_budget:
+                        break
+                    messages, output_budget = retry_messages, retry_output
+                    payload.update(messages=messages, max_tokens=output_budget)
+                    event("local.context", action="retry_truncated_output", max_output_tokens=output_budget)
+                    progress({"output_chunks": 0, "pending_tool": ""})
             finally:
                 activity_path.unlink(missing_ok=True)
                 atomic_text(root / "activity.json", json.dumps({**activity, "state": "completed"}) + "\n")
-            event("local.response", message=message, finish_reason=finish, usage=usage)
             text = message.get("content") or ""
             if finish == "content_filter" or message.get("refusal") or security_refusal(text):
                 event("item.completed", item={"type": "refusal", "text": message.get("refusal") or text or "Provider returned a refusal."})

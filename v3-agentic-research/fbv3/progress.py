@@ -42,6 +42,7 @@ LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_an
     "build_project": "Preparing the project build", "build_harness": "Writing the fuzz harness",
     "submit_build": "Preparing the build submission", "submit_harness": "Preparing the harness submission",
     "submit_report": "Preparing API research", "submit_vh": "Preparing a vulnerability hypothesis",
+    "submit_assessment": "Recording completed and remaining analysis",
     "submit_verdict": "Preparing the hypothesis verdict", "create_poc": "Preparing a reproduction input",
     "submit_triage": "Preparing the bug report", "submit_security_impact": "Preparing the security impact assessment"}
 ROLE_LABELS = {
@@ -221,6 +222,8 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             planned.append("triage")
         phase = operation.get("kind") or ("report" if metadata.get("finalization_state") == "pending" and status != "running"
                                           else stages[-1] if stages and status == "running" else "prepare" if active else "report")
+        if operation and phase in PHASES and phase not in ("prepare", "report") and phase not in planned:
+            planned.append(phase)
         started = operation.get("started_at", run["started_at"])
         ended = now if active else run.get("ended_at") or now
         seconds = operation.get("budget_seconds", (task.get("limits") or {}).get("wall_time_seconds", 0))

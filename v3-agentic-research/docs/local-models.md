@@ -13,16 +13,18 @@ From the FBv3 checkout, install the official llama.cpp application:
 ./fbv3.sh model info
 ./fbv3.sh model install
 ./fbv3.sh model pull
-./fbv3.sh model serve
 ```
 
 On Windows, use `./fbv3.ps1 model install`, open a new PowerShell terminal, and
-run `./fbv3.ps1 model pull` and `./fbv3.ps1 model serve`. Keep the server terminal open.
-`model pull` downloads the text-model weights and displays progress; later starts reuse them. Press Ctrl-C to
-stop the server. `model status` lists the loaded model.
+run `./fbv3.ps1 model pull`. `model pull` downloads the text-model weights and
+displays progress; later starts reuse them. Start the server using the instructions
+for your installation below. Keep its terminal open; press Ctrl-C to stop it.
+`model status` lists the loaded model.
 
-The default is Qwen4-35B-A3B Q4_K_M, one request at a time, 16K context, and eight
-CPU threads. Its current GGUF files occupy approximately 33 GB. Allow additional
+The launcher selects Qwen4-35B-A3B Q4_K_M on hosts with at least 48 GiB of RAM,
+and Qwen3.5-4B Q4_K_M on smaller hosts. An explicit `FBV3_MODEL_REPO` always wins.
+Both use one request at a time, 16K context, and up to eight CPU threads. The Qwen4
+GGUF files occupy approximately 33 GB. Allow additional
 RAM for inference, Docker, and the project build. A small FBv3 resource profile
 does not make the model itself smaller. Set `FBV3_MODEL_REPO` to a smaller
 tool-capable GGUF model when your computer cannot fit this one. `model info`
@@ -48,11 +50,11 @@ The model launcher accepts these environment settings:
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `FBV3_MODEL_REPO` | `ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M` | Model and quantization |
+| `FBV3_MODEL_REPO` | Selected from host RAM | Model and quantization |
 | `FBV3_MODEL_BIND` | `127.0.0.1` | Server listening address |
 | `FBV3_MODEL_PORT` | `8080` | Server port |
 | `FBV3_MODEL_CONTEXT` | `16384` | Context tokens |
-| `FBV3_MODEL_THREADS` | `8` | CPU threads |
+| `FBV3_MODEL_THREADS` | Host CPU count, capped at `8` | CPU threads |
 
 Extra arguments after `model serve` are forwarded to llama.cpp. See the
 [official model files](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) and
@@ -60,32 +62,35 @@ Extra arguments after `model serve` are forwarded to llama.cpp. See the
 
 ## Connect FBv3
 
-For a native FBv3 installation, the default URL is `http://127.0.0.1:8080/v1`:
+For a native FBv3 installation, start `./fbv3.sh model serve`. In another terminal,
+the default URL is `http://127.0.0.1:8080/v1`:
 
 ```sh
 fbv3 doctor --backend local
-fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 300 -o runs/local-first-scan
+fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 600 -o runs/local-first-scan
 ```
 
-The Docker toolbox reaches the host through `host.docker.internal`. On Linux,
-start the model listening on the Docker host gateway address:
+The Docker toolbox reaches the host through `host.docker.internal`. On Linux
+with Docker Engine, start the model listening on the Docker host gateway address:
 
 ```sh
 export FBV3_MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
 ./fbv3.sh model serve
 ```
 
-Then, in another terminal:
+On Docker Desktop for Windows/macOS, start `model serve` with its normal loopback
+listener. If the toolbox cannot reach it, choose a host interface reachable from
+Docker using `FBV3_MODEL_BIND`. Use the corresponding firewall settings to restrict
+access to this computer.
+
+Then, in another terminal, set up and check the toolbox:
 
 ```sh
 ./fbv3.sh setup
 ./fbv3.sh doctor --backend local
-./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 300 -o runs/local-first-scan
+./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 600 -o runs/local-first-scan
 ```
 
-On Docker Desktop, first try the normal loopback listener. If the toolbox cannot
-reach it, choose a host interface reachable from Docker using `FBV3_MODEL_BIND`.
-Use the corresponding firewall settings to restrict access to this computer.
 Windows uses the same commands with `./fbv3.ps1`.
 
 `--local-url URL` overrides the API address. `--local-model ID` selects one of

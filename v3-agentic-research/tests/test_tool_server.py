@@ -408,6 +408,18 @@ def test_submit_vh_records_each_hypothesis(ctx):
     assert rows[1]["finder_score"] == 1.0  # scores are clamped
 
 
+def test_finder_completion_requires_real_source_evidence(ctx):
+    (ctx["ws"] / "src/parser.c").write_text("int parse(const char *p) { return p[0]; }\n")
+    server.CTX["function"] = {"name": "parse", "file": "/src/parser.c", "start_line": 1, "end_line": 1}
+    assert not server.submit_assessment("complete", "Checked parse.", ["parser.c:99"])["ok"]
+    assert not server.submit_assessment("complete", "Checked parse.", ["parser.c:1"], "Callers remain.")["ok"]
+    assert server.submit_assessment("incomplete", "Read the buffer access.", ["parser.c:1"], "Trace the caller's length check.")["ok"]
+    assert out(ctx, "finder_assessment.json")["status"] == "incomplete"
+    assert server.submit_assessment("complete", "Checked the buffer access and caller length contract.", ["/src/parser.c:1"])["ok"]
+    saved = out(ctx, "finder_assessment.json")
+    assert saved["function"] == "parse" and saved["citations"] == ["parser.c:1"]
+
+
 def test_submit_verdict_is_one_record(ctx):
     assert not server.submit_verdict(0.8, "evidence", "notes", "guidance", poc_signature="invented")["ok"]
     server.submit_verdict(0.8, "evidence", "notes", "guidance", poc_signature="a" * 16)
@@ -564,11 +576,16 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
 
 
 def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
-    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) {\nreturn 0;\n}\n")
     principles = {key: {"verdict": "pass", "evidence": "checked parser contract",
                         "citations": ["/src/parser.c:1"]} for key in ("P1", "P2", "P3", "P4")}
     assert server.submit_path_audit(principles, "entry -> parse", "parse")["passed"]
     assert set(out(ctx, "path_audit.json")["principles"]) == {"P1", "P2", "P3", "P4"}
+    principles["P2"]["citations"] = ["/src/parser.c:1-3"]
+    assert server.submit_path_audit(principles, "entry -> parse", "parse")["passed"]
+    for location in ("/src/parser.c:3-1", "/src/parser.c:1-4", "/src/parser.c:1-101"):
+        principles["P2"]["citations"] = [location]
+        assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
     principles["P2"]["citations"] = ["/src/parser.c:200"]
     assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
     principles["P2"]["citations"] = ["/src/../../outside:1"]

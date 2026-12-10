@@ -534,7 +534,10 @@ Steps:
    free, index, size arithmetic), decide whether input can make it go wrong. If
    yes, and you are not sure it is safe, call `submit_vh`. One function can
    have several VHs.
-4. If the function is safe, submit nothing and say ASSESSMENT COMPLETE.
+4. Finish with `submit_assessment`. Use status complete only after examining
+   the relevant operations and input paths; cite the source lines inspected.
+   If time or evidence is insufficient, use incomplete and record what remains.
+   A complete assessment can contain zero or several submitted VHs.
 
 Scores: 0.75 you think it can crash; 0.5 or 0.25 suspicious but unsure. The
 score reflects code evidence, not severity."""
@@ -548,7 +551,7 @@ Call path from the harness: {call_path}
 Why it is analysed: {reason}
 
 Read it (sed -n '{start},{end}p' {file}). Report each suspicious memory
-operation with `submit_vh`; if it is safe, say ASSESSMENT COMPLETE."""
+operation with `submit_vh`, then finish with `submit_assessment`."""
 
 VERIFIER_SYSTEM = """\
 You are a security researcher verifying a vulnerability hypothesis (VH): a
@@ -645,7 +648,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "fp_seed": ("exec", "run_target", "reach_probe", "create_seed"),
     "mapper": ("exec", "reach_probe", "submit_functions"),
     "breaker": ("exec", "run_target", "reach_probe", "coverage_frontier", "create_seed"),
-    "finder": ("exec", "submit_vh"),
+    "finder": ("exec", "submit_vh", "submit_assessment"),
     "verifier": ("exec", "run_target", "reach_probe", "submit_verdict"),
     "poc": ("exec", "run_target", "reach_probe", "create_poc", "submit_poc"),
     "triager": ("exec", "run_target", "verify_reproducer", "submit_triage"),
@@ -655,7 +658,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _triager_upstream_context(lookup: dict, crash: dict) -> dict:
+def _triager_upstream_context(lookup: dict, crash: dict, compact: bool = False) -> dict:
     """Keep the full fetched evidence on disk and put relevant excerpts in context."""
     frames = crash.get("top_frames") or []
     filenames = {str(frame[1]).replace("\\", "/").rsplit("/", 1)[-1] for frame in frames if len(frame) > 1}
@@ -663,16 +666,19 @@ def _triager_upstream_context(lookup: dict, crash: dict) -> dict:
     symbols = {function_source_name(str(frame[0])).rsplit("::", 1)[-1] for frame in frames if frame}
     pull_count = sum(isinstance((item.get("pull_request") or {}).get("files"), list)
                      for item in lookup.get("candidates") or [])
-    patch_budget = min(24000, 48000 // max(1, pull_count))
+    patch_budget = min(1600, 3200 // max(1, pull_count)) if compact else min(24000, 48000 // max(1, pull_count))
     candidate_count = max(1, len(lookup.get("candidates") or []))
-    body_budget = min(8000, 32000 // candidate_count)
-    comment_budget = min(12000, 24000 // candidate_count)
+    body_budget = min(500, 2500 // candidate_count) if compact else min(8000, 32000 // candidate_count)
+    comment_budget = min(600, 1800 // candidate_count) if compact else min(12000, 24000 // candidate_count)
     candidates = []
     for candidate in lookup.get("candidates") or []:
         body = candidate.get("body") or ""
         comments = candidate.get("comments") or []
+        if compact and len(comments) > 3:
+            comments = comments[:1] + comments[-2:]
         per_comment = min(4000, comment_budget // max(1, len(comments)))
         item = {**candidate, "body": body[:body_budget], "context_body_truncated": len(body) > body_budget,
+                "context_comments_truncated": len(comments) < len(candidate.get("comments") or []),
                 "comments": [{**{key: value for key, value in comment.items() if key != "full_body"},
                     "body": (comment.get("body") or "")[:per_comment],
                     "body_truncated": bool(comment.get("body_truncated")) or len(comment.get("body") or "") > per_comment}
@@ -684,23 +690,40 @@ def _triager_upstream_context(lookup: dict, crash: dict) -> dict:
                 not any(symbol and symbol in (file.get("patch") or "") for symbol in symbols),
                 file.get("filename", "")))
             selected, left = [], patch_budget
-            for file in ranked[:12]:
+            for file in ranked[:3 if compact else 12]:
                 patch = file.get("patch") or ""
                 shown = patch[:min(12000, left)]
                 left -= len(shown)
                 selected.append({**file, "patch": shown, "patch_truncated": len(shown) < len(patch)})
             item["pull_request"] = {**pull, "files": selected,
                 "context_truncated": len(selected) < len(pull["files"]) or any(file["patch_truncated"] for file in selected)}
+        if compact:
+            # The full response is available through upstream_evidence_path.
+            # Start a 16K local session with an index, then let it read the
+            # relevant discussion or patch instead of repeating every hash,
+            # API field, and changed file in each model turn.
+            item = {key: item[key] for key in ("url", "title", "state", "author", "verified_maintainer",
+                    "body", "context_body_truncated", "context_comments_truncated", "comments", "pull_request",
+                    "context_error") if key in item}
+            item["comments"] = [{key: comment[key] for key in ("url", "author", "verified_maintainer", "body", "body_truncated")
+                                 if key in comment} for comment in item.get("comments", [])]
+            pull = item.get("pull_request")
+            if isinstance(pull, dict):
+                files = pull.get("files") or []
+                item["pull_request"] = {key: pull[key] for key in ("url", "base_sha", "head_sha", "merged", "error") if key in pull}
+                item["pull_request"].update(files=[{"filename": file.get("filename", ""),
+                    "patch": (file.get("patch") or "")[:400], "patch_truncated": True} for file in files[:2]],
+                    context_truncated=True)
         candidates.append(item)
     return {**lookup, "candidates": candidates}
 
 
-def triager(*, project: str, binary: str, evidence: dict) -> tuple[str, str]:
+def triager(*, project: str, binary: str, evidence: dict, compact_upstream: bool = False) -> tuple[str, str]:
     import json
 
     lookup = evidence.get("upstream_lookup")
     if isinstance(lookup, dict):
-        evidence = {**evidence, "upstream_lookup": _triager_upstream_context(lookup, evidence.get("crash") or {})}
+        evidence = {**evidence, "upstream_lookup": _triager_upstream_context(lookup, evidence.get("crash") or {}, compact_upstream)}
 
     system = """You triage a reproduced crash into a maintainer-ready vulnerability report.
 Check that the harness has no bug, obeys the documented API contract, uses a normal

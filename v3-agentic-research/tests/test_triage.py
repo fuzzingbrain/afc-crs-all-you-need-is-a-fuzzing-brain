@@ -113,6 +113,20 @@ def test_recursive_fault_can_exhaust_the_stack_in_different_nonrecursive_helpers
     assert triage.same_fault(replay.saved_fault(tmp_path), rotated, 1)
 
 
+def test_large_replay_logs_remain_available_outside_the_model_prompt(tmp_path):
+    from types import SimpleNamespace
+    from fbv3.triage import _model_evidence
+    ws = SimpleNamespace(path=lambda name: tmp_path / name,
+                         to_container=lambda path: "/ws/" + str(path.relative_to(tmp_path)))
+    trace = "FIRST FAULT\n" + "recursive frame\n" * 2000 + "FINAL SUMMARY\n"
+    original = {"replay_output": trace, "crash": {"top_frames": [["parse", "parser.c", 12]]}}
+    shown = _model_evidence(ws, "finding", "audit", original)
+    assert len(shown["replay_output"]) < 4200
+    assert "FIRST FAULT" in shown["replay_output"] and "FINAL SUMMARY" in shown["replay_output"]
+    saved = tmp_path / shown["complete_evidence_path"].removeprefix("/ws/")
+    assert json.loads(saved.read_text()) == original
+
+
 def test_recursive_triage_reaches_production_review_with_rotated_frames(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
         original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)

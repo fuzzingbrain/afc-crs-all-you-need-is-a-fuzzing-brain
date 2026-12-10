@@ -617,6 +617,23 @@ def submit_vh(function_name: str, description: str, score: float, important_cont
 
 
 @recorded
+def submit_assessment(status: str, evidence: str, citations: list[str], remaining: str = "") -> dict:
+    """Finish this function's analysis after submitting all VHs.
+
+    Use complete only after examining the assigned function's relevant memory
+    operations and input paths. Cite real /src/file:line locations. Use incomplete
+    and explain remaining work when time or missing evidence prevents that.
+    """
+    from fbv3.directed.assessment import validate
+    try:
+        value = validate(status, evidence, citations, remaining, _ws_root() / "src", CTX.get("function") or {})
+    except (ValueError, TypeError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    (_out() / "finder_assessment.json").write_text(json.dumps(value, indent=2) + "\n")
+    return {"ok": True, "recorded": True, "status": value["status"]}
+
+
+@recorded
 def submit_verdict(score: float, evidence: str, verification_notes: str, poc_guidance: str,
                    description: str = "", important_controlflow: str = "", poc_signature: str = "") -> dict:
     """Finish verifying the VH with ONE call.
@@ -995,6 +1012,27 @@ def submit_policy_candidates(rules: list[dict], notes: str) -> dict:
     return {"ok": True, "proposed": [r["id"] for r in rules], "requires_human_review": True}
 
 
+def _review_citation(location, roots: list[Path]) -> set[int]:
+    match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)(?:-([1-9][0-9]*))?", location) if isinstance(location, str) else None
+    if not match:
+        raise ValueError(f"invalid citation {location!r}; use file:line or file:start-end")
+    start, end = int(match.group(2)), int(match.group(3) or match.group(2))
+    if end < start or end - start >= 100:
+        raise ValueError(f"invalid citation range: {location}; cite at most 100 lines")
+    path = _to_host(match.group(1)).resolve()
+    allowed = {i for i, root in enumerate(roots) if path.is_relative_to(root)}
+    if not allowed or not path.is_file():
+        raise ValueError(f"citation does not resolve in the allowed source or evidence: {location}")
+    line = 0
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for line, _ in enumerate(stream, 1):
+            if line >= end:
+                break
+    if line < end:
+        raise ValueError(f"citation ends after line {line}: {location}")
+    return allowed
+
+
 @recorded
 def submit_path_audit(principles: dict, call_path: str, entry_point: str,
                       policy_candidates: list[dict] | None = None) -> dict:
@@ -1013,13 +1051,11 @@ def submit_path_audit(principles: dict, call_path: str, entry_point: str,
         if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
             return {"ok": False, "error": f"{key} needs source citations"}
         for location in citations:
-            match = re.fullmatch(r"((?:/src/|/ws/harness/).+):([1-9][0-9]*)", location) if isinstance(location, str) else None
-            if not match:
-                return {"ok": False, "error": f"invalid citation {location!r}"}
-            path = _to_host(match.group(1)).resolve()
             roots = [(_ws_root() / rel).resolve() for rel in ("src", "harness")]
-            if not any(path.is_relative_to(root) for root in roots) or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
-                return {"ok": False, "error": f"citation does not resolve: {location}"}
+            try:
+                _review_citation(location, roots)
+            except (ValueError, OSError) as exc:
+                return {"ok": False, "error": str(exc)}
     data = {"principles": principles, "call_path": call_path, "entry_point": entry_point,
             "policy_candidates": policy_candidates or []}
     (_out() / "path_audit.json").write_text(json.dumps(data, indent=2) + "\n")
@@ -1044,14 +1080,10 @@ def submit_production_review(checks: dict, entry_point: str) -> dict:
         if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
             return {"ok": False, "error": f"{key} needs source citations"}
         for location in citations:
-            match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", location) if isinstance(location, str) else None
-            if not match:
-                return {"ok": False, "error": f"invalid citation {location!r}"}
-            path = _to_host(match.group(1)).resolve()
-            allowed = [i for i, root in enumerate(roots) if path.is_relative_to(root)]
-            if not allowed or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
-                return {"ok": False, "error": f"citation does not resolve in source or bundle: {location}"}
-            cited.update(allowed)
+            try:
+                cited.update(_review_citation(location, roots))
+            except (ValueError, OSError) as exc:
+                return {"ok": False, "error": str(exc)}
     passed = all(item["verdict"] == "pass" for item in checks.values())
     if passed and cited != {0, 1}:
         return {"ok": False, "error": "a passing review must cite both the original target source and the reproducer bundle"}
@@ -1075,14 +1107,7 @@ def submit_security_impact(decision: str, impact_types: list[str], attacker_inpu
         cited = set()
         for item in checks.values():
             for location in item["citations"]:
-                match = re.fullmatch(r"((?:/src/|/ws/).+):([1-9][0-9]*)", location)
-                if not match:
-                    raise ValueError(f"invalid citation {location!r}")
-                path = _to_host(match.group(1)).resolve()
-                allowed = {i for i, root in enumerate(roots) if path.is_relative_to(root)}
-                if not allowed or not path.is_file() or int(match.group(2)) > len(path.read_text(errors="replace").splitlines()):
-                    raise ValueError(f"citation does not resolve in source or bundle: {location}")
-                cited.update(allowed)
+                cited.update(_review_citation(location, roots))
         if passed(data) and cited != {0, 1}:
             raise ValueError("a positive review must cite both the original target source and production bundle")
     except (ValueError, OSError) as exc:
@@ -1193,7 +1218,7 @@ def submit_triage(verdict: str, title: str, summary: str, root_cause: str, harne
 
 
 TOOLS = {f.__name__: f for f in (
-    exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh,
+    exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage)}

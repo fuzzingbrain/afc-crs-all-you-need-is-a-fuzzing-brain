@@ -22,7 +22,7 @@ def test_real_known_security_defect_gets_independent_impact_review():
     case = json.loads(case_path.read_text())
     required = {"source_run", "finding", "source_commit", "crash_class", "fault_function", "upstream_url", "backend"}
     assert required <= case.keys(), required - case.keys()
-    assert case["backend"] in ("claude", "codex")
+    assert case["backend"] in ("claude", "codex", "local")
     for key in ("required_impacts", "forbidden_impacts"):
         assert isinstance(case.get(key, []), list) and all(isinstance(item, str) for item in case.get(key, []))
     source = (case_path.parent / case["source_run"]).resolve(strict=True)
@@ -38,17 +38,25 @@ def test_real_known_security_defect_gets_independent_impact_review():
     initial = json.loads((finding / "triage.json").read_text())
     assert initial["crash_class"] == case["crash_class"]
     log = root / "commands.log"
-    # Configure the actual subscription roles; there is no recorded-model
+    # Configure the actual model roles; there is no recorded-model
     # response or injected verdict in this acceptance journey.
     args = ["triage", run, "--finding", case["finding"], "--budget", "20", "--backend", case["backend"], "--sessions", "1",
             "--set", "agents.fallback=false",
             "--set", "triage.enabled=true", "--set", "triage.upstream_lookup=true"]
     if case.get("daybreak"):
         args += ["--daybreak"]
+    if case["backend"] == "local":
+        if case.get("local_url"):
+            args += ["--local-url", case["local_url"]]
+        if case.get("local_model"):
+            args += ["--local-model", case["local_model"]]
     run_cli(*args, timeout=1320, log_path=log)
     record = json.loads((finding / "triage.json").read_text())
     impact = json.loads((finding / "security_impact.json").read_text())
     assert record["status"] == "confirmed" and record["upstream_status"] == "known_issue"
+    assert record["verification_version"] == 5
+    assert any(frame[0] == case["fault_function"] and frame[1] and int(frame[2]) > 0
+               for frame in record["security_call_path"])
     assert record["basic_verified"] is True and record["production_verified"] is True
     assert impact == record["security_impact"]
     assert impact["decision"] in ("credible", "demonstrated")

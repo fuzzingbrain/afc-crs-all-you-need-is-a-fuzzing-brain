@@ -1,5 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
+memory_kib() {
+    if [[ -r /proc/meminfo ]]; then
+        awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo
+    elif command -v sysctl >/dev/null 2>&1; then
+        sysctl -n hw.memsize 2>/dev/null | awk '{printf "%.0f\n", $1/1024}' || echo 0
+    else
+        echo 0
+    fi
+}
+model_repo() {
+    if [[ -n "${FBV3_MODEL_REPO:-}" ]]; then
+        echo "$FBV3_MODEL_REPO"
+    elif [[ "$(memory_kib)" -ge 50331648 ]]; then
+        echo 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M'
+    else
+        echo 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'
+    fi
+}
+model_threads() {
+    if [[ -n "${FBV3_MODEL_THREADS:-}" ]]; then
+        echo "$FBV3_MODEL_THREADS"
+        return
+    fi
+    local count
+    count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+    [[ "$count" -le 8 ]] || count=8
+    echo "$count"
+}
 action="${1:---help}"
 [[ $# == 0 ]] || shift
 case "$action" in
@@ -11,7 +39,7 @@ case "$action" in
             sysctl -n hw.memsize | awk '{printf "RAM total: %.1f GiB\n", $1/1073741824}'
         fi
         df -Pk "$HOME" | awk 'NR==2 {printf "Free disk at home: %.1f GiB\n", $4/1048576}'
-        echo "Selected: ${FBV3_MODEL_REPO:-ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M}"
+        echo "Selected: $(model_repo)"
         echo 'Qwen4-35B-A3B Q4_K_M: approximately 33 GB of weights.'
         echo 'Smaller option: ggml-org/Qwen3.5-4B-GGUF:Q4_K_M (approximately 3.1 GB of weights).'
         echo 'Inference also needs context memory. Reserve separate memory for Docker and project builds.'
@@ -33,13 +61,13 @@ case "$action" in
             exit 2
         fi
         if [[ "$action" == pull ]]; then
-            exec "$binary" download -hf "${FBV3_MODEL_REPO:-ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M}" --no-mmproj "$@"
+            exec "$binary" download -hf "$(model_repo)" --no-mmproj "$@"
         fi
         echo 'Starting the model on this computer. The first run downloads its weights. Press Ctrl-C to stop.' >&2
         echo "API: http://${FBV3_MODEL_BIND:-127.0.0.1}:${FBV3_MODEL_PORT:-8080}/v1" >&2
-        exec "$binary" serve -hf "${FBV3_MODEL_REPO:-ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M}" \
+        exec "$binary" serve -hf "$(model_repo)" \
             --host "${FBV3_MODEL_BIND:-127.0.0.1}" --port "${FBV3_MODEL_PORT:-8080}" \
-            --ctx-size "${FBV3_MODEL_CONTEXT:-16384}" --parallel 1 --threads "${FBV3_MODEL_THREADS:-8}" --no-mmproj "$@"
+            --ctx-size "${FBV3_MODEL_CONTEXT:-16384}" --parallel 1 --threads "$(model_threads)" --no-mmproj "$@"
         ;;
     status)
         status_host="${FBV3_MODEL_BIND:-127.0.0.1}"

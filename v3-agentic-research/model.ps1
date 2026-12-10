@@ -6,6 +6,22 @@ function Setting([string]$name, [string]$fallback) {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($value) { return $value }; return $fallback
 }
+function ModelRepo {
+    if ($env:FBV3_MODEL_REPO) { return $env:FBV3_MODEL_REPO }
+    $totalKiB = 0
+    try {
+        if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+            $totalKiB = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize
+        } elseif (Test-Path -LiteralPath '/proc/meminfo') {
+            $line = Get-Content -LiteralPath '/proc/meminfo' | Select-String '^MemTotal:\s+(\d+)'
+            $totalKiB = [long]$line.Matches[0].Groups[1].Value
+        } else {
+            $totalKiB = [long](& sysctl -n hw.memsize) / 1024
+        }
+    } catch { $totalKiB = 0 }
+    if ($totalKiB -ge 50331648) { return 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M' }
+    return 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'
+}
 switch ($action) {
     'info' {
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -18,7 +34,7 @@ switch ($action) {
         Write-Output ('RAM total: {0:N1} GiB' -f ($memory.TotalVisibleMemorySize / 1048576))
         Write-Output ('RAM available now: {0:N1} GiB' -f ($memory.FreePhysicalMemory / 1048576))
         Write-Output ('Free disk at home: {0:N1} GiB' -f ($drive.AvailableFreeSpace / 1073741824))
-        Write-Output ('Selected: ' + (Setting 'FBV3_MODEL_REPO' 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M'))
+        Write-Output ('Selected: ' + (ModelRepo))
         Write-Output 'Qwen4-35B-A3B Q4_K_M: approximately 33 GB of weights.'
         Write-Output 'Smaller option: ggml-org/Qwen3.5-4B-GGUF:Q4_K_M (approximately 3.1 GB of weights).'
         Write-Output 'Inference also needs context memory. Reserve separate memory for Docker and project builds.'
@@ -38,15 +54,15 @@ switch ($action) {
         $bind = Setting 'FBV3_MODEL_BIND' '127.0.0.1'
         $port = Setting 'FBV3_MODEL_PORT' '8080'
         Write-Host "API: http://${bind}:${port}/v1"
-        & $binary.Source serve -hf (Setting 'FBV3_MODEL_REPO' 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M') `
+        & $binary.Source serve -hf (ModelRepo) `
             --host $bind --port $port --ctx-size (Setting 'FBV3_MODEL_CONTEXT' '16384') `
-            --parallel 1 --threads (Setting 'FBV3_MODEL_THREADS' '8') --no-mmproj @extra
+            --parallel 1 --threads (Setting 'FBV3_MODEL_THREADS' ([Math]::Min(8, [Environment]::ProcessorCount).ToString())) --no-mmproj @extra
         exit $LASTEXITCODE
     }
     'pull' {
         $binary = Get-Command llama -ErrorAction SilentlyContinue
         if (-not $binary) { throw 'Run .\fbv3.ps1 model install first, then open a new terminal.' }
-        & $binary.Source download -hf (Setting 'FBV3_MODEL_REPO' 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M') --no-mmproj @extra
+        & $binary.Source download -hf (ModelRepo) --no-mmproj @extra
         exit $LASTEXITCODE
     }
     'status' {

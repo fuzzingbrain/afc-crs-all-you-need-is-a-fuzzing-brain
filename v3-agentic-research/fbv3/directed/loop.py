@@ -230,7 +230,14 @@ class DirectedRun:
         stage, which is also what stopped the seed agent from eating half of it.
         """
         configured = float(self.task.agents.roles[role].timeout_s)
-        return min(configured, max(BAR_FLOOR, self._stage_budget * SESSION_SHARE))
+        allowance = self._stage_budget * SESSION_SHARE
+        if self.task.agents.roles[role].backend == "local":
+            # CPU inference can spend a minute just reading the first prompt.
+            # Give a short local hunt one useful analysis instead of repeatedly
+            # cutting off two unfinished sessions. Longer hunts retain the
+            # ordinary share, and every session still obeys the stage deadline.
+            allowance = max(allowance, min(300.0, self._stage_budget * 0.8))
+        return min(configured, max(BAR_FLOOR, allowance))
 
     def _bar(self, role: str) -> float:
         """How much time a session of this role needs to be worth starting.
@@ -838,20 +845,25 @@ class DirectedRun:
         if res.status == "skipped":
             return
         raws = list(_jsonl(res.out_dir / "vhs.jsonl")) if res.session_id else []
-        if res.status == "completed":
+        from fbv3.directed.assessment import read as read_assessment
+        assessment = read_assessment(res.out_dir / "finder_assessment.json", function=fn["name"]) if res.session_id else {}
+        complete = res.status == "completed" and assessment.get("status") == "complete"
+        assessment_status = res.status if res.status != "completed" else assessment.get("status", "missing_assessment")
+        if complete:
             with self._lock:
                 self._analysed_fns.add(function_key or fn["name"])
             self._save_progress()
         else:
             self.store.emit("finder_incomplete", lg=self.lg.name, function=fn["name"],
-                            session=res.session_id, status=res.status, hypotheses=len(raws))
+                            session=res.session_id, status=assessment_status, hypotheses=len(raws),
+                            remaining=assessment.get("remaining", ""))
         # 23 functions came back "no bug, and here is why" on libyaml and the
         # log said nothing at all for thirteen minutes. The verdict per
         # function is the stage's actual output, so it is the stage's log.
         scores = ", ".join(f"{float(r.get('finder_score', 0.5)):.2f}" for r in raws)
         logger.info("%s: finder %s -> %s  (%.0fs, %d turns, %d/%d functions)", self.lg.name, fn["name"],
                     (f"{len(raws)} hypothesis(es) at {scores}" if raws else "no bug")
-                    if res.status == "completed" else f"incomplete ({res.status}); {len(raws)} partial hypothesis(es)",
+                    if complete else f"incomplete ({assessment_status}); {len(raws)} partial hypothesis(es)",
                     res.duration_s, res.turns, len(self._analysed_fns), len(self._queued_fns))
         for raw in raws:
             score = float(raw.get("finder_score", 0.5))

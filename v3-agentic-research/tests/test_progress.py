@@ -325,7 +325,8 @@ def test_live_view_explains_a_provider_refusal_without_hiding_its_message(tmp_pa
 def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tmp_path):
     from fbv3 import operations
     root = tmp_path / "run"
-    store = begin(root)
+    store = Store(root)
+    store.start_run("A scan that originally skipped triage", {"stages": ["directed"], "triage": {"enabled": False}})
     store.end_run("completed")
     operation = operations.start(store, "triage", seconds=120, subject="finding")
     try:
@@ -333,6 +334,8 @@ def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tm
         assert value["status"] == "completed" and value["active"]
         assert "triage running · scan completed" in progress.render(value)
         assert "triage running · scan completed" in progress.render_html(value)
+        assert "triage" in value["planned_stages"]
+        assert 'class="step active"' in progress.render_html(value)
     finally:
         operations.finish(store, operation, "completed")
         store._x("DELETE FROM run_metadata WHERE key='finalization_state'")

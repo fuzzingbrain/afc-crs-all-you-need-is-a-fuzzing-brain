@@ -20,8 +20,8 @@ The validator also checks the standard's text-column convention, which the
 JSON schema alone cannot express. Reviewed historical input archives remain
 unchanged; newly generated reports must satisfy the current standard.
 
-The default suite excludes tests that start real Docker containers, paid-for
-subscription sessions, or a separately installed browser. The portable launcher tests execute Bash and PowerShell
+The default suite excludes tests that start real Docker containers, real
+model sessions, or a separately installed browser. The portable launcher tests execute Bash and PowerShell
 when those shells are installed. Set `FBV3_TEST_BASH` or
 `FBV3_TEST_POWERSHELL` to require a particular executable; a missing explicitly
 selected shell fails the test instead of silently skipping it.
@@ -144,14 +144,17 @@ feedback and fix-verification workflows are documented in
 An opt-in pytest regression exercises the same workflow with a pinned upstream
 jsmn checkout, automatic entry selection, both real compiler builds, an
 independent harness review, measured directed coverage, and an integrity-checked
-report export. It requires a working Docker installation and an already logged
-in subscription CLI. It is excluded from both the ordinary and Docker suites:
+report export. It requires a working Docker installation and either a logged-in
+subscription CLI or a running local model. It is excluded from both the ordinary and Docker suites:
 
 ```bash
 FBV3_TEST_AGENT_BACKEND=codex python -m pytest -q -m agent
 # For an account with approved Daybreak access, explicitly add:
 FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
   python -m pytest -q -m agent
+# With the model server from docs/local-models.md running on this computer:
+FBV3_TEST_AGENT_BACKEND=local FBV3_LOCAL_URL=http://127.0.0.1:8080/v1 \
+  python -m pytest -q -m agent tests/test_agent_integration.py
 ```
 
 Use `claude` instead of `codex` to exercise that provider. Set
@@ -168,12 +171,13 @@ Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
 derive a policy from the real source. The test independently checks every
 proposed source quotation and document hash, and requires explicit review
 before any proposal becomes active. Backend fallback is
-disabled so the test verifies that the selected CLI can handle every role. Each invocation gets
+disabled so the test verifies that the selected backend can handle every role. Each invocation gets
 a unique directory under `runs/agent-tests/`; set `FBV3_TEST_AGENT_OUTPUT` to
 choose a different evidence directory. The test retains the complete run and
 command log even when an assertion fails. It has a 20-minute scan budget and
 does not retry a provider security refusal. Set `FBV3_TEST_AGENT_BUDGET` to a
 different positive number of minutes when the machine needs more build time.
+Set `FBV3_TEST_AGENT_DURATION` to control the fuzzing allowance per target.
 A zero-crash run can pass. The test starts the public CLI in a separate process,
 checks the frozen commit with Git, and verifies the delivered archive using an
 independent reader rather than relying only on FBv3's own summary and verifier.
@@ -227,7 +231,7 @@ missing or invalid case fails. With no case selected, this optional private
 evidence test is skipped. Never commit the case, report, crash input, or patch
 from an actual finding.
 
-The independent security-impact reviewer has a separate real-subscription
+The independent security-impact reviewer has a separate real-model
 acceptance journey. Create a private case with `source_run`, `finding`,
 `source_commit`, `crash_class`, `fault_function`, `upstream_url`, and `backend`.
 Select a previously retained real defect whose security impact and existing
@@ -237,7 +241,8 @@ checks that the upstream duplicate stays held, and verifies the delivered
 evidence. Optional `required_impacts` and `forbidden_impacts` lists pin the
 security consequences established by the external evidence; for example, a
 known availability flaw must not become an unsupported code-execution claim.
-It does not publish an issue or alter the original run.
+Use `backend: local` with optional `local_url` and `local_model` fields to keep
+model inference on this computer. It does not publish an issue or alter the original run.
 
 ```bash
 FBV3_TEST_SECURITY_CASE=/private/security-case.json \

@@ -162,6 +162,26 @@ def test_triager_uses_bounded_discussion_without_removing_saved_full_text():
     assert "comment permalinks" in system and comment["full_body"] == "complete fetched discussion"
 
 
+def test_local_triager_can_open_large_upstream_patches_without_overfilling_context():
+    import json
+    candidates = [{"url": f"https://github.com/o/r/pull/{number}", "title": "Parser repair",
+                   "body": "Long issue discussion. " * 1000,
+                   "comments": [{"url": f"https://github.com/o/r/pull/{number}#issuecomment-{i}",
+                                 "body": "Maintainer discussion. " * 500} for i in range(8)],
+                   "pull_request": {"base_sha": "a" * 40, "head_sha": "b" * 40,
+                                    "files": [{"filename": file, "patch": "parse_value " * 2000}
+                                              for file in ("unrelated.c", "parser.c", "tests.c", "docs.md")]}}
+                  for number in range(1, 6)]
+    evidence = {"crash": {"top_frames": [["parse_value", "parser.c", 12]]},
+                "upstream_evidence_path": "/ws/state/upstream.json", "upstream_lookup": {"candidates": candidates}}
+    original = json.dumps(evidence)
+    system, task = prompts.triager(project="p", binary="fuzz", evidence=evidence, compact_upstream=True)
+    assert len(task) < 16000 and "upstream_evidence_path" in system
+    assert all(candidate["url"] in task for candidate in candidates)
+    assert '"context_truncated": true' in task and '"context_comments_truncated": true' in task
+    assert '"filename": "parser.c"' in task and json.dumps(evidence) == original
+
+
 def test_crash_audit_separates_shipped_exposure_from_formal_maintenance_policy():
     system, _ = prompts.crash_auditor(project="p", binary="fuzz", evidence={})
     assert "selected version's shipped public attack" in system

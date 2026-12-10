@@ -76,8 +76,8 @@ def test_real_yyjson_entry_analysis_uses_the_documented_public_api():
 def test_real_source_to_verified_report():
     backend = os.environ.get("FBV3_TEST_AGENT_BACKEND", "")
     if not backend:
-        pytest.skip("set FBV3_TEST_AGENT_BACKEND=claude or codex to spend subscription quota")
-    assert backend in {"claude", "codex"}, "unsupported FBV3_TEST_AGENT_BACKEND"
+        pytest.skip("set FBV3_TEST_AGENT_BACKEND=claude, codex, or local to run a real model")
+    assert backend in {"claude", "codex", "local"}, "unsupported FBV3_TEST_AGENT_BACKEND"
     project = os.environ.get("FBV3_TEST_AGENT_PROJECT", "jsmn")
     assert project in CASES, "unsupported FBV3_TEST_AGENT_PROJECT"
     repository, revision, public_entries, language = CASES[project]
@@ -89,6 +89,8 @@ def test_real_source_to_verified_report():
     budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
     minutes = float(budget)
     assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
+    duration = int(os.environ.get("FBV3_TEST_AGENT_DURATION", "600" if backend == "local" else "180"))
+    assert 0 < duration <= 1800, "invalid real-test fuzzing duration"
     sanitizers = os.environ.get("FBV3_TEST_AGENT_SANITIZERS", "address").split(",")
     assert "address" in sanitizers and set(sanitizers) <= {"address", "undefined", "memory"}
 
@@ -105,7 +107,7 @@ def test_real_source_to_verified_report():
         return run_cli(*args, timeout=max(180, int(minutes * 60) + 120), log_path=log_path)
 
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
-           "--profile", "small", "--budget", budget, "--duration", "180",
+           "--profile", "small", "--budget", budget, "--duration", str(duration),
            "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
            "--set", "harness.sanitizers=" + json.dumps(sanitizers),
            *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]
