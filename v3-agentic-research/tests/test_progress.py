@@ -45,6 +45,35 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
         store.close()
 
 
+def test_live_and_saved_pages_explain_the_recorded_entry_choice(tmp_path):
+    from fbv3 import html_report, summary_ui
+    root = tmp_path / "run"
+    store = begin(root)
+    program = root / "results/program"
+    program.mkdir(parents=True)
+    analysis = {"status": "completed", "analysis": {"overview": "A stream parser with event and document APIs.",
+        "candidates": [{"function": "yaml_parser_parse", "input": "Untrusted YAML bytes",
+            "call_path": "yaml_parser_parse -> parser state machine", "selection_reason": "The public event API reaches the parser.",
+            "citations": ["include/yaml.h:1432"], "api_constraints": [{"constraint": "Do not mix scan and parse on one parser."}]},
+            {"function": "yaml_parser_load", "selection_reason": "The document API reaches composition."}]}}
+    selection = {"source": "ranked_analysis", "targets": [{"function": "yaml_parser_parse"}]}
+    (program / "analysis.json").write_text(json.dumps(analysis))
+    (program / "selection.json").write_text(json.dumps(selection))
+    try:
+        value = progress.snapshot(root)
+        assert value["entry_plan"]["selected_count"] == 1 and value["entry_plan"]["ranked_count"] == 2
+        assert "Selected entries: yaml_parser_parse" in progress.render(value)
+        saved = {"program_analysis": {**analysis, "selection": selection}, "triage": {"findings": []}}
+        for content in (progress.render_html(value), summary_ui.render(saved), html_report.render(saved)):
+            assert "Untrusted YAML bytes" in content and "Do not mix scan and parse" in content
+            assert "include/yaml.h:1432" in content and "yaml_parser_load" in content
+            assert 'href="results/program/program.md"' in content
+        analysis["analysis"]["candidates"][0]["input"] = '<img src=x onerror="bad()">'
+        assert '<img src=x' not in summary_ui.render({**saved, "program_analysis": {**analysis, "selection": selection}})
+    finally:
+        store.close()
+
+
 def test_moved_windows_run_resolves_its_saved_session_on_another_platform(tmp_path):
     root = tmp_path / "moved"
     store = begin(root)

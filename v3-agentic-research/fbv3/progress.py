@@ -114,6 +114,10 @@ def _event_text(item: dict) -> str:
         return f"Saved {item.get('crash_class', 'crash')} in {item.get('lg', '')}"
     if kind == "coverage_push":
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
+    if kind == "finder_replaced":
+        return f"{item.get('lg', '')}: prioritizing newly reached {item.get('newly_reached', '')}"
+    if kind == "fuzzer_input_limit":
+        return f"{item.get('lg', '')}: enlarged the fuzzer input limit to {item.get('input_limit', '?')} bytes"
     if kind in ("triage", "triage_updated"):
         return f"{item.get('finding_id') or item.get('id') or 'Finding'}: {item.get('status', '')}"
     if kind == "triage_queue":
@@ -252,6 +256,9 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
                 "history": [{key: sample[key] for key in ("t", "functions_covered", "edges")} for sample in reversed(samples)]})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []
+        from fbv3.ui import entry_plan
+        analysis = _read(root / "results/program/analysis.json", 2 * 1024 * 1024)
+        analysis["selection"] = _read(root / "results/program/selection.json", 512 * 1024)
         return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
             "live_page": absolute_path(root / "live.html"),
             "run_id": run["id"], "name": run["name"], "status": status, "active": active,
@@ -265,6 +272,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             "provider_refusal": _decode(metadata.get("provider_refusal"), {}),
             "end_reason": run.get("end_reason") or run.get("error") or "", "sessions": sessions,
             "activities": activities, "counts": counts, "harnesses": harnesses, "targets": targets,
+            "entry_plan": entry_plan(analysis),
             "findings": findings[:100], "events": _events(root),
             "reports": [name for name in ("summary.html", "report.html", "report.md", "result.json") if (root / name).is_file()]}
     finally:
@@ -273,6 +281,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
 
 def _from_saved(root: Path, saved: dict, now: float) -> dict:
     from fbv3.terminal_summary import data
+    from fbv3.ui import entry_plan
     result = data({**saved, "run_dir": str(root)})
     return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
         "live_page": absolute_path(root / "live.html"),
@@ -281,6 +290,7 @@ def _from_saved(root: Path, saved: dict, now: float) -> dict:
         "stages": result["stages"], "planned_stages": result["stages"], "elapsed_seconds": result["elapsed_minutes"] * 60,
         "remaining_seconds": None, "budget_seconds": 0, "operation": {}, "end_reason": result["end_reason"],
         "provider_refusal": saved.get("provider_refusal") or {},
+        "entry_plan": entry_plan(saved.get("program_analysis")),
         "sessions": [], "activities": [], "counts": {**result["counts"], "crashes": saved.get("distinct_signatures", 0)},
         "harnesses": saved.get("harnesses") or [],
         "targets": [{**target, "corpus": target.get("corpus_inputs")} for target in result["targets"]],
@@ -319,6 +329,9 @@ def render(value: dict) -> str:
                [[c.get(k, 0) for k in ("hypotheses", "pocs", "crashes", "confirmed", "reportable")]], (10, 5, 13, 9, 10))]
     def metric(item):
         return item if item is not None else "?"
+    entries = (value.get("entry_plan") or {}).get("selected") or []
+    if entries:
+        lines.append("Selected entries: " + ", ".join(_clean(item.get("function", "")) for item in entries))
     if value["targets"]:
         lines.append(_table(("Target", "Analysed", "Functions hit", "Branches hit", "Corpus", "Exec/s"),
             [[t["name"], f"{t['analysed']}/{metric(t.get('planned'))}",
@@ -403,6 +416,7 @@ def render_html(value: dict) -> str:
         + stages + delayed + '<section class="current"><div class="eyebrow">Current activity</div><h2>' + text(value["phase_title"]) + '</h2><p>' + text(working_text(value)) + '</p>' + budget_bar
         + '<div class="live-controls"><small id="freshness" role="status">Updated just now</small>' + controls + '</div></section>'
         + f'<div class="cards">{cards}</div><p class="links">{links}</p>'
+        + ui.entry_selection(value.get("entry_plan") or {})
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
         + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Branches taken</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
         + (targets or '<tr><td colspan="6">The first target is being prepared.</td></tr>') + '</tbody></table></div>'

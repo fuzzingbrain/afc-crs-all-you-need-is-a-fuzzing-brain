@@ -54,6 +54,9 @@ for scripts. Use `fbv3 open RUN --live` while a scan runs for a local, automatic
 refreshing view of its current activity, agents, coverage, and time budget.
 `fbv3 open RUN` selects the saved summary, and `--report` selects the detailed
 report. Add `--print` to get its absolute path without starting a browser.
+The entry-selection panel explains the chosen public inputs, call paths, API
+constraints, source citations, and other ranked candidates. The terminal live
+view also identifies the selected entries.
 Pause page updates to inspect evidence without interrupting the scan. The live
 findings table links each saved report and its relevant upstream discussions.
 `watch RUN --live` shows the same operational state in the terminal;

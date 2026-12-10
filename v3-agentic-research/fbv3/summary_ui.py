@@ -74,7 +74,7 @@ def render(summary: dict) -> str:
     body = (ui.chrome("Run summary") + f'<header><p class="eyebrow">Review queue</p><h1>{text(summary.get("name") or "FBv3")} results</h1>'
             f'<p>Run <code>{text(str(summary.get("run_id") or "")[:12])}</code> · {text(summary.get("status") or "unknown")}'
             f' · {text(summary.get("elapsed_minutes", "—"))} minutes</p><p>{text(source_text)}</p></header><main>'
-            + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
+            + ui.run_overview(summary) + ui.entry_selection(ui.entry_plan(summary.get("program_analysis"))) + f'<div class="cards">{cards}</div>'
             '<p class="links"><a href="report.html">Detailed review</a><a href="report.md">Markdown report</a>'
             '<a href="result.json">Result JSON</a>' + architecture_link + '</p><h2>Findings</h2>'
             '<div class="filters"><label>Search <input id="search" type="search" aria-label="Search findings" placeholder="Finding, reason or upstream URL"></label>'

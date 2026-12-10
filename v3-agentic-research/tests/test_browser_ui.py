@@ -38,6 +38,15 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
                          (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
                                       "coverage_initial": {"functions_covered": 8, "functions_total": 12}}),))
+                program = root / "results/program"
+                program.mkdir(parents=True)
+                (program / "analysis.json").write_text(json.dumps({"status": "completed", "analysis": {
+                    "overview": "A public byte parser.", "candidates": [{"function": "parse_document",
+                    "input": "Untrusted document bytes", "selection_reason": "The public API reaches the decoder.",
+                    "citations": ["parser.h:20"], "api_constraints": [{"constraint": "Release each returned document."}]}]}}))
+                (program / "selection.json").write_text(json.dumps({"source": "ranked_analysis",
+                    "targets": [{"function": "parse_document"}]}))
+                (program / "program.md").write_text("# Program analysis\n")
                 for seconds, covered in ((0, 3), (15, 5), (30, 8)):
                     store.add_coverage("parser", seconds, functions_covered=covered, corpus=covered * 2)
                 page.wait_for_timeout(3300)
@@ -45,6 +54,10 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.get_by_role("button", name="Resume updates", exact=True).click()
                 browser_api.expect(page.get_by_role("heading", name="Understand", exact=True)).to_be_visible(timeout=12000)
                 browser_api.expect(page.get_by_role("img", name="parser: Measured functions, 3 to 8 · 0m 30s recorded")).to_be_visible()
+                page.get_by_role("button", name="Pause updates", exact=True).click()
+                page.locator(".entry-plan summary").click()
+                browser_api.expect(page.locator(".entry-plan")).to_contain_text("Release each returned document.")
+                browser_api.expect(page.get_by_role("link", name="Read the complete program analysis", exact=True)).to_be_visible()
                 screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
                 if screenshots:
                     destination = Path(screenshots)
@@ -54,6 +67,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
                 if screenshots:
                     page.screenshot(path=str(destination / "live-mobile.png"), full_page=True)
+                page.get_by_role("button", name="Resume updates", exact=True).click()
                 (root / "report.md").write_text("# Public parser report\n")
                 store.end_run("completed")
                 publisher.close()

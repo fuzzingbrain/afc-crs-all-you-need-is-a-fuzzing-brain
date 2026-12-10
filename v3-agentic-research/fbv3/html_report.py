@@ -102,7 +102,8 @@ def render(summary: dict) -> str:
     body = (ui.chrome("Run report") + f'<header><p class="eyebrow">Security review</p><h1>{title}</h1>'
             f'<p>Run <code>{_text(summary.get("run_id", ""))}</code> · {_text(summary.get("status", "unknown"))}'
             f' · {_text(summary.get("elapsed_minutes", "—"))} minutes</p>'
-            f'<p>{_text(summary.get("end_reason") or stages)}</p>{source_line}</header><main>' + ui.run_overview(summary) + f'<div class="cards">{cards}</div>'
+            f'<p>{_text(summary.get("end_reason") or stages)}</p>{source_line}</header><main>' + ui.run_overview(summary)
+            + ui.entry_selection(ui.entry_plan(summary.get("program_analysis"))) + f'<div class="cards">{cards}</div>'
             '<p class="links"><a href="summary.html">Summary table</a><a href="report.md">Complete Markdown report</a><a href="result.json">Result JSON</a>' + architecture_link + '</p>'
             '<h2>Findings</h2><div class="filters"><label>Search <input id="search" type="search" placeholder="Name, status or finding ID"></label>'
             '<label><input id="ready" type="checkbox"> Ready for upstream review</label>'

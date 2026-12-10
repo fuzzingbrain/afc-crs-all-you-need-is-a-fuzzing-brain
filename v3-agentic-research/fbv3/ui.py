@@ -1,12 +1,68 @@
 """Shared, dependency-free presentation for offline FBv3 reports."""
 
 from html import escape
+from itertools import islice
 
 
 def chrome(section: str) -> str:
     return ('<div class="shellbar"><div class="shellbar-inner"><span class="brand-mark">FB</span>'
             '<strong>FuzzingBrain <span>v3</span></strong><span class="shell-section">'
             + escape(section) + '</span><span class="local-badge">LOCAL WORKSPACE</span></div></div>')
+
+
+def entry_plan(result: dict) -> dict:
+    """A bounded view of the saved, source-grounded entry decision."""
+    if not isinstance(result, dict) or not isinstance(result.get("analysis"), dict):
+        return {}
+    analysis = result["analysis"]
+    selection = result.get("selection") if isinstance(result.get("selection"), dict) else {}
+    def items(value):
+        return value if isinstance(value, list) else []
+    selected = [item for item in items(selection.get("targets")) if isinstance(item, dict)]
+    candidates = [item for item in items(analysis.get("candidates")) if isinstance(item, dict)]
+    if not candidates and not selected:
+        return {}
+    names = {str(item.get("function") or "") for item in selected}
+    def compact(item):
+        return {key: str(item.get(key) or "")[:1200]
+                for key in ("function", "input", "call_path", "selection_reason", "description")} | {
+            "citations": [str(value)[:240] for value in items(item.get("citations"))[:8]],
+            "api_constraints": [str(value.get("constraint") or "")[:600]
+                                for value in items(item.get("api_constraints"))[:6] if isinstance(value, dict)]}
+    indexed = {str(item.get("function") or ""): item for item in candidates}
+    return {"status": str(result.get("status") or "unknown"),
+            "source": str(selection.get("source") or "ranked_analysis"),
+            "overview": str(analysis.get("overview") or "")[:1600],
+            "ranked_count": len(candidates), "selected_count": len(selected),
+            "selected": [compact(indexed.get(str(item.get("function") or ""), item)) for item in selected[:20]],
+            "remaining": [compact(item) for item in islice((item for item in candidates
+                if str(item.get("function") or "") not in names), 20)]}
+
+
+def entry_selection(plan: dict) -> str:
+    if not plan:
+        return ""
+    def text(value):
+        return escape(str(value if value is not None else ""), quote=True)
+    cards = []
+    for item in plan.get("selected") or []:
+        constraints = ''.join('<li>' + text(value) + '</li>' for value in item.get("api_constraints") or [])
+        cards.append('<article class="entry-card"><h3><code>' + text(item.get("function")) + '</code></h3>'
+            + '<p><strong>Input</strong> ' + text(item.get("input") or item.get("description")) + '</p>'
+            + ('<p><strong>Why this entry</strong> ' + text(item["selection_reason"]) + '</p>' if item.get("selection_reason") else '')
+            + ('<p><strong>Call path</strong> ' + text(item["call_path"]) + '</p>' if item.get("call_path") else '')
+            + ('<p><strong>API constraints</strong></p><ul>' + constraints + '</ul>' if constraints else '')
+            + '<p class="entry-citations">' + text(', '.join(item.get("citations") or [])) + '</p></article>')
+    remaining = ''.join('<li><code>' + text(item.get("function")) + '</code> — '
+                        + text(item.get("selection_reason") or item.get("description")) + '</li>' for item in plan.get("remaining") or [])
+    names = ', '.join(str(item.get("function") or "") for item in plan.get("selected") or [])
+    source = "Requested by the user" if plan.get("source") == "user_requested" else "Ranked from the source analysis"
+    return ('<details class="entry-plan"><summary><strong>Entry selection</strong><span>'
+            + text(names or "Ranked candidates are available") + '</span></summary><div class="entry-plan-body">'
+            + '<p class="entry-meta">' + text(source) + ' · ' + text(plan.get("selected_count")) + ' selected from '
+            + text(plan.get("ranked_count")) + ' ranked</p><p>' + text(plan.get("overview")) + '</p>'
+            + ''.join(cards) + ('<h3>Other ranked entry points</h3><ul class="entry-list">' + remaining + '</ul>' if remaining else '')
+            + '<p><a href="results/program/program.md">Read the complete program analysis</a></p></div></details>')
 
 
 def run_overview(summary: dict) -> str:
@@ -70,4 +126,5 @@ header,main{max-width:1180px;padding:28px;margin:auto}header{padding-top:39px;pa
 .notice{display:flex;gap:15px;background:#fff9ed;border:1px solid #eed9ac;border-radius:10px;padding:20px 22px;margin-bottom:22px}.notice.danger{background:#fff7f5;border-color:#efcdc6}.notice-icon{flex:0 0 28px;height:28px;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:#ae4c37;font-weight:800}.notice h2{margin:0 0 5px;font-size:17px}.notice p{margin:6px 0}.notice .notice-foot{color:var(--muted);font-size:12px}.notice details{margin:12px 0;border:0;border-top:1px solid #ecd7d1;background:transparent;padding:10px 0 0}.notice summary{font-size:12px}.notice .prose{margin-top:9px}
 .links{display:flex;flex-wrap:wrap;gap:9px;align-items:center}.links a{background:#fff;border:1px solid var(--line);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:700}.filters{background:#fff;border:1px solid var(--line);border-radius:9px;padding:15px 17px;gap:18px;margin:15px 0}.filters label{font-size:12px;font-weight:650;color:#52647a}.filters input[type=search],.filters select{margin-left:7px;background:#f7f9fc;border-color:var(--line);border-radius:6px;font-size:13px}.filters input[type=checkbox]{accent-color:var(--accent)}#count{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.table{border:1px solid var(--line);border-radius:10px;overflow-x:auto}th{background:#f7f9fc;color:#52647a;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:750}th,td{padding:15px 18px;border-bottom:1px solid #e8edf3}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#f8faff}details{border:1px solid var(--line);border-radius:10px;background:white;padding:19px 22px;margin-top:14px}summary{font-size:14px;font-weight:750}details[open]>summary{padding-bottom:13px;border-bottom:1px solid #e8edf3;margin-bottom:15px}.gates{font-size:12px;line-height:2}.pass{color:#24714e}.pending{color:#9a651b}footer{border-top:1px solid var(--line);padding-top:18px;margin-top:35px;color:var(--muted);font-size:12px}.feedback{border-left:3px solid #b6ccef;padding:1px 14px;margin:12px 0}.prose{white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none!important}:focus-visible{outline:2px solid #155eef;outline-offset:3px}
 @media(max-width:680px){header,main{padding-left:17px;padding-right:17px}.shellbar-inner{padding:13px 17px}.shell-section{display:none}.local-badge{font-size:9px}.steps{flex-wrap:wrap}.step{flex:1 0 33%;border-bottom:1px solid var(--line)}.card{padding:18px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{align-items:flex-start;flex-direction:column}.filters input[type=search]{min-width:0;width:100%;margin:7px 0 0}#count{margin-left:0}.notice{padding:15px}.links{gap:6px}}
+.entry-plan{margin:0 0 20px;overflow-wrap:anywhere}.entry-plan summary{cursor:pointer}.entry-plan summary>span{display:block;color:var(--muted);font-size:12px;font-weight:500;margin:5px 0 0 20px}.entry-plan-body{max-width:950px}.entry-meta,.entry-citations{color:var(--muted);font-size:12px}.entry-card{border:1px solid var(--line);border-radius:8px;padding:15px 18px;margin:12px 0;background:#f8fafc}.entry-card h3{margin:0 0 8px}.entry-card p{margin:8px 0}.entry-card strong{font-size:12px;margin-right:6px}.entry-card ul,.entry-list{padding-left:21px}.entry-list li{margin:9px 0}.entry-plan-body>h3{margin:22px 0 8px;font-size:14px}.entry-plan-body>p{margin:12px 0}
 '''
