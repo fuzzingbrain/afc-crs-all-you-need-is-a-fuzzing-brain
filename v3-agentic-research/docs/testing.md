@@ -159,10 +159,26 @@ FBV3_TEST_AGENT_BACKEND=local FBV3_LOCAL_URL=http://127.0.0.1:8080/v1 \
 
 Use `claude` instead of `codex` to exercise that provider. Set
 `FBV3_TEST_AGENT_LOCAL_SETTINGS` to a JSON object with `context_tokens`,
-`max_output_tokens`, `reasoning_effort`, and/or `sampling` to test a local model
+`max_output_tokens`, `reasoning_effort`, `sampling`, `family`,
+`reasoning_format`, and/or `chat_template_kwargs` to test a local model
 with the exact inference configuration being evaluated. These settings are
 passed through the public CLI and retained in the real run. Keep the context
-size within the running server's allocation. Set
+size within the running server's allocation. Use `FBV3_LOCAL_MODEL` to select
+the ID advertised by the server. For example, once a self-hosted Kimi server is
+available locally:
+
+```bash
+FBV3_TEST_AGENT_BACKEND=local \
+FBV3_LOCAL_URL=http://127.0.0.1:8001/v1 \
+FBV3_LOCAL_MODEL=moonshotai/Kimi-K2.6 \
+FBV3_TEST_AGENT_LOCAL_SETTINGS='{"family":"kimi","context_tokens":131072,"max_output_tokens":8192,"reasoning_effort":"high"}' \
+FBV3_TEST_AGENT_OUTPUT=runs/kimi-acceptance \
+  python -m pytest -q -m agent tests/test_agent_integration.py::test_real_source_to_verified_report
+```
+
+The same test accepts a MiniMax server and its loaded model ID. Protocol tests
+in `test_local_families.py` exercise wire compatibility; only runs against the
+actual selected model count as model acceptance. Set
 `FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
 builds in addition to coverage. Set
 `FBV3_TEST_AGENT_PROJECT=inih`, `FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`,
