@@ -158,6 +158,11 @@ FBV3_TEST_AGENT_BACKEND=local FBV3_LOCAL_URL=http://127.0.0.1:8080/v1 \
 ```
 
 Use `claude` instead of `codex` to exercise that provider. Set
+`FBV3_TEST_AGENT_LOCAL_SETTINGS` to a JSON object with `context_tokens`,
+`max_output_tokens`, `reasoning_effort`, and/or `sampling` to test a local model
+with the exact inference configuration being evaluated. These settings are
+passed through the public CLI and retained in the real run. Keep the context
+size within the running server's allocation. Set
 `FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
 builds in addition to coverage. Set
 `FBV3_TEST_AGENT_PROJECT=inih`, `FBV3_TEST_AGENT_PROJECT=tinyexpr`, `FBV3_TEST_AGENT_PROJECT=libyaml`,
@@ -184,7 +189,9 @@ independent reader rather than relying only on FBv3's own summary and verifier.
 
 To check a mature hunt after an upgrade, create a private JSON case containing
 absolute `parent` and `output` directories, `group`, `binary`, an independently
-checked `source_commit` and `binary_sha256`, and `backend` (`claude` or `codex`).
+checked `source_commit` and `binary_sha256`, and `backend` (`claude`, `codex`, or
+`local`). A local continuation retains its parent's inference settings;
+optional `local_url` and `local_model` fields select the running server.
 Optional `daybreak: true` requests already-approved Codex access. An optional
 `cli` argument array can select the real portable launcher and its workspace;
 otherwise the test uses the installed native CLI. `duration_seconds` can select
@@ -241,8 +248,10 @@ checks that the upstream duplicate stays held, and verifies the delivered
 evidence. Optional `required_impacts` and `forbidden_impacts` lists pin the
 security consequences established by the external evidence; for example, a
 known availability flaw must not become an unsupported code-execution claim.
-Use `backend: local` with optional `local_url` and `local_model` fields to keep
-model inference on this computer. It does not publish an issue or alter the original run.
+Use `backend: local` with optional `local_url`, `local_model`, and
+`local_settings` fields to keep model inference on this computer and repeat the
+evaluated context, output, reasoning, and sampling configuration. It does not
+publish an issue or alter the original run.
 
 ```bash
 FBV3_TEST_SECURITY_CASE=/private/security-case.json \
@@ -250,6 +259,31 @@ FBV3_TEST_SECURITY_CASE=/private/security-case.json \
 ```
 
 Set `FBV3_TEST_SECURITY_OUTPUT` to choose where to preserve the new evidence.
+
+A separately reviewed, reproducible detector event can also be a negative
+security case. Independently replay its original binary and check the actual
+production behavior before recording the expectation. The private JSON contains
+`source_run`, `finding`, `source_commit`, `crash_class`, `fault_function`,
+`input_sha256`, `group`, `binary`, `binary_sha256`, `backend`,
+`expected_statuses`, `forbidden_impacts`, and `oracle_files` (each with `path`
+and `sha256`). Paths are relative to the case file. Local model connection and
+inference settings use the same optional fields as the positive case above.
+Optional `budget_minutes` selects a whole-operation budget (default 20).
+The test copies the saved run, verifies the independent evidence and original
+bytes, requires the real detector event to remain reproducible, rejects false
+security-impact claims, and independently checks the delivered archive:
+
+```bash
+FBV3_TEST_NEGATIVE_SECURITY_CASE=/private/negative-case.json \
+  python -m pytest -q -m agent tests/test_real_negative_acceptance.py
+```
+
+Set `FBV3_TEST_NEGATIVE_SECURITY_OUTPUT` to retain the new run and command log.
+Retrying a moved run uses its saved source, runtime binary, harness and build
+recipe. The original hunt's external seed directories, coverage build and
+integration draft are not prerequisites for replaying retained findings.
+This acceptance does not replace the independently adjudicated discovery and
+triage corpus required by `fbv3 quality`.
 
 The optional `tests/test_real_feedback_acceptance.py` reads a real public
 upstream issue into a copy of a completed scan. Extend the private case with

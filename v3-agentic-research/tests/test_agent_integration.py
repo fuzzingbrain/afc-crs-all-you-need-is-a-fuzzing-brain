@@ -1,4 +1,4 @@
-"""Opt-in source-to-report regression using a real subscription and upstream."""
+"""Opt-in source-to-report regression using a real model and pinned upstream."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from business_helpers import assert_git_source, inspect_archive, run_cli
+from business_helpers import assert_git_source, inspect_archive, local_settings_args, run_cli
 
 pytestmark = pytest.mark.agent
 
@@ -53,7 +53,7 @@ def test_real_yyjson_entry_analysis_uses_the_documented_public_api():
     minutes = "20" if backend == "local" else "5"
     run_cli("scan", "https://github.com/" + repository + ".git", "--revision", revision,
             "--stage", "analysis", "--profile", "small", "--budget", minutes, "--sessions", "1",
-            "--backend", backend, "--set", "agents.fallback=false", "-o", run,
+            "--backend", backend, "--set", "agents.fallback=false", *local_settings_args(backend), "-o", run,
             timeout=int(minutes) * 60 + 120, log_path=log_path)
     summary = json.loads((run / "result.json").read_text())
     assert summary["status"] == "completed" and summary["source"]["source_commit"] == revision
@@ -110,6 +110,7 @@ def test_real_source_to_verified_report():
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
            "--profile", "small", "--budget", budget, "--duration", str(duration),
            "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
+           *local_settings_args(backend),
            "--set", "harness.sanitizers=" + json.dumps(sanitizers),
            *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]
              if prepare_policy == "1" else []),

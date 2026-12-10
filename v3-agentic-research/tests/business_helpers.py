@@ -18,6 +18,18 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 
+def local_settings_args(backend, settings=None):
+    if backend != "local":
+        return []
+    if settings is None:
+        settings = json.loads(os.environ.get("FBV3_TEST_AGENT_LOCAL_SETTINGS", "{}"))
+    assert isinstance(settings, dict) and set(settings) <= {
+        "max_output_tokens", "context_tokens", "reasoning_effort", "sampling"}, (
+            "local acceptance settings must contain supported inference settings")
+    return [argument for key, value in settings.items()
+            for argument in ("--set", "agents.local." + key + "=" + json.dumps(value))]
+
+
 def retain_acceptance_evidence(root, name, *, failed=False):
     """Keep real Docker failures and crash evidence outside pytest retention."""
     root = Path(root)
