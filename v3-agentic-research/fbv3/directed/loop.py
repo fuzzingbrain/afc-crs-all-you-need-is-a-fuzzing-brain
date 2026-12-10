@@ -545,7 +545,7 @@ class DirectedRun:
             lg=self.lg.name, store=self.store, image=self.runner_image,
             build_out=self.ws.path("out/address"), binary=self.lg.binary, harness_names=self.lg.names(),
             save_dir=self.ws.path("crashes"), run_id=self.run_id, afl=self._afl, on_new=self._on_crash,
-            deadline=self._hard_deadline, stopped=self.stop_flag,
+            deadline=self._deadline, stopped=self.stop_flag,
             raw_dir=self.ws.root.parent.parent / "results/raw-crashes" / self.lg.name)
         glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id,
                       on_exit=self._on_fuzzer_exit)
@@ -1349,6 +1349,8 @@ class DirectedRun:
                         if not self._enough_time(role):
                             deferred.append(item)
                             continue
+                    if self._monitor is not None:
+                        self._monitor.deadline = self._deadline
                     logger.info("%s: extending the stage by %.0fs (directed.grace_seconds) to finish "
                                 "the %s it already has", self.lg.name, extra, role)
                 if not sem[role].acquire(blocking=False):
@@ -1380,7 +1382,7 @@ class DirectedRun:
             shutil.copyfile(source_log, saved_log)
             failure["report_log"] = saved_log.relative_to(self.store.run_dir).as_posix()
         if self._monitor is not None:
-            self._monitor.stop(drain=not self._crash_limit.is_set())
+            self._monitor.stop(drain=False)
         measurement_started = time.monotonic()
         rows, err = self._collect_coverage()
         final = {}

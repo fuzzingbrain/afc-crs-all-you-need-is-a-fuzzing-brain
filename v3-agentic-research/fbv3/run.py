@@ -630,7 +630,8 @@ class Runner:
 
         packaging_error = ""
         try:
-            if any((self.run_dir / "results/raw-crashes").glob("*/*.bin")):
+            if (any((self.run_dir / "results/raw-crashes").glob("*/runtime.json"))
+                    or any((self.run_dir / "results/raw-crashes").glob("*/*.bin"))):
                 from fbv3.triage import preserve_environment
                 preserve_environment(self.task, self.run_dir, self.run_dir / "shared/src")
             package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src", logic_groups=self._groups)

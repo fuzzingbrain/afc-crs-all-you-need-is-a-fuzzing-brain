@@ -173,9 +173,11 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
-    from fbv3.crash_inputs import read as read_raw_input
+    from fbv3.crash_inputs import deferred_count, read as read_raw_input
     raw_inputs = [read_raw_input(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*/*.json")
                   if path.name != "runtime.json"]
+    unimported = sum(deferred_count(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*")
+                     if path.is_dir() and not path.is_symlink())
     return {
         "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),
@@ -208,7 +210,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
             for h in harnesses
         ],
         "logic_groups": logic_groups or [],
-        "raw_crashes": {"total": len(raw_inputs), "pending": sum(item.get("state") != "replayed" for item in raw_inputs)},
+        "raw_crashes": {"total": len(raw_inputs) + unimported,
+                        "pending": sum(item.get("state") != "replayed" for item in raw_inputs) + unimported,
+                        **({"unimported": unimported} if unimported else {})},
         "triage": {"total": len(triages), "untriaged": untriaged,
                    "by_status": _bucket(triages, "status"), "findings": triages},
         "policy": policy_result,

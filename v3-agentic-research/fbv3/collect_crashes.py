@@ -73,12 +73,21 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                 if not (runtime / binary).is_file():
                     continue
                 # Import the last files that arrived after the monitor stopped.
-                candidates = [(p.parent.parent.name, p) for p in sorted((directory / "fuzz").glob("*/crashes/*"))
-                              if p.name.startswith(CRASH_PREFIXES)]
+                candidates = [(p.parent.parent.name, p)
+                              for saved in sorted((directory / "fuzz").glob("*/crashes")) if not saved.is_symlink()
+                              for p in sorted(saved.iterdir()) if p.name.startswith(CRASH_PREFIXES)]
                 candidates += [("recovered_agent", p) for p in sorted((directory / "sessions").glob("*/out/crashing/*.bin"))]
-                for source, artifact in candidates:
-                    if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
-                        crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
+                try:
+                    for source, artifact in candidates:
+                        remaining_timeout(1, deadline, stopped)
+                        if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
+                            crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
+                    crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline, stopped=stopped)
+                except BudgetExpired:
+                    exhausted = exhausted or time.monotonic() >= deadline
+                    continue
+                except ValueError as exc:
+                    raise ConfigError(str(exc)) from exc
                 pending = [(p, crash_inputs.read(p.with_suffix(".json"))) for p in sorted(raw.glob("*.bin"))]
                 pending = [(p, rec) for p, rec in pending if retry_all or rec.get("state") != "replayed"]
                 if not pending:
@@ -123,7 +132,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                     origin = next(iter(record.get("origins") or []), {})
                     monitor.handle(origin.get("source") or "recovered", artifact, vh_id=origin.get("vh_id"))
                     replayed += 1
-            if any((root / "results/raw-crashes").glob("*/*.bin")):
+            if any((root / "results/raw-crashes").glob("*/runtime.json")) or any((root / "results/raw-crashes").glob("*/*.bin")):
                 preserve_environment(task, root, root / "shared/src")
             packaged = package_pending(task, store, root, root / "shared/src", logic_groups=old.get("logic_groups", []))
             operation_status = "cancelled" if stopped.is_set() else "budget_exhausted" if exhausted else "completed"
@@ -134,6 +143,8 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
             report.write_result(summary, root)
             remaining = sum(crash_inputs.read(path).get("state") != "replayed"
                             for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
+            remaining += sum(crash_inputs.deferred_count(path) for path in (root / "results/raw-crashes").glob("*")
+                             if path.is_dir() and not path.is_symlink())
             result = {"run_id": store.run_id, "replayed": replayed, "pending": remaining,
                       "new_findings": packaged, "budget_exhausted": exhausted,
                       "cancelled": stopped.is_set(), "directory": str(root)}

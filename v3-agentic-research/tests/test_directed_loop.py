@@ -1454,8 +1454,10 @@ def test_small_profile_shares_the_live_fuzzer_and_poc_corpus(tmp_path, monkeypat
     def fuzzer(spec, **kwargs):
         return SimpleNamespace(spec=spec, start=lambda: started.append(spec))
     monkeypatch.setattr(loop, "Fuzzer", fuzzer)
-    monkeypatch.setattr(loop, "CrashMonitor", lambda **kwargs: SimpleNamespace(
-        watch=lambda name, path: watched.append(name), start=lambda: None))
+    def monitor(**kwargs):
+        assert kwargs["deadline"] == run._deadline
+        return SimpleNamespace(watch=lambda name, path: watched.append(name), start=lambda: None)
+    monkeypatch.setattr(loop, "CrashMonitor", monitor)
     run._start_fuzzers()
     assert len(started) == 1 and watched == ["global"]
     assert run._ctx()["poc_corpus"] == run._ctx()["seed_corpus"]

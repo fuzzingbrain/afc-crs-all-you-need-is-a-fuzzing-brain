@@ -440,6 +440,8 @@ class CrashMonitor:
         self.deadline, self.stopped, self.raw_dir = deadline, stopped, raw_dir
         self._watch: list[tuple[str, Path]] = []
         self._seen: set[str] = set()
+        self._preserved: set[tuple[str, str]] = set()
+        self._runtime_preserved = False
         self._stop = threading.Event()
         self._abort_scan = threading.Event()
         self._lock = threading.Lock()
@@ -471,6 +473,10 @@ class CrashMonitor:
             for art in sorted(d.iterdir()):
                 if self._abort_scan.is_set():
                     return
+                try:
+                    remaining_timeout(1, self.deadline, self.stopped)
+                except BudgetExpired:
+                    return
                 key = f"{source}:{art.name}"
                 if not art.is_file() or key in self._seen:
                     continue
@@ -493,10 +499,13 @@ class CrashMonitor:
         if self.raw_dir is not None:
             from fbv3 import crash_inputs
             with self._lock:
-                crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
-                                              binary=self.binary, image=self.image)
+                if not self._runtime_preserved:
+                    crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
+                                                  binary=self.binary, image=self.image)
+                    self._runtime_preserved = True
                 raw, _ = crash_inputs.preserve(self.raw_dir, art, source=source, lg=self.lg,
                                                binary=self.binary, vh_id=vh_id)
+                self._preserved.add((source, str(art.absolute())))
             art = raw
         if output is None:
             try:
@@ -604,13 +613,23 @@ class CrashMonitor:
             self._thread.join()
         if self.raw_dir is not None:
             from fbv3 import crash_inputs
-            # Inputs written in the final fuzzer batch survive even when a
-            # crash limit or deadline deliberately disabled further replays.
+            # Keep the stopped producer's directory in the report tree. Large
+            # crash bursts must not consume the time reserved for triage by
+            # copying and replaying every remaining input here.
             for source, directory in self._watch:
-                if not directory.is_dir():
+                if not directory.is_dir() or directory.is_symlink():
                     continue
-                for artifact in directory.iterdir():
-                    if artifact.is_file() and not artifact.is_symlink() and artifact.name.startswith(CRASH_PREFIXES):
-                        crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
-                                                      binary=self.binary, image=self.image)
-                        crash_inputs.preserve(self.raw_dir, artifact, source=source, lg=self.lg, binary=self.binary)
+                excluded = {Path(path).name for origin, path in self._preserved
+                            if origin == source and Path(path).parent == directory.absolute()}
+                if not any(item.name.startswith(CRASH_PREFIXES) and item.name not in excluded
+                           for item in directory.iterdir()):
+                    continue
+                if not self._runtime_preserved:
+                    crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
+                                                  binary=self.binary, image=self.image)
+                    self._runtime_preserved = True
+                batch = crash_inputs.defer_directory(self.raw_dir, directory, source=source,
+                    lg=self.lg, binary=self.binary, excluded=excluded, prefixes=CRASH_PREFIXES)
+                if batch:
+                    self.store.emit("crash_batch_deferred", lg=self.lg, source=source,
+                                    inputs=len(batch["entries"]), directory=str(self.raw_dir))

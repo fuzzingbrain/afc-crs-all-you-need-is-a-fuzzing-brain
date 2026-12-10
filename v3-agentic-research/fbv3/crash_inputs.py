@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
+import ntpath
+import os
 import shutil
 import uuid
 from pathlib import Path
@@ -53,8 +56,112 @@ def preserve(directory: Path, artifact: Path, *, source: str, lg: str, binary: s
     origin = {"source": source, "artifact": str(artifact), "vh_id": vh_id}
     if origin not in record["origins"]:
         record["origins"].append(origin)
-    write(metadata, record)
+        write(metadata, record)
     return saved, record
+
+
+def defer_directory(directory: Path, artifacts: Path, *, source: str, lg: str,
+                    binary: str, excluded: set[str], prefixes: tuple[str, ...]) -> dict | None:
+    """Retain a stopped fuzzer's unimported files with one directory move.
+
+    These are original, not yet content-addressed inputs. The batch is inside
+    the report tree, so export hashes its bytes even before collection.
+    """
+    if not artifacts.is_dir() or artifacts.is_symlink():
+        return None
+    entries = []
+    for item in os.scandir(artifacts):
+        if (not item.is_file(follow_symlinks=False) or "\\" in item.name
+                or ntpath.splitdrive(item.name)[0]):
+            raise ValueError(f"unsupported fuzzer artifact: {item.name}")
+        if item.name.startswith(prefixes) and item.name not in excluded:
+            entries.append({"name": item.name, "size": item.stat(follow_symlinks=False).st_size})
+    if not entries:
+        return None
+    batch = directory / "deferred" / uuid.uuid4().hex
+    batch.mkdir(parents=True)
+    record = {"format": "fbv3-deferred-crashes-v1", "source": source, "lg": lg,
+              "binary": binary, "original_directory": str(artifacts),
+              "entries": sorted(entries, key=lambda item: item["name"]), "imported": 0,
+              "state": "preparing"}
+    write(batch / "batch.json", record)
+    destination = batch / "inputs"
+    try:
+        artifacts.rename(destination)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        # Publish a cross-filesystem copy only after it is complete. An
+        # interrupted copy must not look like a retained input directory.
+        temporary = batch / "copying"
+        shutil.copytree(artifacts, temporary)
+        temporary.rename(destination)
+        shutil.rmtree(artifacts)
+    record["state"] = "retained"
+    write(batch / "batch.json", record)
+    try:
+        artifacts.symlink_to(os.path.relpath(destination, artifacts.parent), target_is_directory=True)
+    except OSError:
+        artifacts.mkdir(exist_ok=True)
+    return record
+
+
+def deferred_batches(directory: Path):
+    """Yield validated indexes for original inputs not imported yet."""
+    root = directory.resolve()
+    for index in sorted((directory / "deferred").glob("*/batch.json")):
+        payload = index.parent / "inputs"
+        if index.is_symlink() or not index.resolve().is_relative_to(root):
+            raise ValueError(f"invalid deferred crash batch: {index}")
+        value = read(index)
+        if not payload.exists() and value.get("state") == "preparing":
+            continue  # Interrupted before the directory move.
+        entries, imported = value.get("entries"), value.get("imported")
+        if (index.is_symlink() or not payload.is_dir() or payload.is_symlink()
+                or not payload.resolve().is_relative_to(root)
+                or value.get("format") != "fbv3-deferred-crashes-v1"
+                or value.get("state") not in {"preparing", "retained"}
+                or not isinstance(entries, list) or type(imported) is not int
+                or not 0 <= imported <= len(entries)
+                or any(not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                       or Path(item["name"]).name != item["name"] or item["name"] in {"", ".", ".."}
+                       or "\\" in item["name"] or "\0" in item["name"] or ntpath.splitdrive(item["name"])[0]
+                       or type(item.get("size")) is not int or item["size"] < 0
+                       for item in entries)):
+            raise ValueError(f"invalid deferred crash batch: {index}")
+        yield index, value
+
+
+def deferred_count(directory: Path) -> int:
+    return sum(len(value["entries"]) - value["imported"] for _, value in deferred_batches(directory))
+
+
+def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, stopped=None) -> int:
+    """Content-address retained batches incrementally within the caller's budget."""
+    from fbv3.budget import remaining_timeout
+    imported = 0
+    for index, record in deferred_batches(directory):
+        if record.get("lg") != lg or record.get("binary") != binary or not isinstance(record.get("source"), str):
+            raise ValueError(f"deferred crash batch belongs to another target: {index}")
+        before = record["imported"]
+        payload = (index.parent / "inputs").resolve()
+        try:
+            while record["imported"] < len(record["entries"]):
+                remaining_timeout(1, deadline, stopped)
+                item = record["entries"][record["imported"]]
+                artifact = payload / item["name"]
+                if (artifact.is_symlink() or not artifact.is_file() or not artifact.resolve().is_relative_to(payload)
+                        or artifact.stat().st_size != item["size"]):
+                    raise ValueError(f"deferred crash input changed: {artifact}")
+                preserve(directory, artifact, source=record["source"], lg=lg, binary=binary)
+                record["imported"] += 1
+                imported += 1
+                if (record["imported"] - before) % 64 == 0:
+                    write(index, record)
+        finally:
+            if record["imported"] != before:
+                write(index, record)
+    return imported
 
 
 def preserve_runtime(directory: Path, *, build_out: Path, binary: str, image: str) -> dict:
