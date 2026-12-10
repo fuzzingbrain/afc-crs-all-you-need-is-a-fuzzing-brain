@@ -250,7 +250,11 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         seed.mkdir()
         (seed / "customer-input").write_bytes(b"ordinary compression input" * 16)
         run = tmp_path / "scan"
-        duration = "15" if engine == "afl" else "8"
+        # This journey checks real runtime and dictionary preservation. The
+        # target budget also includes copying the saved binary and preparing
+        # its container, which can exceed eight seconds on a mounted drive.
+        # Separate undersized-budget tests cover interrupted startup.
+        duration = "30"
         scanned = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
             "--binary", binary.name, "--sanitizer", sanitizer, "--set", f"engine={engine}",
             "--src", source, "--harness", harness, "--entry", "compress2", "--corpus", seed,
@@ -279,7 +283,7 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
             assert "Dictionary: 1 entries" in trace, "libFuzzer did not load the saved dictionary"
         continued = tmp_path / "continued"
         run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
-            "--duration", duration, "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+            "--duration", "90", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
@@ -386,7 +390,8 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         assert changed.returncode == 0, changed.stderr.decode(errors="replace")
         continued = tmp_path / "continued"
         run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget", "20",
-            "--duration", "12", "-o", continued, cwd=tmp_path, timeout=180, log_path=log)
+            # Importing the saved real corpus is part of this target budget.
+            "--duration", "90", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
@@ -485,7 +490,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
             "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "15",
+            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "60",
             "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
@@ -540,7 +545,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         fixture.rename(tmp_path / "original inputs unavailable")
         continued = tmp_path / "continued scan"
         run_cli("resume", moved, "--mode", "baseline", "--no-triage", "--budget", "20",
-            "--duration", "15", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+            "--duration", "90", "-o", continued, cwd=tmp_path, timeout=300, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
