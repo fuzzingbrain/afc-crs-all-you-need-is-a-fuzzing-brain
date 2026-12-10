@@ -145,3 +145,41 @@ permissions and deadline. A missing submission after those attempts is recorded
 as a session error, so a text-only answer cannot count as completed analysis.
 The live page and terminal retain the current role, model activity, remaining
 time, tool execution, and report paths.
+
+## Check real discovery and delivery
+
+Use pinned upstream revisions so a later fix cannot silently change the test.
+Run the small parser first, then the known-defect version, then the larger JSON
+library. These are development checks; formal model qualification still uses
+the independently reviewed collection in [model quality](model-quality.md).
+
+| Project | Revision | Required evidence |
+| --- | --- | --- |
+| jsmn | `25647e692c7906b96ffd2b05ca54c097948e879c` | Accepted harness, completed function analysis, measured final coverage, verified export. No defect is required. |
+| inih r62 | `26254ee9de7681f8825433415443e7116ff24b98` | Independent discovery and production reproduction of the known `ini_parse_stream` invalid read, correct upstream status, supported impact only. |
+| yyjson 0.13.0 | `6447536015f3d600f3d65323b10976103b337ca7` | Documented public entry, independently reviewed harness, completed function analyses, cumulative coverage, and intact report evidence. |
+
+The inih expectation is anchored in the merged [upstream fix](https://github.com/benhoyt/inih/commit/8e06f6b77b5d4471bdc6d85ada81b67d37354a5c).
+Keep its trigger and patch outside the discovery run. The opt-in
+[`test_real_discovery_acceptance.py`](../tests/test_real_discovery_acceptance.py)
+checks an externally recorded oracle without giving those details to the model;
+the [testing guide](testing.md) explains its case format and the independent
+recipient/fix-verification test.
+
+For a native installation, run:
+
+```sh
+fbv3 doctor --backend local
+fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/jsmn-local
+fbv3 summary runs/jsmn-local
+fbv3 scan https://github.com/benhoyt/inih.git --revision 26254ee9de7681f8825433415443e7116ff24b98 --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/inih-r62-local
+fbv3 summary runs/inih-r62-local
+fbv3 scan https://github.com/ibireme/yyjson.git --revision 6447536015f3d600f3d65323b10976103b337ca7 --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/yyjson-local
+fbv3 summary runs/yyjson-local
+```
+
+The portable toolbox uses `./fbv3.sh` in place of `fbv3`; PowerShell uses
+`.\fbv3.ps1`. A completed command with no completed function analyses is a
+failed discovery-quality check. Preserve that run before trying a longer
+budget. Record longer runs separately with their actual settings, and use
+`resume` to test continued exploration of the saved source and binary.
