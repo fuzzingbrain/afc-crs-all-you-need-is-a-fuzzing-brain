@@ -172,6 +172,12 @@ from the upstream public APIs. With yyjson selected, the separate
 `test_real_yyjson_entry_analysis_uses_the_documented_public_api` test runs a
 five-minute analysis and checks every ranked symbol against the pinned
 header's documented API declarations, before its implementation section.
+Set `FBV3_TEST_AGENT_FUNCTION` to one of the fixture's documented entries
+to require a particular API, for example `yyjson_incr_read`. This invokes the
+public `--function` option and checks that the delivered selection retains
+that exact entry. Keep these targeted runs separate from automatic entry-ranking
+evaluations; both still require independent harness review, completed directed
+analysis, measured coverage, and a verified export.
 Set `FBV3_TEST_AGENT_PREPARE_POLICY=1` to also
 derive a policy from the real source. The test independently checks every
 proposed source quotation and document hash, and requires explicit review

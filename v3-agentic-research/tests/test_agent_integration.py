@@ -82,6 +82,8 @@ def test_real_source_to_verified_report():
     project = os.environ.get("FBV3_TEST_AGENT_PROJECT", "jsmn")
     assert project in CASES, "unsupported FBV3_TEST_AGENT_PROJECT"
     repository, revision, public_entries, language = CASES[project]
+    requested_function = os.environ.get("FBV3_TEST_AGENT_FUNCTION", "")
+    assert not requested_function or requested_function in public_entries, "select a documented fixture entry"
     daybreak = os.environ.get("FBV3_TEST_AGENT_DAYBREAK", "0")
     assert daybreak in {"0", "1"}, "FBV3_TEST_AGENT_DAYBREAK must be 0 or 1"
     assert daybreak != "1" or backend == "codex", "Daybreak requires the Codex backend"
@@ -108,6 +110,7 @@ def test_real_source_to_verified_report():
         return run_cli(*args, timeout=max(180, int(minutes * 60) + 120), log_path=log_path)
 
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
+           *(["--function", requested_function] if requested_function else []),
            "--profile", "small", "--budget", budget, "--duration", str(duration),
            "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
            *local_settings_args(backend),
@@ -125,8 +128,10 @@ def test_real_source_to_verified_report():
     assert summary["program_analysis"]["status"] == "completed"
     assert summary["program_analysis"]["source_version"]["source_content_sha256"] == summary["source"]["source_content_sha256"]
     selection = summary["program_analysis"]["selection"]
-    assert selection["source"] == "ranked_analysis"
+    assert selection["source"] == ("user_requested" if requested_function else "ranked_analysis")
     assert any(item["function"].split("::")[-1] in public_entries for item in selection["targets"])
+    if requested_function:
+        assert [item["function"] for item in selection["targets"]] == [requested_function]
     assert any(h["status"] == "accepted" and set(h["builds"]) >= {"coverage", *sanitizers}
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
     assert summary["sessions"]["by_role"].get("reviewer", 0) > 0
@@ -156,6 +161,11 @@ def test_real_source_to_verified_report():
         assert checked["active_rules"] == []
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
                for group in summary["logic_groups"]), f"no measured directed analysis: {run}"
+    if requested_function:
+        assert any(name.split("(", 1)[0].split("::")[-1] == requested_function
+                   for group in summary["logic_groups"]
+                   for name in group["coverage_final"]["covered_names"]), (
+                       f"requested public entry never executed: {requested_function}")
     for name in ("report.md", "report.html", "summary.html", "results.sarif"):
         assert (run / name).is_file(), f"missing report {name}: {run}"
 
