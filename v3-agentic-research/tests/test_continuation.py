@@ -317,6 +317,7 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     previous_run(root)
     old = Store(root)
     old.record_session(SessionResult("done", "finder", "codex", "completed"), "directed", "parser/parsed")
+    old.record_session(SessionResult("local", "finder", "codex", "completed"), "directed", "parser/decode@formats/text.c")
     old.record_session(SessionResult("timeout", "finder", "codex", "timeout"), "directed", "parser/incomplete")
     old.close()
     (root / "results").mkdir(exist_ok=True)
@@ -340,7 +341,7 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
         task.directed.reuse_completed_analysis = False
     continuation.import_pending(task, fresh, task.prebuilt)
     saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
-    assert saved["completed_functions"] == ({"parser": ["parsed"]} if not changed else {})
+    assert saved["completed_functions"] == ({"parser": ["decode@formats/text.c", "parsed"]} if not changed else {})
     assert saved["source_unchanged"] == (changed not in ("source", "unknown_source"))
     assert (Path(task.output) / "results/program/analysis.json").exists() == saved["source_unchanged"]
     fresh.close()

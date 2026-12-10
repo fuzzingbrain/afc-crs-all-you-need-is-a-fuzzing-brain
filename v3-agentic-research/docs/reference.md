@@ -63,6 +63,8 @@ code, FBv3 pauses that agent lane and keeps baseline fuzzing running. New measur
 coverage resumes the lane. Set `directed.breaker_stagnant_rounds: 0` to disable
 this pause, or choose another nonnegative round count. Coverage exports for a
 target run one at a time to bound memory use on small machines.
+File-local functions with the same name are tracked separately by source file,
+including when completed analysis is reused after a continuation.
 `watch --compact --json` emits concise status snapshots with counts,
 active sessions, target progress and finding decisions, without repeating full
 source analysis or report evidence on every refresh. `fbv3 dashboard runs` writes an offline,

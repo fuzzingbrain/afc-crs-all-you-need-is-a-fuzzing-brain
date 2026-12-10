@@ -162,6 +162,8 @@ class DirectedRun:
         self._monitor: CrashMonitor | None = None
         self._afl = False
         self._fn_rows: list[coverage.FunctionRow] = []
+        self._function_rows_identity = None
+        self._ambiguous_functions: set[str] = set()
         self._coverage_state: tuple = ()
         self._coverage_best: tuple = ()
         self._coverage_lock = threading.Lock()
@@ -413,7 +415,33 @@ class DirectedRun:
                 self._breaker_no_progress = 0
             self._coverage_state, self._fn_rows = state, rows
             self._coverage_best = coverage.exploration_union(self._coverage_best, state)
+            self._index_function_keys()
         return gained
+
+    @staticmethod
+    def _function_file(file: str) -> str:
+        return file.replace("\\", "/").removeprefix("/src/").removeprefix("./")
+
+    def _index_function_keys(self) -> None:
+        if self._function_rows_identity is self._fn_rows:
+            return
+        locations: dict[str, str] = {}
+        ambiguous = set()
+        for row in self._fn_rows:
+            file = self._function_file(row.file)
+            if locations.setdefault(row.name, file) != file:
+                ambiguous.add(row.name)
+        self._ambiguous_functions = ambiguous
+        # Older runs recorded only a function name. That does not establish
+        # which of two file-local definitions was reviewed.
+        self._previously_analysed_fns.difference_update(self._ambiguous_functions)
+        self._function_rows_identity = self._fn_rows
+
+    def _function_key(self, name: str, file: str = "") -> str:
+        self._index_function_keys()
+        if name in self._ambiguous_functions:
+            return name + "@" + self._function_file(file) if file else ""
+        return name
 
     def _build_function_index(self) -> dict:
         allowance = max(1, min(120, int(max(0, self._left()) * 0.25)))
@@ -643,15 +671,16 @@ class DirectedRun:
                 break
             if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
                 continue
-            if self._claim_function(fn["name"]):
+            if self._claim_function(fn["name"], fn.get("file", "")):
                 self._enqueue(PRIO_FINDER, self._finder, fn)
         self._queue_covered()
 
-    def _claim_function(self, name: str) -> bool:
+    def _claim_function(self, name: str, file: str = "") -> bool:
         with self._lock:
-            if name in self._queued_fns or name in self._previously_analysed_fns or len(self._queued_fns) >= self.cfg.max_functions:
+            key = self._function_key(name, file)
+            if not key or key in self._queued_fns or key in self._previously_analysed_fns or len(self._queued_fns) >= self.cfg.max_functions:
                 return False
-            self._queued_fns.add(name)
+            self._queued_fns.add(key)
             return True
 
     def _queue_covered(self, reason: str = "covered by the fuzzer", *, fresh: bool = False) -> int:
@@ -663,7 +692,7 @@ class DirectedRun:
                 continue
             if len(self._queued_fns) >= self.cfg.max_functions:
                 break
-            if not self._claim_function(row.name):
+            if not self._claim_function(row.name, row.file):
                 continue
             self._enqueue(PRIO_NEW_FINDER if fresh else PRIO_FINDER, self._finder,
                           {"name": row.name, "file": row.file, "start_line": row.start_line,
@@ -708,12 +737,15 @@ class DirectedRun:
             reason=fn.get("reason") or "(covered)")
         if fn.get("coverage"):
             task += "\nMeasured function-body coverage (missing branches are exploration hints, not proof of a bug):\n" + json.dumps(fn["coverage"], sort_keys=True)
-        res = self._session("finder", system=system, task=task, subject=fn["name"], function=fn)
+        with self._lock:
+            function_key = self._function_key(fn["name"], fn.get("file", ""))
+        res = self._session("finder", system=system, task=task, subject=function_key or fn["name"], function=fn)
         if res.status == "skipped":
             return
         raws = list(_jsonl(res.out_dir / "vhs.jsonl")) if res.session_id else []
         if res.status == "completed":
-            self._analysed_fns.add(fn["name"])
+            with self._lock:
+                self._analysed_fns.add(function_key or fn["name"])
         else:
             self.store.emit("finder_incomplete", lg=self.lg.name, function=fn["name"],
                             session=res.session_id, status=res.status, hypotheses=len(raws))

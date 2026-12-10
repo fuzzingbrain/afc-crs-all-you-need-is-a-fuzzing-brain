@@ -394,6 +394,30 @@ def test_the_function_queue_is_capped_and_never_repeats(tmp_path):
     assert len(run._queued_fns) == 2
 
 
+def test_identically_named_file_local_parsers_receive_separate_analysis(tmp_path):
+    run, pool, _ = make(tmp_path)
+    run._fn_rows = [FunctionRow("decode", "/src/text/parser.c", 10, 70, 5),
+                    FunctionRow("decode", "/src/binary/parser.c", 20, 90, 2)]
+    run._fill_queue([{"name": "decode", "file": "/src/text/parser.c", "start_line": 10, "end_line": 70}])
+    tasks = queued(run)
+    assert [item[3][0]["file"] for item in tasks] == ["/src/text/parser.c", "/src/binary/parser.c"]
+    for item in tasks:
+        run._finder(item[3][0])
+    assert {subject for role, subject in pool.calls if role == "finder"} == {
+        "fuzz/decode@text/parser.c", "fuzz/decode@binary/parser.c"}
+    assert len(run._analysed_fns) == 2
+
+
+def test_resume_does_not_treat_one_legacy_name_as_both_local_definitions(tmp_path):
+    run, _, _ = make(tmp_path)
+    run._previously_analysed_fns = {"decode", "decode@text/parser.c"}
+    run._accept_coverage([FunctionRow("decode", "/src/text/parser.c", 10, 70, 5),
+                          FunctionRow("decode", "/src/binary/parser.c", 20, 90, 2)])
+    assert run._queue_covered() == 1
+    assert queued(run)[0][3][0]["file"] == "/src/binary/parser.c"
+    assert run._previously_analysed_fns == {"decode@text/parser.c"}
+
+
 def test_newly_reached_code_waits_for_bug_evidence_but_precedes_old_analysis(tmp_path):
     run, _, _ = make(tmp_path)
     run._fn_rows = [FunctionRow("old_helper", "/src/a.c", 1, 9, 1000)]
