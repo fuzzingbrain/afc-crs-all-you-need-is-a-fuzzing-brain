@@ -156,6 +156,28 @@ def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_pat
     assert json.loads((session / "activity.json").read_text())["state"] == "completed"
 
 
+def test_live_status_shows_the_actual_agent_session_limit(tmp_path):
+    root = tmp_path / "run"
+    store = begin(root)
+    session = root / "shared/sessions/example"
+    session.mkdir(parents=True)
+    store.start_session("example", "finder", "codex", "directed", "parse", str(session))
+    (session / "ctx.json").write_text(json.dumps({"session_timeout_s": 72, "private_context": "do not display"}))
+    started = store.sessions()[0]["created_at"]
+    try:
+        value = progress.snapshot(root, now=started + 20)
+        active = value["sessions"][0]
+        assert active["budget_seconds"] == 72 and active["remaining_seconds"] == 52
+        for shown in (progress.render(value), progress.render_html(value)):
+            assert "0m 52s until session limit" in shown
+            assert "do not display" not in shown
+        assert progress.snapshot(root, now=started + 100)["sessions"][0]["remaining_seconds"] == 0
+        (session / "ctx.json").write_text('{"session_timeout_s": "unknown"}')
+        assert "remaining_seconds" not in progress.snapshot(root)["sessions"][0]
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize("command,label", [
     ("cd /src && CC=clang cmake --build /ws/build --parallel 1", "Compile the project"),
     ("make check PRIVATE_TOKEN=private-value", "Run project tests"),

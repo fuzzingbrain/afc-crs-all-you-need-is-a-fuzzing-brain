@@ -191,6 +191,9 @@ Harness generation can reuse those constraints as its API research when the
 source content fingerprint still matches and the citations validate. This also
 avoids repeating a full API study just to repair an integrated harness. Set
 `harness.reuse_program_analysis=false` to require a fresh researcher session.
+Each agent receives its actual session time and turn limits. Tool responses
+report the remaining session seconds so short scans can submit useful evidence
+before their deadline. The live terminal and page show the same session limit.
 Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
 analysis. `analysis.timeout_s` bounds that stage; the small resource profile
 selects at most one target for the later build and fuzzing stages. Explicit

@@ -688,6 +688,28 @@ def test_tool_execution_is_bounded_inside_the_workspace(monkeypatch):
     assert len(calls) == 1
 
 
+def test_agent_sees_the_remaining_budget_after_success_and_failure(ctx, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock[0])
+    server.CTX["session_deadline"] = 172.0
+    @server.recorded
+    def inspect_source():
+        clock[0] += 12.5
+        return {"ok": True, "observed": "The input length is checked."}
+    @server.recorded
+    def failed_probe():
+        clock[0] += 70
+        raise TimeoutError("probe exhausted its allowance")
+    result = inspect_source()
+    assert result == {"ok": True, "observed": "The input length is checked.", "session_seconds_remaining": 59}
+    failed = failed_probe()
+    assert failed["session_seconds_remaining"] == 0 and not failed["ok"]
+    assert "probe exhausted" in failed["error"]
+    recorded = [json.loads(line) for line in (Path(server.CTX["session_dir"]) / "mcp_calls.jsonl").read_text().splitlines()]
+    assert recorded[0]["result"] == result
+    assert recorded[1]["result"] == failed
+
+
 def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):
     proxy = tmp_path / "policies/lib/security_proxy.yaml"
     server.CTX.update(security_proxy=str(proxy), repository="owner/lib")

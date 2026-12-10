@@ -17,6 +17,7 @@ import argparse
 import functools
 import hashlib
 import json
+import math
 import re
 import shutil
 import sys
@@ -92,6 +93,13 @@ def _append(path: Path, rec: dict) -> None:
         fh.write(json.dumps(rec, default=str) + "\n")
 
 
+def _with_remaining_time(result):
+    deadline = CTX.get("session_deadline")
+    if not isinstance(result, dict) or not isinstance(deadline, (int, float)) or not math.isfinite(deadline):
+        return result
+    return {**result, "session_seconds_remaining": max(0, int(deadline - time.monotonic()))}
+
+
 def recorded(fn):
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
@@ -113,12 +121,13 @@ def recorded(fn):
         publish_activity(activity)
         rec = {"ts": _now(), "tool": fn.__name__, "args": kwargs or list(args)}
         try:
-            result = fn(*args, **kwargs)
+            result = _with_remaining_time(fn(*args, **kwargs))
             rec["result"] = result
             return result
         except Exception as exc:  # noqa: BLE001 -- reported to the agent and logged
             rec["error"] = f"{type(exc).__name__}: {exc}"
-            return {"ok": False, "error": rec["error"]}
+            rec["result"] = _with_remaining_time({"ok": False, "error": rec["error"]})
+            return rec["result"]
         finally:
             rec["duration_s"] = round(time.monotonic() - started, 3)
             _append(_sdir() / "mcp_calls.jsonl", rec)

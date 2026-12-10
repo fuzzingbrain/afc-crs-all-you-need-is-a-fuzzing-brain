@@ -229,6 +229,10 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 if running:
                     work = min(running, key=lambda item: item.get("started_at", now))
             session["elapsed_seconds"] = round(max(0, now - session.pop("created_at")), 1)
+            limit = (_read(path / "ctx.json").get("session_timeout_s") if path else None)
+            if type(limit) in (int, float) and math.isfinite(limit) and limit > 0:
+                session["budget_seconds"] = limit
+                session["remaining_seconds"] = round(max(0, limit - session["elapsed_seconds"]), 1)
             session["activity"] = {key: work[key] for key in ("tool", "state", "command_kind", "started_at", "updated_at", "elapsed_seconds") if key in work}
             if work.get("state") == "running":
                 session["activity"]["elapsed_seconds"] = round(max(0, now - work.get("started_at", now)), 1)
@@ -319,6 +323,13 @@ def session_activity(session: dict) -> str:
     return label
 
 
+def session_timing(session: dict) -> str:
+    text = duration(session.get("elapsed_seconds", 0)) + " in session"
+    if session.get("remaining_seconds") is not None:
+        text += " · " + duration(session["remaining_seconds"]) + " until session limit"
+    return text
+
+
 def working_text(value: dict) -> str:
     parts = []
     for work in value.get("activities") or []:
@@ -327,7 +338,7 @@ def working_text(value: dict) -> str:
     for session in value.get("sessions") or []:
         detail = session_activity(session)
         if session.get("elapsed_seconds") is not None:
-            detail += " (" + duration(session["elapsed_seconds"]) + " in this session)"
+            detail += " (" + session_timing(session) + ")"
         parts.append(f"{role_label(session['role'])} ({session['backend']}) / {session.get('subject') or 'project'}: {detail}")
     if not parts and value.get("active") and value.get("phase") == "directed":
         parts = [target["name"] + ": " + exploration_text(target) for target in value.get("targets") or []
@@ -426,7 +437,7 @@ def render_html(value: dict) -> str:
     cards = ''.join(f'<div class="card"><strong>{text(c.get(key, 0))}</strong><span>{label}</span></div>' for key, label in
         (("hypotheses", "Hypotheses"), ("pocs", "PoCs"), ("crashes", "Crash signals"), ("confirmed", "Confirmed"), ("reportable", "Ready reports")))
     active = ''.join('<li><div class="agent-heading"><strong>' + text(role_label(s["role"]) + ' · ' + s["backend"])
-        + '</strong><small>' + text(duration(s["elapsed_seconds"]) + " in session") + '</small></div><div class="agent-work"><span>'
+        + '</strong><small>' + text(session_timing(s)) + '</small></div><div class="agent-work"><span>'
         + text(s.get("subject") or "Project") + '</span><span class="agent-action">' + text(session_activity(s)) + '</span></div></li>' for s in value["sessions"])
     targets = ''.join(f'<tr><td>{text(t["name"])}'
         + ('<br><small>' + text(exploration_text(t)) + '</small>' if exploration_text(t) else '')

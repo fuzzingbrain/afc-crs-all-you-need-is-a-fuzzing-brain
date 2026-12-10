@@ -43,6 +43,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 session.mkdir(parents=True)
                 (session / "activity.json").write_text(json.dumps({"tool": "exec", "command_kind": "build",
                     "state": "running", "started_at": time.time() - 45}))
+                (session / "ctx.json").write_text(json.dumps({"session_timeout_s": 120}))
                 store.start_session("build", "integrator", "claude", "integrate", "parser/coverage", str(session))
                 program = root / "results/program"
                 program.mkdir(parents=True)
@@ -64,6 +65,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 browser_api.expect(page.get_by_role("img", name="parser: Measured functions, 3 to 8 · 0m 30s recorded")).to_be_visible()
                 browser_api.expect(page.locator(".agents")).to_contain_text("Compile the project")
                 browser_api.expect(page.locator(".agents")).to_contain_text("on this step")
+                browser_api.expect(page.locator(".agents")).to_contain_text("until session limit")
                 browser_api.expect(page.get_by_role("cell", name="parser Fuzzers running; coverage exploration waits for newly reached code", exact=False)).to_be_visible()
                 page.get_by_role("button", name="Pause updates", exact=True).click()
                 page.locator(".entry-plan summary").click()

@@ -60,8 +60,9 @@ to select its current default branch. Choose a new `-o` directory for each run.
 ## Follow the work
 
 While the scan runs, use `open runs/first-scan --live` to open its local page. It refreshes
-automatically and shows the selected entry points, current task, active agents, time left, measured
-coverage trends, and findings. The terminal prints the same progress and the absolute
+automatically and shows the selected entry points, current task, active agents,
+time left for the scan and each session, measured coverage trends, and findings.
+The terminal prints the same progress and the absolute
 report paths. From another terminal:
 
 ```sh

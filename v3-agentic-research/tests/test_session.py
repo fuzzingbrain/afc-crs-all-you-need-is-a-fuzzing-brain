@@ -33,7 +33,8 @@ def test_the_session_directory_holds_everything_the_run_needs(tmp_path):
     s = session(tmp_path)
     ctx_path, mcp_path = s._prepare()
     assert (s.dir / "system.md").read_text() == "SYSTEM"
-    assert (s.dir / "prompt.md").read_text() == "TASK"
+    assert (s.dir / "prompt.md").read_text() == s.budgeted_task()
+    assert "900 seconds of wall-clock time" in s.budgeted_task()
     ctx = json.loads(ctx_path.read_text())
     assert ctx["role"] == "finder" and ctx["tools"] == list(TOOLS)
     assert ctx["container"] == "c" and ctx["session_dir"] == str(s.dir)
@@ -48,7 +49,7 @@ def test_the_session_directory_holds_everything_the_run_needs(tmp_path):
 def test_the_claude_command_line_is_locked_down(tmp_path):
     s = session(tmp_path, max_turns=40, model="")
     argv = s.claude_argv(s.dir / "mcp.json")
-    assert argv[:3] == ["claude", "-p", "TASK"]
+    assert argv[:2] == ["claude", "-p"] and argv[2] == s.budgeted_task()
     for flag in ("--restricted", "--strict-mcp-config", "--no-session-persistence",
                  "--disable-slash-commands"):
         assert flag in argv
@@ -78,6 +79,17 @@ def test_the_codex_command_line_wires_the_tool_server(tmp_path):
     assert "mcp_servers.fb.command=" in joined and str(ctx_path) in joined
     assert 'default_tools_approval_mode="approve"' in joined  # no human is there to approve
     assert argv[-1].startswith("SYSTEM") and argv[-1].endswith("TASK")  # codex has one prompt
+
+
+def test_short_session_budget_is_visible_to_both_providers(tmp_path):
+    for backend in ("claude", "codex"):
+        s = session(tmp_path / backend, backend=backend, timeout_s=72, max_turns=12)
+        ctx, mcp = s._prepare()
+        argv = s.claude_argv(mcp) if backend == "claude" else s.codex_argv(ctx)
+        delivered = argv[2] if backend == "claude" else argv[-1]
+        assert "72 seconds of wall-clock time" in delivered and "at most 12 agent turns" in delivered
+        assert "session_seconds_remaining" in delivered
+        assert (s.dir / "prompt.md").read_text() in delivered
 
 
 def test_daybreak_is_forwarded_without_loading_user_configuration(tmp_path):

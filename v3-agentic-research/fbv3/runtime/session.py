@@ -129,18 +129,26 @@ class Session:
     def dir(self) -> Path:
         return (Path(self.session_root) / f"{self.role}-{self.session_id[:12]}").resolve()
 
+    def budgeted_task(self) -> str:
+        return (f"Session limits: {self.timeout_s} seconds of wall-clock time; "
+                f"at most {self.max_turns} agent turns. Tool responses include "
+                "session_seconds_remaining. Prioritize the requested work and submit valid evidence "
+                "as soon as it is ready. Finish the required submission before the time limit; "
+                "keep unresolved questions explicit.\n\n" + self.task_prompt)
+
     def _prepare(self) -> tuple[Path, Path]:
         d = self.dir
         (d / "work").mkdir(parents=True, exist_ok=True)
         (d / "out").mkdir(parents=True, exist_ok=True)
         (d / "system.md").write_text(self.system_prompt)
-        (d / "prompt.md").write_text(self.task_prompt)
+        (d / "prompt.md").write_text(self.budgeted_task())
         ctx = {
             **self.ctx,
             "role": self.role,
             "tools": list(self.tools),
             "session_id": self.session_id,
             "session_dir": str(d),
+            "session_timeout_s": self.timeout_s,
             "session_deadline": min(float(self.ctx.get("session_deadline") or float("inf")), time.monotonic() + self.timeout_s),
         }
         ctx_path = d / "ctx.json"
@@ -156,7 +164,7 @@ class Session:
     def claude_argv(self, mcp_path: Path) -> list[str]:
         allowed = list(CLAUDE_READONLY_TOOLS) + [f"mcp__fb__{t}" for t in self.tools]
         argv = [
-            "claude", "-p", self.task_prompt,
+            "claude", "-p", self.budgeted_task(),
             "--restricted",
             "--strict-mcp-config", "--mcp-config", str(mcp_path),
             "--setting-sources", "",
@@ -189,7 +197,7 @@ class Session:
         ]
         if self.model:
             argv += ["-c", f"model={json.dumps(self.model)}"]
-        argv.append(f"{self.system_prompt}\n\n---\n\n{self.task_prompt}")
+        argv.append(f"{self.system_prompt}\n\n---\n\n{self.budgeted_task()}")
         return argv
 
     # -- run --------------------------------------------------------------------
