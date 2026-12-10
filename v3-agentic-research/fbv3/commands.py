@@ -33,12 +33,14 @@ def _effective_engine_resources(info: dict) -> tuple[int, float]:
 def doctor(args) -> int:
     from fbv3.runtime import auth
     from fbv3.sandbox import docker, image
+    from fbv3.display import console_activity
 
     checks = []
 
     def check(name, fn, fix="", required=True):
         try:
-            detail = fn()
+            with console_activity("Checking " + name):
+                detail = fn()
             checks.append(dict(name=name, ok=True, detail=detail, fix="", required=required))
         except Exception as exc:
             checks.append(dict(name=name, ok=False, detail=str(exc), fix=fix, required=required))

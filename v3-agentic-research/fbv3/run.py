@@ -62,12 +62,14 @@ def preflight(task: Task, *, build_image: bool = True, deadline: float | None = 
 
 def _preflight(task: Task, *, build_image: bool = True, deadline: float | None = None) -> Preflight:
     """Everything that must hold before a run spends an agent session."""
+    from fbv3.display import console_activity
     checks: list[tuple[str, bool, str]] = []
 
     def check(name: str, fn) -> None:
         try:
             remaining_timeout(1, deadline)
-            checks.append((name, True, fn() or "ok"))
+            with console_activity("Checking " + name):
+                checks.append((name, True, fn() or "ok"))
         except Exception as exc:  # noqa: BLE001 -- every failure is reported, none raises
             checks.append((name, False, f"{type(exc).__name__}: {exc}"))
 
@@ -137,8 +139,9 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     # useful installation test before the user connects a subscription.
     needs_agents = not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
     if needs_agents:
-        for backend, good, detail in _backends(task, deadline=deadline):
-            checks.append((f"{backend} login", good, detail))
+        with console_activity("Checking subscription logins"):
+            for backend, good, detail in _backends(task, deadline=deadline):
+                checks.append((f"{backend} login", good, detail))
         if task.agents.codex_daybreak:
             def daybreak_check():
                 if "codex" not in task.backends_used():

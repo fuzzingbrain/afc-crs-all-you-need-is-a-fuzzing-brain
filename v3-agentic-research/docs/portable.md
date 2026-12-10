@@ -402,9 +402,10 @@ Two GiB assigned to Docker is the minimum launcher configuration for lightweight
 targets. Larger C++ projects can still exceed these limits. Use a larger Docker
 allocation or move the saved task/source to a stronger Linux worker, then bring
 back the exported report. Interrupted runs retain their evidence and can be
-continued with `resume` or `triage`. Keep enough free disk for the toolchain,
-Docker images, source snapshot, and retained reports; `doctor` checks available
-workspace space.
+continued with `resume` or `triage`. Allow at least 10 GiB of free disk for a
+lightweight first run. A clean jsmn acceptance used about 4.7 GB for the toolbox
+and nested Docker images alone; larger toolchains, source snapshots, builds,
+and retained reports need more. `doctor` checks available workspace space.
 `cancel RUN` also interrupts independent source builds and coverage probes;
 their partial compiler logs remain available in the saved run.
 

@@ -10,6 +10,9 @@ import shlex
 import logging
 import sys
 import textwrap
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 
@@ -52,6 +55,28 @@ def configure_logging(*, verbose=False, quiet=False) -> None:
                          if verbose else ConsoleFormatter())
     logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING if quiet else logging.INFO,
                         handlers=[handler])
+
+
+@contextmanager
+def console_activity(label: str, *, interval: float = 15):
+    """Keep a long startup check observable before a run database exists."""
+    logger = logging.getLogger("fbv3.prepare")
+    if not logger.isEnabledFor(logging.INFO):
+        yield
+        return
+    started = time.monotonic()
+    stopped = threading.Event()
+    logger.info("%s", label)
+    def heartbeat():
+        while not stopped.wait(interval):
+            logger.info("%s · %ds elapsed", label, max(0, int(time.monotonic() - started)))
+    thread = threading.Thread(target=heartbeat, name="fbv3-prepare-progress", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        thread.join(timeout=1)
 
 
 def time_progress(remaining: float, budget: float) -> str:

@@ -9,6 +9,30 @@ import pytest
 from fbv3.display import cli_command
 
 
+def test_slow_startup_stays_visible_until_the_check_finishes(caplog):
+    import logging
+    import threading
+    from fbv3.display import console_activity
+    observed = threading.Event()
+    class Watch(logging.Handler):
+        def emit(self, record):
+            if "elapsed" in record.getMessage():
+                observed.set()
+    logger = logging.getLogger("fbv3.prepare")
+    handler = Watch()
+    logger.addHandler(handler)
+    try:
+        with caplog.at_level(logging.INFO, logger="fbv3.prepare"):
+            with pytest.raises(RuntimeError, match="check failed"):
+                with console_activity("Checking workspace image", interval=0.01):
+                    assert observed.wait(1), "a slow startup operation produced no progress"
+                    raise RuntimeError("check failed")
+        assert "Checking workspace image" in caplog.text
+        assert not any(t.name == "fbv3-prepare-progress" for t in threading.enumerate())
+    finally:
+        logger.removeHandler(handler)
+
+
 def test_reproduction_commands_display_host_paths(monkeypatch, capsys):
     from fbv3 import cli, replay, minimize, verify_fix
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\Owner\FBv3")

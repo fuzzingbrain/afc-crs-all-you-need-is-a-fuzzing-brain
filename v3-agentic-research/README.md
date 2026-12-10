@@ -14,7 +14,8 @@ You need **Git, Docker, and one working Claude Code or Codex subscription**.
 The Docker toolbox installs Python, both agent CLIs, and the Linux toolchain.
 Use Docker Desktop in Linux-container mode on Windows/macOS, or Docker Engine
 with Compose v2 on Linux. Lightweight projects can use the automatic small
-profile with 2 GiB assigned to Docker; larger projects need more memory and disk.
+profile with 2 GiB assigned to Docker. Allow at least 10 GiB of free disk for a
+lightweight first run; larger projects need more memory and disk.
 Apple Silicon works through `linux/amd64` emulation.
 
 Clone only this part of the repository. These commands work in a terminal or
