@@ -217,6 +217,45 @@ def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
     assert terminal_summary.data(summary)["next_steps"] == []
 
 
+def test_saved_crashes_without_reports_offer_the_real_triage_queue(tmp_path):
+    import shlex
+    from fbv3 import summary_ui
+    from fbv3.store import Store
+    from report_contract import verification_evidence
+    store = Store(tmp_path)
+    try:
+        store.start_run("parser", {})
+        for target, short in (("read", "first"), ("read", "rotated"), ("stream", "same")):
+            store.add_crash(target, short, short, crash_class="stack-overflow",
+                            cycle=["parse"], top_frames=[["parse", "parser.c", "20"]])
+        store.add_crash("read", "separate", "separate", crash_class="heap-buffer-overflow")
+        completed = {**verification_evidence(), "id": "stream-same", "status": "duplicate"}
+        store.set_triage("stream-same", "stream", "duplicate", completed)
+        store.end_run("completed")
+        summary = report.summarize(store)
+        assert summary["triage"]["untriaged"] == 2
+        result = terminal_summary.data(summary)
+        assert result["remaining_work"]["triage"] == 2
+        assert shlex.split(result["next_steps"][0]["command"]) == [
+            "fbv3", "triage", str(tmp_path), "--budget", "20"]
+        assert "Reports to verify</dt><dd>2" in summary_ui.render(summary)
+        pending = {"id": "read-first", "status": "needs_review", "triage_state": "pending"}
+        store.set_triage("read-first", "read", "needs_review", pending)
+        summary = report.summarize(store)
+        assert summary["triage"]["untriaged"] == 1
+        assert terminal_summary.data(summary)["remaining_work"]["triage"] == 2
+    finally:
+        store.close()
+
+
+def test_older_results_still_offer_triage_for_unreported_crashes(tmp_path):
+    (tmp_path / "fbv3.sqlite").touch()
+    summary = {"run_dir": str(tmp_path), "status": "completed", "distinct_bugs": 2}
+    result = terminal_summary.data(summary)
+    assert result["remaining_work"]["triage"] == 2
+    assert "triage" in result["next_steps"][0]["command"]
+
+
 def test_completed_budget_run_can_continue_unanalysed_functions(tmp_path):
     import shlex
     (tmp_path / "fbv3.sqlite").touch()

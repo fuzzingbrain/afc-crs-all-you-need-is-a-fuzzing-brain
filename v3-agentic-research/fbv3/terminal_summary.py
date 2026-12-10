@@ -44,7 +44,9 @@ def data(summary: dict) -> dict:
     from fbv3.security_impact import record_summary as impact_summary
     from fbv3.display import absolute_path
     from fbv3.triage import needs_retriage
-    findings = (summary.get("triage") or {}).get("findings") or []
+    triage = summary.get("triage") or {}
+    findings = triage.get("findings") or []
+    untriaged = triage.get("untriaged", max(0, int(summary.get("distinct_bugs") or 0) - len(findings)))
     operation = summary.get("operation") or {}
     sessions = summary.get("sessions") or {}
     tool = summary.get("tool") or {}
@@ -71,7 +73,7 @@ def data(summary: dict) -> dict:
             "functions": sum(max(0, int(group.get("functions_queued") or 0) - int(group.get("functions_analysed") or 0))
                              for group in summary.get("logic_groups") or []),
             "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
-            "triage": sum(needs_retriage(finding) for finding in findings),
+            "triage": untriaged + sum(needs_retriage(finding) for finding in findings),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None

@@ -137,6 +137,16 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     crashes = store.crashes()
     harnesses = store.harnesses()
     triages = store.triages()
+    # Triage runs separately for each harness, even when two harnesses reach
+    # the same recursion cycle. Count the actual report queue, not the global
+    # deduplicated bug count, including crashes without a packaged report.
+    from fbv3.triage import finding_id
+    saved_findings = {item.get("id") for item in triages}
+    crash_targets = {}
+    for crash in crashes:
+        crash_targets.setdefault(crash["lg"], []).append(crash)
+    untriaged = sum(finding_id(name, group[0]["signature_short"]) not in saved_findings
+                   for name, items in crash_targets.items() for group in merge_recursions(items))
     from fbv3.operations import current as current_operation
     operation = current_operation(store)
     refusal_rows = store._rows("SELECT value FROM run_metadata WHERE key='provider_refusal'")
@@ -199,7 +209,8 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         ],
         "logic_groups": logic_groups or [],
         "raw_crashes": {"total": len(raw_inputs), "pending": sum(item.get("state") != "replayed" for item in raw_inputs)},
-        "triage": {"total": len(triages), "by_status": _bucket(triages, "status"), "findings": triages},
+        "triage": {"total": len(triages), "untriaged": untriaged,
+                   "by_status": _bucket(triages, "status"), "findings": triages},
         "policy": policy_result,
         "confirmed_bugs": sum(t["status"] == "confirmed" for t in triages),
         "reportable_bugs": sum(is_reportable(t) for t in triages),
