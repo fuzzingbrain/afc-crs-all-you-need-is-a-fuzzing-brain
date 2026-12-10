@@ -3,21 +3,39 @@
 from __future__ import annotations
 
 import os
+import logging
+import subprocess
 from contextlib import contextmanager
 
-PROFILES = ("standard", "small")
+PROFILES = ("auto", "standard", "small")
+
+
+def automatic() -> str:
+    """Resolve an explicit automatic choice once, using the active engine."""
+    from fbv3.commands import _effective_engine_resources
+    from fbv3.sandbox import docker
+    try:
+        memory, cpus = _effective_engine_resources(docker.engine_info(timeout=10))
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        logging.getLogger(__name__).info("Docker capacity is unavailable; using the small profile: %s", exc)
+        return "small"
+    return "small" if memory < 8 * 1024 ** 3 or cpus < 2 else "standard"
 
 
 def selected(value: str | None = None) -> str:
     from fbv3.config import ConfigError
     name = value or os.environ.get("FBV3_RESOURCE_PROFILE", "standard")
+    if name == "auto":
+        return automatic()
     if name not in PROFILES:
-        raise ConfigError("resource profile must be standard or small")
+        raise ConfigError("resource profile must be auto, standard, or small")
     return name
 
 
 @contextmanager
 def environment(value: str | None):
+    if value is None and os.environ.get("FBV3_RESOURCE_PROFILE") == "auto":
+        value = "auto"
     if value is None:
         yield
         return

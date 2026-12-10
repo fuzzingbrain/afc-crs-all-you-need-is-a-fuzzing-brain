@@ -1,8 +1,36 @@
 import json
+import pytest
 
 from fbv3 import cli
 from fbv3.config import Task
 from fbv3.sandbox import docker
+
+
+@pytest.mark.parametrize("gib,cpus,expected", [(2, 1, "small"), (4, 4, "small"),
+                                                (8, 1, "small"), (8, 2, "standard")])
+def test_native_auto_profile_saves_a_concrete_choice_for_the_selected_engine(monkeypatch, capsys, gib, cpus, expected):
+    from fbv3 import commands
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+    calls = []
+    def engine_info(**kwargs):
+        calls.append(kwargs)
+        return {"memory_bytes": gib * 1024 ** 3, "cpus": cpus}
+    monkeypatch.setattr(docker, "engine_info", engine_info)
+    monkeypatch.setattr(commands, "_effective_engine_resources", lambda info: (info["memory_bytes"], info["cpus"]))
+    assert cli.main(["scan", "--project", "p", "--image", "i", "--profile", "auto", "--dry-run"]) == 0
+    saved = json.loads(capsys.readouterr().out)
+    assert saved["resource_profile"] == expected and calls == [{"timeout": 10}]
+    if expected == "small":
+        assert saved["agents"]["max_sessions"] == 1 and saved["limits"]["ws_memory_mb"] <= 768
+
+
+def test_auto_profile_keeps_offline_configuration_usable_when_docker_is_unavailable(monkeypatch, capsys):
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "auto")
+    def unavailable(**kwargs):
+        raise RuntimeError("daemon is not running")
+    monkeypatch.setattr(docker, "engine_info", unavailable)
+    assert cli.main(["scan", "--project", "p", "--image", "i", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["resource_profile"] == "small"
 
 
 def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):

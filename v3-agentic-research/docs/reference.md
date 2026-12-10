@@ -19,8 +19,8 @@ checks used before a release.
 After installation, the shortest path from a local library to a report is:
 
 ```sh
-fbv3 doctor
-fbv3 scan /path/to/library --duration 1200 -o runs/my-library
+fbv3 --profile auto doctor
+fbv3 --profile auto scan /path/to/library --budget 20 --duration 600 -o runs/my-library
 fbv3 view runs/my-library --report
 fbv3 view runs/my-library --html
 ```
@@ -28,6 +28,10 @@ fbv3 view runs/my-library --html
 The directory name becomes the project name; add `--project NAME` or
 `--function API_NAME` when you want to choose them. `scan` and `run` accept
 the same flags and task files. `--dry-run` prints the resolved task.
+Native commands also accept `--profile auto`: the active Docker engine's
+available memory and CPU count select `small` or `standard`, and the resolved
+profile is saved with the task. An unavailable capacity check chooses `small`;
+the ordinary preflight still reports any Docker connection failure.
 Plain source scans detect the harness language from the source tree and the
 selected entry's whole-program analysis. Use `--language c` or
 `--language c++` to choose it explicitly. The automatic decision is saved in

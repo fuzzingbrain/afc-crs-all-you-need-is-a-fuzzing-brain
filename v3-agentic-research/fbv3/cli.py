@@ -109,8 +109,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--corpus", action="append", default=[], metavar="DIR",
                    help="seed corpus directory (repeatable; copied into each target's corpus)")
     g = p.add_argument_group("how much")
-    g.add_argument("--profile", choices=("standard", "small"), default=argparse.SUPPRESS,
-                   help="resource ceiling profile (small uses one worker and less memory)")
+    g.add_argument("--profile", choices=("auto", "standard", "small"), default=argparse.SUPPRESS,
+                   help="resource ceiling profile (auto checks Docker; small uses one worker and less memory)")
     g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
@@ -162,7 +162,8 @@ def task_from_args(args) -> Task:
                 raise ConfigError("the task file must contain a JSON object")
     import os
     if getattr(args, "profile", None):
-        data["resource_profile"] = args.profile
+        from fbv3.resources import selected
+        data["resource_profile"] = selected(args.profile)
     host_workspace = os.environ.get("FBV3_HOST_WORKSPACE", "")
     if host_workspace:
         from fbv3.container_cli import map_task_config
@@ -605,7 +606,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     p.add_argument("-q", "--quiet", action="store_true", help="warnings and errors only")
-    p.add_argument("--profile", choices=("standard", "small"), default=None,
+    p.add_argument("--profile", choices=("auto", "standard", "small"), default=None,
                    help="resource profile for this command")
     from fbv3.provenance import package_version
     p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
@@ -666,7 +667,7 @@ def build_parser() -> argparse.ArgumentParser:
     # before it. Suppress the subparser default so it preserves a global value.
     for command_parser in set(sub.choices.values()):
         if "--profile" not in command_parser._option_string_actions:
-            command_parser.add_argument("--profile", choices=("standard", "small"),
+            command_parser.add_argument("--profile", choices=("auto", "standard", "small"),
                                         default=argparse.SUPPRESS, help="resource profile for this command")
     return p
 
@@ -681,8 +682,10 @@ def dispatch(args) -> int:
     from fbv3.display import configure_logging
     configure_logging(verbose=args.verbose, quiet=args.quiet)
     try:
-        from fbv3.resources import environment
+        from fbv3.resources import environment, selected
         with environment(getattr(args, "profile", None)):
+            if getattr(args, "profile", None) == "auto":
+                args.profile = selected()
             return args.func(args)
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
