@@ -11,12 +11,18 @@ while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instanc
     $remaining.RemoveRange(0, 2)
 }
 $action = if ($remaining.Count) { $remaining[0] } else { '--help' }
+if ($action -eq 'model') {
+    $remaining.RemoveAt(0)
+    & (Join-Path $PSScriptRoot 'model.ps1') @remaining
+    exit $LASTEXITCODE
+}
 if ($action -in @('--help', '-h', 'help')) {
     @'
 FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
+Local models: model info, model install, model pull, model serve, model status
 Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
@@ -203,6 +209,9 @@ if ($action -eq 'import-login') {
     exit $result
 }
 $execArgs = @('exec')
+foreach ($localName in @('FBV3_LOCAL_URL', 'FBV3_LOCAL_MODEL')) {
+    if ([Environment]::GetEnvironmentVariable($localName)) { $execArgs += @('--env', $localName) }
+}
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
 if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'sync-feedback', 'policy', 'resume')) {
     foreach ($tokenName in @('GH_TOKEN', 'GITHUB_TOKEN')) {

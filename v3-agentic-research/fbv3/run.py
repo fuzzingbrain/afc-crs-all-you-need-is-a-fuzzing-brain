@@ -139,9 +139,9 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     # useful installation test before the user connects a subscription.
     needs_agents = not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
     if needs_agents:
-        with console_activity("Checking subscription logins"):
+        with console_activity("Checking model backends"):
             for backend, good, detail in _backends(task, deadline=deadline):
-                checks.append((f"{backend} login", good, detail))
+                checks.append(("local model" if backend == "local" else f"{backend} login", good, detail))
         if task.agents.codex_daybreak:
             def daybreak_check():
                 if "codex" not in task.backends_used():
@@ -163,7 +163,12 @@ def _logins(task: Task, *, deadline=None) -> dict[str, tuple[bool, str]]:
         try:
             remaining_timeout(1, deadline)
             with auth.deadline_scope(deadline):
-                out[backend] = (True, auth.CHECKS[backend]())
+                if backend == "local":
+                    from fbv3.runtime.local_api import check_local
+                    detail = check_local(task.agents.local, timeout=remaining_timeout(120, deadline))
+                else:
+                    detail = auth.CHECKS[backend]()
+                out[backend] = (True, detail)
         except Exception as exc:  # noqa: BLE001
             out[backend] = (False, str(exc))
     return out
@@ -179,6 +184,8 @@ def _backends(task: Task, *, deadline=None) -> list[tuple[str, bool, str]]:
     """
     logins = _logins(task, deadline=deadline)
     out = [(b, good, detail) for b, (good, detail) in sorted(logins.items())]
+    if "local" in logins:
+        return out
     working = [b for b, (good, _) in logins.items() if good]
     if len(working) != 1 or all(good for _, good, _ in out):
         return out  # both there, or none: nothing to decide

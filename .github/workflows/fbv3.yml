@@ -40,6 +40,8 @@ jobs:
       - name: Verify the installed wheel independently of checkout imports
         run: python -I v3-agentic-research/docker/check-installed.py v3-agentic-research/fbv3
       - run: python -m pytest -q v3-agentic-research/tests/test_container_cli.py v3-agentic-research/tests/test_portable_launcher.py v3-agentic-research/tests/test_display.py
+      - name: Exercise local model protocol and host launchers
+        run: python -m pytest -q v3-agentic-research/tests/test_local_model.py
       - name: Exercise portable Git source preparation
         run: python -m pytest -q v3-agentic-research/tests/test_source.py -k "repository_selection or failed_fetch or repository_submodule_paths or selected_submodules_fetch or generic_remote_identity or non_github_source_identity"
       - name: Exercise report archive paths

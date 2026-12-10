@@ -898,8 +898,10 @@ the public headers or documentation that establish them. A raw option mask is no
 every combination is valid. Keep the constraints useful to the first harness author.
 Compare several candidates across the program. Prefer reachable, supported input surfaces with
 meaningful uncovered logic and practical builds. Avoid private helpers, duplicate wrappers, test-only
-features, and harnesses that must fabricate invalid objects. Existing fuzz targets are useful evidence,
-but their presence alone does not establish coverage. An exported symbol or a declaration in an installed
+features, and harnesses that must fabricate invalid objects. Candidates must be APIs you actually
+recommend as fuzzing entries. Do not include an internal helper or an initialization-only function
+merely for completeness; put internal helpers in the call_path. Existing fuzz targets are useful
+evidence, but their presence alone does not establish coverage. An exported symbol or a declaration in an installed
 header does not by itself establish a supported public contract: headers can expose implementation-only
 and unchecked helpers. Inspect the documented API section, examples, and the checks performed by public
 wrappers. Select the supported wrapper as the entry and put its interesting inner helpers in call_path.
@@ -915,7 +917,7 @@ and candidates (ranked list). Each candidate has function (exact source symbol, 
 or parameter list), description, input, call_path, prerequisites, and selection_reason (all nonempty
 strings; express a call chain as one string), citations (list of source-location strings),
 language (c or c++, suitable for this entry),
-public_contract (object with description and citations showing this exact function's supported external
+public_contract (object with supported=true, description and citations showing this exact function's supported external
 contract; cite its public declaration or documented external use, not merely an internal definition),
 api_constraints (up to 12 objects with constraint and citations; empty when none are established),
 and optional entries/overlay. Cite actual /src-relative

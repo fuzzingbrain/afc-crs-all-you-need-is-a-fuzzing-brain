@@ -9,6 +9,8 @@
 !docker/test-zlib*
 !fbv3.sh
 !fbv3.ps1
+!model.sh
+!model.ps1
 !compose.yaml
 !tests/**
 **/__pycache__/**

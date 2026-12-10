@@ -11,6 +11,8 @@ services:
     memswap_limit: ${FBV3_MEMORY:-8g}
     cpus: ${FBV3_CPUS:-2}
     pids_limit: 4096
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     stop_grace_period: 90s
     labels:
       org.fuzzingbrain.workspace: ${FBV3_WORKSPACE:?Set FBV3_WORKSPACE to your workspace directory}
@@ -22,6 +24,8 @@ services:
       FBV3_RESOURCE_PROFILE: ${FBV3_RESOURCE_PROFILE:-standard}
       FBV3_DOCKER_MEMORY_MB: ${FBV3_DOCKER_MEMORY_MB:-4096}
       FBV3_DOCKER_CPUS: ${FBV3_DOCKER_CPUS:-2}
+      FBV3_LOCAL_URL: ${FBV3_LOCAL_URL:-http://host.docker.internal:8080/v1}
+      FBV3_LOCAL_MODEL: ${FBV3_LOCAL_MODEL:-}
     volumes:
       - engine:/var/lib/docker
       - home:/home/fbv3

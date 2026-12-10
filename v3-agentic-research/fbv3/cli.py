@@ -68,11 +68,27 @@ def _budget_seconds(minutes: float) -> int:
 def _select_backend(data: dict, backend: str) -> None:
     """Apply an explicit provider choice without inheriting another provider's mode."""
     agents = data.setdefault("agents", {})
+    if backend == "local":
+        agents["fallback"] = False
+        agents["alternate"] = []
     if backend != "codex":
         agents["codex_daybreak"] = False
     roles = agents.setdefault("roles", {})
     for role in ROLES:
         roles.setdefault(role, {})["backend"] = backend
+        if backend == "local":
+            roles[role]["model"] = ""
+
+
+def add_local_args(parser) -> None:
+    parser.add_argument("--local-url", help="local model's API URL (default FBV3_LOCAL_URL or http://127.0.0.1:8080/v1)")
+    parser.add_argument("--local-model", help="loaded model ID (default: the server's only loaded model)")
+
+
+def configure_local(data: dict, args) -> None:
+    for arg, key in (("local_url", "base_url"), ("local_model", "model")):
+        if getattr(args, arg, None):
+            data.setdefault("agents", {}).setdefault("local", {})[key] = getattr(args, arg)
 
 
 def _add_task_args(p: argparse.ArgumentParser) -> None:
@@ -124,7 +140,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                         "harness's sanitizers so it gets made")
     g.add_argument("--mode", choices=("directed", "legacy", "baseline"),
                    help="directed (default), legacy (seed agent + fuzzer), baseline (fuzzer only)")
-    g.add_argument("--backend", choices=("claude", "codex"), help="send every role to this backend")
+    g.add_argument("--backend", choices=("claude", "codex", "local"), help="send every role to this backend")
+    add_local_args(g)
     g.add_argument("--daybreak", action="store_true", help="request Daybreak for Codex sessions (requires approved account access)")
     g.add_argument("--no-review", action="store_true", help="skip the harness reviewer agent")
     g.add_argument("--no-research", action="store_true", help="skip the API research agent")
@@ -299,6 +316,7 @@ def task_from_args(args) -> Task:
         data.setdefault("agents", {})["max_sessions"] = args.sessions
     if args.backend:
         _select_backend(data, args.backend)
+    configure_local(data, args)
     if args.output:
         data["output"] = str(Path(args.output).resolve())
     if getattr(args, "daybreak", False):
@@ -486,6 +504,7 @@ def _triage(args, resources) -> int:
         data.setdefault("agents", {})["max_sessions"] = 1
         if args.backend:
             _select_backend(data, args.backend)
+        configure_local(data, args)
         if args.sessions is not None:
             data.setdefault("agents", {})["max_sessions"] = args.sessions
         if args.daybreak:
@@ -659,7 +678,8 @@ def build_parser() -> argparse.ArgumentParser:
     triage.add_argument("run_dir")
     triage.add_argument("--all", action="store_true", help="also retriage resolved findings; previous bundles are archived")
     triage.add_argument("--finding", help="retriage only this finding ID")
-    triage.add_argument("--backend", choices=("claude", "codex"), help="send every review role to this backend")
+    triage.add_argument("--backend", choices=("claude", "codex", "local"), help="send every review role to this backend")
+    add_local_args(triage)
     triage.add_argument("--sessions", type=int, help="maximum agent sessions at once")
     triage.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
     triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")

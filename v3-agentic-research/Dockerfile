@@ -43,7 +43,7 @@ COPY docker/requirements-test.txt /tmp/fbv3-requirements-test.txt
 RUN pip install --disable-pip-version-check --no-cache-dir --require-hashes --only-binary=:all: \
       -r /tmp/fbv3-requirements-test.txt \
     && pip --disable-pip-version-check --no-cache-dir check
-COPY fbv3.sh fbv3.ps1 compose.yaml ./
+COPY fbv3.sh fbv3.ps1 model.sh model.ps1 compose.yaml ./
 COPY tests ./tests
 RUN rm -rf /opt/fbv3/fbv3 /opt/fbv3/build /opt/fbv3/fbv3.egg-info
 ENTRYPOINT ["python", "-m", "pytest"]

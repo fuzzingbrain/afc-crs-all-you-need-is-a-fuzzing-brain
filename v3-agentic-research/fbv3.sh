@@ -13,12 +13,17 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 action="${1:---help}"
+if [[ "$action" == model ]]; then
+    shift
+    exec bash "$script_dir/model.sh" "$@"
+fi
 if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
     cat <<'HELP'
 FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
+Local models: model info, model install, model pull, model serve, model status
 Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
@@ -173,6 +178,8 @@ fi
 tty=()
 if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
 policy_env=()
+[[ -z "${FBV3_LOCAL_URL:-}" ]] || policy_env+=(--env FBV3_LOCAL_URL)
+[[ -z "${FBV3_LOCAL_MODEL:-}" ]] || policy_env+=(--env FBV3_LOCAL_MODEL)
 case "$action" in
     scan|run|check|triage|feedback|sync-feedback|policy|resume)
         [[ -z "${GH_TOKEN:-}" ]] || policy_env+=(--env GH_TOKEN)

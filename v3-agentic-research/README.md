@@ -5,12 +5,13 @@
 FBv3 studies the program, selects public input surfaces, builds and reviews fuzz
 harnesses, explores the reachable code, and checks each crash against real
 production usage and the upstream security contract. Every run keeps its source
-revision, reproduction files, logs, and reports. Claude Code or Codex does the
-reasoning through your existing subscription.
+revision, reproduction files, logs, and reports. Use Claude Code or Codex through
+your subscription, or run an open model on your own computer.
 
 ## Start here
 
-You need **Git, Docker, and one working Claude Code or Codex subscription**.
+You need **Git, Docker, and a model backend**. The subscription setup is below;
+for inference entirely on your own computer, follow [local models](docs/local-models.md).
 The Docker toolbox installs Python, both agent CLIs, and the Linux toolchain.
 Use Docker Desktop in Linux-container mode on Windows/macOS, or Docker Engine
 with Compose v2 on Linux. Lightweight projects can use the automatic small

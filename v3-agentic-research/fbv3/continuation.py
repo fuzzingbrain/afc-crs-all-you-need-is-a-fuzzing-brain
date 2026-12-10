@@ -324,7 +324,9 @@ def _preserve_selection(root: Path, destination: Path, task: Task, groups) -> No
 def command(args) -> int:
     from fbv3.run import Runner, preflight
     overrides = [*(["agents.codex_daybreak=true"] if args.daybreak else []),
-                 *([f"agents.max_sessions={args.sessions}"] if args.sessions is not None else []), *args.set]
+                 *([f"agents.max_sessions={args.sessions}"] if args.sessions is not None else []),
+                 *(["agents.local.base_url=" + json.dumps(args.local_url)] if getattr(args, "local_url", None) else []),
+                 *(["agents.local.model=" + json.dumps(args.local_model)] if getattr(args, "local_model", None) else []), *args.set]
     task = prepare(Path(args.run_dir), targets=args.target, overrides=overrides, output=args.output or "",
                    duration=args.duration, budget=args.budget, mode=args.mode or "", backend=args.backend or "",
                    no_triage=args.no_triage, restart=args.restart)
@@ -367,7 +369,9 @@ def add_command(sub) -> None:
     parser.add_argument("--duration", type=int, help="fuzzing seconds per target")
     parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     parser.add_argument("--mode", choices=("directed", "legacy", "baseline"))
-    parser.add_argument("--backend", choices=("claude", "codex"))
+    parser.add_argument("--backend", choices=("claude", "codex", "local"))
+    from fbv3.cli import add_local_args
+    add_local_args(parser)
     parser.add_argument("--sessions", type=int, metavar="N", help="agent sessions in flight (default 1)")
     parser.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
     parser.add_argument("--no-triage", action="store_true")

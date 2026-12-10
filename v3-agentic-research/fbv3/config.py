@@ -31,6 +31,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from threading import TIMEOUT_MAX
@@ -70,7 +71,8 @@ def resolve_task_paths(data: dict, base: Path) -> dict:
         return str((path if path.is_absolute() else base / path).resolve())
     return map_task_paths(data, convert)
 
-BACKENDS = ("claude", "codex")
+SUBSCRIPTION_BACKENDS = ("claude", "codex")
+BACKENDS = (*SUBSCRIPTION_BACKENDS, "local")
 ROLES = (
     "program_analyst",  # architecture, input surfaces, and ranked entry points
     "policy_analyst",  # extracts cited upstream contracts for human review
@@ -138,6 +140,15 @@ def _default_roles() -> dict[str, RoleConfig]:
 
 
 @dataclass
+class LocalModelConfig:
+    base_url: str = field(default_factory=lambda: os.environ.get("FBV3_LOCAL_URL", "http://127.0.0.1:8080/v1"))
+    model: str = field(default_factory=lambda: os.environ.get("FBV3_LOCAL_MODEL", ""))
+    max_output_tokens: int = 4096
+    context_tokens: int = 16384
+    reasoning_effort: str = "low"
+
+
+@dataclass
 class AgentsConfig:
     max_sessions: int = 1  # agent sessions in flight across the whole run
     codex_daybreak: bool = False  # request the account's approved Codex Daybreak access
@@ -147,6 +158,7 @@ class AgentsConfig:
     rate_limit_backoff_max_s: int = 3600
     role_failure_backoff_s: int = 300  # prefer another backend after an immediate role failure
     roles: dict[str, RoleConfig] = field(default_factory=_default_roles)
+    local: LocalModelConfig = field(default_factory=LocalModelConfig)
 
 
 @dataclass
@@ -483,6 +495,16 @@ class Task:
             raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
         if self.agents.max_sessions < 1:
             raise ConfigError("agents.max_sessions must be at least 1")
+        from fbv3.runtime.local_api import validate_url
+        validate_url(self.agents.local.base_url)
+        if self.agents.local.max_output_tokens < 1 or self.agents.local.context_tokens < 1024:
+            raise ConfigError("local model token limits must be positive (context at least 1024)")
+        if self.agents.local.max_output_tokens >= self.agents.local.context_tokens:
+            raise ConfigError("agents.local.max_output_tokens must be below context_tokens")
+        if self.agents.local.reasoning_effort not in ("", "off", "low", "high", "xhigh"):
+            raise ConfigError("agents.local.reasoning_effort must be off, low, high, or xhigh")
+        if any(rc.backend == "local" for rc in self.agents.roles.values()) and self.agents.alternate:
+            raise ConfigError("local model roles cannot alternate with subscription backends")
         if self.agents.rate_limit_backoff_s <= 0 or self.agents.rate_limit_backoff_max_s < self.agents.rate_limit_backoff_s:
             raise ConfigError("agent rate-limit backoffs must be positive and ordered")
         if self.agents.role_failure_backoff_s < 0:
@@ -501,9 +523,10 @@ class Task:
 
     def backends_used(self) -> set[str]:
         """The backends this task can launch (both, when fallback is on)."""
-        if self.agents.fallback or self.agents.alternate:
-            return set(BACKENDS)
-        return {rc.backend for rc in self.agents.roles.values()}
+        used = {rc.backend for rc in self.agents.roles.values()}
+        if self.agents.alternate or (self.agents.fallback and used & set(SUBSCRIPTION_BACKENDS)):
+            used.update(SUBSCRIPTION_BACKENDS)
+        return used
 
     def to_dict(self) -> dict:
         return json.loads(json.dumps(asdict(self), default=list))
@@ -545,6 +568,8 @@ def _agents(value) -> AgentsConfig:
                     if rk not in {f.name for f in fields(RoleConfig)}:
                         raise ConfigError(f"agents.roles.{role}: unknown key {rk!r}")
                     setattr(rc, rk, rv)
+        elif key == "local":
+            cfg.local = _build(LocalModelConfig, v, "agents.local")
         elif key in {f.name for f in fields(AgentsConfig)}:
             if key == "alternate" and not isinstance(v, (list, tuple)):
                 raise ConfigError("agents.alternate must be an array")

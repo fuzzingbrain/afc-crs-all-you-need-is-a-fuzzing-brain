@@ -120,6 +120,24 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
         description(item, "input")
         description(item, "trust_boundary")
     candidates = cited(value.get("candidates"), "candidates")
+    excluded = cited(value.get("excluded_candidates", []), "excluded candidates")
+    for candidate in excluded:
+        description(candidate, "function")
+        description(candidate, "reason")
+    supported = []
+    for candidate in candidates:
+        contract = candidate.get("public_contract") or {}
+        contract_text = str(contract.get("description") or "") if isinstance(contract, dict) else ""
+        reason = str(candidate.get("selection_reason") or "")
+        explicitly_private = (isinstance(contract, dict) and contract.get("supported") is False) or bool(
+            re.search(r"^\s*(?:this (?:function|helper|symbol) is )?not (?:a |an )?(?:supported )?public (?:api|contract|entry(?: point)?)\b", contract_text, re.I)
+            or re.search(r"\bmust not be (?:a |an )?(?:fuzz(?:ing)? )?entry\b", reason, re.I))
+        if explicitly_private:
+            excluded.append({"function": candidate.get("function", ""), "reason": contract_text or reason,
+                             "citations": candidate["citations"]})
+        else:
+            supported.append(candidate)
+    candidates = supported
     if not candidates or len(candidates) > max_candidates:
         raise ValueError(f"submit between 1 and {max_candidates} ranked candidates")
     seen = set()
@@ -167,7 +185,8 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
     return {"overview": overview, "components": components, "input_surfaces": surfaces,
             "build_notes": description(value, "build_notes"),
             "existing_fuzzers": cited(value.get("existing_fuzzers", []), "existing_fuzzers"),
-            "candidates": candidates, **({"language": value["language"]} if "language" in value else {})}
+            "candidates": candidates, **({"excluded_candidates": excluded} if excluded else {}),
+            **({"language": value["language"]} if "language" in value else {})}
 
 
 def resolve_language(source: Path, *, result=None, selected=(), deadline=None) -> dict:
@@ -370,6 +389,11 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
             lines += ["", "Public API contract: " + contract["description"], "", "Contract sources: " + ", ".join(contract["citations"])]
         for constraint in item.get("api_constraints") or []:
             lines += ["", "- API constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"]
+    if data.get("excluded_candidates"):
+        lines += ["", "## Excluded entry points"]
+        for item in data["excluded_candidates"]:
+            lines += ["", "- " + item["function"] + ": " + item["reason"],
+                      "  Sources: " + ", ".join(item["citations"])]
     atomic_text(destination / "program.md", "\n".join(lines) + "\n")
     store.emit("program_analysis", status=result["status"], candidates=[t.function for t in targets(result, cfg.max_candidates)])
     logger.info("program analysis: %s; %d ranked entry point(s)", result["status"], len(targets(result, cfg.max_candidates)))

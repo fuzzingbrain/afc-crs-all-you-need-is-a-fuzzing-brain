@@ -86,12 +86,25 @@ def doctor(args) -> int:
               "Check the selected toolchain image, workspace mount permissions, and Docker resource allocation.")
     check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
     login_ok = False
+    if getattr(args, "backend", None) == "local":
+        from fbv3.config import LocalModelConfig
+        from fbv3.runtime.local_api import check_local
+        cfg = LocalModelConfig()
+        if args.local_url:
+            cfg.base_url = args.local_url
+        if args.local_model:
+            cfg.model = args.local_model
+        check("local model", lambda: check_local(cfg, timeout=120), "Start your local model server with tool calling enabled.", not args.no_agent)
+        login_ok = checks[-1]["ok"]
     for backend, fn in auth.CHECKS.items():
+        if getattr(args, "backend", None) == "local":
+            break
         check(backend, fn, "Run `claude` and /login." if backend == "claude" else "Run `codex login`.", False)
         login_ok |= checks[-1]["ok"]
-    checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
-                       detail="At least one subscription login is available." if login_ok else "No subscription login works.",
-                       fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
+    if getattr(args, "backend", None) != "local":
+        checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
+                           detail="At least one subscription login is available." if login_ok else "No subscription login works.",
+                           fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
     free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
     checks.append(dict(name="workspace disk", ok=free >= 2, required=False,
                        detail=f"{free:.1f} GiB free in {Path.cwd()}",
@@ -255,6 +268,9 @@ def add_commands(sub) -> None:
     from fbv3.verify_fix import add_command as add_verify_fix
     add_verify_fix(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
+    p.add_argument("--backend", choices=("claude", "codex", "local"))
+    from fbv3.cli import add_local_args
+    add_local_args(p)
     p.add_argument("--image", help="toolchain image to check")
     p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")
     p.add_argument("--smoke", action="store_true", help="compile and run a small sanitizer/libFuzzer target in the selected image (no agent)")

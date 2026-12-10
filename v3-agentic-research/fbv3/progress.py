@@ -30,6 +30,7 @@ PHASES = {
     "collect-crashes": ("Collect crashes", "Replay saved inputs and preserve their evidence"),
 }
 TOOL_LABELS = {
+    "local_inference": "Generating with the local model",
     "exec": "Inspect source or run a command", "build_project": "Compile the project",
     "build_harness": "Compile a harness", "smoke_test": "Smoke-test the harness",
     "run_harness": "Replay a harness input", "run_target": "Replay a target input",
@@ -37,6 +38,12 @@ TOOL_LABELS = {
     "create_seed": "Create a fuzzing input", "create_poc": "Create a reproduction input",
     "verify_reproducer": "Build and test a production reproducer",
 }
+LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_analysis": "Preparing entry-point analysis",
+    "build_project": "Preparing the project build", "build_harness": "Writing the fuzz harness",
+    "submit_build": "Preparing the build submission", "submit_harness": "Preparing the harness submission",
+    "submit_report": "Preparing API research", "submit_vh": "Preparing a vulnerability hypothesis",
+    "submit_verdict": "Preparing the hypothesis verdict", "create_poc": "Preparing a reproduction input",
+    "submit_triage": "Preparing the bug report", "submit_security_impact": "Preparing the security impact assessment"}
 ROLE_LABELS = {
     "program_analyst": "Program analysis", "policy_analyst": "Security policy",
     "integrator": "Build integration", "discoverer": "Entry discovery", "researcher": "API research",
@@ -229,11 +236,13 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 if running:
                     work = min(running, key=lambda item: item.get("started_at", now))
             session["elapsed_seconds"] = round(max(0, now - session.pop("created_at")), 1)
+            if session["backend"] == "local" and path:
+                session["model"] = str(_read(path / "model.json", 8192).get("model") or "")[:200]
             limit = (_read(path / "ctx.json").get("session_timeout_s") if path else None)
             if type(limit) in (int, float) and math.isfinite(limit) and limit > 0:
                 session["budget_seconds"] = limit
                 session["remaining_seconds"] = round(max(0, limit - session["elapsed_seconds"]), 1)
-            session["activity"] = {key: work[key] for key in ("tool", "state", "command_kind", "started_at", "updated_at", "elapsed_seconds") if key in work}
+            session["activity"] = {key: work[key] for key in ("tool", "state", "command_kind", "pending_tool", "output_chunks", "started_at", "updated_at", "elapsed_seconds") if key in work}
             if work.get("state") == "running":
                 session["activity"]["elapsed_seconds"] = round(max(0, now - work.get("started_at", now)), 1)
         counts = {"hypotheses": 0, "pocs": 0, "crashes": 0, "confirmed": 0, "reportable": 0}
@@ -318,6 +327,8 @@ def session_activity(session: dict) -> str:
         return "Reasoning"
     label = LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(work.get("tool"),
         str(work.get("tool") or "Working").replace("_", " "))
+    if work.get("tool") == "local_inference" and work.get("pending_tool") in LOCAL_SUBMISSIONS:
+        label = LOCAL_SUBMISSIONS[work["pending_tool"]]
     if work.get("elapsed_seconds") is not None:
         label += " · " + duration(work["elapsed_seconds"]) + " on this step"
     return label
@@ -330,6 +341,10 @@ def session_timing(session: dict) -> str:
     return text
 
 
+def session_backend(session: dict) -> str:
+    return session["backend"] + (" / " + session["model"] if session.get("model") else "")
+
+
 def working_text(value: dict) -> str:
     parts = []
     for work in value.get("activities") or []:
@@ -339,7 +354,7 @@ def working_text(value: dict) -> str:
         detail = session_activity(session)
         if session.get("elapsed_seconds") is not None:
             detail += " (" + session_timing(session) + ")"
-        parts.append(f"{role_label(session['role'])} ({session['backend']}) / {session.get('subject') or 'project'}: {detail}")
+        parts.append(f"{role_label(session['role'])} ({session_backend(session)}) / {session.get('subject') or 'project'}: {detail}")
     if not parts and value.get("active") and value.get("phase") == "directed":
         parts = [target["name"] + ": " + exploration_text(target) for target in value.get("targets") or []
                  if exploration_text(target) and (target.get("exploration") or {}).get("coverage_agent") != "completed"]
@@ -436,7 +451,7 @@ def render_html(value: dict) -> str:
     c = value["counts"]
     cards = ''.join(f'<div class="card"><strong>{text(c.get(key, 0))}</strong><span>{label}</span></div>' for key, label in
         (("hypotheses", "Hypotheses"), ("pocs", "PoCs"), ("crashes", "Crash signals"), ("confirmed", "Confirmed"), ("reportable", "Ready reports")))
-    active = ''.join('<li><div class="agent-heading"><strong>' + text(role_label(s["role"]) + ' · ' + s["backend"])
+    active = ''.join('<li><div class="agent-heading"><strong>' + text(role_label(s["role"]) + ' · ' + session_backend(s))
         + '</strong><small>' + text(session_timing(s)) + '</small></div><div class="agent-work"><span>'
         + text(s.get("subject") or "Project") + '</span><span class="agent-action">' + text(session_activity(s)) + '</span></div></li>' for s in value["sessions"])
     targets = ''.join(f'<tr><td>{text(t["name"])}'

@@ -100,6 +100,25 @@ def test_ordered_call_path_from_a_real_analysis_shape_is_retained(tmp_path):
         analysis.validate(value, src, 2, require_public_contract=True)
 
 
+def test_an_explicitly_private_helper_is_kept_as_evidence_not_selected(tmp_path):
+    import copy
+    src = source(tmp_path / "src")
+    (src / "api.h").write_text("int parse_bytes(const char *data, unsigned size);\n"
+                              "static int parse_internal(const char *data) { return 0; }\n")
+    value = submission()
+    helper = copy.deepcopy(value["candidates"][0])
+    helper.update(function="parse_internal", citations=["api.h:2"],
+                  public_contract={"description": "Not a public contract: static internal helper.", "citations": ["api.h:2"]},
+                  selection_reason="Included for completeness, but it must not be a fuzz entry.")
+    value["candidates"].insert(0, helper)
+    valid = analysis.validate(value, src, 2, require_public_contract=True)
+    assert [c["function"] for c in valid["candidates"]] == ["parse_bytes"]
+    assert valid["candidates"][0]["rank"] == 1
+    assert valid["excluded_candidates"][0]["function"] == "parse_internal"
+    assert analysis.validate(valid, src, 2, require_public_contract=True) == valid
+    assert analysis.targets({"analysis": valid}, 1)[0].function == "parse_bytes"
+
+
 def test_source_cited_api_constraints_follow_the_selected_entry(tmp_path):
     src = source(tmp_path / "src")
     (src / "api.h").write_text("int parse_bytes(const char *data, unsigned size);\n/* Modes A and B cannot be combined. */\n")

@@ -1,4 +1,4 @@
-"""One agent session: a single ``claude -p`` or ``codex exec`` process.
+"""One supervised Claude, Codex, or local-model agent process.
 
 A session runs one role (harness generator, reviewer, seed agent, VH finder,
 ...) against one workspace. It
@@ -108,7 +108,7 @@ class SessionResult:
 @dataclass
 class Session:
     role: str
-    backend: str  # claude | codex
+    backend: str  # claude | codex | local
     session_root: Path  # sessions/ of the workspace
     system_prompt: str
     task_prompt: str
@@ -117,6 +117,7 @@ class Session:
     tool_python: Path
     model: str = ""
     daybreak: bool = False
+    local_config: dict = field(default_factory=dict)
     timeout_s: int = 900
     max_turns: int = 60
     stop_event: threading.Event | None = field(default=None, repr=False)
@@ -130,11 +131,16 @@ class Session:
         return (Path(self.session_root) / f"{self.role}-{self.session_id[:12]}").resolve()
 
     def budgeted_task(self) -> str:
+        local = (f"Local model limits: {self.local_config.get('context_tokens', 16384)} context tokens; "
+                 f"{self.local_config.get('max_output_tokens', 4096)} output tokens per turn. "
+                 "Keep source reads bounded, combine related inspection commands, and reuse source already read. "
+                 "Submit the required structured result as soon as its evidence is sufficient.\n\n"
+                 if self.backend == "local" else "")
         return (f"Session limits: {self.timeout_s} seconds of wall-clock time; "
                 f"at most {self.max_turns} agent turns. Tool responses include "
                 "session_seconds_remaining. Prioritize the requested work and submit valid evidence "
                 "as soon as it is ready. Finish the required submission before the time limit; "
-                "keep unresolved questions explicit.\n\n" + self.task_prompt)
+                "keep unresolved questions explicit.\n\n" + local + self.task_prompt)
 
     def _prepare(self) -> tuple[Path, Path]:
         d = self.dir
@@ -149,6 +155,8 @@ class Session:
             "session_id": self.session_id,
             "session_dir": str(d),
             "session_timeout_s": self.timeout_s,
+            **({"local_model": self.local_config, "model": self.model, "max_turns": self.max_turns}
+               if self.backend == "local" else {}),
             "session_deadline": min(float(self.ctx.get("session_deadline") or float("inf")), time.monotonic() + self.timeout_s),
         }
         ctx_path = d / "ctx.json"
@@ -208,6 +216,8 @@ class Session:
             argv = self.claude_argv(mcp_path)
         elif self.backend == "codex":
             argv = self.codex_argv(ctx_path)
+        elif self.backend == "local":
+            argv = [str(self.tool_python), str(V3_ROOT / "fbv3/runtime/local_worker.py"), "--ctx", str(ctx_path)]
         else:
             raise ValueError(f"unknown backend {self.backend!r}")
         (self.dir / "cmd.json").write_text(json.dumps(
@@ -330,13 +340,19 @@ class Session:
                         elif ev.get("is_error"):
                             errors.append(str(ev.get("result") or ev.get("subtype") or "error"))
                 else:
-                    if kind == "turn.completed":
+                    if self.backend == "local" and kind == "local.model":
+                        res.auth_source = "local"
+                        res.usage["model"] = str(ev.get("model") or "")
+                        res.usage["base_url"] = str(ev.get("base_url") or "")
+                    elif self.backend == "local" and kind == "local.submission":
+                        res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
+                    elif kind == "turn.completed":
                         res.turns += 1
                         u = ev.get("usage") or {}
                         for k, v in u.items():
                             if isinstance(v, (int, float)):
                                 res.usage[k] = res.usage.get(k, 0) + v
-                        if res.turns >= self.max_turns:
+                        if res.turns >= self.max_turns and not (self.backend == "local" and ev.get("final")):
                             hit_max_turns = True
                             stop("max_turns")
                     elif kind == "item.completed":
@@ -402,6 +418,18 @@ def _kill_group(proc: subprocess.Popen) -> None:
     import os
     import signal
 
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):

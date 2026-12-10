@@ -1,7 +1,7 @@
 [project]
 name = "fbv3"
 version = "0.1.0"
-description = "FuzzingBrain v3: agentic harness generation (AGF) + directed seed generation, on Claude Code / Codex subscriptions"
+description = "FuzzingBrain v3: agentic vulnerability research with local models or Claude Code / Codex subscriptions"
 requires-python = ">=3.11"
 dependencies = ["fastmcp>=4.1,<5", "PyYAML>=6,<7"]
 

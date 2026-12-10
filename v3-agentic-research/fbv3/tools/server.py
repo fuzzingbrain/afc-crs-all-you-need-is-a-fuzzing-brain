@@ -944,7 +944,8 @@ def submit_program_analysis(analysis: dict) -> dict:
                     "citations": "nonempty list of real file:line or file:start-end strings; ranges <= 100 lines",
                     "public_contract": "object with nonempty description and source citations for this public entry"}}
     (_out() / "program_analysis.json").write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
-    return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]]}
+    return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]],
+            **({"excluded_candidates": value["excluded_candidates"]} if value.get("excluded_candidates") else {})}
 
 
 @recorded

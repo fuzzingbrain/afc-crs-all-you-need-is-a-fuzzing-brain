@@ -380,7 +380,7 @@ def add_commands(sub) -> None:
             c.add_argument("--repository", default="", help="upstream owner/repository")
         if action == "derive":
             c.add_argument("--budget", type=float, default=20, metavar="MINUTES")
-            c.add_argument("--backend", choices=("claude", "codex"))
+            c.add_argument("--backend", choices=("claude", "codex", "local"))
             c.add_argument("-o", "--output", help="new run directory preserving source and analysis")
         if action == "propose":
             c.add_argument("--file", required=True, help="YAML or JSON rule file")

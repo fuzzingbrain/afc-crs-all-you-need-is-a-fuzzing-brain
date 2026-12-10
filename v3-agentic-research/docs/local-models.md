@@ -1,0 +1,116 @@
+# Models on your own computer
+
+FBv3 can use a locally deployed model through its Chat Completions tool-calling
+API. Select `--backend local` to run every role locally. This mode does not need
+a Claude Code or Codex login and does not fall back to a subscription backend.
+The build, fuzzing, reproduction, and report checks stay the same.
+
+## Install and start
+
+From the FBv3 checkout, install the official llama.cpp application:
+
+```sh
+./fbv3.sh model info
+./fbv3.sh model install
+./fbv3.sh model pull
+./fbv3.sh model serve
+```
+
+On Windows, use `./fbv3.ps1 model install`, open a new PowerShell terminal, and
+run `./fbv3.ps1 model pull` and `./fbv3.ps1 model serve`. Keep the server terminal open.
+`model pull` downloads the text-model weights and displays progress; later starts reuse them. Press Ctrl-C to
+stop the server. `model status` lists the loaded model.
+
+The default is Qwen4-35B-A3B Q4_K_M, one request at a time, 16K context, and eight
+CPU threads. Its current GGUF files occupy approximately 33 GB. Allow additional
+RAM for inference, Docker, and the project build. A small FBv3 resource profile
+does not make the model itself smaller. Set `FBV3_MODEL_REPO` to a smaller
+tool-capable GGUF model when your computer cannot fit this one. `model info`
+shows the host's available disk and memory before downloading anything.
+
+A smaller starting point is [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF),
+whose text weights occupy approximately 3.03 GB. Its FBv3 tool-calling preflight
+was tested with an 8 GiB, two-CPU server limit and 16K context. This verifies
+compatibility, not equivalent analysis quality. On macOS/Linux:
+
+```sh
+export FBV3_MODEL_REPO=ggml-org/Qwen3.5-4B-GGUF:Q4_K_M
+./fbv3.sh model pull
+./fbv3.sh model serve
+```
+
+In Windows PowerShell, set
+`$env:FBV3_MODEL_REPO = 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'`, then use the same
+commands with `.\fbv3.ps1`. The model selection affects inference; the normal
+small FBv3 profile still controls build and fuzzer resources.
+
+The model launcher accepts these environment settings:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `FBV3_MODEL_REPO` | `ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M` | Model and quantization |
+| `FBV3_MODEL_BIND` | `127.0.0.1` | Server listening address |
+| `FBV3_MODEL_PORT` | `8080` | Server port |
+| `FBV3_MODEL_CONTEXT` | `16384` | Context tokens |
+| `FBV3_MODEL_THREADS` | `8` | CPU threads |
+
+Extra arguments after `model serve` are forwarded to llama.cpp. See the
+[official model files](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) and
+[llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).
+
+## Connect FBv3
+
+For a native FBv3 installation, the default URL is `http://127.0.0.1:8080/v1`:
+
+```sh
+fbv3 doctor --backend local
+fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 300 -o runs/local-first-scan
+```
+
+The Docker toolbox reaches the host through `host.docker.internal`. On Linux,
+start the model listening on the Docker host gateway address:
+
+```sh
+export FBV3_MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
+./fbv3.sh model serve
+```
+
+Then, in another terminal:
+
+```sh
+./fbv3.sh setup
+./fbv3.sh doctor --backend local
+./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 300 -o runs/local-first-scan
+```
+
+On Docker Desktop, first try the normal loopback listener. If the toolbox cannot
+reach it, choose a host interface reachable from Docker using `FBV3_MODEL_BIND`.
+Use the corresponding firewall settings to restrict access to this computer.
+Windows uses the same commands with `./fbv3.ps1`.
+
+`--local-url URL` overrides the API address. `--local-model ID` selects one of
+the IDs advertised by `/v1/models`; with exactly one loaded model, selection is
+automatic. The URL must address this computer. The same options work for
+`check`, `triage`, and `resume`. Saved task settings preserve the model URL,
+context budget, and output budget:
+
+```json
+{
+  "agents": {
+    "local": {
+      "base_url": "http://127.0.0.1:8080/v1",
+      "model": "",
+      "context_tokens": 16384,
+      "max_output_tokens": 4096,
+      "reasoning_effort": "low"
+    }
+  }
+}
+```
+
+Keep `context_tokens` consistent with the server's allocation. If generation
+hits its output limit, raise `max_output_tokens` while leaving room for the
+prompt and tool results. The preflight makes a real tool call before a scan
+starts; an incompatible model or chat template produces an actionable failure.
+The live page and terminal retain the current role, model activity, remaining
+time, tool execution, and report paths.

@@ -23,7 +23,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from fbv3.config import BACKENDS, AgentsConfig
+from dataclasses import asdict
+from fbv3.config import SUBSCRIPTION_BACKENDS, AgentsConfig
 from fbv3.runtime.session import Session, SessionResult, default_tool_python
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ class AgentPool:
     def backend_for(self, role: str) -> str:
         if role in self.cfg.alternate:
             with self._lock:
-                return BACKENDS[next(self._counters[role]) % 2]
+                return SUBSCRIPTION_BACKENDS[next(self._counters[role]) % 2]
         return self.cfg.roles[role].backend
 
     def _available(self, backend: str) -> bool:
@@ -101,7 +102,8 @@ class AgentPool:
             deadline = min(deadline, self.deadline) if deadline is not None else self.deadline
         limit = int(budget_s) if budget_s else rc.timeout_s
         first = self.backend_for(role)
-        order = [first] + ([b for b in BACKENDS if b != first] if self.cfg.fallback else [])
+        order = [first] + ([b for b in SUBSCRIPTION_BACKENDS if b != first]
+                           if self.cfg.fallback and first != "local" else [])
         backoff = float(self.cfg.rate_limit_backoff_s)
         last: SessionResult | None = None
         failed_startups: set[str] = set()
@@ -158,6 +160,7 @@ class AgentPool:
                     daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=stopped,
+                    **({"local_config": asdict(self.cfg.local)} if backend == "local" else {}),
                 )
                 self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
                 session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
