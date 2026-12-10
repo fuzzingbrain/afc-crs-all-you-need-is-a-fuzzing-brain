@@ -478,11 +478,14 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
                                 "label=fbv3.run=" + delayed_result["run_id"]], timeout=30)
         assert remaining.returncode == 0 and not remaining.stdout.strip()
         run = tmp_path / "first scan"
+        # This successful journey also requires a fresh LLVM export. Leave
+        # room for Docker startup and shutdown on a busy host; the deliberately
+        # undersized budgets above still exercise the incomplete-run contract.
         run_cli("scan", "--project", "zlib", "--image", IMAGE, "--runner-image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
             "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "5",
+            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "15",
             "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
@@ -537,7 +540,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         fixture.rename(tmp_path / "original inputs unavailable")
         continued = tmp_path / "continued scan"
         run_cli("resume", moved, "--mode", "baseline", "--no-triage", "--budget", "20",
-            "--duration", "5", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+            "--duration", "15", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
