@@ -20,11 +20,23 @@ The validator also checks the standard's text-column convention, which the
 JSON schema alone cannot express. Reviewed historical input archives remain
 unchanged; newly generated reports must satisfy the current standard.
 
-The default suite excludes tests that start real Docker containers or paid-for
-subscription sessions. The portable launcher tests execute Bash and PowerShell
+The default suite excludes tests that start real Docker containers, paid-for
+subscription sessions, or a separately installed browser. The portable launcher tests execute Bash and PowerShell
 when those shells are installed. Set `FBV3_TEST_BASH` or
 `FBV3_TEST_POWERSHELL` to require a particular executable; a missing explicitly
 selected shell fails the test instead of silently skipping it.
+
+The browser acceptance opens the actual local live page in Chromium, observes
+a phase change without a web server, checks desktop and phone layouts, and
+follows its final report link. Run it with:
+
+```bash
+python -m pip install playwright==1.65.3
+python -m playwright install --with-deps --only-shell chromium
+python -m pytest -q -m browser
+```
+
+Set `FBV3_TEST_BROWSER_OUTPUT` to retain desktop and phone screenshots.
 
 Test the exact Linux toolbox interpreter and hash-locked dependencies with:
 

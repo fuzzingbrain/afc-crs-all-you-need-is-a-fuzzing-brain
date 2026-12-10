@@ -169,13 +169,14 @@ class IntegrateStage:
         cov_dir = self.ws.path(f"builds/{slug}/checks-{round_no}/coverage")
         build_timeout = pool_timeout(self.pool, self.cfg.build_timeout_s)
         logger.info("%s: building the independent coverage target %s (up to %ds)", slug, binary, build_timeout)
-        cov = build_workspace(
-            base_image=self.cfg.base_image, source_dir=self.source_dir,
-            build_sh=sub["build_sh"], harness_files={sub["harness_path"]: sub["harness_code"]},
-            build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
-            language=self.task.language, run_id=self.run_id, timeout_s=build_timeout,
-            memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
-            allow_network=self.cfg.allow_network, expected_binary=binary, stopped=self.pool.stopped)
+        with self.store.working("build", f"Compile {binary} with coverage", target=slug, sanitizer="coverage"):
+            cov = build_workspace(
+                base_image=self.cfg.base_image, source_dir=self.source_dir,
+                build_sh=sub["build_sh"], harness_files={sub["harness_path"]: sub["harness_code"]},
+                build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
+                language=self.task.language, run_id=self.run_id, timeout_s=build_timeout,
+                memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
+                allow_network=self.cfg.allow_network, expected_binary=binary, stopped=self.pool.stopped)
         if not cov.ok:
             return ({"stage": "coverage_build", "error": cov.error},
                     "The same build.sh must also work for a coverage build (SANITIZER=coverage), "
@@ -252,14 +253,15 @@ class IntegrateStage:
         for san in required_builds(self.task):
             if san in builds:
                 continue
-            extra = build_workspace(
-                base_image=self.cfg.base_image, source_dir=self.source_dir, build_sh=sub["build_sh"],
-                harness_files={sub["harness_path"]: sub["harness_code"]},
-                build_dir=self.ws.path(f"builds/{slug}/checks-{round_no}/{san}"), sanitizer=san,
-                engine="libfuzzer", language=self.task.language, run_id=self.run_id,
-                timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
-                memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
-                allow_network=self.cfg.allow_network, expected_binary=sub["binary"], stopped=self.pool.stopped)
+            with self.store.working("build", f"Compile {sub['binary']} with {san}", target=slug, sanitizer=san):
+                extra = build_workspace(
+                    base_image=self.cfg.base_image, source_dir=self.source_dir, build_sh=sub["build_sh"],
+                    harness_files={sub["harness_path"]: sub["harness_code"]},
+                    build_dir=self.ws.path(f"builds/{slug}/checks-{round_no}/{san}"), sanitizer=san,
+                    engine="libfuzzer", language=self.task.language, run_id=self.run_id,
+                    timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
+                    memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
+                    allow_network=self.cfg.allow_network, expected_binary=sub["binary"], stopped=self.pool.stopped)
             if extra.ok:
                 builds[san] = extra.out_dir
             else:

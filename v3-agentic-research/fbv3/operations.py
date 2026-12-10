@@ -24,6 +24,8 @@ def start(store, kind: str, *, seconds: int = 0, subject: str = "") -> dict:
             store._db.execute("ROLLBACK")
             raise
     store.emit("operation_started", operation_id=value["id"], kind=kind, subject=subject or None)
+    from fbv3.progress import Publisher
+    store._progress_publisher = Publisher(store.run_dir).start()
     return value
 
 
@@ -62,3 +64,7 @@ def finish(store, operation: dict, status: str) -> None:
             store._db.execute("ROLLBACK")
             raise
     store.emit("operation_finished", operation_id=operation["id"], kind=active.get("kind"), status=status)
+    publisher = getattr(store, "_progress_publisher", None)
+    if publisher is not None:
+        publisher.close()
+        store._progress_publisher = None

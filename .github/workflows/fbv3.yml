@@ -104,6 +104,19 @@ jobs:
           if [ -d "$RUNNER_TEMP/fbv3-workspace" ]; then
             v3-agentic-research/fbv3.sh --workspace "$RUNNER_TEMP/fbv3-workspace" --instance fbv3-ci down
           fi
+  browser-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e "./v3-agentic-research[dev]" playwright==1.65.3
+      - run: python -m playwright install --with-deps --only-shell chromium
+      - name: Follow a local live page through a real browser
+        run: python -m pytest -q -m browser
+        working-directory: v3-agentic-research
   docker-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30

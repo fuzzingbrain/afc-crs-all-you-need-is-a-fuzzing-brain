@@ -381,9 +381,10 @@ class DirectedRun:
         remaining = int(self._left())
         if remaining <= 0:
             return [], "stage deadline exhausted"
-        rows, error = coverage.collect_functions(
-            self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
-            corpus_dir="/ws/fuzz/global/corpus", timeout_s=min(timeout_s, remaining))
+        with self.store.working("coverage", f"Measure {self.lg.name} function coverage", target=self.lg.name):
+            rows, error = coverage.collect_functions(
+                self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
+                corpus_dir="/ws/fuzz/global/corpus", timeout_s=min(timeout_s, remaining))
         return self._project_functions(rows), error
 
     def _project_functions(self, rows):
@@ -514,6 +515,7 @@ class DirectedRun:
         minute. Everything it did was in the database and nothing was on the
         screen, which is how a working stage looks identical to a stalled one.
         """
+        self._save_progress()
         if time.monotonic() - self._last_progress < PROGRESS_S:
             return
         self._last_progress = time.monotonic()
@@ -527,6 +529,14 @@ class DirectedRun:
                     sum(1 for v in vhs if v["poc_status"] == "crashed"),
                     self._monitor.new_crashes if self._monitor else 0,
                     int(max(0.0, left)) // 60, int(max(0.0, left)) % 60)
+
+    def _save_progress(self, *, final: dict | None = None) -> None:
+        value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
+                 "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
+                 "coverage_initial": {"functions_total": len(self._fn_rows),
+                    "functions_covered": sum(row.execution_count > 0 for row in self._fn_rows)}, **(final or {})}
+        self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
+                      ("progress:lg:" + self.lg.name, json.dumps(value)))
 
     def _sample_once(self) -> None:
         log, corpus = self.ws.path("fuzz/global/fuzzer.log"), self.ws.path("fuzz/global/corpus")
@@ -931,6 +941,7 @@ class DirectedRun:
             self._prepare()
             coverage_started = time.monotonic()
             summary["coverage_initial"] = self._build_function_index()
+            self._save_progress()
             if self._has_coverage():
                 # Large binaries can take tens of seconds to export even a
                 # tiny corpus. Reserve time based on the export we just ran,
@@ -1010,6 +1021,7 @@ class DirectedRun:
                                    "its remaining inputs are lost", self.lg.name)
             self._deadline = max(self._deadline, completion_deadline)
             summary.update(self._finish())
+            self._save_progress(final=summary)
             if (self.cfg.mode != "baseline" and summary.get("coverage_final_error")
                     and not summary.get("stage_incomplete_reason")):
                 summary["stage_incomplete_reason"] = "required final coverage is unavailable: " + summary["coverage_final_error"]

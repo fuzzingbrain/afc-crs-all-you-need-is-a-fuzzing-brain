@@ -385,6 +385,8 @@ class Runner:
         timer = None
         if task.limits.wall_time_seconds:
             self.pool.deadline = self._deadline if self._deadline is not None else time.monotonic() + task.limits.wall_time_seconds
+            self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES ('deadline_at',?)",
+                          (str(time.time() + max(0, self.pool.deadline - time.monotonic())),))
             def expired():
                 self._budget_expired.set()
                 self.stop.set()
@@ -397,6 +399,8 @@ class Runner:
             timer.start()
         status, end_reason, error = "completed", "", ""
         logger.info("run %s in %s", self.run_id[:12], self.run_dir)
+        from fbv3.progress import Publisher
+        progress = Publisher(self.run_dir).start()
         from fbv3.files import RunStorageGuard
         def storage_low(reason):
             self.stop.set()
@@ -414,10 +418,12 @@ class Runner:
             from fbv3.provenance import pin_runtime_images
             pin_runtime_images(task, self.run_dir, deadline=self.pool.deadline)
             self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(task.to_dict()), self.run_id))
-            ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log",
-                                          timeout_s=pool_timeout(self.pool, 3600))
+            with self.store.working("workspace", "Prepare the analysis container image"):
+                ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log",
+                                              timeout_s=pool_timeout(self.pool, 3600))
             self.shared = Workspace(root=self.run_dir / "shared", run_id=self.run_id, deadline=self.pool.deadline).layout()
-            src = self._source()
+            with self.store.working("source", "Freeze the selected source"):
+                src = self._source()
             from fbv3.provenance import record_source
             source_info = record_source(self.run_dir, src, requested_revision=task.revision,
                                         deadline=self.pool.deadline, stopped=self.stop)
@@ -577,6 +583,7 @@ class Runner:
             try:
                 summary = self._finish(status, end_reason, error)
             finally:
+                progress.close()
                 for sig, previous in self._handlers.items():
                     signal.signal(sig, previous)
         return summary

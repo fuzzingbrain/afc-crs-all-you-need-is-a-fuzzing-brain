@@ -427,7 +427,8 @@ class HarnessStage:
         for san in required_builds(self.task):
             if san in builds:
                 continue
-            result = self._build_final(cand, san, self.ws.path(f"builds/{slug}/required-{round_no}/{san}"))
+            with self.store.working("build", f"Compile {cand['binary']} with {san}", target=slug, sanitizer=san):
+                result = self._build_final(cand, san, self.ws.path(f"builds/{slug}/required-{round_no}/{san}"))
             if result.ok:
                 builds[san] = result.out_dir
             else:

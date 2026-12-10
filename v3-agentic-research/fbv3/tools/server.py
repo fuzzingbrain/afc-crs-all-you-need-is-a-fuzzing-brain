@@ -96,6 +96,16 @@ def recorded(fn):
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         started = time.monotonic()
+        activity = {"tool": fn.__name__, "state": "running", "started_at": time.time()}
+        activity_path = _sdir() / "activity" / (uuid.uuid4().hex + ".json")
+        def publish_activity(value):
+            from fbv3.files import atomic_text
+            try:
+                atomic_text(activity_path, json.dumps(value) + "\n")
+                atomic_text(_sdir() / "activity.json", json.dumps(value) + "\n")
+            except OSError:
+                pass  # A status display must not change the tool's outcome.
+        publish_activity(activity)
         rec = {"ts": _now(), "tool": fn.__name__, "args": kwargs or list(args)}
         try:
             result = fn(*args, **kwargs)
@@ -107,6 +117,12 @@ def recorded(fn):
         finally:
             rec["duration_s"] = round(time.monotonic() - started, 3)
             _append(_sdir() / "mcp_calls.jsonl", rec)
+            publish_activity({**activity, "state": "failed" if "error" in rec else "completed",
+                              "updated_at": time.time(), "elapsed_seconds": rec["duration_s"]})
+            try:
+                activity_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     return wrapper
 

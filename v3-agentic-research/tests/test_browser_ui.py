@@ -1,0 +1,56 @@
+"""Exercise the local page in a real browser, including automatic file refresh."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from fbv3.progress import Publisher
+from fbv3.runtime.process import identity
+from fbv3.store import Store
+
+pytestmark = pytest.mark.browser
+
+
+def test_local_live_page_updates_without_a_server_and_finishes_with_report_links(tmp_path):
+    browser_api = pytest.importorskip("playwright.sync_api")
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("Public parser", {"stages": ["analysis", "integrate", "directed"],
+                                      "limits": {"wall_time_seconds": 120}})
+    store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
+             (json.dumps(identity(os.getpid())),))
+    publisher = Publisher(root, interval=0.1, console_interval=999).start()
+    try:
+        with browser_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1200, "height": 900})
+                requested = []
+                page.on("request", lambda request: requested.append(request.url))
+                page.goto((root / "live.html").as_uri())
+                browser_api.expect(page.get_by_role("heading", name="Prepare", exact=True)).to_be_visible()
+                store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
+                         (json.dumps({"stages": ["analysis"]}),))
+                browser_api.expect(page.get_by_role("heading", name="Understand", exact=True)).to_be_visible(timeout=12000)
+                screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
+                if screenshots:
+                    destination = Path(screenshots)
+                    destination.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(destination / "live-desktop.png"), full_page=True)
+                page.set_viewport_size({"width": 390, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+                if screenshots:
+                    page.screenshot(path=str(destination / "live-mobile.png"), full_page=True)
+                (root / "report.md").write_text("# Public parser report\n")
+                store.end_run("completed")
+                publisher.close()
+                browser_api.expect(page.get_by_role("link", name="Markdown report", exact=True)).to_be_visible(timeout=12000)
+                assert page.locator('meta[http-equiv="refresh"]').count() == 0
+                assert all(url.startswith("file:") for url in requested), requested
+            finally:
+                browser.close()
+    finally:
+        publisher.close()
+        store.close()

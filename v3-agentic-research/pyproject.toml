@@ -17,8 +17,9 @@ testpaths = ["tests"]
 markers = [
   "docker: needs a local Docker daemon and the project images",
   "agent: launches a real claude/codex session (spends subscription quota)",
+  "browser: needs Playwright and its Chromium headless shell",
 ]
-addopts = "-m 'not docker and not agent'"
+addopts = "-m 'not docker and not agent and not browser'"
 
 [build-system]
 requires = ["setuptools>=68"]

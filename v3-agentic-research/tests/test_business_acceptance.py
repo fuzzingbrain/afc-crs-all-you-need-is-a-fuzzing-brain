@@ -151,6 +151,11 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
                 owner = json.loads(db.execute("SELECT value FROM run_metadata WHERE key='orchestrator_process'").fetchone()[0])
             owned_runs.append(active_id)
             assert active_status == "running"
+            live = json.loads(run_cli("watch", run, "--live", "--once", "--json",
+                                      cwd=tmp_path, timeout=30).stdout)
+            assert live["active"] and live["phase"] == "directed"
+            assert live["run_id"] == active_id and live["remaining_seconds"] > 0
+            assert (run / "live.html").is_file() and (run / "progress.json").is_file()
             if operation == "cancel":
                 cancelled = json.loads(run_cli("cancel", run, "--wait", "30", "--json",
                                               cwd=tmp_path, timeout=60).stdout)

@@ -1,0 +1,113 @@
+"""Users can observe real saved work without changing it or exposing tool arguments."""
+
+import json
+import os
+import threading
+import time
+
+import pytest
+
+from fbv3 import cli, progress
+from fbv3.config import ConfigError
+from fbv3.runtime.process import identity
+from fbv3.store import Store
+from fbv3.tools import server
+
+
+def begin(root):
+    store = Store(root)
+    store.start_run("project <script>", {"stages": ["analysis", "integrate", "directed"],
+        "limits": {"wall_time_seconds": 120}})
+    store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
+             (json.dumps(identity(os.getpid())),))
+    return store
+
+
+def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, capsys):
+    absent = tmp_path / "absent"
+    with pytest.raises(ConfigError, match="no run"):
+        progress.snapshot(absent)
+    assert not absent.exists()
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
+                 (json.dumps({"stages": ["analysis", "integrate"]}),))
+        with store.working("build", "Compile parser with coverage", sanitizer="coverage"):
+            assert cli.main(["watch", str(root), "--live", "--once", "--json"]) == 0
+            data = json.loads(capsys.readouterr().out)
+            assert data["phase"] == "integrate" and data["active"]
+            assert data["activities"][0]["label"] == "Compile parser with coverage"
+            assert 0 < data["remaining_seconds"] <= 120
+        assert not progress.snapshot(root)["activities"]
+        assert "activity_finished" in (root / "events.jsonl").read_text()
+    finally:
+        store.close()
+
+
+def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    store = begin(root)
+    session = root / "shared/sessions/example"
+    session.mkdir(parents=True)
+    store.start_session("example", "integrator", "codex", "integrate", "parse", str(session))
+    monkeypatch.setattr(server, "CTX", {"session_dir": str(session)})
+    entered, finish = threading.Event(), threading.Event()
+
+    @server.recorded
+    def build_project(private_argument):
+        entered.set()
+        assert finish.wait(5)
+        return {"ok": True}
+
+    thread = threading.Thread(target=lambda: build_project("private source and credentials"))
+    thread.start()
+    try:
+        assert entered.wait(5)
+        value = progress.snapshot(root)
+        assert value["sessions"][0]["activity"]["state"] == "running"
+        assert "Compile the project" in progress.working_text(value)
+        assert "private source and credentials" not in json.dumps(value)
+        assert "&lt;script&gt;" in progress.render_html(value)
+        assert '<script>project' not in progress.render_html(value)
+    finally:
+        finish.set()
+        thread.join(timeout=5)
+        store.close()
+    assert not list((session / "activity").glob("*.json"))
+    assert json.loads((session / "activity.json").read_text())["state"] == "completed"
+
+
+def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
+    root = tmp_path / "run"
+    store = begin(root)
+    publisher = progress.Publisher(root, interval=0.02, console_interval=999).start()
+    try:
+        initial = json.loads((root / "progress.json").read_text())
+        assert initial["active"] and 'http-equiv="refresh"' in (root / "live.html").read_text()
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
+                 (json.dumps({"stages": ["directed"]}),))
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+                 (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
+                              "coverage_initial": {"functions_covered": 5, "functions_total": 11}}),))
+        store.add_coverage("parser", 1, exec_s=120, corpus=7, functions_covered=6)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            data = json.loads((root / "progress.json").read_text())
+            if data["phase"] == "directed" and data["targets"]:
+                break
+            time.sleep(0.01)
+        else:
+            pytest.fail("live page did not receive the new phase")
+        assert data["targets"][0]["analysed"] == 3
+        assert data["targets"][0]["functions_covered"] == 6
+        assert data["targets"][0]["corpus"] == 7
+        (root / "report.md").write_text("# Saved report\n")
+        store.end_run("completed")
+    finally:
+        publisher.close()
+        store.close()
+    data = json.loads((root / "progress.json").read_text())
+    page = (root / "live.html").read_text()
+    assert not data["active"] and data["status"] == "completed"
+    assert 'http-equiv="refresh"' not in page and 'href="report.md"' in page

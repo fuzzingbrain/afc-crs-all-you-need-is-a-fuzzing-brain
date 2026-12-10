@@ -18,6 +18,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 
@@ -98,6 +99,7 @@ class Store:
         self.path = self.run_dir / "fbv3.sqlite"
         self.events = self.run_dir / "events.jsonl"
         self._lock = threading.RLock()
+        self._progress_publisher = None
         self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -115,6 +117,9 @@ class Store:
                         (self.original_directory,))
 
     def close(self) -> None:
+        if self._progress_publisher is not None:
+            self._progress_publisher.close()
+            self._progress_publisher = None
         with self._lock:
             self._db.close()
 
@@ -133,6 +138,19 @@ class Store:
         line = json.dumps(rec, default=str, ensure_ascii=False) + "\n"
         with self._lock, self.events.open("a", encoding="utf-8") as fh:
             fh.write(line)
+
+    @contextmanager
+    def working(self, kind: str, label: str, **fields: Any):
+        """Expose an orchestrator-owned operation until its real work ends."""
+        key = "activity:" + uuid.uuid4().hex
+        value = {"kind": kind, "label": label, "started_at": _now(), **fields}
+        self._x("INSERT INTO run_metadata(key,value) VALUES (?,?)", (key, json.dumps(value)))
+        self.emit("activity_started", **value)
+        try:
+            yield
+        finally:
+            self._x("DELETE FROM run_metadata WHERE key=?", (key,))
+            self.emit("activity_finished", kind=kind, label=label)
 
     def record_refusal(self, detail: dict) -> None:
         self._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('provider_refusal',?)",

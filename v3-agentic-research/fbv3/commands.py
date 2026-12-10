@@ -146,6 +146,19 @@ def watch(args) -> int:
     if args.interval <= 0:
         raise ConfigError("--interval must be positive")
     path = Path(args.run_dir)
+    if args.live:
+        from fbv3 import progress
+        while True:
+            value = progress.snapshot(path)
+            if args.json:
+                print(json.dumps(value, default=str), flush=True)
+            else:
+                if sys.stdout.isatty():
+                    print("\033[2J\033[H", end="")
+                print(progress.render(value), flush=True)
+            if args.once or not value["active"]:
+                return 0
+            time.sleep(args.interval)
     while True:
         summary = report.load(path)
         if not summary:
@@ -252,6 +265,7 @@ def add_commands(sub) -> None:
     p.add_argument("run_dir")
     p.add_argument("--interval", type=float, default=5)
     p.add_argument("--once", action="store_true", help="print the current status and return immediately")
+    p.add_argument("--live", action="store_true", help="show current work, active tools, deadlines, and measured target progress")
     p.add_argument("--compact", action="store_true", help="show status, counts, active sessions, and finding decisions without full report evidence")
     p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
     p.set_defaults(func=watch)
