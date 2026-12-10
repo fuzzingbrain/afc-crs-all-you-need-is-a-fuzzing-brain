@@ -138,7 +138,9 @@ def test_a_filter_copied_from_the_project_is_still_the_agents_to_remove():
 
 
 @pytest.mark.parametrize("comment", ["/* avoid overflow wrap */",
-    "/* Bound harness-only scratch allocation to prevent OOM. */"])
+    "/* Bound harness-only scratch allocation to prevent OOM. */",
+    "/* Avoid arithmetic overflow when computing capacity for input storage. */",
+    "/* Avoid overflow across chunk boundaries in input. */"])
 def test_harness_internal_protection_needs_review_without_a_false_input_filter(comment):
     findings = static_findings(comment + "\n" + GOOD)
     assert not of(findings, "P6", "error")

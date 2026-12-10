@@ -113,7 +113,9 @@ _AVOIDING = re.compile(
     r"rejecting|guard|guards|bound|bounds|bounding|limit|limits|cap|caps)\b[^.;]{0,100}?"
     r"(stack (?:exhaustion|overflow)|unbounded recursion|deep(?:ly nested| recursion)|recursion depth|"
     r"nesting depth|overflow|crash(?:es|ing)?|out-of-memory|\boom\b|timeout|hang)", re.I)
-_RESTRICTION = r"(?:skip\w*|reject\w*|filter\w*|clamp\w*|limit\w*|bound\w*|cap\w*|truncat\w*)"
+_RESTRICTION = (r"(?:skip(?:s|ped|ping)?|reject(?:s|ed|ing)?|filter(?:s|ed|ing)?|"
+                r"clamp(?:s|ed|ing)?|limit(?:s|ed|ing)?|bound(?:s|ed|ing)?|"
+                r"cap(?:s|ped|ping)?|truncat(?:e|es|ed|ing|ion))")
 _INPUT_RESTRICTION = re.compile(
     rf"\b{_RESTRICTION}\b[^.;]{{0,80}}\b(?:input|payload|document)s?\b|"
     rf"\b(?:input|payload)s?\s+(?:size|length|depth)\b[^.;]{{0,40}}\b{_RESTRICTION}\b|"
