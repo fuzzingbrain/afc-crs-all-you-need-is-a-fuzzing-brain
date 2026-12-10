@@ -237,6 +237,40 @@ def test_imported_corpora_deduplicate_and_remain_independent(tmp_path):
         import_directories([b], out)
 
 
+def test_seed_import_repairs_an_interrupted_or_modified_saved_copy(tmp_path):
+    import hashlib
+    source, corpus = tmp_path / "source", tmp_path / "corpus"
+    source.mkdir()
+    corpus.mkdir()
+    original = b"complete customer input\n" * 10000
+    (source / "seed").write_bytes(original)
+    target = corpus / ("import-" + hashlib.sha256(original).hexdigest())
+    target.write_bytes(original[:100])
+    assert import_directories([source], corpus) == 1
+    assert target.read_bytes() == original
+    assert import_directories([source], corpus) == 0
+    assert {path.name for path in corpus.iterdir()} == {target.name}
+    assert not list(tmp_path.glob(".fbv3-seed-*"))
+
+
+def test_seed_import_publishes_only_complete_inputs_when_interrupted(tmp_path, monkeypatch):
+    import os
+    source, corpus = tmp_path / "source", tmp_path / "corpus"
+    source.mkdir()
+    (source / "seed").write_bytes(b"complete customer input")
+    replace = os.replace
+    def interrupted(before, after):
+        assert Path(before).parent == corpus.parent and not list(corpus.iterdir())
+        raise InterruptedError("customer stopped during import")
+    monkeypatch.setattr(os, "replace", interrupted)
+    with pytest.raises(InterruptedError):
+        import_directories([source], corpus)
+    assert not list(corpus.iterdir()) and not list(tmp_path.glob(".fbv3-seed-*"))
+    monkeypatch.setattr(os, "replace", replace)
+    assert import_directories([source], corpus) == 1
+    assert next(corpus.iterdir()).read_bytes() == b"complete customer input"
+
+
 def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
     root = tmp_path / "old"
     rid = previous_run(root)
