@@ -263,6 +263,7 @@ for i in $(seq 1 120); do : > /scratch/corpus/$i; done
 
 def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     """The level-zero compressor is reached only by the full late input."""
+    import hashlib
     import json
 
     from fbv3.fuzz.coverage import export_script, parse_export
@@ -278,7 +279,7 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     probe = _OneOff(IMAGE, result.out_dir, RUN_ID, corpus, 1024, 1)
     def measure(name):
         replay = probe.exec(["bash", "-lc", export_script("/cov/" + result.binary, "/corpus",
-            "/ws/coverage/" + name, max_inputs=2, replay_seconds=60)], timeout=120)
+            "/ws/coverage/" + name, max_inputs=2, replay_seconds=60, cumulative=True)], timeout=120)
         assert replay.returncode == 0, replay.stderr.decode(errors="replace")
         metadata = next(json.loads(line.partition("=")[2]) for line in replay.stderr.decode().splitlines()
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
@@ -287,6 +288,8 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
         before, first = measure("first")
         assert before["deflate_slow"] > 0 and before["deflate_stored"] == 0
         assert first["selected"] == 2 and first["available"] == 6 and first["replay_complete"]
+        original_sha = hashlib.sha256((Path(result.out_dir) / result.binary).read_bytes()).hexdigest()
+        assert first["binary_sha256"] == original_sha and first["cache_saved"] and not first["cache_reused"]
         late = corpus / "late-input"
         original = b"A" * 12000 + b"\x00"
         late.write_bytes(original)
@@ -295,6 +298,35 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
         assert after["deflate_stored"] > 0, "coverage omitted or truncated the full late input"
         assert second["selected"] == 2 and second["available"] == 7 and second["max_size"] == len(original)
         assert second["replay_complete"] and late.read_bytes() == original
+        assert second["cache_reused"] and second["binary_sha256"] == original_sha
+        for path in corpus.glob("seed-*"):
+            path.unlink()
+        reduced, third = measure("reduced")
+        assert third["selected"] == 1 and third["cache_reused"]
+        assert reduced["deflate_slow"] > 0 and reduced["deflate_stored"] > 0, "corpus rotation lost previous execution evidence"
+        caches = list(probe.prof.glob("profile-*.profdata"))
+        assert len(caches) == 1
+        caches[0].write_bytes(b"interrupted or incompatible saved profile")
+        repaired, fourth = measure("repair")
+        assert not fourth["cache_reused"] and fourth["cache_saved"]
+        assert repaired["deflate_slow"] == 0 and repaired["deflate_stored"] > 0
+        # A rebuilt harness remains a valid caller of unchanged upstream zlib.
+        # Its old profile must not be reused, even at the same container path.
+        rebuilt = build(tmp_path / "rebuilt", harness.replace("data[size - 1] % 10", "0"), sanitizer="coverage")
+        assert rebuilt.ok and rebuilt.binary == result.binary, rebuilt.feedback()
+        probe.cov_out = Path(rebuilt.out_dir).resolve()
+        rebuilt_sha = hashlib.sha256((probe.cov_out / rebuilt.binary).read_bytes()).hexdigest()
+        assert rebuilt_sha != original_sha
+        fresh, fifth = measure("rebuilt")
+        assert fifth["binary_sha256"] == rebuilt_sha and not fifth["cache_reused"] and fifth["generation"] == 1
+        assert fresh["deflate_slow"] == 0 and fresh["deflate_stored"] > 0
+        assert len(list(probe.prof.glob("profile-*.profdata"))) == 1
+        blocked_cache, = probe.prof.glob("profile-*.profdata")
+        blocked_cache.unlink()
+        blocked_cache.mkdir()
+        uncached, sixth = measure("cache-unavailable")
+        assert not sixth["cache_saved"] and not sixth["cache_reused"]
+        assert uncached["deflate_stored"] > 0, "an unavailable optional cache discarded valid measured coverage"
     finally:
         probe.cleanup()
 

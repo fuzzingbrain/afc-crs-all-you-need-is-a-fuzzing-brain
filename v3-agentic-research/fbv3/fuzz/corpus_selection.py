@@ -15,13 +15,13 @@ import tempfile
 from pathlib import Path
 
 
-def select(corpus: Path, destination: Path, state_path: Path, limit: int) -> dict:
+def select(corpus: Path, destination: Path, state_path: Path, limit: int, identity: str = "") -> dict:
     limit = max(1, int(limit))
     try:
         state = json.loads(state_path.read_text())
         generation = max(0, int(state["generation"])) + 1
         previous = state["files"]
-        if not isinstance(previous, dict):
+        if not isinstance(previous, dict) or state.get("identity", "") != identity:
             raise ValueError("invalid selection state")
     except (OSError, ValueError, TypeError, KeyError):
         generation, previous = 1, {}
@@ -61,7 +61,7 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int) -> dic
     descriptor, temporary = tempfile.mkstemp(prefix=".selection-", dir=state_path.parent)
     try:
         with os.fdopen(descriptor, "w") as stream:
-            json.dump({"generation": generation, "files": current}, stream, separators=(",", ":"))
+            json.dump({"generation": generation, "identity": identity, "files": current}, stream, separators=(",", ":"))
         os.replace(temporary, state_path)
     finally:
         Path(temporary).unlink(missing_ok=True)
@@ -70,5 +70,6 @@ def select(corpus: Path, destination: Path, state_path: Path, limit: int) -> dic
 
 
 if __name__ == "__main__":
-    result = select(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]))
+    result = select(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]),
+                    sys.argv[5] if len(sys.argv) > 5 else "")
     print(json.dumps(result, separators=(",", ":")))

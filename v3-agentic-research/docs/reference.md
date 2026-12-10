@@ -87,6 +87,10 @@ priority; the remaining corpus rotates by its last selection so large corpora
 do not permanently hide later inputs. Batch replay preserves the largest selected
 input's full length. Live status identifies a partial corpus sample or an
 unfinished replay, and the measured coverage remains separate from those limits.
+Measurements retain a merged LLVM profile for the exact coverage binary, so
+corpus rotation or minimization does not erase paths already executed. A rebuilt
+binary starts a fresh profile and corpus rotation; incompatible saved profiles
+are replaced by a fresh measured replay.
 File-local functions with the same name are tracked separately by source file,
 including when completed analysis is reused after a continuation.
 `watch --compact --json` emits concise status snapshots with counts,

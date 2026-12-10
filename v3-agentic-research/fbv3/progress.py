@@ -351,6 +351,8 @@ def exploration_text(target: dict) -> str:
     if label and type(replay.get("selected")) is int and type(replay.get("available")) is int:
         if replay["selected"] < replay["available"]:
             label += f" · coverage sample {replay['selected']}/{replay['available']} inputs"
+        if replay.get("cumulative") and (replay.get("cache_reused") or replay["selected"] < replay["available"]):
+            label += " · cumulative measured coverage"
         if replay.get("replay_complete") is False:
             label += " · replay time limit reached"
     return label

@@ -60,3 +60,15 @@ def test_container_selector_is_standalone_and_keeps_full_large_inputs(tmp_path):
                             capture_output=True, text=True, timeout=10, check=True, cwd=tmp_path)
     assert json.loads(result.stdout)["max_size"] == len(payload)
     assert [path.read_bytes() for path in destination.iterdir()] == [payload]
+
+
+def test_rebuilt_coverage_binary_starts_its_own_corpus_rotation(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    for number in range(4):
+        (corpus / str(number)).write_bytes(bytes([number]))
+    state = tmp_path / "state.json"
+    assert select(corpus, tmp_path / "first", state, 2, "binary-one")["generation"] == 1
+    assert select(corpus, tmp_path / "second", state, 2, "binary-one")["generation"] == 2
+    assert select(corpus, tmp_path / "rebuilt", state, 2, "binary-two")["generation"] == 1
+    assert json.loads(state.read_text())["identity"] == "binary-two"

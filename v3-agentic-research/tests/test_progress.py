@@ -112,11 +112,13 @@ def test_large_corpus_sampling_limits_are_visible_to_the_user(tmp_path):
     try:
         store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
             (json.dumps({"lg": "parser", "exploration": {"coverage_agent": "ready",
-                "corpus_replay": {"selected": 4000, "available": 7000, "replay_complete": False}}}),))
+                "corpus_replay": {"selected": 4000, "available": 7000, "replay_complete": False,
+                                  "cumulative": True, "cache_reused": True}}}),))
         value = progress.snapshot(root)
         for shown in (progress.render(value), progress.render_html(value)):
             assert "coverage sample 4000/7000 inputs" in shown
             assert "replay time limit reached" in shown
+            assert "cumulative measured coverage" in shown
     finally:
         store.close()
 

@@ -51,10 +51,11 @@ class FunctionRow:
 
 
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
-                  replay_seconds: int = 300) -> str:
+                  replay_seconds: int = 300, *, cumulative: bool = False) -> str:
     selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
     key = hashlib.sha256((coverage_binary + "\0" + corpus_dir).encode()).hexdigest()[:16]
     selection_state = str(PurePosixPath(prof_dir).parent / ("selection-" + key + ".json"))
+    cache_base = str(PurePosixPath(prof_dir).parent / ("profile-" + key))
     return f"""
 set -e
 export PATH=/ws/out/llvm:$PATH
@@ -62,17 +63,28 @@ binary={shlex.quote(coverage_binary)}
 corpus={shlex.quote(corpus_dir)}
 prof={shlex.quote(prof_dir)}
 selection_state={shlex.quote(selection_state)}
+cache_base={shlex.quote(cache_base)}
+cumulative={str(bool(cumulative)).lower()}
 rm -rf "$prof" && mkdir -p "$prof"
 trap 'rm -rf "$prof"' EXIT
 : > "$prof/empty_input"
 deadline=$((SECONDS + {max(1, int(replay_seconds))}))
+binary_sha=""
+cache_reused=false
+cache_saved=false
+if [ "$cumulative" = true ]; then
+  binary_sha=$(sha256sum <"$binary")
+  binary_sha=${{binary_sha%% *}}
+  [[ "$binary_sha" =~ ^[0-9a-f]{{64}}$ ]]
+  cache="$cache_base-$binary_sha.profdata"
+fi
 # LLVM's online merge pool keeps one profile per instrumented module instead
 # of retaining a full profile for every corpus input. Its runtime locks also
 # make this safe when an instrumented target creates child processes.
 export LLVM_PROFILE_FILE="$prof/replay-%m.profraw"
 # Share a fair selection between the batch and individual replay paths. The
 # state records scheduling only; LLVM remains the source of coverage evidence.
-python3 - "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} >"$prof/selection.json" <<'FBV3_CORPUS_SELECTION'
+python3 - "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} "$binary_sha" >"$prof/selection.json" <<'FBV3_CORPUS_SELECTION'
 {selector}
 FBV3_CORPUS_SELECTION
 max_len=$(python3 -c 'import json,sys; print(max(1,json.load(open(sys.argv[1]))["max_size"]))' "$prof/selection.json")
@@ -96,14 +108,47 @@ if [ "$batch_ok" = false ]; then
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replay_complete"]=sys.argv[2]=="true" or int(sys.argv[3])==d["selected"]; print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i"
 timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
-llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
+llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/fresh.profdata"
+if [ "$cumulative" = true ] && [ -f "$cache" ] && [ ! -L "$cache" ]; then
+  if llvm-profdata merge -num-threads=1 -sparse "$cache" "$prof/fresh.profdata" -o "$prof/merged.profdata" 2>"$prof/cache.err"; then
+    cache_reused=true
+  else
+    echo "previous coverage profile could not be merged; using this replay:" >&2
+    cat "$prof/cache.err" >&2
+  fi
+fi
+if [ "$cache_reused" = false ]; then
+  mv "$prof/fresh.profdata" "$prof/merged.profdata"
+fi
 # LLVM's host CPU autodetection can exceed a container's CPU and memory limits.
 llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\
   "$binary" 2>"$prof/export.err" \\
   || {{ echo "demangling export failed:" >&2; cat "$prof/export.err" >&2; \\
        llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions "$binary"; }}
+if [ "$cumulative" = true ]; then
+  after_sha=$(sha256sum <"$binary")
+  after_sha=${{after_sha%% *}}
+  if [ "$after_sha" != "$binary_sha" ]; then
+    echo "coverage binary changed during measurement" >&2
+    exit 1
+  fi
+  previous_sha=""
+  if [ -f "$cache_base.current" ] && [ ! -L "$cache_base.current" ]; then
+    read -r previous_sha <"$cache_base.current" || true
+  fi
+  if mv -T "$prof/merged.profdata" "$cache"; then
+    cache_saved=true
+    if printf '%s\\n' "$binary_sha" >"$prof/current" && mv -T "$prof/current" "$cache_base.current"; then
+      if [[ "$previous_sha" =~ ^[0-9a-f]{{64}}$ ]] && [ "$previous_sha" != "$binary_sha" ]; then
+        rm -f "$cache_base-$previous_sha.profdata" || true
+      fi
+    fi
+  else
+    echo "could not retain cumulative coverage; current measurement remains valid" >&2
+  fi
+fi
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replay_complete"]=sys.argv[2]=="true" or int(sys.argv[3])==d["selected"]; d.update(cumulative=sys.argv[4]=="true",cache_reused=sys.argv[5]=="true",cache_saved=sys.argv[6]=="true",binary_sha256=sys.argv[7]); print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i" "$cumulative" "$cache_reused" "$cache_saved" "$binary_sha"
 """
 
 DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
@@ -262,7 +307,8 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
     prof_dir = f"/ws/coverage/prof-{uuid.uuid4().hex[:12]}"
     timeout_s = max(1, int(timeout_s))
     started = time.monotonic()
-    script = export_script(coverage_binary, corpus_dir, prof_dir, replay_seconds=max(1, int(timeout_s * 0.7)))
+    script = export_script(coverage_binary, corpus_dir, prof_dir,
+                           replay_seconds=max(1, int(timeout_s * 0.7)), cumulative=True)
     res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     if res.returncode != 0:
         resource_hint = ("INFRA: the coverage process received SIGKILL. Check the container's memory limit and logs; "
