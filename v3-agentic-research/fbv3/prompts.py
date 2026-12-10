@@ -63,7 +63,12 @@ AddressSanitizer finds MEMORY SAFETY bugs:
   in a size computation (small allocation, large write), signed/unsigned
   confusion in a bounds check
 UndefinedBehaviorSanitizer (when enabled) also reports signed overflow, bad
-shifts and misaligned accesses. Timeouts and plain exits are NOT sanitizer bugs."""
+shifts and misaligned accesses. Optional integer instrumentation can also
+report defined unsigned wrapping. Establish the operand declarations, integer
+promotions and active build configuration before reasoning about a range or
+overflow. A wrapping counter is not itself a memory-safety bug; trace any bad
+allocation size, length, index or other concrete consequence. Timeouts and
+plain exits are NOT sanitizer bugs."""
 
 
 def _harness_block(harness: dict[str, str]) -> str:
@@ -529,11 +534,22 @@ yourself out of it -- but only real memory operations, not style.
 
 Steps:
 1. From the harness above, know how input reaches this function.
-2. Read the function and, as needed, its callers and callees in /src.
+2. Read the function and, as needed, its callers and callees in /src. Check
+   the actual declarations and relevant build macros before making claims
+   about integer width, signedness, conversions, pointer ownership or capacity.
+   Cite those declarations and the guards that establish the claimed range;
+   do not infer a field's type from a nearby variable or assume a caller invariant.
+   Trace complete caller/callee state transitions, including loop conditions,
+   helper updates, the caller's increment and exit. Establish buffer/index
+   conventions from the public contract, upstream examples or tests. When a
+   small execution can settle a claimed path or loop, use the existing target
+   or a focused public-API probe against unchanged source and record the result.
 3. For each memory operation that could fail (write, copy, read, allocation,
    free, index, size arithmetic), decide whether input can make it go wrong. If
    yes, and you are not sure it is safe, call `submit_vh`. One function can
-   have several VHs.
+   have several VHs. Put operations whose guards and caller proof establish
+   safety in the assessment. Keep unresolved reachability assumptions explicit
+   in each VH; distinguish executed evidence from a remaining hypothesis.
 4. Finish with `submit_assessment`. Use status complete only after examining
    the relevant operations and input paths; cite the source lines inspected.
    If time or evidence is insufficient, use incomplete and record what remains.
@@ -570,7 +586,13 @@ Steps:
    tells you whether an input reaches a function/line and whether it crashes;
    `run_target` runs one input. Check whether the dangerous condition is
    satisfiable from the input, or guarded before the sink -- most false
-   positives die here.
+   positives die here. Independently check the relevant type declarations,
+   integer promotions, active build macros and caller contract; do not inherit
+   the finder's type or range assumptions. Defined unsigned wrapping matters
+   when it leads to an evidenced bad size, index or other concrete consequence.
+   Trace the complete caller/callee control flow, including loop increments and
+   exits, and check claimed index conventions against the upstream API. Use a
+   focused execution when it can resolve the disputed condition cheaply.
 3. Make ONE `submit_verdict` call with everything: score, evidence (facts for
    and against, each with file:line or a probe result), verification_notes and
    poc_guidance (how to trigger it, with ONE `def generate(variant) -> bytes`
@@ -887,7 +909,12 @@ security_consequence, feasibility. Each needs verdict pass|fail|unknown,
 evidence, and exact file:line citations under /src or the supplied bundle.
 Inspect documented limits, validation, process isolation and recovery before
 claiming a denial of service; distinguish failure of a disposable local process
-from an evidenced availability impact. A memory-safety fault on an authentic
+from an evidenced availability impact. Inspect the actual operand types and
+build flags for integer reports. An optional unsigned-overflow sanitizer can
+abort on defined C/C++ wrapping; establish a supported-production consequence
+rather than treating that instrumentation-induced exit as an impact. Wrapping
+that causes an invalid allocation size, memory access or other evidenced
+security consequence still matters. A memory-safety fault on an authentic
 attacker-controlled path can be credible without a weaponized exploit. Do not
 claim code execution, data disclosure, or privilege gain from a crash alone.
 Use invalid_memory_read for an evidenced out-of-bounds, stale, or uninitialized
