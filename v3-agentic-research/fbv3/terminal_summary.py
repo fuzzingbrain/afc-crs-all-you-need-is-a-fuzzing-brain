@@ -101,7 +101,8 @@ def data(summary: dict) -> dict:
                         "planned": group.get("functions_queued"), "reused": group.get("functions_reused", 0),
                         "functions_covered": covered.get("functions_covered"), "functions_total": total,
                         "branches_covered": covered.get("branches_covered"), "branches_total": covered.get("branches_total"),
-                        "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs")})
+                        "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs"),
+                        "exploration": group.get("exploration") or {}})
     editable = bool(root and (root / "fbv3.sqlite").is_file() and not summary.get("exported_findings"))
     if editable and summary.get("status") != "running" and not operation.get("running"):
         from fbv3.display import absolute_path, cli_command

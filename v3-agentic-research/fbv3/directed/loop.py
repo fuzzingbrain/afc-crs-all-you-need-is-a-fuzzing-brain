@@ -193,6 +193,9 @@ class DirectedRun:
         self._pending_coverage_push: tuple[str, tuple, float] | None = None
         self._last_coverage_gain = now
         self._last_breaker_analysed = 0
+        self._baseline_reason = ""
+        self._exploration_started = False
+        self._exploration_complete = False
         self._queued_fns: set[str] = set()
         self._seen_reachable: set[tuple[str, str]] = set()
         self._analysed_fns: set[str] = set()
@@ -627,12 +630,28 @@ class DirectedRun:
     def _save_progress(self, *, final: dict | None = None) -> None:
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
+                 "exploration": self._exploration_progress(),
                  "coverage_initial": {"functions_total": len(self._fn_rows),
                     "functions_covered": sum(row.execution_count > 0 for row in self._fn_rows),
                     "branches_total": sum(row.branches_total for row in self._fn_rows),
                     "branches_covered": sum(row.branches_covered for row in self._fn_rows)}, **(final or {})}
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
+
+    def _exploration_progress(self) -> dict:
+        with self._lock:
+            state = ("completed" if self._exploration_complete else
+                     "preparing" if not self._exploration_started else
+                     "baseline" if self._baseline_reason or self.cfg.mode != "directed" else
+                     "disabled" if not self.cfg.breaker else
+                     "no_coverage" if self.index_source != "coverage" else
+                     "measuring" if self._pending_coverage_push is not None else
+                     "paused" if self.cfg.breaker_stagnant_rounds and
+                         self._breaker_no_progress >= self.cfg.breaker_stagnant_rounds else "ready")
+            return {"mode": self.cfg.mode, "coverage_agent": state,
+                    "baseline_reason": self._baseline_reason, "coverage_pushes": self._breaker_runs,
+                    "stagnant_rounds": self._breaker_no_progress,
+                    "seconds_since_coverage_gain": round(max(0, time.monotonic() - self._last_coverage_gain), 1)}
 
     def _sample_once(self) -> None:
         log, corpus = self.ws.path("fuzz/global/fuzzer.log"), self.ws.path("fuzz/global/corpus")
@@ -1183,6 +1202,8 @@ class DirectedRun:
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzer initialization"
                 logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
                 return summary
+            self._exploration_started = True
+            self._save_progress()
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
             sampler.start()
             if self.cfg.mode != "directed" and self._has_coverage():
@@ -1209,6 +1230,8 @@ class DirectedRun:
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
                 if self._fuzzers and self._left() > 0:
+                    self._baseline_reason = "remaining_time"
+                    self._save_progress()
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
                                 self.lg.name, self._left())
                     while self._left() > 0:
@@ -1228,6 +1251,8 @@ class DirectedRun:
                                    "its remaining inputs are lost", self.lg.name)
             self._deadline = max(self._deadline, completion_deadline)
             summary.update(self._finish())
+            self._exploration_complete = True
+            summary["exploration"] = self._exploration_progress()
             self._save_progress(final=summary)
             if (self.cfg.mode != "baseline" and summary.get("coverage_final_error")
                     and not summary.get("stage_incomplete_reason")):

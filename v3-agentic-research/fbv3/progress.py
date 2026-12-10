@@ -258,6 +258,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
+                "exploration": item.get("exploration") or {},
                 "history": [{key: sample[key] for key in ("t", "functions_covered", "edges")} for sample in reversed(samples)]})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []
         from fbv3.ui import entry_plan
@@ -324,7 +325,29 @@ def working_text(value: dict) -> str:
         if session.get("elapsed_seconds") is not None:
             detail += " (" + duration(session["elapsed_seconds"]) + " in this session)"
         parts.append(f"{role_label(session['role'])} ({session['backend']}) / {session.get('subject') or 'project'}: {detail}")
+    if not parts and value.get("active") and value.get("phase") == "directed":
+        parts = [target["name"] + ": " + exploration_text(target) for target in value.get("targets") or []
+                 if exploration_text(target) and (target.get("exploration") or {}).get("coverage_agent") != "completed"]
     return "; ".join(parts) or value.get("description") or "Waiting for the next step"
+
+
+def exploration_text(target: dict) -> str:
+    work = target.get("exploration") or {}
+    state = work.get("coverage_agent")
+    labels = {"preparing": "Preparing the corpus, coverage index, and fuzzers",
+              "ready": "Fuzzers run while reachable code is analysed",
+              "measuring": "Fuzzers running; measuring the coverage exploration result",
+              "paused": "Fuzzers running; coverage exploration waits for newly reached code",
+              "disabled": "Fuzzers running; coverage exploration disabled",
+              "no_coverage": "Waiting for measured code coverage",
+              "baseline": "Fuzzers running with the remaining time" if work.get("baseline_reason") == "remaining_time" else "Baseline fuzzing",
+              "completed": "Exploration finished"}
+    label = labels.get(state, "")
+    if label and work.get("coverage_pushes"):
+        label += f" · {work['coverage_pushes']} coverage pass(es)"
+    if state == "paused":
+        label += f" · {work.get('stagnant_rounds', 0)} without new coverage"
+    return label
 
 
 def status_text(value: dict) -> str:
@@ -358,6 +381,8 @@ def render(value: dict) -> str:
               f"{metric(t.get('functions_covered'))}/{metric(t.get('functions_total'))}",
               f"{metric(t.get('branches_covered'))}/{metric(t.get('branches_total'))}",
               metric(t.get("corpus")), metric(t.get("exec_s"))] for t in value["targets"]], (22, 10, 13, 13, 8, 10)))
+        lines.extend("Exploration " + _clean(t["name"]) + ": " + _clean(exploration_text(t))
+                     for t in value["targets"] if exploration_text(t))
         if any(t.get("reused") for t in value["targets"]):
             lines.append("Analysed includes completed work reused from the identical saved binary.")
     if value["findings"]:
@@ -390,7 +415,9 @@ def render_html(value: dict) -> str:
     active = ''.join('<li><div class="agent-heading"><strong>' + text(role_label(s["role"]) + ' · ' + s["backend"])
         + '</strong><small>' + text(duration(s["elapsed_seconds"]) + " in session") + '</small></div><div class="agent-work"><span>'
         + text(s.get("subject") or "Project") + '</span><span class="agent-action">' + text(session_activity(s)) + '</span></div></li>' for s in value["sessions"])
-    targets = ''.join(f'<tr><td>{text(t["name"])}</td><td>{text(analysis_counts(t)[0])} / {text(analysis_counts(t)[1])}'
+    targets = ''.join(f'<tr><td>{text(t["name"])}'
+        + ('<br><small>' + text(exploration_text(t)) + '</small>' if exploration_text(t) else '')
+        + f'</td><td>{text(analysis_counts(t)[0])} / {text(analysis_counts(t)[1])}'
         + (f'<br><small>{text(t["reused"])} reused</small>' if t.get("reused") else '') + '</td>'
         f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
     trends = ''.join(chart(target) for target in value["targets"])

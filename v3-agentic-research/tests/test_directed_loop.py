@@ -469,7 +469,9 @@ def test_function_limit_does_not_replace_already_started_analysis(tmp_path):
 
 def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_path, monkeypatch):
     from dataclasses import replace
+    from fbv3 import progress
     run, pool, store = make(tmp_path, breaker=True)
+    run._exploration_started = True
     row = FunctionRow("parse", "/src/parser.c", 1, 90, 10,
                       regions_total=12, regions_covered=5, branches_total=8, branches_covered=3)
     run._accept_coverage([row])
@@ -480,6 +482,10 @@ def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_pa
     run._breaker()
     assert not run._frontier_ready()
     assert len(pool.calls) == 2
+    run._save_progress()
+    shown = progress.snapshot(store.run_dir)
+    assert "waits for newly reached code" in progress.render(shown)
+    assert "2 without new coverage" in progress.render_html(shown)
     events = [json.loads(line) for line in (store.run_dir / "events.jsonl").read_text().splitlines()]
     pushes = [event for event in events if event["event"] == "coverage_push"]
     assert [event["gained"] for event in pushes] == [False, False]
@@ -491,6 +497,8 @@ def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_pa
     assert not run._frontier_ready()
     assert run._accept_coverage([replace(row, branches_covered=4)])
     assert run._frontier_ready()
+    run._save_progress()
+    assert "reachable code is analysed" in progress.render(progress.snapshot(store.run_dir))
     run._breaker_no_progress = 999
     run.cfg.breaker_stagnant_rounds = 0
     assert run._frontier_ready()
@@ -1048,13 +1056,17 @@ def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
 
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
     from dataclasses import replace
+    from fbv3 import progress
     run, pool, store = make(tmp_path, breaker=True)
+    run._exploration_started = True
     row = FunctionRow("parse", "/src/parser.c", 1, 90, 10, branches_total=8, branches_covered=3)
     run._accept_coverage([row])
     started_before_seeds = time.monotonic()
     monkeypatch.setattr(run, "_collect_coverage", lambda *a, **k: pytest.fail("periodic exploration blocked the agent slot"))
     run._breaker(60)
     assert not run._frontier_ready()
+    run._save_progress()
+    assert "measuring the coverage exploration result" in progress.render(progress.snapshot(store.run_dir))
     run._resolve_coverage_push([row], started_before_seeds)
     assert not run._frontier_ready() and run._breaker_no_progress == 0
     improved = [replace(row, branches_covered=4)]
