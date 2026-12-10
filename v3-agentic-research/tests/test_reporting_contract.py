@@ -62,6 +62,29 @@ def test_a_previous_verified_report_needs_the_new_independent_security_review(tm
     assert "current_policy" in json.loads(run_cli("findings", root, "--json").stdout)[0]["blocked_by"]
 
 
+@pytest.mark.parametrize("field,value", [("input_sha256", None), ("bundle_sha256", None),
+    ("input_sha256", "c" * 64), ("bundle_sha256", "c" * 64), ("input_sha256", "b"),
+    ("bundle_sha256", "")])
+def test_positive_impact_must_belong_to_the_same_input_and_reviewed_bundle(tmp_path, field, value):
+    evidence = verification_evidence()
+    if value is None:
+        evidence["security_impact"].pop(field)
+    else:
+        evidence["security_impact"][field] = value
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, "security_impact")
+
+
+def test_submission_draft_does_not_reuse_an_impact_from_a_different_input(tmp_path):
+    from fbv3 import html_report, triage
+    record = {**verification_evidence(), "id": "changed-input", "project": "parser", "status": "confirmed",
+              "input_sha256": "c" * 64, "analysis": {"title": "Changed reproduction"}}
+    triage.write_finding(tmp_path, record, {"crash_class": "heap-buffer-overflow"}, {})
+    for document in ((tmp_path / "issue.md").read_text(), html_report.render({"triage": {"findings": [record]}})):
+        assert "Independent security impact has not been established" in document
+        assert "Supported consequences: memory corruption" not in document
+    assert json.loads((tmp_path / "triage.json").read_text())["security_impact"]["input_sha256"] == "b" * 64
+
+
 @pytest.mark.parametrize("decision,expected", [("credible", True), ("demonstrated", True),
     ("needs_review", False), ("not_security", False)])
 def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, expected):

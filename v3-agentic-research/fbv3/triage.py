@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from fbv3 import prompts
-from fbv3.security_impact import narrative as security_impact_narrative, passed as security_impact_passed
+from fbv3.security_impact import bound_to as security_impact_bound, record_narrative as security_impact_narrative, passed as security_impact_passed
 from fbv3 import policy as upstream
 from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
@@ -148,7 +148,9 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
             "stable_replay": object_field("stable_replay").get("passed") is True,
             "production_review": production_review_passed(record.get("production_review") or {}),
-            "security_impact": security_impact_passed(record.get("security_impact") or {}),
+            "security_impact": security_impact_passed(record.get("security_impact") or {}) and
+                security_impact_bound(record.get("security_impact"), input_sha256=record.get("input_sha256"),
+                                      bundle_sha256=object_field("production_review").get("bundle_sha256")),
             "security_scope": object_field("security_gate").get("decision") == "in_scope",
             "upstream_lookup": upstream.existing_issue_lookup_completed(lookup),
             "upstream_comparisons": not bool(upstream.evaluate_existing_issues(lookup,
@@ -654,7 +656,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              record.get("reason", ""), data.get("production_notes") or "",
              "An FP verification line means that step is not verified; see triage status and notes for the reason.",
              "", "### Stack Trace", "", "```text", trace, "```", "", "## Impact", "",
-             security_impact_narrative(record.get("security_impact")), "", "## Suggested Fix", "",
+             security_impact_narrative(record), "", "## Suggested Fix", "",
              data.get("suggested_fix") or "Requires root-cause analysis.", "",
              "## Evidence", "", "- `triage.json`: analysis and independent verification results",
              "- `sanitizer.log`: complete replay output", "- `runtime/`: tested fuzzer and runtime dependencies",
@@ -683,7 +685,10 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         lines += ["", f"Reviewed bundle SHA-256: `{production_review['bundle_sha256']}`."]
     impact = record.get("security_impact") or {}
     lines += ["", "### Independent security impact", "",
-              f"Decision: **{impact.get('decision', 'not established')}**."]
+              f"Decision: **{impact.get('decision', 'not established')}**.",
+              "Evidence binding: **" + ("verified" if security_impact_bound(impact,
+                  input_sha256=record.get("input_sha256"), bundle_sha256=production_review.get("bundle_sha256"))
+                  else "not verified") + "**."]
     for key, label in (("impact_types", "Consequences"), ("attacker_input", "Attacker control"),
             ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
             ("preconditions", "Preconditions"), ("observed_effect", "Observed effect"), ("limitations", "Limitations")):

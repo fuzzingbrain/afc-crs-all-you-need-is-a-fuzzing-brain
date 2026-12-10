@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 CHECKS = frozenset(("attacker_control", "production_path", "security_consequence", "feasibility"))
 IMPACTS = frozenset(("memory_corruption", "invalid_memory_read", "information_disclosure", "denial_of_service",
                     "code_execution", "authorization_bypass", "integrity_violation"))
@@ -51,6 +53,14 @@ def passed(value) -> bool:
     return value["decision"] in ("demonstrated", "credible")
 
 
+def bound_to(value, *, input_sha256, bundle_sha256) -> bool:
+    """The assessment must describe this exact input and reviewed application."""
+    return (isinstance(value, dict) and isinstance(input_sha256, str) and
+            isinstance(bundle_sha256, str) and bool(re.fullmatch(r"[0-9a-f]{64}", input_sha256)) and
+            bool(re.fullmatch(r"[0-9a-f]{64}", bundle_sha256)) and
+            value.get("input_sha256") == input_sha256 and value.get("bundle_sha256") == bundle_sha256)
+
+
 def narrative(value) -> str:
     """Use the independent assessment as the report's authoritative impact."""
     try:
@@ -65,6 +75,14 @@ def narrative(value) -> str:
         ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
         ("preconditions", "Preconditions"), ("limitations", "Limitations")))
     return "\n\n".join(lines)
+
+
+def record_narrative(record: dict) -> str:
+    review = record.get("security_impact")
+    production = record.get("production_review") or {}
+    bound = bound_to(review, input_sha256=record.get("input_sha256"),
+                     bundle_sha256=production.get("bundle_sha256") if isinstance(production, dict) else None)
+    return narrative(review if bound else None)
 
 
 def summary(value, *, verified: bool) -> dict:

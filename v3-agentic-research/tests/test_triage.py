@@ -45,10 +45,10 @@ def path_audit(verdict="pass"):
 
 def current_evidence():
     return {"policy_version": 1,
-            "verification_version": 5, "basic_verified": True,
+            "verification_version": 5, "basic_verified": True, "input_sha256": "b" * 64,
             "production_verified": True, "path_audit": path_audit(),
-            "production_review": production_review(),
-            "security_impact": security_review(),
+            "production_review": {**production_review(), "bundle_sha256": "a" * 64},
+            "security_impact": {**security_review(), "bundle_sha256": "a" * 64, "input_sha256": "b" * 64},
             "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"},
             "upstream_lookup": {"disabled": True}}
 

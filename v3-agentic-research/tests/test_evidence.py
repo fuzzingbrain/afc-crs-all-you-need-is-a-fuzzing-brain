@@ -14,8 +14,10 @@ def ready_report(tmp_path):
     (finding / "report.md").write_text("# Finding\n")
     rec = json.loads((finding / "triage.json").read_text())
     rec.update({**current_evidence(), "status": "confirmed", "project": "p",
+                "input_sha256": triage.sha256(finding / "crash_input.bin"),
                 "production_review": {**current_evidence()["production_review"],
                     "bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
+    rec["security_impact"].update(input_sha256=rec["input_sha256"], bundle_sha256=rec["production_review"]["bundle_sha256"])
     triage._json(finding / "triage.json", rec)
     triage._json(finding / "build_recipe.json", {"binary": "fuzz", "runtime_sha256": triage.bundle_fingerprint(finding / "runtime")})
     summary = json.loads((root / "result.json").read_text())
@@ -37,6 +39,18 @@ def test_offline_audit_and_guarded_export_require_intact_current_evidence(tmp_pa
     with pytest.raises(ConfigError, match="runtime_hash"):
         export_bundle(root, tmp_path / "must-not-exist.tar.gz", finding_id="f", require_reportable=True)
     assert not (tmp_path / "must-not-exist.tar.gz").exists()
+
+
+def test_omitting_both_impact_hashes_cannot_skip_offline_integrity_check(tmp_path):
+    root, finding = ready_report(tmp_path)
+    record = json.loads((finding / "triage.json").read_text())
+    record["security_impact"].pop("bundle_sha256")
+    record["security_impact"].pop("input_sha256")
+    triage._json(finding / "triage.json", record)
+    result = evidence.audit_report(root)
+    assert not result["ok"]
+    assert result["findings"][0]["checks"]["security_impact_binding"]["ok"] is False
+    assert result["findings"][0]["reportable"] is False
 
 
 @pytest.mark.parametrize("filename, key", [("crash_input.bin", "crash_input"),
@@ -74,6 +88,7 @@ def test_legacy_reproducer_without_a_review_hash_is_distinguished_from_current_c
     rec = json.loads((finding / "triage.json").read_text())
     rec.pop("verification_version")
     rec.pop("production_review")
+    rec.pop("security_impact")
     triage._json(finding / "triage.json", rec)
     result = evidence.audit_report(root)
     assert result["ok"] and not result["findings"][0]["reportable"]
