@@ -156,7 +156,7 @@ def _events(root: Path) -> list[dict]:
 
 def _finding(root: Path, record: dict) -> dict:
     from fbv3 import report
-    from fbv3.security_impact import summary as impact_summary
+    from fbv3.security_impact import record_summary as impact_summary
     ready = report.reportability(record)
     name = record.get("report") or f"results/findings/{record.get('id', '')}/report.md"
     path = _safe_session(root, "", str(name))
@@ -164,7 +164,7 @@ def _finding(root: Path, record: dict) -> dict:
     return {"id": record.get("id", ""), "status": record.get("status", "needs_review"),
             "reportable": ready["reportable"], "readiness": ready["readiness"],
             "decision": report.READINESS_LABELS[ready["readiness"]],
-            "impact": impact_summary(record.get("security_impact"), verified=ready["checks"]["security_impact"]),
+            "impact": impact_summary(record, verified=ready["checks"]["security_impact"]),
             "title": (record.get("analysis") or {}).get("title") or record.get("id", ""),
             "reason": record.get("reason") or "", "upstream": report.upstream_links(record),
             "report": absolute_path(path) if location else "", "report_relative": location}

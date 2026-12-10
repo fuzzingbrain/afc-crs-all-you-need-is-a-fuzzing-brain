@@ -85,11 +85,26 @@ def record_narrative(record: dict) -> str:
     return narrative(review if bound else None)
 
 
-def summary(value, *, verified: bool) -> dict:
+def record_summary(record: dict, *, verified: bool) -> dict:
+    value = record.get("security_impact")
+    production = record.get("production_review") or {}
+    bound = bound_to(value, input_sha256=record.get("input_sha256"),
+                     bundle_sha256=production.get("bundle_sha256") if isinstance(production, dict) else None)
+    return summary(value, verified=verified and bound, assessment_bound=bound)
+
+
+def summary(value, *, verified: bool, assessment_bound: bool = False) -> dict:
     """Present the saved assessment without upgrading an unverified claim."""
     value = value if isinstance(value, dict) else {}
     decision = value.get("decision") if value.get("decision") in (
         "demonstrated", "credible", "needs_review", "not_security") else "needs_review"
+    if decision == "not_security":
+        try:
+            validate(value)
+        except (ValueError, TypeError):
+            assessment_bound = False
+        if not assessment_bound:
+            decision = "needs_review"
     types = list(dict.fromkeys(item for item in value.get("impact_types", [])
                               if isinstance(item, str) and item in IMPACTS)) if isinstance(value.get("impact_types"), list) else []
     verified = bool(verified and passed(value))

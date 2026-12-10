@@ -63,14 +63,14 @@ def hunt_summary(summary: dict) -> str:
 def render(summary: dict) -> str:
     from fbv3.html_report import _link
     from fbv3.findings import CHECK_NAMES
-    from fbv3.security_impact import summary as impact_summary
+    from fbv3.security_impact import record_summary as impact_summary
     findings = (summary.get("triage") or {}).get("findings") or []
     rows = []
     for finding in findings:
         fid = str(finding.get("id", ""))
         title = (finding.get("analysis") or {}).get("title") or fid
         ready = report.reportability(finding)
-        impact = impact_summary(finding.get("security_impact"), verified=ready["checks"]["security_impact"])
+        impact = impact_summary(finding, verified=ready["checks"]["security_impact"])
         status = finding.get("status") or "needs_review"
         upstream = report.upstream_links(finding)
         search = text(' '.join(str(v) for v in (fid, title, status, finding.get("reason", ""),

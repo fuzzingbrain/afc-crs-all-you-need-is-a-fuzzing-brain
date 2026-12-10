@@ -33,7 +33,7 @@ CHECK_NAMES = {
 
 
 def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
-    from fbv3.security_impact import summary as impact_summary
+    from fbv3.security_impact import record_summary as impact_summary
     data = rec.get("analysis") or {}
     relative = rec.get("report") or f"results/findings/{rec['id']}/report.md"
     location = (absolute_path(root) + "!/" + relative if root.is_file() else
@@ -42,7 +42,7 @@ def inspect_record(rec: dict, root: Path, *, editable: bool = True) -> dict:
               "status": rec.get("status", ""), "upstream_status": rec.get("upstream_status", ""),
               "reason": rec.get("reason", ""), "report": location,
               "tracked_upstream": rec.get("tracked_upstream") or [], **report.reportability(rec)}
-    result["impact"] = impact_summary(rec.get("security_impact"), verified=result["checks"]["security_impact"])
+    result["impact"] = impact_summary(rec, verified=result["checks"]["security_impact"])
     import hashlib
     statements = rec.get("upstream_feedback") or []
     answers = {item.get("feedback_id"): item for item in

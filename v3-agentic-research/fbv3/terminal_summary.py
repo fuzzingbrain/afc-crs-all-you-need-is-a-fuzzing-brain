@@ -41,7 +41,7 @@ def _table(headers, rows, widths) -> str:
 
 def data(summary: dict) -> dict:
     from fbv3 import report
-    from fbv3.security_impact import summary as impact_summary
+    from fbv3.security_impact import record_summary as impact_summary
     from fbv3.display import absolute_path
     from fbv3.triage import needs_retriage
     findings = (summary.get("triage") or {}).get("findings") or []
@@ -57,7 +57,7 @@ def data(summary: dict) -> dict:
                      "status": finding.get("status") or "needs_review", "reason": finding.get("reason") or "",
                      "report": report.finding_path(summary, finding), "reportable": ready["reportable"],
                      "readiness": ready["readiness"],
-                     "impact": impact_summary(finding.get("security_impact"), verified=ready["checks"]["security_impact"]),
+                     "impact": impact_summary(finding, verified=ready["checks"]["security_impact"]),
                      "blocked_by": ready["blocked_by"], "upstream_status": finding.get("upstream_status") or "",
                      "upstream": report.upstream_links(finding),
                      "verification": {"harness": ready["checks"]["harness_replay"],

@@ -50,6 +50,34 @@ def test_empty_summary_and_failed_verification_never_claim_success():
     assert not any(data["findings"][0]["verification"].values())
 
 
+def test_negative_security_assessment_must_match_the_actual_evidence(tmp_path):
+    import copy
+    from fbv3 import findings, progress, summary_ui
+    from report_contract import verification_evidence
+    item = {**verification_evidence(), "id": "parser", "status": "needs_review"}
+    impact = item["security_impact"]
+    impact["decision"] = "not_security"
+    impact["impact_types"] = []
+    impact["checks"]["attacker_control"]["verdict"] = "fail"
+    impact["checks"]["attacker_control"]["evidence"] = "The retained caller supplies only trusted internal state."
+    assert findings.inspect_record(item, tmp_path)["impact"]["label"] == "Assessed as not security"
+    for changed in ("input", "bundle", "missing_evidence"):
+        altered = copy.deepcopy(item)
+        if changed == "input":
+            altered["input_sha256"] = "c" * 64
+        elif changed == "bundle":
+            altered["production_review"]["bundle_sha256"] = "c" * 64
+        else:
+            altered["security_impact"]["checks"]["attacker_control"]["citations"] = []
+        summary = {"triage": {"findings": [altered]}}
+        for result in (findings.inspect_record(altered, tmp_path)["impact"],
+                       terminal_summary.data(summary)["findings"][0]["impact"],
+                       progress._finding(tmp_path, altered)["impact"]):
+            assert result["label"] == "Needs independent review" and result["decision"] == "needs_review"
+        assert "Assessed as not security" not in summary_ui.render(summary)
+        assert "Needs independent review" in summary_ui.render(summary)
+
+
 def test_summary_identifies_the_recorded_runtime_after_an_upgrade(tmp_path):
     saved(tmp_path)
     path = tmp_path / "results/tool.json"
