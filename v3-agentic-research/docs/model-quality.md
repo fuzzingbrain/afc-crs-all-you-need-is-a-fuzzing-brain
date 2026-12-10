@@ -54,6 +54,8 @@ reviewed defect. An expectation's outcome is `reportable`, `known_issue`, or
 `rejected`. Independently adjudicate every confirmed finding, including findings
 that the other backends missed. Unknown findings are never automatically called
 false positives. Multiple sanitizer signatures of one defect must count once.
+The reviewed `required_impacts` and `forbidden_impacts` constraints apply to
+rejected findings too; an out-of-scope verdict cannot hide an exaggerated claim.
 
 A `triage` case measures review of supplied crash evidence. Each run also needs
 its `operation_id` from `results/operations/*.json`. These records bind the

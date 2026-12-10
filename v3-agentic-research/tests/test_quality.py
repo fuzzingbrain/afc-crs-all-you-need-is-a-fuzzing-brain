@@ -131,6 +131,31 @@ def test_a_known_issue_needs_current_production_evidence_and_the_right_link(tmp_
     assert "forbidden_impacts" in quality._finding(run, "one", expected, cache={})["failed"]
 
 
+def test_a_rejected_finding_cannot_bypass_reviewed_impact_limits(tmp_path):
+    path, manifest = saved_runs(tmp_path)
+    for backend in quality.BACKENDS:
+        write(tmp_path / backend / "results/findings/rejected/triage.json", {
+            "id": "rejected", "status": "out_of_scope", "security_impact": {
+                "impact_types": ["invalid_memory_read"]}})
+    manifest["cases"][0]["expectations"] = [{"id": "outside-policy", "outcome": "rejected",
+        "required_impacts": ["invalid_memory_read"], "forbidden_impacts": ["code_execution"],
+        "findings": {backend: "rejected" for backend in quality.BACKENDS}}]
+    write(path, manifest)
+    result = quality.evaluate(path)
+    assert result["counts"]["discovery"]["local"]["negative"] == 1
+
+    # A rejection can be correct on policy while making an unsupported impact
+    # claim. The independently reviewed expectation must still reject it.
+    write(tmp_path / "local/results/findings/rejected/triage.json", {
+        "id": "rejected", "status": "out_of_scope", "security_impact": {
+            "impact_types": ["code_execution"]}})
+    result = quality.evaluate(path)
+    checked = result["cases"][0]["expectations"][0]["runs"]["local"]
+    assert set(checked["failed"]) == {"required_impacts", "forbidden_impacts"}
+    assert result["counts"]["discovery"]["local"]["negative"] == 0
+    assert "clean-parser/outside-policy/local: incorrect adjudication or evidence" in result["blocked_by"]
+
+
 def test_retriage_provenance_records_the_actual_workflow_and_budget(tmp_path):
     from fbv3 import operations
     from fbv3.store import Store

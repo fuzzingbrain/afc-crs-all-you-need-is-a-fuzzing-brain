@@ -96,7 +96,9 @@ def _finding(run: dict, fid: str | None, expected: dict, *, cache: dict, deadlin
     record = run["findings"][fid]
     readiness = report.reportability(record)
     outcome = expected["outcome"]
-    checks = {}
+    impact = (record.get("security_impact") or {}).get("impact_types") or []
+    checks = {"required_impacts": set(expected.get("required_impacts", [])) <= set(impact),
+              "forbidden_impacts": not (set(expected.get("forbidden_impacts", [])) & set(impact))}
     if outcome == "rejected":
         checks["resolved_rejection"] = record.get("status") in (
             "harness_issue", "out_of_scope", "not_reproduced", "unstable", "harness_only")
@@ -106,9 +108,6 @@ def _finding(run: dict, fid: str | None, expected: dict, *, cache: dict, deadlin
         from fbv3.evidence import inspect_evidence
         checks["saved_evidence_integrity"] = inspect_evidence(run["root"] / "results/findings" / fid,
             digest_cache=cache, deadline=deadline)["ok"]
-        impact = (record.get("security_impact") or {}).get("impact_types") or []
-        checks["required_impacts"] = set(expected.get("required_impacts", [])) <= set(impact)
-        checks["forbidden_impacts"] = not (set(expected.get("forbidden_impacts", [])) & set(impact))
         checks["upstream_disposition"] = (readiness["reportable"] if outcome == "reportable" else
             record.get("upstream_status") == "known_issue" and readiness["blocked_by"] == ["new_upstream_issue"])
         if outcome == "known_issue":
