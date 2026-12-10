@@ -332,6 +332,31 @@ def test_existing_issue_lookup_stays_in_the_selected_repository(contract, monkey
     assert rejected["error"] and not rejected["candidates"]
 
 
+def test_published_security_report_is_found_even_when_it_omits_the_stack_symbol(contract, monkeypatch):
+    _, path, _ = contract
+    unrelated = "https://github.com/owner/lib/issues/7"
+    known = "https://github.com/owner/lib/issues/9"
+    queries = []
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            queries.append(query)
+            assert query.startswith("repo:owner/lib is:")
+            if 'is:pr ' in query:
+                return {"items": []}
+            if '"stack overflow"' in query:
+                return {"items": [{"html_url": known, "title": "Deep entity recursion", "labels": [{"name": "security"}]}]}
+            return {"items": [{"html_url": unrelated, "title": "Parser cleanup"}]}
+        url = known if endpoint.endswith("/9") else unrelated
+        return {"html_url": url, "body": "Reviewed upstream report.", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    result = policy.find_existing_issues(path, "owner/lib", {
+        "crash_class": "stack-overflow", "top_frames": [["private_parser_loop", "parser.c", 20]]}, limit=1)
+    assert not result["error"] and [item["url"] for item in result["candidates"]] == [known]
+    assert len(queries) == 4 and any('is:pr "stack overflow"' in query for query in queries)
+    assert policy.evaluate_existing_issues(result, [])["unresolved"] == [known]
+
+
 def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contract, monkeypatch):
     source, path, rule = contract
     clock = [1000]

@@ -45,7 +45,11 @@ Reports created before verification version 4 need retriage before they can be
 exported as newly reportable findings; their original files remain intact.
 
 Before writing a security report, FBv3 searches the selected project's GitHub
-issues and pull requests for the located faulting function. The triager must
+issues and pull requests for the located faulting function and the recorded
+memory-safety or stack-overflow symptom. Published security/CVE records receive
+priority in the bounded review queue, so an unrelated mention of an internal
+helper cannot hide a known issue that describes only its external behavior.
+The triager must
 compare each candidate's root cause with the actual reproduction. Matching
 reports receive `upstream_status: known_issue`: their technical evidence remains
 confirmed, but they do not count as new reportable findings. An unresolved

@@ -668,7 +668,9 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([8, repository.lower(), terms, limit]).encode()) + ".json")
+    crash_class = crash.get("crash_class", "")
+    behavior = crash_class.replace("-", " ") if isinstance(crash_class, str) and crash_class in MEMORY_SAFETY | {"stack-overflow"} else ""
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([9, repository.lower(), terms, behavior, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -691,10 +693,10 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
     seen = set()
     try:
         lists = []
-        for function in terms:
-            lists = []
+        def search(term):
+            found = []
             for kind in ("issue", "pr"):
-                query = f'repo:{repository} is:{kind} "{function}"'
+                query = f'repo:{repository} is:{kind} "{term}"'
                 result["queries"].append(query)
                 try:
                     data = _cached_issue_search(proxy, repository, query, limit, cache_seconds=cache_seconds,
@@ -706,12 +708,25 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                     result.setdefault("incomplete_queries", []).append(query)
                     result["error"] = ("GitHub returned incomplete search results. The saved candidates remain valid "
                                        "evidence, but the upstream lookup must be completed before submission.")
-                lists.append(data["items"])
+                found.append(data["items"])
+            return found
+        for function in terms:
+            lists = search(function)
             if any(lists) or result["error"]:
                 break
+        # Published reports often describe the symptom without naming the
+        # recursive parser helper or allocator in the sanitizer stack.
+        if behavior and not result["error"]:
+            lists.extend(search(behavior))
         # Alternate issue and PR hits so many duplicate issue reports cannot
         # hide a matching fix pull request from the bounded review queue.
         items = [items[i] for i in range(limit) for items in lists if i < len(items)]
+        def security_candidate(item):
+            labels = item.get("labels")
+            return bool(re.search(r"\bCVE-\d{4}-\d+\b", str(item.get("title", "")), re.I) or
+                isinstance(labels, list) and any(str(label.get("name", "")).casefold() in {"security", "vulnerability"}
+                                                for label in labels if isinstance(label, dict)))
+        items.sort(key=lambda item: not security_candidate(item))
         for item in items:
             url = item.get("html_url", "")
             _issue_reference(url, repository)
