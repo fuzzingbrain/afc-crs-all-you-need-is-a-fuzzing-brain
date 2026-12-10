@@ -58,7 +58,6 @@ PRIO_VERIFY, PRIO_POC, PRIO_NEW_FINDER, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2, 3
 # verifier that closes the hypothesis it raised.
 SESSION_SHARE = 0.4
 SAMPLE_S = 15.0
-FN_SAMPLE_S = 120.0
 PROGRESS_S = 60.0
 # A role's bar is how much time it needs to be worth starting. Guessed from a
 # configured timeout it is not a measurement: on libyaml every finder finished
@@ -179,7 +178,6 @@ class DirectedRun:
         self._stop_threads = threading.Event()
         self._t0 = time.monotonic()
         self._harness_src: dict[str, str] = {}
-        self._last_fn_sample = 0.0
         self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
         self._grace_used = False
@@ -543,12 +541,7 @@ class DirectedRun:
                     logger.warning("%s: stopping fuzzer after crash limit: %s", self.lg.name, exc)
 
     def _sampler(self) -> None:
-        """Coverage over time, for comparing runs: libFuzzer's own counters often,
-        llvm-cov function coverage occasionally (it costs a full corpus replay).
-
-        One bad sample must not end the timeline, so every round is guarded.
-        """
-        self._last_fn_sample = 0.0
+        """Sample cheap engine counters without waiting for LLVM corpus replay."""
         self._grace_used = False
         while not self._stop_threads.wait(SAMPLE_S):
             try:
@@ -597,18 +590,17 @@ class DirectedRun:
         rec: dict = {}
         try:
             if log.is_file():
-                tail = "\n".join(log.read_text(errors="replace").splitlines()[-200:])
+                with log.open("rb") as stream:
+                    stream.seek(0, 2)
+                    stream.seek(max(0, stream.tell() - 65536))
+                    tail = "\n".join(stream.read().decode("utf-8", "replace").splitlines()[-200:])
                 rec.update({k: v for k, v in parse_stats(tail, int(SAMPLE_S)).items()
                             if k in ("edges", "features", "exec_s")})
-            rec["corpus"] = sum(1 for _ in corpus.iterdir()) if corpus.is_dir() else 0
+            rec["corpus"] = sum(path.is_file() for path in corpus.iterdir()) if corpus.is_dir() else 0
         except OSError:
             pass
-        if time.monotonic() - self._last_fn_sample > FN_SAMPLE_S:
-            self._last_fn_sample = time.monotonic()
-            rows, err = self._collect_coverage(timeout_s=400)
-            if not err:
-                self._accept_coverage(rows)
-                rec["functions_covered"] = sum(1 for r in rows if r.execution_count > 0)
+        if self.index_source == "coverage" and self._fn_rows:
+            rec["functions_covered"] = sum(row.execution_count > 0 for row in self._fn_rows)
         self.store.add_coverage(self.lg.name, round(time.monotonic() - self._t0, 1), **rec)
 
     # -- phase A: seeds, then the map --------------------------------------------------------
@@ -674,6 +666,7 @@ class DirectedRun:
             if self._claim_function(fn["name"], fn.get("file", "")):
                 self._enqueue(PRIO_FINDER, self._finder, fn)
         self._queue_covered()
+        self._save_progress()
 
     def _claim_function(self, name: str, file: str = "") -> bool:
         with self._lock:
@@ -699,6 +692,8 @@ class DirectedRun:
                            "end_line": row.end_line, "reason": reason,
                            "coverage": coverage.exploration_evidence(row)})
             added += 1
+        if added:
+            self._save_progress()
         return added
 
     def _coverage_refresh(self) -> None:
@@ -707,6 +702,8 @@ class DirectedRun:
         This thread is phase 2 of the queue: if it dies, the run quietly stops
         growing its own work, so every round is guarded.
         """
+        if not self._has_coverage():
+            return
         while not self._stop_threads.wait(self.cfg.coverage_interval_s):
             if self._left() < 200:
                 return
@@ -720,7 +717,8 @@ class DirectedRun:
                 continue
             self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
-            added = self._queue_covered("newly covered", fresh=True)
+            added = self._queue_covered("newly covered", fresh=True) if self.cfg.mode == "directed" else 0
+            self._save_progress()
             if added:
                 logger.info("%s: %d newly covered functions queued", self.lg.name, added)
                 self.store.emit("coverage_refresh", lg=self.lg.name, new_functions=added,
@@ -746,6 +744,7 @@ class DirectedRun:
         if res.status == "completed":
             with self._lock:
                 self._analysed_fns.add(function_key or fn["name"])
+            self._save_progress()
         else:
             self.store.emit("finder_incomplete", lg=self.lg.name, function=fn["name"],
                             session=res.session_id, status=res.status, hypotheses=len(raws))
@@ -1078,6 +1077,9 @@ class DirectedRun:
                 return summary
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
             sampler.start()
+            if self.cfg.mode != "directed" and self._has_coverage():
+                threading.Thread(target=self._coverage_refresh, daemon=True,
+                                 name=f"cov-{self.lg.name}").start()
             seeder = None
             if seeding and self.cfg.mode == "directed":
                 # The seed agent and the mapper want the same minutes and need

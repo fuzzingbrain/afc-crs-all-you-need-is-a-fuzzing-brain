@@ -736,6 +736,7 @@ def test_one_bad_coverage_sample_does_not_end_the_timeline(tmp_path, monkeypatch
 def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypatch):
     """This thread is phase 2 of the queue: if it dies the run stops growing work."""
     run, _, store = make(tmp_path)
+    monkeypatch.setattr(run, "_has_coverage", lambda: True)
     run.cfg.coverage_interval_s = 0  # exercise retries without real-time delays
     rounds = {"n": 0}
 
@@ -752,6 +753,30 @@ def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypat
     run._coverage_refresh()
     assert rounds["n"] == 3  # it survived the raise and the error
     assert "deflate" in run._queued_fns
+
+
+def test_slow_llvm_replay_cannot_freeze_visible_engine_or_analysis_progress(tmp_path, monkeypatch):
+    from fbv3 import progress
+    run, _, store = make(tmp_path)
+    run._fn_rows = [FunctionRow("deflate", "/src/zlib/deflate.c", 10, 90, 3)]
+    log = run.ws.path("fuzz/global/fuzzer.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("x" * 100000 + "\n#200 NEW cov: 42 ft: 51 corp: 2/7b exec/s: 19 rss: 40Mb\n")
+    corpus = log.parent / "corpus"
+    corpus.mkdir(exist_ok=True)
+    (corpus / "one").write_bytes(b"one")
+    (corpus / "metadata").mkdir()
+    monkeypatch.setattr(run, "_collect_coverage", lambda *a, **k: pytest.fail("status sampling started an LLVM export"))
+    run._fill_queue([FN])
+    assert progress.snapshot(store.run_dir)["targets"][0]["planned"] == 1
+    # A separate process may own the expensive export for minutes.
+    with run._coverage_lock:
+        run._sample_once()
+        run._finder(FN)
+    visible = progress.snapshot(store.run_dir)["targets"][0]
+    assert visible["analysed"] == visible["planned"] == 1
+    assert visible["functions_covered"] == 1
+    assert visible["corpus"] == 1 and visible["edges"] == 42 and visible["exec_s"] == 19
 
 
 def test_a_session_that_cannot_finish_is_not_started(tmp_path):
