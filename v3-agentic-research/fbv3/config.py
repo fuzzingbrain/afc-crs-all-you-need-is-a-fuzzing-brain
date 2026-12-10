@@ -260,6 +260,7 @@ class DirectedConfig:
     max_poc_attempts: int = 2
     breaker: bool = True
     breaker_max_rounds: int = 0  # 0: until the deadline
+    breaker_stagnant_rounds: int = 2  # pause after this many measured no-gain pushes; 0 disables
     # Concurrent sessions per role (all also bounded by agents.max_sessions).
     finder_slots: int = 1
     verifier_slots: int = 1
@@ -450,7 +451,7 @@ class Task:
                 if getattr(getattr(self, section), name) <= 0:
                     raise ConfigError(f"{section}.{name} must be positive")
         for name in ("phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
-                     "breaker_max_rounds", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
+                     "breaker_max_rounds", "breaker_stagnant_rounds", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
                      "global_fork", "poc_fork", "stop_on_crashes"):
             if getattr(self.directed, name) < 0:
                 raise ConfigError(f"directed.{name} must be nonnegative")

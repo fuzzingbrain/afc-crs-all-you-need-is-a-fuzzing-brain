@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from fbv3.config import Task
-from fbv3.directed.loop import DirectedRun, LogicGroup
+from fbv3.directed.loop import DirectedRun, LogicGroup, PRIO_FP, PRIO_FINDER
 from fbv3.fuzz.coverage import FunctionRow
 from fbv3.runtime.session import SessionResult
 from fbv3.store import Store
@@ -210,7 +210,8 @@ def test_a_rejected_vh_goes_to_the_fp_seed_lane(tmp_path):
     run._verify(vh)
     assert store.get_vh(vh)["status"] == "rejected"
     items = queued(run)
-    assert [i[0] for i in items] == [2]  # the fp-seed priority, behind every bug task
+    assert [i[0] for i in items] == [PRIO_FP]  # behind every bug task
+    assert PRIO_FP > PRIO_FINDER
 
 
 def test_a_verifier_that_submits_nothing_leaves_the_vh_pending(tmp_path):
@@ -391,6 +392,89 @@ def test_the_function_queue_is_capped_and_never_repeats(tmp_path):
     assert run._queue_covered() == 2
     assert run._queue_covered() == 0  # nothing new on a second pass
     assert len(run._queued_fns) == 2
+
+
+def test_newly_reached_code_waits_for_bug_evidence_but_precedes_old_analysis(tmp_path):
+    run, _, _ = make(tmp_path)
+    run._fn_rows = [FunctionRow("old_helper", "/src/a.c", 1, 9, 1000)]
+    run._queue_covered()
+    run._enqueue(0, run._verify, "evidence")
+    run._enqueue(0, run._poc, "evidence", 0)
+    run._accept_coverage([*run._fn_rows, FunctionRow("new_parser", "/src/a.c", 20, 90, 1)])
+    assert run._queue_covered("newly covered", fresh=True) == 1
+    tasks = queued(run)
+    assert [item[2].__name__ for item in tasks] == ["_verify", "_poc", "_finder", "_finder"]
+    assert [item[3][0]["name"] for item in tasks[2:]] == ["new_parser", "old_helper"]
+
+
+def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_path, monkeypatch):
+    from dataclasses import replace
+    run, pool, store = make(tmp_path, breaker=True)
+    row = FunctionRow("parse", "/src/parser.c", 1, 90, 10,
+                      regions_total=12, regions_covered=5, branches_total=8, branches_covered=3)
+    run._accept_coverage([row])
+    run._queued_fns.add("parse")
+    monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=90: ([replace(row, execution_count=999)], ""))
+    run._breaker()
+    assert run._frontier_ready()
+    run._breaker()
+    assert not run._frontier_ready()
+    assert len(pool.calls) == 2
+    events = [json.loads(line) for line in (store.run_dir / "events.jsonl").read_text().splitlines()]
+    pushes = [event for event in events if event["event"] == "coverage_push"]
+    assert [event["gained"] for event in pushes] == [False, False]
+    assert [event["stagnant_rounds"] for event in pushes] == [1, 2]
+    assert not run._accept_coverage([replace(row, execution_count=100000)])
+    assert not run._frontier_ready()
+    assert not run._accept_coverage([replace(row, branches_covered=2)])
+    assert not run._accept_coverage([row])
+    assert not run._frontier_ready()
+    assert run._accept_coverage([replace(row, branches_covered=4)])
+    assert run._frontier_ready()
+    run._breaker_no_progress = 999
+    run.cfg.breaker_stagnant_rounds = 0
+    assert run._frontier_ready()
+
+
+def test_parallel_coverage_requests_do_not_double_small_machine_memory(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    run, _, _ = make(tmp_path)
+    monkeypatch.setattr(run, "_has_coverage", lambda: True)
+    entered, release = threading.Event(), threading.Event()
+    lock = threading.Lock()
+    active = maximum = calls = 0
+    def collect(*args, **kwargs):
+        nonlocal active, maximum, calls
+        with lock:
+            calls += 1
+            active += 1
+            maximum = max(maximum, active)
+        entered.set()
+        assert release.wait(5)
+        with lock:
+            active -= 1
+        return [FunctionRow("parse", "/src/parser.c", 1, 90, 1)], ""
+    monkeypatch.setattr("fbv3.fuzz.coverage.collect_functions", collect)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(run._collect_coverage, 5)
+        assert entered.wait(5)
+        second = executor.submit(run._collect_coverage, 5)
+        release.set()
+        assert not first.result()[1] and not second.result()[1]
+    assert calls == 2 and maximum == 1
+
+
+def test_final_coverage_keeps_the_last_whole_second_after_taking_its_lock(tmp_path, monkeypatch):
+    run, _, _ = make(tmp_path)
+    monkeypatch.setattr(run, "_has_coverage", lambda: True)
+    monkeypatch.setattr(run, "_left", lambda: 1.0)
+    limits = []
+    def collect(*args, **kwargs):
+        limits.append(kwargs["timeout_s"])
+        return [FunctionRow("parse", "/src/parser.c", 1, 90, 1)], ""
+    monkeypatch.setattr("fbv3.fuzz.coverage.collect_functions", collect)
+    assert not run._collect_coverage(1)[1]
+    assert limits == [1]
 
 
 def test_the_mapper_list_comes_before_the_covered_set(tmp_path):

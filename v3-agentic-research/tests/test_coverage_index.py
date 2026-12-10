@@ -71,6 +71,21 @@ def test_parse_export_survives_empty_input():
     assert coverage.parse_export({"data": [{"functions": []}]}) == []
 
 
+def test_exploration_gain_requires_new_code_instead_of_more_executions():
+    from dataclasses import replace
+    original = coverage.FunctionRow("parse", "/src/parser.c", 1, 90, 10,
+        regions_total=12, regions_covered=5, branches_total=8, branches_covered=3,
+        uncovered_lines=(20, 45))
+    def state(row):
+        return coverage.exploration_state([row])
+    baseline = state(original)
+    assert not coverage.exploration_gained(baseline, state(replace(original, execution_count=1000000)))
+    assert not coverage.exploration_gained(baseline, state(replace(original, regions_covered=4, branches_covered=2)))
+    assert coverage.exploration_gained(baseline, state(replace(original, branches_covered=4)))
+    assert coverage.exploration_gained(baseline, state(replace(original, uncovered_lines=(20,))))
+    assert coverage.exploration_gained(baseline, baseline + state(replace(original, name="new_parser")))
+
+
 def test_function_body_branch_feedback_merges_instantiations_and_excludes_macro_files():
     first = {"name": "parse", "count": 2, "filenames": ["/src/parser.c", "/src/macros.h"],
         "regions": [[10, 1, 30, 2, 2, 0, 0, 0], [20, 1, 23, 2, 0, 0, 0, 0]],

@@ -22,6 +22,8 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from fbv3.files import atomic_text
+
 logger = logging.getLogger(__name__)
 
 NON_PROJECT = ("/usr/", "/src/llvm-project/", "compiler-rt/", "/root/.cache/", "libfuzzer/",
@@ -277,7 +279,7 @@ def demangle(ws, rows: list[FunctionRow], timeout_s: int = 120) -> list[Function
 
 def write_index(rows: list[FunctionRow], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([r.to_dict() for r in rows], indent=1) + "\n")
+    atomic_text(path, json.dumps([r.to_dict() for r in rows], indent=1) + "\n")
 
 
 def exploration_order(row: FunctionRow) -> tuple:
@@ -291,6 +293,37 @@ def exploration_evidence(row: FunctionRow) -> dict:
     return {"execution_count": row.execution_count, "regions_covered": row.regions_covered,
             "regions_total": row.regions_total, "branches_covered": row.branches_covered,
             "branches_total": row.branches_total, "uncovered_lines": list(row.uncovered_lines)}
+
+
+def exploration_state(rows: list[FunctionRow]) -> tuple:
+    """Ignore increasing execution counts when deciding whether new code opened."""
+    return tuple(sorted((row.name, row.file, bool(row.execution_count), row.regions_covered,
+                         row.branches_covered, tuple(row.uncovered_lines)) for row in rows))
+
+
+def exploration_gained(before: tuple, after: tuple) -> bool:
+    """A smaller corpus or a higher execution count is not new code coverage."""
+    previous = {(name, file): (reached, regions, branches, set(lines))
+                for name, file, reached, regions, branches, lines in before}
+    for name, file, reached, regions, branches, lines in after:
+        old = previous.get((name, file), (False, 0, 0, set()))
+        if (reached and not old[0]) or regions > old[1] or branches > old[2]:
+            return True
+        if reached and old[0] and old[3].difference(lines):
+            return True
+    return False
+
+
+def exploration_union(before: tuple, after: tuple) -> tuple:
+    """Keep the best measured frontier when corpus minimization drops paths."""
+    combined = {(name, file): (reached, regions, branches, set(lines))
+                for name, file, reached, regions, branches, lines in before}
+    for name, file, reached, regions, branches, lines in after:
+        old = combined.get((name, file))
+        combined[name, file] = (reached, regions, branches, set(lines)) if old is None else (
+            old[0] or reached, max(old[1], regions), max(old[2], branches), old[3].intersection(lines))
+    return tuple(sorted((name, file, reached, regions, branches, tuple(sorted(lines)))
+                        for (name, file), (reached, regions, branches, lines) in combined.items()))
 
 
 def load_index(path: Path) -> list[FunctionRow]:

@@ -55,6 +55,12 @@ reachable functions with unexplored decisions take priority over fully explored
 hot helpers. The coverage-frontier tool also identifies untaken source lines
 inside functions already reached by the corpus. These are exploration hints;
 they do not count as vulnerability evidence.
+Newly reached functions move ahead of older analysis tasks, while verification
+and reproduction keep priority. After two measured coverage pushes open no new
+code, FBv3 pauses that agent lane and keeps baseline fuzzing running. New measured
+coverage resumes the lane. Set `directed.breaker_stagnant_rounds: 0` to disable
+this pause, or choose another nonnegative round count. Coverage exports for a
+target run one at a time to bound memory use on small machines.
 `watch --compact --json` emits concise status snapshots with counts,
 active sessions, target progress and finding decisions, without repeating full
 source analysis or report evidence on every refresh. `fbv3 dashboard runs` writes an offline,

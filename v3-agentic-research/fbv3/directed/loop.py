@@ -51,7 +51,7 @@ from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 
 logger = logging.getLogger(__name__)
 
-PRIO_VERIFY, PRIO_POC, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2
+PRIO_VERIFY, PRIO_POC, PRIO_NEW_FINDER, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2, 3
 
 # The largest share of a directed stage one agent session may take. Four tenths
 # leaves room for the chain that follows it: a mapper, then a finder, then the
@@ -162,6 +162,11 @@ class DirectedRun:
         self._monitor: CrashMonitor | None = None
         self._afl = False
         self._fn_rows: list[coverage.FunctionRow] = []
+        self._coverage_state: tuple = ()
+        self._coverage_best: tuple = ()
+        self._coverage_lock = threading.Lock()
+        self._breaker_no_progress = 0
+        self._breaker_runs = 0
         self._queued_fns: set[str] = set()
         self._analysed_fns: set[str] = set()
         continued = _json(Path(store.run_dir) / "results/continuation.json")
@@ -381,15 +386,34 @@ class DirectedRun:
         remaining = int(self._left())
         if remaining <= 0:
             return [], "stage deadline exhausted"
-        with self.store.working("coverage", f"Measure {self.lg.name} function coverage", target=self.lg.name):
-            rows, error = coverage.collect_functions(
-                self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
-                corpus_dir="/ws/fuzz/global/corpus", timeout_s=min(timeout_s, remaining))
-        return self._project_functions(rows), error
+        until = time.monotonic() + min(timeout_s, remaining)
+        if not self._coverage_lock.acquire(timeout=min(timeout_s, remaining)):
+            return [], "another coverage measurement used the available time"
+        try:
+            remaining = min(self._left(), until - time.monotonic())
+            if remaining <= 0:
+                return [], "stage deadline exhausted while waiting for coverage"
+            with self.store.working("coverage", f"Measure {self.lg.name} function coverage", target=self.lg.name):
+                rows, error = coverage.collect_functions(
+                    self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
+                    corpus_dir="/ws/fuzz/global/corpus", timeout_s=max(1, int(remaining)))
+            return self._project_functions(rows), error
+        finally:
+            self._coverage_lock.release()
 
     def _project_functions(self, rows):
         return [row for row in rows if not coverage.is_harness_function(
             row.name, row.file, self._harness_src)]
+
+    def _accept_coverage(self, rows: list[coverage.FunctionRow]) -> bool:
+        state = coverage.exploration_state(rows)
+        with self._lock:
+            gained = coverage.exploration_gained(self._coverage_best, state)
+            if gained:
+                self._breaker_no_progress = 0
+            self._coverage_state, self._fn_rows = state, rows
+            self._coverage_best = coverage.exploration_union(self._coverage_best, state)
+        return gained
 
     def _build_function_index(self) -> dict:
         allowance = max(1, min(120, int(max(0, self._left()) * 0.25)))
@@ -411,7 +435,7 @@ class DirectedRun:
             self.index_source = "symbols" if rows else "none"
             self.index_error = sym_err or err
         rows = self._project_functions(rows)
-        self._fn_rows = rows
+        self._accept_coverage(rows)
         logger.info("%s: indexed %d functions from %s", self.lg.name, len(rows), self.index_source)
         coverage.write_index(rows, self.function_index)
         return coverage.snapshot(rows, self.ws.path("coverage/snapshot_initial.json"))
@@ -555,6 +579,7 @@ class DirectedRun:
             self._last_fn_sample = time.monotonic()
             rows, err = self._collect_coverage(timeout_s=400)
             if not err:
+                self._accept_coverage(rows)
                 rec["functions_covered"] = sum(1 for r in rows if r.execution_count > 0)
         self.store.add_coverage(self.lg.name, round(time.monotonic() - self._t0, 1), **rec)
 
@@ -618,22 +643,29 @@ class DirectedRun:
                 break
             if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
                 continue
-            if fn["name"] not in self._queued_fns and fn["name"] not in self._previously_analysed_fns:
-                self._queued_fns.add(fn["name"])
+            if self._claim_function(fn["name"]):
                 self._enqueue(PRIO_FINDER, self._finder, fn)
         self._queue_covered()
 
-    def _queue_covered(self, reason: str = "covered by the fuzzer") -> int:
+    def _claim_function(self, name: str) -> bool:
+        with self._lock:
+            if name in self._queued_fns or name in self._previously_analysed_fns or len(self._queued_fns) >= self.cfg.max_functions:
+                return False
+            self._queued_fns.add(name)
+            return True
+
+    def _queue_covered(self, reason: str = "covered by the fuzzer", *, fresh: bool = False) -> int:
         added = 0
         for row in sorted(self._fn_rows, key=coverage.exploration_order):
             if coverage.is_harness_function(row.name, row.file, self._harness_src):
                 continue
-            if row.execution_count <= 0 or row.name in self._queued_fns or row.name in self._previously_analysed_fns:
+            if row.execution_count <= 0:
                 continue
             if len(self._queued_fns) >= self.cfg.max_functions:
                 break
-            self._queued_fns.add(row.name)
-            self._enqueue(PRIO_FINDER, self._finder,
+            if not self._claim_function(row.name):
+                continue
+            self._enqueue(PRIO_NEW_FINDER if fresh else PRIO_FINDER, self._finder,
                           {"name": row.name, "file": row.file, "start_line": row.start_line,
                            "end_line": row.end_line, "reason": reason,
                            "coverage": coverage.exploration_evidence(row)})
@@ -657,9 +689,9 @@ class DirectedRun:
             if err:
                 logger.info("%s: coverage refresh skipped: %s", self.lg.name, err)
                 continue
-            self._fn_rows = rows
+            self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
-            added = self._queue_covered("newly covered")
+            added = self._queue_covered("newly covered", fresh=True)
             if added:
                 logger.info("%s: %d newly covered functions queued", self.lg.name, added)
                 self.store.emit("coverage_refresh", lg=self.lg.name, new_functions=added,
@@ -844,13 +876,38 @@ class DirectedRun:
     def _breaker(self) -> None:
         if not self._enough_time("breaker"):
             return
+        with self._lock:
+            before = self._coverage_best
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)")
         res = self._session("breaker", system=system, task=task, subject="breaker")
         self._record_seeds(res, "breaker")
         self._harvest_crashes(res)
+        self._breaker_runs += 1
+        if self._left() < BAR_FLOOR:
+            return
+        rows, error = self._collect_coverage(timeout_s=90)
+        if error:
+            return
+        after = coverage.exploration_state(rows)
+        gained = coverage.exploration_gained(before, after)
+        self._accept_coverage(rows)
+        coverage.write_index(rows, self.function_index)
+        added = self._queue_covered("newly reached after a coverage push", fresh=True)
+        with self._lock:
+            if self._coverage_state == after:
+                self._breaker_no_progress = 0 if gained else self._breaker_no_progress + 1
+            stagnant = self._breaker_no_progress
+        self.store.emit("coverage_push", lg=self.lg.name, session=res.session_id,
+                        gained=gained, new_functions=added, stagnant_rounds=stagnant)
+        if self.cfg.breaker_stagnant_rounds and stagnant == self.cfg.breaker_stagnant_rounds:
+            logger.info("%s: %d coverage pushes opened no new code; baseline fuzzing continues and the frontier lane will resume when coverage changes",
+                        self.lg.name, stagnant)
 
     # -- the scheduler -------------------------------------------------------------------
+
+    def _frontier_ready(self) -> bool:
+        return not self.cfg.breaker_stagnant_rounds or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds
 
     @staticmethod
     def _run_slot(fn, args, release):
@@ -896,7 +953,7 @@ class DirectedRun:
             while self._left() > self._dispatch_bar():
                 bug_lane_idle = self._bugq.empty() and not any(
                     not f.done() and f not in breaker_futures for f in inflight)
-                if breaker_slots and bug_lane_idle and sum(not f.done() for f in inflight) < capacity and (
+                if breaker_slots and self._frontier_ready() and bug_lane_idle and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
                         if self._enough_time("breaker"):
@@ -1159,6 +1216,8 @@ class DirectedRun:
                              if self.ws.path("fuzz/global/corpus").is_dir() else 0,
             "coverage_final": final,
             "coverage_final_error": err,
+            "coverage_pushes": self._breaker_runs,
+            "coverage_pushes_without_gain": self._breaker_no_progress,
             "fuzzer_errors": list(self._fuzzer_errors),
             "elapsed_s": round(time.monotonic() - self._t0, 1),
             "available_seconds": round(self._stage_budget, 1),
