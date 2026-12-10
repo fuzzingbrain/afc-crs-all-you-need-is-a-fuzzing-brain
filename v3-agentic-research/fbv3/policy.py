@@ -26,7 +26,7 @@ from fbv3.config import ConfigError
 from fbv3.files import atomic_create_text, atomic_text
 
 POLICY_VERSION = 1
-VERIFICATION_VERSION = 4
+VERIFICATION_VERSION = 5
 _RATE_LIMITS: dict[tuple[str, str], float] = {}
 PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
 DECISIONS = ("accepted", "fixed", "duplicate", "known_issue", "needs_information", "not_security", "rejected")
@@ -289,9 +289,18 @@ def _review_rule(path: Path, rule_id: str, source: Path, *, accept: bool) -> dic
 
 
 def eligible(rule: dict, crash: dict) -> bool:
-    frames = crash.get("top_frames") or []
+    frames = [frame for frame in [*(crash.get("top_frames") or []), *(crash.get("source_frames") or [])]
+              if isinstance(frame, (list, tuple)) and len(frame) >= 2
+              and isinstance(frame[0], str) and isinstance(frame[1], str)]
+    files = set()
+    for frame in frames:
+        path = frame[1].replace("\\", "/")
+        files.update((path, path.rsplit("/", 1)[-1]))
+        for prefix in ("/src/", "/source/"):
+            if path.startswith(prefix):
+                files.add(path[len(prefix):])
     values = {"crash_classes": [crash.get("crash_class", "")],
-              "functions": [f[0] for f in frames], "files": [f[1] for f in frames]}
+              "functions": [f[0] for f in frames], "files": files}
     return all(any(fnmatch.fnmatchcase(value, pattern) for value in values[key] for pattern in patterns)
                for key, patterns in rule["match"].items())
 

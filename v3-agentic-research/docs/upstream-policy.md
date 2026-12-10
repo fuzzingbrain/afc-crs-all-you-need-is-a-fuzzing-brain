@@ -45,7 +45,11 @@ disclosure, so a demonstrated read does not imply a write or an attacker-visible
 A demonstrated or credible consequence can establish security relevance even
 when it is not one of the default memory-safety categories. Reviewed upstream
 exclusions still apply. Missing or contradictory evidence remains `needs_review`.
-Reports created before verification version 4 need retriage before they can be
+The policy review considers the full source-located sanitizer call path, including
+outer callers omitted from the short crash-deduplication signature. A matching
+selector only identifies a potentially applicable rule; the reviewer must still
+establish whether its documented trust boundary applies to this input.
+Reports created before verification version 5 need retriage before they can be
 exported as newly reportable findings; their original files remain intact.
 
 Before writing a security report, FBv3 searches the selected project's GitHub

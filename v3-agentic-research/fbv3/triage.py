@@ -20,7 +20,7 @@ from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
-from fbv3.fuzz.signature import compute_signature, cycles_overlap, recursion_cycle, recursion_locations, replay_identity
+from fbv3.fuzz.signature import compute_signature, cycles_overlap, recursion_cycle, recursion_locations, replay_identity, source_frames
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
@@ -956,6 +956,11 @@ class TriageStage:
                 expected = {**crash, "signature": located.key, "top_frames": list(located.frames)}
                 if located.frames and located.key not in rec["signatures"]:
                     rec["signatures"].append(located.key)
+            if replayed:
+                path = list(dict.fromkeys(tuple(frame) for frame in
+                    [*(expected.get("source_frames") or []), *source_frames(output, lg.names())]))
+                expected = {**expected, "source_frames": [list(frame) for frame in path]}
+                rec["security_call_path"] = expected["source_frames"]
             incomplete = failure_reason(output, code) if not replayed else ""
             rec["replay"] = {"matched": replayed, "exit_code": code, "incomplete_reason": incomplete}
             rec["reason"] = "The original fault did not reproduce." if not replayed else "Production reproduction is not verified."

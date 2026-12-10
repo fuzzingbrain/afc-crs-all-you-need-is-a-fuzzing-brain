@@ -211,6 +211,34 @@ def test_independent_security_consequence_covers_non_memory_faults_without_bypas
     assert policy.evaluate(loaded, crash, assessment, impact)["decision"] == "out_of_scope"
 
 
+def test_outer_public_caller_rule_requires_path_specific_review(contract):
+    from fbv3.fuzz.signature import source_frames
+    source, path, rule = contract
+    policy.propose_rules(path, "lib", source, [{**rule, "match": {"functions": ["parse_schema*"]}}])
+    policy.review_rule(path, "TB-1", source, accept=True)
+    loaded = policy.load_policy(path, source, "lib")
+    output = "\n".join([
+        "ERROR: AddressSanitizer: heap-buffer-overflow",
+        "#0 0x1234 in copy_field /src/parser.c:9:2",
+        "#1 0x1235 in decode_value /src/parser.c:15:2",
+        "#2 0x1236 in decode_object /src/parser.c:22:2",
+        "#3 0x1237 in parse_schema /src/parser.c:40:2",
+        "#4 0x1238 in LLVMFuzzerTestOneInput /src/parser_fuzzer.c:8:2"])
+    crash = {"crash_class": "heap-buffer-overflow", "top_frames": [["copy_field", "parser.c", 9]],
+             "source_frames": source_frames(output)}
+    assessment = {"attacker_controlled": True, "evidence": "The input controls copied bytes."}
+    assert policy.evaluate(loaded, crash, assessment)["unresolved_rules"] == ["TB-1"]
+    assessment["rules"] = [{"rule_id": "TB-1", "applies": False,
+                            "evidence": "This caller has validated the schema before decoding it."}]
+    assert policy.evaluate(loaded, crash, assessment)["decision"] == "in_scope"
+    assessment["rules"][0].update(applies=True, evidence="The caller omitted the required schema validation.")
+    assert policy.evaluate(loaded, crash, assessment)["decision"] == "out_of_scope"
+    assert all(frame[0] != "LLVMFuzzerTestOneInput" for frame in crash["source_frames"])
+    for filename in ("parser.c", "/src/parser.c"):
+        assert policy.eligible({"match": {"files": [filename], "functions": ["parse_schema"]}}, crash)
+    assert not policy.eligible({"match": {"files": ["other/parser.c"]}}, crash)
+
+
 def test_citation_cannot_leave_the_source_tree(contract, tmp_path):
     source, path, rule = contract
     (tmp_path / "secret").write_text("Callers must validate trusted schemas.\n")

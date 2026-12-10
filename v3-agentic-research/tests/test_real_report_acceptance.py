@@ -59,7 +59,9 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
                    log_path=log, expected=None)
     assert held.returncode != 0 and not json.loads(held.stdout)["ok"]
     inspected = json.loads(run_cli("findings", archive, case["finding"], "--json", log_path=log).stdout)[0]
-    expected_blockers = (["current_policy", "security_impact"] if record.get("verification_version", 0) < 4 else [])
+    expected_blockers = ["current_policy"] if record.get("verification_version", 0) < 5 else []
+    if record.get("verification_version", 0) < 4:
+        expected_blockers.append("security_impact")
     expected_blockers.append("new_upstream_issue")
     assert not inspected["reportable"] and inspected["blocked_by"] == expected_blockers, \
         "the reviewed historical evidence lost an existing gate or skipped the required security-impact migration"

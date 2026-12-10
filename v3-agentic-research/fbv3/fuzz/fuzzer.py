@@ -569,6 +569,7 @@ class CrashMonitor:
         crash_id, new = self.store.add_crash(
             self.lg, sig.key, sig.short, crash_class=sig.crash_class, source=source, vh_id=vh_id,
             artifact=str(saved), top_frames=[list(f) for f in sig.frames[:5]], cycle=cycle,
+            source_frames=sigmod.source_frames(output, self.harness_names),
             recursion_locations=sorted(sigmod.recursion_locations({"cycle": cycle, "output_tail": output})),
             output_tail=output[-8000:])
         rec = {"crash_id": crash_id, "new": new, "signature": sig.short, "key": sig.key,

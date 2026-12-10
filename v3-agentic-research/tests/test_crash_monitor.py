@@ -289,6 +289,8 @@ def test_long_diagnostics_keep_recursive_identity_after_reopening_the_run(tmp_pa
         saved = with_store.crashes()[0]
         assert "skip_array_like" not in saved["output_tail"]
         assert not any(frame[0] == "skip_array_like<char>" for frame in saved["top_frames"])
+        assert any(frame[0] == "skip_array_like<char>" and frame[1].startswith("/src/")
+                   for frame in saved["source_frames"])
         assert triage.same_fault(saved, STACK_OVERFLOW_B, 1)
         assert not triage.same_fault(saved, STACK_OVERFLOW_B.replace("toml11/", "another/"), 1)
     finally:

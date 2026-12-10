@@ -21,7 +21,7 @@ def verification_evidence():
     def checked():
         return {"verdict": "pass", "evidence": "Reviewed the original source and calling contract.",
                 "citations": ["parser.c:7"]}
-    return {"verification_version": 4, "basic_verified": True, "production_verified": True,
+    return {"verification_version": 5, "basic_verified": True, "production_verified": True,
         "path_audit": {"principles": {name: checked() for name in ("P1", "P2", "P3", "P4")}},
         "production_review": {"checks": {name: checked() for name in
             ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}},

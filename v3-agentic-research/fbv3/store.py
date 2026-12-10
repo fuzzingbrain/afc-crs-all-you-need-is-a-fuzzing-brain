@@ -336,9 +336,9 @@ class Store:
             if not new:
                 cid = self._rows("SELECT id FROM crashes WHERE lg=? AND signature_short=?",
                                  (lg, signature_short))[0]["id"]
-            elif "recursion_locations" in f:
+            elif any(key in f for key in ("recursion_locations", "source_frames")):
                 self._x("INSERT INTO crash_context (crash_id,data) VALUES (?,?)",
-                        (cid, json.dumps({"recursion_locations": f["recursion_locations"]})))
+                        (cid, json.dumps({key: f[key] for key in ("recursion_locations", "source_frames") if key in f})))
         if new:
             self.emit("crash", lg=lg, crash_id=cid, signature=signature_short, crash_class=f.get("crash_class"),
                       source=f.get("source"), vh_id=f.get("vh_id"))
@@ -356,8 +356,9 @@ class Store:
             r["top_frames"] = json.loads(r.get("top_frames") or "[]")
             r["cycle"] = json.loads(r.get("cycle") or "[]")
             context = json.loads(r.pop("context_data") or "{}")
-            if "recursion_locations" in context:
-                r["recursion_locations"] = context["recursion_locations"]
+            for key in ("recursion_locations", "source_frames"):
+                if key in context:
+                    r[key] = context[key]
             if r.get("artifact"):
                 r["artifact"] = str(self.resolve_saved_path(r["artifact"]))
         return rows

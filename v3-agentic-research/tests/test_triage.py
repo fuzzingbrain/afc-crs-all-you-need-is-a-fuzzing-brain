@@ -45,7 +45,7 @@ def path_audit(verdict="pass"):
 
 def current_evidence():
     return {"policy_version": 1,
-            "verification_version": 4, "basic_verified": True,
+            "verification_version": 5, "basic_verified": True,
             "production_verified": True, "path_audit": path_audit(),
             "production_review": production_review(),
             "security_impact": security_review(),

@@ -206,6 +206,19 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     return sorted({key[0] for key, count in seen.items() if count > 1})
 
 
+def source_frames(output: str, harness_names: Sequence[str] = ()) -> list[list]:
+    """Distinct source-located project frames for policy review, not deduplication."""
+    frames, seen = [], set()
+    for function, path, line in _frames(output):
+        if not line or int(line) <= 0 or _is_runtime_frame(function, path, harness_names):
+            continue
+        frame = (function, path, int(line))
+        if frame not in seen:
+            seen.add(frame)
+            frames.append(list(frame))
+    return frames
+
+
 def _cycle_path(path: str) -> str:
     value = posixpath.normpath(path.replace("\\", "/"))
     for prefix in ("/src/", "/source/"):
