@@ -646,12 +646,24 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
 
 
 def write_markdown(store, summary: dict, run_dir: Path) -> Path:
+    outcome_rows = store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'")
+    try:
+        outcome = json.loads(outcome_rows[0]["value"]) if outcome_rows else {}
+    except (ValueError, TypeError):
+        outcome = {}
+    if isinstance(outcome, dict):
+        summary.update({key: outcome[key] for key in ("status", "end_reason", "error")
+                        if isinstance(outcome.get(key), str)})
     path = Path(run_dir) / "report.md"
     atomic_text(path, markdown(store, summary, run_dir))
     from fbv3.sarif import write
     write(store, run_dir)
     from fbv3.html_report import write as write_html
     write_html(summary, run_dir)
+    if outcome_rows:
+        store._x("UPDATE runs SET status=?,end_reason=?,error=? WHERE id=?",
+                 (summary["status"], summary.get("end_reason") or None, summary.get("error") or None, store.run_id))
+        store._x("DELETE FROM run_metadata WHERE key='report_scan_outcome'")
     return path
 
 def _metadata_value(run_dir: Path, key: str) -> str:

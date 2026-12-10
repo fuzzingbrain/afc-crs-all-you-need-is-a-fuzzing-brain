@@ -633,11 +633,23 @@ class Runner:
         summary["error"] = error
         summary["packaged"] = pocs
         summary["run_dir"] = str(self.run_dir)
+        report_written = False
         try:
             summary["report"] = str(report.write_markdown(self.store, summary, self.run_dir))
         except Exception as exc:  # noqa: BLE001 -- a report is not worth losing a run over
             logger.warning("the report could not be written: %s", exc)
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('report_scan_outcome',?)",
+                          (json.dumps({"status": status, "end_reason": end_reason, "error": error}),))
+            reason = "report generation failed: " + str(exc)
+            summary.update(status="incomplete", end_reason=(end_reason + "; " if end_reason else "") + reason,
+                           error=error or reason)
+            self.store.end_run(summary["status"], summary["end_reason"], summary["error"])
+            from fbv3.display import absolute_path, cli_command
+            logger.warning("repair the saved reports with: %s", cli_command("recover", absolute_path(self.run_dir), "--refresh-reports"))
+        else:
+            report_written = True
         report.write_result(summary, self.run_dir)
-        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
+        if report_written:
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
         self.store.close()
         return summary

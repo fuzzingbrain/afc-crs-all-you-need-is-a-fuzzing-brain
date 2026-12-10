@@ -102,6 +102,33 @@ def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp
     assert not recovery.recover(tmp_path)["recovered"]
 
 
+@pytest.mark.parametrize("scan_status,scan_reason", [("completed", ""), ("incomplete", "time budget exhausted")])
+def test_report_write_failure_is_incomplete_until_offline_repair(tmp_path, engine, monkeypatch, scan_status, scan_reason):
+    from fbv3 import html_report, run as runmod
+    from fbv3.config import Task
+    root = tmp_path / "run"
+    runner = runmod.Runner(Task.from_dict({"name": "delivery", "project": "parser", "stages": []}), out_dir=root)
+    runner.run_id = runner.store.start_run("delivery", runner.task.to_dict())
+    runner._stages = ["directed"]
+    real_write = html_report.write
+    def failed(*args, **kwargs):
+        raise OSError("report destination temporarily unavailable")
+    monkeypatch.setattr(html_report, "write", failed)
+    result = runner._finish(scan_status, scan_reason, "")
+    assert result["status"] == "incomplete" and "report generation failed" in result["end_reason"]
+    assert report.pending_refresh(root)
+    assert report.load(root)["status"] == "incomplete"
+    assert (root / "result.json").is_file() and (root / "report.md").is_file()
+    assert not (root / "report.html").exists()
+    monkeypatch.setattr(html_report, "write", real_write)
+    repaired = recovery.recover(root)
+    assert repaired["report_repaired"] and repaired["status"] == scan_status
+    loaded = report.load(root)
+    assert loaded["status"] == scan_status and loaded["end_reason"] == scan_reason
+    assert all((root / name).is_file() for name in ("report.md", "report.html", "summary.html", "results.sarif", "result.json"))
+    assert not report.pending_refresh(root)
+
+
 @pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
 def test_recovery_stops_only_the_recorded_isolated_process(tmp_path, engine):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)

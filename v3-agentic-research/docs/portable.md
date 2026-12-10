@@ -194,8 +194,10 @@ its original process first and use `recover RUN_DIR --force`; this never sends
 signals to an unverified process.
 Report metadata is published by atomic replacement. If the run finished but
 report generation was interrupted, `recover RUN_DIR` regenerates Markdown,
-HTML, SARIF and JSON from the saved database without restarting agents or
-changing the completed run's status.
+HTML, SARIF and JSON from the saved database without restarting agents. A
+report-writing failure marks delivery incomplete; successful recovery restores
+the original scan outcome. Use `--refresh-reports` to explicitly regenerate
+reports after updating FBv3.
 
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,

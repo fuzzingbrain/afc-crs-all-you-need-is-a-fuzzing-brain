@@ -88,7 +88,7 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
     state = store._rows("SELECT value FROM run_metadata WHERE key='finalization_state'")
     if state and state[0]["value"] == "pending":
         return True
-    if not all((root / name).is_file() for name in ("result.json", "report.md", "report.html", "results.sarif")):
+    if not all((root / name).is_file() for name in ("result.json", "report.md", "report.html", "summary.html", "results.sarif")):
         return True
     try:
         return not isinstance(json.loads((root / "result.json").read_text()), dict)
@@ -168,7 +168,7 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
     summary["report"] = str(report.write_markdown(store, summary, root))
     report.write_result(summary, root)
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
-    return {"recovered": True, "report_repaired": True, "run_id": run["id"], "status": run["status"],
+    return {"recovered": True, "report_repaired": True, "run_id": run["id"], "status": summary["status"],
             "directory": str(root), **cleanup, "findings": recovered_findings,
             "reason": "Regenerated the finished run's saved reports."}
 
