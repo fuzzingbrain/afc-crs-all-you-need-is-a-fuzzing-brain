@@ -244,6 +244,16 @@ def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["parent_run_id"] == rid
 
 
+def test_resume_accepts_the_same_session_limit_as_scan(tmp_path, capsys):
+    root = tmp_path / "old"
+    previous_run(root)
+    assert cli.main(["resume", str(root), "--sessions", "2", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["agents"]["max_sessions"] == 2
+    assert cli.main(["resume", str(root), "--sessions", "2", "--profile", "small", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["agents"]["max_sessions"] == 1
+    assert cli.main(["resume", str(root), "--sessions", "0", "--dry-run"]) == 2
+
+
 def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):
     root = tmp_path / "old"
     parent = previous_run(root)
