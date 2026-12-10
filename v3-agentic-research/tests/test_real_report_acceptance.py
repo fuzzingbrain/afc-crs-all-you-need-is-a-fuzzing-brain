@@ -51,6 +51,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         text = bundle.extractfile(prefix + "report.md").read().decode("utf-8")
     assert record["status"] == "confirmed" and record["upstream_status"] == "known_issue"
     assert record["crash_class"] == case["crash_class"]
+    production_class = case.get("production_crash_class", case["crash_class"])
     assert hashlib.sha256(original).hexdigest() == record["input_sha256"]
     assert case["upstream_url"] in text
 
@@ -74,7 +75,8 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         result = json.loads((destination / "reproduction.json").read_text())
         trace = (destination / "output.log").read_text()
         assert result["matched"] and result["exit_code"] != 0
-        assert "ERROR: AddressSanitizer: " + case["crash_class"] in trace
+        expected_class = case["crash_class"] if mode == "harness" else production_class
+        assert "ERROR: AddressSanitizer: " + expected_class in trace
         assert re.search(r"\bin " + re.escape(case["fault_function"]) + r"\b", trace)
         if mode == "production":
             assert_git_source(destination / "source/src", case["source_commit"])
@@ -135,7 +137,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     assert result["candidate_passes"] and result["baseline"]["matched"]
     assert result["patch_sha256"] == case["patch_sha256"]
     assert len(result["attempts"]) == 3
-    assert "ERROR: AddressSanitizer: " + case["crash_class"] in (destination / "baseline/output.log").read_text()
+    assert "ERROR: AddressSanitizer: " + production_class in (destination / "baseline/output.log").read_text()
     for number, attempt in enumerate(result["attempts"], 1):
         assert attempt["exit_code"] == 0 and attempt["phase"] == "run" and not attempt["incomplete_reason"]
         text = (destination / f"patched-{number}/output.log").read_text()

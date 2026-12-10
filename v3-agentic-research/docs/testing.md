@@ -215,9 +215,11 @@ clean executions after an upstream fix. Create a case JSON outside Git with
 `fault_function`, `upstream_url`, `patch`, and `patch_sha256`. Check those
 expectations against the upstream issue and exact patch before running it;
 do not derive the expected answer from FBv3's report. Paths are relative to the
-case file. The selected case must describe a technically confirmed issue that
-is already known upstream, so the test also checks that it is held from being
-reported as new.
+case file. If the independently replayed production application receives a
+different ASan stack-boundary label, record its exact observed label as
+`production_crash_class`; the harness retains `crash_class`. The selected case
+must describe a technically confirmed issue that is already known upstream,
+so the test also checks that it is held from being reported as new.
 
 ```bash
 FBV3_TEST_REPORT_CASE=/path/to/reviewed-case.json \
@@ -259,6 +261,27 @@ FBV3_TEST_SECURITY_CASE=/private/security-case.json \
 ```
 
 Set `FBV3_TEST_SECURITY_OUTPUT` to choose where to preserve the new evidence.
+
+To measure discovery of a known defect, create a separate external case with
+`repository`, `source_commit`, `backend`, `crash_classes`, `fault_function`,
+`fault_file`, `fault_line`, `upstream_url`, and nonempty `oracle_files` entries
+containing `path` and `sha256`. Check those expectations against unchanged
+upstream code, a real reproduction, and the upstream fix first. Optional
+`required_impacts`, `forbidden_impacts`, `budget_minutes`, `duration_seconds`,
+`local_url`, `local_model`, and `local_settings` pin the evaluation conditions.
+The test gives the model only the repository and revision, then requires
+measured analysis and coverage, a technically confirmed matching defect, an
+independent security review, the correct upstream disposition, and a verified
+report archive. A missed defect or unfinished triage fails while retaining
+the complete run:
+
+```bash
+FBV3_TEST_DISCOVERY_CASE=/private/discovery-case.json \
+  python -m pytest -q -m agent tests/test_real_discovery_acceptance.py
+```
+
+Set `FBV3_TEST_DISCOVERY_OUTPUT` to choose the evidence directory. The known
+defect's trigger and patch are never passed to the scan.
 
 A separately reviewed, reproducible detector event can also be a negative
 security case. Independently replay its original binary and check the actual
