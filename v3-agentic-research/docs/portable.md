@@ -239,6 +239,11 @@ the storage failure as incomplete. Coverage replay merges LLVM profiles online
 so large saved corpora do not require one full profile per input.
 `doctor` also shows the available workspace space. After freeing space, use
 `recover RUN` for an interrupted scan, then `resume RUN` to continue it.
+When a builder image supplies a Git checkout, FBv3 probes whether the output
+filesystem can preserve Unix executable bits. On filesystems such as a WSL
+Windows-drive mount without metadata support, it adjusts only the copied
+checkout's `core.filemode` setting. Git still checks every tracked file's
+contents; ordinary Linux filesystems retain executable-mode checks.
 
 Use `compare OLD_RUN NEW_RUN` to compare observed findings, current verification
 status, and coverage after a continuation or a new source revision. Either

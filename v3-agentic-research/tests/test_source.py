@@ -137,6 +137,39 @@ def repository(root, ref_format="files"):
     return root
 
 
+def test_copied_git_modes_follow_filesystem_capabilities_without_hiding_content(tmp_path, monkeypatch):
+    from fbv3 import source
+    tree = tmp_path / "image"
+    tree.mkdir()
+    repo = repository(tree / "project")
+    git(repo, "config", "core.filemode", "true")
+    (repo / "library.c").chmod(0o755)
+    assert git(repo, "status", "--porcelain")
+    monkeypatch.setattr(source, "_preserves_executable_bits", lambda path: True)
+    assert source.adapt_copied_git_file_modes(tree) == []
+    assert git(repo, "config", "core.filemode") == "true"
+    assert git(repo, "status", "--porcelain")
+    monkeypatch.setattr(source, "_preserves_executable_bits", lambda path: False)
+    assert source.adapt_copied_git_file_modes(tree) == ["project"]
+    assert not git(repo, "status", "--porcelain")
+    (repo / "library.c").write_text("changed source\n")
+    assert "library.c" in git(repo, "status", "--porcelain")
+    assert git(repo, "show", "HEAD:library.c") == "original source"
+
+
+def test_image_mode_adaptation_never_changes_external_worktree_metadata(tmp_path, monkeypatch):
+    from fbv3 import source
+    external = repository(tmp_path / "external")
+    tree = tmp_path / "image"
+    tree.mkdir()
+    git(external, "worktree", "add", "--detach", str(tree / "project"), "HEAD")
+    before = (external / ".git/config").read_bytes()
+    monkeypatch.setattr(source, "_preserves_executable_bits", lambda path: False)
+    with pytest.raises(ConfigError, match="leaves its owned tree"):
+        source.adapt_copied_git_file_modes(tree)
+    assert (external / ".git/config").read_bytes() == before
+
+
 def test_linked_worktree_keeps_commit_tags_and_local_edits_without_host_configuration(tmp_path):
     repo = repository(tmp_path / "repo")
     worktree = tmp_path / "worktree"

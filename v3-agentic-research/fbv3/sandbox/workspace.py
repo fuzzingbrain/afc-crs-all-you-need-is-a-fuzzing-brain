@@ -120,6 +120,10 @@ class Workspace:
                 shutil.rmtree(staging / name, ignore_errors=True)
             subprocess.run(["chmod", "-R", "u+rwX", str(staging)], check=False,
                            timeout=remaining_timeout(300, self.deadline))
+            from fbv3.source import adapt_copied_git_file_modes
+            adapted = adapt_copied_git_file_modes(staging, deadline=self.deadline)
+            if adapted:
+                logger.info("source filesystem cannot retain executable bits; adapted Git metadata for %s", ", ".join(adapted))
             remaining_timeout(1, self.deadline)
             if dest.exists():
                 dest.rmdir()

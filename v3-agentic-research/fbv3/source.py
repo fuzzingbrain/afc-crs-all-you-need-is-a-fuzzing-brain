@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import json
 import re
 import shutil
+import stat
 import subprocess
 import urllib.parse
 import uuid
@@ -287,6 +289,61 @@ def _git_metadata(source: Path) -> tuple[Path, Path] | None:
     if not (directory / "HEAD").is_file() or not (common / "objects").is_dir():
         raise ConfigError("the selected source has incomplete Git metadata")
     return directory, common
+
+
+def _preserves_executable_bits(directory: Path) -> bool:
+    probe = directory / (".fbv3-filemode-" + uuid.uuid4().hex)
+    with probe.open("xb"):
+        pass
+    try:
+        probe.chmod(0o600)
+        if probe.stat().st_mode & stat.S_IXUSR:
+            return False
+        probe.chmod(0o700)
+        return bool(probe.stat().st_mode & stat.S_IXUSR)
+    except OSError as exc:
+        if exc.errno in {errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM}:
+            return False
+        raise
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def adapt_copied_git_file_modes(tree: Path, *, deadline=None) -> list[str]:
+    """Adapt owned image copies to filesystems that cannot store Unix modes.
+
+    Git probes this when creating a checkout, but docker cp carries the old
+    filesystem's setting along with .git. Content changes remain detectable.
+    """
+    tree = tree.resolve()
+    remaining_timeout(1, deadline)
+    if _preserves_executable_bits(tree):
+        return []
+    configured = []
+    for directory, directories, files in os.walk(tree, followlinks=False):
+        remaining_timeout(1, deadline)
+        root = Path(directory)
+        marker = ".git" in directories or ".git" in files
+        directories[:] = [name for name in directories if name != ".git"]
+        if not marker or (root / ".git").is_symlink():
+            continue
+        try:
+            metadata = _git_metadata(root)
+        except ConfigError:
+            continue
+        if not metadata:
+            continue
+        directory, common = metadata
+        config = common / "config"
+        if (not directory.is_relative_to(tree) or not common.is_relative_to(tree)
+                or config.is_symlink()):
+            raise ConfigError("copied source Git metadata leaves its owned tree")
+        result = run_process(["git", "config", "--file", str(config), "--replace-all", "core.filemode", "false"],
+                             text=True, timeout=remaining_timeout(30, deadline), env=git_environment())
+        if result.returncode:
+            raise ConfigError("could not adapt copied source Git file modes: " + result.stderr.strip()[-500:])
+        configured.append(root.relative_to(tree).as_posix())
+    return configured
 
 
 def _portable_git_refs(directory: Path, *, deadline=None, stopped=None) -> tuple[str, str, dict[str, str]]:
