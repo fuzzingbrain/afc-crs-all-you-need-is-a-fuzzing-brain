@@ -239,14 +239,15 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
         targets = []
         for name, item in by_name.items():
             coverage = item.get("coverage_final") or item.get("coverage_initial") or {}
-            samples = rows("SELECT edges,features,exec_s,corpus,functions_covered FROM coverage WHERE lg=? ORDER BY t DESC LIMIT 1", (name,))
+            samples = rows("SELECT t,edges,features,exec_s,corpus,functions_covered FROM coverage WHERE lg=? ORDER BY t DESC LIMIT 60", (name,))
             latest = samples[0] if samples else {}
             targets.append({"name": name, "analysed": item.get("functions_analysed", 0),
                 "planned": item.get("functions_queued"), "reused": item.get("functions_reused", 0),
                 "functions_covered": latest.get("functions_covered") if latest.get("functions_covered") is not None else coverage.get("functions_covered"),
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
-                "exec_s": latest.get("exec_s"), "edges": latest.get("edges")})
+                "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
+                "history": [{key: sample[key] for key in ("t", "functions_covered", "edges")} for sample in reversed(samples)]})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []
         return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
             "live_page": absolute_path(root / "live.html"),
@@ -255,7 +256,9 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             "description": PHASES.get(phase, ("", "Working"))[1], "stages": stages,
             "planned_stages": list(dict.fromkeys(planned)), "elapsed_seconds": round(max(0, ended - started), 1),
             "remaining_seconds": round(max(0, deadline - now), 1) if active and deadline else None,
-            "budget_seconds": seconds, "operation": {key: operation[key] for key in ("kind", "subject", "status") if key in operation},
+            "budget_seconds": seconds,
+            "budget_used_seconds": min(seconds, max(0, seconds - max(0, deadline - ended))) if seconds and deadline else None,
+            "operation": {key: operation[key] for key in ("kind", "subject", "status") if key in operation},
             "provider_refusal": _decode(metadata.get("provider_refusal"), {}),
             "end_reason": run.get("end_reason") or run.get("error") or "", "sessions": sessions,
             "activities": activities, "counts": counts, "harnesses": harnesses, "targets": targets,
@@ -340,6 +343,7 @@ def render(value: dict) -> str:
 
 def render_html(value: dict) -> str:
     from fbv3 import ui
+    from fbv3.coverage_chart import render as chart
     def text(item):
         return escape(str(item if item is not None else "—"), quote=True)
     c = value["counts"]
@@ -349,6 +353,7 @@ def render_html(value: dict) -> str:
         + text(s.get("subject") or "Project") + '</span><small>' + text(duration(s["elapsed_seconds"])) + '</small></li>' for s in value["sessions"])
     targets = ''.join(f'<tr><td>{text(t["name"])}</td><td>{text(t["analysed"])} / {text(t.get("planned"))}</td>'
         f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
+    trends = ''.join(chart(target) for target in value["targets"])
     events = ''.join('<li><time>' + text(time.strftime('%H:%M:%S', time.localtime(e["at"]))) + '</time><span>' + text(e["text"]) + '</span></li>' for e in reversed(value["events"]))
     links = ''.join(f'<a href="{name}">{text({"summary.html":"Findings table", "report.html":"Detailed review", "report.md":"Markdown report", "result.json":"Result JSON"}[name])}</a>' for name in value["reports"])
     finding_rows = []
@@ -381,7 +386,10 @@ def render_html(value: dict) -> str:
     stages = '<nav aria-label="Scan stages"><ol class="steps">' + ''.join(steps) + '</ol></nav>'
     controls = '<button id="refresh-toggle" type="button" aria-pressed="false">Pause updates</button>' if value["active"] else ''
     budget = float(value.get("budget_seconds") or 0)
-    used = min(100.0, max(0.0, float(value["elapsed_seconds"]) * 100 / budget)) if budget > 0 else None
+    used_seconds = value.get("budget_used_seconds")
+    if used_seconds is None:
+        used_seconds = value["elapsed_seconds"]
+    used = min(100.0, max(0.0, float(used_seconds) * 100 / budget)) if budget > 0 else None
     budget_bar = (f'<div class="budget"><label for="time-used">Time budget used <strong>{used:.0f}%</strong></label>'
                   f'<progress id="time-used" max="100" value="{used:.1f}">{used:.0f}%</progress></div>' if used is not None else '')
     body = (ui.chrome("Live run") + '<header><p class="eyebrow">' + ('Work in progress' if value["active"] else 'Saved scan') + '</p><h1>' + text(value["name"]) + '</h1><p>Run <code>' + text(value["run_id"][:12]) + '</code> · ' + text(status_text(value)) + ' · ' + text(duration(value["elapsed_seconds"]) + remaining) + '</p></header><main>' + stopped
@@ -391,12 +399,14 @@ def render_html(value: dict) -> str:
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
         + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Branches taken</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
         + (targets or '<tr><td colspan="6">The first target is being prepared.</td></tr>') + '</tbody></table></div>'
+        + ('<section><h2>Recent coverage</h2><p class="muted">Recorded samples from the target. A flat line means this metric has not increased in the displayed window.</p><div class="coverage-trends">' + trends + '</div></section>' if trends else '')
         + findings
         + ('<h2>Result</h2><p>' + text(value["end_reason"]) + '</p>' if value["end_reason"] else '')
         + '<h2>Recent activity</h2><ol class="timeline">' + (events or '<li>Waiting for the first recorded event.</li>') + '</ol>'
         + '<footer>This local page refreshes while work is running. It needs no web server or account. '
         'The last saved timestamp remains visible if the process stops.</footer></main>')
     css = '''*{box-sizing:border-box}body{margin:0}.current{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:9px;padding:22px 24px}.current h2{margin:6px 0}.current p{margin:8px 0;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.card strong,.card span{display:block}.step.pending{color:#7b899c;background:#fff}.agents{list-style:none;padding:0;display:grid;gap:8px}.agents li{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:15px}.agents small{margin-left:auto}table{width:100%;border-collapse:collapse;text-align:left;background:#fff}.timeline{list-style:none;padding:0}.timeline li{display:flex;gap:18px;padding:9px 0;border-bottom:1px solid var(--line)}.timeline time{color:var(--muted);font:12px ui-monospace,monospace;white-space:nowrap}.timeline span{overflow-wrap:anywhere}.stale{color:#a53635;font-weight:700}.live-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.live-controls button{border:1px solid var(--line);border-radius:6px;background:#fff;padding:6px 10px;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.budget{max-width:620px;margin:17px 0}.budget label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.budget progress{display:block;width:100%;height:7px;margin-top:7px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--accent)}.budget progress::-webkit-progress-bar{background:#e8eef5}.budget progress::-webkit-progress-value{background:var(--accent)}@media(max-width:680px){.timeline li{gap:10px}.current{padding:17px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.step{min-width:0;padding:11px 12px}.step:nth-child(even){border-right:0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card:nth-child(even){border-right:0}.card:last-child:nth-child(odd){grid-column:1/-1;border-top:1px solid var(--line)}}'''
+    css += '''.coverage-trends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.coverage-trend{margin:0;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:0}.coverage-trend figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;overflow-wrap:anywhere}.coverage-trend figcaption span,.trend-labels{font-size:12px;color:var(--muted)}.coverage-trend svg{display:block;width:100%;height:auto;margin:12px 0 3px}.trend-axis{stroke:var(--line);fill:none}.trend-line{stroke:var(--accent);stroke-width:2.4;fill:none;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.trend-labels{display:flex;justify-content:space-between;gap:12px}.trend-labels strong{color:var(--ink)}'''
     stamp = value["updated_at"] if math.isfinite(value["updated_at"]) else 0
     script = f'''const stamp={stamp},active={str(value['active']).lower()},key='fbv3.live.paused:'+location.pathname;let paused=false;try{{paused=sessionStorage.getItem(key)==='yes';}}catch(e){{}}const button=document.getElementById('refresh-toggle');function age(){{const n=Math.max(0,Math.floor(Date.now()/1000-stamp)),e=document.getElementById('freshness');e.textContent=(paused?'Updates paused · ':'')+'Last saved '+n+'s ago';e.classList.toggle('stale',n>20&&active&&!paused);if(button){{button.textContent=paused?'Resume updates':'Pause updates';button.setAttribute('aria-pressed',String(paused));}}}}if(button)button.addEventListener('click',()=>{{paused=!paused;try{{sessionStorage.setItem(key,paused?'yes':'no');}}catch(e){{}}age();if(!paused)location.reload();}});age();setInterval(age,1000);if(active)setInterval(()=>{{if(!paused)location.reload();}},3000);'''
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

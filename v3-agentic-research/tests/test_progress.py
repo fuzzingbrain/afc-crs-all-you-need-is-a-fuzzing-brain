@@ -129,6 +129,42 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
     assert 'id="refresh-toggle"' not in page and 'href="report.md"' in page
 
 
+def test_live_budget_includes_time_already_spent_in_preflight(tmp_path):
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        started = store.run()["started_at"]
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('deadline_at',?)", (str(started + 30),))
+        value = progress.snapshot(root, now=started)
+        assert value["elapsed_seconds"] == 0 and value["remaining_seconds"] == 30
+        assert value["budget_used_seconds"] == 90
+        assert 'value="75.0"' in progress.render_html(value)
+    finally:
+        store.close()
+
+
+def test_coverage_trend_uses_bounded_measured_samples_without_inventing_values(tmp_path):
+    from fbv3.coverage_chart import render
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+                 (json.dumps({"lg": "parser", "coverage_initial": {"functions_total": 100}}),))
+        for number in range(75):
+            store.add_coverage("parser", number * 15, functions_covered=number + 1, edges=number * 2)
+        value = progress.snapshot(root)
+        target = value["targets"][0]
+        assert len(target["history"]) == 60 and target["history"][0]["functions_covered"] == 16
+        html = progress.render_html(value)
+        assert 'aria-label="parser: Measured functions, 16 to 75' in html
+        assert render({"history": [{"t": 1, "functions_covered": 5}]}) == ""
+        fallback = render({"name": '<script>"', "history": [
+            {"t": 1, "edges": 4}, {"t": 2, "edges": 7, "functions_covered": None}]})
+        assert "Instrumented edges, 4 to 7" in fallback and "<script>" not in fallback
+    finally:
+        store.close()
+
+
 def test_saved_live_view_keeps_corpus_counts_and_links_only_local_evidence(tmp_path):
     root = tmp_path / "saved"
     root.mkdir()

@@ -61,7 +61,7 @@ to select its current default branch. Choose a new `-o` directory for each run.
 
 While the scan runs, open **`runs/first-scan/live.html`** on your host. It refreshes
 automatically and shows the current task, active agents, time left, measured
-coverage, and findings. The terminal prints the same progress and the absolute
+coverage trends, and findings. The terminal prints the same progress and the absolute
 report paths. From another terminal:
 
 ```sh

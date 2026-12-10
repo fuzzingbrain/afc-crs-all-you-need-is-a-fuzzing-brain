@@ -34,10 +34,16 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.get_by_role("button", name="Pause updates", exact=True).click()
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
                          (json.dumps({"stages": ["analysis"]}),))
+                store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+                         (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
+                                      "coverage_initial": {"functions_covered": 8, "functions_total": 12}}),))
+                for seconds, covered in ((0, 3), (15, 5), (30, 8)):
+                    store.add_coverage("parser", seconds, functions_covered=covered, corpus=covered * 2)
                 page.wait_for_timeout(3300)
                 browser_api.expect(page.get_by_role("heading", name="Prepare", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Resume updates", exact=True).click()
                 browser_api.expect(page.get_by_role("heading", name="Understand", exact=True)).to_be_visible(timeout=12000)
+                browser_api.expect(page.get_by_role("img", name="parser: Measured functions, 3 to 8 · 0m 30s recorded")).to_be_visible()
                 screenshots = os.environ.get("FBV3_TEST_BROWSER_OUTPUT")
                 if screenshots:
                     destination = Path(screenshots)

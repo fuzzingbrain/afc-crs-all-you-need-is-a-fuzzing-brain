@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS coverage (
   lg TEXT NOT NULL, t REAL NOT NULL, edges INTEGER, features INTEGER, exec_s INTEGER,
   corpus INTEGER, functions_covered INTEGER
 );
+CREATE INDEX IF NOT EXISTS coverage_by_target_time ON coverage(lg, t);
 CREATE TABLE IF NOT EXISTS triage (
   id TEXT PRIMARY KEY, lg TEXT NOT NULL, status TEXT NOT NULL,
   data TEXT NOT NULL, updated_at REAL NOT NULL
