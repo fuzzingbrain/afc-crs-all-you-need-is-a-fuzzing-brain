@@ -567,7 +567,8 @@ def _triage(args, resources) -> int:
             except ValueError:
                 pass  # embedded use outside the main thread
         from fbv3.operations import start as start_operation
-        operation = start_operation(store, "triage", seconds=task.limits.wall_time_seconds, subject=args.finding or "")
+        operation = start_operation(store, "triage", seconds=task.limits.wall_time_seconds,
+                                    subject=args.finding or "", task=task.to_dict())
         from fbv3.policy import VERIFICATION_VERSION
         from fbv3.triage import current_verification
         skip = (set() if args.all else {r["id"] for r in store.triages()

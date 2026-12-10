@@ -146,6 +146,7 @@ class LocalModelConfig:
     max_output_tokens: int = 4096
     context_tokens: int = 16384
     reasoning_effort: str = "low"
+    sampling: dict[str, int | float] = field(default_factory=dict)
 
 
 @dataclass
@@ -503,6 +504,8 @@ class Task:
             raise ConfigError("agents.local.max_output_tokens must be below context_tokens")
         if self.agents.local.reasoning_effort not in ("", "off", "low", "high", "xhigh"):
             raise ConfigError("agents.local.reasoning_effort must be off, low, high, or xhigh")
+        from fbv3.runtime.local_api import validate_sampling
+        validate_sampling(self.agents.local.sampling)
         if any(rc.backend == "local" for rc in self.agents.roles.values()) and self.agents.alternate:
             raise ConfigError("local model roles cannot alternate with subscription backends")
         if self.agents.rate_limit_backoff_s <= 0 or self.agents.rate_limit_backoff_max_s < self.agents.rate_limit_backoff_s:

@@ -24,7 +24,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -69,6 +69,37 @@ class FeedbackResponse(BaseModel):
     feedback_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     response: str = Field(min_length=1)
     evidence: str = Field(min_length=1)
+
+
+class ReviewCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    verdict: Literal["pass", "fail", "unknown"]
+    evidence: str = Field(min_length=1)
+    citations: list[str]
+
+
+class PathPrinciples(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    P1: ReviewCheck
+    P2: ReviewCheck
+    P3: ReviewCheck
+    P4: ReviewCheck
+
+
+class ProductionChecks(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    public_entry: ReviewCheck
+    api_contract: ReviewCheck
+    unchanged_target: ReviewCheck
+    authentic_fault: ReviewCheck
+
+
+class ImpactChecks(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    attacker_control: ReviewCheck
+    production_path: ReviewCheck
+    security_consequence: ReviewCheck
+    feasibility: ReviewCheck
 
 
 # -- plumbing -------------------------------------------------------------------------
@@ -1034,10 +1065,14 @@ def _review_citation(location, roots: list[Path]) -> set[int]:
 
 
 @recorded
-def submit_path_audit(principles: dict, call_path: str, entry_point: str,
+def submit_path_audit(principles: PathPrinciples, call_path: str, entry_point: str,
                       policy_candidates: list[dict] | None = None) -> dict:
     """Record P1-P4 for this crash path. Each needs verdict, evidence, and real
     /src/file:line or /ws/harness/file:line citations. Missing evidence is unknown."""
+    try:
+        principles = PathPrinciples.model_validate(principles).model_dump()
+    except ValueError as exc:
+        return {"ok": False, "error": "invalid principles: " + str(exc)}
     rejected = _validate_policy_candidates(policy_candidates or [])
     if rejected:
         return {"ok": False, "error": "invalid policy_candidates; correct them or submit an empty list", "rejected": rejected}
@@ -1063,10 +1098,15 @@ def submit_path_audit(principles: dict, call_path: str, entry_point: str,
 
 
 @recorded
-def submit_production_review(checks: dict, entry_point: str) -> dict:
+def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict:
     """Independently assess the saved production bundle. Every check needs
     verdict, evidence, and exact citations into /src or the supplied bundle."""
     from fbv3.policy import PRODUCTION_CHECKS
+
+    try:
+        checks = ProductionChecks.model_validate(checks).model_dump()
+    except ValueError as exc:
+        return {"ok": False, "error": "invalid production checks: " + str(exc)}
 
     if not isinstance(checks, dict) or set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
         return {"ok": False, "error": "public_entry, api_contract, unchanged_target, authentic_fault and entry_point are required"}
@@ -1093,11 +1133,16 @@ def submit_production_review(checks: dict, entry_point: str) -> dict:
 
 
 @recorded
-def submit_security_impact(decision: str, impact_types: list[str], attacker_input: str,
+def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_review", "not_security"],
+                           impact_types: list[str], attacker_input: str,
                            entry_point: str, trust_boundary: str, preconditions: str,
-                           observed_effect: str, limitations: str, checks: dict) -> dict:
+                           observed_effect: str, limitations: str, checks: ImpactChecks) -> dict:
     """Record an independent, source-cited attacker and security-impact review."""
     from fbv3.security_impact import passed, validate
+    try:
+        checks = ImpactChecks.model_validate(checks).model_dump()
+    except ValueError as exc:
+        return {"ok": False, "error": "invalid security checks: " + str(exc)}
     data = {"decision": decision, "impact_types": impact_types, "attacker_input": attacker_input,
             "entry_point": entry_point, "trust_boundary": trust_boundary, "preconditions": preconditions,
             "observed_effect": observed_effect, "limitations": limitations, "checks": checks}
@@ -1117,23 +1162,36 @@ def submit_security_impact(decision: str, impact_types: list[str], attacker_inpu
 
 
 @recorded
-def verify_reproducer(bundle_dir: str) -> dict:
+def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
+                      files: dict[str, str] | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
     takes one output-path argument and must regenerate exactly FBV3_INPUT. Otherwise
     an exact-input generator is supplied. Legacy reproduce.sh packages still work. Returns a reproduction_id
-    to pass to submit_triage. All inputs, build outputs and full logs are retained."""
-    from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle
+    to pass to submit_triage. Alternatively, omit bundle_dir and submit build_sh,
+    run_sh, and files={relative_name: source_text} directly. FBv3 creates the exact
+    input generator and runs the same independent verification. All inputs, build
+    outputs and full logs are retained."""
+    from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
-    path = (_to_host(bundle_dir) if bundle_dir.startswith("/") else _sdir() / "work" / bundle_dir).resolve()
-    if not path.is_relative_to((_sdir() / "work").resolve()):
-        return {"ok": False, "error": "bundle_dir must be inside your session work directory; "
-                "pass the relative directory containing reproduce.sh, e.g. 'reproducer' or 'repro'"}
+    structured = bool(build_sh or run_sh or files is not None)
+    if structured and bundle_dir:
+        return {"ok": False, "error": "provide either bundle_dir or build_sh/run_sh/files, not both"}
+    if not structured and not bundle_dir:
+        return {"ok": False, "error": "provide bundle_dir, or submit build_sh and run_sh directly"}
+    if not structured:
+        path = (_to_host(bundle_dir) if bundle_dir.startswith("/") else _sdir() / "work" / bundle_dir).resolve()
+        if not path.is_relative_to((_sdir() / "work").resolve()):
+            return {"ok": False, "error": "bundle_dir must be inside your session work directory; "
+                    "pass the relative directory containing build.sh and run.sh, e.g. 'reproducer' or 'repro'"}
     rid = uuid.uuid4().hex
     attempt = _out() / "reproductions" / rid
     attempt.mkdir(parents=True)
-    snapshot_bundle(path, attempt / "bundle")
+    if structured:
+        write_reproducer_sources(attempt / "bundle", build_sh, run_sh, files)
+    else:
+        snapshot_bundle(path, attempt / "bundle")
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
     timeout_s = _tool_timeout(int(CTX.get("repro_timeout_s", 600)))
     if CTX.get("repro_deadline") is not None:
@@ -1145,7 +1203,7 @@ def verify_reproducer(bundle_dir: str) -> dict:
         expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
         timeout_s=timeout_s, memory_mb=int(CTX.get("repro_memory_mb", 4096)),
         cpus=float(CTX.get("repro_cpus", 2.0)))
-    return {"ok": True, "reproduction_id": rid, **result}
+    return {"ok": True, "reproduction_id": rid, "saved_bundle": _to_container(attempt / "bundle"), **result}
 
 
 @recorded

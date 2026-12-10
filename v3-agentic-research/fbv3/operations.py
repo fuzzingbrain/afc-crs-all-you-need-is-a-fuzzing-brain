@@ -11,9 +11,16 @@ from pathlib import Path
 from fbv3.runtime.process import identity, owner_state
 
 
-def start(store, kind: str, *, seconds: int = 0, subject: str = "") -> dict:
+def start(store, kind: str, *, seconds: int = 0, subject: str = "", task: dict | None = None) -> dict:
     value = {"id": uuid.uuid4().hex, "kind": kind, "subject": subject, "status": "running",
              "started_at": time.time(), "budget_seconds": seconds, "owner": identity(os.getpid())}
+    if task is not None:
+        from fbv3.files import atomic_text
+        from fbv3.provenance import runtime_info
+        value["provenance"] = "results/operations/" + value["id"] + ".json"
+        atomic_text(Path(store.run_dir) / value["provenance"], json.dumps({
+            "format": "fbv3-operation-provenance-v1", "operation": value,
+            "task": task, "tool": runtime_info()}, indent=2) + "\n")
     with store._lock:
         store._db.execute("BEGIN IMMEDIATE")
         try:
@@ -54,6 +61,16 @@ def finish(store, operation: dict, status: str) -> None:
     if active.get("id") != operation.get("id"):
         return
     value = {**active, "status": status, "ended_at": time.time()}
+    if active.get("provenance") == "results/operations/" + operation["id"] + ".json":
+        from fbv3.files import atomic_text
+        path = Path(store.run_dir) / active["provenance"]
+        try:
+            provenance = json.loads(path.read_text(encoding="utf-8"))
+            atomic_text(path, json.dumps({**provenance, "operation": value}, indent=2) + "\n")
+        except (OSError, ValueError, TypeError) as exc:
+            # Missing quality provenance must fail qualification, not prevent
+            # report cleanup or leave an operation permanently active.
+            store.emit("operation_provenance_failed", operation_id=operation["id"], error=str(exc))
     with store._lock:
         store._db.execute("BEGIN IMMEDIATE")
         try:

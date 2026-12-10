@@ -12,10 +12,15 @@ memory_kib() {
 model_repo() {
     if [[ -n "${FBV3_MODEL_REPO:-}" ]]; then
         echo "$FBV3_MODEL_REPO"
-    elif [[ "$(memory_kib)" -ge 50331648 ]]; then
-        echo 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M'
     else
-        echo 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'
+        echo 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M'
+    fi
+}
+check_model_capacity() {
+    if [[ -z "${FBV3_MODEL_REPO:-}" && "$(memory_kib)" -lt 50331648 ]]; then
+        echo 'The default 35B model requires a larger host. No smaller model was selected automatically.' >&2
+        echo 'Run model info, then explicitly set FBV3_MODEL_REPO to the model you want to evaluate.' >&2
+        return 2
     fi
 }
 model_threads() {
@@ -40,6 +45,7 @@ case "$action" in
         fi
         df -Pk "$HOME" | awk 'NR==2 {printf "Free disk at home: %.1f GiB\n", $4/1048576}'
         echo "Selected: $(model_repo)"
+        echo 'Analysis quality: not yet qualified against the Claude and Codex reference suite.'
         echo 'Qwen4-35B-A3B Q4_K_M: approximately 33 GB of weights.'
         echo 'Smaller option: ggml-org/Qwen3.5-4B-GGUF:Q4_K_M (approximately 3.1 GB of weights).'
         echo 'Inference also needs context memory. Reserve separate memory for Docker and project builds.'
@@ -52,6 +58,7 @@ case "$action" in
         sh "$installer"
         ;;
     pull|serve)
+        check_model_capacity
         if command -v llama >/dev/null 2>&1; then
             binary="$(command -v llama)"
         elif [[ -x "$HOME/.local/bin/llama" ]]; then

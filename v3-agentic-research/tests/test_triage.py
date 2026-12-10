@@ -595,6 +595,11 @@ def test_retriage_keeps_disclosure_metadata_and_saved_patch(tmp_path, monkeypatc
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed", prior_disclosure=True)
 
 
+def test_retriage_can_use_prior_source_locations_without_reusing_its_verdict(tmp_path, monkeypatch):
+    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "harness_issue",
+                    audit="fail", prior_path_audit=path_audit("pass"))
+
+
 def test_reproduction_retries_keep_the_prior_disclosure_record(tmp_path, monkeypatch):
     from fbv3 import disclosure
     original = disclosure.archive_superseded_verification
@@ -701,7 +706,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
                     prior_disclosure=False, replay_matches=True, original_trace=TRACE, replay_traces=None,
                     replay_failure=None, production_failure="", stop_after_submission=False,
-                    missing_later_submission=False, impact_review=None):
+                    missing_later_submission=False, impact_review=None, prior_path_audit=None):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -722,13 +727,16 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
                     top_frames=fields["top_frames"], output_tail=original_trace,
                     cycle=recursion_cycle(original_trace) if sig.crash_class == "stack-overflow" else [])
-    if prior_disclosure:
+    if prior_disclosure or prior_path_audit is not None:
         fid = "fuzz-" + fields["signature_short"]
         previous = run_dir / "results/findings" / fid
-        (previous / "disclosure").mkdir(parents=True)
-        (previous / "disclosure/patch.diff").write_text("saved patch\n")
-        old = {"id": fid, "project": "p", "lg": "fuzz", "status": "needs_review",
-               "disclosure": {"status": "submitted", "fix": {"patch_file": "disclosure/patch.diff"}}}
+        previous.mkdir(parents=True)
+        if prior_disclosure:
+            (previous / "disclosure").mkdir()
+            (previous / "disclosure/patch.diff").write_text("saved patch\n")
+        old = {"id": fid, "project": "p", "lg": "fuzz", "status": "needs_review"}
+        if prior_disclosure:
+            old["disclosure"] = {"status": "submitted", "fix": {"patch_file": "disclosure/patch.diff"}}
         triage._json(previous / "triage.json", old)
         store.set_triage(fid, "fuzz", "needs_review", old)
     if feedback_response is not None:
@@ -741,6 +749,11 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                           "triage": {"policy_dir": str(tmp_path / "policies")},
                           "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]})
     monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x, "id": x})
+    if prior_path_audit is not None:
+        old.update(path_audit=prior_path_audit, input_sha256=triage.sha256(art),
+                   verification_environment=triage.preserve_environment(task, run_dir, src))
+        triage._json(previous / "triage.json", old)
+        store.set_triage(fid, "fuzz", "needs_review", old)
     original_replays = []
     stopped = threading.Event()
     def reproduce(**kw):
@@ -779,6 +792,10 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 assert saved["production_replay"]["matched"] and not saved["production_verified"]
             root = kw["session_root"] / f"triager-test-{self.n}" / "out"
             if args[0] == "crash_auditor":
+                if prior_path_audit is not None:
+                    evidence = json.loads(kw["task"].split("Evidence:\n", 1)[1])
+                    saved_audit = Path(kw["ctx"]["ws_root"]) / evidence["previous_path_audit_path"].removeprefix("/ws/")
+                    assert json.loads(saved_audit.read_text())["audit"] == prior_path_audit
                 triage._json(root / "path_audit.json", path_audit(audit))
                 return SimpleNamespace(session_id="audit", out_dir=root, status="completed", final_text="")
             if args[0] == "production_reviewer":

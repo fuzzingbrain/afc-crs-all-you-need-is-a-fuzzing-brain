@@ -59,12 +59,12 @@ jobs:
         shell: powershell
         env:
           FBV3_TEST_POWERSHELL: powershell.exe
-        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py v3-agentic-research/tests/test_display.py
+        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py v3-agentic-research/tests/test_display.py v3-agentic-research/tests/test_local_model.py
       - name: Exercise macOS system Bash
         if: runner.os == 'macOS'
         env:
           FBV3_TEST_BASH: /bin/bash
-        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py
+        run: python -m pytest -q v3-agentic-research/tests/test_portable_launcher.py v3-agentic-research/tests/test_local_model.py
   unit:
     runs-on: ubuntu-latest
     steps:

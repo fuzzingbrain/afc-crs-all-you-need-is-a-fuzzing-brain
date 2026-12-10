@@ -76,6 +76,35 @@ def out(ctx, name: str):
 # -- the call log -----------------------------------------------------------------------------
 
 
+def test_mcp_review_schemas_expose_every_required_evidence_check():
+    import asyncio
+    from fastmcp import Client, FastMCP
+    from jsonschema import ValidationError, validate
+    api = FastMCP("review-schema-test")
+    for function in (server.submit_path_audit, server.submit_production_review, server.submit_security_impact):
+        api.tool(function)
+    async def schemas():
+        async with Client(api) as client:
+            return {tool.name: tool.input_schema for tool in await client.list_tools()}
+    schemas = asyncio.run(schemas())
+    check = {"verdict": "pass", "evidence": "Inspected the public entry and its caller.",
+             "citations": ["/src/parser.c:7"]}
+    value = {"principles": {name: check for name in ("P1", "P2", "P3", "P4")},
+             "call_path": "public entry -> parser", "entry_point": "parse_document"}
+    validate(value, schemas["submit_path_audit"])
+    del value["principles"]["P4"]
+    with pytest.raises(ValidationError):
+        validate(value, schemas["submit_path_audit"])
+    for tool, names in (("submit_production_review", {"public_entry", "api_contract", "unchanged_target", "authentic_fault"}),
+                        ("submit_security_impact", {"attacker_control", "production_path", "security_consequence", "feasibility"})):
+        schema = schemas[tool]
+        checks = schema["properties"]["checks"]
+        if "$ref" in checks:
+            checks = schema["$defs"][checks["$ref"].split("/")[-1]]
+        assert set(checks["required"]) == names
+        assert checks["additionalProperties"] is False
+
+
 def test_container_paths_cannot_escape_host_mounts(ctx, tmp_path):
     from fbv3.sandbox.workspace import Workspace
     ws = Path(server.CTX["ws_root"])
@@ -682,6 +711,41 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     server.CTX["repro_deadline"] = 99.0
     result = server.verify_reproducer("reproducer")
     assert not result["ok"] and "budget exhausted" in result["error"]
+    assert len(seen) == 1
+
+
+def test_structured_production_reproducer_preserves_sources_and_exact_input(ctx, monkeypatch):
+    import subprocess
+    import sys
+    from fbv3 import triage
+    artifact = ctx["ws"] / "state/original.bin"
+    artifact.parent.mkdir(exist_ok=True)
+    artifact.write_bytes(bytes(range(256)) + b"\x00exact original input\xff")
+    server.CTX.update(repro_image="image", repro_source=str(ctx["ws"] / "src"),
+                      repro_input=str(artifact), repro_expected={})
+    source = "int main(void) { return 0; }\n"
+    seen = []
+    def execute(**kw):
+        bundle = kw["bundle"]
+        seen.append(bundle)
+        assert (bundle / "app/main.c").read_text() == source
+        assert b"\r" not in (bundle / "build.sh").read_bytes()
+        assert b"\r" not in (bundle / "run.sh").read_bytes()
+        regenerated = kw["out"] / "regenerated.bin"
+        subprocess.run([sys.executable, str(bundle / "generate_poc.py"), str(regenerated)], check=True, timeout=10)
+        assert regenerated.read_bytes() == artifact.read_bytes()
+        return {"matched": False, "exit_code": 0}
+    monkeypatch.setattr(triage, "run_reproducer", execute)
+    result = server.verify_reproducer(build_sh='#!/bin/sh\r\nset -eu\r\n',
+                                      run_sh='#!/bin/sh\r\nexit 0\r\n', files={"app/main.c": source})
+    assert result["ok"] and len(result["reproduction_id"]) == 32 and len(seen) == 1
+    assert result["saved_bundle"].endswith("/" + result["reproduction_id"] + "/bundle")
+    assert (seen[0] / "poc.bin").read_bytes() == artifact.read_bytes()
+    for files in ({"../escape.c": source}, {"/src/changed.c": source}, {"generate_poc.py": source},
+                  {"build.sh/escape": source}, {"app": source, "app/main.c": source}):
+        rejected = server.verify_reproducer(build_sh="exit 0", run_sh="exit 0", files=files)
+        assert not rejected["ok"]
+    assert not server.verify_reproducer("reproducer", build_sh="exit 0", run_sh="exit 0")["ok"]
     assert len(seen) == 1
 
 

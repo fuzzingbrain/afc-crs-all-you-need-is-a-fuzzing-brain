@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -44,6 +46,54 @@ def accepted_submission(role: str, name: str, content: str, root: Path) -> bool:
 
 def event(kind: str, **fields) -> None:
     print(json.dumps({"type": kind, **fields}, ensure_ascii=False), flush=True)
+
+
+def bounded_tool_result(content: str, root: Path, context: int, output: int) -> str:
+    """Retain large tool output on disk and give the model a readable excerpt."""
+    from fbv3.files import atomic_create_text
+    limit = min(12000, max(1024, (context - output) // 3))
+    if len(content) <= limit:
+        return content
+    relative = Path(".fbv3-tool-results") / (uuid.uuid4().hex + ".json")
+    saved = root / "work" / relative
+    work = root / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    saved.parent.mkdir(exist_ok=True)
+    if work.is_symlink() or saved.parent.is_symlink() or not saved.resolve().is_relative_to(work.resolve()):
+        raise RuntimeError("local tool result directory leaves the session work directory")
+    atomic_create_text(saved, content)
+    try:
+        original = json.loads(content)
+    except ValueError:
+        original = {"text": content}
+    if not isinstance(original, dict):
+        original = {"result": original}
+    metadata = {"full_tool_result_path": relative.as_posix(),
+                "full_tool_result_sha256": hashlib.sha256(content.encode()).hexdigest(),
+                "tool_result_note": "Output shortened for local context. Use exec to read selected fields or lines from this file in your current work directory."}
+    def shorten(value, chars, items):
+        if isinstance(value, str) and len(value) > chars:
+            head = chars * 3 // 4
+            return value[:head] + "\n[... omitted ...]\n" + value[-(chars-head):]
+        if isinstance(value, dict):
+            return {key: shorten(item, chars, items) for key, item in value.items()}
+        if isinstance(value, list):
+            selected = value if len(value) <= items else value[:items-1] + [{"omitted_items": len(value)-items+1}]
+            return [shorten(item, chars, items) for item in selected]
+        return value
+    for chars, items in ((1600, 8), (600, 4), (160, 2)):
+        result = json.dumps({**shorten(original, chars, items), **metadata}, ensure_ascii=False)
+        if len(result) <= limit:
+            break
+    else:
+        summary = {**{key: original[key] for key in ("ok", "exit_code", "timed_out", "session_seconds_remaining") if key in original},
+                   "excerpt": content[:max(128, limit-len(json.dumps(metadata))-256)], **metadata}
+        result = json.dumps(summary, ensure_ascii=False)
+        while len(result) > limit and summary["excerpt"]:
+            summary["excerpt"] = summary["excerpt"][:len(summary["excerpt"])//2]
+            result = json.dumps(summary, ensure_ascii=False)
+    event("local.tool_result", path=relative.as_posix(), original_chars=len(content), context_chars=len(result))
+    return result
 
 
 def complete(base: str, payload: dict, timeout: float, on_progress=None) -> tuple[dict, str, dict]:
@@ -94,6 +144,22 @@ def complete(base: str, payload: dict, timeout: float, on_progress=None) -> tupl
     if not finish:
         raise RuntimeError("local model stream ended before a finish reason")
     return message, finish, usage
+
+
+def parse_tool_arguments(value: str) -> dict:
+    def unique(pairs):
+        result = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError(f"tool arguments repeat JSON key {key!r}; send each field once")
+            result[key] = item
+        return result
+    def invalid_constant(value):
+        raise ValueError(f"invalid JSON number {value}")
+    result = json.loads(value, object_pairs_hook=unique, parse_constant=invalid_constant)
+    if not isinstance(result, dict):
+        raise ValueError("tool arguments must be a JSON object")
+    return result
 
 
 def compact(messages: list[dict], context: int, output: int) -> list[dict]:
@@ -153,6 +219,8 @@ async def run(ctx_path: Path) -> int:
 
     ctx = json.loads(ctx_path.read_text())
     cfg = ctx["local_model"]
+    from fbv3.runtime.local_api import validate_sampling
+    validate_sampling(cfg.get("sampling", {}))
     root = Path(ctx["session_dir"])
     deadline = min(ctx.get("session_deadline") or float("inf"), time.monotonic() + ctx["session_timeout_s"])
     model = resolve_model(cfg["base_url"], ctx.get("model") or cfg.get("model", ""), timeout=min(60, max(1, deadline-time.monotonic())))
@@ -165,11 +233,13 @@ async def run(ctx_path: Path) -> int:
     messages = [{"role": "system", "content": (root / "system.md").read_text()},
                 {"role": "user", "content": (root / "prompt.md").read_text()}]
     tokenizer_available = None
+    truncated_repairs = 0
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
         listed = await client.list_tools()
         allowed = set(ctx["tools"])
         tools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
-                  "parameters": t.input_schema}} for t in listed if t.name in allowed]
+                  "parameters": {**t.input_schema, "additionalProperties": False}}}
+                 for t in listed if t.name in allowed]
         if {t["function"]["name"] for t in tools} != allowed:
             raise RuntimeError("local MCP tool list does not match the role's allowed tools")
         for turn in range(ctx["max_turns"]):
@@ -177,10 +247,10 @@ async def run(ctx_path: Path) -> int:
             if left <= 0:
                 raise TimeoutError("local model session deadline reached")
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
-            payload = {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+            payload = {**cfg.get("sampling", {}), "model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
             if cfg.get("reasoning_effort"):
-                payload["chat_template_kwargs"] = {"reasoning_effort": cfg["reasoning_effort"],
+                payload["chat_template_kwargs"] = {"reasoning_effort": cfg["reasoning_effort"], "preserve_thinking": True,
                                                    "enable_thinking": cfg["reasoning_effort"] != "off"}
             messages, tokenizer_available, output_budget = await asyncio.to_thread(
                 fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"], left, tokenizer_available)
@@ -223,7 +293,18 @@ async def run(ctx_path: Path) -> int:
                 return 1
             calls = message.get("tool_calls") or []
             if finish == "length":
-                raise RuntimeError("local model output exceeded max_output_tokens; increase agents.local.max_output_tokens")
+                if truncated_repairs >= 2:
+                    raise RuntimeError("local model repeatedly exceeded max_output_tokens; increase agents.local.max_output_tokens")
+                truncated_repairs += 1
+                names = ", ".join(dict.fromkeys(call["function"]["name"] for call in calls))
+                messages.append({"role": "user", "content":
+                    "Your last response exceeded the output limit and was discarded. No tools from that response were executed. "
+                    + (f"Regenerate the {names} call. " if names else "Regenerate the response. ")
+                    + "Use concise evidence and source citations. Send each JSON field once and omit unnecessary optional fields. "
+                    "Keep every required check; do not replace missing evidence with a positive verdict."})
+                event("local.context", action="repair_truncated_response", attempt=truncated_repairs)
+                event("turn.completed", usage=usage)
+                continue
             messages.append(message)
             if not calls:
                 event("item.completed", item={"type": "agent_message", "text": text})
@@ -235,16 +316,17 @@ async def run(ctx_path: Path) -> int:
                 try:
                     if name not in allowed:
                         raise ValueError(f"tool {name!r} is not available to this role")
-                    args = json.loads(call["function"]["arguments"])
-                    if not isinstance(args, dict):
-                        raise ValueError("tool arguments must be a JSON object")
+                    args = parse_tool_arguments(call["function"]["arguments"])
                     result = await client.call_tool(name, args, timeout=max(0.1, deadline-time.monotonic()), raise_on_error=False)
                     content = json.dumps(result.structured_content, ensure_ascii=False) if result.structured_content is not None else "\n".join(getattr(c, "text", "") for c in result.content)
                 except (ValueError, KeyError) as exc:
                     content = json.dumps({"ok": False, "error": str(exc)})
+                submitted = accepted_submission(ctx["role"], name, content, root)
+                if not submitted:
+                    content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
-                if accepted_submission(ctx["role"], name, content, root):
+                if submitted:
                     event("local.submission", tool=name, artifact=TERMINAL_SUBMISSIONS[ctx["role"]][1])
                     event("turn.completed", usage=usage, final=True)
                     return 0

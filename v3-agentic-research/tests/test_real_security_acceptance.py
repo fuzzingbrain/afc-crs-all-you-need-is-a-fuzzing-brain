@@ -50,6 +50,11 @@ def test_real_known_security_defect_gets_independent_impact_review():
             args += ["--local-url", case["local_url"]]
         if case.get("local_model"):
             args += ["--local-model", case["local_model"]]
+        settings = case.get("local_settings", {})
+        assert isinstance(settings, dict) and set(settings) <= {
+            "max_output_tokens", "context_tokens", "reasoning_effort", "sampling"}
+        for key, value in settings.items():
+            args += ["--set", "agents.local." + key + "=" + json.dumps(value)]
     run_cli(*args, timeout=1320, log_path=log)
     record = json.loads((finding / "triage.json").read_text())
     impact = json.loads((finding / "security_impact.json").read_text())

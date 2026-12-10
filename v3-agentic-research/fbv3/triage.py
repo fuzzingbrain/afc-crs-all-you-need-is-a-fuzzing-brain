@@ -11,7 +11,7 @@ import shutil
 import tarfile
 import time
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fbv3 import prompts
 from fbv3.security_impact import bound_to as security_impact_bound, record_narrative as security_impact_narrative, passed as security_impact_passed
@@ -263,6 +263,31 @@ def snapshot_bundle(source: Path, destination: Path) -> None:
     shutil.copytree(source, destination, symlinks=False)
 
 
+def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
+                             files: dict[str, str] | None = None) -> None:
+    """Create a fresh reproduction package from explicitly submitted source text."""
+    if not build_sh.strip() or not run_sh.strip():
+        raise ValueError("provide both build_sh and run_sh")
+    reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py", ".fbv3-reproducer.json"}
+    sources = {}
+    for name, content in (files or {}).items():
+        path = PurePosixPath(name)
+        if (not name or not path.parts or "\0" in name or "\\" in name or ":" in name
+                or path.is_absolute() or ".." in path.parts or path.as_posix() != name
+                or path.parts[0] in reserved or not isinstance(content, str)):
+            raise ValueError(f"invalid extra source path {name!r}; use a relative file name and let FBv3 supply the input generator")
+        sources[name] = content
+    if any(parent.as_posix() in sources for name in sources for parent in PurePosixPath(name).parents):
+        raise ValueError("extra source paths cannot be both files and directories")
+    destination.mkdir(parents=True, exist_ok=False)
+    from fbv3.files import atomic_create_text
+    for name, content in {"build.sh": build_sh.replace("\r\n", "\n"),
+                          "run.sh": run_sh.replace("\r\n", "\n"), **sources}.items():
+        atomic_create_text(destination / name, content)
+    for name in ("build.sh", "run.sh"):
+        (destination / name).chmod(0o755)
+
+
 def retain_reproduction_attempts(session_out: Path, destination: Path, record: dict, session_id: str) -> int:
     """Export every saved reproducer and log, including unsubmitted attempts."""
     source = session_out / "reproductions"
@@ -316,12 +341,12 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
     shutil.copy2(artifact, bundle / "poc.bin")
     generator = bundle / "generate_poc.py"
     if not generator.is_file():
-        generator.write_text("#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
+        atomic_text(generator, "#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
             "data = pathlib.Path(__file__).with_name('poc.bin').read_bytes()\n"
             f"if hashlib.sha256(data).hexdigest() != {sha256(artifact)!r}: raise SystemExit('PoC SHA-256 mismatch')\n"
             "pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'input.bin').write_bytes(data)\n")
     script = bundle / "reproduce.sh"
-    script.write_text('#!/usr/bin/env bash\nset -euo pipefail\n'
+    atomic_text(script, '#!/usr/bin/env bash\nset -euo pipefail\n'
         'printf "input\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'python3 "$FBV3_BUNDLE/generate_poc.py" "$FBV3_OUTPUT/input.bin"\n'
         'cmp -- "$FBV3_INPUT" "$FBV3_OUTPUT/input.bin"\n'
@@ -1005,6 +1030,13 @@ class TriageStage:
                 previous = _read(previous_dir / "triage.json")
                 rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
                 evidence["previous_analysis"] = previous.get("analysis") or {}
+                previous_environment = previous.get("verification_environment") or {}
+                if (previous.get("path_audit") and previous.get("input_sha256") == rec.get("input_sha256")
+                        and env.get("source_sha256") and previous_environment.get("source_sha256") == env["source_sha256"]):
+                    saved_audit = ws.path("state") / f"{fid}-previous-audit-{uuid.uuid4().hex[:8]}.json"
+                    _json(saved_audit, {"source_sha256": env["source_sha256"], "input_sha256": rec["input_sha256"],
+                                        "audit": previous["path_audit"]})
+                    evidence["previous_path_audit_path"] = ws.to_container(saved_audit)
                 if (previous_dir / "reproducer/reproduce.sh").is_file():
                     saved = ws.path("state") / f"{fid}-previous-{uuid.uuid4().hex[:8]}"
                     shutil.copytree(previous_dir / "reproducer", saved)

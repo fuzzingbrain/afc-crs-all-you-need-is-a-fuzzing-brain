@@ -4,6 +4,8 @@ FBv3 can use a locally deployed model through its Chat Completions tool-calling
 API. Select `--backend local` to run every role locally. This mode does not need
 a Claude Code or Codex login and does not fall back to a subscription backend.
 The build, fuzzing, reproduction, and report checks stay the same.
+See [model quality](model-quality.md) for the real-case comparison and release
+criteria. No local model is currently advertised as having reached 90% parity.
 
 ## Install and start
 
@@ -21,9 +23,12 @@ displays progress; later starts reuse them. Start the server using the instructi
 for your installation below. Keep its terminal open; press Ctrl-C to stop it.
 `model status` lists the loaded model.
 
-The launcher selects Qwen4-35B-A3B Q4_K_M on hosts with at least 48 GiB of RAM,
-and Qwen3.5-4B Q4_K_M on smaller hosts. An explicit `FBV3_MODEL_REPO` always wins.
-Both use one request at a time, 16K context, and up to eight CPU threads. The Qwen4
+The default evaluation model is Qwen4-35B-A3B Q4_K_M. On hosts with less than
+48 GiB of RAM, the launcher stops before downloading or starting it. Choose a
+smaller model explicitly with `FBV3_MODEL_REPO`; FBv3 never silently exchanges
+analysis quality for a smaller download. Local models have not yet passed the
+Claude/Codex quality comparison. Both examples use one request at a time, 16K
+context, and up to eight CPU threads. The Qwen4
 GGUF files occupy approximately 33 GB. Allow additional
 RAM for inference, Docker, and the project build. A small FBv3 resource profile
 does not make the model itself smaller. Set `FBV3_MODEL_REPO` to a smaller
@@ -50,7 +55,7 @@ The model launcher accepts these environment settings:
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `FBV3_MODEL_REPO` | Selected from host RAM | Model and quantization |
+| `FBV3_MODEL_REPO` | `ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M` | Explicit model and quantization |
 | `FBV3_MODEL_BIND` | `127.0.0.1` | Server listening address |
 | `FBV3_MODEL_PORT` | `8080` | Server port |
 | `FBV3_MODEL_CONTEXT` | `16384` | Context tokens |
@@ -117,5 +122,22 @@ Keep `context_tokens` consistent with the server's allocation. If generation
 hits its output limit, raise `max_output_tokens` while leaving room for the
 prompt and tool results. The preflight makes a real tool call before a scan
 starts; an incompatible model or chat template produces an actionable failure.
+For a quality-focused Qwen4 evaluation, use the model author's
+[generation guidance](https://huggingface.co/Qwen/Qwen4-35B-A3B) rather than
+assuming an inference server's defaults are suitable:
+
+```sh
+fbv3 scan ./my-library --backend local --budget 20 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 --set 'agents.local.sampling={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repeat_penalty":1.0}'
+```
+
+The sampling object is optional and its supported keys are checked before a
+run. Use your selected model/server's documented parameters; `repeat_penalty`
+is the llama.cpp spelling. A larger context can retain more source evidence,
+but its allocation must be increased both on the server and in the FBv3 task.
+The saved local session metadata records the server build and its generation
+defaults so quality results can be traced to the actual inference setup.
+Long tool responses are saved in the agent's session directory. The model receives
+an excerpt and a path it can read, so large compiler logs and upstream discussions
+remain available without filling the next request.
 The live page and terminal retain the current role, model activity, remaining
 time, tool execution, and report paths.

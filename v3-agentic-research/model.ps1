@@ -8,6 +8,9 @@ function Setting([string]$name, [string]$fallback) {
 }
 function ModelRepo {
     if ($env:FBV3_MODEL_REPO) { return $env:FBV3_MODEL_REPO }
+    return 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M'
+}
+function HostMemoryKiB {
     $totalKiB = 0
     try {
         if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
@@ -19,8 +22,12 @@ function ModelRepo {
             $totalKiB = [long](& sysctl -n hw.memsize) / 1024
         }
     } catch { $totalKiB = 0 }
-    if ($totalKiB -ge 50331648) { return 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M' }
-    return 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'
+    return $totalKiB
+}
+function CheckModelCapacity {
+    if (-not $env:FBV3_MODEL_REPO -and (HostMemoryKiB) -lt 50331648) {
+        throw 'The default 35B model requires a larger host. Run model info, then explicitly set FBV3_MODEL_REPO to the model you want to evaluate. No smaller model was selected automatically.'
+    }
 }
 switch ($action) {
     'info' {
@@ -35,6 +42,7 @@ switch ($action) {
         Write-Output ('RAM available now: {0:N1} GiB' -f ($memory.FreePhysicalMemory / 1048576))
         Write-Output ('Free disk at home: {0:N1} GiB' -f ($drive.AvailableFreeSpace / 1073741824))
         Write-Output ('Selected: ' + (ModelRepo))
+        Write-Output 'Analysis quality: not yet qualified against the Claude and Codex reference suite.'
         Write-Output 'Qwen4-35B-A3B Q4_K_M: approximately 33 GB of weights.'
         Write-Output 'Smaller option: ggml-org/Qwen3.5-4B-GGUF:Q4_K_M (approximately 3.1 GB of weights).'
         Write-Output 'Inference also needs context memory. Reserve separate memory for Docker and project builds.'
@@ -48,6 +56,7 @@ switch ($action) {
         exit $LASTEXITCODE
     }
     'serve' {
+        CheckModelCapacity
         $binary = Get-Command llama -ErrorAction SilentlyContinue
         if (-not $binary) { throw 'Run .\fbv3.ps1 model install first, then open a new terminal.' }
         Write-Host 'Starting the model on this computer. The first run downloads its weights. Press Ctrl-C to stop.'
@@ -60,6 +69,7 @@ switch ($action) {
         exit $LASTEXITCODE
     }
     'pull' {
+        CheckModelCapacity
         $binary = Get-Command llama -ErrorAction SilentlyContinue
         if (-not $binary) { throw 'Run .\fbv3.ps1 model install first, then open a new terminal.' }
         & $binary.Source download -hf (ModelRepo) --no-mmproj @extra

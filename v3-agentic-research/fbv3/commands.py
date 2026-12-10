@@ -249,6 +249,8 @@ def add_commands(sub) -> None:
     add_unpack(sub)
     from fbv3.compare import add_command as add_compare
     add_compare(sub)
+    from fbv3.quality import add_command as add_quality
+    add_quality(sub)
     from fbv3.image_transfer import add_commands as add_image_commands
     add_image_commands(sub)
     from fbv3.provenance import command as version_command

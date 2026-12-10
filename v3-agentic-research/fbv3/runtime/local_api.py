@@ -77,23 +77,55 @@ def server_info(base_url: str, *, timeout: float = 15) -> dict:
         value = request_json(base_url.rstrip("/").removesuffix("/v1"), "props", timeout=timeout)
     except (LocalAPIError, urllib.error.URLError, TimeoutError, ValueError):
         return {}
-    result = {k: value[k] for k in ("build_info", "model_ftype", "model_alias", "total_slots") if k in value}
+    result = {k: value[k] for k in ("build_info", "model_ftype", "model_alias", "model_path", "total_slots") if k in value}
+    defaults = (value.get("default_generation_settings") or {}).get("params") or {}
+    result["generation_defaults"] = {key: defaults[key] for key in SAMPLING_KEYS if key in defaults}
     context = (value.get("default_generation_settings") or {}).get("n_ctx")
     if type(context) is int and context > 0:
         result["context_tokens"] = context
     return result
 
 
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty",
+                 "repeat_penalty", "repetition_penalty", "seed")
+
+
+def validate_sampling(value: dict) -> None:
+    import math
+    from fbv3.config import ConfigError
+    if not isinstance(value, dict) or set(value) - set(SAMPLING_KEYS):
+        raise ConfigError("agents.local.sampling contains an unsupported generation setting")
+    for key, item in value.items():
+        try:
+            valid = type(item) in (int, float) and math.isfinite(item)
+        except OverflowError:
+            valid = False
+        if key == "top_k":
+            valid = type(item) is int and item >= 0
+        elif key == "seed":
+            valid = type(item) is int and -1 <= item <= 2**32-1
+        elif valid:
+            low, high = ((-2, 2) if key in ("presence_penalty", "frequency_penalty") else
+                         (0, 1) if key in ("top_p", "min_p") else (0, 2))
+            valid = low <= item <= high
+            if key in ("top_p", "repeat_penalty", "repetition_penalty"):
+                valid = valid and item > 0
+        if not valid:
+            raise ConfigError(f"invalid agents.local.sampling.{key}")
+
+
 def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> str:
     if cfg is None:
         from fbv3.config import LocalModelConfig
         cfg = LocalModelConfig()
+    validate_sampling(cfg.sampling)
     model = resolve_model(cfg.base_url, cfg.model, timeout=timeout)
     info = server_info(cfg.base_url, timeout=min(15, timeout))
     if info.get("context_tokens", cfg.context_tokens) < cfg.context_tokens:
         raise RuntimeError(f"local server provides {info['context_tokens']} context tokens, but agents.local.context_tokens is {cfg.context_tokens}; increase the server --ctx-size or lower the task's context and output limits")
     if tool_probe:
         data = request_json(cfg.base_url, "chat/completions", {
+            **cfg.sampling,
             "model": model, "messages": [{"role": "user", "content": "Call fbv3_ready with value ready."}],
             "tools": [{"type": "function", "function": {"name": "fbv3_ready", "description": "Check tool support",
                 "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]}}}],

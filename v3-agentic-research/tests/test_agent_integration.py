@@ -44,16 +44,17 @@ def test_real_yyjson_entry_analysis_uses_the_documented_public_api():
     backend = os.environ.get("FBV3_TEST_AGENT_BACKEND", "")
     if not backend or os.environ.get("FBV3_TEST_AGENT_PROJECT") != "yyjson":
         pytest.skip("select the real yyjson project and agent backend for entry-contract acceptance")
-    assert backend in {"claude", "codex"}
+    assert backend in {"claude", "codex", "local"}
     repository, revision, _, _ = CASES["yyjson"]
     root = Path(os.environ.get("FBV3_TEST_AGENT_OUTPUT", "runs/agent-tests")).resolve()
     root.mkdir(parents=True, exist_ok=True)
     run = root / ("yyjson-entries-" + uuid.uuid4().hex[:12])
     log_path = root / (run.name + ".log")
+    minutes = "20" if backend == "local" else "5"
     run_cli("scan", "https://github.com/" + repository + ".git", "--revision", revision,
-            "--stage", "analysis", "--profile", "small", "--budget", "5", "--sessions", "1",
+            "--stage", "analysis", "--profile", "small", "--budget", minutes, "--sessions", "1",
             "--backend", backend, "--set", "agents.fallback=false", "-o", run,
-            timeout=420, log_path=log_path)
+            timeout=int(minutes) * 60 + 120, log_path=log_path)
     summary = json.loads((run / "result.json").read_text())
     assert summary["status"] == "completed" and summary["source"]["source_commit"] == revision
     assert_git_source(run / "shared/src", revision)

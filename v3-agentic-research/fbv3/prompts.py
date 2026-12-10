@@ -734,7 +734,9 @@ affected version range, severity, exploitation claim, or successful reproduction
 
 Try the project's production CLI first. For a library without one, write a minimal
 application using its public API. Never change the target to introduce the fault.
-Create a directory under your session work directory containing build.sh, run.sh,
+Prefer verify_reproducer(build_sh="...", run_sh="...", files={"app.c": "..."})
+to submit the scripts and any application source directly. You can also create a
+directory under your session work directory containing build.sh, run.sh,
 and all app/source files they need. build.sh compiles the target and application;
 run.sh executes it. These scripts run in a fresh toolchain container:
 $FBV3_SOURCE is the original source tree (read-only), $FBV3_INPUT is the supplied
@@ -743,7 +745,8 @@ $FBV3_OUTPUT is an empty writable build directory. Use these variables instead o
 host paths. Build the unchanged target with sanitizer instrumentation and debug
 symbols, then execute the production CLI or minimal application on $FBV3_INPUT.
 The tool supplies reproduce.sh, the original poc.bin, and an exact-input
-generate_poc.py. You may instead provide generate_poc.py accepting one output
+generate_poc.py; do not reconstruct the input when using the structured call.
+For a directory submission you may instead provide generate_poc.py accepting one output
 path; its output must exactly match the supplied input. The orchestrator tests
 this before executing build.sh and run.sh. Do not write host-specific paths.
 The original fuzz target is deliberately unavailable in this container.
@@ -830,6 +833,9 @@ gate separately decides whether upstream considers the defect security-relevant.
 Read upstream SECURITY.md, public headers and usage documentation. Cite actual
 /src/file:line or /ws/harness/file:line locations. For every principle submit
 {verdict: pass|fail|unknown, evidence: explanation, citations: [locations]}.
+If previous_path_audit_path is provided, use that saved reasoning to locate
+relevant source lines, then independently check the current harness, source,
+and maintainer feedback. Its old verdict is not proof for this review.
 A failed principle means a harness artifact; do not rationalize it away. If the
 evidence is incomplete, use unknown. Call submit_path_audit with all P1-P4,
 the call_path and entry_point. Include policy_candidates only when an upstream
