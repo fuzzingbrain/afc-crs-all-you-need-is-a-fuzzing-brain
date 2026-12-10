@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -108,6 +109,19 @@ class Fuzzer:
         self._on_exit = on_exit
         self._exit_reported = False
         self._stopping = False
+        self._auto_max_len = 0
+        self.effective_max_len = 0
+        self._engine_deadline: float | None = None
+
+    def _largest_input(self) -> int:
+        largest = 0
+        for path in self.spec.corpus.iterdir():
+            try:
+                if path.is_file():
+                    largest = max(largest, path.stat().st_size)
+            except FileNotFoundError:
+                continue
+        return largest
 
     def argv(self) -> list[str]:
         s = self.spec
@@ -149,14 +163,8 @@ class Fuzzer:
             return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
                            *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
         rss = docker.fuzzer_rss_limit(s.memory_mb, s.rss_limit_mb, s.fork)
-        largest = 0
-        for path in s.corpus.iterdir():
-            try:
-                if path.is_file():
-                    largest = max(largest, path.stat().st_size)
-            except FileNotFoundError:
-                continue  # another corpus worker removed a duplicate
-        max_len = s.max_len or max(4096, largest)
+        largest = self._largest_input()
+        max_len = s.max_len or max(4096, largest, self._auto_max_len)
         if not 0 < max_len <= 2147483647:
             raise ConfigError("the initial corpus exceeds libFuzzer's input-size range; "
                               "select a smaller corpus or set directed.libfuzzer_max_len")
@@ -164,6 +172,7 @@ class Fuzzer:
             logger.warning("%s: the configured %d-byte input limit is smaller than the largest "
                            "saved seed (%d bytes); its original bytes are preserved", s.name, max_len, largest)
         logger.info("%s: libFuzzer input limit %d bytes; largest initial seed %d bytes", s.name, max_len, largest)
+        self.effective_max_len = max_len
         # ASan's default 256 MiB quarantine can exhaust a small coordinator
         # without the target retaining any live allocations. Keep a nonzero
         # quarantine during the hunt; independent replay uses ASAN_OPTIONS.
@@ -182,6 +191,8 @@ class Fuzzer:
 
     def start(self) -> None:
         argv = self.argv()
+        if self._engine_deadline is None and self.spec.max_total_time > 0:
+            self._engine_deadline = time.monotonic() + self.spec.max_total_time
         self.log.parent.mkdir(parents=True, exist_ok=True)
         self._logf = self.log.open("w", encoding="utf-8")
         self._logf.write("$ " + " ".join(argv) + "\n\n")
@@ -214,9 +225,11 @@ class Fuzzer:
     def _watch_exit(self, process) -> None:
         process.wait()
         with self._stop_lock:
-            self._report_exit_locked()
+            self._report_exit_locked(expected=process)
 
-    def _report_exit_locked(self) -> None:
+    def _report_exit_locked(self, *, expected=None) -> None:
+        if expected is not None and expected is not self._proc:
+            return
         if self._stopping or self._exit_reported or self._proc is None or self._on_exit is None:
             return
         code = self._proc.poll()
@@ -235,6 +248,39 @@ class Fuzzer:
         self._on_exit({"name": self.spec.name, "exit_code": code,
                        "reason": reason or "fuzzer exited before the stage finished",
                        "log": str(self.log.resolve())})
+
+    def refresh_inputs(self, *, deadline: float | None = None, stopped: threading.Event | None = None) -> dict | None:
+        """Restart auto-sized libFuzzer when a later seed exceeds its live cap."""
+        if self.spec.engine != "libfuzzer" or self.spec.max_len:
+            return None
+        with self._stop_lock:
+            if self._stopping or not self.running() or stopped is not None and stopped.is_set():
+                return None
+            limits = [value for value in (deadline, self._engine_deadline) if value is not None]
+            until = min(limits) if limits else None
+            if until is not None and until - time.monotonic() < 10:
+                return None
+            largest = self._largest_input()
+            if largest <= self.effective_max_len:
+                return None
+            if largest > 2147483647:
+                raise ConfigError("a new corpus input exceeds libFuzzer's input-size range")
+            before = self.effective_max_len
+            self._stop()
+            if self._exit_reported or stopped is not None and stopped.is_set():
+                return None
+            if until is not None and until - time.monotonic() < 1:
+                return None
+            previous = self.log.with_name("fuzzer-before-restart-" + uuid.uuid4().hex[:12] + ".log")
+            self.log.rename(previous)
+            self._auto_max_len = min(2147483647, max(largest, before * 2))
+            if self._engine_deadline is not None:
+                self.spec.max_total_time = max(1, int(self._engine_deadline - time.monotonic()))
+            self.container = f"fbv3-fz-{self.spec.name}-{uuid.uuid4().hex[:8]}"
+            self._stopping, self._exit_reported = False, False
+            self.start()
+            return {"previous_limit": before, "input_limit": self.effective_max_len,
+                    "largest_input": largest, "previous_log": str(previous.resolve())}
 
     def _afl_sync_loop(self) -> None:
         while not self._afl_stop.wait(4.0):

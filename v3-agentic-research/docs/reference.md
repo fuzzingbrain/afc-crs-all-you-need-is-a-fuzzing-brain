@@ -622,7 +622,9 @@ For a prebuilt target without a project image, select the exact image that
 compiled it with `--base-image`; FBv3 copies that image's matching LLVM tools.
 The libFuzzer input limit automatically includes the largest initial corpus
 input, with a 4096-byte minimum. This prevents a large supplied seed from being
-silently shortened by the engine's automatic limit. Set
+silently shortened by the engine's automatic limit. If a later input exceeds
+the running limit, FBv3 restarts its own libFuzzer with a larger limit while
+keeping the corpus, previous log, and original time budget. Set
 `--set directed.libfuzzer_max_len=1048576` to enforce a specific byte limit;
 larger saved inputs remain intact and produce a warning.
 

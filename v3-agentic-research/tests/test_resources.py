@@ -118,6 +118,53 @@ def test_large_customer_seed_is_fuzzed_in_full_and_an_explicit_cap_is_visible(tm
     assert seed.stat().st_size == 2097169
 
 
+def test_late_large_seed_restarts_only_the_owned_engine_and_keeps_its_deadline(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+    from fbv3.fuzz import fuzzer
+
+    original_popen = subprocess.Popen
+    processes, commands, failures = [], [], []
+    def launch(argv, **kwargs):
+        commands.append(argv)
+        process = original_popen([sys.executable, "-u", "-c",
+            "import time; print('INFO: Loaded test engine', flush=True); time.sleep(60)"], **kwargs)
+        processes.append(process)
+        return process
+    monkeypatch.setattr(fuzzer.subprocess, "Popen", launch)
+    monkeypatch.setattr(fuzzer.docker, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, b"", b""))
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "initial").write_bytes(b"first")
+    spec = fuzzer.FuzzerSpec(name="late", image="image", build_out=tmp_path / "out", binary="fuzz",
+        corpus=corpus, crashes=tmp_path / "crashes", max_total_time=60)
+    engine = fuzzer.Fuzzer(spec, on_exit=failures.append)
+    try:
+        engine.start()
+        until = time.monotonic() + 5
+        while not engine.initialized() and time.monotonic() < until:
+            time.sleep(.01)
+        assert engine.initialized()
+        time.sleep(1.05)
+        (corpus / "late").write_bytes(b"x" * 18000)
+        changed = engine.refresh_inputs()
+        assert changed and changed["input_limit"] >= 18000
+        assert "INFO: Loaded test engine" in Path(changed["previous_log"]).read_text()
+        assert len(commands) == 2 and processes[0].poll() is not None
+        remaining = int(next(arg.split("=", 1)[1] for arg in commands[1] if arg.startswith("-max_total_time=")))
+        assert 0 < remaining <= 59
+        assert engine.refresh_inputs() is None and len(commands) == 2
+        spec.max_len = 4096
+        (corpus / "even-larger").write_bytes(b"x" * 40000)
+        assert engine.refresh_inputs() is None and len(commands) == 2
+    finally:
+        engine.stop()
+    assert all(process.poll() is not None for process in processes)
+    assert not failures
+
+
 def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):
     from fbv3.harness.smoke import script, smoke
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")

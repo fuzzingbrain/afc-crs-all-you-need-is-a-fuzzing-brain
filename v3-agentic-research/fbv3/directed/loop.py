@@ -329,6 +329,8 @@ class DirectedRun:
     def _record_seeds(self, result, role: str) -> int:
         seeds = _jsonl(result.out_dir / "seeds.jsonl") if result.session_id else []
         self.store.add_seeds(self.lg.name, result.session_id, role, seeds)
+        if seeds:
+            self._refresh_fuzzer_inputs()
         return len(seeds)
 
     # -- setup ----------------------------------------------------------------------------
@@ -560,11 +562,27 @@ class DirectedRun:
                 except Exception as exc:  # noqa: BLE001 -- final cleanup will retry
                     logger.warning("%s: stopping fuzzer after crash limit: %s", self.lg.name, exc)
 
+    def _refresh_fuzzer_inputs(self) -> None:
+        if self._left() < 10:
+            return
+        for fuzzer in self._fuzzers:
+            try:
+                changed = fuzzer.refresh_inputs(deadline=self._deadline, stopped=self.stop_flag)
+            except Exception as exc:  # noqa: BLE001 -- an unavailable engine makes the run incomplete
+                self._on_fuzzer_exit({"name": fuzzer.spec.name, "exit_code": -1,
+                    "reason": "could not refresh the fuzzer input limit: " + str(exc), "log": str(fuzzer.log)})
+                return
+            if changed:
+                logger.info("%s: restarted %s with a %d-byte input limit for a new %d-byte seed",
+                            self.lg.name, fuzzer.spec.name, changed["input_limit"], changed["largest_input"])
+                self.store.emit("fuzzer_input_limit", lg=self.lg.name, name=fuzzer.spec.name, **changed)
+
     def _sampler(self) -> None:
         """Sample cheap engine counters without waiting for LLVM corpus replay."""
         self._grace_used = False
         while not self._stop_threads.wait(SAMPLE_S):
             try:
+                self._refresh_fuzzer_inputs()
                 self._sample_once()
             except Exception as exc:  # noqa: BLE001
                 logger.debug("%s: coverage sample failed: %s", self.lg.name, exc)

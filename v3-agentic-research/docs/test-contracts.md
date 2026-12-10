@@ -125,6 +125,11 @@ engine, the real production replay to match the source-located recursion,
 and the independent security review to retain the externally established
 availability impact without inventing code execution or data disclosure.
 The existing upstream issue must remain linked and held from resubmission.
+The same real Expat input is also introduced only after libFuzzer initializes.
+The public CLI must enlarge the engine's input limit, retain its previous log,
+record the actual crash, and complete without mistaking the owned restart for
+a runtime failure. A subprocess lifecycle regression checks that explicit
+input caps and the original engine deadline remain binding.
 
 When adding a test, state the customer consequence of failure, identify an
 oracle that does not simply repeat the code under test, and choose the least

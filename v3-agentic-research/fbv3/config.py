@@ -271,7 +271,7 @@ class DirectedConfig:
     poc_fork: int = 1
     rss_limit_mb: int = 2048
     per_input_timeout_s: int = 25
-    libfuzzer_max_len: int = 0  # 0: at least 4096 bytes and the largest initial corpus input
+    libfuzzer_max_len: int = 0  # 0: automatically include initial and later corpus inputs
     fuzzer_memory_mb: int = 4096
     fuzzer_cpus: float = 2.0
     stop_on_crashes: int = 0  # stop once this many distinct crashes are found (0: never)
