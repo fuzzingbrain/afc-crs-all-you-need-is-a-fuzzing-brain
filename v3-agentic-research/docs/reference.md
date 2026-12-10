@@ -3,8 +3,9 @@
 For first-time installation, start with the [quick start](../README.md).
 
 FBv3 finds memory-safety bugs in C/C++ projects. It writes the fuzz harness
-itself, then hunts bugs through it, and every reasoning step is an agent
-session on a **subscription** CLI (`claude` / `codex`), not metered API calls.
+itself, then hunts bugs through it. Reasoning runs through a subscription CLI
+(`claude` / `codex`) or a [locally served model](local-models.md), including
+Qwen, Kimi, and MiniMax.
 
 For Windows, macOS, or a fresh Linux machine, start with the
 [portable Docker toolbox](portable.md). It includes Python, both agent
@@ -316,9 +317,10 @@ directed    seed agent -> fuzzers; mapper -> finder -> verifier -> PoC
 
 ## Quick start (agent mode)
 
-Zero to a bug report on a library FBv3 has never seen. Nothing here is metered:
-every reasoning step is a session on a subscription CLI you are already logged
-in with. Each step says what it costs you in time.
+Zero to a bug report on a library FBv3 has never seen. The example below uses
+subscription CLIs you are already logged in with. For local inference, follow
+the [model setup and compatibility guide](local-models.md). Each step says what
+it costs you in time.
 
 **1. FBv3** (Python 3.11+, half a minute):
 

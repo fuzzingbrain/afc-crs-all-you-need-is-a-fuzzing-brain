@@ -100,7 +100,8 @@ Windows uses the same commands with `./fbv3.ps1`.
 
 `--local-url URL` overrides the API address. `--local-model ID` selects one of
 the IDs advertised by `/v1/models`; with exactly one loaded model, selection is
-automatic. The URL must address this computer. The same options work for
+automatic. `--local-family auto|generic|qwen|kimi|minimax` selects the request
+adapter; `auto` recognizes the loaded model ID. The URL must address this computer. The same options work for
 `check`, `triage`, and `resume`. Saved task settings preserve the model URL,
 context budget, and output budget:
 
@@ -110,6 +111,8 @@ context budget, and output budget:
     "local": {
       "base_url": "http://127.0.0.1:8080/v1",
       "model": "",
+      "family": "auto",
+      "reasoning_format": "auto",
       "context_tokens": 16384,
       "max_output_tokens": 4096,
       "reasoning_effort": "low"
@@ -120,8 +123,10 @@ context budget, and output budget:
 
 Keep `context_tokens` consistent with the server's allocation. If generation
 hits its output limit, raise `max_output_tokens` while leaving room for the
-prompt and tool results. The preflight makes a real tool call before a scan
-starts; an incompatible model or chat template produces an actionable failure.
+prompt and tool results. The preflight streams a real tool call before a scan
+starts, returns a randomly generated token through that tool, and checks that
+the model can read it back. It uses the same request adapter and streaming
+decoder as agent sessions. An incompatible model or chat template produces an actionable failure.
 For a quality-focused Qwen4 evaluation, use the model author's
 [generation guidance](https://huggingface.co/Qwen/Qwen4-35B-A3B) rather than
 assuming an inference server's defaults are suitable:
@@ -145,6 +150,62 @@ permissions and deadline. A missing submission after those attempts is recorded
 as a session error, so a text-only answer cannot count as completed analysis.
 The live page and terminal retain the current role, model activity, remaining
 time, tool execution, and report paths.
+
+## Qwen, Kimi, and MiniMax
+
+These adapters target local or self-hosted Chat Completions servers. The server
+must expose `/v1/models`, streaming `/v1/chat/completions`, and parsed OpenAI-style
+function calls. Run the model author's serving recipe on hardware that fits its
+weights and KV cache. The default desktop launcher still installs Qwen4; selecting
+a different family does not download or provision a model.
+
+| Loaded model | Automatic request behavior | Serving reference |
+| --- | --- | --- |
+| Qwen family | Qwen thinking controls and preserved reasoning history | [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) |
+| Kimi K2 series | Kimi thinking switch and preserved reasoning history | [K2.6 serving recipe](https://recipes.vllm.ai/moonshotai/Kimi-K2.6) |
+| Kimi K3 series | Top-level effort plus the K3 template effort | [K3.1 Pro serving recipe](https://recipes.vllm.ai/moonshotai/Kimi-K3.1-Pro) |
+| MiniMax M2 series, M3 | Server's native thinking behavior | [M2.5 deployment guide](https://github.com/MiniMax-AI/MiniMax-M2.5/blob/main/docs/vllm_deploy_guide.md) |
+| MiniMax M3.1 / M4 | Top-level and template reasoning effort | [M3.1 model card](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash), [MiniMax API reference](https://platform.minimax.io/docs/api-reference/text-openai-api) |
+| Unrecognized ID | Standard tool-calling request without model-specific thinking fields | Set the family explicitly if the server uses an alias |
+
+For example, after starting a Kimi K2.6 server on local port 8001:
+
+```sh
+fbv3 doctor --backend local --local-url http://127.0.0.1:8001/v1 --local-model moonshotai/Kimi-K2.6
+fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8001/v1 --local-model moonshotai/Kimi-K2.6 --profile small --sessions 1 --budget 20 --duration 600 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/kimi-local
+```
+
+For a MiniMax M2.5 server on local port 8002:
+
+```sh
+fbv3 doctor --backend local --local-url http://127.0.0.1:8002/v1 --local-model MiniMaxAI/MiniMax-M2.5
+fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8002/v1 --local-model MiniMaxAI/MiniMax-M2.5 --profile small --sessions 1 --budget 20 --duration 600 --set agents.local.max_output_tokens=8192 -o runs/minimax-local
+```
+
+Use the actual ID returned by `/v1/models`. With the Docker launcher, use
+`host.docker.internal` and make the server reachable on the Docker host gateway
+as described above. For a custom alias, pass `--local-family kimi`, for example.
+`--local-reasoning-format` can explicitly select `none`, `qwen`, `kimi`,
+`kimi-k3`, `minimax`, or `openai`; the saved equivalent is
+`agents.local.reasoning_format`. `none` leaves reasoning control to the server,
+while `openai` sends only the top-level effort. Server-specific template settings
+can be supplied with `--set 'agents.local.chat_template_kwargs={"preserve_thinking":true}'`.
+These settings cannot replace the role's messages, tools, or permissions.
+
+`reasoning_effort` accepts `off`, `low`, `medium`, `high`, `xhigh`, and `max`, or
+an empty string to retain server defaults. The adapter maps `medium` to `high`
+and `max` to `xhigh` for Qwen; Kimi K3 maps `medium` to `high` and `xhigh` to
+`max`. Thinking-only Kimi K3 and MiniMax M3.1/M4 reject `off`. MiniMax M2 uses
+the model's native thinking mode. Explicit template values override the
+adapter's template defaults. Each session's `model.json` records the resolved
+family, dialect, request options, loaded model ID, and available server metadata.
+
+The automated protocol tests cover all three families, including fragmented tool
+arguments and reasoning preservation across tool turns. Real Qwen4 inference
+has also been exercised through the source-to-report acceptance workflow. Kimi
+and MiniMax still require real-model acceptance on an adequately sized server;
+protocol compatibility is not a vulnerability-discovery quality score. Use the
+same pinned cases and [quality requirements](model-quality.md) for every family.
 
 ## Check real discovery and delivery
 
