@@ -106,6 +106,21 @@ def test_continuation_keeps_reused_analysis_visible_while_new_work_runs(tmp_path
         store.close()
 
 
+def test_large_corpus_sampling_limits_are_visible_to_the_user(tmp_path):
+    root = tmp_path / "run"
+    store = begin(root)
+    try:
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+            (json.dumps({"lg": "parser", "exploration": {"coverage_agent": "ready",
+                "corpus_replay": {"selected": 4000, "available": 7000, "replay_complete": False}}}),))
+        value = progress.snapshot(root)
+        for shown in (progress.render(value), progress.render_html(value)):
+            assert "coverage sample 4000/7000 inputs" in shown
+            assert "replay time limit reached" in shown
+    finally:
+        store.close()
+
+
 def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_path, monkeypatch):
     root = tmp_path / "run"
     store = begin(root)

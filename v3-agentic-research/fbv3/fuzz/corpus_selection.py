@@ -1,0 +1,74 @@
+"""Bounded, fair corpus selection, executable inside a toolchain container.
+
+This module uses only the Python standard library. The coverage runner sends
+its source to the container so older builder images need no FBv3 installation.
+"""
+
+from __future__ import annotations
+
+import heapq
+import json
+import os
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+
+def select(corpus: Path, destination: Path, state_path: Path, limit: int) -> dict:
+    limit = max(1, int(limit))
+    try:
+        state = json.loads(state_path.read_text())
+        generation = max(0, int(state["generation"])) + 1
+        previous = state["files"]
+        if not isinstance(previous, dict):
+            raise ValueError("invalid selection state")
+    except (OSError, ValueError, TypeError, KeyError):
+        generation, previous = 1, {}
+    current = {}
+    def candidates():
+        if not corpus.is_dir():
+            return
+        with os.scandir(corpus) as entries:
+            for entry in entries:
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                stamp = [info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino]
+                old = previous.get(entry.name)
+                last = old[4] if isinstance(old, list) and len(old) == 5 and old[:4] == stamp and type(old[4]) is int else 0
+                current[entry.name] = [*stamp, last]
+                # Changed/new files go first, even when they retain an old
+                # mtime. Afterwards replay the least recently selected files.
+                yield last, -info.st_ctime_ns, entry.name
+    destination.mkdir(parents=True, exist_ok=True)
+    selected, largest = 0, 0
+    for _, _, name in heapq.nsmallest(limit, candidates()):
+        source = (corpus / name).absolute()
+        try:
+            if not source.is_file():
+                continue
+            (destination / f"{selected:08d}").symlink_to(source)
+        except FileNotFoundError:
+            continue
+        current[name][4] = generation
+        largest = max(largest, current[name][0])
+        selected += 1
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".selection-", dir=state_path.parent)
+    try:
+        with os.fdopen(descriptor, "w") as stream:
+            json.dump({"generation": generation, "files": current}, stream, separators=(",", ":"))
+        os.replace(temporary, state_path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return {"available": len(current), "selected": selected, "max_size": largest,
+            "generation": generation, "selection": "new_then_least_recently_selected"}
+
+
+if __name__ == "__main__":
+    result = select(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]))
+    print(json.dumps(result, separators=(",", ":")))

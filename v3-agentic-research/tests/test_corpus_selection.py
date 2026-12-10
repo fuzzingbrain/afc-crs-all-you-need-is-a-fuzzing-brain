@@ -1,0 +1,62 @@
+"""Large customer corpora must not permanently hide later inputs."""
+
+import json
+import os
+import subprocess
+import sys
+from importlib import resources
+
+import pytest
+
+from fbv3.fuzz.corpus_selection import select
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="selector executes inside a Linux toolchain container")
+
+
+def test_bounded_replays_eventually_visit_the_entire_corpus_and_prioritize_changes(tmp_path):
+    corpus = tmp_path / "customer corpus"
+    corpus.mkdir()
+    names = ["first", "white space", "comma,colon:", "line\nbreak", "日本語", "last"]
+    for number, name in enumerate(names):
+        (corpus / name).write_bytes(bytes([number]) * 12)
+    state = tmp_path / "selection.json"
+    seen = set()
+    for number in range(3):
+        destination = tmp_path / str(number)
+        report = select(corpus, destination, state, 2)
+        assert report["selected"] == 2 and report["available"] == 6
+        seen.update(path.read_bytes() for path in destination.iterdir())
+    assert seen == {bytes([number]) * 12 for number in range(6)}
+    # A new input and a replaced input retain their old modification times.
+    # Neither may wait for the next rotation of already measured files.
+    changed = corpus / names[0]
+    prior = changed.stat()
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"changed data")
+    os.utime(replacement, ns=(prior.st_atime_ns, prior.st_mtime_ns))
+    replacement.replace(changed)
+    late = corpus / "late"
+    late.write_bytes(b"later")
+    os.utime(late, (1, 1))
+    destination = tmp_path / "updated"
+    report = select(corpus, destination, state, 2)
+    assert report["available"] == 7
+    assert {path.read_bytes() for path in destination.iterdir()} == {b"changed data", b"later"}
+    (corpus / names[1]).unlink()
+    select(corpus, tmp_path / "deleted", state, 2)
+    assert names[1] not in json.loads(state.read_text())["files"]
+
+
+def test_container_selector_is_standalone_and_keeps_full_large_inputs(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    payload = b"large production input" * 1000
+    (corpus / "input").write_bytes(payload)
+    (tmp_path / "outside").write_bytes(b"outside")
+    (corpus / "external link").symlink_to(tmp_path / "outside")
+    state, destination = tmp_path / "state.json", tmp_path / "selected"
+    script = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text()
+    result = subprocess.run([sys.executable, "-I", "-c", script, str(corpus), str(destination), str(state), "4"],
+                            capture_output=True, text=True, timeout=10, check=True, cwd=tmp_path)
+    assert json.loads(result.stdout)["max_size"] == len(payload)
+    assert [path.read_bytes() for path in destination.iterdir()] == [payload]

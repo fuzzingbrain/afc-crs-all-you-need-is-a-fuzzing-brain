@@ -82,6 +82,11 @@ code, FBv3 pauses that agent lane and keeps baseline fuzzing running. New measur
 coverage resumes the lane. Set `directed.breaker_stagnant_rounds: 0` to disable
 this pause, or choose another nonnegative round count. Coverage exports for a
 target run one at a time to bound memory use on small machines.
+Each export selects at most 4,000 saved inputs. New or replaced files receive
+priority; the remaining corpus rotates by its last selection so large corpora
+do not permanently hide later inputs. Batch replay preserves the largest selected
+input's full length. Live status identifies a partial corpus sample or an
+unfinished replay, and the measured coverage remains separate from those limits.
 File-local functions with the same name are tracked separately by source file,
 including when completed analysis is reused after a continuation.
 `watch --compact --json` emits concise status snapshots with counts,

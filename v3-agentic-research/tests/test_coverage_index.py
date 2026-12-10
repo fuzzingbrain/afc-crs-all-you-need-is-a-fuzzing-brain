@@ -179,6 +179,20 @@ def test_collect_functions_parses_a_good_export(tmp_path):
     assert not err and len(rows) == 3
 
 
+def test_coverage_measurement_keeps_the_real_corpus_sampling_limits(tmp_path):
+    metadata = {"available": 7000, "selected": 4000, "max_size": 12001,
+                "generation": 3, "replay_complete": False, "selection": "new_then_least_recently_selected"}
+    class WS(FakeWS):
+        def exec(self, argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, json.dumps(EXPORT).encode(),
+                ("FBV3_COVERAGE_REPLAY=" + json.dumps(metadata) + "\n").encode())
+    rows, error = coverage.collect_functions(WS(tmp_path), coverage_binary="/ws/b", corpus_dir="/ws/c")
+    assert rows and not error
+    saved = json.loads((tmp_path / "coverage/measurement.json").read_text())
+    assert {key: saved[key] for key in metadata} == metadata
+    assert saved["binary"] == "/ws/b" and saved["corpus"] == "/ws/c" and saved["measured_at"] > 0
+
+
 def test_agent_and_orchestrator_exports_share_one_process_lock(tmp_path):
     script = '''import sys, time
 from pathlib import Path

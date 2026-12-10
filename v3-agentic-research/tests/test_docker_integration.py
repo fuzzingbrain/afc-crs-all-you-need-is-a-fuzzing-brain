@@ -261,6 +261,44 @@ for i in $(seq 1 120); do : > /scratch/corpus/$i; done
     assert any(function["name"] == "deflate" and function["count"] > 0 for function in functions)
 
 
+def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
+    """The level-zero compressor is reached only by the full late input."""
+    import json
+
+    from fbv3.fuzz.coverage import export_script, parse_export
+    from fbv3.harness.integrate import _OneOff
+
+    harness = HARNESS.replace("if (size < 2)", "if (size < 8193)").replace("data[0] % 10", "data[size - 1] % 10")
+    result = build(tmp_path, harness, sanitizer="coverage")
+    assert result.ok, result.feedback()
+    corpus = tmp_path / "customer corpus"
+    corpus.mkdir()
+    for number in range(6):
+        (corpus / f"seed-{number}").write_bytes(bytes([65 + number]) * 8192 + b"\x06")
+    probe = _OneOff(IMAGE, result.out_dir, RUN_ID, corpus, 1024, 1)
+    def measure(name):
+        replay = probe.exec(["bash", "-lc", export_script("/cov/" + result.binary, "/corpus",
+            "/ws/coverage/" + name, max_inputs=2, replay_seconds=60)], timeout=120)
+        assert replay.returncode == 0, replay.stderr.decode(errors="replace")
+        metadata = next(json.loads(line.partition("=")[2]) for line in replay.stderr.decode().splitlines()
+                        if line.startswith("FBV3_COVERAGE_REPLAY="))
+        return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
+    try:
+        before, first = measure("first")
+        assert before["deflate_slow"] > 0 and before["deflate_stored"] == 0
+        assert first["selected"] == 2 and first["available"] == 6 and first["replay_complete"]
+        late = corpus / "late-input"
+        original = b"A" * 12000 + b"\x00"
+        late.write_bytes(original)
+        os.utime(late, (1, 1))
+        after, second = measure("second")
+        assert after["deflate_stored"] > 0, "coverage omitted or truncated the full late input"
+        assert second["selected"] == 2 and second["available"] == 7 and second["max_size"] == len(original)
+        assert second["replay_complete"] and late.read_bytes() == original
+    finally:
+        probe.cleanup()
+
+
 def test_real_standalone_build_distinguishes_failure_from_clean_execution(tmp_path):
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer
     bundle, source = tmp_path / "bundle", tmp_path / "source"

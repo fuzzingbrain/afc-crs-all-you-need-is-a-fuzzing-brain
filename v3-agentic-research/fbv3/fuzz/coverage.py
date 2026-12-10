@@ -13,6 +13,7 @@ returning a CompletedProcess with bytes output).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -21,7 +22,8 @@ import shlex
 import time
 import uuid
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from importlib import resources
+from pathlib import Path, PurePosixPath
 
 from fbv3.files import atomic_text
 
@@ -50,12 +52,16 @@ class FunctionRow:
 
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
                   replay_seconds: int = 300) -> str:
+    selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
+    key = hashlib.sha256((coverage_binary + "\0" + corpus_dir).encode()).hexdigest()[:16]
+    selection_state = str(PurePosixPath(prof_dir).parent / ("selection-" + key + ".json"))
     return f"""
 set -e
 export PATH=/ws/out/llvm:$PATH
 binary={shlex.quote(coverage_binary)}
 corpus={shlex.quote(corpus_dir)}
 prof={shlex.quote(prof_dir)}
+selection_state={shlex.quote(selection_state)}
 rm -rf "$prof" && mkdir -p "$prof"
 trap 'rm -rf "$prof"' EXIT
 : > "$prof/empty_input"
@@ -64,25 +70,23 @@ deadline=$((SECONDS + {max(1, int(replay_seconds))}))
 # of retaining a full profile for every corpus input. Its runtime locks also
 # make this safe when an instrumented target creates child processes.
 export LLVM_PROFILE_FILE="$prof/replay-%m.profraw"
+# Share a fair selection between the batch and individual replay paths. The
+# state records scheduling only; LLVM remains the source of coverage evidence.
+python3 - "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} >"$prof/selection.json" <<'FBV3_CORPUS_SELECTION'
+{selector}
+FBV3_CORPUS_SELECTION
+max_len=$(python3 -c 'import json,sys; print(max(1,json.load(open(sys.argv[1]))["max_size"]))' "$prof/selection.json")
 # A libFuzzer coverage binary can replay its initial corpus in one process.
 # This avoids thousands of startup/loader costs on a resumed hunt.
 batch_ok=false
-if [ -d "$corpus" ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
-  mkdir "$prof/batch-corpus"
-  n=0
-  for f in "$corpus"/*; do
-    [ -f "$f" ] || continue
-    ln -s "$f" "$prof/batch-corpus/$n"
-    n=$((n+1))
-    [ "$n" -ge {max(1, int(max_inputs))} ] && break
-  done
-  if timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
+if nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
+  if timeout -k 1 {min(10, max(1, int(replay_seconds) // 3))} "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
   fi
 fi
 i=0
-if [ "$batch_ok" = false ] && [ -d "$corpus" ]; then
-  for f in "$corpus"/*; do
+if [ "$batch_ok" = false ]; then
+  for f in "$prof/batch-corpus"/*; do
     [ -f "$f" ] || continue
     remaining=$((deadline - SECONDS))
     [ "$remaining" -gt 0 ] || break
@@ -92,6 +96,7 @@ if [ "$batch_ok" = false ] && [ -d "$corpus" ]; then
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replay_complete"]=sys.argv[2]=="true" or int(sys.argv[3])==d["selected"]; print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i"
 timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
 llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/merged.profdata"
 # LLVM's host CPU autodetection can exceed a container's CPU and memory limits.
@@ -270,6 +275,23 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
     except ValueError as exc:
         return [], f"llvm-cov export did not produce JSON: {exc}"
     rows = parse_export(data)
+    for line in res.stderr.decode("utf-8", "replace").splitlines():
+        if not line.startswith("FBV3_COVERAGE_REPLAY="):
+            continue
+        try:
+            replay = json.loads(line.partition("=")[2])
+            if not isinstance(replay, dict) or type(replay.get("replay_complete")) is not bool or any(
+                    type(replay.get(key)) is not int or replay[key] < 0 for key in ("available", "selected", "max_size", "generation")):
+                continue
+            measured = {**replay, "measured_at": time.time(), "binary": coverage_binary, "corpus": corpus_dir}
+            if getattr(ws, "root", None) is not None:
+                atomic_text(Path(ws.root) / "coverage/measurement.json", json.dumps(measured) + "\n")
+            if replay["selected"] < replay["available"] or not replay.get("replay_complete"):
+                logger.info("coverage replay selected %d/%d corpus inputs%s", replay["selected"], replay["available"],
+                            "; replay time limit reached" if not replay.get("replay_complete") else "")
+        except (ValueError, TypeError, OSError):
+            continue
+        break
     remaining = int(timeout_s - (time.monotonic() - started))
     return (demangle(ws, rows, timeout_s=min(120, remaining)) if remaining > 0 else rows), ""
 

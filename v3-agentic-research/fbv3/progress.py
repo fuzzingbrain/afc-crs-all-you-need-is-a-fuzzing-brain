@@ -347,6 +347,12 @@ def exploration_text(target: dict) -> str:
         label += f" · {work['coverage_pushes']} coverage pass(es)"
     if state == "paused":
         label += f" · {work.get('stagnant_rounds', 0)} without new coverage"
+    replay = work.get("corpus_replay") or {}
+    if label and type(replay.get("selected")) is int and type(replay.get("available")) is int:
+        if replay["selected"] < replay["available"]:
+            label += f" · coverage sample {replay['selected']}/{replay['available']} inputs"
+        if replay.get("replay_complete") is False:
+            label += " · replay time limit reached"
     return label
 
 

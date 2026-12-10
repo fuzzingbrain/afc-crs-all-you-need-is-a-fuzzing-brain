@@ -187,6 +187,7 @@ class DirectedRun:
         self._ambiguous_functions: set[str] = set()
         self._coverage_state: tuple = ()
         self._coverage_best: tuple = ()
+        self._coverage_measurement: dict = {}
         self._coverage_lock = threading.Lock()
         self._breaker_no_progress = 0
         self._breaker_runs = 0
@@ -431,6 +432,8 @@ class DirectedRun:
                 rows, error = coverage.collect_functions(
                     self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
                     corpus_dir="/ws/fuzz/global/corpus", timeout_s=max(1, int(remaining)))
+            if not error:
+                self._coverage_measurement = _json(self.ws.path("coverage/measurement.json"))
             return self._project_functions(rows), error
         finally:
             self._coverage_lock.release()
@@ -651,7 +654,8 @@ class DirectedRun:
             return {"mode": self.cfg.mode, "coverage_agent": state,
                     "baseline_reason": self._baseline_reason, "coverage_pushes": self._breaker_runs,
                     "stagnant_rounds": self._breaker_no_progress,
-                    "seconds_since_coverage_gain": round(max(0, time.monotonic() - self._last_coverage_gain), 1)}
+                    "seconds_since_coverage_gain": round(max(0, time.monotonic() - self._last_coverage_gain), 1),
+                    "corpus_replay": self._coverage_measurement}
 
     def _sample_once(self) -> None:
         log, corpus = self.ws.path("fuzz/global/fuzzer.log"), self.ws.path("fuzz/global/corpus")
