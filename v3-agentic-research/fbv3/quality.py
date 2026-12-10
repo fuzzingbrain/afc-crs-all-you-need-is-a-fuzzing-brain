@@ -212,6 +212,8 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
                         continue
                     metadata_complete &= isinstance(metadata.get("model"), str) and bool(metadata.get("model"))
                     identities.add(json.dumps({"model": metadata.get("model"), "server": metadata.get("server"),
+                        "family": metadata.get("family"), "reasoning_format": metadata.get("reasoning_format"),
+                        "request_options": metadata.get("request_options"),
                         "settings": (task.get("agents") or {}).get("local")}, sort_keys=True))
                 check("local:consistent_model", metadata_complete and len(identities) == 1)
                 local_identities.update(identities)

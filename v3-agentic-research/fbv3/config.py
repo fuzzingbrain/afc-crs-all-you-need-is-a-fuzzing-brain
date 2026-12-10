@@ -143,6 +143,9 @@ def _default_roles() -> dict[str, RoleConfig]:
 class LocalModelConfig:
     base_url: str = field(default_factory=lambda: os.environ.get("FBV3_LOCAL_URL", "http://127.0.0.1:8080/v1"))
     model: str = field(default_factory=lambda: os.environ.get("FBV3_LOCAL_MODEL", ""))
+    family: str = "auto"
+    reasoning_format: str = "auto"
+    chat_template_kwargs: dict = field(default_factory=dict)
     max_output_tokens: int = 4096
     context_tokens: int = 16384
     reasoning_effort: str = "low"
@@ -502,8 +505,8 @@ class Task:
             raise ConfigError("local model token limits must be positive (context at least 1024)")
         if self.agents.local.max_output_tokens >= self.agents.local.context_tokens:
             raise ConfigError("agents.local.max_output_tokens must be below context_tokens")
-        if self.agents.local.reasoning_effort not in ("", "off", "low", "high", "xhigh"):
-            raise ConfigError("agents.local.reasoning_effort must be off, low, high, or xhigh")
+        from fbv3.runtime.local_models import validate_options
+        validate_options(asdict(self.agents.local))
         from fbv3.runtime.local_api import validate_sampling
         validate_sampling(self.agents.local.sampling)
         if any(rc.backend == "local" for rc in self.agents.roles.values()) and self.agents.alternate:

@@ -24,7 +24,8 @@ def local_settings_args(backend, settings=None):
     if settings is None:
         settings = json.loads(os.environ.get("FBV3_TEST_AGENT_LOCAL_SETTINGS", "{}"))
     assert isinstance(settings, dict) and set(settings) <= {
-        "max_output_tokens", "context_tokens", "reasoning_effort", "sampling"}, (
+        "max_output_tokens", "context_tokens", "reasoning_effort", "sampling",
+        "family", "reasoning_format", "chat_template_kwargs"}, (
             "local acceptance settings must contain supported inference settings")
     return [argument for key, value in settings.items()
             for argument in ("--set", "agents.local." + key + "=" + json.dumps(value))]

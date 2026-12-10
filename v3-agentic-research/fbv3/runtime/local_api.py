@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -57,6 +59,88 @@ def request_json(base_url: str, route: str, payload: dict | None = None, *, time
     if not isinstance(value, dict):
         raise RuntimeError("local model returned a non-object response")
     return value
+
+
+def _merge_delta(old, new):
+    """Preserve provider message extensions, including indexed reasoning blocks."""
+    if isinstance(old, str) and isinstance(new, str):
+        return old + new
+    if isinstance(old, dict) and isinstance(new, dict):
+        for key, value in new.items():
+            old[key] = _merge_delta(old.get(key), value)
+        return old
+    if isinstance(old, list) and isinstance(new, list):
+        for value in new:
+            match = next((item for item in old if isinstance(item, dict) and isinstance(value, dict)
+                          and "index" in value and item.get("index") == value["index"]), None)
+            if match is None:
+                old.append(value)
+            else:
+                for key, part in value.items():
+                    if key not in ("index", "type", "id", "format"):
+                        match[key] = _merge_delta(match.get(key), part)
+                    else:
+                        match[key] = part
+        return old
+    return old if new is None else new
+
+
+def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
+                      on_progress=None) -> tuple[dict, str, dict]:
+    """Accumulate the actual assistant message for a subsequent tool turn."""
+    message = {"role": "assistant", "content": ""}
+    calls: dict[int, dict] = {}
+    finish, usage, last_progress, chunks, pending = "", {}, time.monotonic(), 0, ""
+    with open_request(base, "chat/completions", {**payload, "stream": True,
+                      "stream_options": {"include_usage": True}}, timeout=timeout) as response:
+        for raw in response:
+            if not raw.startswith(b"data:"):
+                continue
+            line = raw[5:].strip()
+            if line == b"[DONE]":
+                break
+            if not line:
+                continue
+            data = json.loads(line)
+            if on_delta:
+                on_delta(data)
+            if data.get("error"):
+                raise RuntimeError(str(data["error"]))
+            usage.update(data.get("usage") or {})
+            previous_pending = pending
+            for choice in data.get("choices") or []:
+                if choice.get("index", 0) != 0:
+                    raise RuntimeError("local model returned multiple completion choices")
+                delta = choice.get("delta") or {}
+                if delta:
+                    chunks += 1
+                finish = choice.get("finish_reason") or finish
+                for key, value in delta.items():
+                    if key not in ("role", "tool_calls"):
+                        message[key] = _merge_delta(message.get(key), value)
+                for item in delta.get("tool_calls") or []:
+                    index = item.get("index", 0)
+                    if type(index) is not int or index < 0:
+                        raise RuntimeError("local model returned an invalid tool call index")
+                    call = calls.setdefault(index, {"id": "", "type": "function",
+                                                    "function": {"name": "", "arguments": ""}})
+                    if item.get("id") and item["id"] != call["id"]:
+                        call["id"] += item["id"]
+                    for key in ("name", "arguments"):
+                        call["function"][key] += (item.get("function") or {}).get(key) or ""
+                    pending = call["function"]["name"] or pending
+            if on_progress and (pending != previous_pending or time.monotonic() - last_progress >= 10):
+                on_progress({"output_chunks": chunks, "pending_tool": pending})
+                last_progress = time.monotonic()
+    if calls:
+        message["tool_calls"] = [calls[i] for i in sorted(calls)]
+        if any(not c["id"] or not c["function"]["name"] for c in message["tool_calls"]):
+            raise RuntimeError("local model returned an incomplete tool call")
+        if len({c["id"] for c in message["tool_calls"]}) != len(calls):
+            raise RuntimeError("local model returned duplicate tool call IDs")
+    if not finish:
+        raise RuntimeError("local model stream ended before a finish reason")
+    return message, finish, usage
 
 
 def resolve_model(base_url: str, requested: str = "", *, timeout: float = 60) -> str:
@@ -118,25 +202,43 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
     if cfg is None:
         from fbv3.config import LocalModelConfig
         cfg = LocalModelConfig()
+    from dataclasses import asdict
+    from fbv3.runtime.local_models import model_options
     validate_sampling(cfg.sampling)
-    model = resolve_model(cfg.base_url, cfg.model, timeout=timeout)
-    info = server_info(cfg.base_url, timeout=min(15, timeout))
+    deadline = time.monotonic() + timeout
+    def remaining():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("local model preflight deadline reached")
+        return left
+    model = resolve_model(cfg.base_url, cfg.model, timeout=remaining())
+    identity, options = model_options(model, asdict(cfg))
+    info = server_info(cfg.base_url, timeout=min(15, remaining()))
     if info.get("context_tokens", cfg.context_tokens) < cfg.context_tokens:
         raise RuntimeError(f"local server provides {info['context_tokens']} context tokens, but agents.local.context_tokens is {cfg.context_tokens}; increase the server --ctx-size or lower the task's context and output limits")
     if tool_probe:
-        data = request_json(cfg.base_url, "chat/completions", {
-            **cfg.sampling,
-            "model": model, "messages": [{"role": "user", "content": "Call fbv3_ready with value ready."}],
-            "tools": [{"type": "function", "function": {"name": "fbv3_ready", "description": "Check tool support",
-                "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]}}}],
-            "tool_choice": {"type": "function", "function": {"name": "fbv3_ready"}},
-            "max_tokens": 256, "stream": False,
-            "chat_template_kwargs": {"reasoning_effort": "off", "enable_thinking": False},
-        }, timeout=timeout)
-        calls = ((data.get("choices") or [{}])[0].get("message") or {}).get("tool_calls") or []
-        if not any((c.get("function") or {}).get("name") == "fbv3_ready" and
-                   json.loads(c["function"].get("arguments") or "{}").get("value") == "ready" for c in calls):
-            raise RuntimeError("local model did not return a valid tool call; check its chat template and tool support")
-    return (f"{model} at {validate_url(cfg.base_url)}; local inference" +
+        messages = [{"role": "user", "content": "Call fbv3_ready with value ready. "
+                     "After receiving its result, reply with exactly the returned token and no other text."}]
+        payload = {**cfg.sampling, **options, "model": model, "messages": messages,
+            "tools": [{"type": "function", "function": {"name": "fbv3_ready", "description": "Return a readiness token",
+                "parameters": {"type": "object", "properties": {"value": {"type": "string"}},
+                               "required": ["value"], "additionalProperties": False}}}],
+            "tool_choice": "auto", "parallel_tool_calls": False, "max_tokens": cfg.max_output_tokens}
+        message, finish, _ = stream_completion(cfg.base_url, payload, remaining())
+        calls = message.get("tool_calls") or []
+        try:
+            valid = len(calls) == 1 and calls[0]["function"]["name"] == "fbv3_ready" and json.loads(
+                calls[0]["function"].get("arguments") or "{}").get("value") == "ready"
+        except (ValueError, KeyError, AttributeError, TypeError):
+            valid = False
+        if not valid or finish not in ("stop", "tool_calls") or message.get("refusal"):
+            raise RuntimeError("local model did not return a valid tool call; check its chat template and tool parser")
+        token = "fbv3-ready-" + secrets.token_hex(12)
+        messages.extend([message, {"role": "tool", "tool_call_id": calls[0]["id"],
+                                  "name": "fbv3_ready", "content": json.dumps({"token": token})}])
+        final, finish, _ = stream_completion(cfg.base_url, payload, remaining())
+        if finish != "stop" or final.get("tool_calls") or final.get("refusal") or (final.get("content") or "").strip() != token:
+            raise RuntimeError("local model failed the tool-result round trip; check reasoning preservation and tool parsing")
+    return (f"{model} at {validate_url(cfg.base_url)}; local inference; {identity['family']} / {identity['reasoning_format']}" +
             (f"; {info['context_tokens']} context tokens" if info.get("context_tokens") else "") +
-            ("; tool calling verified" if tool_probe else ""))
+            ("; tool calling verified (streaming round trip)" if tool_probe else ""))

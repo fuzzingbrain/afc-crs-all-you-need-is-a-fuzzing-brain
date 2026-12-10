@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from fbv3.runtime.local_api import LocalAPIError, open_request, request_json, resolve_model, server_info  # noqa: E402
+from fbv3.runtime.local_api import LocalAPIError, request_json, resolve_model, server_info, stream_completion  # noqa: E402
 from fbv3.runtime.session import security_refusal  # noqa: E402
 
 TERMINAL_SUBMISSIONS = {
@@ -97,53 +97,12 @@ def bounded_tool_result(content: str, root: Path, context: int, output: int) -> 
 
 
 def complete(base: str, payload: dict, timeout: float, on_progress=None) -> tuple[dict, str, dict]:
-    """Accumulate SSE deltas without losing fragmented tool arguments."""
-    message = {"role": "assistant", "content": ""}
-    calls: dict[int, dict] = {}
-    finish, usage, last_progress, chunks, pending = "", {}, time.monotonic(), 0, ""
-    with open_request(base, "chat/completions", {**payload, "stream": True, "stream_options": {"include_usage": True}}, timeout=timeout) as response:
-        for raw in response:
-            if not raw.startswith(b"data:"):
-                continue
-            line = raw[5:].strip()
-            if line == b"[DONE]":
-                break
-            if not line:
-                continue
-            data = json.loads(line)
-            event("local.delta", data=data)
-            if data.get("error"):
-                raise RuntimeError(str(data["error"]))
-            usage.update(data.get("usage") or {})
-            previous_pending = pending
-            for choice in data.get("choices") or []:
-                delta = choice.get("delta") or {}
-                if delta:
-                    chunks += 1
-                finish = choice.get("finish_reason") or finish
-                for key in ("content", "reasoning_content", "refusal"):
-                    if isinstance(delta.get(key), str):
-                        message[key] = message.get(key, "") + delta[key]
-                for item in delta.get("tool_calls") or []:
-                    call = calls.setdefault(item.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
-                    if item.get("id"):
-                        call["id"] = item["id"]
-                    for key in ("name", "arguments"):
-                        call["function"][key] += (item.get("function") or {}).get(key) or ""
-                    pending = call["function"]["name"] or pending
-            if pending != previous_pending or time.monotonic() - last_progress >= 10:
-                progress = {"output_chunks": chunks, "pending_tool": pending}
-                event("local.progress", **progress)
-                if on_progress:
-                    on_progress(progress)
-                last_progress = time.monotonic()
-    if calls:
-        message["tool_calls"] = [calls[i] for i in sorted(calls)]
-        if any(not c["id"] or not c["function"]["name"] for c in message["tool_calls"]):
-            raise RuntimeError("local model returned an incomplete tool call")
-    if not finish:
-        raise RuntimeError("local model stream ended before a finish reason")
-    return message, finish, usage
+    def progress(value):
+        event("local.progress", **value)
+        if on_progress:
+            on_progress(value)
+    return stream_completion(base, payload, timeout,
+                             on_delta=lambda data: event("local.delta", data=data), on_progress=progress)
 
 
 def parse_tool_arguments(value: str) -> dict:
@@ -224,10 +183,12 @@ async def run(ctx_path: Path) -> int:
     root = Path(ctx["session_dir"])
     deadline = min(ctx.get("session_deadline") or float("inf"), time.monotonic() + ctx["session_timeout_s"])
     model = resolve_model(cfg["base_url"], ctx.get("model") or cfg.get("model", ""), timeout=min(60, max(1, deadline-time.monotonic())))
+    from fbv3.runtime.local_models import model_options
+    identity, request_options = model_options(model, cfg)
     from fbv3.files import atomic_text
-    atomic_text(root / "model.json", json.dumps({"model": model, "base_url": cfg["base_url"],
+    atomic_text(root / "model.json", json.dumps({"model": model, "base_url": cfg["base_url"], **identity,
                 "server": server_info(cfg["base_url"], timeout=min(15, max(1, deadline-time.monotonic())))}) + "\n")
-    event("local.model", model=model, base_url=cfg["base_url"])
+    event("local.model", model=model, base_url=cfg["base_url"], **identity)
     transport = StdioTransport(sys.executable, [str(Path(__file__).resolve().parents[1] / "tools/server.py"), "--ctx", str(ctx_path)],
                                env=scrubbed_env(), cwd=str(root / "work"))
     messages = [{"role": "system", "content": (root / "system.md").read_text()},
@@ -248,11 +209,8 @@ async def run(ctx_path: Path) -> int:
             if left <= 0:
                 raise TimeoutError("local model session deadline reached")
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
-            payload = {**cfg.get("sampling", {}), "model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+            payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
-            if cfg.get("reasoning_effort"):
-                payload["chat_template_kwargs"] = {"reasoning_effort": cfg["reasoning_effort"], "preserve_thinking": True,
-                                                   "enable_thinking": cfg["reasoning_effort"] != "off"}
             messages, tokenizer_available, output_budget = await asyncio.to_thread(
                 fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"], left, tokenizer_available)
             payload["messages"] = messages
@@ -338,7 +296,7 @@ async def run(ctx_path: Path) -> int:
                 submitted = accepted_submission(ctx["role"], name, content, root)
                 if not submitted:
                     content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+                messages.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 if submitted:
                     event("local.submission", tool=name, artifact=TERMINAL_SUBMISSIONS[ctx["role"]][1])

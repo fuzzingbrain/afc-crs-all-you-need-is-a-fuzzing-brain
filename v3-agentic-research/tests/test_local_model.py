@@ -56,11 +56,12 @@ def model_server():
                 return
             requests.append(body)
             assert self.path == "/v1/chat/completions"
-            if not body.get("stream"):
-                self.send_json({"choices": [{"message": {"tool_calls": [{"function": {
-                    "name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]}}]})
-                return
-            if any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
+            if body["tools"][0]["function"]["name"] == "fbv3_ready":
+                chunks = ([{"delta": {"content": json.loads(previous[-1]["content"])["token"]}, "finish_reason": "stop"}]
+                    if previous else [{"delta": {"reasoning_content": "Check readiness.", "tool_calls": [{"index": 0,
+                        "id": "ready-call", "function": {"name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]},
+                        "finish_reason": "tool_calls"}])
+            elif any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
             elif any("NEVER_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) or (
                     any("MISSING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
@@ -133,7 +134,7 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     # Ambient cloud credentials and proxy settings must not route this session.
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.com/v1")
-    cfg = LocalModelConfig(base_url=url, reasoning_effort="high", sampling={"temperature": 1.0, "top_k": 20})
+    cfg = LocalModelConfig(base_url=url, family="qwen", reasoning_effort="high", sampling={"temperature": 1.0, "top_k": 20})
     assert "tool calling verified" in check_local(cfg)
     session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="Submit the report.",
@@ -144,7 +145,7 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     assert result.turns == 1
     assert result.auth_source == "local" and result.usage["model"] == "test-local-model"
     assert (result.out_dir / "report.md").read_text() == RESEARCH
-    exchanges = [r for r in requests if r.get("stream")]
+    exchanges = [r for r in requests if r.get("stream") and r["tools"][0]["function"]["name"] != "fbv3_ready"]
     assert len(exchanges) == 1
     assert [t["function"]["name"] for t in exchanges[0]["tools"]] == ["submit_report"]
     assert exchanges[0]["temperature"] == 1.0 and exchanges[0]["top_k"] == 20

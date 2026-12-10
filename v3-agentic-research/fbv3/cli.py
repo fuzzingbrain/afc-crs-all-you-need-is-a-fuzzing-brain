@@ -81,12 +81,17 @@ def _select_backend(data: dict, backend: str) -> None:
 
 
 def add_local_args(parser) -> None:
+    from fbv3.runtime.local_models import FAMILIES, REASONING_FORMATS
     parser.add_argument("--local-url", help="local model's API URL (default FBV3_LOCAL_URL or http://127.0.0.1:8080/v1)")
     parser.add_argument("--local-model", help="loaded model ID (default: the server's only loaded model)")
+    parser.add_argument("--local-family", choices=FAMILIES, help="model family (default: detect from loaded ID)")
+    parser.add_argument("--local-reasoning-format", choices=REASONING_FORMATS,
+                        help="request dialect for a custom model alias or serving engine")
 
 
 def configure_local(data: dict, args) -> None:
-    for arg, key in (("local_url", "base_url"), ("local_model", "model")):
+    for arg, key in (("local_url", "base_url"), ("local_model", "model"), ("local_family", "family"),
+                     ("local_reasoning_format", "reasoning_format")):
         if getattr(args, arg, None):
             data.setdefault("agents", {}).setdefault("local", {})[key] = getattr(args, arg)
 

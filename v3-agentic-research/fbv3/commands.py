@@ -94,6 +94,10 @@ def doctor(args) -> int:
             cfg.base_url = args.local_url
         if args.local_model:
             cfg.model = args.local_model
+        if args.local_family:
+            cfg.family = args.local_family
+        if args.local_reasoning_format:
+            cfg.reasoning_format = args.local_reasoning_format
         check("local model", lambda: check_local(cfg, timeout=120), "Start your local model server with tool calling enabled.", not args.no_agent)
         login_ok = checks[-1]["ok"]
     for backend, fn in auth.CHECKS.items():
