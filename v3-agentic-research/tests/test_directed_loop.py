@@ -934,6 +934,39 @@ def test_slow_initial_export_reserves_time_for_measured_final_coverage(tmp_path,
     assert result["coverage_final_error"] == "" and now[0] <= 1900
 
 
+def test_crash_retention_leaves_time_to_export_the_grown_corpus(tmp_path, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    run, _, _ = make(tmp_path, duration_seconds=400)
+    run._deadline = now[0] + 400
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
+    measurements = []
+
+    def collect(timeout_s=600):
+        cost = 2 if not measurements else 5
+        measurements.append(min(timeout_s, run._left()))
+        assert measurements[-1] >= cost, "crash retention consumed the final export allowance"
+        now[0] += cost
+        return [FunctionRow("f", "/src/f.c", 1, 2, 1)], ""
+
+    monitor = FakeMonitor()
+    monkeypatch.setattr(monitor, "stop", lambda **kwargs: now.__setitem__(0, now[0] + 8))
+    run._monitor = monitor
+    monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_collect_coverage", collect)
+    monkeypatch.setattr(run, "_detect_engine", lambda: None)
+    monkeypatch.setattr(run, "_coverage_plan", lambda: [])
+    monkeypatch.setattr(run, "_fill_queue", lambda rows: None)
+    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
+    monkeypatch.setattr(run, "_sampler", lambda: None)
+    monkeypatch.setattr(run, "_schedule", lambda: now.__setitem__(0, run._deadline))
+    monkeypatch.setattr(run.ws, "stop", lambda: None)
+    result = run.run()
+    assert len(measurements) == 2 and result["coverage_final"]["functions_covered"] == 1
+    assert result["coverage_final_error"] == "" and now[0] <= 1400
+
+
 def test_the_summary_counts_functions_a_finder_reached_not_queued(tmp_path):
     """A 900s stage can queue forty functions and reach two; saying 40 is a lie."""
     run, pool, store = make(tmp_path)

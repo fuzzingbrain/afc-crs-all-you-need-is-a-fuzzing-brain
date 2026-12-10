@@ -1190,11 +1190,12 @@ class DirectedRun:
             summary["coverage_initial"] = self._build_function_index()
             self._save_progress()
             if self._has_coverage():
-                # Large binaries can take tens of seconds to export even a
-                # tiny corpus. Reserve time based on the export we just ran,
-                # and give both model sessions and baseline fuzzing the same
-                # earlier deadline. Finalization restores the full budget.
-                reserve = min(120.0, max(5.0, (time.monotonic() - coverage_started) * 1.5 + 5.0),
+                # Finalization first stops producer containers and retains
+                # their pending crash inputs. Leave room for that work as
+                # well as a larger corpus's LLVM export; otherwise a quick
+                # initial export can leave only a second for the final one.
+                # Both model sessions and fuzzing use the earlier deadline.
+                reserve = min(120.0, (time.monotonic() - coverage_started) * 1.5 + 20.0,
                               max(0.0, self._left() / 3.0))
                 self._deadline -= reserve
                 summary["coverage_finish_reserve_s"] = round(reserve, 1)
