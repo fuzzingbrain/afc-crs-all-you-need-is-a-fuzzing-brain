@@ -26,6 +26,7 @@ def previous_run(root):
         path.write_bytes(kind.encode())
     (group / "harness").mkdir()
     (group / "harness/fuzz.c").write_text("/* harness */\n")
+    (group / "build.sh").write_text("build the independently verified recipe\n")
     corpus = group / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     (corpus / "one").write_bytes(b"corpus")
@@ -62,6 +63,7 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     saved = task.prebuilt[0]
     assert saved.asan_out == str(moved / "lg/parser/out/address")
     assert saved.coverage_out == str(moved / "lg/parser/out/coverage")
+    assert saved.build_recipe == str(moved / "lg/parser/build.sh")
     assert saved.corpus_dirs == (str(moved / "lg/parser/fuzz/global/corpus"),)
     assert Path(task.output).parent == moved.parent
 
@@ -163,6 +165,24 @@ def test_explicit_restart_retains_the_original_source_stages(tmp_path):
     assert task.parent_run_dir == ""
     with pytest.raises(ConfigError, match="cannot be combined"):
         continuation.prepare(root, restart=True, targets=["parser"])
+
+
+def test_restart_prefers_the_recipe_actually_used_by_the_repaired_harness(tmp_path):
+    from fbv3.harness.integrate import read_initial_build
+    root = tmp_path / "old"
+    previous_run(root)
+    session = root / "shared/sessions/harness-repair"
+    (session / "out").mkdir(parents=True)
+    (session / "ctx.json").write_text(json.dumps({"build_sh": "old recipe", "harness_path": "fuzz/h.c",
+                                                "entry_function": "old_entry"}))
+    saved = session / "out/harness.json"
+    saved.write_text(json.dumps({"build_sh": "fixed recipe", "overlay": "fuzz/h.c",
+                                 "code": "void repaired(void) {}", "binary": "fuzz",
+                                 "entry_function": "public_parse"}))
+    task = continuation.prepare(root, restart=True)
+    assert task.integrate.initial_build == str(saved)
+    assert read_initial_build(saved)["build_sh"] == "fixed recipe"
+    assert read_initial_build(saved)["entry_function"] == "public_parse"
 
 
 def test_restart_recovers_a_later_harness_repair_from_its_original_context(tmp_path):

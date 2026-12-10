@@ -503,7 +503,9 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
               "original_build_directory": str(lg.asan_out), "toolchain": env["toolchain"], "runner": env["runner"],
               "harnesses": [h for h in store.harnesses() if h["target"] == lg.name or h["binary"] == lg.binary]}
     _json(dest / "build_recipe.json", recipe)
-    generated_build = run_dir / "shared/builds/integrate/build.sh"
+    generated_build = getattr(lg, "build_recipe", None) or run_dir / "lg" / lg.name / "build.sh"
+    if not generated_build.is_file():
+        generated_build = run_dir / "shared/builds/integrate/build.sh"
     if generated_build.is_file():
         shutil.copy2(generated_build, dest / "build.sh")
     for name in ("build.log", "script.sh"):

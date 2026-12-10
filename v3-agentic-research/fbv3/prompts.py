@@ -283,6 +283,10 @@ only the include paths and libraries that line already has.
    reproducible because nothing outside the process is involved.
 3. `build_harness` -> fix compile errors -> repeat until it builds. Fix every
    principle check marked "error".
+   Coverage and every requested sanitizer must also build before acceptance.
+   When repairing an integrated source tree, pass a corrected `build_sh` to
+   `build_harness` if the independent compiler diagnostics require a recipe
+   change. Keep the project's sanitizer and coverage flags intact.
 4. `smoke_test` fuzzes it briefly. "dead" means the input barely reaches the
    target (wrong format, missing setup, an early return): find out why (read
    the code, try inputs with `run_harness`) and fix it. Use `create_seed` to

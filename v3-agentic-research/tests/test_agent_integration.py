@@ -45,6 +45,8 @@ def test_real_source_to_verified_report():
     budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
     minutes = float(budget)
     assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
+    sanitizers = os.environ.get("FBV3_TEST_AGENT_SANITIZERS", "address").split(",")
+    assert "address" in sanitizers and set(sanitizers) <= {"address", "undefined", "memory"}
 
     # Keep the entire real run on failure, including prompts, build diagnostics,
     # crash inputs, and reports. Nothing belongs in pytest's disposable tmpdir.
@@ -61,6 +63,7 @@ def test_real_source_to_verified_report():
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
            "--profile", "small", "--budget", budget, "--duration", "180",
            "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
+           "--set", "harness.sanitizers=" + json.dumps(sanitizers),
            *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]
              if prepare_policy == "1" else []),
            *(["--daybreak"] if daybreak == "1" else []), "-o", run)
@@ -76,7 +79,7 @@ def test_real_source_to_verified_report():
     selection = summary["program_analysis"]["selection"]
     assert selection["source"] == "ranked_analysis"
     assert any(item["function"].split("::")[-1] in public_entries for item in selection["targets"])
-    assert any(h["status"] == "accepted" and set(h["builds"]) >= {"address", "coverage"}
+    assert any(h["status"] == "accepted" and set(h["builds"]) >= {"coverage", *sanitizers}
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
     assert summary["sessions"]["by_role"].get("reviewer", 0) > 0
     assert set(summary["sessions"]["by_backend"]) == {backend}

@@ -451,7 +451,7 @@ def test_the_integrate_stage_builds_every_sanitizer_the_task_wants(tmp_path, mon
     assert [k["sanitizer"] for k in built] == ["coverage", "undefined"]
 
 
-def test_a_failed_extra_sanitizer_build_does_not_fail_the_integration(tmp_path, monkeypatch):
+def test_a_failed_requested_sanitizer_is_repaired_before_integration(tmp_path, monkeypatch):
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, functions=9)
     # UBSan, not MSan: asking for memory would (correctly) fail the P5 check,
     # since this harness does not check its outputs for initialisation.
@@ -459,15 +459,21 @@ def test_a_failed_extra_sanitizer_build_does_not_fail_the_integration(tmp_path, 
 
     real = integrate.build_workspace
 
+    attempts = []
     def flaky(**kw):
         if kw["sanitizer"] == "undefined":
-            return workspace_build.BuildResult(False, "undefined", "", error="no ubsan runtime here")
+            attempts.append(kw["build_dir"])
+        if kw["sanitizer"] == "undefined" and len(attempts) == 1:
+            return workspace_build.BuildResult(False, "undefined", "", error="undefined reference",
+                                                log_excerpt="ld: missing UBSan runtime")
         return real(**kw)
 
     monkeypatch.setattr(integrate, "build_workspace", flaky)
     pool.files["integrator"] = submission(tmp_path)
     out = stage.run(Target("mylib_parse"))
-    assert out.status == "integrated" and "undefined" not in out.builds
+    assert out.status == "integrated" and "undefined" in out.builds and out.rounds == 2
+    assert "missing UBSan runtime" in pool.prompts[1][2]
+    assert len(set(attempts)) == 2
     assert "sanitizer_build_failed" in (tmp_path / "run" / "events.jsonl").read_text()
 
 

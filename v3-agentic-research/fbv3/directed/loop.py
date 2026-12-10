@@ -85,6 +85,7 @@ class LogicGroup:
     sanitizer: str = "address"
     seed_corpus_zip: Path | None = None
     dict_file: str = ""  # container path under /out
+    build_recipe: Path | None = None
 
     def names(self) -> list[str]:
         """Names that belong to the harness itself, not the library (for signatures)."""
@@ -310,6 +311,8 @@ class DirectedRun:
 
     def _prepare(self) -> None:
         self.ws.layout()
+        if self.lg.build_recipe is not None and self.lg.build_recipe.is_file():
+            shutil.copy2(self.lg.build_recipe, self.ws.path("build.sh"))
         for src in self.lg.harness_sources:
             if src.is_file():
                 (self.ws.path("harness") / src.name).write_bytes(src.read_bytes())
@@ -940,6 +943,12 @@ class DirectedRun:
             summary["function_index"] = {"source": self.index_source,
                                          "functions": len(self._fn_rows),
                                          "error": self.index_error}
+            if self.cfg.mode != "baseline" and self.index_source != "coverage":
+                summary["stage_incomplete_reason"] = ("required coverage index is unavailable: "
+                    + (self.index_error or "no measured function coverage")
+                    + "; rebuild the coverage target or explicitly use baseline mode")
+                logger.error("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
+                return summary
             if self._left() <= 0:
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzing started"
                 logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
@@ -1001,6 +1010,9 @@ class DirectedRun:
                                    "its remaining inputs are lost", self.lg.name)
             self._deadline = max(self._deadline, completion_deadline)
             summary.update(self._finish())
+            if (self.cfg.mode != "baseline" and summary.get("coverage_final_error")
+                    and not summary.get("stage_incomplete_reason")):
+                summary["stage_incomplete_reason"] = "required final coverage is unavailable: " + summary["coverage_final_error"]
             from fbv3.files import atomic_text
             atomic_text(self.ws.root / "report.json", json.dumps(summary, indent=2) + "\n")
         return summary

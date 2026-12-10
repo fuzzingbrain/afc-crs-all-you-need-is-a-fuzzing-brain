@@ -677,6 +677,20 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     monkeypatch.setattr(run, "_schedule", lambda: None)
     out = run.run()
     assert out["function_index"] == {"source": "none", "functions": 0, "error": "no debug info"}
+    assert "required coverage index" in out["stage_incomplete_reason"]
+
+
+def test_directed_hunt_does_not_spend_sessions_on_a_symbols_only_index(tmp_path, monkeypatch):
+    run, pool, _ = make(tmp_path)
+    def index():
+        run.index_source, run.index_error = "symbols", "llvm-cov export was OOM-killed"
+        return {"functions_covered": 0}
+    monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_build_function_index", index)
+    monkeypatch.setattr(run, "_start_fuzzers", lambda: pytest.fail("a required coverage failure reached fuzzing"))
+    monkeypatch.setattr(run, "_finish", lambda: {"coverage_final_error": "export failed"})
+    result = run.run()
+    assert "OOM-killed" in result["stage_incomplete_reason"] and not pool.calls
 
 
 def test_coverage_cannot_consume_the_remaining_stage_budget(tmp_path, monkeypatch):

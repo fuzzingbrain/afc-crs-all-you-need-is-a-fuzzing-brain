@@ -579,9 +579,15 @@ directed stage alone, no harness generation.
 ```sh
 fbv3 run --project binutils \
     --prebuilt  path/to/out  --binary fuzz_disassemble \
+    --coverage-build path/to/coverage-out \
     --src       path/to/src  --harness path/to/fuzz_disassemble.c \
     --image     gcr.io/oss-fuzz-base/base-builder@sha256:...   # for llvm-cov/symbolizer
 ```
+
+Directed analysis requires a working coverage build. If only the runnable
+binary is available, explicitly select `--mode baseline`. Source integration
+and harness generation repair failed required builds before accepting a target;
+they require coverage and every requested sanitizer within the scan budget.
 
 And the rest:
 

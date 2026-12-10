@@ -30,9 +30,9 @@ from fbv3 import prompts
 from fbv3.build.workspace_build import build_workspace
 from fbv3.config import Target, Task
 from fbv3.config import ConfigError
-from fbv3.budget import BudgetExpired, pool_timeout
+from fbv3.budget import pool_timeout
 from fbv3.fuzz import coverage
-from fbv3.harness.pipeline import HarnessOutcome, gate, preserve_smoke_corpus
+from fbv3.harness.pipeline import HarnessOutcome, gate, preserve_smoke_corpus, required_builds
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
@@ -65,11 +65,14 @@ def read_initial_build(path: Path) -> dict:
     # Older integrated-harness sessions saved their recipe in ctx.json and
     # their most recent successful source in last_build.json/harness.json.
     # Recover that repair without modifying the original session evidence.
-    if not data.get("build_sh") and isinstance(data.get("code"), str) and data.get("overlay"):
+    if isinstance(data.get("code"), str) and data.get("overlay"):
         context = _read_json(path.parent.parent / "ctx.json")
-        if context.get("build_sh") and context.get("harness_path") == data["overlay"]:
-            data = {**data, "build_sh": context["build_sh"], "harness_path": data["overlay"],
-                    "harness_code": data["code"], "entry_function": context.get("entry_function", "")}
+        recipe = data.get("build_sh") or (context.get("build_sh")
+            if context.get("harness_path") == data["overlay"] else "")
+        if recipe:
+            data = {**data, "build_sh": recipe, "harness_path": data["overlay"],
+                    "harness_code": data["code"],
+                    "entry_function": data.get("entry_function") or context.get("entry_function", "")}
     if not all(isinstance(data.get(key), str) and data[key].strip() for key in required):
         raise ConfigError(f"saved integration draft is incomplete: {path}")
     return {key: data[key] for key in (*required, "binary", "target_name", "error", "build_log_excerpt", "entry_function")
@@ -154,7 +157,7 @@ class IntegrateStage:
 
     # -- the gate -------------------------------------------------------------------------
 
-    def _check(self, slug: str, sub: dict, expected_entry: str = "") -> tuple[dict, str]:
+    def _check(self, slug: str, sub: dict, expected_entry: str = "", round_no: int = 1) -> tuple[dict, str]:
         """(record, feedback). Feedback empty means the candidate passed."""
         build_out = Path(sub["build_dir"]) / "out"
         binary = sub["binary"]
@@ -163,7 +166,7 @@ class IntegrateStage:
                                          f"$OUT/{binary}. Rebuild and check what build.sh wrote.")
 
         # The decisive check: a coverage build must know the project's own code.
-        cov_dir = self.ws.path(f"builds/{slug}/coverage")
+        cov_dir = self.ws.path(f"builds/{slug}/checks-{round_no}/coverage")
         build_timeout = pool_timeout(self.pool, self.cfg.build_timeout_s)
         logger.info("%s: building the independent coverage target %s (up to %ds)", slug, binary, build_timeout)
         cov = build_workspace(
@@ -243,6 +246,34 @@ class IntegrateStage:
                 return record, feedback(entry_gate)
         return record, ""
 
+    def _complete_builds(self, slug: str, round_no: int, sub: dict, record: dict) -> str:
+        builds = {"address": str(Path(sub["build_dir"]) / "out"), "coverage": record["coverage_out"]}
+        failures = []
+        for san in required_builds(self.task):
+            if san in builds:
+                continue
+            extra = build_workspace(
+                base_image=self.cfg.base_image, source_dir=self.source_dir, build_sh=sub["build_sh"],
+                harness_files={sub["harness_path"]: sub["harness_code"]},
+                build_dir=self.ws.path(f"builds/{slug}/checks-{round_no}/{san}"), sanitizer=san,
+                engine="libfuzzer", language=self.task.language, run_id=self.run_id,
+                timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
+                memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
+                allow_network=self.cfg.allow_network, expected_binary=sub["binary"], stopped=self.pool.stopped)
+            if extra.ok:
+                builds[san] = extra.out_dir
+            else:
+                failures.append(extra.feedback())
+                self.store.emit("sanitizer_build_failed", project=self.task.project,
+                                sanitizer=san, error=extra.error, log=extra.log_path)
+        record["builds"] = builds
+        if failures:
+            record["stage"] = "sanitizer_build"
+            return ("Every requested sanitizer must build before integration is accepted. "
+                    "Repair build.sh or the harness using these compiler diagnostics.\n\n"
+                    + "\n\n".join(failures))
+        return ""
+
     # -- the stage -------------------------------------------------------------------------
 
     def run(self, target: Target | None = None) -> Integration:
@@ -280,7 +311,9 @@ class IntegrateStage:
                             f"{res.status}). Build early and often: call build_project as soon as you "
                             "have a plausible script, and read the compiler errors.")
                 continue
-            record, feedback = self._check(slug, sub, target.function if target else sub.get("entry_function", ""))
+            record, feedback = self._check(slug, sub, target.function if target else sub.get("entry_function", ""), round_no)
+            if not feedback:
+                feedback = self._complete_builds(slug, round_no, sub, record)
             verdict = "accept" if not feedback else record.get("stage", "rejected")
             self.store.add_harness_round(slug, round_no, build_ok=1, verdict=verdict,
                                           binary=sub["binary"], overlay=sub["harness_path"],
@@ -300,35 +333,7 @@ class IntegrateStage:
                 out.corpus_dirs = preserve_smoke_corpus(self.ws, slug, record["gate"])
                 out.gate_result = {**record["gate"],
                     **({"entry_reachability": record["entry_reachability"]} if record.get("entry_reachability") else {})}
-                out.builds = {"address": str(Path(sub["build_dir"]) / "out"),
-                              "coverage": record["coverage_out"]}
-                # Any other sanitizer the task wants fuzzed, built here too: the
-                # harness stage builds these in its own finalise, but a run of
-                # integrate + directed alone never reaches that, and the bug hunt
-                # would quietly fall back to the address build.
-                for san in self.task.harness.sanitizers:
-                    if san in ("address", "coverage") or san in out.builds:
-                        continue
-                    try:
-                        timeout = pool_timeout(self.pool, self.cfg.build_timeout_s)
-                    except BudgetExpired:
-                        break
-                    extra = build_workspace(
-                        base_image=self.cfg.base_image, source_dir=self.source_dir,
-                        build_sh=sub["build_sh"],
-                        harness_files={sub["harness_path"]: sub["harness_code"]},
-                        build_dir=self.ws.path(f"builds/{slug}/{san}"), sanitizer=san,
-                        engine="libfuzzer", language=self.task.language, run_id=self.run_id,
-                        timeout_s=timeout, memory_mb=self.cfg.build_memory_mb,
-                        cpus=self.cfg.build_cpus, allow_network=self.cfg.allow_network,
-                        expected_binary=sub["binary"], stopped=self.pool.stopped)
-                    if extra.ok:
-                        out.builds[san] = extra.out_dir
-                    else:
-                        logger.warning("%s: the %s build failed: %s", self.task.project, san,
-                                       extra.error)
-                        self.store.emit("sanitizer_build_failed", project=self.task.project,
-                                        sanitizer=san, error=extra.error)
+                out.builds = record["builds"]
                 self.store.set_harness(slug, out.status, binary=out.binary, overlay=out.harness_path,
                                        source_path=out.source_path, builds=out.builds,
                                        rounds=round_no, notes=out.notes, entries=out.entries, description=out.description)

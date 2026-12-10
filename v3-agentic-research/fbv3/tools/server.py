@@ -655,13 +655,14 @@ def list_build_targets() -> dict:
 
 
 @recorded
-def build_harness(code: str, overlay: str = "") -> dict:
+def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
     """Compile `code` as this project's fuzz-target source and report what happened.
 
     When the project has its own OSS-Fuzz build, `overlay` is the existing /src/... source your file
     replaces, and the project's own build runs with your file in place of it. When the build script was
     written for this run, your code goes to the harness path that script compiles and `overlay` is
-    ignored. Either way the reply carries the compiler errors when it fails, or the built fuzz target
+    ignored. For an integrated source tree, build_sh can replace the run's build recipe when another
+    required sanitizer cannot compile it. Either way the reply carries the compiler errors when it fails, or the built fuzz target
     and the deterministic principle checks when it succeeds. Fix and call again until it builds; then
     call smoke_test.
     """
@@ -675,12 +676,13 @@ def build_harness(code: str, overlay: str = "") -> dict:
         from fbv3.crash_inputs import write as write_json
 
         overlay = CTX["harness_path"]
-        integration_draft = {"build_sh": CTX["build_sh"], "harness_path": overlay,
+        recipe = build_sh or _last_build().get("build_sh") or CTX["build_sh"]
+        integration_draft = {"build_sh": recipe, "harness_path": overlay,
             "harness_code": code, "target_name": CTX.get("expected_binary", ""),
             "entry_function": CTX.get("entry_function", ""), "status": "building"}
         write_json(_out() / "build_attempt.json", integration_draft)
         res = build_workspace(
-            base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=CTX["build_sh"],
+            base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=recipe,
             harness_files={overlay: code}, build_dir=bdir, sanitizer="address", engine="libfuzzer",
             language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
             timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))),
@@ -690,6 +692,8 @@ def build_harness(code: str, overlay: str = "") -> dict:
     else:
         from fbv3.build.builder import build_harness as _build
 
+        if build_sh:
+            return {"ok": False, "error": "build_sh is available only for an integrated source tree"}
         if not overlay:
             return {"ok": False, "error": "give the overlay: the /src/... source your harness replaces "
                                           "(list_build_targets shows which ones build.sh compiles)"}
@@ -768,6 +772,7 @@ def submit_harness(notes: str = "") -> dict:
     (_out() / "harness.json").write_text(json.dumps({
         "ts": _now(), "overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
         "code": last["code"], "findings": last["findings"], "smoke": smoke if smoke.get("build") == last["n"] else {},
+        **({"build_sh": last["build_sh"]} if last.get("build_sh") else {}),
         "notes": notes}, indent=2) + "\n")
     return {"ok": True, "submitted": last["binary"], "overlay": last["overlay"]}
 

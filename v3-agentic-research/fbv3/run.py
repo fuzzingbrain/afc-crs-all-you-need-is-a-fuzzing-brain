@@ -26,7 +26,7 @@ from fbv3.budget import BudgetExpired, pool_timeout, remaining_timeout
 from fbv3.config import ConfigError, Prebuilt, Target, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
-from fbv3.harness.pipeline import HarnessStage
+from fbv3.harness.pipeline import HarnessStage, required_builds
 from fbv3.runtime import auth
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker, image
@@ -83,6 +83,19 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
         return Preflight(False, checks)
     check("docker", docker_ok)
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
+    for target in task.prebuilt:
+        check(f"prebuilt {target.name}", lambda p=target: _check_prebuilt(p))
+    if "directed" in task.stages and task.directed.mode != "baseline":
+        for target in task.prebuilt:
+            def coverage_ok(p=target):
+                if not p.coverage_out or not (Path(p.coverage_out) / p.binary).is_file():
+                    raise PreflightError(f"{p.name} needs a coverage build for {task.directed.mode} mode; "
+                                         "provide --coverage-build, restart the source integration with "
+                                         "resume --restart, or explicitly select --mode baseline")
+                return str(Path(p.coverage_out) / p.binary)
+            check(f"{target.name} coverage", coverage_ok)
+        if not all(good for _, good, _ in checks):
+            return Preflight(False, checks)
     if task.repository_url and not task.source_dir:
         from fbv3.source import check_repository
         check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
@@ -133,8 +146,6 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
                 with auth.deadline_scope(deadline):
                     return auth.check_codex_daybreak()
             check("Codex Daybreak", daybreak_check)
-    for p in task.prebuilt:
-        check(f"prebuilt {p.name}", lambda p=p: _check_prebuilt(p))
     for path in [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]:
         check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
               else (_ for _ in ()).throw(PreflightError(f"seed corpus directory does not exist: {p}")))
@@ -186,6 +197,8 @@ def _check_prebuilt(p: Prebuilt) -> str:
         raise PreflightError(f"{out / p.binary} does not exist")
     if p.source_dir and not Path(p.source_dir).is_dir():
         raise PreflightError(f"source_dir {p.source_dir} does not exist")
+    if p.build_recipe and not Path(p.build_recipe).is_file():
+        raise PreflightError(f"build recipe {p.build_recipe} does not exist")
     missing = [s for s in p.harness_sources if not Path(s).is_file()]
     if missing:
         raise PreflightError(f"harness source(s) not found: {missing}")
@@ -267,21 +280,29 @@ class Runner:
         for h in harnesses:
             if not h.usable:
                 continue
-            san = want if want in h.builds else "address"
-            if san != want:
-                logger.warning("%s has no %s build, so the directed stage fuzzes the address one",
-                               h.target, want)
+            missing = set((*required_builds(self.task), want)) - h.builds.keys()
+            if missing:
+                raise StageIncomplete(f"{h.target} is missing required builds: {', '.join(sorted(missing))}")
+            san = want
+            recipe = Path(h.source_path).parent / "build.sh" if h.source_path else None
+            if recipe is None or not recipe.is_file():
+                recipe = self.run_dir / "shared/builds/integrate/build.sh"
             groups.append(LogicGroup(
                 name=h.target, binary=h.binary, asan_out=Path(h.builds[san]),
                 coverage_out=Path(h.builds["coverage"]) if "coverage" in h.builds else None,
+                build_recipe=recipe if recipe.is_file() else None,
                 harness_sources=[Path(h.source_path)] if h.source_path else [],
                 corpus_dirs=[Path(path) for path in getattr(h, "corpus_dirs", ())],
                 description=getattr(h, "description", "") or h.notes,
                 entries=tuple(getattr(h, "entries", ())), sanitizer=san))
         for p in self.task.prebuilt:
+            if self.task.directed.mode != "baseline" and not p.coverage_out:
+                raise StageIncomplete(f"{p.name} needs a coverage build; provide --coverage-build, "
+                                      "resume --restart, or explicitly select --mode baseline")
             groups.append(LogicGroup(
                 name=p.name, binary=p.binary, asan_out=Path(p.asan_out),
                 coverage_out=Path(p.coverage_out) if p.coverage_out else None,
+                build_recipe=Path(p.build_recipe) if p.build_recipe else None,
                 harness_sources=[Path(s) for s in p.harness_sources],
                 corpus_dirs=[Path(s) for s in p.corpus_dirs],
                 description=p.description, entries=tuple(p.entries), sanitizer=p.sanitizer))

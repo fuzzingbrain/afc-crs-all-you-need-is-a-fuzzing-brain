@@ -197,6 +197,18 @@ changing the completed run's status.
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
 and accumulated global/PoC corpus. The new report links to its parent run.
+Source-generated targets are accepted only after address, coverage, and every
+requested sanitizer build succeeds. Compiler diagnostics from any required
+build return to the agent for repair within the configured round and time
+budgets. An integrated harness can repair its `build.sh` as well as its source;
+the accepted recipe is retained with the target and survives continuation.
+FBv3 does not silently substitute ASan for a missing selected sanitizer.
+For a prebuilt target, directed and legacy modes require `--coverage-build`.
+An older saved source run can rebuild with `resume RUN_DIR --restart`; a user
+who only has a runnable binary can explicitly choose `--mode baseline`.
+If directed coverage export fails at runtime, the scan preserves its evidence
+and reports `incomplete` with the coverage error instead of presenting a
+symbols-only hunt or missing final snapshot as completed.
 When the exact source and target binary have completed analyses and the saved
 inputs still produce measurable coverage, automatic planning starts with the
 remaining functions instead of repeating seed and mapper sessions. Use

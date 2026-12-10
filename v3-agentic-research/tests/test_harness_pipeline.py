@@ -242,7 +242,44 @@ def test_an_accepted_harness_finishes_in_one_round(tmp_path, monkeypatch):
     assert pool.calls == ["harness", "reviewer"]
     assert store.harnesses()[0]["status"] == "accepted"
     assert "address" in outcome.builds and "coverage" in outcome.builds
-    assert [k["sanitizer"] for k in built] == ["coverage"]  # the final coverage build
+    assert [k["sanitizer"] for k in built] == ["coverage"]
+
+
+@pytest.mark.parametrize("failed_sanitizer", ["coverage", "undefined"])
+def test_required_compiler_failure_returns_to_the_agent(tmp_path, monkeypatch, failed_sanitizer):
+    stage, pool, store, _, built = make(tmp_path, monkeypatch, research=False, max_rounds=2,
+                                        sanitizers=["address", "undefined"])
+    pool.files["harness"] = submission(tmp_path)
+    pool.files["reviewer"] = {"review.json": {"verdict": "accept"}}
+    original = pipeline.build_harness
+    failed = []
+    def compiler(**kw):
+        if kw["sanitizer"] == failed_sanitizer and not failed:
+            failed.append(kw["build_dir"])
+            from fbv3.build.builder import BuildResult
+            return BuildResult(False, failed_sanitizer, "", error="compile exited 1",
+                               log_excerpt="clang: required runtime symbol is missing")
+        return original(**kw)
+    monkeypatch.setattr(pipeline, "build_harness", compiler)
+    outcome = stage.run_target(stage.task.targets[0])
+    assert outcome.status == "accepted" and outcome.rounds == 2
+    assert set(outcome.builds) == {"address", "coverage", "undefined"}
+    assert "required runtime symbol is missing" in [text for role, text in pool.prompts if role == "harness"][1]
+    assert [row["verdict"] for row in store.harness_rounds("compress2")] == ["required_build_failed", "accept"]
+    assert failed[0] != next(kw["build_dir"] for kw in built if kw["sanitizer"] == failed_sanitizer)
+
+
+def test_exhausted_required_build_repairs_never_publish_an_accepted_target(tmp_path, monkeypatch):
+    from fbv3.build.builder import BuildResult
+    stage, pool, store, _, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2)
+    pool.files["harness"] = submission(tmp_path)
+    pool.files["reviewer"] = {"review.json": {"verdict": "accept"}}
+    monkeypatch.setattr(pipeline, "build_harness", lambda **kw:
+        BuildResult(False, kw["sanitizer"], "", error="missing coverage runtime"))
+    outcome = stage.run_target(stage.task.targets[0])
+    assert not outcome.usable and outcome.status == "failed" and not outcome.builds
+    assert store.harnesses()[0]["status"] == "failed"
+    assert pool.calls.count("harness") == 2
 
 
 def integrated_candidate(stage, ws, tmp_path):

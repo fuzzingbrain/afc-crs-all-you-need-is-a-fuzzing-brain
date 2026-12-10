@@ -62,6 +62,10 @@ class HarnessOutcome:
         return self.status in ("accepted", "accepted_unreviewed", "gate_only", "integrated") and "address" in self.builds
 
 
+def required_builds(task: Task) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(("address", "coverage", *task.harness.sanitizers)))
+
+
 def _read_json(path: Path) -> dict:
     try:
         return json.loads(path.read_text())
@@ -267,6 +271,7 @@ class HarnessStage:
         research = self.research(target, slug) if hc.research and not initial else ""
         researched = bool(not hc.research or not initial)
         previous = ""
+        recipe = self.integration.build_sh if self.integration is not None else ""
         best: dict | None = None  # a gated candidate the reviewer did not reject
         outcome = HarnessOutcome(slug, "failed", description=target.description,
                                  entries=tuple(dict.fromkeys((target.function, *target.entries))))
@@ -285,13 +290,15 @@ class HarnessStage:
                     project=self.task.project, function=target.function, description=target.description,
                     entries=target.entries, overlay=target.overlay, research=research, previous=previous,
                     sanitizers=hc.sanitizers, language=self.task.language)
-                gen = self._session("harness", target, slug, system, task)
+                gen = self._session("harness", target, slug, system, task,
+                                    **({"build_sh": recipe} if self.integration is not None else {}))
                 generator_session, generation_status = gen.session_id, gen.status
                 sub = _read_json(gen.out_dir / "harness.json") if gen.session_id else {}
                 if not sub:
                     last = _read_json(gen.out_dir / "last_build.json") if gen.session_id else {}
                     if last.get("ok"):
                         sub = {"overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
+                               **({"build_sh": last["build_sh"]} if last.get("build_sh") else {}),
                                "code": last["code"], "notes": "(the session ended without submit_harness; "
                                                               "this is its last successful build)"}
             if not sub:
@@ -317,6 +324,9 @@ class HarnessStage:
                      deadline=self.deadline)
             cand = {"overlay": sub["overlay"], "binary": binary, "build_out": str(build_out), "code": code,
                     "source_path": str(src_path), "notes": sub.get("notes", ""), "gate": g}
+            if self.integration is not None:
+                recipe = sub.get("build_sh") or recipe
+                cand["build_sh"] = recipe
             if initial and round_no == 1:
                 cand["coverage_out"] = initial["coverage_out"]
             elif g["reviewable"] and "analysis" in self.task.stages:
@@ -344,6 +354,12 @@ class HarnessStage:
                 reviewer_session = ""
             else:
                 reviewer_session = ""
+            build_feedback = ""
+            if ((verdict == "accept" and (g["passed"] or g["smoke"]["verdict"] == "crash")) or
+                    (verdict == "no_review" and g["passed"])):
+                build_feedback = self._complete_builds(slug, round_no, cand)
+                if build_feedback:
+                    verdict = "required_build_failed"
             self.store.add_harness_round(
                 slug, round_no, overlay=sub["overlay"], binary=binary, source_path=str(src_path), build_ok=1,
                 gate=g, review=review, verdict=verdict, generator_session=generator_session,
@@ -374,9 +390,11 @@ class HarnessStage:
                 best = cand
                 outcome.status = "accepted_unreviewed"
                 break
-            fb = _feedback_from_review(review) if verdict == "request_fix" else _feedback_from_gate(g)
+            fb = build_feedback or (_feedback_from_review(review) if verdict == "request_fix" else _feedback_from_gate(g))
             previous = (f"## Previous round ({round_no})\n{fb}\n\n### Previous code ({sub['overlay']})\n"
                         f"```c\n{code}\n```\n")
+            if self.integration is not None:
+                previous += f"\n### Previous build.sh\n```sh\n{recipe}\n```\n"
         if best is None:
             self.store.set_harness(slug, "failed", rounds=outcome.rounds, notes="no candidate passed the harness checks and review")
             return outcome
@@ -393,7 +411,7 @@ class HarnessStage:
                 self.ws, coverage_binary=self.ws.to_container(Path(result.out_dir) / cand["binary"]),
                 corpus_dir=cand["gate"]["smoke"]["corpus_dir"], timeout_s=self._timeout(180))
         else:
-            rows, error = [], "coverage build failed: " + result.error
+            rows, error = [], result.feedback()
         evidence = check_entry(rows, target.function, error=error)
         cand["gate"]["entry_reachability"] = evidence
         if evidence["passed"]:
@@ -401,33 +419,40 @@ class HarnessStage:
         else:
             cand["gate"]["passed"] = cand["gate"]["reviewable"] = False
 
+    def _complete_builds(self, slug: str, round_no: int, cand: dict) -> str:
+        builds = {"address": cand["build_out"]}
+        if cand.get("coverage_out"):
+            builds["coverage"] = cand["coverage_out"]
+        failures = []
+        for san in required_builds(self.task):
+            if san in builds:
+                continue
+            result = self._build_final(cand, san, self.ws.path(f"builds/{slug}/required-{round_no}/{san}"))
+            if result.ok:
+                builds[san] = result.out_dir
+            else:
+                failures.append(result.feedback())
+                self.store.emit("final_build_failed", target=slug, sanitizer=san, error=result.error,
+                                log=result.log_path)
+        cand["builds"] = builds
+        if failures:
+            logger.warning("%s: required builds failed; returning compiler diagnostics for repair", slug)
+            return ("The independently reviewed harness is not ready: every requested build must succeed. "
+                    "Repair the harness or its build recipe, retain sanitizer instrumentation, and rebuild.\n\n"
+                    + "\n\n".join(failures))
+        return ""
+
     def _finalise(self, target: Target, slug: str, best: dict, outcome: HarnessOutcome) -> HarnessOutcome:
-        hc = self.task.harness
         final = self.ws.path(f"final/{slug}")
         final.mkdir(parents=True, exist_ok=True)
         builds: dict[str, str] = {}
-        addr = final / "address"
-        shutil.rmtree(addr, ignore_errors=True)
-        copy_runtime_bundle(Path(best["build_out"]), addr, best["binary"])
-        builds["address"] = str(addr)
-        if best.get("coverage_out"):
-            cov = final / "coverage"
-            shutil.rmtree(cov, ignore_errors=True)
-            copy_runtime_bundle(Path(best["coverage_out"]), cov, best["binary"])
-            builds["coverage"] = str(cov)
-        for san in dict.fromkeys(["coverage", *[s for s in hc.sanitizers if s != "address"]]):
-            if san in builds:
-                continue
-            try:
-                res = self._build_final(best, san, final / f"_{san}")
-            except BudgetExpired:
-                self.store.emit("final_build_deferred", target=slug, sanitizer=san, reason="wall-clock budget exhausted")
-                break
-            if res.ok:
-                builds[san] = res.out_dir
-            else:
-                logger.warning("final %s build of %s failed: %s", san, slug, res.error)
-                self.store.emit("final_build_failed", target=slug, sanitizer=san, error=res.error)
+        for san in required_builds(self.task):
+            destination = final / san
+            shutil.rmtree(destination, ignore_errors=True)
+            copy_runtime_bundle(Path(best["builds"][san]), destination, best["binary"])
+            builds[san] = str(destination)
+        if best.get("build_sh"):
+            (final / "build.sh").write_text(best["build_sh"])
         src = final / Path(best["overlay"]).name
         src.write_text(best["code"])
         outcome.overlay, outcome.binary, outcome.source_path = best["overlay"], best["binary"], str(src)
@@ -446,7 +471,7 @@ class HarnessStage:
 
             return build_workspace(
                 base_image=self.task.integrate.base_image,
-                source_dir=Path(self.integration.source_dir), build_sh=self.integration.build_sh,
+                source_dir=Path(self.integration.source_dir), build_sh=best.get("build_sh") or self.integration.build_sh,
                 harness_files={self.integration.harness_path: best["code"]}, build_dir=build_dir,
                 sanitizer=sanitizer, engine=self.task.engine, language=self.task.language,
                 run_id=self.run_id, timeout_s=self._timeout(self.task.integrate.build_timeout_s),

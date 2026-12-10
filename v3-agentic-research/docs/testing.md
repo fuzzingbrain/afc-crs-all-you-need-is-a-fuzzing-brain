@@ -56,6 +56,12 @@ continue the hunt, and deliver an archive to an offline recipient. A separate
 standard-library reader recomputes every archive digest. Transit corruption
 must be rejected, and unpublished session data must stay out of the export.
 It also checks real UBSan, MSan, and AFL builds through scan and continuation.
+The required-build acceptance gives the harness stage a recorded provider
+response with a coverage-only compiler-option error. The real zlib compiler
+must reject it, its diagnostic must reach the next repair round, and the
+corrected recipe must produce address, coverage, and undefined builds.
+An independent LLVM replay then proves that the accepted coverage binary
+executes the unchanged upstream `compress2` function.
 Each engine must load the target's saved `.dict` file, including after a
 continuation. A separate real AFL test publishes a seed after initialization
 with an old modification time and observes the engine opening the numbered
@@ -137,6 +143,8 @@ FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
 ```
 
 Use `claude` instead of `codex` to exercise that provider. Set
+`FBV3_TEST_AGENT_SANITIZERS=address,undefined` to require both real sanitizer
+builds in addition to coverage. Set
 `FBV3_TEST_AGENT_PROJECT=tinyexpr` or
 `FBV3_TEST_AGENT_PROJECT=pugixml` to exercise the pinned C expression parser or
 C++ XML/XPath library; the default is `jsmn`. Their accepted entry points come

@@ -91,6 +91,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                                        root / "shared/final" / name / "corpus") if p.is_dir()]
             prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
                 coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
+                build_recipe=str(directory / "build.sh") if (directory / "build.sh").is_file() else "",
                 harness_sources=harness, corpus_dirs=corpora, entries=info.get("entries") or [],
                 description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
                 engine=original.engine))

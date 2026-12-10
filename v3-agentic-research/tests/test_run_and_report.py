@@ -21,8 +21,11 @@ def task(tmp_path, **kw) -> Task:
     out = tmp_path / "out"
     out.mkdir(exist_ok=True)
     (out / "fuzz").write_bytes(b"\x7fELF")
+    coverage = tmp_path / "coverage"
+    coverage.mkdir(exist_ok=True)
+    (coverage / "fuzz").write_bytes(b"\x7fELF coverage")
     data = {"name": "t", "project": "zlib", "stages": ["directed"],
-            "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]}
+            "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out), "coverage_out": str(coverage)}]}
     data.update(kw)
     return Task.from_dict(data)
 
@@ -491,7 +494,7 @@ def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub
     monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a: None)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: src)
     integrated = Integration("integrate", "integrated", binary="fuzz", source_path=str(harness),
-        builds={"address": str(tmp_path / "out")}, harness_path="fuzz.c", source_dir=str(src))
+        builds={"address": str(tmp_path / "out"), "coverage": str(tmp_path / "coverage")}, harness_path="fuzz.c", source_dir=str(src))
     monkeypatch.setattr(runmod.IntegrateStage, "run", lambda *a: integrated)
     def improve(stage, targets, deadline=None):
         assert deadline == 700.0
@@ -599,7 +602,7 @@ def test_the_logic_group_fuzzes_the_sanitizer_that_was_asked_for(tmp_path, stub)
     assert str(lg.coverage_out) == "/c"  # the index still comes from the coverage build
 
 
-def test_a_missing_sanitizer_build_falls_back_and_says_so(tmp_path, stub, caplog):
+def test_a_missing_requested_sanitizer_cannot_silently_change_the_hunt(tmp_path, stub):
     from fbv3.harness.pipeline import HarnessOutcome
 
     t = Task.from_dict({"name": "t", "project": "p", "stages": ["directed"],
@@ -607,9 +610,18 @@ def test_a_missing_sanitizer_build_falls_back_and_says_so(tmp_path, stub, caplog
                         "directed": {"sanitizer": "memory"}})
     runner = runmod.Runner(t, out_dir=tmp_path / "run2")
     h = HarnessOutcome("t1", "accepted", binary="fuzz", builds={"address": "/a"})
-    with caplog.at_level("WARNING"):
-        lg = runner._logic_groups([h])[0]
-    assert lg.sanitizer == "address" and "fuzzes the address one" in caplog.text
+    with pytest.raises(runmod.StageIncomplete, match="missing required builds: coverage, memory"):
+        runner._logic_groups([h])
+
+
+def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub):
+    t = task(tmp_path, builder_image="img", runner_image="runner")
+    t.prebuilt[0].coverage_out = ""
+    pre = runmod.preflight(t)
+    assert not pre.ok and "--coverage-build" in pre.text() and "--mode baseline" in pre.text()
+    assert not any("login" in name for name, _, _ in pre.checks)
+    t.directed.mode = "baseline"
+    assert runmod.preflight(t).ok
 
 
 def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):
