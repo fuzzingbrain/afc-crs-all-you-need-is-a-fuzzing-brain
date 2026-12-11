@@ -97,6 +97,11 @@ index upgrade itself is not counted as a coverage gain.
 Among the resulting 32 genuinely measured inputs, path-based seed selection
 chooses the real `read_num_hex` input with four covered candidate locations
 before the still-uncovered line 3366.
+The function frontier also retains 2,924 macro-expanded branch directions
+with their actual source files and compiled expansion identities. A check over
+all 585 exported functions preserved every prior function-body metric and
+took 23 milliseconds. Macro totals are reported separately so earlier coverage
+comparisons remain valid.
 
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of

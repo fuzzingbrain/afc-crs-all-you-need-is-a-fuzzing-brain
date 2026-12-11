@@ -1455,6 +1455,111 @@
           }
         }
       ]
+    },
+    "expanded_function_frontier": {
+      "classification": "targeted macro-frontier regression against unchanged yyjson LLVM evidence",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "11fbe622a26cb626f35f5068183c54aa50c1db59168944444f1c87eb8d81761c",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "export_sha256": "2ee6f8ad171dc4c130d193903b0a4ced8ab10086ce8b2193445307d320596598",
+      "function_body_metrics_unchanged": true,
+      "functions_checked": 585,
+      "expanded_branches_total": 2924,
+      "expanded_branches_covered": 35,
+      "parse_seconds": 0.023294252998312004,
+      "read_num_hex": {
+        "execution_count": 4,
+        "regions_covered": 29,
+        "regions_total": 32,
+        "branches_covered": 15,
+        "branches_total": 20,
+        "uncovered_lines": [
+          3345,
+          3363,
+          3364,
+          3366,
+          3379
+        ],
+        "uncovered_lines_kind": "uncovered_region_or_branch_start",
+        "uncovered_branches": [
+          {
+            "start": [
+              3345,
+              28
+            ],
+            "end": [
+              3345,
+              39
+            ],
+            "side": "true"
+          },
+          {
+            "start": [
+              3363,
+              38
+            ],
+            "end": [
+              3363,
+              42
+            ],
+            "side": "false"
+          },
+          {
+            "start": [
+              3363,
+              46
+            ],
+            "end": [
+              3363,
+              66
+            ],
+            "side": "false"
+          },
+          {
+            "start": [
+              3364,
+              17
+            ],
+            "end": [
+              3364,
+              25
+            ],
+            "side": "true"
+          }
+        ],
+        "uncovered_branches_complete": false,
+        "expanded_coverage": {
+          "measured": true,
+          "regions_total": 8,
+          "regions_covered": 8,
+          "branches_total": 4,
+          "branches_covered": 4,
+          "uncovered_branches": [],
+          "uncovered_branches_complete": true
+        }
+      }
     }
   }
 }
