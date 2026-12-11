@@ -40,7 +40,10 @@ def test_only_server_context_errors_allow_history_recovery(status, error, expect
     ("moonshotai/Kimi-K3.1-Pro", "kimi", "kimi-k3",
      {"reasoning_effort": "high", "chat_template_kwargs": {"thinking_effort": "high"}}),
     ("MiniMaxAI/MiniMax-M2.5", "minimax", "none", {}),
-    ("MiniMax-M3", "minimax", "none", {}),
+    ("MiniMax-M3", "minimax", "minimax-m3",
+     {"chat_template_kwargs": {"thinking_mode": "enabled"}}),
+    ("nvidia/MiniMax-M3-NVFP4", "minimax", "minimax-m3",
+     {"chat_template_kwargs": {"thinking_mode": "enabled"}}),
     ("MiniMax-M3.1-Flash", "minimax", "minimax",
      {"reasoning_effort": "high", "chat_template_kwargs": {"reasoning_effort": "high"}}),
     ("MiniMax-M4", "minimax", "minimax",
@@ -78,6 +81,12 @@ def test_effort_mapping_and_always_thinking_models():
     assert model_options("MiniMax-M4", {"reasoning_effort": "xhigh"})[1]["reasoning_effort"] == "xhigh"
     assert model_options("Kimi-K2.6", {"reasoning_effort": "off"})[1] == {
         "chat_template_kwargs": {"thinking": False, "preserve_thinking": False}}
+    assert model_options("MiniMax-M3", {"reasoning_effort": "off"})[1] == {
+        "chat_template_kwargs": {"thinking_mode": "disabled"}}
+    assert model_options("MiniMax-M3", {"reasoning_effort": ""})[1] == {}
+    assert model_options("MiniMax-M3", {"reasoning_effort": "high",
+        "chat_template_kwargs": {"thinking_mode": "adaptive"}})[1] == {
+        "chat_template_kwargs": {"thinking_mode": "adaptive"}}
     for model in ("Kimi-K3.1-Pro", "MiniMax-M3.1-Flash", "MiniMax-M4"):
         with pytest.raises(ConfigError, match="requires thinking"):
             model_options(model, {"reasoning_effort": "off"})
@@ -131,11 +140,12 @@ def test_stream_preserves_a_structured_context_overflow(monkeypatch):
     assert captured.value.context_overflow
 
 
-@pytest.mark.parametrize("family", ["qwen", "kimi", "minimax"])
+@pytest.mark.parametrize("family,model", [("qwen", "my-model"), ("kimi", "my-model"),
+    ("minimax", "my-model"), ("auto", "MiniMax-M3"), ("auto", "MiniMax-M3.1-Flash")])
 @pytest.mark.parametrize("bad_result", [False, True])
-def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, family, bad_result):
+def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, family, model, bad_result):
     seen = []
-    monkeypatch.setattr(local_api, "resolve_model", lambda *a, **kw: "my-model")
+    monkeypatch.setattr(local_api, "resolve_model", lambda *a, **kw: model)
     monkeypatch.setattr(local_api, "server_info", lambda *a, **kw: {})
     def request(base, route, payload, **kwargs):
         seen.append(json.loads(json.dumps(payload)))
@@ -157,6 +167,6 @@ def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, fa
     else:
         assert "streaming round trip" in local_api.check_local(cfg)
     assert len(seen) == 2
-    _, options = model_options("my-model", asdict(cfg))
+    _, options = model_options(model, asdict(cfg))
     for key, value in options.items():
         assert seen[0][key] == seen[1][key] == value

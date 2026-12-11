@@ -6,7 +6,7 @@ import math
 import re
 
 FAMILIES = ("auto", "generic", "qwen", "kimi", "minimax")
-REASONING_FORMATS = ("auto", "none", "qwen", "kimi", "kimi-k3", "minimax", "openai")
+REASONING_FORMATS = ("auto", "none", "qwen", "kimi", "kimi-k3", "minimax-m3", "minimax", "openai")
 EFFORTS = ("", "off", "low", "medium", "high", "xhigh", "max")
 
 
@@ -38,6 +38,8 @@ def model_options(model: str, cfg: dict) -> tuple[dict, dict]:
             dialect = "kimi-k3"
         if family == "minimax" and re.search(r"minimax-m(?:3\.[1-9]|[4-9])", name):
             dialect = "minimax"
+        elif family == "minimax" and re.search(r"minimax-m3(?:$|[-/:]|\.0(?:\D|$))", name):
+            dialect = "minimax-m3"
     effort = cfg.get("reasoning_effort", "low")
     fields, template = {}, {}
     if effort:
@@ -47,6 +49,8 @@ def model_options(model: str, cfg: dict) -> tuple[dict, dict]:
                         "enable_thinking": effort != "off"}
         elif dialect == "kimi":
             template = {"thinking": effort != "off", "preserve_thinking": effort != "off"}
+        elif dialect == "minimax-m3":
+            template = {"thinking_mode": "disabled" if effort == "off" else "enabled"}
         elif dialect in ("kimi-k3", "minimax"):
             if effort == "off":
                 raise ConfigError(f"{model} requires thinking; choose a supported reasoning effort")

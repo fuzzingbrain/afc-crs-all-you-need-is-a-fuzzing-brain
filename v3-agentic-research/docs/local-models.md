@@ -147,7 +147,8 @@ request adapter.
 | Qwen family | Qwen thinking controls and preserved reasoning history | [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) |
 | Kimi K2 series | Kimi thinking switch and preserved reasoning history | [K2.6 serving recipe](https://recipes.vllm.ai/moonshotai/Kimi-K2.6) |
 | Kimi K3 series | Top-level effort plus the K3 template effort | [K3.1 Pro serving recipe](https://recipes.vllm.ai/moonshotai/Kimi-K3.1-Pro) |
-| MiniMax M2 series, M3 | Server's native thinking behavior | [M2.5 deployment guide](https://github.com/MiniMax-AI/MiniMax-M2.5/blob/main/docs/vllm_deploy_guide.md) |
+| MiniMax M2 series | Server's native thinking behavior | [M2.5 deployment guide](https://github.com/MiniMax-AI/MiniMax-M2.5/blob/main/docs/vllm_deploy_guide.md) |
+| MiniMax M3 | Template thinking mode | [M3 serving recipe](https://recipes.vllm.ai/MiniMaxAI/MiniMax-M3) |
 | MiniMax M3.1 / M4 | Top-level and template reasoning effort | [M3.1 model card](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash), [MiniMax API reference](https://platform.minimax.io/docs/api-reference/text-openai-api) |
 | Unrecognized ID | Standard tool-calling request without model-specific thinking fields | Set the family explicitly if the server uses an alias |
 
@@ -169,7 +170,7 @@ Use the actual ID returned by `/v1/models`. With the Docker launcher, use
 `host.docker.internal` and make the server reachable on the Docker host gateway
 as described above. For a custom alias, pass `--local-family kimi`, for example.
 `--local-reasoning-format` can explicitly select `none`, `qwen`, `kimi`,
-`kimi-k3`, `minimax`, or `openai`; the saved equivalent is
+`kimi-k3`, `minimax-m3`, `minimax`, or `openai`; the saved equivalent is
 `agents.local.reasoning_format`. `none` leaves reasoning control to the server,
 while `openai` sends only the top-level effort. Server-specific template settings
 can be supplied with `--set 'agents.local.chat_template_kwargs={"preserve_thinking":true}'`.
@@ -179,7 +180,9 @@ These settings cannot replace the role's messages, tools, or permissions.
 an empty string to retain server defaults. The adapter maps `medium` to `high`
 and `max` to `xhigh` for Qwen; Kimi K3 maps `medium` to `high` and `xhigh` to
 `max`. Thinking-only Kimi K3 and MiniMax M3.1/M4 reject `off`. MiniMax M2 uses
-the model's native thinking mode. Explicit template values override the
+the model's native thinking mode. M3 maps `off` to `disabled` and other efforts
+to `enabled`; set its template `thinking_mode` to `adaptive` when desired.
+Explicit template values override the
 adapter's template defaults. Each session's `model.json` records the resolved
 family, dialect, request options, loaded model ID, and available server metadata.
 
