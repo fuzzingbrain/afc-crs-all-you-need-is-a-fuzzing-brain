@@ -887,6 +887,28 @@ def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
     assert store.summary()["infrastructure_errors"] == 1
 
 
+@pytest.mark.parametrize("column,value", [("trials",2),("gains",0),("failures",1),("status","paused")])
+def test_context_publication_rejects_mutator_counters_that_disagree_with_evidence(tmp_path,column,value):
+    manifest = {"binary":"checked-statistics"}
+    store = ContextStore(tmp_path / "original", digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    seed = store.add_seed(b"retained input", measurement())
+    context = store.add_context({"kind":"path","location":{"file":"a.c","line":2}})
+    mutator = store.add_mutator(context,{"code":"def mutate(seed): return seed"})
+    store.record_attempt(mutator,seed,{"new_features":1})
+    store.record_attempt(mutator,seed,{"error":"later duplicate", "error_kind":"infrastructure"})
+    assert store.publish(tmp_path / "good")["gains"] == 1
+    with store.connect() as db:
+        db.execute("UPDATE mutators SET " + column + "=? WHERE id=?",(value,mutator))
+    with pytest.raises(ValueError,match="statistics do not match"):
+        store.publish(tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+    restored = ContextStore(tmp_path / "restored",store.identity)
+    with pytest.raises(ValueError,match="statistics do not match"):
+        restored.restore_from(tmp_path / "original")
+    assert not restored.root.exists()
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

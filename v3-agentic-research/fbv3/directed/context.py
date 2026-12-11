@@ -125,6 +125,17 @@ def verify_execution_identity(value: dict, manifest: dict, prefix: str) -> None:
         raise ValueError("saved " + prefix + " execution identity does not match its context")
 
 
+def _attempt_gained(result: dict) -> bool:
+    return bool(result.get("new_features") or result.get("target_line_newly_reached")
+                or result.get("target_branch_newly_taken") or result.get("crashed"))
+
+
+def _mutator_status(trials: int, gains: int, failures: int) -> str:
+    if failures >= 3 or trials >= 32 and gains == 0:
+        return "paused"
+    return "active" if gains else "pending"
+
+
 def verify_ledger(db, manifest=None) -> dict:
     """Validate content-addressed definitions before they can be restored or cited."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -151,15 +162,24 @@ def verify_ledger(db, manifest=None) -> dict:
             if not body.get("seed_sha256") or normalize_branch_goal(body["branch_goal"]) != body["branch_goal"]:
                 raise ValueError("saved context branch identity is invalid")
             branch_checks.setdefault(body["seed_sha256"], []).append((body["location"], body["branch_goal"], None))
-    mutator_contexts = {}
-    for key, context, body in db.execute("SELECT id,context_id,body FROM mutators"):
+    mutator_contexts, mutator_stats = {}, {}
+    for key, context, body, status, trials, gains, failures in db.execute(
+            "SELECT id,context_id,body,status,trials,gains,failures FROM mutators"):
         checked_definition(body,key,"context mutator",context + "\0")
         mutator_contexts[key] = context
+        mutator_stats[key] = {"actual":(trials,gains,failures,status), "expected":[0,0,0]}
     for table in ("attempts", "attempt_errors"):
         if table not in tables:
             continue
         for mutator, parent, text in db.execute("SELECT mutator,parent,result FROM " + table):
             result = json.loads(text)
+            if not isinstance(result, dict):
+                raise ValueError("saved mutation attempt is not an object")
+            if table == "attempts":
+                stats = mutator_stats[mutator]["expected"]
+                stats[0] += 1
+                stats[1] += _attempt_gained(result)
+                stats[2] += bool(result.get("error"))
             if manifest is not None and "sanitizer_runtime" in result:
                 verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
             if "target_branch" not in result:
@@ -177,6 +197,10 @@ def verify_ledger(db, manifest=None) -> dict:
                 if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone() is None:
                     raise ValueError("saved mutation branch observation lacks measured input")
                 branch_checks.setdefault(sha, []).append((context["location"], context["branch_goal"], count))
+    for stats in mutator_stats.values():
+        expected = stats["expected"]
+        if stats["actual"] != (*expected, _mutator_status(*expected)):
+            raise ValueError("saved mutator statistics do not match its completed attempts")
     if "exploration_attempts" in tables:
         for key, seed, body in db.execute("SELECT id,seed,body FROM exploration_attempts"):
             decoded = checked_definition(body,key,"exploration attempt")
@@ -645,8 +669,7 @@ class ContextStore:
         return {"selection_scope":"most_recent_256", "attempts":[item for _, item in ranked[:max(1,min(20,limit))]]}
 
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
-        gained = bool(result.get("new_features") or result.get("target_line_newly_reached")
-                      or result.get("target_branch_newly_taken") or result.get("crashed"))
+        gained = _attempt_gained(result)
         failed = bool(result.get("error"))
         with self.connect() as db:
             if failed and result.get("error_kind") == "infrastructure":
