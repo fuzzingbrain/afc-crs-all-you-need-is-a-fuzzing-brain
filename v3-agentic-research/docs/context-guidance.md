@@ -68,7 +68,8 @@ pass and obeys the directed-stage deadline. An interrupted copy is discarded;
 the previous ledger remains available for another continuation. Live context,
 mutator, and attempt reads check their content identities.
 Publication and restoration also check mutator trial, gain, failure, and pause
-statistics against the retained completed attempts.
+statistics against the retained completed attempts, and recompute claimed
+target-line transitions from both measured inputs.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
 the directed stage's wall time (default `0.1`). Exact-input LLVM replay uses one

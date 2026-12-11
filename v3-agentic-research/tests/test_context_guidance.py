@@ -387,6 +387,35 @@ def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_pat
         store.publish(tmp_path/'invalid-export')
 
 
+@pytest.mark.parametrize("change", ["false_claim", "non_boolean", "unmeasured_child", "negative_features", "boolean_features"])
+def test_mutation_line_gains_are_checked_against_both_measured_inputs(tmp_path, change):
+    manifest = {"binary":"line-gain"}
+    store = ContextStore(tmp_path / "original", digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"parent", measurement())
+    export = json.loads(measurement()["export"])
+    export["data"][0]["files"][0]["segments"][1][2] = 1
+    raw = json.dumps(export).encode()
+    child = store.add_seed(b"child", {"export":raw, "evidence":{**summarize(export), "export_sha256":digest(raw)}})
+    context = store.add_context({"location":{"file":"a.c", "line":4}, "seed_sha256":parent})
+    mutator = store.add_mutator(context, {"code":"def mutate(seed): return b'child'"})
+    result = {"child_sha256":child, "new_features":0, "target_line_newly_reached":True}
+    store.record_attempt(mutator, parent, result)
+    assert store.publish(tmp_path / "good")["gains"] == 1
+    assert ContextStore(tmp_path / "continued",store.identity).restore_from(tmp_path / "original")
+    if change == "false_claim": result["target_line_newly_reached"] = False
+    elif change == "non_boolean": result["target_line_newly_reached"] = 1
+    elif change == "unmeasured_child": result["child_sha256"] = store.stage_input(b"unmeasured")
+    elif change == "negative_features": result["new_features"] = -1
+    else: result["new_features"] = True
+    with store.connect() as db:
+        db.execute("UPDATE attempts SET result=?", (canonical(result),))
+    with pytest.raises(ValueError, match="saved mutation (line observation|feature gain)"):
+        store.publish(tmp_path / "invalid-export")
+    with pytest.raises(ValueError, match="saved mutation (line observation|feature gain)"):
+        ContextStore(tmp_path / "invalid",store.identity).restore_from(tmp_path / "original")
+
+
 def test_macro_feature_upgrade_preserves_old_evidence_without_false_gains(tmp_path):
     from fbv3.directed.context import file_digest
     raw = json.loads(measurement()['export'])

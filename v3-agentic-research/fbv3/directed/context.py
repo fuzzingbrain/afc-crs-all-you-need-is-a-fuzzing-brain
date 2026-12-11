@@ -223,6 +223,17 @@ def verify_ledger(db, manifest=None) -> dict:
                 stats[2] += bool(result.get("error"))
             if manifest is not None and "sanitizer_runtime" in result:
                 verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
+            if "new_features" in result and (type(result["new_features"]) is not int or result["new_features"] < 0):
+                raise ValueError("saved mutation feature gain is invalid")
+            if "target_line_newly_reached" in result:
+                context = contexts[mutator_contexts[mutator]]
+                measured = [db.execute("SELECT evidence FROM seeds WHERE hash=?", (sha,)).fetchone()
+                            for sha in (parent, result.get("child_sha256", ""))]
+                if "location" not in context or any(row is None for row in measured):
+                    raise ValueError("saved mutation line observation lacks measured input")
+                before, after = (location_hit(json.loads(row[0]), context["location"]) for row in measured)
+                if result["target_line_newly_reached"] is not (after and not before):
+                    raise ValueError("saved mutation line observation does not match its measured inputs")
             if "target_branch" not in result:
                 if "target_branch_newly_taken" in result:
                     raise ValueError("saved mutation branch observation is missing")
