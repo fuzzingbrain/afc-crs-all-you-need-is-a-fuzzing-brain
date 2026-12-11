@@ -613,11 +613,12 @@ def _triage(args, resources) -> int:
         summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
                                    elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
         summary.update(error=old.get("error", ""), packaged=report.package(store, run_dir), run_dir=str(run_dir))
-        operation_status = "cancelled" if pool.stopped.is_set() else "incomplete" if interrupted else "completed"
-        summary["operation"] = {"kind": "triage", "status": operation_status, "running": False}
+        completed_status = "cancelled" if pool.stopped.is_set() else "incomplete" if interrupted else "completed"
+        summary["operation"] = {"kind": "triage", "status": completed_status, "running": False}
         summary["report"] = str(report.write_markdown(store, summary, run_dir))
         report.write_result(summary, run_dir)
         store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
+        operation_status = completed_status
         print(report.render(summary))
         return 1 if pool.stopped.is_set() or interrupted else 0
     finally:

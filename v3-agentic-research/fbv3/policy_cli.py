@@ -104,14 +104,18 @@ def _open_run(run_dir: Path):
     return store, Task.from_dict(json.loads(rows[0]["task"]))
 
 
-def refresh_report(store: Store, run_dir: Path) -> dict:
+def refresh_report(store: Store, run_dir: Path, *, operation: dict | None = None,
+                   packaged: list | None = None) -> dict:
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     from fbv3.finding_updates import refresh_metadata
     refresh_metadata(store, run_dir)
     old = report.load(run_dir)
     summary = report.summarize(store, stages=old.get("stages", []),
         logic_groups=old.get("logic_groups", []), elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
-    summary.update(error=old.get("error", ""), packaged=old.get("packaged", []), run_dir=str(run_dir))
+    summary.update(error=old.get("error", ""),
+                   packaged=old.get("packaged", []) if packaged is None else packaged, run_dir=str(run_dir))
+    if operation is not None:
+        summary["operation"] = operation
     summary["report"] = str(report.write_markdown(store, summary, run_dir))
     report.write_result(summary, run_dir)
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")

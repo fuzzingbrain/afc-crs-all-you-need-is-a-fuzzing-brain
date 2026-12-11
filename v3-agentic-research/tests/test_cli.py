@@ -230,6 +230,41 @@ def test_retry_triage_orders_unfinished_targets_and_shares_remaining_time(tmp_pa
     assert calls == [("c_feedback", 500.0), ("b_fresh", 900.0), ("a_policy", 1300.0)]
 
 
+def test_retry_triage_does_not_complete_before_its_report_is_saved(tmp_path, monkeypatch):
+    from fbv3 import run as runmod
+    from fbv3.store import Store
+    root = tmp_path / 'run'
+    (root/'shared/src').mkdir(parents=True)
+    runtime = root/'lg/f/out/address'
+    runtime.mkdir(parents=True)
+    (runtime/'fuzz').write_bytes(b'binary')
+    saved = {'name':'t','project':'p','stages':['directed'],'runner_image':'image',
+             'prebuilt':[{'name':'f','binary':'fuzz','asan_out':str(runtime)}]}
+    store = Store(root)
+    store.start_run('t', saved)
+    store.end_run('completed')
+    store.close()
+    monkeypatch.setattr(runmod,'preflight',lambda *a, **k:runmod.Preflight(True, []))
+    monkeypatch.setattr(runmod.docker,'kill_run_containers',lambda rid:0)
+    def fail(*args, **kwargs):
+        raise OSError('report disk full')
+    with monkeypatch.context() as failure:
+        failure.setattr(cli.report,'write_result',fail)
+        with pytest.raises(OSError,match='report disk full'):
+            cli.main(['triage',str(root),'--budget','1'])
+    store = Store(root)
+    try:
+        last = json.loads(store._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]['value'])
+        assert last['status'] == 'failed'
+    finally:
+        store.close()
+    assert json.loads((root/last['provenance']).read_text())['operation']['status'] == 'failed'
+    assert cli.report.pending_refresh(root)
+    assert cli.main(['triage',str(root),'--budget','1']) == 0
+    assert json.loads((root/'result.json').read_text())['status'] == 'completed'
+    assert not cli.report.pending_refresh(root)
+
+
 def test_naming_a_function_skips_discovery():
     t = task("--project", "zlib", "--image", "img", "--function", "compress2",
              "--describe", "the compression entry", "--overlay", "/src/compress_fuzzer.c")

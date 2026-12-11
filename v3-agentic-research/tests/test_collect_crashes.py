@@ -228,6 +228,32 @@ def test_failed_retry_is_not_counted_as_the_previous_success(tmp_path, monkeypat
     assert provenance['tool']['code_sha256'] and provenance['operation']['status'] == 'incomplete'
 
 
+@pytest.mark.parametrize('phase', ['package', 'write_markdown', 'write_result'])
+def test_report_failure_keeps_collection_failed_and_recoverable(tmp_path, monkeypatch, phase):
+    root = tmp_path / 'run'
+    previous(root, monkeypatch)
+    def fail(*args, **kwargs):
+        raise OSError('report disk full')
+    with monkeypatch.context() as failure:
+        failure.setattr(report, phase, fail)
+        with pytest.raises(OSError, match='report disk full'):
+            collect_crashes.collect(root, budget=1)
+    store = Store(root)
+    try:
+        last = json.loads(store._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]['value'])
+        assert last['status'] == 'failed'
+        assert not store._rows("SELECT value FROM run_metadata WHERE key='active_operation'")
+        assert len(store.crashes()) == 1
+    finally:
+        store.close()
+    assert json.loads((root/last['provenance']).read_text())['operation']['status'] == 'failed'
+    assert report.pending_refresh(root)
+    resumed = collect_crashes.collect(root, budget=1)
+    assert resumed['attempted'] == resumed['pending'] == 0
+    assert report.load(root)['operation'] == {'kind':'collect-crashes','status':'completed','running':False}
+    assert not report.pending_refresh(root)
+
+
 def test_raw_input_hash_is_checked_before_reuse(tmp_path):
     artifact = tmp_path / "original"
     artifact.write_bytes(b"original")

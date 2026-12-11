@@ -165,13 +165,11 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
             remaining += sum(crash_inputs.deferred_count(path) for path in (root / "results/raw-crashes").glob("*")
                              if path.is_dir() and not path.is_symlink())
             deferred = attempted - replayed
-            operation_status = ("cancelled" if stopped.is_set() else "budget_exhausted" if exhausted
+            completed_status = ("cancelled" if stopped.is_set() else "budget_exhausted" if exhausted
                                 else "incomplete" if remaining or deferred else "completed")
-            from fbv3.operations import finish as finish_operation
-            finish_operation(store, operation, operation_status)
-            summary = refresh_report(store, root)
-            summary["packaged"] = report.package(store, root)
-            report.write_result(summary, root)
+            refresh_report(store, root, packaged=report.package(store, root),
+                operation={"kind":"collect-crashes", "status":completed_status, "running":False})
+            operation_status = completed_status
             result = {"run_id": store.run_id, "attempted": attempted, "replayed": replayed, "pending": remaining,
                       "deferred": deferred,
                       "new_findings": packaged, "budget_exhausted": exhausted,
