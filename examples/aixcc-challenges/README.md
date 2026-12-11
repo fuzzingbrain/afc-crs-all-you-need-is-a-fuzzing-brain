@@ -4,6 +4,9 @@
 Pre-built static analysis graphs for the public AIxCC Final Competition (AFC)
 challenges — one directory per challenge, split by which round it belongs to.
 
+For FBv3 model support and runnable Qwen, Kimi, MiniMax, Claude, and Codex
+examples, see the [examples guide](../README.md).
+
 | directory | round | what it holds |
 |---|---|---|
 | `pre-competition/` | exhibition / practice rounds | graphs for the rehearsal challenges, used to train and tune the system |
