@@ -52,8 +52,10 @@ def observed_path(evidence: dict, locations: list[dict]) -> dict:
     return {"call_path": path, "covered_prefix": prefix, "path_order": "unproven"}
 
 
-def copy_regular(source: Path, destination: Path, *, maximum: int | None = None) -> None:
+def copy_regular(source: Path, destination: Path, *, maximum: int | None = None, deadline=None, stopped=None) -> None:
     """Copy the opened regular file, not a path that can change during export."""
+    from fbv3.budget import remaining_timeout
+    remaining_timeout(1, deadline, stopped)
     if source.is_symlink():
         raise ValueError("context evidence must not be a symbolic link")
     descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
@@ -62,11 +64,11 @@ def copy_regular(source: Path, destination: Path, *, maximum: int | None = None)
         if not stat.S_ISREG(info.st_mode) or maximum is not None and info.st_size > maximum:
             raise ValueError("invalid context evidence file")
         with destination.open("xb") as output:
-            if maximum is None:
-                shutil.copyfileobj(stream, output)
-            else:
-                data = stream.read(maximum + 1)
-                if len(data) > maximum:
+            copied = 0
+            for data in iter(lambda: stream.read(1024 * 1024), b""):
+                remaining_timeout(1, deadline, stopped)
+                copied += len(data)
+                if maximum is not None and copied > maximum:
                     raise ValueError("context evidence grew beyond its size limit")
                 output.write(data)
 
@@ -195,11 +197,14 @@ class ContextStore:
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
         db.execute("INSERT INTO metadata VALUES ('feature_index_v2','complete')")
 
-    def restore_from(self, workspace: Path, *, previous_identity: str = "", manifest: dict | None = None) -> bool:
+    def restore_from(self, workspace: Path, *, previous_identity: str = "", manifest: dict | None = None,
+                     deadline=None, stopped=None) -> bool:
         """Copy checked evidence, including a verified v1 runtime migration."""
+        from fbv3.budget import remaining_timeout
         previous = ContextStore(workspace, previous_identity or self.identity)
         if self.root.exists() or not previous.path.is_file():
             return False
+        remaining_timeout(1, deadline, stopped)
         original_manifest = json.loads((previous.root / "manifest.json").read_text())
         if digest(canonical(original_manifest).encode()) != previous.identity:
             raise ValueError("saved context manifest was modified")
@@ -218,9 +223,10 @@ class ContextStore:
             from fbv3.fuzz.runtime_identity import compatible
             current = self.root.parents[2]
             for kind, prefix in (("address", "sanitizer"), ("coverage", "coverage")):
+                remaining_timeout(1, deadline, stopped)
                 runtime = current / "out" / kind
                 expected = target_manifest.get(prefix + "_runtime_sha256")
-                if (not expected or compatible(Path(workspace), runtime, kind, target_manifest["binary"]) != expected
+                if (not expected or compatible(Path(workspace), runtime, kind, target_manifest["binary"], deadline=deadline) != expected
                         or file_digest(runtime / target_manifest["binary"]) != target_manifest[prefix + "_sha256"]):
                     return False
         self.root.parent.mkdir(parents=True, exist_ok=True)
@@ -231,7 +237,8 @@ class ContextStore:
                 (staging / name).mkdir()
             with closing(sqlite3.connect(previous.path.as_uri() + "?mode=ro", uri=True)) as src:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
-                    src.backup(dst)
+                    src.backup(dst, pages=128, progress=lambda *args: remaining_timeout(1, deadline, stopped))
+                    remaining_timeout(1, deadline, stopped)
                     verify_ledger(dst)
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
@@ -246,15 +253,17 @@ class ContextStore:
                         dst.execute("DELETE FROM features")
                         dst.execute("DELETE FROM metadata WHERE key IN ('feature_index_v1','feature_index_v2')")
                         for sha, evidence in dst.execute("SELECT hash,evidence FROM seeds"):
+                            remaining_timeout(1, deadline, stopped)
                             source = previous.input_path(sha)
                             export = previous.root / "exports" / (sha + ".json.gz")
                             copied_input = staging / "inputs" / sha
                             copied_export = staging / "exports" / export.name
-                            copy_regular(source, copied_input, maximum=MAX_INPUT)
+                            copy_regular(source, copied_input, maximum=MAX_INPUT, deadline=deadline, stopped=stopped)
                             if file_digest(copied_input) != sha:
                                 raise ValueError("saved context input was modified")
-                            copy_regular(export, copied_export)
+                            copy_regular(export, copied_export, deadline=deadline, stopped=stopped)
                             features = verify_coverage_export(copied_export, json.loads(evidence), sha)
+                            remaining_timeout(1, deadline, stopped)
                             dst.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
                             restored_seeds.add(sha)
                         dst.executemany("INSERT INTO metadata VALUES (?, 'complete')",
@@ -262,12 +271,13 @@ class ContextStore:
             for sha in children - {""} - restored_seeds:
                 source = previous.input_path(sha)
                 copied_input = staging / "inputs" / sha
-                copy_regular(source, copied_input, maximum=MAX_INPUT)
+                copy_regular(source, copied_input, maximum=MAX_INPUT, deadline=deadline, stopped=stopped)
                 if file_digest(copied_input) != sha:
                     raise ValueError("saved context mutation was modified")
             atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
                 "identity": previous.identity, "restored_identity": self.identity}) + "\n")
+            remaining_timeout(1, deadline, stopped)
             staging.rename(self.root)
             return True
         finally:

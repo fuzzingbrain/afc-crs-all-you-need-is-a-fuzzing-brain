@@ -707,6 +707,33 @@ def test_legacy_context_migration_requires_the_complete_retained_runtime(tmp_pat
         assert not restored.root.exists()
 
 
+def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tmp_path, monkeypatch):
+    import threading
+    from fbv3.budget import BudgetExpired
+    from fbv3.directed import context as module
+    manifest = {"binary":"bounded restore"}
+    original = ContextStore(tmp_path / "old", digest(canonical(manifest).encode()))
+    original.initialize(manifest)
+    original.add_seed(b"first", measurement(0))
+    original.add_seed(b"second", measurement(1))
+    unchanged = original.path.read_bytes()
+    stopped = threading.Event()
+    verify = module.verify_coverage_export
+    def interrupt(*args, **kwargs):
+        result = verify(*args, **kwargs)
+        stopped.set()
+        return result
+    restored = ContextStore(tmp_path / "new", original.identity)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(module, "verify_coverage_export", interrupt)
+        with pytest.raises(BudgetExpired):
+            restored.restore_from(tmp_path / "old", stopped=stopped)
+    assert not restored.root.exists() and not list(restored.root.parent.glob(".restore-*"))
+    assert original.path.read_bytes() == unchanged
+    assert restored.restore_from(tmp_path / "old")
+    assert restored.summary()["seeds"] == 2
+
+
 def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_path, monkeypatch):
     from fbv3.directed.guidance import RuntimeGuidance
     manifest = {"binary": "no-context-yet"}

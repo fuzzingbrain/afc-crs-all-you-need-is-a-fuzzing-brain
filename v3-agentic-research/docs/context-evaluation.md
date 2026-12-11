@@ -49,6 +49,8 @@ export was checked once instead of twice, and the new input still added exactly
 The same real ledger migrated to the complete-runtime identity in 1.55 s;
 recording both runtime bundles took 17 ms. The original database remained
 unchanged, and the independently measured additional input still added 222 features.
+A controlled interruption after the first verified export published no partial
+ledger; retrying restored all 31 historical inputs in 1.51 s.
 Six real zlib debugger controls, across libFuzzer and AFL++, separately checked
 a reached function, a completed miss, and an unresolved symbol. Their retained
 read-only inputs, executable hashes, full logs, and witness records were independently

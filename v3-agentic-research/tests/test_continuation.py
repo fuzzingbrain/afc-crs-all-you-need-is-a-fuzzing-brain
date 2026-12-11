@@ -554,3 +554,31 @@ def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
         from fbv3 import report
         assert "measured coverage retained for: parser" in report.render(report.summarize(fresh))
     fresh.close()
+
+
+def test_cancelled_coverage_import_never_publishes_a_partial_profile(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    from fbv3.budget import BudgetExpired
+    from fbv3.fuzz import runtime_identity
+    from fbv3.fuzz.coverage import measurement_key
+    root, destination = tmp_path / "old", tmp_path / "new"
+    previous_run(root)
+    task = continuation.prepare(root, output=str(destination))
+    name = ("profile-" + measurement_key("/ws/out/coverage/fuzz", "/ws/fuzz/global/corpus") + "-"
+            + hashlib.sha256(b"coverage").hexdigest() + ".profdata")
+    saved = root / "lg/parser/coverage" / name
+    saved.parent.mkdir()
+    saved.write_bytes(b"complete indexed profile")
+    stopped = threading.Event()
+    compatible = runtime_identity.compatible
+    def interrupt(*args, **kwargs):
+        result = compatible(*args, **kwargs)
+        stopped.set()
+        return result
+    monkeypatch.setattr(runtime_identity, "compatible", interrupt)
+    with pytest.raises(BudgetExpired):
+        continuation._preserve_coverage(root, destination, task.prebuilt, stopped=stopped)
+    assert saved.read_bytes() == b"complete indexed profile"
+    assert not (destination / "lg/parser/coverage" / name).exists()
+    assert not list(destination.rglob(".fbv3-profile-*"))

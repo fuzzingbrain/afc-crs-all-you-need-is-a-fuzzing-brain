@@ -50,7 +50,9 @@ while preserving the original evidence database.
 Version 1 ledgers migrate only when their original identity and both retained
 runtime trees match. New runs also check their recorded runtime hashes.
 Restoration rebuilds the current feature index during that same verification
-pass. Live context, mutator, and attempt reads check their content identities.
+pass and obeys the directed-stage deadline. An interrupted copy is discarded;
+the previous ledger remains available for another continuation. Live context,
+mutator, and attempt reads check their content identities.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
 the directed stage's wall time (default `0.1`). Exact-input LLVM replay uses one

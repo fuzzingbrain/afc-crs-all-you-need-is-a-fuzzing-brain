@@ -58,10 +58,10 @@ class RuntimeGuidance:
         self.store = ContextStore(self.ws.root, digest(canonical(self.manifest).encode()))
         if run.task.parent_run_dir:
             previous = Path(run.task.parent_run_dir) / "lg" / run.lg.name
-            restored = self.store.restore_from(previous)
+            restored = self.store.restore_from(previous, deadline=run._deadline, stopped=run.stop_flag)
             if not restored:
                 restored = self.store.restore_from(previous, previous_identity=digest(canonical(legacy).encode()),
-                                                   manifest=self.manifest)
+                    manifest=self.manifest, deadline=run._deadline, stopped=run.stop_flag)
             if restored:
                 run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
         self.store.initialize(self.manifest)

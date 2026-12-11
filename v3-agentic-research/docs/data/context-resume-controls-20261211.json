@@ -783,5 +783,49 @@
         "reason": "initial test omitted its json import after the real breakpoint had already been reached"
       }
     ]
+  },
+  "interrupted_restoration": {
+    "classification": "cancel and retry restoration of a genuine yyjson ledger",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "e5b7b6803cb170f3839794a54b74781a49d0246dda1409bce80d769f4161c58b",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "original_database_sha256": "01b2b84b7af1a154e03e35d972f0aed08a391e8e4da798311752a3493b8ec13b",
+    "exports_checked_before_cancellation": 1,
+    "partial_destination_published": false,
+    "retry_seconds": 1.5147689879959216,
+    "result": {
+      "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+      "seeds": 31,
+      "contexts": 0,
+      "mutators": 0,
+      "attempts": 0,
+      "features": 4369,
+      "exploration_attempts": 0,
+      "mutator_states": {},
+      "gains": 0,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2
+    }
   }
 }

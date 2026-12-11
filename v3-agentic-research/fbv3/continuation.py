@@ -154,11 +154,12 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         store.close()
 
 
-def import_pending(task: Task, store: Store, groups) -> int:
+def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=None) -> int:
     """Copy unfinished leads as unverified work, retaining the original record."""
     if not task.parent_run_dir or not task.parent_run_id:
         return 0
     import sqlite3
+    from fbv3.budget import remaining_timeout
     from fbv3.files import atomic_text
 
     root = Path(task.parent_run_dir).resolve()
@@ -168,6 +169,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
         raise ConfigError(f"the continuation database is missing: {database}")
     if store._rows("SELECT value FROM run_metadata WHERE key='continuation_imported'"):
         return 0
+    remaining_timeout(1, deadline, stopped)
     with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as previous:
         previous.row_factory = sqlite3.Row
         parent = previous.execute("SELECT id,status FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
@@ -183,6 +185,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
         from fbv3.directed.assessment import read as read_assessment
         for row in previous.execute(
                 "SELECT subject,session_dir FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'"):
+            remaining_timeout(1, deadline, stopped)
             kind = PureWindowsPath if PureWindowsPath(original).drive else PurePosixPath
             try:
                 relative = kind(row["session_dir"] or "").relative_to(kind(original))
@@ -207,7 +210,8 @@ def import_pending(task: Task, store: Store, groups) -> int:
         except (OSError, ValueError):
             ancestors = {}
         for group in groups:
-            if compatible(root / "lg" / group.name, Path(group.asan_out), "address", group.binary):
+            remaining_timeout(1, deadline, stopped)
+            if compatible(root / "lg" / group.name, Path(group.asan_out), "address", group.binary, deadline=deadline):
                 prefix = group.name + "/"
                 names = {subject.removeprefix(prefix) for subject in completed if subject and subject.startswith(prefix)}
                 names.update(str(name) for name in ancestors.get(group.name, []))
@@ -223,6 +227,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
     fields = ("function_name", "function_file", "description", "finder_score", "important_controlflow",
               "sink_code", "sink_line")
     for row in pending:
+        remaining_timeout(1, deadline, stopped)
         identifier = store.create_vh(row["lg"], **{key: row.get(key) for key in fields})
         store.update_vh(identifier, evidence=row.get("evidence") or "",
                         verification_notes=row.get("verification_notes") or "",
@@ -231,7 +236,7 @@ def import_pending(task: Task, store: Store, groups) -> int:
                   "parent_status": row["status"], "vh_id": identifier, "lg": row["lg"], "record": row}
         imported.append(origin)
         store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
-    coverage = _preserve_coverage(root, Path(store.run_dir), groups) if source_unchanged else {}
+    coverage = _preserve_coverage(root, Path(store.run_dir), groups, deadline=deadline, stopped=stopped) if source_unchanged else {}
     for name, metadata in coverage.items():
         store.emit("coverage_continued", lg=name, **metadata)
         logger.info("%s: retained measured LLVM coverage from the previous run", name)
@@ -243,11 +248,11 @@ def import_pending(task: Task, store: Store, groups) -> int:
     return len(imported)
 
 
-def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
+def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, stopped=None) -> dict:
     """Retain real indexed profiles only for an identical coverage runtime."""
     import os
-    import shutil
     import tempfile
+    from fbv3.budget import remaining_timeout
     from fbv3.files import atomic_text
     from fbv3.fuzz.coverage import measurement_key
     from fbv3.fuzz.runtime_identity import compatible
@@ -255,6 +260,7 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
 
     retained = {}
     for group in groups:
+        remaining_timeout(1, deadline, stopped)
         temporary = ""
         if not getattr(group, "coverage_out", None) or Path(group.name).name != group.name or Path(group.binary).name != group.binary:
             continue
@@ -263,10 +269,10 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
             current = Path(group.coverage_out) / group.binary
             if not prior.is_file() or prior.is_symlink() or not prior.resolve().is_relative_to(root) or not current.is_file():
                 continue
-            binary_sha = sha256(prior)
-            if sha256(current) != binary_sha:
+            binary_sha = sha256(prior, deadline=deadline)
+            if sha256(current, deadline=deadline) != binary_sha:
                 continue
-            runtime_sha = compatible(root / "lg" / group.name, Path(group.coverage_out), "coverage", group.binary)
+            runtime_sha = compatible(root / "lg" / group.name, Path(group.coverage_out), "coverage", group.binary, deadline=deadline)
             if runtime_sha is None:
                 continue
             key = measurement_key("/ws/out/coverage/" + group.binary, "/ws/fuzz/global/corpus")
@@ -281,8 +287,11 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
             target.parent.mkdir(parents=True, exist_ok=True)
             descriptor, temporary = tempfile.mkstemp(prefix=".fbv3-profile-", dir=target.parent)
             with os.fdopen(descriptor, "wb") as output, source.open("rb") as saved:
-                shutil.copyfileobj(saved, output)
-            profile_sha = sha256(Path(temporary))
+                for block in iter(lambda: saved.read(1024 * 1024), b""):
+                    remaining_timeout(1, deadline, stopped)
+                    output.write(block)
+            profile_sha = sha256(Path(temporary), deadline=deadline)
+            remaining_timeout(1, deadline, stopped)
             os.replace(temporary, target)
             temporary = ""
             atomic_text(target.parent / (prefix + ".current"), binary_sha + "\n")

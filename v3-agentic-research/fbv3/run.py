@@ -545,7 +545,7 @@ class Runner:
                 self._start_stage("directed")
                 groups = self._logic_groups(harnesses)
                 from fbv3.continuation import import_pending
-                continued = import_pending(task, self.store, groups)
+                continued = import_pending(task, self.store, groups, deadline=self.pool.deadline, stopped=self.stop)
                 if continued:
                     logger.info("continued %d unfinished hypothesis(es) for independent verification", continued)
                 if not groups:
