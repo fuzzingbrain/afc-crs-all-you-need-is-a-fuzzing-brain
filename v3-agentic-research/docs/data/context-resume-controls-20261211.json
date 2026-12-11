@@ -1403,5 +1403,93 @@
         }
       ]
     }
+  },
+  "ledger_statistics_integrity": {
+    "classification": "read-only integrity check of completed real context evidence",
+    "code_revision": "f0fd1b23c2ae7575df8dd36654d5ee1b4b40f757",
+    "control_source_sha256": "aff5fd9501d1a780e1e5b6fc76b5f2f5a91af1ac779d038fd4d6a86da2352fcb",
+    "verified": 8,
+    "ledgers": [
+      {
+        "ledger": "inih-blind-v1/lg/ini_parse_string_length/state/context/b0098b7cc0ea34eace57f55a695b90bbf86398b1197ac7568f2d8c0e9625ecd3/evidence.sqlite3",
+        "ledger_sha256": "e3f689ba5800545710acdd03fae0e821045d818b5e0b1accd77bafccbd7ad14a",
+        "trials": 11,
+        "gains": 4,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {
+          "active": 1
+        }
+      },
+      {
+        "ledger": "jsmn-scheduler-ablation/context-1/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+        "ledger_sha256": "13e3c00f2f377f52497925c4213beb4091ea532679aef8b3f971fd4acdad0a5b",
+        "trials": 0,
+        "gains": 0,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {}
+      },
+      {
+        "ledger": "jsmn-scheduler-ablation/context-128k-600s/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+        "ledger_sha256": "50ab26b765b29e8e4b7ffcaa8a803e5faaa858babf308b3baba0237b442d06bc",
+        "trials": 10,
+        "gains": 2,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {
+          "active": 1
+        }
+      },
+      {
+        "ledger": "jsmn-scheduler-ablation/context-2/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+        "ledger_sha256": "bff9347277cc2d9e517a443b3fecd0b4f8ee3153709db44c011453c7fc4bac3d",
+        "trials": 2,
+        "gains": 0,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {
+          "pending": 1
+        }
+      },
+      {
+        "ledger": "jsmn-scheduler-ablation/context-3/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+        "ledger_sha256": "131fcadabc3a7ee865c5bbba61e28afcce007a0d230b1de3ed7368170d519051",
+        "trials": 0,
+        "gains": 0,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {}
+      },
+      {
+        "ledger": "yyjson-blind-v1/lg/yyjson_read_opts/state/context/e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2/evidence.sqlite3",
+        "ledger_sha256": "15c85fe08e4381e4ab65eceda6f8b1b37ea10d8f47de496b0393455bb4bf328d",
+        "trials": 0,
+        "gains": 0,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {}
+      },
+      {
+        "ledger": "yyjson-branch-goal-control/run/lg/yyjson_read_opts/state/context/154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569/evidence.sqlite3",
+        "ledger_sha256": "1f552abc9339824aff83e9b98ec3137c8108d6f97d16e55f742487d8e7199141",
+        "trials": 1,
+        "gains": 1,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {
+          "active": 1
+        }
+      },
+      {
+        "ledger": "yyjson-qwen-continue-v2/lg/yyjson_read_opts/state/context/e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2/evidence.sqlite3",
+        "ledger_sha256": "01b2b84b7af1a154e03e35d972f0aed08a391e8e4da798311752a3493b8ec13b",
+        "trials": 0,
+        "gains": 0,
+        "failures": 0,
+        "infrastructure_errors": 0,
+        "mutator_states": {}
+      }
+    ]
   }
 }

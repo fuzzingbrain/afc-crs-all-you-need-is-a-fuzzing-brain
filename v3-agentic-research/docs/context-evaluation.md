@@ -76,6 +76,10 @@ A later [restoration control](data/context-resume-controls-20261211.json)
 reopened the original context, complete mutation script, dataflow citations,
 and all 11 attempts from a verified copy of its ledger. The same controls also
 retain a successful real yyjson MSan replay after script-identity validation.
+A later read-only check recomputed mutator trial, gain, failure, and pause
+statistics in eight completed inih, jsmn, and yyjson ledgers. All matched their
+retained attempts, including the older schema without a retry table; every
+original database remained byte-identical.
 On a genuine 31-input yyjson ledger, rebuilding the feature index during the
 required export verification reduced median restore-plus-first-measurement
 time from 2.79 s to 1.55 s over three alternating repetitions. Each historical
