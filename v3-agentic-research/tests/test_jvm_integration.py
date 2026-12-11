@@ -78,9 +78,13 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     store = Store(old)
     try:
         crashes = store.crashes("jvm")
+        assert len(store.coverage("jvm")) == 2
+        assert all(sample["functions_covered"] > 0 for sample in store.coverage("jvm"))
     finally:
         store.close()
     assert len(crashes) == 1 and crashes[0]["crash_class"] == "java.lang.ArrayIndexOutOfBoundsException"
+    inputs = json.loads((old / "results/jvm/inputs.json").read_text())
+    assert inputs and all((old / "results/jvm" / item["path"]).is_file() for item in inputs)
     store = Store(fixed)
     try:
         assert not store.crashes()
@@ -157,6 +161,12 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     restored.initialize(runtime, tmp_path / "guidance-run")
     assert restored.get("seeds", seed)["sha256"] == seed
     assert restored.summary()["trials"] == 1
+    portable = tmp_path / "portable-guidance"
+    shutil.copytree(ledger.root, portable / "results/context/jvm")
+    delivered = Ledger({**ctx, "ws_root": str(tmp_path / "guidance-delivered/shared")})
+    delivered.initialize(runtime, portable)
+    assert delivered.get("seeds", seed)["sha256"] == seed
+    assert delivered.summary()["trials"] == 1
     archive = tmp_path / "old.tar.gz"
     export_bundle(old, archive)
     verify_bundle(archive)

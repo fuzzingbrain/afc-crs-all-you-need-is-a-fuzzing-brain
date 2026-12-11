@@ -28,6 +28,31 @@ def test_runtime_manifest_rejects_symlink(tmp_path):
         bundle_manifest(tmp_path)
 
 
+def test_jvm_recipe_names_the_generated_entry_class():
+    value = recipe()
+    value["target_class"] = "org.example.Parser"
+    with pytest.raises(ConfigError, match="generated Jazzer harness"):
+        validate_recipe(value)
+    value["target_class"] = "fuzz.ParserFuzzer$Nested"
+    assert validate_recipe(value)["target_class"].endswith("$Nested")
+
+
+def test_jvm_retains_resource_inputs_without_promoting_them(tmp_path):
+    from fbv3.jvm.runner import Campaign
+    campaign = Campaign.__new__(Campaign)
+    campaign.root = tmp_path
+    campaign.active_campaign = tmp_path / "shared/fuzz/jvm/1"
+    crashes = campaign.active_campaign / "crashes"
+    crashes.mkdir(parents=True)
+    for name in ("crash-a", "timeout-b", "oom-c"):
+        (crashes / name).write_bytes(name.encode())
+    campaign.retain_inputs()
+    saved = json.loads((tmp_path / "results/jvm/inputs.json").read_text())
+    assert {item["kind"] for item in saved} == {"crash", "timeout", "oom"}
+    assert all((tmp_path / "results/jvm" / item["path"]).read_bytes() == item["name"].encode() for item in saved)
+    assert all("reportable" not in item for item in saved)
+
+
 def test_jvm_fault_uses_deepest_cause_and_ignores_driver():
     output = '''== Java Exception: java.lang.RuntimeException: wrapper
  at fuzz.ParserFuzzer.fuzzerTestOneInput(ParserFuzzer.java:8)

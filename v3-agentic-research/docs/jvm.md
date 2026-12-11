@@ -42,3 +42,11 @@ native findings apply. See [measured acceptance](data/jvm-acceptance-20261211.js
 for the unchanged json-sanitizer vulnerability/fix, continuation, context mutation,
 and exported-report replay control. It uses a supplied regression input and is
 not a claim of blind model discovery.
+
+A separate [ordinary-seed baseline](data/jvm-ordinary-discovery-20261211.json)
+found the same known defect without a supplied trigger: 31/34 methods and
+478/541 branches. Its independently discovered input reproduced 3/3 times
+through a standalone Java program before the fix and exited cleanly 3/3 times
+after it. This establishes fuzzer discoverability; it does not establish a
+model advantage. Saved crash, timeout, and memory-limit inputs remain available
+for review, including when a whole-run deadline interrupts replay.

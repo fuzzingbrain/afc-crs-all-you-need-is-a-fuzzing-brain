@@ -958,6 +958,8 @@ An existing public report does not mean a maintainer has accepted its claim.
         system += ("\nThis is a JVM/Jazzer target. The toolchain provides JDK 21 and Maven. "
                    "For production reproduction, compile the unchanged Java sources with javac -g "
                    "or the project's build system and call its supported API from a standalone Java main. "
+                   "Preserve the actual byte-to-text decoding and supported API options; a stricter decoder "
+                   "may reject malformed bytes before the affected library method is reached. "
                    "Use verify_reproducer with Java application source and build/run scripts. "
                    "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
                    "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "

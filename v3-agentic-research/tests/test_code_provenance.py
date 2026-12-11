@@ -15,7 +15,7 @@ def git(root,*args):
 
 def contents(root):
     return {p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob("*")
-            if p.is_file() and (p.suffix==".py" or p.name=="msan-seccomp.json") and ".git" not in p.parts}
+            if p.is_file() and (p.suffix==".py" or p.name in ("msan-seccomp.json","jazzer.Dockerfile")) and ".git" not in p.parts}
 
 
 @pytest.mark.parametrize("algorithm", ["sha1","sha256"])
@@ -33,6 +33,8 @@ def test_code_revision_is_bound_to_actual_tracked_package_bytes(tmp_path,algorit
     (package/"__init__.py").write_text("# package\n",encoding="utf-8")
     (package/"worker.py").write_text("value = 'original'\n",encoding="utf-8")
     (package/"sandbox/msan-seccomp.json").write_text('{}\n',encoding="utf-8")
+    (package/"jvm").mkdir()
+    (package/"jvm/jazzer.Dockerfile").write_text('FROM example@sha256:original\n',encoding="utf-8")
     (repository/".gitignore").write_text("ignored.py\n",encoding="utf-8")
     git(repository,"add",".")
     git(repository,"commit","-qm","original code")
@@ -41,6 +43,9 @@ def test_code_revision_is_bound_to_actual_tracked_package_bytes(tmp_path,algorit
     assert code_repository(package,contents(package))==expected
     (repository/"README.md").write_text("unrelated documentation\n",encoding="utf-8")
     assert code_repository(package,contents(package))==expected
+    (package/"jvm/jazzer.Dockerfile").write_text('FROM example@sha256:changed\n',encoding="utf-8")
+    assert code_repository(package,contents(package))["code_dirty"]
+    (package/"jvm/jazzer.Dockerfile").write_text('FROM example@sha256:original\n',encoding="utf-8")
     (package/"ignored.py").write_text("untracked = True\n",encoding="utf-8")
     assert code_repository(package,contents(package))=={**expected,"code_dirty":True}
     (package/"ignored.py").unlink()

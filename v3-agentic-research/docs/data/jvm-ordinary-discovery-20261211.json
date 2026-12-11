@@ -1,0 +1,100 @@
+{
+  "format": "fbv3-jvm-ordinary-discovery-v1",
+  "run_dir": "runs/jvm-controls/v123-ordinary-baseline",
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "5c773999e809562bf98fb7349e2d91d8aff69f652226b3c887536bc21c64c3ef",
+    "code_revision": "fda07d7ce1cba971bb8c99a4ac08d5c3c942a190",
+    "code_dirty": true,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "mode": "baseline",
+  "model_sessions": 0,
+  "supplied_regression_trigger": false,
+  "initial_seeds": {
+    "array.json": "8e049b35b9139f4f9bb3aba5cee593d55ceb885503a55e6578b468cc95294b47",
+    "empty.json": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "object.json": "7bc296510babd8b5a22d2c8b2f21e071610040e12e088eb8b550c3a759d274b8",
+    "string.json": "5aa762ae383fbb727af3c7a36d4940a5b8c40a989452d2304fc958ff3f354e7a"
+  },
+  "coverage_before": {
+    "METHOD": {
+      "covered": 11,
+      "total": 34
+    },
+    "LINE": {
+      "covered": 118,
+      "total": 559
+    },
+    "BRANCH": {
+      "covered": 114,
+      "total": 541
+    },
+    "INSTRUCTION": {
+      "covered": 516,
+      "total": 2666
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 31,
+      "total": 34
+    },
+    "LINE": {
+      "covered": 510,
+      "total": 559
+    },
+    "BRANCH": {
+      "covered": 478,
+      "total": 541
+    },
+    "INSTRUCTION": {
+      "covered": 2276,
+      "total": 2666
+    }
+  },
+  "deduplicated_crashes": 1,
+  "input_sha256": "5db5564dfc27cfc806ace6e30344586af9720dcb86fca7e3fe25be90a25ee8a1",
+  "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+  "production_control": {
+    "path": "runs/jvm-controls/ordinary-production-v2/result.json",
+    "sha256": "803e2260de800012740b97da0058978b978b48df1faa0c15502fc4cc5a8691b1",
+    "vulnerable_matches": [
+      true,
+      true,
+      true
+    ],
+    "fixed_exit_codes": [
+      0,
+      0,
+      0
+    ]
+  },
+  "failed_control": {
+    "path": "runs/jvm-controls/ordinary-production",
+    "reason": "Files.readString rejected malformed UTF-8 before the library API; all original results retained."
+  },
+  "upstream_fix": "https://github.com/OWASP/json-sanitizer/pull/39",
+  "limit": "This establishes fuzzer discoverability and production reproduction, not model causality or a new reportable vulnerability."
+}

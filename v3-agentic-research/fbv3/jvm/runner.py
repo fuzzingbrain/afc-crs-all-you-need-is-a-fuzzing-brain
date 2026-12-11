@@ -58,6 +58,7 @@ def check(task: Task, *, deadline=None) -> str:
 class Campaign:
     def __init__(self, task, root, image, deadline):
         self.task, self.root, self.image, self.deadline = task, root, image, deadline
+        self.started = time.monotonic()
         self.store = Store(root)
         self.run_id = self.store.start_run(task.name, task.to_dict())
         self.pool = AgentPool(task.agents, self.store)
@@ -67,9 +68,28 @@ class Campaign:
         self.groups = []
         self.jvm_ctx = {}
         self.analysis = {}
+        self.coverage_initial = {}
+        self.coverage_current = {}
+        self.active_campaign = None
         self.exploration = {"status": "pending", "assessments": [], "hypotheses": []}
         self.stop_reason = ""
         self.pool.on_refusal = lambda: docker.kill_run_containers(self.run_id)
+
+    def publish_progress(self, measured=None, campaign=None):
+        if measured is not None:
+            counters = measured["counters"]
+            self.coverage_current = {"functions_covered": counters["METHOD"]["covered"],
+                "functions_total": counters["METHOD"]["total"], "branches_covered": counters["BRANCH"]["covered"],
+                "branches_total": counters["BRANCH"]["total"]}
+            if not self.coverage_initial:
+                self.coverage_initial = dict(self.coverage_current)
+            self.store.add_coverage("jvm", round(time.monotonic() - self.started, 1),
+                functions_covered=self.coverage_current["functions_covered"],
+                corpus=sum(p.is_file() for p in (campaign / "corpus").iterdir()) if campaign else None)
+        value = {"lg": "jvm", "binary": "fbv3-jvm", "coverage_initial": self.coverage_initial,
+            "coverage_current": self.coverage_current, "functions_queued": self.exploration.get("queued", 0),
+            "functions_analysed": sum(x["status"] == "complete" for x in self.exploration["assessments"])}
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('progress:lg:jvm',?)", (json.dumps(value),))
 
     def timeout(self, seconds):
         return remaining_timeout(seconds, self.deadline, self.pool.stopped)
@@ -159,17 +179,30 @@ class Campaign:
         if not available():
             return
         self.store.move_vh(vid, "generating_poc")
-        self.session("poc", "Produce and independently execute an input for this verified JVM hypothesis. "
-            "Use jvm_probe so actual crashing bytes and execution evidence are retained. Submit_report "
-            "with the observed result; preserve a failed reproduction honestly.\n" + json.dumps({"hypothesis": vh, "verdict": verdict}),
-            ("exec", "jvm_probe", "create_seed", "submit_report"), vid,
-            ctx={"function": function, "vh_id": vid}, deadline=deadline)
+        feedback = ""
+        for attempt in range(self.task.directed.max_poc_attempts):
+            if not available():
+                break
+            out = self.session("poc", "Produce and independently execute an input for this verified JVM hypothesis. "
+                "Use jvm_probe so actual crashing bytes and execution evidence are retained. Submit_report "
+                "with the observed result; preserve a failed reproduction honestly.\n" +
+                json.dumps({"hypothesis": vh, "verdict": verdict, "attempt": attempt + 1}) + feedback,
+                ("exec", "jvm_probe", "create_seed", "submit_report"), vid,
+                ctx={"function": function, "vh_id": vid}, deadline=deadline)
+            probes = Path(self.jvm_ctx["jvm"]["campaign"]) / "probes"
+            if any((w := json.loads(p.read_text())).get("vh_id") == vid and w.get("fault")
+                   for p in probes.glob("*/witness.json")):
+                break
+            saved = out / "report.json"
+            feedback = "\nPrevious PoC attempt found no independently observed fault. " + (saved.read_text()[-6000:] if saved.is_file() else "")
         # Only the later independent stable replay may upgrade this to poc_generated.
         self.store.move_vh(vid, "poc_failed", reason="awaiting independently stable JVM crash replay")
 
     def generate(self, previous=""):
         prompt = (f"Inspect /src/{self.task.project}. Select a public input-processing API and submit_jvm_build. "
             "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
+            "target_class MUST be the fully qualified generated HARNESS class declaring this method, "
+            "not the upstream library class it invokes. For example, fuzz.ParserFuzzer for fuzz/ParserFuzzer.java. "
             "Catch only documented expected input-validation exceptions. Do not swallow unexpected exceptions. "
             "Use genuine APIs and API preconditions. Keep the target source unchanged. The build receives "
             "SRC=/work/project (writable copy), HARNESS=/harness (your separate harness tree), OUT=/out, "
@@ -180,7 +213,7 @@ class Campaign:
             "mock classes, or edited library sources. If a dependency is unavailable, report that build failure. "
             "project_classes must contain only the upstream project's compiled classes/jars. "
             "Compile the harness into a separate output directory or jar; it must not appear in project_classes. "
-            "Use explicit instrumentation_includes for the project package. "
+            "Use explicit instrumentation_includes for the project package, such as org.example.**. "
             "The image has JDK 21, javac, Maven and /opt/jazzer/jazzer_standalone.jar. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
@@ -231,7 +264,8 @@ class Campaign:
             if not path.exists() or not path.resolve().is_relative_to(out.resolve()):
                 raise RuntimeError("missing or escaping JVM build output: " + value)
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
-            raise RuntimeError("project_classes must exclude the generated harness; compile it separately")
+            raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
+                "It must identify the generated harness containing fuzzerTestOneInput, compiled separately from the project.")
         if not any(contains_class(out / p, recipe["target_class"]) for p in recipe["class_path"]):
             raise RuntimeError("the submitted target_class was not compiled")
         launcher = out / "fbv3-jvm"
@@ -285,13 +319,26 @@ class Campaign:
             raise RuntimeError("Jazzer did not demonstrate coverage of upstream project methods")
         return value
 
-    def review(self, recipe, build):
+    def review(self, recipe, build, campaign, measured):
         visible = self.ws.path("jvm-review.json")
-        save(visible, {"recipe": recipe, "build": str(build), "source": "/src/" + self.task.project})
+        runtime = {"image": self.image, "recipe": recipe,
+            "source_sha256": source_fingerprint(self.source, deadline=self.deadline),
+            "files": bundle_manifest(build / "out")}
+        runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+        shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
+        save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
+            "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
+                if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
+        ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
+            "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
+            "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
+            "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
-            "of documented exceptions, and whether failures would represent project defects. "
-            "Submit_jvm_review with file:line citations. Reject invalid harnesses.", ("exec", "submit_jvm_review"), "harness-review") / "jvm-review.json"
+            "of documented exceptions, and whether failures would represent project defects. Use jvm_probe "
+            "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
+            "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
+            ("exec", "jvm_probe", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
         value = json.loads(path.read_text())
         save(build / "review.json", value)
         if value.get("approved") is not True:
@@ -320,7 +367,8 @@ class Campaign:
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
         completed = {x["function"]["name"] for x in self.exploration["assessments"]}
-        self.exploration.update(status="running", queued=len(methods), runtime_sha256=runtime_hash)
+        self.exploration.update(status="running", queued=0 if self.task.directed.mode == "legacy" else len(methods), runtime_sha256=runtime_hash)
+        self.publish_progress()
         state = self.root / "results/jvm-analysis.json"
         save(state, self.exploration)
         def available():
@@ -344,7 +392,10 @@ class Campaign:
                     if self.pool.stopped.is_set():
                         raise
                     self.exploration["seed_session_error"] = str(exc)
-            if guidance and available():
+            if self.task.directed.mode == "legacy":
+                self.exploration["status"] = "completed"
+                return
+            if guidance and self.task.directed.breaker and available():
                 # Give context analysis its configured share after initial seed work.
                 guidance_deadline = min(deadline, time.monotonic() + max(1, self.task.directed.duration_seconds * self.task.directed.context_wall_share))
                 try:
@@ -369,14 +420,18 @@ class Campaign:
                                    method["name"], ctx={"function": function}, deadline=deadline)
                 assessment = json.loads((out / "finder_assessment.json").read_text())
                 self.exploration["assessments"].append({"function": function, **assessment})
+                self.publish_progress()
                 vhs = out / "vhs.jsonl"
+                submitted = []
                 for line in vhs.read_text().splitlines() if vhs.exists() else []:
                     vh = json.loads(line)
                     if vh["function_name"] != method["name"]:
                         vh["function_name"] = method["name"]
                     vid = self.store.create_vh("jvm", **vh)
                     self.exploration["hypotheses"].append(vid)
-                    save(state, self.exploration)
+                    submitted.append((vid, vh))
+                save(state, self.exploration)
+                for vid, vh in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                     self.verify_hypothesis(vid, vh, function, deadline)
                 save(state, self.exploration)
             done = {x["function"]["name"] for x in self.exploration["assessments"] if x["status"] == "complete"}
@@ -427,7 +482,9 @@ class Campaign:
             witness = json.loads(p.read_text())
             if witness.get("vh_id") and witness.get("fault"):
                 witnesses.setdefault(witness["input_sha256"], []).append(witness)
-        for art in sorted((campaign / "crashes").glob("crash-*"))[:self.task.jvm.max_crashes]:
+        artifacts = sorted((campaign / "crashes").glob("crash-*"),
+                           key=lambda path: (digest(path) not in witnesses, path.name))
+        for art in artifacts:
             identity = digest(art)
             logs, faults = [], []
             for index in range(self.task.triage.replay_attempts):
@@ -451,8 +508,30 @@ class Campaign:
                 for w in matched:
                     self.store.update_vh(w["vh_id"], crash_id=crash_id, poc_status="crashed")
                     self.store.move_vh(w["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
+            save(campaign / "findings.json", records)
         save(campaign / "findings.json", records)
         return records
+
+    def retain_inputs(self):
+        """Deliver every saved input, including resource verdicts and unfinished replays."""
+        if self.active_campaign is None:
+            return
+        directory = self.root / "results/jvm/raw-inputs"
+        records = []
+        for path in sorted((self.active_campaign / "crashes").iterdir()):
+            if not path.is_file() or path.is_symlink():
+                continue
+            kind = path.name.split("-", 1)[0]
+            if kind not in ("crash", "timeout", "oom", "leak", "slow"):
+                continue
+            sha = digest(path)
+            directory.mkdir(parents=True, exist_ok=True)
+            dest = directory / sha
+            if not dest.exists():
+                shutil.copyfile(path, dest)
+            records.append({"name": path.name, "kind": kind, "sha256": sha, "size": path.stat().st_size,
+                            "path": "raw-inputs/" + sha})
+        save(self.root / "results/jvm/inputs.json", records)
 
     def run(self):
         start = time.monotonic()
@@ -523,8 +602,16 @@ class Campaign:
                 raise _StagesComplete
             initial = self.task.jvm.initial_build or self.task.integrate.initial_build
             stage("integrate")
-            recipe = validate_recipe(json.loads(Path(initial).read_text())) if initial else None
-            feedback = ""
+            recipe, feedback = None, ""
+            if initial:
+                supplied = json.loads(Path(initial).read_text())
+                try:
+                    recipe = validate_recipe(supplied)
+                except ConfigError as exc:
+                    if self.task.jvm.initial_runtime:
+                        raise
+                    feedback = "Invalid supplied recipe:\n" + json.dumps(supplied) + "\n" + str(exc)
+                    self.store.emit("jvm_build_rejected", round=0, reason=str(exc))
             for number in range(1, self.task.integrate.max_rounds + 1):
                 if recipe is None:
                     recipe = self.generate(feedback)
@@ -548,7 +635,7 @@ class Campaign:
                     before = self.coverage(recipe, build, campaign, "coverage-before")
                     stage("harness")
                     if self.task.harness.review:
-                        self.review(recipe, build)
+                        self.review(recipe, build, campaign, before)
                     break
                 except (RuntimeError, ConfigError) as exc:
                     feedback = "Previous recipe and measured failure:\n" + json.dumps(recipe) + "\n" + str(exc)
@@ -581,6 +668,8 @@ class Campaign:
                 entries=tuple(t.function for t in self.task.targets))
             self.store.set_harness("jvm", "accepted", binary=lg.binary, source_path=str(lg.harness_sources[0]),
                 builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
+            self.active_campaign = campaign
+            self.publish_progress(before, campaign)
             if "directed" not in self.task.stages:
                 raise _StagesComplete
             stage("directed")
@@ -603,13 +692,16 @@ class Campaign:
             if fuzz.returncode and not any((campaign / "crashes").glob("crash-*")):
                 raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
+            self.publish_progress(after, campaign)
             findings = self.replay(recipe, build, campaign)
+            triage_interrupted = False
             if self.task.triage.enabled and self.store.crashes("jvm"):
                 stage("triage")
                 from fbv3.triage import TriageStage
                 triager = TriageStage(self.task, self.store, self.pool, run_id=self.run_id,
                     run_dir=self.root, source=self.source, deadline=self.deadline)
                 triager.run(lg)
+                triage_interrupted = triager.interrupted
             if source_fingerprint(self.source, deadline=self.deadline) != source_hash:
                 raise RuntimeError("frozen upstream source changed during the campaign")
             manifest = json.loads((build / "runtime.json").read_text())
@@ -623,20 +715,20 @@ class Campaign:
                 for path in campaign.glob(pattern):
                     if path.is_file():
                         shutil.copy2(path, evidence / path.name)
-            def metrics(value):
-                return {"functions_covered": value["counters"]["METHOD"]["covered"],
-                        "functions_total": value["counters"]["METHOD"]["total"],
-                        "branches_covered": value["counters"]["BRANCH"]["covered"],
-                        "branches_total": value["counters"]["BRANCH"]["total"]}
             self.groups.append({"lg": "jvm", "binary": lg.binary, "jvm_target_class": recipe["target_class"], "status": "completed",
-                "coverage_initial": metrics(before), "coverage_final": metrics(after),
+                "coverage_initial": self.coverage_initial, "coverage_final": self.coverage_current,
                 "functions_queued": self.exploration.get("queued", 0),
                 "functions_analysed": sum(x["status"] == "complete" for x in self.exploration["assessments"]),
                 "exploration": self.exploration,
                 "context_guidance": self.exploration.get("context_guidance", {}),
                 "corpus_inputs": sum(p.is_file() for p in (campaign / "corpus").iterdir()),
                 "crashes": len(self.store.crashes("jvm"))})
-            status = "completed"
+            if triage_interrupted:
+                status, reason = "incomplete", "one or more report triages did not finish"
+            elif self.exploration["status"] == "incomplete":
+                status, reason = "incomplete", "JVM exploration did not finish: " + self.exploration.get("reason", "")
+            else:
+                status = "completed"
         except _StagesComplete:
             status = "completed"
         except KeyboardInterrupt:
@@ -655,6 +747,7 @@ class Campaign:
             packaging_error = False
             try:
                 from fbv3.triage import package_pending, reconcile_duplicates
+                self.retain_inputs()
                 package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
                 reconcile_duplicates(self.store, self.root)
             except Exception as exc:

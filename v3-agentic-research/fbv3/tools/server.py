@@ -1447,6 +1447,10 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      instrumentation_includes: list[str], notes: str = "") -> dict:
     """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
 
+    target_class is the fully qualified GENERATED HARNESS class containing
+    public static void fuzzerTestOneInput(byte[]), not the library being fuzzed.
+    Example: harness_path=fuzz/ParserFuzzer.java, target_class=fuzz.ParserFuzzer.
+    instrumentation_includes matches upstream classes, e.g. org.example.**.
     The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
     JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
     """

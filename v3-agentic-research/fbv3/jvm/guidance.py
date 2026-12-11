@@ -47,9 +47,11 @@ class Ledger:
         if hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest() != self.identity:
             raise ValueError("JVM guidance runtime identity does not match")
         if previous:
-            old = Path(previous) / "shared/state/jvm-context" / self.identity
-            if (old / "manifest.json").is_file() and json.loads((old / "manifest.json").read_text()) == runtime:
-                shutil.copytree(old, self.root, dirs_exist_ok=True)
+            for old in (Path(previous) / "shared/state/jvm-context" / self.identity,
+                        Path(previous) / "results/context/jvm"):
+                if (old / "manifest.json").is_file() and json.loads((old / "manifest.json").read_text()) == runtime:
+                    shutil.copytree(old, self.root, dirs_exist_ok=True)
+                    break
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "inputs").mkdir(exist_ok=True)
         (self.root / "scripts").mkdir(exist_ok=True)
