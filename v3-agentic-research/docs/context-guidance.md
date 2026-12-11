@@ -152,6 +152,17 @@ measured attempt reports and `parent_context_id` carry its evidence between
 sessions. The paper's full automatic recursive key-condition orchestrator
 is not implemented, and the measurements below do not establish the paper's
 reported effectiveness for FBv3.
+The next implementation should persist a bounded work queue whose items bind
+a necessary condition, indexed function, measured input, parent context, and
+recursion depth. Each analysis must either produce a locally testable
+condition, delegate a source-checked prerequisite to a callee, or record why
+that path is irrelevant. Child results must be replayed against the parent's
+original branch goal before they can count as progress. Resume must preserve
+unfinished items without repeating accepted work, and verification/PoC tasks
+must keep priority. Concurrency must obey the configured model slots and
+whole-run deadline. Acceptance requires a real blocked caller/callee case,
+interrupted continuation, an independently observed parent-branch transition,
+and repeated matched comparisons on a harder public target.
 Java/Jazzer and a LibAFL backend are not implemented. It does not implement
 formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/research/formal-verification)
 establishes a different kind of result under explicit program and environment
