@@ -54,6 +54,13 @@ export was checked once instead of twice, and the new input still added exactly
 The same real ledger migrated to the complete-runtime identity in 1.55 s;
 recording both runtime bundles took 17 ms. The original database remained
 unchanged, and the independently measured additional input still added 222 features.
+Later execution guards check complete runtimes before and after each new
+measurement or mutation replay. Seven alternating measurements of the frozen
+old and new guard implementations, using the same retained yyjson files,
+reduced median check time from 87.6 to 51.4 ms for the sanitizer runtime and
+55.7 to 36.3 ms for coverage. Each file is hashed once per full-tree check;
+the recorded identities remain identical. This measures verification cost,
+not an end-to-end fuzzing speedup.
 A controlled interruption after the first verified export published no partial
 ledger; retrying restored all 31 historical inputs in 1.51 s. The real yyjson
 MSan context acceptance also passed under the complete-runtime identity.

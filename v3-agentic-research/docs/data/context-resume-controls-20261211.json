@@ -1155,5 +1155,253 @@
         "untraced_median_seconds": 0.003915413006325252
       }
     }
+  },
+  "yyjson_execution_guard": {
+    "initial": {
+      "classification": "read-only identity guard microbenchmark on genuine retained yyjson binaries",
+      "code_revision": "1ca68ac7a9a8191015c486f99bfff95eecc60932",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "original_result_sha256": "af3e7ed3ce55e1ba725d02135c16755d996620facc9fe76bc5a7ff6eca289ca9",
+      "repetitions": 5,
+      "checks_per_repetition": 4,
+      "runs": [
+        {
+          "kind": "address",
+          "identity": {
+            "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+            "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+          },
+          "regular_files": 1,
+          "regular_bytes": 6836272,
+          "seconds_per_check": {
+            "binary_only": [
+              0.04614973600109806,
+              0.03163850674900459,
+              0.031083036497875582,
+              0.02928760125359986,
+              0.03248265399815864
+            ],
+            "complete_runtime": [
+              0.10653306174936006,
+              0.09659724124867353,
+              0.07727894850177108,
+              0.07522593074827455,
+              0.08216237674787408
+            ]
+          },
+          "median_seconds_per_check": {
+            "binary_only": 0.03163850674900459,
+            "complete_runtime": 0.08216237674787408
+          },
+          "added_seconds_for_pre_and_post_checks": 0.10104773999773897
+        },
+        {
+          "kind": "coverage",
+          "identity": {
+            "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+            "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+          },
+          "regular_files": 1,
+          "regular_bytes": 3943784,
+          "seconds_per_check": {
+            "binary_only": [
+              0.019263304500782397,
+              0.019650080750579946,
+              0.0205621257518942,
+              0.01956791699922178,
+              0.020080227997823386
+            ],
+            "complete_runtime": [
+              0.05032248325005639,
+              0.048886931501328945,
+              0.05003801850034506,
+              0.050728570498904446,
+              0.0545338765004999
+            ]
+          },
+          "median_seconds_per_check": {
+            "binary_only": 0.019650080750579946,
+            "complete_runtime": 0.05032248325005639
+          },
+          "added_seconds_for_pre_and_post_checks": 0.061344804998952895
+        }
+      ]
+    },
+    "single_pass": {
+      "classification": "read-only identity guard microbenchmark on genuine retained yyjson binaries",
+      "code_revision": "564706a36b5874e2f43ebdf562e3b868f2b5d9a1",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "original_result_sha256": "af3e7ed3ce55e1ba725d02135c16755d996620facc9fe76bc5a7ff6eca289ca9",
+      "repetitions": 5,
+      "checks_per_repetition": 4,
+      "runs": [
+        {
+          "kind": "address",
+          "identity": {
+            "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+            "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+          },
+          "regular_files": 1,
+          "regular_bytes": 6836272,
+          "seconds_per_check": {
+            "binary_only": [
+              0.034723245502391364,
+              0.03343419924931368,
+              0.03727462175083929,
+              0.03858835525170434,
+              0.04203960425002151
+            ],
+            "complete_runtime": [
+              0.04329099674941972,
+              0.04380247075096122,
+              0.0408289937513473,
+              0.043741727251472184,
+              0.05894424425059697
+            ]
+          },
+          "median_seconds_per_check": {
+            "binary_only": 0.03727462175083929,
+            "complete_runtime": 0.043741727251472184
+          },
+          "added_seconds_for_pre_and_post_checks": 0.012934211001265794
+        },
+        {
+          "kind": "coverage",
+          "identity": {
+            "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+            "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+          },
+          "regular_files": 1,
+          "regular_bytes": 3943784,
+          "seconds_per_check": {
+            "binary_only": [
+              0.018839293748897035,
+              0.027874594001332298,
+              0.031486141750065144,
+              0.02727252524709911,
+              0.0273711102490779
+            ],
+            "complete_runtime": [
+              0.030070158001763048,
+              0.03503106874995865,
+              0.04261206199953449,
+              0.05391888925078092,
+              0.030128779999358812
+            ]
+          },
+          "median_seconds_per_check": {
+            "binary_only": 0.0273711102490779,
+            "complete_runtime": 0.03503106874995865
+          },
+          "added_seconds_for_pre_and_post_checks": 0.015319917001761496
+        }
+      ]
+    },
+    "paired": {
+      "classification": "paired read-only check of real yyjson runtimes using frozen verifier implementations",
+      "before_revision": "1ca68ac7a9a8191015c486f99bfff95eecc60932",
+      "after_revision": "564706a36b5874e2f43ebdf562e3b868f2b5d9a1",
+      "before_module_sha256": "268d4268bc0ec3dd0feab21553aadb58f9e4ab1be5fbe101b1bf8fdd32bc1024",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "original_result_sha256": "af3e7ed3ce55e1ba725d02135c16755d996620facc9fe76bc5a7ff6eca289ca9",
+      "repetitions": 7,
+      "checks_per_repetition": 4,
+      "runs": [
+        {
+          "kind": "address",
+          "identity": {
+            "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+            "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+          },
+          "seconds_per_check": {
+            "before": [
+              0.0821058367509977,
+              0.10538528425240656,
+              0.09152188774896786,
+              0.09747545450227335,
+              0.0875700432479789,
+              0.07014870025159325,
+              0.08314730750134913
+            ],
+            "after": [
+              0.06845407149739913,
+              0.05143354524989263,
+              0.06770223199782777,
+              0.07017441275093006,
+              0.04332505500133266,
+              0.04979258024832234,
+              0.041998120501375524
+            ]
+          },
+          "median_seconds_per_check": {
+            "before": 0.0875700432479789,
+            "after": 0.05143354524989263
+          },
+          "median_reduction_fraction": 0.41265821801361613
+        },
+        {
+          "kind": "coverage",
+          "identity": {
+            "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+            "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+          },
+          "seconds_per_check": {
+            "before": [
+              0.09171268700083601,
+              0.06245726549968822,
+              0.04531624474839191,
+              0.05574866849929094,
+              0.0625357310018444,
+              0.04790176250025979,
+              0.05467107450022013
+            ],
+            "after": [
+              0.055689185999654,
+              0.03819315975124482,
+              0.026645585501682945,
+              0.027861159498570487,
+              0.036282163000578294,
+              0.04825511475064559,
+              0.02867975474873674
+            ]
+          },
+          "median_seconds_per_check": {
+            "before": 0.05574866849929094,
+            "after": 0.036282163000578294
+          },
+          "median_reduction_fraction": 0.34918332621630666
+        }
+      ]
+    }
   }
 }
