@@ -48,7 +48,7 @@ def test_unknown_server_timing_is_not_presented_as_generation_speed():
 
 
 def test_context_pressure_is_counted_from_events_and_does_not_duplicate_request_usage():
-    usage = {'model':'qwen-test','local_completed_requests':2,'local_context_overflow_retries':1}
+    usage = {'model':'qwen-test','local_completed_requests':2}
     for action in ('reduce_output_budget','drop_oldest_exchange','retry_server_context_overflow',
                    'retry_truncated_output','repair_truncated_response','repair_missing_submission','unknown'):
         inference_metrics.observe(usage, {'type':'local.context','action':action})

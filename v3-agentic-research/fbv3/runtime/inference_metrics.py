@@ -27,6 +27,8 @@ def observe(usage: dict, event: dict) -> None:
         if isinstance(action, str) and (field := CONTEXT_ACTION_FIELDS.get(action)):
             key = "local_" + field
             usage[key] = usage.get(key, 0) + 1
+        if action == "retry_server_context_overflow":
+            usage["local_context_overflow_retries"] = usage.get("local_context_overflow_retries", 0) + 1
     elif event.get("type") == "local.tool_result":
         usage["local_tool_results_shortened"] = usage.get("local_tool_results_shortened", 0) + 1
         for original, field in (("original_chars", "tool_result_original_chars"),

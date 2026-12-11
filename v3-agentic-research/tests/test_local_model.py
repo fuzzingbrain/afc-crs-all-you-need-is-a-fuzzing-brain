@@ -63,6 +63,7 @@ def model_server():
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             history = any("HISTORY_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
             server_context = any("SERVER_CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
+            failed_context = any("FAILED_SERVER_CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
             previous = [m for m in body.get("messages", []) if m["role"] == "tool"]
             if self.path == "/v1/chat/completions/input_tokens":
                 if server_context:
@@ -75,7 +76,8 @@ def model_server():
                 return
             requests.append(body)
             assert self.path == "/v1/chat/completions"
-            if server_context and len(previous) >= 2:
+            if server_context and (len(previous) >= 2 or failed_context and previous and any(
+                    item.get("name") == "parse2" for item in json.loads(previous[-1]["content"]).get("accepted", []))):
                 self.send_json({"error":{"code":"context_length_exceeded", "message":"too many tokens"}}, 400)
                 return
             if body["tools"][0]["function"]["name"] == "fbv3_ready":
@@ -329,6 +331,21 @@ def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_pat
     assert json.loads(kept[1]["content"])["accepted"][0]["name"] == "parse2"
     assert result.usage["local_history_exchanges_dropped"] == 1
     assert result.usage["local_context_overflow_retries"] == 1
+
+
+def test_failed_server_context_recovery_still_records_the_retry(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST FAILED_SERVER_CONTEXT_TEST",
+                      tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+    result = session.run()
+    assert result.status == "error" and "latest tool exchange as too large" in result.error
+    assert len(requests) == 4 and result.usage["local_completed_requests"] == 2
+    assert result.usage["local_context_overflow_retries"] == 1
+    assert result.usage["local_history_exchanges_dropped"] == 1
+    records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
+    assert [item["name"] for item in records] == ["parse", "parse2"]
 
 
 def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp_path, model_server):

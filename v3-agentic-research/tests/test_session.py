@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 import threading
 from pathlib import Path
 
@@ -18,6 +19,27 @@ from fbv3.runtime import auth
 from fbv3.runtime.session import Session
 
 TOOLS = ("exec", "submit_vh")
+
+
+@pytest.mark.parametrize('response_events', [False, True])
+@pytest.mark.parametrize('context_events', [False, True])
+def test_local_context_retry_counts_accept_legacy_usage_without_double_counting(tmp_path, response_events, context_events):
+    run = session(tmp_path, backend='local')
+    run._prepare()
+    events = [{'type':'local.model','model':'test-model','base_url':'http://localhost/v1'}]
+    for index in range(2):
+        usage = {'local_completed_requests':1,'local_context_overflow_retries':1}
+        if context_events:
+            events.append({'type':'local.context','action':'retry_server_context_overflow'})
+        if response_events:
+            events.append({'type':'local.response','finish_reason':'stop','usage':usage})
+        events.append({'type':'turn.completed','usage':usage,'final':index==1})
+    script = 'import json\nfor item in '+repr(events)+': print(json.dumps(item),flush=True)\n'
+    result = run._spawn([sys.executable,'-c',script])
+    assert result.status == 'completed'
+    assert result.usage['local_completed_requests'] == 2
+    assert result.usage['local_context_overflow_retries'] == 2
+    assert result.usage.get('local_history_exchanges_dropped',0) == (2 if context_events else 0)
 
 
 def session(tmp_path, backend="claude", **kw) -> Session:

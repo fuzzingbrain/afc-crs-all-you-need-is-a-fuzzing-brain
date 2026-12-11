@@ -310,6 +310,7 @@ class Session:
         auth_error = ""
         hit_max_turns = False
         local_response_usage = False
+        local_context_retry_events = False
         with (self.dir / "trajectory.jsonl").open("w", encoding="utf-8") as log:
             assert proc.stdout is not None
             for line in proc.stdout:
@@ -356,12 +357,14 @@ class Session:
                         observe(res.usage, ev)
                         u = ev.get("usage") or {}
                         for k, v in u.items():
-                            if isinstance(v, (int, float)):
+                            if isinstance(v, (int, float)) and not (k == "local_context_overflow_retries" and local_context_retry_events):
                                 res.usage[k] = res.usage.get(k, 0) + v
                         local_response_usage = local_response_usage or bool(u)
                     elif self.backend == "local" and kind in ("local.context", "local.tool_result"):
                         from fbv3.runtime.inference_metrics import observe
                         observe(res.usage, ev)
+                        if kind == "local.context" and ev.get("action") == "retry_server_context_overflow":
+                            local_context_retry_events = True
                     elif self.backend == "local" and kind == "local.submission":
                         res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
                     elif kind == "turn.completed":
@@ -371,7 +374,8 @@ class Session:
                         # discarded truncated response followed by a retry.
                         u = {} if self.backend == "local" and local_response_usage else ev.get("usage") or {}
                         for k, v in u.items():
-                            if isinstance(v, (int, float)):
+                            if isinstance(v, (int, float)) and not (self.backend == "local" and
+                                    k == "local_context_overflow_retries" and local_context_retry_events):
                                 res.usage[k] = res.usage.get(k, 0) + v
                         local_response_usage = False
                         if res.turns >= self.max_turns and not (self.backend == "local" and ev.get("final")):
