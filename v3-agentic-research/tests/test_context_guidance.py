@@ -329,9 +329,26 @@ def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
     proc = subprocess.run(command, capture_output=True, text=True, check=True)
     assert json.loads(proc.stdout)["ok"]
     assert result.read_bytes() == b"\x04\0\0\0abcd"
-    for code in ("import os\ndef mutate(seed): return seed", "def mutate(seed): return seed.__class__"):
+    for code in ("import os\ndef mutate(seed): return seed", "def mutate(seed): return seed.__class__",
+                 "from struct import *\ndef mutate(seed): return seed"):
         with pytest.raises(ValueError):
             mutator_runner.validate_code(code)
+
+
+@pytest.mark.parametrize("program", [
+    'from hashlib import __builtins__ as exposed\ndef mutate(seed): return exposed["open"]({probe},"rb").read()',
+    'def mutate(seed):\n    def inspect():\n        yield stream.gi_frame.f_back.f_back.f_builtins\n'
+    '    stream=inspect()\n    for exposed in stream:\n        return exposed["open"]({probe},"rb").read()',
+])
+def test_mutator_process_rejects_private_imports_and_interpreter_frames(tmp_path, program):
+    source, seed, probe, output = (tmp_path / name for name in ("mutate.py", "seed", "probe", "result"))
+    seed.write_bytes(b"input")
+    probe.write_bytes(b"outside the supplied seed")
+    source.write_text(program.format(probe=repr(str(probe))))
+    proc = subprocess.run([sys.executable, "-S", "-P", mutator_runner.__file__, str(source), str(seed), str(output)],
+                          capture_output=True, text=True, check=True, timeout=10)
+    assert json.loads(proc.stdout)["ok"] is False
+    assert not output.exists()
 
 
 def test_mutator_execution_repeats_set_iteration_deterministically(tmp_path):

@@ -9,6 +9,7 @@ from pathlib import Path
 
 MAX_BYTES = 8 * 1024 * 1024
 MODULES = frozenset({"struct", "binascii", "zlib", "hashlib", "math"})
+INTROSPECTION_PREFIXES = ("gi_", "cr_", "ag_", "f_", "tb_", "co_")
 
 
 def validate_code(code):
@@ -18,19 +19,20 @@ def validate_code(code):
     if not any(isinstance(n, ast.FunctionDef) and n.name == "mutate" for n in tree.body):
         raise ValueError("define mutate(seed: bytes) -> bytes")
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
-            raise ValueError("private attribute access is unavailable")
+        if isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr.startswith(INTROSPECTION_PREFIXES)):
+            raise ValueError("private or interpreter attribute access is unavailable")
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise ValueError("private names are unavailable")
         if isinstance(node, ast.Import) and any(n.name not in MODULES for n in node.names):
             raise ValueError("mutator imports are limited to " + ", ".join(sorted(MODULES)))
-        if isinstance(node, ast.ImportFrom) and (node.level or node.module not in MODULES):
+        if isinstance(node, ast.ImportFrom) and (node.level or node.module not in MODULES or
+                any(n.name == "*" or n.name.startswith("_") for n in node.names)):
             raise ValueError("unsupported mutator import")
     return tree
 
 
 def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
-    if level or name not in MODULES:
+    if level or name not in MODULES or any(item == "*" or item.startswith("_") for item in fromlist or ()):
         raise ImportError(name)
     return importlib.import_module(name)
 
