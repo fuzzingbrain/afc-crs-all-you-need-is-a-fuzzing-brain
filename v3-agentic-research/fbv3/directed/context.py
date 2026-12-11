@@ -670,6 +670,7 @@ class ContextStore:
         """Return bounded, checked code failures for a later coverage session."""
         excluded = set(excluded)
         selected = []
+        manifest = None
         with self.connect() as db:
             # A submitted script alone is not a repair. Stop retrying the old
             # definition only after its explicit replacement ran successfully.
@@ -694,6 +695,20 @@ class ContextStore:
                             and isinstance(result.get("sanitizer_runtime"),dict)
                             and type(result.get("exit_code")) is int
                             and (result["exit_code"] == 0 or result.get("crashed") is True)):
+                        manifest = self.manifest() if manifest is None else manifest
+                        verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
+                        if manifest.get("sanitizer_runtime_sha256"):
+                            witness = result.get("execution_witness")
+                            if not witness:
+                                continue
+                            actual = self.execution_witness(witness,child)
+                            if (actual.get("identity_unchanged") is not True
+                                    or actual.get("execution_complete") is not True
+                                    or actual.get("mutator_id") != key
+                                    or actual.get("exit_code") != result["exit_code"]
+                                    or actual.get("crash_class") != result.get("crash_class")
+                                    or actual.get("crashed") is not bool(result.get("crashed"))):
+                                raise ValueError("saved mutator repair does not match its execution witness")
                         excluded.add(previous)
                         break
             rows = db.execute("SELECT id,context_id,body,trials,gains,failures FROM mutators "

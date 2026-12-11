@@ -1102,6 +1102,37 @@ def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastruc
         store.repair_candidates()
 
 
+@pytest.mark.parametrize("damage", ["none", "missing", "wrong_mutator", "changed_log", "changed_result"])
+def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path, damage):
+    from fbv3.fuzz.target_witness import retain_mutation
+    manifest = {"binary":"repair-witness", "source":"a"*64,
+        "sanitizer_sha256":"1"*64, "sanitizer_runtime_sha256":"2"*64}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(3)]
+    context = store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":seeds[0]})
+    broken = store.add_mutator(context,{"code":"def mutate(seed): return seed[0]+b'x'"})
+    for seed in seeds:store.record_attempt(broken,seed,{"error":"TypeError", "error_kind":"mutator"})
+    replacement = store.add_mutator(context,{"code":"def mutate(seed): return seed+b'x'", "replaces_mutator_id":broken})
+    child = store.stage_input(b"changed input")
+    runtime = {"binary_sha256":"1"*64, "runtime_sha256":"2"*64}
+    witness = retain_mutation(store.root/'execution-witnesses',input_path=store.input_path(child),
+        manifest=manifest,runtime=runtime,output="clean target exit",exit_code=0,crash_class="",crashed=False,
+        mutator_id=broken if damage=="wrong_mutator" else replacement)
+    result = {"child_sha256":child, "sanitizer_runtime":runtime, "exit_code":0, "crash_class":""}
+    if damage != "missing":result["execution_witness"] = witness
+    if damage == "changed_result":result.update(exit_code=1,crashed=True)
+    if damage == "changed_log":
+        record=store.execution_witness(witness,child)
+        (store.root/'execution-witnesses/logs'/(record['output_log_sha256']+'.log')).write_text('modified')
+    store.record_attempt(replacement,seeds[0],result)
+    if damage == "none":assert store.repair_candidates() == []
+    elif damage == "missing":assert [row['mutator_id'] for row in store.repair_candidates()] == [broken]
+    else:
+        with pytest.raises(ValueError,match="witness|log was modified"):
+            store.repair_candidates()
+
+
 def test_replacement_requires_execution_and_survives_restore(tmp_path):
     manifest = {"binary":"repair-provenance", "sanitizer_sha256":"1"*64}
     store = ContextStore(tmp_path / "original",digest(canonical(manifest).encode()))

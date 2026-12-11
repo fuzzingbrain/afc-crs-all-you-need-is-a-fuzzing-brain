@@ -107,8 +107,9 @@ Each failed mutator gets at most one automatic repair pass per directed run;
 verification and PoC work keep priority, and the worker must test any replacement.
 Corrected scripts record `replaces_mutator_id`. A submitted replacement stops
 future repair passes for its predecessor only after the worker changes an input
-and independently replays it successfully;
-the original definition and failures remain in the report. Publication and
+and independently replays it successfully. Complete-runtime ledgers must also
+retain a matching checked execution witness. The original definition and
+failures remain in the report. Publication and
 restoration verify that replacement provenance names a changed script for the
 same context.
 Coverage frontiers include bounded untaken-branch coordinates and true/false
