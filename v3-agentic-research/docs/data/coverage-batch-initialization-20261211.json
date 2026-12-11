@@ -1,0 +1,274 @@
+{
+  "classification": "same-input coverage replay budget control on unchanged yyjson; one-CPU Windows-mounted corpus",
+  "before_revision": "97a720c",
+  "after_revision": "7fac86a2a41318b41be15d5f66aaef6615a7209a",
+  "image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+  "limits": {
+    "cpus": 1,
+    "memory_mb": 768,
+    "pids": 512,
+    "replay_seconds": 300
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "after",
+      "exit_code": 0,
+      "elapsed_seconds": 17.028211565993843,
+      "export_sha256": "b0800f440983c4ebb94553d06814bf305a60b28819576858666ce5eec1ea2908",
+      "log_sha256": "1fc4c78e4880e1a06284f1728d0fbfb13e6f200cca26f265a9dde84f26fae92f",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "f5347d10f72248438893c2f53243d75d",
+        "replayed": 4000,
+        "replay_complete": true,
+        "selection_seconds": 6,
+        "batch_replay": {
+          "status": "completed",
+          "elapsed_seconds": 10,
+          "exit_code": 0
+        },
+        "individual_replay": {
+          "attempted": 0,
+          "clean_exits": 0,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2110,
+        "branches": 1029
+      }
+    },
+    {
+      "repeat": 1,
+      "arm": "before",
+      "exit_code": 0,
+      "elapsed_seconds": 295.2669127639965,
+      "export_sha256": "31478a582a121e97b08d3212d81412dda836e6bf002a1b227845e5f103bc777d",
+      "log_sha256": "8685e398012817bec2793c33f2f9b67e967c3f8ce9140691aa1df59bb7a152f8",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "46391d4516ad4309b5fa58c2a8a1b895",
+        "replayed": 3679,
+        "replay_complete": false,
+        "selection_seconds": 7,
+        "batch_replay": {
+          "status": "timeout",
+          "elapsed_seconds": 10,
+          "exit_code": 124,
+          "output_tail": "INFO: found LLVMFuzzerCustomMutator (0x55d28722f740). Disabling -len_control by default.\nINFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 890558883\nINFO:     4000 files found in /tmp/fbv3-coverage.ruHm9ion/batch-corpus\nINFO: seed corpus: files: 4000 min: 5b max: 4096b total: 4755070b rss: 29Mb\n#2\tpulse  exec/s: 1 rss: 29Mb\n#4\tpulse  exec/s: 2 rss: 29Mb\n#8\tpulse  exec/s: 4 rss: 29Mb\n#16\tpulse  exec/s: 8 rss: 29Mb\n#32\tpulse  exec/s: 16 rss: 29Mb\n#64\tpulse  exec/s: 32 rss: 29Mb\n#128\tpulse  exec/s: 64 rss: 29Mb\n#256\tpulse  exec/s: 85 rss: 29Mb\n#512\tpulse  exec/s: 170 rss: 29Mb\n#1024\tpulse  exec/s: 256 rss: 29Mb\n#2048\tpulse  exec/s: 341 rss: 29Mb\n==19== libFuzzer: run interrupted; exiting\n"
+        },
+        "individual_replay": {
+          "attempted": 3679,
+          "clean_exits": 3679,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2110,
+        "branches": 1029
+      }
+    },
+    {
+      "repeat": 2,
+      "arm": "before",
+      "exit_code": 0,
+      "elapsed_seconds": 300.8901374210109,
+      "export_sha256": "a20ae45f421b3c16c5b4937603f1b7032fed7c01e645d451a3b7918184af5fe0",
+      "log_sha256": "78152f8bc74eec5415a7c924c97706a3b68f3227564c1deec0e033f2e9e00a4d",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "ad6a58adb8584ec9acd47b6c853519cd",
+        "replayed": 3460,
+        "replay_complete": false,
+        "selection_seconds": 7,
+        "batch_replay": {
+          "status": "timeout",
+          "elapsed_seconds": 10,
+          "exit_code": 124,
+          "output_tail": "INFO: found LLVMFuzzerCustomMutator (0x558287943740). Disabling -len_control by default.\nINFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 1191566463\nINFO:     4000 files found in /tmp/fbv3-coverage.YJBDjrN3/batch-corpus\nINFO: seed corpus: files: 4000 min: 5b max: 4096b total: 4755070b rss: 29Mb\n#2\tpulse  exec/s: 0 rss: 29Mb\n#4\tpulse  exec/s: 1 rss: 29Mb\n#8\tpulse  exec/s: 2 rss: 29Mb\n#16\tpulse  exec/s: 5 rss: 29Mb\n#32\tpulse  exec/s: 10 rss: 29Mb\n#64\tpulse  exec/s: 21 rss: 29Mb\n#128\tpulse  exec/s: 42 rss: 29Mb\n#256\tpulse  exec/s: 85 rss: 29Mb\n#512\tpulse  exec/s: 128 rss: 29Mb\n#1024\tpulse  exec/s: 204 rss: 29Mb\n#2048\tpulse  exec/s: 292 rss: 29Mb\n==19== libFuzzer: run interrupted; exiting\n"
+        },
+        "individual_replay": {
+          "attempted": 3460,
+          "clean_exits": 3460,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2101,
+        "branches": 1020
+      }
+    },
+    {
+      "repeat": 2,
+      "arm": "after",
+      "exit_code": 0,
+      "elapsed_seconds": 19.256998713011853,
+      "export_sha256": "b0800f440983c4ebb94553d06814bf305a60b28819576858666ce5eec1ea2908",
+      "log_sha256": "d378a4ec155d81a3a1a4923d7343fee1eb5e17f5deea2283dbef0c2458cf8171",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "e45d69faab004973999a632a1e828a1b",
+        "replayed": 4000,
+        "replay_complete": true,
+        "selection_seconds": 7,
+        "batch_replay": {
+          "status": "completed",
+          "elapsed_seconds": 11,
+          "exit_code": 0
+        },
+        "individual_replay": {
+          "attempted": 0,
+          "clean_exits": 0,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2110,
+        "branches": 1029
+      }
+    },
+    {
+      "repeat": 3,
+      "arm": "after",
+      "exit_code": 0,
+      "elapsed_seconds": 20.456616661002045,
+      "export_sha256": "b0800f440983c4ebb94553d06814bf305a60b28819576858666ce5eec1ea2908",
+      "log_sha256": "5ae382e9e7b0bce7b9e05bb134b4f34b80d1e9f8289c9faebce799f9bb1ac6a1",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "4c2de48dd20e47abb4e0f6f651ff0e29",
+        "replayed": 4000,
+        "replay_complete": true,
+        "selection_seconds": 6,
+        "batch_replay": {
+          "status": "completed",
+          "elapsed_seconds": 13,
+          "exit_code": 0
+        },
+        "individual_replay": {
+          "attempted": 0,
+          "clean_exits": 0,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2110,
+        "branches": 1029
+      }
+    },
+    {
+      "repeat": 3,
+      "arm": "before",
+      "exit_code": 0,
+      "elapsed_seconds": 300.8112475289963,
+      "export_sha256": "ed16a7e359a715e4aae5931b2db04a823de30acc1de164c6a3037ff3b959708d",
+      "log_sha256": "2819b8dc515b7cc59aa508d5bd53b6dc063cfbfc251c6047777fa4a01ea9bf09",
+      "metadata": {
+        "available": 4000,
+        "selected": 4000,
+        "max_size": 4096,
+        "generation": 1,
+        "selection": "new_then_least_recently_replayed",
+        "reservation": "cde5cfc1b15345a7be10b4ecf51bc61a",
+        "replayed": 3558,
+        "replay_complete": false,
+        "selection_seconds": 7,
+        "batch_replay": {
+          "status": "timeout",
+          "elapsed_seconds": 10,
+          "exit_code": 124,
+          "output_tail": "INFO: found LLVMFuzzerCustomMutator (0x564332dc6740). Disabling -len_control by default.\nINFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 1532527976\nINFO:     4000 files found in /tmp/fbv3-coverage.XqGXT4cq/batch-corpus\nINFO: seed corpus: files: 4000 min: 5b max: 4096b total: 4755070b rss: 29Mb\n#2\tpulse  exec/s: 1 rss: 29Mb\n#4\tpulse  exec/s: 2 rss: 29Mb\n#8\tpulse  exec/s: 4 rss: 29Mb\n#16\tpulse  exec/s: 8 rss: 29Mb\n#32\tpulse  exec/s: 10 rss: 29Mb\n#64\tpulse  exec/s: 21 rss: 29Mb\n#128\tpulse  exec/s: 42 rss: 29Mb\n#256\tpulse  exec/s: 85 rss: 29Mb\n#512\tpulse  exec/s: 128 rss: 29Mb\n#1024\tpulse  exec/s: 204 rss: 29Mb\n#2048\tpulse  exec/s: 292 rss: 29Mb\n==19== libFuzzer: run interrupted; exiting\n"
+        },
+        "individual_replay": {
+          "attempted": 3558,
+          "clean_exits": 3558,
+          "timeouts": 0,
+          "nonzero_exits": 0
+        },
+        "cumulative": true,
+        "cache_reused": false,
+        "cache_saved": true,
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+      },
+      "coverage": {
+        "functions": 121,
+        "regions": 2102,
+        "branches": 1022
+      }
+    }
+  ],
+  "complete": true,
+  "input_manifest_sha256": "775897a2ba2cb56bce2f9e05e1dbc4bf6319098548348ccead93a22e4cefc210",
+  "input_count": 4000,
+  "input_bytes": 4755070,
+  "medians": {
+    "before": 300.8112475289963,
+    "after": 19.256998713011853
+  },
+  "all_after_batches_completed": true,
+  "archive_sha256": "209d28f411a91f3c18ba0db6a27acfc2b84d18e9c553bfaa2760a215d2beafe6",
+  "archive_bytes": 4253842
+}

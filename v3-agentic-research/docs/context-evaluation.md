@@ -313,6 +313,16 @@ and portable hashes. Median Windows-mounted fingerprint time fell from
 19.79 to 10.60 seconds (46.5%); the Linux copy changed from 60.0 to 53.8 ms.
 This measures source-provenance work, not fuzzing throughput.
 
+A [same-input coverage replay control](data/coverage-batch-initialization-20261211.json)
+then compared three alternating pairs over 4,000 retained yyjson inputs on the
+Windows-mounted corpus, with one CPU and the same 300-second replay allowance.
+The original 10-second batch cap expired in all three runs and fell back to
+individual replay. Median elapsed time was 300.8 seconds; only 3,460–3,679
+inputs completed. With the initialization cap raised to 30 seconds, all three
+runs replayed all 4,000 inputs, produced identical coverage exports, and finished
+in 19.3 seconds at the median. This improves replay completeness as well as
+latency; the old partial exports are retained in the comparison.
+
 The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
 at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged
 yyjson/MSan crashing replay. Both paths retained full sanitizer execution
