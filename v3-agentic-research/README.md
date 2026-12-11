@@ -106,6 +106,7 @@ that finding. FBv3 does not automatically publish issues or contact maintainers.
 
 - [Portable installation, resource limits, and troubleshooting](docs/portable.md)
 - [Complete workflow and configuration reference](docs/reference.md)
+- [Runtime context guidance and measured results](docs/context-guidance.md)
 - [Upstream verification policy and maintainer feedback](docs/upstream-policy.md)
 - [Testing and real-project acceptance](docs/testing.md)
 
