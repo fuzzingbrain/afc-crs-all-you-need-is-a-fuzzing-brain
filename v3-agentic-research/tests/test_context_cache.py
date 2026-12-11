@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -10,6 +11,68 @@ import sys
 import pytest
 
 from fbv3.build.context_cache import SOURCE
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang")
+@pytest.mark.parametrize("language", ["c", "c++"])
+def test_native_cache_checks_sha256_before_accepting_new_seed(tmp_path, language):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    rng = random.Random(19)
+    values = [b"", b"abc", b"a" * 1_000_000]
+    values += [rng.randbytes(n) for n in (1, 55, 56, 63, 64, 65, 119, 120, 127, 128, 129, 4097)]
+    names = []
+    for data in values:
+        sha = hashlib.sha256(data).hexdigest()
+        (inputs / sha).write_bytes(data)
+        names.append(sha)
+    wrong = hashlib.sha256(b"expected bytes").hexdigest()
+    (inputs / wrong).write_bytes(b"different bytes")
+    driver = SOURCE + r'''
+#include <assert.h>
+static FBV3ContextCache cache;
+int main(int argc, char **argv) {
+    unsigned char *out=(unsigned char*)malloc(FBV3_CONTEXT_CACHE_BYTES);
+    assert(out && argc>3); size_t n=999; out[0]=42;
+    assert(!fbv3_context_cache_read(&cache,argv[1],argv[2],out,FBV3_CONTEXT_CACHE_BYTES,&n));
+    assert(n==999 && out[0]==42 && cache.bytes==0);
+    for(int i=3;i<argc;i++)
+        assert(fbv3_context_cache_read(&cache,argv[1],argv[i],out,FBV3_CONTEXT_CACHE_BYTES,&n));
+    fbv3_context_cache_clear(&cache);free(out);return 0;
+}
+'''
+    source, binary = tmp_path / "identity.c", tmp_path / "identity"
+    source.write_text(driver)
+    subprocess.run(["clang", "-x", language, "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=address,undefined", str(source), "-o", str(binary)],
+                   check=True, capture_output=True, text=True)
+    result = subprocess.run([str(binary), str(tmp_path), wrong, *names], capture_output=True,
+                            text=True, timeout=30, env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_python_afl_adapter_rejects_changed_seed_without_claiming_selection(tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    from types import SimpleNamespace
+    path = Path(__file__).resolve().parents[1] / "fbv3/tools/container/fbv3_afl_context.py"
+    spec = importlib.util.spec_from_file_location("afl_seed_identity", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    data = b"expected bytes"
+    sha = hashlib.sha256(data).hexdigest()
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / sha).write_bytes(b"different bytes")
+    (tmp_path / "seeds.tsv").write_text(f"4 {sha}\n")
+    event = tmp_path / "event"
+    monkeypatch.setenv("FBV3_CONTEXT_DIR", str(tmp_path))
+    monkeypatch.setenv("FBV3_CONTEXT_EVENT", str(event))
+    module._rng = SimpleNamespace(randrange=lambda n: 0, choices=lambda *args: [sha])
+    assert module.fuzz(b"original", b"", 100) == b"nriginal"
+    assert not event.exists() and not module._announced
+    (tmp_path / "inputs" / sha).write_bytes(data)
+    assert module.fuzz(b"original", b"", 100) == b"dxpected bytes"
+    assert event.read_text() == sha + "\n" and module._announced
 
 
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang")

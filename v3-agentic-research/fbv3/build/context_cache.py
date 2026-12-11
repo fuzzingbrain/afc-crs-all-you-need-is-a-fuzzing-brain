@@ -1,5 +1,7 @@
 """Bounded process-local cache for immutable, content-addressed context inputs."""
 
+from fbv3.build.context_sha256 import SOURCE as SHA256_SOURCE
+
 SOURCE = r'''
 #include <stddef.h>
 #include <stdint.h>
@@ -14,6 +16,7 @@ SOURCE = r'''
 #ifndef FBV3_CONTEXT_NOCOV
 #define FBV3_CONTEXT_NOCOV
 #endif
+''' + SHA256_SOURCE + r'''
 #define FBV3_CONTEXT_CACHE_SLOTS 128u
 #define FBV3_CONTEXT_CACHE_BYTES (8u * 1024u * 1024u)
 typedef struct {
@@ -83,6 +86,7 @@ static inline FBV3_CONTEXT_NOCOV int fbv3_context_cache_read(FBV3ContextCache *c
         fclose(file); free(data); return 0;
     }
     fclose(file);
+    if (!fbv3_context_sha256_matches(data, count, name)) { free(data); return 0; }
     unsigned selected = fbv3_context_cache_oldest(cache, 0);
     fbv3_context_cache_drop(cache, selected);
     FBV3ContextCacheEntry *entry = &cache->entries[selected];

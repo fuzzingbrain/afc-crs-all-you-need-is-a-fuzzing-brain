@@ -49,7 +49,10 @@ def fuzz(buf, add_buf, max_size):
         try:
             path = Path(os.environ["FBV3_CONTEXT_DIR"]) / "inputs" / sha
             if path.stat().st_size <= max_size:
-                data = path.read_bytes()
+                selected = path.read_bytes()
+                if len(selected) > max_size or hashlib.sha256(selected).hexdigest() != sha:
+                    raise ValueError("context seed content differs from its identity")
+                data = selected
                 if not _announced:
                     print("FBV3_CONTEXT_AFL active", file=sys.stderr, flush=True)
                     if event := os.environ.get("FBV3_CONTEXT_EVENT"):
@@ -59,7 +62,7 @@ def fuzz(buf, add_buf, max_size):
                         except OSError:
                             pass
                     _announced = True
-        except OSError:
+        except (OSError, ValueError):
             pass
     value = bytearray(data[:max_size])
     if value:

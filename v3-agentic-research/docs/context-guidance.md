@@ -110,6 +110,8 @@ Sink, key-condition, and path locations receive weights
 inputs remain eligible after leaving the recent-seed window. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.
 The native adapters cache up to 128 immutable seeds within 8 MiB per process.
+Their first load checks the complete input against its SHA-256 filename; later
+cache hits reuse those checked bytes. The AFL Python adapter checks each load.
 Their scheduling code does not add libFuzzer coverage feedback.
 The report distinguishes `native_active`, `afl_active`, an available adapter,
 and corpus-only cooperation.
