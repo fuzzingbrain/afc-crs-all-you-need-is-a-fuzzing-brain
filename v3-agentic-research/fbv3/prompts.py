@@ -531,6 +531,10 @@ report every memory-safety pattern that could crash the sanitizer-instrumented
 fuzz target, as a vulnerability hypothesis (VH). You are the first pass: a
 verifier reviews every VH, so report a potential issue rather than talk
 yourself out of it -- but only real memory operations, not style.
+The source snapshot under /src is authoritative. Selection for analysis does
+not imply that a defect exists or was deliberately inserted. Check the actual
+source and build configuration instead of reconstructing an upstream version
+from memory.
 
 {ws}
 

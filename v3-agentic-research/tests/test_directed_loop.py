@@ -153,6 +153,19 @@ VH_ROW = {"function_name": "deflate", "description": "oob", "finder_score": 0.75
           "important_controlflow": "c", "sink_code": "memcpy()", "sink_line": 42}
 
 
+def test_directed_session_receives_the_recorded_source_identity(tmp_path):
+    results = tmp_path / "run/results"
+    results.mkdir(parents=True)
+    source = {"source_commit":"a" * 40, "source_content_sha256":"b" * 64,
+              "source_dirty":True, "source_repository_url":"https://private.example/repo"}
+    (results / "source.json").write_text(json.dumps(source))
+    run, pool, _ = make(tmp_path)
+    run._finder(FN)
+    task = pool.prompts[0][2]
+    assert source["source_commit"] in task and source["source_content_sha256"] in task
+    assert '"source_dirty": true' in task and "private.example" not in task
+
+
 def queued(run) -> list:
     items = []
     while not run._bugq.empty():

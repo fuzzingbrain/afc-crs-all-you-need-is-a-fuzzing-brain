@@ -33,6 +33,7 @@ import json
 import heapq
 import logging
 import queue
+import re
 import shutil
 import threading
 import time
@@ -162,6 +163,14 @@ class DirectedRun:
         self.policy_context = generation_context(task, src_dir)
         from fbv3.program_analysis import context
         self.policy_context += context(Path(store.run_dir))
+        source = _json(Path(store.run_dir) / "results/source.json")
+        identity = {key: source[key] for key, pattern in (
+            ("source_commit", r"(?:[0-9a-f]{40}|[0-9a-f]{64})"), ("source_content_sha256", r"[0-9a-f]{64}"))
+            if isinstance(source.get(key), str) and re.fullmatch(pattern, source[key])}
+        if identity:
+            if type(source.get("source_dirty")) is bool:
+                identity["source_dirty"] = source["source_dirty"]
+            self.policy_context += "\n\n## Frozen source identity\n" + json.dumps(identity, sort_keys=True) + "\n"
         self.ws = Workspace(root=lg_root.resolve(), run_id=run_id)
         self.ws_image = ws_image
         self.stop_flag = stop or threading.Event()
