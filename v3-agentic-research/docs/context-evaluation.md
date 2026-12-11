@@ -361,6 +361,14 @@ a scheduling-cost measurement, not evidence of better bug discovery. The
 [full timing data](data/native-scheduling-performance-20261211.json) preserve
 all controls, compiler identity, source/binary hashes, and individual runs.
 
+A subsequent [seed-integrity cost control](data/native-seed-integrity-performance-20261211.json)
+measured the first-load SHA-256 validation added to that cache. The unchanged
+jsmn target again ran 500,000 inputs for each of five fixed seeds. The context
+arm measured 299,708 executions/s before and 309,005 after; the identical-code
+control itself varied from 329,415 to 299,603 executions/s. These measurements
+do not establish a speed improvement, but retain the observed cost and timing
+noise of validating each cached seed's content identity.
+
 For a fresh deployment, use the pinned commands in
 [local-model acceptance](local-models.md#check-real-discovery-and-delivery).
 Enable the feature with `--set directed.context_guidance=true` and retain
