@@ -103,6 +103,9 @@ def data(summary: dict) -> dict:
                         "planned": group.get("functions_queued"), "reused": group.get("functions_reused", 0),
                         "functions_covered": covered.get("functions_covered"), "functions_total": total,
                         "branches_covered": covered.get("branches_covered"), "branches_total": covered.get("branches_total"),
+                        "expanded_functions_measured": covered.get("expanded_functions_measured"),
+                        "expanded_branches_covered": covered.get("expanded_branches_covered"),
+                        "expanded_branches_total": covered.get("expanded_branches_total"),
                         "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs"),
                         "context_guidance": group.get("context_guidance") or {},
                         "exploration": group.get("exploration") or {}})
@@ -205,6 +208,9 @@ def render(summary: dict, *, width: int | None = None) -> str:
             if target.get("branches_total"):
                 lines.append(_clean(target["name"]) + ": function-body branches " + ratio(
                     target.get("branches_covered"), target["branches_total"]) + " taken.")
+            if target.get("expanded_functions_measured") and target.get("expanded_branches_total"):
+                lines.append(_clean(target["name"]) + ": expanded branches " + ratio(
+                    target.get("expanded_branches_covered"), target["expanded_branches_total"]) + " taken.")
             if context := target.get("context_guidance"):
                 from fbv3.report import context_summary
                 lines.append(textwrap.fill(_clean(target["name"]) + ": context guidance: "

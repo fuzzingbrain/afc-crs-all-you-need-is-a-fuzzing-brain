@@ -34,18 +34,24 @@ def hunt_summary(summary: dict) -> str:
         return text(current if current is not None else "—") + " / " + text(total if total is not None else "—")
     if result["targets"]:
         rows = []
+        expanded = any(target.get("expanded_functions_measured") and target.get("expanded_branches_total")
+                       for target in result["targets"])
         for target in result["targets"]:
             analysed = target["analysed"] + target["reused"]
             planned = target["planned"] + target["reused"] if target["planned"] is not None else None
             cells = (("Target", text(target["name"])), ("Analysed", ratio(analysed, planned)),
                      ("Functions reached", ratio(target["functions_covered"], target["functions_total"])),
-                     ("Branches taken", ratio(target["branches_covered"], target["branches_total"])),
-                     ("Saved inputs", text(target["corpus_inputs"] if target["corpus_inputs"] is not None else "—")))
+                     ("Function-body branches", ratio(target["branches_covered"], target["branches_total"])))
+            if expanded:
+                cells += (("Expanded branches", ratio(target["expanded_branches_covered"], target["expanded_branches_total"])
+                           if target.get("expanded_functions_measured") else "—"),)
+            cells += (("Saved inputs", text(target["corpus_inputs"] if target["corpus_inputs"] is not None else "—")),)
             rows.append('<tr>' + ''.join('<td data-label="' + label + '">' + value + '</td>' for label, value in cells) + '</tr>')
         parts.append('<section aria-labelledby="hunt-targets"><h2 id="hunt-targets">Hunt targets</h2>'
             '<p class="muted">Analysed includes reused source analyses. Coverage comes from executed, instrumented code.</p>'
             '<div class="table"><table class="hunt-table"><thead><tr><th>Target</th><th>Analysed</th>'
-            '<th>Functions reached</th><th>Branches taken</th><th>Saved inputs</th></tr></thead><tbody>'
+            '<th>Functions reached</th><th>Function-body branches</th>'
+            + ('<th>Expanded branches</th>' if expanded else '') + '<th>Saved inputs</th></tr></thead><tbody>'
             + ''.join(rows) + '</tbody></table></div></section>')
         contexts = [target for target in result["targets"] if target.get("context_guidance")]
         if contexts:
