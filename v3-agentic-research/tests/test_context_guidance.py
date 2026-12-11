@@ -80,6 +80,29 @@ def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_
     assert store.add_seed_with_delta(b"third", measurement(0))[1] == 0
 
 
+def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path):
+    manifest = {"binary":"verified-history"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    first = store.add_seed(b"first", measurement(0))
+    store.add_seed(b"second", measurement(1))
+    with store.connect() as db:
+        db.execute("INSERT INTO features VALUES (?)", ('["invented"]',))
+    restored = ContextStore(tmp_path / "valid", store.identity)
+    assert restored.restore_from(tmp_path)
+    restored.initialize(manifest)
+    expected = set(measurement(0)["evidence"]["features"]) | set(measurement(1)["evidence"]["features"])
+    assert restored.summary()["features"] == len(expected)
+    assert len(list((restored.root / "exports").iterdir())) == 2
+    changed = {**store.seed(first)["evidence"], "lines":{"a.c":[[1,9000]]}}
+    with store.connect() as db:
+        db.execute("UPDATE seeds SET evidence=? WHERE hash=?", (canonical(changed), first))
+    with pytest.raises(ValueError, match="does not match its LLVM export"):
+        ContextStore(tmp_path / "rejected-summary", store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError, match="does not match its LLVM export"):
+        store.publish(tmp_path / "rejected-report", [first])
+
+
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
     from fbv3.directed.guidance import RuntimeGuidance

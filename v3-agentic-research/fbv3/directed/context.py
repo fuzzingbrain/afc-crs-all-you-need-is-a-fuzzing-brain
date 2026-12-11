@@ -36,6 +36,18 @@ def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+def verify_coverage_export(path: Path, evidence: dict) -> None:
+    from fbv3.fuzz.seed_coverage import summarize
+    with gzip.open(path, "rb") as stream:
+        raw = stream.read()
+    if digest(raw) != evidence["export_sha256"]:
+        raise ValueError("saved context coverage was modified")
+    data = json.loads(raw)
+    if data.get("type") != "llvm.coverage.json.export" or summarize(data) != {
+            "features": evidence["features"], "lines": evidence["lines"]}:
+        raise ValueError("saved context coverage summary does not match its LLVM export")
+
+
 class ContextStore:
     def __init__(self, root: Path, identity: str):
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
@@ -118,11 +130,16 @@ class ContextStore:
                 export = previous.root / "exports" / (sha + ".json.gz")
                 if source.is_symlink() or export.is_symlink() or file_digest(source) != sha:
                     raise ValueError("saved context input was modified")
-                with gzip.open(export, "rb") as stream:
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != json.loads(evidence)["export_sha256"]:
-                        raise ValueError("saved context coverage was modified")
+                verify_coverage_export(export, json.loads(evidence))
                 shutil.copyfile(source, staging / "inputs" / sha)
                 shutil.copyfile(export, staging / "exports" / export.name)
+            # The derived feature index must come from the verified exports,
+            # never from unchecked cached rows in a copied database.
+            with closing(sqlite3.connect(staging / "evidence.sqlite3")) as restored:
+                with restored:
+                    for table in ("features", "metadata"):
+                        if restored.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+                            restored.execute("DELETE FROM " + table + (" WHERE key='feature_index_v1'" if table == "metadata" else ""))
             for sha in children - {""} - {row[0] for row in rows}:
                 source = previous.input_path(sha)
                 if source.is_symlink() or file_digest(source) != sha:
@@ -299,9 +316,7 @@ class ContextStore:
             evidence = self.seed(sha)
             if evidence:
                 export = self.root / "exports" / (sha + ".json.gz")
-                with gzip.open(export, "rb") as stream:
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != evidence["evidence"]["export_sha256"]:
-                        raise ValueError("context report coverage was modified")
+                verify_coverage_export(export, evidence["evidence"])
                 (destination / "exports").mkdir(exist_ok=True)
                 shutil.copyfile(export, destination / "exports" / export.name)
                 exports += 1
