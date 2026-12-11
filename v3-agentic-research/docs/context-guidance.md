@@ -32,7 +32,7 @@ flowchart LR
 | `read_seed_cov` | Returns measured input hashes, compact coverage, and the LLVM export path. Query `target="file:line"` for branch counts and source expressions; add a source `call_path` to rank recent inputs toward an uncovered target. |
 | `query_call_graph` | Returns bounded, source-cited candidate edges. Use `direction="callers"` to trace prerequisites; runtime probes establish actual reachability. |
 | `reach_probe` | Runs the debugger and sanitizer on the same retained read-only input. Returns input, complete runtime, executable, log, and witness hashes; an incomplete debugger run remains inconclusive. |
-| `submit_context` | Requires a measured seed and real source `file:line` locations. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
+| `submit_context` | Requires a measured seed and real source `file:line` locations. Optional `branch_goal` identifies one measured LLVM expression and its desired true/false side. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. |
 | `report_attempt` | Retains a measured input, source-cited candidate path, covered locations, and remaining blockers. Optional `reach_witnesses` bind checked debugger records and full logs to that same input. `guidance_status(attempt_id=...)` reads the complete record. |
 | `guidance_status` | Reads a saved attempt, context, or mutator by ID. Returns its evidence input and checked paths to complete mutator code and dataflow. |
@@ -80,6 +80,9 @@ sides. Available `source_expression` fields quote the corresponding LLVM byte
 range, including individual short-circuit conditions. Long excerpts are marked
 incomplete. The older `uncovered_lines` field names region or branch starts; it does
 not mean every expression on that source line was unexecuted.
+For a context with `branch_goal`, each successful mutation measurement records
+the exact branch's parent and child counts. Taking that direction remains
+distinct from proving the complete vulnerability condition.
 `expanded_coverage` reports macro branches with their actual source files and
 compiled expansion IDs, separately from the original function-body totals.
 Exact-input branch queries resolve LLVM macro file IDs, retain separate

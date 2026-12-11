@@ -324,6 +324,69 @@ def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
     assert branches_at(raw, {'file':'macros.h', 'line':20}, limit=1)['records'][0]['function'] == 'parse'
 
 
+def test_branch_goals_require_exact_unambiguous_compiled_coordinates():
+    from fbv3.fuzz.seed_coverage import branch_observation
+    raw = json.loads(measurement(1)['export'])
+    goal = {'function':'parse','start':[2,1],'end':[2,9],'side':'true'}
+    observed = branch_observation(raw, {'file':'a.c','line':2}, goal)
+    assert observed['count'] == 0 and not observed['taken'] and observed['false_count'] == 1
+    assert observed['goal']['file_id'] == observed['goal']['expanded_file_id'] == 0
+    for invalid in ({**goal,'side':'both'}, {**goal,'start':[True,1]}, {**goal,'end':[1,1]},
+                    {**goal,'file_id':-1}, {**goal,'true_count':0}, {**goal,'function':'other'}):
+        with pytest.raises(ValueError, match='branch_goal'):
+            branch_observation(raw, {'file':'a.c','line':2}, invalid)
+    function = raw['data'][0]['functions'][0]
+    function['filenames'] += ['/src/macros.h','/src/macros.h']
+    function['branches'] += [[20,4,20,12,0,3,1,0,4], [20,4,20,12,4,0,2,0,4]]
+    macro = {'function':'parse','start':[20,4],'end':[20,12],'side':'true','file_id':1}
+    assert not branch_observation(raw, {'file':'macros.h','line':20}, macro)['taken']
+    assert branch_observation(raw, {'file':'macros.h','line':20}, {**macro,'file_id':2})['count'] == 4
+    raw['data'][0]['functions'].append(json.loads(measurement(0)['export'])['data'][0]['functions'][0])
+    with pytest.raises(ValueError, match='unambiguous'):
+        branch_observation(raw, {'file':'a.c','line':2}, goal)
+
+
+def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {'binary':'branch-goal'}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* source */\nx != 123\n' + '/* source */\n'*6)
+    parent = store.add_seed(b'parent',measurement(1))
+    child = store.add_seed(b'child',measurement(0))
+    session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
+    args = dict(target='a.c:2',condition='x != 123',description='select the missing true direction',
+                seed_sha256=parent,call_path=[],citations=['a.c:2'],kind='key_condition')
+    legacy = api.submit_context(session,**args)['context_id']
+    assert api.submit_context(session,**args,branch_goal=None)['context_id'] == legacy
+    result = api.submit_context(session,**args,
+        branch_goal={'function':'parse','start':[2,1],'end':[2,9],'side':'true'})
+    assert result['target_line_reached'] and not result['target_branch']['taken']
+    assert result['condition_status'] == 'unproven'
+    key = result['context_id']
+    goal = store.context(key)['branch_goal']
+    mutator = store.add_mutator(key,{'code':'def mutate(seed): return b"child"'})
+    observation = {'child_sha256':child,'target_branch':{'goal':goal,'parent_count':0,'child_count':1},
+                   'target_branch_newly_taken':True}
+    store.record_attempt(mutator,parent,observation)
+    assert store.summary()['gains'] == 1
+    restored = ContextStore(tmp_path/'continued',store.identity)
+    assert restored.restore_from(tmp_path)
+    assert restored.context(key)['branch_goal'] == goal
+    assert restored.branch_observation(child,{'file':'a.c','line':2},goal)['count'] == 1
+    assert store.publish(tmp_path/'published')['included_exports'] == 2
+    assert api.guidance_status(session)['recent_contexts'][-1]['branch_goal'] == goal
+    # The boolean remains internally consistent, but the actual LLVM count is 1.
+    observation['target_branch']['child_count'] = 42
+    with store.connect() as db:
+        db.execute('UPDATE attempts SET result=? WHERE mutator=?',(canonical(observation),mutator))
+    with pytest.raises(ValueError,match='branch count does not match'):
+        ContextStore(tmp_path/'invalid',store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError,match='branch count does not match'):
+        store.publish(tmp_path/'invalid-export')
+
+
 def test_macro_feature_upgrade_preserves_old_evidence_without_false_gains(tmp_path):
     from fbv3.directed.context import file_digest
     raw = json.loads(measurement()['export'])
@@ -659,9 +722,9 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,
     restored = ContextStore(tmp_path / "valid", store.identity)
     checked=[]
     original=module.verify_coverage_export
-    def verify(path,evidence,sha):
+    def verify(path,evidence,sha,**kwargs):
         checked.append(sha)
-        return original(path,evidence,sha)
+        return original(path,evidence,sha,**kwargs)
     monkeypatch.setattr(module,'verify_coverage_export',verify)
     assert restored.restore_from(tmp_path)
     restored.initialize(manifest)

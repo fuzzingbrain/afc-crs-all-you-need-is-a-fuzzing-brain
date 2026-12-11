@@ -720,8 +720,11 @@ file:line locations, not function names; query_call_graph gives checked location
 Query target="file:line" for exact branch counts, including unexecuted true/false
 sides in target_branches; each seed also gives
 the path to its complete compressed LLVM export.
-For an untaken branch, use coverage_frontier's source_expression and direction. A
-mutation that only repeats the already-covered side is not a solved blocker.
+For an untaken branch, use its source_expression and direction. Copy the exact
+function, start/end coordinates and expansion IDs from target_branches.records
+into submit_context's branch_goal and add side="true" or side="false". The
+worker then reports the measured parent and child counts for that direction.
+A mutation that only repeats the already-covered side is not a solved blocker.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Use direction="callers" to trace a deep target back toward a reached entry.

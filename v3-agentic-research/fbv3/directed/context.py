@@ -73,8 +73,8 @@ def copy_regular(source: Path, destination: Path, *, maximum: int | None = None,
                 output.write(data)
 
 
-def coverage_features(raw: bytes, evidence: dict, input_sha256: str) -> list[str]:
-    from fbv3.fuzz.seed_coverage import summarize
+def coverage_features(raw: bytes, evidence: dict, input_sha256: str, *, branch_checks=()) -> list[str]:
+    from fbv3.fuzz.seed_coverage import branch_observation, summarize
     if evidence.get("input_sha256", input_sha256) != input_sha256:
         raise ValueError("saved context coverage belongs to a different input")
     if digest(raw) != evidence["export_sha256"]:
@@ -85,12 +85,16 @@ def coverage_features(raw: bytes, evidence: dict, input_sha256: str) -> list[str
     if data.get("type") != "llvm.coverage.json.export" or summary != {
             "features": evidence["features"], "lines": evidence["lines"]}:
         raise ValueError("saved context coverage summary does not match its LLVM export")
+    for location, goal, expected in branch_checks:
+        observed = branch_observation(data, location, goal)
+        if expected is not None and observed["count"] != expected:
+            raise ValueError("saved target branch count does not match its LLVM export")
     return (summary if version == 2 else summarize(data, version=2))["features"]
 
 
-def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> list[str]:
+def verify_coverage_export(path: Path, evidence: dict, input_sha256: str, *, branch_checks=()) -> list[str]:
     with gzip.open(path, "rb") as stream:
-        return coverage_features(stream.read(), evidence, input_sha256)
+        return coverage_features(stream.read(), evidence, input_sha256, branch_checks=branch_checks)
 
 
 def witness_ids(body: dict) -> list[str]:
@@ -121,7 +125,7 @@ def verify_execution_identity(value: dict, manifest: dict, prefix: str) -> None:
         raise ValueError("saved " + prefix + " execution identity does not match its context")
 
 
-def verify_ledger(db, manifest=None) -> None:
+def verify_ledger(db, manifest=None) -> dict:
     """Validate content-addressed definitions before they can be restored or cited."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"seeds", "contexts", "mutators", "attempts"}.issubset(tables):
@@ -133,22 +137,46 @@ def verify_ledger(db, manifest=None) -> None:
             evidence = json.loads(text)
             if "runtime" in evidence:
                 verify_execution_identity(evidence["runtime"],manifest,"coverage")
-        for table in ("attempts", "attempt_errors"):
-            if table in tables:
-                for text, in db.execute("SELECT result FROM " + table):
-                    result = json.loads(text)
-                    if "sanitizer_runtime" in result:
-                        verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
     witness_references(db)
     contexts = {key: checked_definition(body,key,"context definition")
                 for key, body in db.execute("SELECT id,body FROM contexts")}
+    branch_checks = {}
     for key, body in contexts.items():
         if body.get("parent_context_id") and body["parent_context_id"] not in contexts:
             raise ValueError("saved context prerequisite is missing")
         if body.get("seed_sha256") and db.execute("SELECT 1 FROM seeds WHERE hash=?", (body["seed_sha256"],)).fetchone() is None:
             raise ValueError("saved context evidence seed is missing")
+        if "branch_goal" in body:
+            from fbv3.fuzz.seed_coverage import normalize_branch_goal
+            if not body.get("seed_sha256") or normalize_branch_goal(body["branch_goal"]) != body["branch_goal"]:
+                raise ValueError("saved context branch identity is invalid")
+            branch_checks.setdefault(body["seed_sha256"], []).append((body["location"], body["branch_goal"], None))
+    mutator_contexts = {}
     for key, context, body in db.execute("SELECT id,context_id,body FROM mutators"):
         checked_definition(body,key,"context mutator",context + "\0")
+        mutator_contexts[key] = context
+    for table in ("attempts", "attempt_errors"):
+        if table not in tables:
+            continue
+        for mutator, parent, text in db.execute("SELECT mutator,parent,result FROM " + table):
+            result = json.loads(text)
+            if manifest is not None and "sanitizer_runtime" in result:
+                verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
+            if "target_branch" not in result:
+                if "target_branch_newly_taken" in result:
+                    raise ValueError("saved mutation branch observation is missing")
+                continue
+            branch = result["target_branch"]
+            context = contexts[mutator_contexts[mutator]]
+            counts = [branch.get("parent_count"), branch.get("child_count")] if isinstance(branch,dict) else []
+            if (len(counts) != 2 or any(type(count) is not int or count < 0 for count in counts)
+                    or branch.get("goal") != context.get("branch_goal") or "branch_goal" not in context
+                    or result.get("target_branch_newly_taken") is not (counts[0] == 0 and counts[1] > 0)):
+                raise ValueError("saved mutation branch observation is invalid")
+            for sha, count in ((parent, counts[0]), (result.get("child_sha256", ""), counts[1])):
+                if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone() is None:
+                    raise ValueError("saved mutation branch observation lacks measured input")
+                branch_checks.setdefault(sha, []).append((context["location"], context["branch_goal"], count))
     if "exploration_attempts" in tables:
         for key, seed, body in db.execute("SELECT id,seed,body FROM exploration_attempts"):
             decoded = checked_definition(body,key,"exploration attempt")
@@ -163,6 +191,7 @@ def verify_ledger(db, manifest=None) -> None:
                     or decoded.get("target_line_reached") is not location_hit(evidence, decoded["target"])
                     or decoded.get("condition_status") != "unproven"):
                 raise ValueError("saved exploration coverage does not match its measured seed")
+    return branch_checks
 
 
 class ContextStore:
@@ -283,7 +312,7 @@ class ContextStore:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
                     src.backup(dst, pages=128, progress=lambda *args: remaining_timeout(1, deadline, stopped))
                     remaining_timeout(1, deadline, stopped)
-                    verify_ledger(dst,original_manifest)
+                    branch_checks = verify_ledger(dst,original_manifest)
                     witnesses = witness_references(dst)
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
@@ -307,7 +336,8 @@ class ContextStore:
                             if file_digest(copied_input) != sha:
                                 raise ValueError("saved context input was modified")
                             copy_regular(export, copied_export, deadline=deadline, stopped=stopped)
-                            features = verify_coverage_export(copied_export, json.loads(evidence), sha)
+                            features = verify_coverage_export(copied_export, json.loads(evidence), sha,
+                                                              branch_checks=branch_checks.get(sha, ()))
                             remaining_timeout(1, deadline, stopped)
                             dst.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
                             restored_seeds.add(sha)
@@ -429,6 +459,13 @@ class ContextStore:
 
     def branch_evidence(self, sha: str, location: dict) -> dict:
         from fbv3.fuzz.seed_coverage import branches_at
+        return branches_at(self._seed_export(sha), location)
+
+    def branch_observation(self, sha: str, location: dict, goal: dict) -> dict:
+        from fbv3.fuzz.seed_coverage import branch_observation
+        return branch_observation(self._seed_export(sha), location, goal)
+
+    def _seed_export(self, sha: str) -> dict:
         seed = self.seed(sha)
         if seed is None:
             raise ValueError("branch evidence requires a measured input")
@@ -436,7 +473,7 @@ class ContextStore:
             raw = stream.read()
         if digest(raw) != seed["evidence"]["export_sha256"]:
             raise ValueError("saved context coverage was modified")
-        return branches_at(json.loads(raw), location)
+        return json.loads(raw)
 
     def add_context(self, body: dict) -> str:
         text = canonical(body)
@@ -605,7 +642,8 @@ class ContextStore:
         return {"selection_scope":"most_recent_256", "attempts":[item for _, item in ranked[:max(1,min(20,limit))]]}
 
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
-        gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
+        gained = bool(result.get("new_features") or result.get("target_line_newly_reached")
+                      or result.get("target_branch_newly_taken") or result.get("crashed"))
         failed = bool(result.get("error"))
         with self.connect() as db:
             if failed and result.get("error_kind") == "infrastructure":
@@ -655,7 +693,7 @@ class ContextStore:
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
-                verify_ledger(target,manifest)
+                branch_checks = verify_ledger(target,manifest)
                 witnesses = witness_references(target)
                 with target:
                     self._initialize_schema(target)
@@ -690,7 +728,7 @@ class ContextStore:
                 (destination / "exports").mkdir(exist_ok=True)
                 copied_export = destination / "exports" / export.name
                 copy_regular(export, copied_export)
-                verify_coverage_export(copied_export, evidence, sha)
+                verify_coverage_export(copied_export, evidence, sha, branch_checks=branch_checks.get(sha, ()))
                 exports += 1
         from fbv3.fuzz.reach_witness import copy as copy_witness
         for key, seed in witnesses.items():

@@ -176,7 +176,8 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
         "note": "Only independently measured inputs appear here. Line coverage does not establish a vulnerability condition."}
 
 
-def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind, parent_context_id=""):
+def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind,
+                   parent_context_id="", branch_goal=None):
     store = store_for(server)
     if kind not in ("sink", "path", "key_condition") or not condition.strip() or not description.strip():
         raise ValueError("give a context kind, concrete condition and description")
@@ -193,9 +194,13 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
         "seed_sha256": seed_sha256, "call_path": [location(server, item) for item in call_path],
         "citations": cited, "kind": kind, "vh_id": server.CTX.get("vh_id", ""),
         "origin": origin(server), "condition_status": "unproven", "parent_context_id": parent_context_id}
+    observed = None
+    if branch_goal is not None:
+        observed = store.branch_observation(seed_sha256, body["location"], branch_goal)
+        body["branch_goal"] = observed["goal"]
     key = store.add_context(body)
     return {"ok": True, "context_id": key, "target_line_reached": seed_coverage.location_hit(seed["evidence"], body["location"]),
-            "condition_status": "unproven"}
+            "condition_status": "unproven", **({"target_branch":observed} if observed is not None else {})}
 
 
 def submit_mutator(server, context_id, code, dataflow_trace):
@@ -304,7 +309,8 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
     return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(),
         "recent_contexts":[{"id":row["id"], "location":row.get("location"), "kind":row.get("kind", ""),
             "condition":row.get("condition", "")[:400], "seed_sha256":row.get("seed_sha256", ""),
-            "parent_context_id":row.get("parent_context_id", "")} for row in contexts[-20:]],
+            "parent_context_id":row.get("parent_context_id", ""),
+            **({"branch_goal":row["branch_goal"]} if "branch_goal" in row else {})} for row in contexts[-20:]],
         "mutators":[_mutator_summary(row) for row in store.mutators(include_paused=True)[:20]],
         "recent_exploration_attempts": exploration,
         "exploration_frontier":store.exploration_frontier()}

@@ -97,8 +97,7 @@ def merge_line_spans(spans) -> list[list[int]]:
     return merged
 
 
-def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
-    """Return raw LLVM counts per compiled function, including unexecuted sides."""
+def _branch_records(data: dict, location: dict) -> set[tuple]:
     selected, line = source_name(location["file"]), int(location["line"])
     records = set()
     for unit in data.get("data", []):
@@ -113,6 +112,47 @@ def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
                 if (0 <= file_id < len(files) and source_name(files[file_id]) == selected
                         and branch[0] <= line <= branch[2]):
                     records.add((str(function.get("name", "")), *map(int, branch[:8])))
+    return records
+
+
+def normalize_branch_goal(value: dict) -> dict:
+    """Identify one measured LLVM expression and requested direction."""
+    fields = {"function", "start", "end", "side", "file_id", "expanded_file_id"}
+    if (not isinstance(value, dict) or set(value) - fields
+            or not isinstance(value.get("function"), str) or not 1 <= len(value["function"]) <= 4096
+            or value.get("side") not in ("true", "false")):
+        raise ValueError("branch_goal needs the measured function, start, end, and true/false side")
+    for key in ("start", "end"):
+        coordinates = value.get(key)
+        if (not isinstance(coordinates, (list, tuple)) or len(coordinates) != 2
+                or any(type(item) is not int or item < 1 for item in coordinates)):
+            raise ValueError("branch_goal coordinates must be two positive LLVM line/column numbers")
+    if tuple(value["end"]) < tuple(value["start"]):
+        raise ValueError("branch_goal ends before it starts")
+    ids = {key:value.get(key, 0) for key in ("file_id", "expanded_file_id")}
+    if any(type(item) is not int or item < 0 for item in ids.values()):
+        raise ValueError("branch_goal expansion identities must be nonnegative integers")
+    return {"function":value["function"], "start":list(value["start"]), "end":list(value["end"]),
+            "side":value["side"], **ids}
+
+
+def branch_observation(data: dict, location: dict, goal: dict) -> dict:
+    goal = normalize_branch_goal(goal)
+    identity = (goal["function"], *goal["start"], *goal["end"], goal["file_id"], goal["expanded_file_id"])
+    matches = [item for item in _branch_records(data, location) if (*item[:5], *item[7:]) == identity]
+    if len(matches) != 1:
+        raise ValueError("branch_goal does not identify one unambiguous measured branch; copy its identity from read_seed_cov")
+    record = matches[0]
+    if min(record[5:7]) < 0:
+        raise ValueError("measured LLVM branch counts must be nonnegative")
+    count = record[5 if goal["side"] == "true" else 6]
+    return {"goal":goal, "true_count":record[5], "false_count":record[6], "count":count, "taken":count > 0}
+
+
+def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
+    """Return raw LLVM counts per compiled function, including unexecuted sides."""
+    selected, line = source_name(location["file"]), int(location["line"])
+    records = _branch_records(data, location)
     # A frequently expanded macro can have hundreds of compiled instances.
     # Put the instances executed by this input ahead of linked but idle code.
     ordered = sorted(records, key=lambda value:(not any(value[5:7]),value[1:5],value[0],value[7:],value[5:7]))

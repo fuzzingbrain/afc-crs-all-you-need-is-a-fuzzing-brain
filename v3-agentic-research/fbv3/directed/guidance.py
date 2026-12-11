@@ -320,7 +320,13 @@ class RuntimeGuidance:
                 result["new_features"] = measured["new_features"]
                 result["target_line_newly_reached"] = (seed_coverage.location_hit(measured["evidence"], context["location"])
                     and not seed_coverage.location_hit(parent["evidence"], context["location"]))
-            if result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"):
+                if "branch_goal" in context:
+                    before = self.store.branch_observation(parent["hash"], context["location"], context["branch_goal"])
+                    after = self.store.branch_observation(child, context["location"], context["branch_goal"])
+                    result["target_branch"] = {"goal":after["goal"], "parent_count":before["count"], "child_count":after["count"]}
+                    result["target_branch_newly_taken"] = after["taken"] and not before["taken"]
+            if (result.get("new_features") or result.get("target_line_newly_reached")
+                    or result.get("target_branch_newly_taken") or result.get("crashed")):
                 destination = self.run._poc_corpus() if result.get("crashed") else self.ws.path("fuzz/global/corpus")
                 destination.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
