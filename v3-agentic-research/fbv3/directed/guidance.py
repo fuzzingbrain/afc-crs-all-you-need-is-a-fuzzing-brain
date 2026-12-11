@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import random
 import re
 import shutil
+import stat
 import threading
 import time
 import uuid
@@ -192,19 +194,20 @@ class RuntimeGuidance:
     def _sample(self):
         corpus = self.ws.path("fuzz/global/corpus")
         candidates = []
-        for path in corpus.iterdir():
-            try:
-                if path.is_symlink() or not path.is_file():
+        with os.scandir(corpus) as entries:
+            for entry in entries:
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except OSError:
                     continue
-                info = path.stat()
-            except OSError:
-                continue
-            stamp = (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-            retry = self._measurement_retries.get(path.name)
-            if retry and retry[0] == stamp and (retry[1] >= INFRASTRUCTURE_RETRIES or retry[2] > time.monotonic()):
-                continue
-            if info.st_size <= MAX_INPUT and self._seen.get(path.name) != stamp:
-                candidates.append((info.st_mtime_ns, path.name, stamp))
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                stamp = (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                retry = self._measurement_retries.get(entry.name)
+                if retry and retry[0] == stamp and (retry[1] >= INFRASTRUCTURE_RETRIES or retry[2] > time.monotonic()):
+                    continue
+                if info.st_size <= MAX_INPUT and self._seen.get(entry.name) != stamp:
+                    candidates.append((info.st_mtime_ns, entry.name, stamp))
         pending = deque(sorted(candidates))
         for _ in range(min(len(pending), self.run.cfg.context_seed_batch)):
             if self._left() < 5:
