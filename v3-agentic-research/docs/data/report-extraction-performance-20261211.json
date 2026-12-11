@@ -1,0 +1,158 @@
+{
+  "classification": "alternating exact-real-report extraction on the same Windows-mounted filesystem; all extracted entries independently rehashed",
+  "archive_sha256": "828bd1028cdbc5fbdf489e31c5b3f282b76a23156d331af4116035631ab2f86d",
+  "initial_control": {
+    "completed": "before repetition 1",
+    "interrupted": "unfinished after repetition 1",
+    "reason": "move independent post-timing hash verification to eight workers and retain outputs within the authorized time window"
+  },
+  "runs": [
+    {
+      "repetition": 1,
+      "arm": "before",
+      "seconds": 152.22192362998612,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+        "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "arm": "after",
+      "retained_output": "/mnt/d/fbv3-research/ctxfuzz-20261210/report-extraction-performance-v2/1-after",
+      "seconds": 83.31902863498544,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+        "code_revision": "09681bca81d7ffcff3862874cd0482e84b4f88a4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "arm": "after",
+      "retained_output": "/mnt/d/fbv3-research/ctxfuzz-20261210/report-extraction-performance-v2/2-after",
+      "seconds": 84.85038749899832,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+        "code_revision": "09681bca81d7ffcff3862874cd0482e84b4f88a4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "arm": "before",
+      "retained_output": "/mnt/d/fbv3-research/ctxfuzz-20261210/report-extraction-performance-v2/2-before",
+      "seconds": 144.1838129890093,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+        "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    {
+      "repetition": 3,
+      "arm": "before",
+      "retained_output": "/mnt/d/fbv3-research/ctxfuzz-20261210/report-extraction-performance-v2/3-before",
+      "seconds": 144.90647158998763,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+        "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    {
+      "repetition": 3,
+      "arm": "after",
+      "retained_output": "/mnt/d/fbv3-research/ctxfuzz-20261210/report-extraction-performance-v2/3-after",
+      "seconds": 85.59070723602781,
+      "verified_entries": 8074,
+      "regular_files": 8051,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+        "code_revision": "09681bca81d7ffcff3862874cd0482e84b4f88a4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    }
+  ],
+  "median_seconds": {
+    "before": 144.90647158998763,
+    "after": 84.85038749899832
+  },
+  "archive": {
+    "entries": 8075,
+    "regular_files": 8051,
+    "uncompressed_bytes": 27389990
+  },
+  "timing_scope": "_extract only; directory enumeration and complete independent file hashing occur after timing",
+  "procedures": {
+    "fbv3-report-extraction-performance.py": "b92fc393e6d82d317de5ddd9d47cc9a054e2ef6fe34967d8e0223feeb1e919b7",
+    "fbv3-report-extraction-performance-v2.py": "1c0de39651c98ee9a77fda8d5a507b600d282dcc92a25e690e24583ed5d37179",
+    "fbv3-report-extraction-performance-finish.py": "faa333658bd58d7ae86512f080668333c166b96bdb9f0b9a3b6e6f0cb06a2ba0"
+  },
+  "median_reduction_percent": 41.44472184852985
+}

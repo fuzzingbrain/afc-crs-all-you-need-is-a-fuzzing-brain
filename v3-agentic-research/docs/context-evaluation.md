@@ -526,6 +526,14 @@ without an ownership repair, matching the normal launcher's user model.
 The [current native doctor](data/native-doctor-acceptance-v2-20261211.json)
 also passed all 11 checks on the same final code fingerprint, including a new
 sanitizer/libFuzzer compile/run and the existing Qwen4 tool-call round trip.
+A [three-pair extraction comparison](data/report-extraction-performance-20261211.json)
+then used the same real 8,075-entry inih archive and Windows-mounted output
+filesystem. Avoiding repeated parent-directory creation reduced median
+extraction time from 144.91 to 84.85 seconds (41.4%). Every retained file was
+independently checked against the archive manifest after timing. The initial
+unfinished second trial is retained; later checks used eight hashing workers
+and kept their extracted outputs. Both implementations still performed the
+same archive-layout, link, and destination-filesystem validation.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.
