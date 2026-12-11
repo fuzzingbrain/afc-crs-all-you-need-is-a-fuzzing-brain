@@ -408,6 +408,13 @@ def exploration_text(target: dict) -> str:
         label += f" · {work['coverage_pushes']} coverage pass(es)"
     if state == "paused":
         label += f" · {work.get('stagnant_rounds', 0)} without new coverage"
+    context = target.get("context_guidance") or {}
+    if label and context.get("mutators"):
+        label += f" · {context.get('attempts', 0)} mutation trials, {context.get('gains', 0)} measured gains"
+        if paused := (context.get("mutator_states") or {}).get("paused"):
+            label += f" · {paused} mutator(s) paused"
+        if state in ("ready", "measuring", "paused") and work.get("context_repair_pending"):
+            label += " · mutator repair pending"
     replay = work.get("corpus_replay") or {}
     if label and type(replay.get("selected")) is int and type(replay.get("available")) is int:
         if replay["selected"] < replay["available"]:

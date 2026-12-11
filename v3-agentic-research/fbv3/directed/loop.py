@@ -745,11 +745,12 @@ class DirectedRun:
                                                          "pending_poc", "generating_poc"))
         left = self._left()
         from fbv3.display import time_progress
-        logger.info("%s: time %s | %d/%d functions, %d VH (%d open), %d PoC, %d crash, %dm%02ds left",
+        logger.info("%s: time %s | %d/%d functions, %d VH (%d open), %d PoC, %d crash, %dm%02ds left%s",
                     self.lg.name, time_progress(left, self._stage_budget), len(self._analysed_fns), len(self._queued_fns), len(vhs), open_vhs,
                     sum(1 for v in vhs if v["poc_status"] == "crashed"),
                     self._monitor.new_crashes if self._monitor else 0,
-                    int(max(0.0, left)) // 60, int(max(0.0, left)) % 60)
+                    int(max(0.0, left)) // 60, int(max(0.0, left)) % 60,
+                    f" ({len(self._previously_analysed_fns)} prior analyses reused)" if self._previously_analysed_fns else "")
 
     def _save_progress(self, *, final: dict | None = None) -> None:
         rows = self._fn_rows
