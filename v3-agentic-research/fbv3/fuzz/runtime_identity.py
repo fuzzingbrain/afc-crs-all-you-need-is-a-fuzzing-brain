@@ -11,6 +11,21 @@ from fbv3.triage import bundle_fingerprint, sha256
 FORMAT = "fbv3-target-runtime-v1"
 
 
+def verify(directory: Path, binary: str, *, binary_sha256: str, runtime_sha256: str = "",
+           deadline=None, label: str = "target") -> dict:
+    """Check the actual runtime before accepting a new execution observation."""
+    if not binary or Path(binary).name != binary or "\\" in binary:
+        raise ValueError("runtime verification needs one executable name")
+    if sha256(directory / binary, deadline=deadline) != binary_sha256:
+        raise ValueError(label + " binary changed")
+    result = {"binary_sha256":binary_sha256}
+    if runtime_sha256:
+        if bundle_fingerprint(directory, deadline=deadline) != runtime_sha256:
+            raise ValueError(label + " runtime changed")
+        result["runtime_sha256"] = runtime_sha256
+    return result
+
+
 def record(workspace: Path, binary: str, *, deadline=None) -> dict:
     value = {"format": FORMAT, "binary": binary, "builds": {}}
     for kind in ("address", "coverage"):

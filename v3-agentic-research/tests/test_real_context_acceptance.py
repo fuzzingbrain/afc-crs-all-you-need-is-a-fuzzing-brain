@@ -65,6 +65,7 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
         guidance = run._context_guidance
         assert guidance.manifest["sanitizer"] == sanitizer
         measured = guidance.measure(bytes.fromhex(case["seed_hex"]))
+        assert measured["evidence"]["runtime"] == run._runtime_identity["builds"]["coverage"]
         session = run.ws.path("sessions/targeted-acceptance")
         session.mkdir(parents=True)
         monkeypatch.setattr(server, "CTX", {**run._ctx(), "session_id":"targeted-acceptance",

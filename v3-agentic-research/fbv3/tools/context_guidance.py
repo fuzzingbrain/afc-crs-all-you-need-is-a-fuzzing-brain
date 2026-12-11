@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from collections import deque
 from pathlib import Path
 
@@ -59,6 +60,8 @@ def origin(server) -> dict:
 
 
 def ensure_seed(server, store, data: bytes):
+    from fbv3.budget import remaining_timeout
+    from fbv3.fuzz.runtime_identity import verify
     sha = store.stage_input(data)
     prior = store.seed(sha)
     if prior:
@@ -69,9 +72,13 @@ def ensure_seed(server, store, data: bytes):
             result = server._dexec(argv, timeout=timeout)
             return subprocess.CompletedProcess(argv, result["exit_code"], result["stdout"].encode(), result["stderr"].encode())
     binary = server.CTX["coverage_bin"]
-    manifest = json.loads((store.root / "manifest.json").read_text())
-    if file_digest(server._to_host(binary)) != manifest["coverage_sha256"]:
-        raise ValueError("coverage binary changed; restart guidance with its new identity")
+    manifest = store.manifest()
+    target = server._to_host(binary)
+    deadline = time.monotonic() + server._tool_timeout(40)
+    arguments = {"binary_sha256":manifest["coverage_sha256"],
+        "runtime_sha256":manifest.get("coverage_runtime_sha256", ""),
+        "deadline":deadline, "label":"coverage"}
+    runtime = verify(target.parent,target.name,**arguments)
     workspace = SessionWorkspace()
     if image := server.CTX.get("context_coverage_image"):
         from fbv3.fuzz.isolated_coverage import IsolatedCoverage
@@ -80,11 +87,11 @@ def ensure_seed(server, store, data: bytes):
             int(server.CTX.get("probe_pids", 512)), server.CTX.get("session_id", ""))
     measured, error = seed_coverage.measure(workspace, binary=binary,
         input_path=server._to_container(store.input_path(sha)), expected_input_sha256=sha,
-        timeout_s=server._tool_timeout(40))
+        timeout_s=remaining_timeout(40,deadline))
     if error:
         raise ValueError(error)
-    if file_digest(server._to_host(binary)) != manifest["coverage_sha256"]:
-        raise ValueError("coverage binary changed during measurement")
+    verify(target.parent,target.name,**arguments)
+    measured["evidence"]["runtime"] = runtime
     store.add_seed(data, measured)
     return store.seed(sha)
 
@@ -109,7 +116,7 @@ def coverage_summary(evidence, selected=None):
         if remaining and merged:
             lines[name] = merged[:remaining]
             remaining -= len(lines[name])
-    return {**{k: evidence[k] for k in ("measured_at", "duration_s", "export_sha256") if k in evidence},
+    return {**{k: evidence[k] for k in ("measured_at", "duration_s", "export_sha256", "runtime") if k in evidence},
             "summary_version":evidence.get("summary_version", 1),
             "feature_counts": counts, "lines": lines, "lines_complete": complete,
             "line_scope": selected["file"] if selected else "project",

@@ -94,6 +94,76 @@ def test_context_rejects_coverage_bound_to_another_input(tmp_path):
     assert not store.seeds()
 
 
+@pytest.mark.parametrize("route", ["worker", "tool"])
+@pytest.mark.parametrize("changed", ["", "before_library", "during_library", "before_binary", "during_binary"])
+def test_exact_measurement_checks_the_complete_runtime_before_publication(tmp_path, monkeypatch, route, changed):
+    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.fuzz import runtime_identity, seed_coverage
+    from fbv3.tools import context_guidance
+    runtime = tmp_path / "out/coverage"
+    runtime.mkdir(parents=True)
+    binary, library = runtime / "fuzz", runtime / "libparser.so"
+    binary.write_bytes(b"original executable")
+    library.write_bytes(b"original dependency")
+    saved = runtime_identity.record(tmp_path,"fuzz")["builds"]["coverage"]
+    manifest = {"coverage_sha256":saved["binary_sha256"], "coverage_runtime_sha256":saved["runtime_sha256"]}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    selected = binary if changed.endswith("binary") else library
+    if changed.startswith("before"):
+        selected.write_bytes(b"changed runtime")
+    measured = []
+    def run(*args, **kwargs):
+        measured.append(True)
+        if changed.startswith("during"):
+            selected.write_bytes(b"changed runtime")
+        return measurement(), ""
+    monkeypatch.setattr(seed_coverage,"measure",run)
+    host = lambda value:tmp_path / value.removeprefix("/ws/")
+    if route == "worker":
+        worker = RuntimeGuidance.__new__(RuntimeGuidance)
+        worker.ws = SimpleNamespace(root=tmp_path,to_host=host,to_container=str)
+        worker.store,worker.manifest = store,manifest
+        worker.run = SimpleNamespace(lg=SimpleNamespace(binary="fuzz"))
+        worker._left = lambda:100
+        execute = lambda:worker.measure(b"input")
+    else:
+        server = SimpleNamespace(CTX={"coverage_bin":"/ws/out/coverage/fuzz"},
+            _ws_root=lambda:tmp_path,_to_host=host,_to_container=str,_tool_timeout=lambda limit:limit)
+        execute = lambda:context_guidance.ensure_seed(server,store,b"input")
+    if changed:
+        with pytest.raises(ValueError,match="coverage (binary|runtime) changed"):
+            execute()
+        assert not store.seeds()
+        assert store.input_path(digest(b"input")).read_bytes() == b"input"
+        assert bool(measured) == changed.startswith("during")
+    else:
+        assert execute()["evidence"]["runtime"] == saved
+        assert store.seed(digest(b"input"))["evidence"]["runtime"] == saved
+
+
+def test_measurement_runtime_identity_is_checked_on_insert_restore_and_export(tmp_path):
+    manifest = {"coverage_sha256":digest(b"binary"),"coverage_runtime_sha256":digest(b"runtime")}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    value = measurement()
+    value["evidence"]["runtime"] = {"binary_sha256":manifest["coverage_sha256"],
+                                  "runtime_sha256":digest(b"different runtime")}
+    with pytest.raises(ValueError,match="execution identity"):
+        store.add_seed(b"input",value)
+    value["evidence"]["runtime"]["runtime_sha256"] = manifest["coverage_runtime_sha256"]
+    sha = store.add_seed(b"input",value)
+    assert ContextStore(tmp_path/"accepted",store.identity).restore_from(tmp_path)
+    value["evidence"]["runtime"]["runtime_sha256"] = digest(b"modified runtime")
+    with store.connect() as db:
+        db.execute("UPDATE seeds SET evidence=? WHERE hash=?",(canonical(value["evidence"]),sha))
+    with pytest.raises(ValueError,match="execution identity"):
+        ContextStore(tmp_path/"rejected",store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError,match="execution identity"):
+        store.publish(tmp_path/"published",[sha])
+    assert not (tmp_path/"published").exists()
+
+
 def test_line_only_seed_selection_preserves_real_coverage_and_full_evidence(tmp_path):
     manifest={'binary':'compact-selection'}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
@@ -1034,6 +1104,47 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     assert result["context_id"] == context_id and store.input_path(result["child_sha256"]).is_file()
     store.record_attempt(mutator_id, parent, result)
     assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
+
+
+@pytest.mark.parametrize("changed", ["before", "during"])
+def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_path, changed):
+    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.fuzz.runtime_identity import record
+    runtime = tmp_path / "out/address"
+    runtime.mkdir(parents=True)
+    (runtime / "fuzz").write_bytes(b"original executable")
+    library = runtime / "libparser.so"
+    library.write_bytes(b"original shared code")
+    saved = record(tmp_path,"fuzz")["builds"]["address"]
+    manifest = {"sanitizer_sha256":saved["binary_sha256"],"sanitizer_runtime_sha256":saved["runtime_sha256"]}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"input",measurement())
+    context = store.add_context({"location":{"file":"a.c","line":2}})
+    store.add_mutator(context,{"code":"def mutate(seed): return seed + b'!'"})
+    (tmp_path / "coverage").mkdir()
+    replayed = []
+    def execute(argv, **kwargs):
+        if argv[0] == "python3":
+            Path(argv[-1]).write_bytes(b"input!")
+            return subprocess.CompletedProcess(argv,0,b'{"ok":true}',b'')
+        replayed.append(True)
+        library.write_bytes(b"changed shared code")
+        return subprocess.CompletedProcess(argv,1,b'',b'ERROR: AddressSanitizer: heap-buffer-overflow')
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda value:tmp_path/value,to_container=str,
+        to_host=lambda value:tmp_path/value.removeprefix("/ws/"),exec=execute)
+    worker.store,worker.manifest,worker.afl_target = store,manifest,False
+    worker._left = lambda:100
+    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
+        _monitor=SimpleNamespace(handle=lambda *args,**kwargs:pytest.fail("changed runtime promoted a crash")))
+    if changed == "before":
+        library.write_bytes(b"changed shared code")
+    result = worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
+    assert result["error_kind"] == "infrastructure" and result["phase"] == "sanitizer_replay"
+    assert result["error"] == "sanitizer runtime changed" and "crashed" not in result
+    assert bool(replayed) == (changed == "during")
+    assert store.input_path(result["child_sha256"]).read_bytes() == b"input!"
 
 
 def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp_path):

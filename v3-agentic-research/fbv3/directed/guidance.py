@@ -167,20 +167,25 @@ class RuntimeGuidance:
         return 0 if self.stop.is_set() else min(self.run._left(), self._tick_deadline - time.monotonic())
 
     def measure(self, data):
+        from fbv3.budget import remaining_timeout
+        from fbv3.fuzz.runtime_identity import verify
         sha = self.store.stage_input(data)
         prior = self.store.seed(sha)
         if prior:
             return {**prior, "new_features": 0}
         binary = "/ws/out/coverage/" + self.run.lg.binary
-        if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
-            raise ValueError("coverage binary changed")
+        deadline = time.monotonic() + max(0,min(40,self._left()))
+        arguments = {"binary_sha256":self.manifest["coverage_sha256"],
+            "runtime_sha256":self.manifest.get("coverage_runtime_sha256", ""),
+            "deadline":deadline, "label":"coverage"}
+        runtime = verify(self.ws.to_host(binary).parent,self.run.lg.binary,**arguments)
         result, error = seed_coverage.measure(getattr(self, "measurement_ws", self.ws), binary=binary,
             input_path=self.ws.to_container(self.store.input_path(sha)), expected_input_sha256=sha,
-            timeout_s=max(5, min(40, int(self._left()))))
+            timeout_s=remaining_timeout(40,deadline))
         if error:
             raise ValueError(error)
-        if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
-            raise ValueError("coverage binary changed during measurement")
+        verify(self.ws.to_host(binary).parent,self.run.lg.binary,**arguments)
+        result["evidence"]["runtime"] = runtime
         _, added = self.store.add_seed_with_delta(data, result)
         return {**self.store.seed(sha), "new_features": added}
 
@@ -277,13 +282,20 @@ class RuntimeGuidance:
                 return {**result, "unchanged": True}
             phase = "sanitizer_replay"
             target = "/ws/out/address/" + self.run.lg.binary
-            if file_digest(self.ws.to_host(target)) != self.manifest["sanitizer_sha256"]:
-                raise ValueError("sanitizer binary changed")
+            from fbv3.budget import remaining_timeout
+            from fbv3.fuzz.runtime_identity import verify
+            deadline = time.monotonic() + max(0,self._left())
+            arguments = {"binary_sha256":self.manifest["sanitizer_sha256"],
+                "runtime_sha256":self.manifest.get("sanitizer_runtime_sha256", ""),
+                "deadline":deadline, "label":"sanitizer"}
+            runtime = verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
             input_path = self.ws.to_container(self.store.input_path(child))
             argv = [target, input_path] if self.afl_target else [target, "-runs=1", input_path]
             proc = self.ws.exec(argv,
-                timeout=max(1, min(self.run.cfg.per_input_timeout_s + 5, int(self._left()))),
+                timeout=remaining_timeout(self.run.cfg.per_input_timeout_s+5,deadline),
                 env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
+            verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
+            result["sanitizer_runtime"] = runtime
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)

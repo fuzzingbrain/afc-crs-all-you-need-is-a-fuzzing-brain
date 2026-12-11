@@ -113,13 +113,32 @@ def witness_references(db) -> dict[str, str]:
     return references
 
 
-def verify_ledger(db) -> None:
+def verify_execution_identity(value: dict, manifest: dict, prefix: str) -> None:
+    expected = {"binary_sha256":manifest.get(prefix + "_sha256")}
+    if isinstance(value,dict) and "runtime_sha256" in value:
+        expected["runtime_sha256"] = manifest.get(prefix + "_runtime_sha256")
+    if value != expected or not expected["binary_sha256"]:
+        raise ValueError("saved " + prefix + " execution identity does not match its context")
+
+
+def verify_ledger(db, manifest=None) -> None:
     """Validate content-addressed definitions before they can be restored or cited."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"seeds", "contexts", "mutators", "attempts"}.issubset(tables):
         raise ValueError("saved context evidence is missing required tables")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("saved context evidence has broken references")
+    if manifest is not None:
+        for text, in db.execute("SELECT evidence FROM seeds"):
+            evidence = json.loads(text)
+            if "runtime" in evidence:
+                verify_execution_identity(evidence["runtime"],manifest,"coverage")
+        for table in ("attempts", "attempt_errors"):
+            if table in tables:
+                for text, in db.execute("SELECT result FROM " + table):
+                    result = json.loads(text)
+                    if "sanitizer_runtime" in result:
+                        verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
     witness_references(db)
     contexts = {key: checked_definition(body,key,"context definition")
                 for key, body in db.execute("SELECT id,body FROM contexts")}
@@ -156,6 +175,12 @@ class ContextStore:
             raise ValueError("context state leaves its workspace")
         self.identity = identity
         self.path = self.root / "evidence.sqlite3"
+
+    def manifest(self) -> dict:
+        value = json.loads((self.root / "manifest.json").read_text())
+        if digest(canonical(value).encode()) != self.identity:
+            raise ValueError("saved context manifest was modified")
+        return value
 
     @contextmanager
     def connect(self):
@@ -226,9 +251,7 @@ class ContextStore:
         if self.root.exists() or not previous.path.is_file():
             return False
         remaining_timeout(1, deadline, stopped)
-        original_manifest = json.loads((previous.root / "manifest.json").read_text())
-        if digest(canonical(original_manifest).encode()) != previous.identity:
-            raise ValueError("saved context manifest was modified")
+        original_manifest = previous.manifest()
         target_manifest = original_manifest if manifest is None else manifest
         if digest(canonical(target_manifest).encode()) != self.identity:
             raise ValueError("restored context manifest does not match its identity")
@@ -260,7 +283,7 @@ class ContextStore:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
                     src.backup(dst, pages=128, progress=lambda *args: remaining_timeout(1, deadline, stopped))
                     remaining_timeout(1, deadline, stopped)
-                    verify_ledger(dst)
+                    verify_ledger(dst,original_manifest)
                     witnesses = witness_references(dst)
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
@@ -345,6 +368,8 @@ class ContextStore:
             raise ValueError("coverage evidence belongs to a different input")
         if digest(raw) != measurement["evidence"]["export_sha256"]:
             raise ValueError("coverage export digest mismatch")
+        if "runtime" in measurement["evidence"]:
+            verify_execution_identity(measurement["evidence"]["runtime"],self.manifest(),"coverage")
         features = coverage_features(raw, measurement["evidence"], sha)
         from fbv3.locks import file_lock
         with file_lock(self.root / ".seed-write.lock", "save seed evidence", wait_s=30):
@@ -626,10 +651,11 @@ class ContextStore:
 
     def _publish_into(self, destination: Path, extra_inputs) -> dict:
         destination.mkdir(parents=True, exist_ok=True)
+        manifest = self.manifest()
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
-                verify_ledger(target)
+                verify_ledger(target,manifest)
                 witnesses = witness_references(target)
                 with target:
                     self._initialize_schema(target)
@@ -666,9 +692,6 @@ class ContextStore:
                 copy_regular(export, copied_export)
                 verify_coverage_export(copied_export, evidence, sha)
                 exports += 1
-        manifest = json.loads((self.root / "manifest.json").read_text())
-        if digest(canonical(manifest).encode()) != self.identity:
-            raise ValueError("context report manifest was modified")
         from fbv3.fuzz.reach_witness import copy as copy_witness
         for key, seed in witnesses.items():
             copy_witness(self.root / "reach-witnesses", destination / "reach-witnesses", key,

@@ -49,6 +49,9 @@ inputs, cited debugger records and logs, witnessed native selections, and their 
 while preserving the original evidence database.
 Version 1 ledgers migrate only when their original identity and both retained
 runtime trees match. New runs also check their recorded runtime hashes.
+New exact-input measurements and mutation replays verify the executable and
+recorded runtime bundle both before and after execution. A changed dependency
+remains an infrastructure failure; it cannot add coverage or promote a crash.
 Restoration rebuilds the current feature index during that same verification
 pass and obeys the directed-stage deadline. An interrupted copy is discarded;
 the previous ledger remains available for another continuation. Live context,
