@@ -1,0 +1,23 @@
+{
+  "classification": "actual running Qwen writer live page in desktop and phone Chromium",
+  "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-followup-v1",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+    "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "files": {
+    "desktop.png": "463ccae680347fedc59b3188ef3472a2fdda97d6b65a7d21232d1f14c37cccc4",
+    "live-snapshot.html": "d00475ead54cc3f94ca7eb7881d5ea7b1cb47dc26efd41cbc9e7729f2d50377f",
+    "mobile.png": "7eb518465d14abc4922df1f6f7b6f7977966a8ea5d7b5fd09191907d2aa6f949"
+  }
+}

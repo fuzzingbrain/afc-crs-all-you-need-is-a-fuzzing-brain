@@ -461,6 +461,9 @@ compile/run and the existing Qwen4 streaming round trip.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.
+The later [active-campaign browser check](data/context-active-browser-20261211.json)
+opened the actual running writer's live page and verified its current agent,
+seven reused analyses, mutation counters, and phone-width layout.
 The [Windows PowerShell 5.1 check](data/windows-powershell-acceptance-20261211.json)
 accepted the launcher syntax. Actual execution from the WSL UNC checkout was
 blocked by the machine's unsigned-script policy; that policy was left intact,
