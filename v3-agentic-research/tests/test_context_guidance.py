@@ -1239,6 +1239,45 @@ def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(t
     assert worker._measurement_retries == {} and worker._measurement_errors == 3
 
 
+@pytest.mark.parametrize("replacement", ["symlink", "fifo", "oversized"])
+def test_context_sampling_bounds_a_file_replaced_after_enumeration(tmp_path, replacement):
+    from fbv3.directed.context import MAX_INPUT
+    from fbv3.directed.guidance import RuntimeGuidance
+    if replacement == "fifo" and not hasattr(os, "mkfifo"):
+        pytest.skip("named pipes are unavailable")
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    seed = corpus / "input"
+    seed.write_bytes(b"original")
+    outside = tmp_path / "other-input"
+    outside.write_bytes(b"must not be measured")
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    measured = []
+    worker.measure = measured.append
+    def replace_before_open():
+        worker._left = lambda: 100
+        seed.unlink()
+        if replacement == "symlink":
+            seed.symlink_to(outside)
+        elif replacement == "fifo":
+            os.mkfifo(seed)
+        else:
+            with seed.open("wb") as stream:
+                stream.truncate(MAX_INPUT + 1)
+        return 100
+    worker._left = replace_before_open
+    worker._sample()
+    assert measured == [] and worker._measurement_errors == 1
+    assert "input" not in worker._seen
+    seed.unlink()
+    seed.write_bytes(b"replacement input")
+    worker._sample()
+    assert measured == [b"replacement input"] and not worker._measurement_retries
+
+
 def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
     from fbv3.directed.guidance import RuntimeGuidance
     corpus = tmp_path / "fuzz/global/corpus"

@@ -25,6 +25,21 @@ from fbv3.fuzz.replay_status import failure_reason
 logger = logging.getLogger(__name__)
 
 
+def _corpus_bytes(path: Path) -> bytes:
+    """Bound the opened file even if an engine replaces it after enumeration."""
+    if path.is_symlink():
+        raise ValueError("context corpus input is a symbolic link")
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INPUT:
+            raise ValueError("context corpus input must be a bounded regular file")
+        data = stream.read(MAX_INPUT + 1)
+        if len(data) > MAX_INPUT:
+            raise ValueError("context corpus input grew beyond its size limit")
+        return data
+
+
 def weighted_locations(contexts):
     """Repeated descriptions of a measured location do not increase its weight."""
     selected = {}
@@ -216,7 +231,7 @@ class RuntimeGuidance:
             _, name, stamp = pending.pop() if newest else pending.popleft()
             self._sample_newest = not newest
             try:
-                self.measure((corpus / name).read_bytes())
+                self.measure(_corpus_bytes(corpus / name))
             except (OSError, ValueError, RuntimeError) as exc:
                 previous = self._measurement_retries.get(name)
                 count = previous[1] + 1 if previous and previous[0] == stamp else 1
