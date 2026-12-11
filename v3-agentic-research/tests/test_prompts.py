@@ -92,6 +92,7 @@ def test_every_role_has_tools_and_every_tool_exists():
 def test_roles_only_get_the_tools_they_need():
     """A finder cannot create seeds; only the PoC role can submit a PoC."""
     assert "create_seed" not in prompts.ROLE_TOOLS["finder"]
+    assert {"run_target", "reach_probe"} <= set(prompts.ROLE_TOOLS["finder"])
     assert "submit_vh" not in prompts.ROLE_TOOLS["verifier"]
     assert "submit_poc" not in prompts.ROLE_TOOLS["verifier"]
     assert "build_harness" not in prompts.ROLE_TOOLS["reviewer"]

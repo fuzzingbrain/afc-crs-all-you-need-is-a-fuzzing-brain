@@ -708,7 +708,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "fp_seed": ("exec", "run_target", "reach_probe", "create_seed"),
     "mapper": ("exec", "reach_probe", "submit_functions"),
     "breaker": ("exec", "run_target", "reach_probe", "coverage_frontier", "create_seed"),
-    "finder": ("exec", "submit_vh", "submit_assessment"),
+    "finder": ("exec", "run_target", "reach_probe", "submit_vh", "submit_assessment"),
     "verifier": ("exec", "run_target", "reach_probe", "submit_verdict"),
     "poc": ("exec", "run_target", "reach_probe", "create_poc", "submit_poc"),
     "triager": ("exec", "run_target", "verify_reproducer", "submit_triage"),
