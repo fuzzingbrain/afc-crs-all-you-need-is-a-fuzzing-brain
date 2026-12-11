@@ -570,7 +570,11 @@ Steps:
    concrete inputs tied to a source-level question. Keep any extra fuzzing
    experiment short enough to finish this function's assessment; record a
    longer exploration need in the VH and let the exploration/reproduction
-   stages continue it.
+   stages continue it. Report only the input counts and parameter values that
+   actually executed. Keep the concrete input paths, commands and exit results
+   in your evidence; a planned sweep or a printed success marker is not a
+   completed experiment. A failed compile provides no runtime evidence, and
+   clean sanitizer runs do not prove that untested inputs are safe.
 3. For each memory operation that could fail (write, copy, read, allocation,
    free, index, size arithmetic), decide whether input can make it go wrong. If
    yes, and you are not sure it is safe, call `submit_vh`. One function can
