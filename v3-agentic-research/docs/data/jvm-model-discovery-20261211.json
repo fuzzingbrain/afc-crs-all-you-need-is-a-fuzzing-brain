@@ -1,0 +1,204 @@
+{
+  "format": "fbv3-jvm-model-evaluation-v1",
+  "classification": "blind-model rediscovery of an upstream-fixed robustness defect",
+  "run_dir": "runs/jvm-json-sanitizer-qwen-v123-v2",
+  "run_id": "1df668697dbf4740884088d2de0e65fb",
+  "status": "incomplete",
+  "end_reason": "JVM exploration did not finish: finder session timeout: session exceeded 16s",
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "c5c313ffde2c38b1fe061bc1ae73daf02c12f7783a6a1b39f2f93e6242f5b06e",
+    "code_revision": "61ab273c9e05097c21d9e56877fdfd4e5b4e4f52",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "elapsed_minutes": 20.96,
+  "supplied_regression_trigger": false,
+  "initial_analysis_reused": false,
+  "initial_build_supplied": false,
+  "accepted_build_round": 1,
+  "sessions": {
+    "total": 19,
+    "by_backend": {
+      "local": 19
+    },
+    "by_role": {
+      "breaker": 1,
+      "crash_auditor": 1,
+      "finder": 5,
+      "integrator": 1,
+      "poc": 2,
+      "production_reviewer": 1,
+      "program_analyst": 1,
+      "reviewer": 1,
+      "security_reviewer": 1,
+      "seed": 1,
+      "triager": 1,
+      "verifier": 3
+    },
+    "by_status": {
+      "completed": 18,
+      "timeout": 1
+    },
+    "agent_minutes": 17.9,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 186,
+        "request_seconds": 878.475,
+        "first_token_requests": 186,
+        "first_token_seconds": 51.684,
+        "measured_output_tokens": 137704,
+        "output_seconds": 878.475,
+        "server_generation_tokens": 137704,
+        "server_generation_seconds": 827.368,
+        "server_prompt_tokens": 225610,
+        "server_prompt_seconds": 44.702,
+        "tool_results_shortened": 20,
+        "tool_result_original_chars": 1517033,
+        "tool_result_context_chars": 72360,
+        "end_to_end_tokens_per_second": 156.753,
+        "server_generation_tokens_per_second": 166.436,
+        "server_prompt_tokens_per_second": 5047.009,
+        "mean_first_token_seconds": 0.278
+      }
+    ],
+    "active": []
+  },
+  "coverage_before": {
+    "METHOD": {
+      "covered": 14,
+      "total": 48
+    },
+    "LINE": {
+      "covered": 112,
+      "total": 714
+    },
+    "BRANCH": {
+      "covered": 81,
+      "total": 685
+    },
+    "INSTRUCTION": {
+      "covered": 480,
+      "total": 3651
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 30,
+      "total": 48
+    },
+    "LINE": {
+      "covered": 499,
+      "total": 714
+    },
+    "BRANCH": {
+      "covered": 476,
+      "total": 685
+    },
+    "INSTRUCTION": {
+      "covered": 2240,
+      "total": 3651
+    }
+  },
+  "functions_analysed": 4,
+  "functions_queued": 48,
+  "corpus_inputs": 2962,
+  "context_guidance": {
+    "seeds": 21,
+    "features": 800,
+    "contexts": 1,
+    "mutators": 1,
+    "trials": 9,
+    "identity": "6264e0ed594d1d59365aa9458cac77e7ad42359fdebe0a98e53fa5ed2a0b7da0",
+    "attempts": 9,
+    "gains": 0,
+    "mutation_errors": 0,
+    "engine_scheduling": "jazzer_corpus",
+    "worker_seconds": 71.56,
+    "worker_wall_share": 0.1,
+    "worker_stopped": true,
+    "measurement_errors": 1,
+    "error": ""
+  },
+  "vhs": {
+    "total": 5,
+    "by_status": {
+      "poc_generated": 3,
+      "rejected": 2
+    },
+    "with_poc": 3
+  },
+  "stable_replayed_inputs": 12,
+  "deduplicated_crashes": 1,
+  "reportable": 0,
+  "triage": {
+    "finding_id": "jvm-850402b68fd00102",
+    "status": "out_of_scope",
+    "basic_verified": true,
+    "production_verified": true,
+    "analysis_verdict": "library_bug",
+    "security_decision": "out_of_scope",
+    "security_reason": "Independent review establishes that the reproduced event is not security-relevant.",
+    "upstream_lookup": {
+      "repository": "owasp/json-sanitizer",
+      "queries": [],
+      "candidates": [],
+      "error": "The located fault has no searchable source symbol or filename."
+    }
+  },
+  "independent_fix_control": {
+    "path": "runs/jvm-controls/qwen-v123-v2-production/result.json",
+    "sha256": "e6b380a8c7dbcf26c8b10efc778e02caffb1bfa16b19a1ec2ce0eea94e486301",
+    "input_sha256": "17da0f27eb647480b6ea818adcf16400796c40bedbfa4e1e3b275a577639a57d",
+    "vulnerable_matches": [
+      true,
+      true,
+      true
+    ],
+    "fixed_exit_codes": [
+      0,
+      0,
+      0
+    ]
+  },
+  "recipient": {
+    "archive": "runs/jvm-controls/qwen-v123-v2-report.tar.gz",
+    "archive_sha256": "b87bafce83eca0d14e5b518d3b0bb84a6465f3d632fa0bdc5311a9c7ebc47101",
+    "verification": true,
+    "production_result": "runs/jvm-controls/qwen-v123-v2-recipient.json",
+    "production_result_sha256": "1f325e1bd3ca3433db1ba04e5782d43bd04647b6446522c047607204def885ff",
+    "matched": true,
+    "input_sha256": "03e421cb01348a69297357031e1156d28303e5f57b58fdeb960ea1c9c9328c0c"
+  },
+  "result_sha256": "7366a14640867696b8cbfdad09e62d3d9905ff3053f21902d12fd5a7bc878eba",
+  "upstream_fix": "https://github.com/OWASP/json-sanitizer/pull/39",
+  "limits": [
+    "The retained run is incomplete because a finder started with 16 seconds left and hit its exploration deadline; triage itself finished.",
+    "Independent security review found no established service-level impact, so the exception is not reportable.",
+    "The upstream fix comparison is an independent acceptance control; the blind scan received neither its patch nor a regression trigger.",
+    "Measured context mutations produced no additional coverage gain in this run."
+  ]
+}

@@ -58,3 +58,11 @@ for review, including when a whole-run deadline interrupts replay.
 The first [blind Qwen scan of v1.2.3](data/jvm-model-filter-miss-20261211.json)
 missed that defect because its harness swallowed the exception. This retained
 failure motivated the exception-contract gate above.
+
+The [repeat blind scan](data/jvm-model-discovery-20261211.json) found that
+defect: 30/48 methods, 476/685 branches, and one stable crash group. Its
+standalone production reproducer and exported report replay passed. Independent
+security review classified it as `out_of_scope`; a catchable Java exception did
+not establish service-level impact. The original run also retains its late
+finder timeout. Continuation now preserves submitted hypotheses and records a
+normal exploration deadline as `budget_exhausted`.
