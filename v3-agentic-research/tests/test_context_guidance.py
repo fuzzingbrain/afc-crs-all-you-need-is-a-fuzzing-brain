@@ -1056,10 +1056,10 @@ def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastruc
 
 
 def test_replacement_requires_execution_and_survives_restore(tmp_path):
-    manifest = {"binary":"repair-provenance"}
+    manifest = {"binary":"repair-provenance", "sanitizer_sha256":"1"*64}
     store = ContextStore(tmp_path / "original",digest(canonical(manifest).encode()))
     store.initialize(manifest)
-    seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(4)]
+    seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(5)]
     context = store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":seeds[0]})
     original_code = "def mutate(seed): return seed[0]+b'x'"
     broken = store.add_mutator(context,{"code":original_code})
@@ -1074,9 +1074,13 @@ def test_replacement_requires_execution_and_survives_restore(tmp_path):
     assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
     store.record_attempt(replacement,seeds[0],{"error":"timeout", "error_kind":"infrastructure"})
     assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
-    store.record_attempt(replacement,seeds[0],{"new_features":0})
+    store.record_attempt(replacement,seeds[0],{"unchanged":True,"child_sha256":seeds[0]})
+    assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
+    child = store.stage_input(b"executed replacement output")
+    store.record_attempt(replacement,seeds[1],{"new_features":0,"child_sha256":child,"exit_code":0,
+                                             "sanitizer_runtime":{"binary_sha256":"1"*64}})
     assert store.repair_candidates() == []
-    for seed in seeds[1:]:
+    for seed in seeds[2:]:
         store.record_attempt(replacement,seed,{"error":"later TypeError", "error_kind":"mutator"})
     assert [r["mutator_id"] for r in store.repair_candidates()] == [replacement]
     published = tmp_path / "report"

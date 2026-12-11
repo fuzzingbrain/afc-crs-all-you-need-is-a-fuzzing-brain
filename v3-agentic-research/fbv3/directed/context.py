@@ -648,7 +648,16 @@ class ContextStore:
                 old = checked_definition(original[1],previous,"context mutator",context + "\0")
                 if old.get("code") == body.get("code"):
                     raise ValueError("saved mutator replacement has unchanged code")
-                excluded.add(previous)
+                for parent, result_text in db.execute("SELECT parent,result FROM attempts WHERE mutator=?",(key,)):
+                    result = json.loads(result_text)
+                    child = result.get("child_sha256", "")
+                    if (not result.get("error") and not result.get("unchanged")
+                            and isinstance(child,str) and re.fullmatch(r"[0-9a-f]{64}",child) and child != parent
+                            and isinstance(result.get("sanitizer_runtime"),dict)
+                            and type(result.get("exit_code")) is int
+                            and (result["exit_code"] == 0 or result.get("crashed") is True)):
+                        excluded.add(previous)
+                        break
             rows = db.execute("SELECT id,context_id,body,trials,gains,failures FROM mutators "
                               "WHERE status='paused' AND failures>=3 ORDER BY created,id")
             for key, context, body, trials, gains, failures in rows:
