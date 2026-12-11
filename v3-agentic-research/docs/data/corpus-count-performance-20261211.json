@@ -1,0 +1,47 @@
+{
+  "classification": "live progress corpus-count metadata cost on an unchanged Windows-mounted yyjson corpus",
+  "before_revision": "772adec",
+  "after_revision": "b3ab61d4ce73f78c0ae4623c268b85c380a8f54b",
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "before",
+      "count": 6372,
+      "seconds": 35.800044856005115
+    },
+    {
+      "repeat": 1,
+      "arm": "after",
+      "count": 6372,
+      "seconds": 0.0333519009873271
+    },
+    {
+      "repeat": 2,
+      "arm": "after",
+      "count": 6372,
+      "seconds": 0.030954504996770993
+    },
+    {
+      "repeat": 2,
+      "arm": "before",
+      "count": 6372,
+      "seconds": 35.428928595996695
+    },
+    {
+      "repeat": 3,
+      "arm": "before",
+      "count": 6372,
+      "seconds": 35.32322473399108
+    },
+    {
+      "repeat": 3,
+      "arm": "after",
+      "count": 6372,
+      "seconds": 0.029765393992420286
+    }
+  ],
+  "medians": {
+    "before": 35.428928595996695,
+    "after": 0.030954504996770993
+  }
+}

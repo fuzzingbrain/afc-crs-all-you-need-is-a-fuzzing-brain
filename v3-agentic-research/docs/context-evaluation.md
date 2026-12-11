@@ -412,6 +412,13 @@ model acceptance keeps the configured resource ceilings.
 
 ## Native scheduling cost
 
+The separate [live-progress count control](data/corpus-count-performance-20261211.json)
+used the unchanged 6,372-input yyjson corpus on the Windows-mounted drive.
+Across three alternating pairs, both implementations returned exactly 6,372;
+the median directory-count time fell from 35.43 seconds to 0.031 seconds.
+This measures the progress sampler's filesystem work, not target execution
+speed or vulnerability discovery.
+
 The same pinned jsmn source and reviewed harness were compiled with Clang 18
 and ASan/libFuzzer. Each version executed 500,000 inputs with five fixed random
 seeds; ordinary/context-enabled arms rotated order on one CPU. An identical-code
