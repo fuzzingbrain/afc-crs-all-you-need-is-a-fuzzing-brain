@@ -1221,8 +1221,24 @@ def test_context_pass_prioritizes_a_saved_code_repair_once(tmp_path):
 
 
 @pytest.mark.parametrize("continued", [False, True])
-def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_path, monkeypatch, continued):
+@pytest.mark.parametrize("immediate", [False, True])
+def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_path, monkeypatch, continued, immediate):
     from types import SimpleNamespace
+    if immediate:
+        from concurrent.futures import Future
+        class ImmediateExecutor:
+            def __init__(self, **kwargs):
+                pass
+            def submit(self, fn, *args):
+                result = Future()
+                try:
+                    result.set_result(fn(*args))
+                except BaseException as exc:
+                    result.set_exception(exc)
+                return result
+            def shutdown(self, **kwargs):
+                pass
+        monkeypatch.setattr("fbv3.directed.loop.ThreadPoolExecutor", ImmediateExecutor)
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     candidate = {"mutator_id":"broken", "context_id":"context", "failures":3}

@@ -73,11 +73,15 @@ class RuntimeGuidance:
             for index, entry in enumerate(entries):
                 if index >= MAX_SAMPLE_CANDIDATES:
                     break
-                if entry.is_file(follow_symlinks=False):
+                try:
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
                     stat = entry.stat(follow_symlinks=False)
-                    identity = (entry.name, stat.st_size, stat.st_mtime_ns)
-                    if stat.st_size <= MAX_INPUT and identity not in self.seen:
-                        candidates.append((stat.st_mtime_ns, entry.name, identity))
+                except FileNotFoundError:
+                    continue
+                identity = (entry.name, stat.st_size, stat.st_mtime_ns)
+                if stat.st_size <= MAX_INPUT and identity not in self.seen:
+                    candidates.append((stat.st_mtime_ns, entry.name, identity))
         sampled = 0
         for _, name, identity in sorted(candidates, reverse=True):
             if self.left() < 15 or sampled >= self.cfg.context_seed_batch:

@@ -1326,6 +1326,16 @@ class DirectedRun:
                 while True:
                     if sum(not f.done() for f in inflight) >= capacity:
                         break
+                    # A short task can finish (and enqueue its follow-up)
+                    # before this dispatch loop checks capacity again. Return
+                    # to the lane policy before starting another finder, so
+                    # an eligible context repair/coverage pass is not skipped.
+                    if (progressed and breaker_slots and self._frontier_ready()
+                            and (self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds)
+                            and not any(not f.done() and role in ("verifier", "poc")
+                                        for f, role in inflight_roles.items())
+                            and self._periodic_frontier_ready()):
+                        break
                     try:
                         item = self._bugq.get_nowait()
                     except queue.Empty:

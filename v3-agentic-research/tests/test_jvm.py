@@ -143,6 +143,24 @@ def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
     assert subject.seconds == 12 and subject.left() == 0
 
 
+def test_jvm_context_worker_tolerates_corpus_removal_during_inventory(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from threading import Event
+    from types import SimpleNamespace
+    from fbv3.jvm import worker
+    import time
+    class DisappearingEntry:
+        def is_file(self, **kwargs):
+            return True
+        def stat(self, **kwargs):
+            raise FileNotFoundError("Jazzer replaced this corpus file")
+    ledger = SimpleNamespace(ctx={"jvm": {"campaign": str(tmp_path)}}, seed_hashes=lambda: set())
+    subject = worker.RuntimeGuidance(ledger, None, SimpleNamespace(context_seed_batch=1), time.monotonic() + 60, Event())
+    monkeypatch.setattr(worker.os, "scandir", lambda path: nullcontext(iter([DisappearingEntry()])))
+    subject.sample()
+    assert subject.errors == 0
+
+
 def test_jvm_fault_uses_deepest_cause_and_ignores_driver():
     output = '''== Java Exception: java.lang.RuntimeException: wrapper
  at fuzz.ParserFuzzer.fuzzerTestOneInput(ParserFuzzer.java:8)
