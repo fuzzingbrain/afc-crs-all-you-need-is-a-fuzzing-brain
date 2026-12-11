@@ -110,6 +110,15 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
     accepted = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
         {"function": "parse", "variable": "value", "source": "input byte 0", "citation": "a.c:2"}])
     assert accepted["status"] == "pending"
+    (tmp_path / "harness").mkdir()
+    (tmp_path / "harness/driver.c").write_text("int entry(const char *data) { return parse(data + 4); }\n")
+    traced = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
+        {"function":"entry", "variable":"data", "source":"bytes after header", "citation":"/ws/harness/driver.c:1"}])
+    assert any(row["id"] == traced["mutator_id"] and
+        row["body"]["dataflow_trace"][0]["citation"] == "/ws/harness/driver.c:1" for row in store.mutators())
+    with pytest.raises(ValueError, match="leaves the source snapshot"):
+        api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
+            {"function":"entry", "variable":"data", "source":"bad path", "citation":"/ws/harness/../src/a.c:1"}])
     assert store.summary()["gains"] == 0
 
 

@@ -1,0 +1,61 @@
+# Runtime context guidance
+
+Enable with `--set directed.context_guidance=true`. It connects FBv3's
+existing analysis, reproduction, and reporting stages to a measured live
+corpus. The model remains an external service selected by `--backend`.
+
+The design takes the seed/coverage relation, condition-oriented exploration,
+runtime script mutation, and weighted seed selection from
+[CtxFuzz](https://0xdkay.me/pub/2026/kim-ase26-ctxfuzz.pdf) and its
+[published artifact](https://zenodo.org/records/19248087). FBv3 retains its own
+harness review, budget scheduler, source snapshots, independent sanitizer
+replay, production reproduction, upstream checks, and report gates.
+
+```mermaid
+flowchart LR
+  C[Live corpus] --> M[Replay one exact input with LLVM coverage]
+  M --> D[Identity-bound evidence database]
+  D --> A[Agent: source, call candidates, reach probe]
+  A --> B[Condition and prerequisite contexts]
+  B --> S[Source-traced Python mutator]
+  S --> W[Bounded workspace worker]
+  W --> R[Independent sanitizer replay]
+  R --> G[New measured coverage]
+  G --> C
+  R --> T[Existing crash monitor and triage]
+  D --> E[Native engine seed weights]
+  E --> C
+```
+
+| Part | Contract |
+| --- | --- |
+| `read_seed_cov` | Returns only measured input hashes and exact-input LLVM evidence. |
+| `query_call_graph` | Returns bounded, source-cited candidate edges; runtime probes establish actual reachability. |
+| `submit_context` | Requires a measured seed and real source citations. `parent_context_id` links a blocking prerequisite. |
+| `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. |
+| Worker | Executes scripts in the workspace container, bounds CPU/memory/output, checks the sanitizer target, and measures coverage gains. |
+| Engine | libFuzzer uses its custom-mutator hook; AFL++ uses a C shared library or supported Python adapter. Ordinary mutation remains available. |
+| Report | A line hit remains distinct from a satisfied condition. Only independently replayed crashes enter the existing finding pipeline. |
+
+The identity binds source content and commit, original harness text, sanitizer,
+and both binary hashes. State lives in `lg/<target>/state/context/<identity>/`.
+Resume verifies saved input and coverage hashes before restoring it. Full
+report exports include the ledger, source-cited contexts, scripts, attempted
+inputs, witnessed native selections, and their available LLVM exports under
+`results/context/<target>/`.
+
+The worker uses bounded slices and aims for roughly 10% of the directed
+stage's wall time. Sink, key-condition, and path locations receive weights
+8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
+its selections; the remaining quarter may select a measured weighted seed.
+The report distinguishes `native_active`, `afl_active`, an available adapter,
+and corpus-only cooperation.
+
+This implementation supports FBv3's current C/C++ libFuzzer and AFL++ targets.
+Java/Jazzer and a LibAFL backend are not implemented. It does not implement
+formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/research/formal-verification)
+establishes a different kind of result under explicit program and environment
+assumptions. A passing fuzz campaign is not such a proof.
+
+See [configuration](reference.md), [real-container tests](testing.md), and
+[pinned discovery cases](local-models.md#check-real-discovery-and-delivery).

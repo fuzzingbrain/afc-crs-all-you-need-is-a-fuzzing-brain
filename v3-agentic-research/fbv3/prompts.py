@@ -677,6 +677,7 @@ Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
 Each dataflow step needs function, variable, source, and a real source citation.
+Generated harness steps may cite /ws/harness/<file>:<line>.
 Use guidance_status to inspect measured trials and gains, then revise a failed
 condition or choose another call path. If an earlier branch blocks this
 condition, submit that smaller prerequisite with parent_context_id set to the

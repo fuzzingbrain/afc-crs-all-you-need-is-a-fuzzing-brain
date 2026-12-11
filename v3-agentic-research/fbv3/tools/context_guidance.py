@@ -110,7 +110,12 @@ def submit_mutator(server, context_id, code, dataflow_trace):
         if not isinstance(step, dict) or any(not isinstance(step.get(k), str) or not step[k].strip() or len(step[k]) > 4096
                                             for k in ("function", "variable", "source", "citation")):
             raise ValueError("each trace step needs function, variable, source and citation")
-        trace.append({**step, "citation": _citation(server._ws_root() / "src", step["citation"])[0]})
+        value = step["citation"]
+        if value.startswith("/ws/harness/"):
+            citation = "/ws/harness/" + _citation(server._ws_root() / "harness", value.removeprefix("/ws/harness/"))[0]
+        else:
+            citation = _citation(server._ws_root() / "src", value)[0]
+        trace.append({**step, "citation": citation})
     key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server)})
     return {"ok": True, "mutator_id": key, "status": "pending", "note": "The runtime worker will execute and assess it against real seeds."}
 

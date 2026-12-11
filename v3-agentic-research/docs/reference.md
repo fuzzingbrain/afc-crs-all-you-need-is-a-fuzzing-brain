@@ -98,7 +98,7 @@ are replaced by a fresh measured replay.
 File-local functions with the same name are tracked separately by source file,
 including when completed analysis is reused after a continuation.
 
-Runtime context guidance is opt-in. Add `--set directed.context_guidance=true`
+[Runtime context guidance](context-guidance.md) is opt-in. Add `--set directed.context_guidance=true`
 to a scan or continuation. Agents can inspect independently replayed seed
 coverage, query source-cited candidate call paths, record a concrete blocking
 condition, and submit a bounded Python `mutate(seed: bytes) -> bytes` function.

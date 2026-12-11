@@ -481,7 +481,7 @@ def submit_context(target: str, condition: str, description: str, seed_sha256: s
 
 @recorded
 def submit_mutator(context_id: str, code: str, dataflow_trace: list[dict]) -> dict:
-    """Submit mutate(seed: bytes) -> bytes for runtime execution. Trace steps need function, variable, source, citation."""
+    """Submit mutate(seed: bytes) -> bytes. Trace steps need function, variable, source, citation (source file:line or /ws/harness/file:line)."""
     from fbv3.tools import context_guidance
     return context_guidance.submit_mutator(sys.modules[__name__], context_id, code, dataflow_trace)
 
