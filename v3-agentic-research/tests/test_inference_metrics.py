@@ -47,6 +47,27 @@ def test_unknown_server_timing_is_not_presented_as_generation_speed():
     assert "server generation" not in inference_metrics.describe(measured)
 
 
+def test_first_request_context_failure_survives_report_aggregation(tmp_path):
+    store = Store(tmp_path / "run")
+    try:
+        store.start_run("failed-local", {"project":"parser"})
+        usage = {"model":"qwen-test", "base_url":"http://localhost/v1"}
+        inference_metrics.observe(usage, {"type":"local.context", "action":"reduce_output_budget"})
+        inference_metrics.observe(usage, {"type":"local.context", "action":"retry_server_context_overflow"})
+        store.record_session(SessionResult("failed", "finder", "local", "failed", usage=usage), "directed")
+        store.end_run("incomplete")
+        summary = report.summarize(store)
+        measured, = summary["sessions"]["local_inference"]
+        assert measured["completed_requests"] == 0
+        assert measured["context_overflow_retries"] == measured["history_exchanges_dropped"] == 1
+        assert measured["output_budget_reductions"] == 1
+        assert not any("tokens_per_second" in key for key in measured)
+        rendered = terminal_summary.render(summary)
+        assert "0 completed requests" in rendered and "1 server context retries" in rendered
+    finally:
+        store.close()
+
+
 def test_context_pressure_is_counted_from_events_and_does_not_duplicate_request_usage():
     usage = {'model':'qwen-test','local_completed_requests':2}
     for action in ('reduce_output_budget','drop_oldest_exchange','retry_server_context_overflow',

@@ -50,15 +50,18 @@ def summarize(sessions):
                 usage = json.loads(usage)
             except ValueError:
                 continue
-        if not isinstance(usage, dict) or not usage.get("local_completed_requests"):
+        if not isinstance(usage, dict):
+            continue
+        measured = {name.removeprefix("local_"):value for name, value in usage.items()
+                    if (name.startswith("local_") and name.removeprefix("local_") in FIELDS
+                        and type(value) in (int, float) and 0 <= value <= 2**63 - 1
+                        and math.isfinite(value))}
+        if not measured:
             continue
         key = (str(usage.get("model") or "unknown"), str(usage.get("base_url") or ""))
-        total = grouped.setdefault(key, {})
-        for name, value in usage.items():
-            field = name.removeprefix("local_")
-            if (name.startswith("local_") and field in FIELDS and type(value) in (int, float)
-                    and 0 <= value <= 2**63 - 1 and math.isfinite(value)):
-                total[field] = total.get(field, 0) + value
+        total = grouped.setdefault(key, {"completed_requests":0})
+        for field, value in measured.items():
+            total[field] = total.get(field, 0) + value
     values = []
     for (model, base_url), total in sorted(grouped.items()):
         value = {"model": model, "base_url": base_url, **total}
