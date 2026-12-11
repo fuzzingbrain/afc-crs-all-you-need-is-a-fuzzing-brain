@@ -1,4 +1,4 @@
-"""Scan C/C++ source and preserve independently verified bug reports.
+"""Scan C/C++ or JVM source and preserve independently verified bug reports.
 
 Start with a repository URL or a local source directory:
 
@@ -106,7 +106,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
     g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
     g.add_argument("--language", choices=("auto", "c", "c++", "java", "jvm"), default=None,
-                   help="harness language (plain source scans detect it automatically)")
+                   help="harness language (C/C++ is detected automatically; select jvm for Java)")
     g.add_argument("--name", help="a name for the run (default: the project)")
     g = p.add_argument_group("what to fuzz")
     g.add_argument("--function", action="append", default=[], metavar="FN",
@@ -650,6 +650,11 @@ def _triage(args, resources) -> int:
             signal.signal(sig, previous)
 
 
+def cmd_setup(args) -> int:
+    from fbv3.container_cli import setup
+    return setup(args.language)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fbv3", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -660,6 +665,11 @@ def build_parser() -> argparse.ArgumentParser:
     from fbv3.provenance import package_version
     p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
     sub = p.add_subparsers(dest="command", required=True)
+
+    setup = sub.add_parser("setup", help="install fuzzing toolchains in the selected Docker engine")
+    setup.add_argument("--language", choices=("native", "jvm", "all"), default="native",
+                       help="toolchain to install (default: native C/C++)")
+    setup.set_defaults(func=cmd_setup)
 
     run = sub.add_parser("run", aliases=["scan"], help="scan a source directory or run a task",
                          description="Run a task. Preflight runs first; nothing starts unless it passes.",

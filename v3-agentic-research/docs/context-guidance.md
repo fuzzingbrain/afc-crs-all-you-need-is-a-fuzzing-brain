@@ -163,7 +163,8 @@ must keep priority. Concurrency must obey the configured model slots and
 whole-run deadline. Acceptance requires a real blocked caller/callee case,
 interrupted continuation, an independently observed parent-branch transition,
 and repeated matched comparisons on a harder public target.
-Java/Jazzer and a LibAFL backend are not implemented. It does not implement
+Java/Jazzer uses a [separate JaCoCo-backed adapter](jvm.md) with measured
+per-input coverage and source-cited mutations. A LibAFL backend is not implemented. It does not implement
 formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/research/formal-verification)
 establishes a different kind of result under explicit program and environment
 assumptions. A passing fuzz campaign is not such a proof.

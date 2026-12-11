@@ -19,7 +19,8 @@ authorized eight-hour deadline.
 | jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |
 | inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
 | yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
-| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. | Full recursive CtxFuzz orchestration, Java/Jazzer, and LibAFL remain unimplemented. |
+| Java/Jazzer | [Unchanged json-sanitizer regression](data/jvm-acceptance-20261211.json), fixed-version control, real JaCoCo context mutation, continuation, and exported-report replay. | Supplied-trigger acceptance; blind model effectiveness is still being evaluated. |
+| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. | Full recursive CtxFuzz orchestration and LibAFL remain unimplemented. |
 
 The next effectiveness priority is a bounded recursive exploration scheduler,
 followed by longer matched comparisons on harder targets. Existing Qwen4 has

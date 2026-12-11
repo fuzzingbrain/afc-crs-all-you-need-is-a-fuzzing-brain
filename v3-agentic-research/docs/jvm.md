@@ -1,0 +1,44 @@
+# Java/JVM with Jazzer
+
+Use an existing local model server or a logged-in Codex/Claude CLI. Install the
+Jazzer toolchain in the same Docker engine that runs FBv3:
+
+```sh
+./fbv3.sh setup --language jvm
+./fbv3.sh doctor --language jvm --smoke --backend local
+./fbv3.sh scan https://github.com/OWASP/json-sanitizer.git \
+  --language jvm --backend local --allow-build-network \
+  --budget 45 --duration 900 --set directed.context_guidance=true \
+  -o runs/json-sanitizer
+./fbv3.sh summary runs/json-sanitizer
+./fbv3.sh export runs/json-sanitizer -o runs/json-sanitizer.tar.gz
+./fbv3.sh verify-bundle runs/json-sanitizer.tar.gz
+```
+
+Windows uses `.\fbv3.ps1`. A native installation uses `fbv3`.
+Replace the source and backend as needed; `--revision COMMIT` pins a repository.
+Build network access permits real Maven/Gradle dependencies. Fuzzing and crash
+reproduction run without network access. Select Java explicitly with
+`--language jvm` (or `java`).
+
+FBv3 retains source analysis, public API selection, build/repair, independent
+harness review, measured JaCoCo coverage, seed exploration, function analysis,
+hypothesis verification, PoC attempts, crash replay, production reproduction,
+security review, upstream checks, reports, and continuation. Runtime context
+guidance adds source-cited conditions and bounded Python mutations whose outputs
+are independently executed. JaCoCo supplies real method, line, and branch counts;
+it does not identify a branch's true/false side or prove call order.
+
+The default image is `fbv3-jazzer:0.30.0`, with JDK 21 and JaCoCo 0.8.16.
+Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
+its image ID, source, recipe, classpath, and complete runtime hashes.
+`fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
+`--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
+
+Unexpected exceptions, security-sanitizer findings, and explicit properties can
+produce candidates. A Java exception alone is never a reportable vulnerability.
+The same production-reproduction, security-impact, and upstream gates used for
+native findings apply. See [measured acceptance](data/jvm-acceptance-20261211.json)
+for the unchanged json-sanitizer vulnerability/fix, continuation, context mutation,
+and exported-report replay control. It uses a supplied regression input and is
+not a claim of blind model discovery.

@@ -157,12 +157,14 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
             except (OSError, ValueError):
                 pass
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
-    if (root / "shared/src").is_dir() and not (root / "results/source.json").exists():
+    task_data = json.loads(run["task"])
+    source = root / ("source" if task_data.get("language") in ("java", "jvm") else "shared/src")
+    if source.is_dir() and not (root / "results/source.json").exists():
         from fbv3.provenance import record_source
-        record_source(root, root / "shared/src", requested_revision=json.loads(run["task"]).get("revision", ""), recovered=True)
+        record_source(root, source, requested_revision=task_data.get("revision", ""), recovered=True)
     try:
         from fbv3.triage import package_pending
-        package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src", logic_groups=groups)
+        package_pending(Task.from_dict(task_data), store, root, source, logic_groups=groups)
     except Exception as exc:
         logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
         if store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'"):
@@ -208,7 +210,9 @@ def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False
             refresh_metadata(store, root)
             try:
                 from fbv3.triage import package_pending
-                package_pending(Task.from_dict(json.loads(run["task"])), store, root, root / "shared/src", logic_groups=groups)
+                task = Task.from_dict(json.loads(run["task"]))
+                source = root / ("source" if task.language in ("java", "jvm") else "shared/src")
+                package_pending(task, store, root, source, logic_groups=groups)
             except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
                 logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))

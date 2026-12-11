@@ -21,6 +21,7 @@ FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
+Java/JVM: setup --language jvm; scan SOURCE --language jvm --budget 20
 Existing model service: doctor --backend local --local-url URL --local-model ID
 Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help

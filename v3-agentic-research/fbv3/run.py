@@ -119,7 +119,8 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
                 n += sum(Path(name).suffix.lower() in suffixes for name in files)
             if n == 0 and "integrate" in task.stages:
                 raise PreflightError(f"{p} holds no {task.language} source files")
-            return f"{p} ({n} source/header files)"
+            label = "JVM" if task.language in ("java", "jvm") else "C/C++"
+            return f"{p} ({n} {label} source/header files)"
 
         check("source tree", tree_ok)
     if not triage_only and task.integrate.initial_build and "integrate" in task.stages:

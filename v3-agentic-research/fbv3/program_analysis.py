@@ -146,7 +146,7 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
     seen = set()
     for rank, item in enumerate(candidates, 1):
         function = description(item, "function")
-        symbol_pattern = (r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+" if language in ("java", "jvm") else
+        symbol_pattern = (r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+(?:\((?:[\w.$\[\], ?<>]|\.\.\.)*\))?" if language in ("java", "jvm") else
                           r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))")
         if not re.fullmatch(symbol_pattern, function):
             raise ValueError(f"{function}: function must be the exact source symbol; put filenames and explanations in citations or description")
@@ -159,7 +159,7 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
             item["call_path"] = " -> ".join(step.strip() for step in call_path)
         for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
             description(item, key)
-        symbol = function.rsplit("." if language in ("java", "jvm") else "::", 1)[-1]
+        symbol = (function.split("(", 1)[0].rsplit(".", 1)[-1] if language in ("java", "jvm") else function.rsplit("::", 1)[-1])
         spelling = (r"operator\s*" + re.escape(symbol[len("operator"):])
                     if symbol.startswith("operator") else re.escape(symbol))
         pattern = re.compile(r"(?<!\w)" + spelling + r"\s*\(")

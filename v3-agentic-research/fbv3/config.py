@@ -452,7 +452,7 @@ class Task:
                 raise ConfigError("repository_submodules requires an HTTPS repository checkout")
             validate_submodules(self.repository_submodules)
         if "integrate" in self.stages and not (self.source_dir or self.repository_url):
-            raise ConfigError("the integrate stage needs source_dir (a C/C++ source tree)")
+            raise ConfigError("the integrate stage needs source_dir or repository_url")
         if {"policy", "analysis"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
             raise ConfigError("the policy/analysis stage needs source_dir or builder_image")
         needs_image = {"harness", "discovery"} & set(self.stages)

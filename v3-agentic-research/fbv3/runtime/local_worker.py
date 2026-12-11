@@ -31,10 +31,25 @@ TERMINAL_SUBMISSIONS = {
     "security_reviewer": ("submit_security_impact", "security_impact.json"),
     "policy_analyst": ("submit_policy_candidates", "policy_candidates.json"),
 }
+JVM_SUBMISSIONS = {
+    "integrator": ("submit_jvm_build", "jvm-build.json"),
+    "reviewer": ("submit_jvm_review", "jvm-review.json"),
+    "finder": ("submit_jvm_assessment", "finder_assessment.json"),
+    "poc": ("submit_report", "report.md"),
+    "seed": ("submit_report", "report.md"),
+    "breaker": ("submit_report", "report.md"),
+    "fp_seed": ("submit_report", "report.md"),
+}
 
 
-def accepted_submission(role: str, name: str, content: str, root: Path) -> bool:
-    expected = TERMINAL_SUBMISSIONS.get(role)
+def terminal_submission(role: str, language: str = ""):
+    if language in ("java", "jvm") and role in JVM_SUBMISSIONS:
+        return JVM_SUBMISSIONS[role]
+    return TERMINAL_SUBMISSIONS.get(role)
+
+
+def accepted_submission(role: str, name: str, content: str, root: Path, *, language: str = "") -> bool:
+    expected = terminal_submission(role, language)
     if not expected or expected[0] != name:
         return False
     try:
@@ -301,7 +316,7 @@ async def run(ctx_path: Path) -> int:
             messages.append(message)
             if not calls:
                 event("item.completed", item={"type": "agent_message", "text": text})
-                required = TERMINAL_SUBMISSIONS.get(ctx["role"])
+                required = terminal_submission(ctx["role"], ctx.get("language", ""))
                 if required:
                     if missing_submission_repairs >= 2:
                         raise RuntimeError(f"local model ended without an accepted {required[0]} submission")
@@ -327,13 +342,13 @@ async def run(ctx_path: Path) -> int:
                     content = json.dumps(result.structured_content, ensure_ascii=False) if result.structured_content is not None else "\n".join(getattr(c, "text", "") for c in result.content)
                 except (ValueError, KeyError) as exc:
                     content = json.dumps({"ok": False, "error": str(exc)})
-                submitted = accepted_submission(ctx["role"], name, content, root)
+                submitted = accepted_submission(ctx["role"], name, content, root, language=ctx.get("language", ""))
                 if not submitted:
                     content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 if submitted:
-                    event("local.submission", tool=name, artifact=TERMINAL_SUBMISSIONS[ctx["role"]][1])
+                    event("local.submission", tool=name, artifact=terminal_submission(ctx["role"], ctx.get("language", ""))[1])
                     event("turn.completed", usage=usage, final=True)
                     return 0
             event("turn.completed", usage=usage)

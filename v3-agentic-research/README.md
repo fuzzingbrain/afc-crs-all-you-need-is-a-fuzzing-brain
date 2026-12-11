@@ -1,6 +1,6 @@
 # FuzzingBrain v3
 
-**Give FBv3 a C/C++ repository. Get independently verified bug reports.**
+**Give FBv3 a C/C++ or Java repository. Get independently verified bug reports.**
 
 FBv3 studies the program, selects public input surfaces, builds and reviews fuzz
 harnesses, explores the reachable code, and checks each crash against real
@@ -104,6 +104,7 @@ that finding. FBv3 does not automatically publish issues or contact maintainers.
 
 ## More workflows
 
+- [Java/JVM with Jazzer](docs/jvm.md)
 - [Portable installation, resource limits, and troubleshooting](docs/portable.md)
 - [Complete workflow and configuration reference](docs/reference.md)
 - [Runtime context guidance and measured results](docs/context-guidance.md)

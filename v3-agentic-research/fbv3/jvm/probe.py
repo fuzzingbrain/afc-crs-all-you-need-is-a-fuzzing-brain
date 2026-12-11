@@ -7,7 +7,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.evidence import coverage_xml, digest, fault, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, save
 from fbv3.sandbox import docker
 
 
@@ -23,10 +23,9 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     root.mkdir(parents=True)
     (root / "input").write_bytes(data)
     build = Path(cfg["build_out"])
-    args = ["/opt/jazzer/jazzer", "--cp=" + ":".join("/out/" + p for p in recipe["class_path"]),
-        "--target_class=" + recipe["target_class"],
-        "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
-        "--jvm_args=-Xmx" + str(cfg["heap_mb"]) + "m:-XX:-OmitStackTraceInFastThrow",
+    if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
+        raise ValueError("JVM runtime changed before input execution")
+    args = ["/out/fbv3-jvm",
         "--coverage_dump=/probe/coverage.exec", "--reproducer_path=/probe", "--keep_going=1",
         "-artifact_prefix=/probe/", "-runs=1", "/input"]
     def run(argv):
@@ -56,7 +55,10 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
             measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]))
             save(root / "coverage.json", measured)
             value["coverage"] = {"counters": measured["counters"],
-                "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]]}
+                "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
+                "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
+    if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
+        raise ValueError("JVM runtime changed during input execution")
     save(root / "witness.json", value)
     value["witness"] = "/ws/" + str((root / "witness.json").relative_to(Path(ctx["ws_root"])))
     return value

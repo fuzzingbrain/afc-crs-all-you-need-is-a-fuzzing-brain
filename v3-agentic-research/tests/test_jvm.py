@@ -120,3 +120,53 @@ def test_jvm_container_uses_valid_writable_mount_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(docker, "run_container", lambda cmd, **kw: commands.append(cmd))
     campaign.container(["true"], [(tmp_path, "/work", "")], timeout=10)
     assert any("target=/work" in item and "readonly" not in item for item in commands[0])
+
+
+@pytest.mark.parametrize("role,tool,artifact", [
+    ("integrator", "submit_jvm_build", "jvm-build.json"),
+    ("reviewer", "submit_jvm_review", "jvm-review.json"),
+    ("finder", "submit_jvm_assessment", "finder_assessment.json"),
+    ("poc", "submit_report", "report.md"),
+])
+def test_local_jvm_sessions_finish_only_on_accepted_artifacts(tmp_path, role, tool, artifact):
+    from fbv3.runtime.local_worker import accepted_submission
+    (tmp_path / "out").mkdir()
+    assert not accepted_submission(role, tool, '{"ok":true}', tmp_path, language="jvm")
+    (tmp_path / "out" / artifact).write_text("{}")
+    assert accepted_submission(role, tool, '{"ok":true}', tmp_path, language="jvm")
+    assert not accepted_submission(role, tool, '{"ok":false}', tmp_path, language="jvm")
+    assert not accepted_submission(role, tool, '{"ok":true}', tmp_path, language="c")
+
+
+def test_jacoco_guidance_never_invents_branch_sides():
+    from fbv3.jvm.guidance import features
+    value = features({"covered_methods": ["Parser.read([B)V"], "lines": {"Parser.java": [
+        {"line": 9, "instructions_covered": 2, "branches_covered": 1}]}})
+    decoded = [json.loads(item) for item in value]
+    assert ["branch-count", "Parser.java", 9, 1] in decoded
+    assert not any(item[0] in ("branch", "true", "false") for item in decoded)
+
+
+def test_small_jvm_heap_leaves_space_for_instrumentation():
+    from fbv3.jvm.evidence import vm_options
+    assert "-Xmx128m" in vm_options(512, 1)
+    assert "-XX:+UseSerialGC" in vm_options(512, 1)
+    assert "-XX:ActiveProcessorCount=2" in vm_options(2048, 1.5)
+
+
+def test_java_analysis_can_distinguish_public_overloads(tmp_path):
+    from fbv3.program_analysis import validate
+    (tmp_path / "Parser.java").write_text("package org.example;\npublic class Parser {\n"
+        " public static void parse(String value) {}\n public static void parse(String value, int limit) {}\n}\n")
+    def candidate(symbol, line):
+        return {"function": symbol, "description": "Parse text", "input": "caller text",
+            "call_path": "public parse method", "prerequisites": "valid String", "selection_reason": "public input API",
+            "citations": [f"Parser.java:{line}"], "public_contract": {"description": "Public parser overload",
+                "citations": [f"Parser.java:{line}"]}}
+    value = {"overview": "Java parser", "build_notes": "javac -g Parser.java",
+        "components": [{"name": "parser", "responsibility": "parse text", "citations": ["Parser.java:2"]}],
+        "input_surfaces": [{"name": "parse", "input": "text", "trust_boundary": "caller text", "citations": ["Parser.java:3"]}],
+        "candidates": [candidate("org.example.Parser.parse(java.lang.String)", 3),
+                       candidate("org.example.Parser.parse(java.lang.String, int)", 4)]}
+    result = validate(value, tmp_path, 2, language="jvm", require_public_contract=True)
+    assert len({c["function"] for c in result["candidates"]}) == 2

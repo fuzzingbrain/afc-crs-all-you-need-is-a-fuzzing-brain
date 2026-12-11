@@ -1,0 +1,157 @@
+{
+  "format": "fbv3-jvm-acceptance-v1",
+  "repository": "https://github.com/OWASP/json-sanitizer",
+  "control": "supplied upstream regression input; unchanged source; ordinary public API harness",
+  "revisions": {
+    "vulnerable": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "fixed": "d9b27685daa23ec65a055a2fc58c5ed677ee155c"
+  },
+  "upstream_issue": "https://github.com/OWASP/json-sanitizer/issues/35",
+  "upstream_fix": "https://github.com/OWASP/json-sanitizer/pull/39",
+  "acceptance_archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-3533d9e444fb.tar.gz",
+  "acceptance_archive_sha256": "da5910e913ab7bbfbcbf6e249f71c0e55734182d991280f96e936a9fdaab4efa",
+  "runs": {
+    "old": {
+      "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+      "source_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 9,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 103,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 85,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 433,
+          "total": 2666
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 26,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 441,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 389,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 1913,
+          "total": 2666
+        }
+      },
+      "fuzzer_exit_code": 0,
+      "stable_replayed_inputs": 2,
+      "deduplicated_crashes": 1
+    },
+    "fixed": {
+      "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+      "source_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 14,
+          "total": 42
+        },
+        "LINE": {
+          "covered": 129,
+          "total": 604
+        },
+        "BRANCH": {
+          "covered": 97,
+          "total": 558
+        },
+        "INSTRUCTION": {
+          "covered": 537,
+          "total": 2832
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 30,
+          "total": 42
+        },
+        "LINE": {
+          "covered": 468,
+          "total": 604
+        },
+        "BRANCH": {
+          "covered": 388,
+          "total": 558
+        },
+        "INSTRUCTION": {
+          "covered": 1997,
+          "total": 2832
+        }
+      },
+      "fuzzer_exit_code": 0,
+      "stable_replayed_inputs": 0,
+      "deduplicated_crashes": 0
+    },
+    "continued": {
+      "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+      "source_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 26,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 441,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 389,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 1913,
+          "total": 2666
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 29,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 479,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 421,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2079,
+          "total": 2666
+        }
+      },
+      "fuzzer_exit_code": 0,
+      "stable_replayed_inputs": 3
+    }
+  },
+  "checks": [
+    "vulnerable-version stable ArrayIndexOutOfBoundsException",
+    "fixed-version no saved crash",
+    "identical-runtime continuation",
+    "standalone public Java API reproducer before and after fix",
+    "actual MCP context submission and mutation execution",
+    "JaCoCo evidence ledger restoration",
+    "exported report verification and independent harness replay"
+  ],
+  "limits": [
+    "This supplied-trigger control is not blind model discovery.",
+    "Java exceptions alone do not establish reportability.",
+    "JaCoCo branch counts do not identify true/false sides."
+  ]
+}

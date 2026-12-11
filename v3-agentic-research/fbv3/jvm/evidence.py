@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -10,6 +11,16 @@ from pathlib import Path, PurePosixPath
 
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
+
+
+def vm_options(rss_limit_mb: int, cpus: float) -> str:
+    """Leave room for Jazzer, class metadata, code cache and JVM native stacks."""
+    heap = max(64, min(int(rss_limit_mb * .65), rss_limit_mb - 384))
+    options = ["-Xms16m", f"-Xmx{heap}m", f"-XX:ActiveProcessorCount={max(1, math.ceil(cpus))}",
+               "-XX:-OmitStackTraceInFastThrow"]
+    if rss_limit_mb < 1024:
+        options += ["-XX:+UseSerialGC", "-XX:ReservedCodeCacheSize=96m"]
+    return ":".join(options)
 
 
 def save(path: Path, value) -> None:
@@ -98,13 +109,16 @@ def coverage_xml(path: Path, source: Path) -> dict:
     for p in source.rglob("*.java"):
         if ".git" not in p.parts:
             roots.setdefault(p.name, []).append(p.relative_to(source).as_posix())
-    classes, methods = [], []
+    classes, methods, lines = [], [], {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):
+        def matched_source(filename):
+            suffix = "/".join(filter(None, (package.get("name", ""), filename)))
+            matches = [p for p in roots.get(filename, []) if p == suffix or p.endswith("/" + suffix)]
+            return matches[0] if len(matches) == 1 else ""
         for cls in package.findall("class"):
-            suffix = "/".join(filter(None, (package.get("name", ""), cls.get("sourcefilename", ""))))
-            matches = [p for p in roots.get(cls.get("sourcefilename", ""), []) if p == suffix or p.endswith("/" + suffix)]
-            if len(matches) != 1:
+            source_file = matched_source(cls.get("sourcefilename", ""))
+            if not source_file:
                 continue
             counters = {c.get("type"): (int(c.get("covered", "0")), int(c.get("missed", "0"))) for c in cls.findall("counter")}
             for key, dest in totals.items():
@@ -115,5 +129,16 @@ def coverage_xml(path: Path, source: Path) -> dict:
             for m in cls.findall("method"):
                 counts = {c.get("type"): int(c.get("covered", "0")) for c in m.findall("counter")}
                 methods.append({"name": cls.get("name", "").replace("/", ".") + "." + m.get("name", "") + m.get("desc", ""),
-                                "file": matches[0], "line": int(m.get("line", "0")), "covered": counts.get("METHOD", 0) > 0})
-    return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals, "methods": methods}
+                                "file": source_file, "line": int(m.get("line", "0")), "covered": counts.get("METHOD", 0) > 0})
+        for item in package.findall("sourcefile"):
+            source_file = matched_source(item.get("name", ""))
+            if source_file:
+                lines[source_file] = [{"line": int(line.get("nr", "0")),
+                    "instructions_covered": int(line.get("ci", "0")), "instructions_missed": int(line.get("mi", "0")),
+                    "branches_covered": int(line.get("cb", "0")), "branches_missed": int(line.get("mb", "0"))}
+                    for line in item.findall("line")]
+    if lines:
+        totals["LINE"] = {"covered": sum(line["instructions_covered"] > 0 for value in lines.values() for line in value),
+                          "total": sum(len(value) for value in lines.values())}
+    return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
+            "methods": methods, "lines": lines}

@@ -2,7 +2,7 @@
 
 For first-time installation, start with the [quick start](../README.md).
 
-FBv3 finds memory-safety bugs in C/C++ projects. It writes the fuzz harness
+FBv3 investigates C/C++ memory-safety bugs and [Java/JVM defects](jvm.md). It writes the fuzz harness
 itself, then hunts bugs through it. Reasoning runs through a subscription CLI
 (`claude` / `codex`) or a [locally served model](local-models.md), including
 Qwen, Kimi, and MiniMax.
@@ -35,10 +35,11 @@ profile is saved with the task. An explicit task profile or `--profile standard`
 preserves the requested configuration, subject to any launcher's stricter resource
 ceiling. An unavailable capacity check chooses `small`;
 the ordinary preflight still reports any Docker connection failure.
-Plain source scans detect the harness language from the source tree and the
+Native source scans detect the harness language from the source tree and the
 selected entry's whole-program analysis. Use `--language c` or
 `--language c++` to choose it explicitly. The automatic decision is saved in
 `results/program/language.json`.
+Use `setup --language jvm` and `scan SOURCE --language jvm` for Java/Jazzer.
 You can also scan an HTTPS Git repository directly, for example
 `fbv3 scan https://github.com/rxi/microtar.git --revision 27076e1b9290e9c7842bb7890a54fcf172406c84 --budget 20`.
 Omit `--revision` to use its current default branch. The selected revision is

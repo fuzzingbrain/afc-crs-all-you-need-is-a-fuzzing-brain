@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # FuzzingBrain examples
 
-[FBv3](../v3-agentic-research/README.md) turns C/C++ source into verified bug reports.
+[FBv3](../v3-agentic-research/README.md) turns C/C++ or Java source into verified bug reports.
 Bring your existing model service; FBv3 does not download or host models.
 
 ## Supported models
@@ -52,6 +52,18 @@ With a logged-in subscription CLI:
 fbv3 scan ./my-library --backend codex --budget 20 -o runs/my-library
 # Use --backend claude to select Claude Code.
 ```
+
+## Java/JVM
+
+```bash
+fbv3 setup --language jvm
+fbv3 doctor --language jvm --smoke --backend local
+fbv3 scan ./my-java-project --language jvm --backend local \
+  --allow-build-network --budget 45 --duration 900 -o runs/java-local
+```
+
+The [Jazzer workflow](../v3-agentic-research/docs/jvm.md) keeps source analysis,
+harness review, coverage, production reproduction, and report verification.
 
 ## More examples
 

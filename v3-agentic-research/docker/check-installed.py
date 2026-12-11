@@ -17,7 +17,7 @@ import fbv3
 def files(root):
     return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in root.rglob("*") if path.is_file() and
-            (path.suffix == ".py" or path.name in ("msan-seccomp.json", "MOBY-LICENSE"))}
+            (path.suffix == ".py" or path.name in ("msan-seccomp.json", "MOBY-LICENSE", "jazzer.Dockerfile"))}
 
 
 source = Path(sys.argv[1]).resolve(strict=True)
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
                                  "--function", "parse", "--profile", "small", "--dry-run"))
     assert selected["targets"][0]["function"] == "parse"
     assert selected["resource_profile"] == "small" and selected["agents"]["max_sessions"] == 1
-    for command in ("summary", "findings", "export", "verify-bundle", "verify-report",
+    for command in ("setup", "summary", "findings", "export", "verify-bundle", "verify-report",
                     "reproduce", "verify-fix", "export-images", "import-images",
                     "resume", "cancel", "recover"):
         assert "usage:" in invoke(command, "--help")

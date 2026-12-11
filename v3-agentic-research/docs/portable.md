@@ -13,6 +13,9 @@ Add `--smoke` to compile and execute a small AddressSanitizer/libFuzzer target
 in the selected toolchain. This checks that the compiler, Linux execution, and
 workspace mounts actually work, without starting an agent. The check runs
 without network access and removes its temporary files and container.
+For Java, use `setup --language jvm`, then
+`doctor --language jvm --smoke`. This installs and checks Jazzer in the toolbox's
+own engine. See the [Java workflow](jvm.md).
 
 Use Docker Desktop in Linux-container mode on Windows or macOS. Docker Engine
 with the Compose v2 plugin also works on Linux. Assign at least 2 GiB to Docker

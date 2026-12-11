@@ -15,7 +15,7 @@ from fbv3 import report
 from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
-from fbv3.jvm.evidence import bundle_manifest, contains_class, coverage_xml, digest, fault, save, validate_recipe
+from fbv3.jvm.evidence import bundle_manifest, contains_class, coverage_xml, digest, fault, save, validate_recipe, vm_options
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -24,6 +24,10 @@ from fbv3.source import checkout_repository, snapshot_source
 from fbv3.store import Store
 
 log = logging.getLogger(__name__)
+
+
+class _StagesComplete(Exception):
+    pass
 
 
 def check(task: Task, *, deadline=None) -> str:
@@ -37,7 +41,7 @@ def check(task: Task, *, deadline=None) -> str:
         if not Path(directory).is_dir():
             raise ConfigError("seed corpus directory is missing: " + directory)
     if not docker.image_exists(task.jvm.image):
-        raise ConfigError(f"missing JVM toolchain {task.jvm.image}; build docker/jazzer.Dockerfile or set jvm.image")
+        raise ConfigError(f"missing JVM toolchain {task.jvm.image}; run setup --language jvm or set jvm.image")
     result = docker.run(["docker", "image", "inspect", "--format", "{{.Id}}", task.jvm.image], timeout=30)
     if result.returncode:
         raise ConfigError("cannot resolve JVM toolchain image")
@@ -102,22 +106,23 @@ class Campaign:
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. Include only supported public APIs as entry points. "
             f"Requested entries: {[t.function for t in self.task.targets]}.")
-        prior = Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None
-        if prior and prior.is_file() and self.task.jvm.initial_runtime and self.task.analysis.reuse_completed_analysis:
+        prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
+                 Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
+        saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
+        same_source = (saved.get("source_version") or {}).get("source_content_sha256") == source_fingerprint(self.source, deadline=self.deadline)
+        if saved.get("status") == "completed" and same_source and self.task.analysis.reuse_completed_analysis:
             from fbv3.program_analysis import validate
-            self.analysis = validate(json.loads(prior.read_text())["analysis"], self.ws.path("src"),
+            self.analysis = validate(saved["analysis"], self.ws.path("src"),
                 self.task.analysis.max_candidates, require_public_contract=True, language="jvm")
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis")
             self.analysis = json.loads((out / "program_analysis.json").read_text())
-        if not self.task.targets:
-            self.task.targets = [Target(function=c["function"], description=c["description"])
-                                 for c in self.analysis["candidates"][:self.task.discovery.max_targets]]
+        from fbv3.program_analysis import select
         value = {"status": "completed", "analysis": self.analysis,
-                 "selection": {"selected": [t.function for t in self.task.targets]}}
+                 "source_version": json.loads((self.root / "results/source.json").read_text())}
+        self.task.targets = select(self.task, value, self.root)
         save(self.root / "results/program/analysis.json", value)
-        save(self.root / "results/program/selection.json", value["selection"])
         return value
 
     def continue_analysis(self, runtime_hash):
@@ -238,7 +243,7 @@ class Campaign:
             'classpath=' + cp + '\nexec /opt/jazzer/jazzer --cp="$classpath" ' + shlex.join([
                 "--target_class=" + recipe["target_class"],
                 "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
-                "--jvm_args=-Xmx" + str(max(128, int(self.task.directed.rss_limit_mb * .65))) + "m:-XX:-OmitStackTraceInFastThrow"])
+                "--jvm_args=" + vm_options(self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus)])
             + ' "$@"\n')
         launcher.chmod(0o755)
         save(out / "fbv3-jvm.runtime.json", {"format": "fbv3-runtime-v1", "files": list(dict.fromkeys(recipe["class_path"]))})
@@ -249,11 +254,9 @@ class Campaign:
         return directory
 
     def jazzer(self, recipe):
-        heap = max(128, int(self.task.directed.rss_limit_mb * .65))
-        return ["/opt/jazzer/jazzer", "--cp=" + ":".join("/out/" + p for p in recipe["class_path"]),
-                "--target_class=" + recipe["target_class"],
-                "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
-                f"--jvm_args=-Xmx{heap}m:-XX:-OmitStackTraceInFastThrow", "-use_value_profile=1"]
+        # The hashed launcher fixes classpath, instrumentation and VM settings.
+        # Resumed and independently reproduced inputs execute that same artifact.
+        return ["/out/fbv3-jvm", "-use_value_profile=1"]
 
     def execute(self, recipe, build, campaign, args, logname, timeout):
         result = self.container([*self.jazzer(recipe), *args], [(build / "out", "/out", "ro"),
@@ -299,10 +302,20 @@ class Campaign:
         runtime = json.loads((self.root / "lg/jvm/jvm-runtime.json").read_text())
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
         self.jvm_ctx = {"seed_corpus": str(campaign / "corpus"), "jvm": {
-            "recipe": recipe, "image": self.image, "build_out": str(build / "out"), "campaign": str(campaign),
+            "recipe": recipe, "image": self.image, "build_out": str(self.root / "lg/jvm/out/address"), "campaign": str(campaign),
             "source": str(self.source), "runtime_sha256": runtime_hash,
-            "heap_mb": max(128, int(self.task.directed.rss_limit_mb * .65)),
+            "runtime_files": runtime["files"],
+            "project": self.task.project, "context_guidance": self.task.directed.context_guidance,
+            "vm_options": vm_options(self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus),
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
+        shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
+        guidance = None
+        guidance_tools = ()
+        if self.task.directed.context_guidance:
+            from fbv3.jvm.guidance import Ledger
+            guidance = Ledger({**self.jvm_ctx, "ws_root": str(self.ws.root), "run_id": self.run_id})
+            guidance.initialize(runtime, self.task.parent_run_dir or None)
+            guidance_tools = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
         methods = sorted(before["methods"], key=lambda m: (m["covered"], m["file"], m["line"], m["name"]))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
@@ -319,12 +332,27 @@ class Campaign:
                 self.exploration["hypotheses"].append(vh["id"])
                 self.verify_hypothesis(vh["id"], vh, {"name": vh["function_name"], "file": vh["function_file"]}, deadline)
             if available():
-                self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
-                    ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
-                    "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
-                    "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
-                    ("exec", "create_seed", "jvm_probe", "submit_report"), "seeds", deadline=deadline)
-                self.exploration["seed_session_completed"] = True
+                try:
+                    self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
+                        ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
+                        "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
+                        "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
+                        ("exec", "create_seed", "jvm_probe", "submit_report", *guidance_tools), "seeds",
+                        deadline=min(deadline, time.monotonic() + max(30, min(180, (deadline - time.monotonic()) * .4))))
+                    self.exploration["seed_session_completed"] = True
+                except RuntimeError as exc:
+                    if self.pool.stopped.is_set():
+                        raise
+                    self.exploration["seed_session_error"] = str(exc)
+            if guidance and available():
+                # Give context analysis its configured share after initial seed work.
+                guidance_deadline = min(deadline, time.monotonic() + max(1, self.task.directed.duration_seconds * self.task.directed.context_wall_share))
+                try:
+                    self.guide(guidance, before, recipe, guidance_deadline)
+                except RuntimeError as exc:
+                    if self.pool.stopped.is_set():
+                        raise
+                    self.exploration["context_session_error"] = str(exc)
             selected = [m for m in methods if m["name"] not in completed][:limit]
             for method in selected:
                 if not available():
@@ -337,7 +365,7 @@ class Campaign:
                     "resource limits, properties, and actual public reachability. Use jvm_probe for real execution "
                     "and coverage evidence. Submit_vh for concrete hypotheses, then submit_jvm_assessment with "
                     "source citations and an honest completion status. Harness:\n" + recipe["harness_code"])
-                out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment"),
+                out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment", *guidance_tools),
                                    method["name"], ctx={"function": function}, deadline=deadline)
                 assessment = json.loads((out / "finder_assessment.json").read_text())
                 self.exploration["assessments"].append({"function": function, **assessment})
@@ -356,7 +384,41 @@ class Campaign:
         except (RuntimeError, FileNotFoundError) as exc:
             self.exploration.update(status="incomplete", reason=str(exc))
         finally:
+            if guidance:
+                self.exploration["context_guidance"] = guidance.summary()
+                shutil.copytree(guidance.root, self.root / "results/context/jvm", dirs_exist_ok=True)
             save(state, self.exploration)
+
+    def guide(self, ledger, measured, recipe, deadline):
+        """A bounded context session and independent mutations while Jazzer runs."""
+        from fbv3.jvm.guidance import run_mutation
+        if time.monotonic() >= deadline - 15:
+            return
+        frontier = [{"file": self.task.project + "/" + file, **line}
+                    for file, lines in measured.get("lines", {}).items() for line in lines
+                    if line["instructions_missed"] or line["branches_missed"]]
+        self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
+            "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
+            "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
+            "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "
+            "and repair failed scripts. JaCoCo branch counts do not establish true/false sides or path ordering. "
+            "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
+            ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
+            ("exec", "jvm_probe", "read_seed_cov", "submit_context", "submit_mutator", "guidance_status", "submit_report"),
+            "coverage-context", deadline=deadline)
+        def command(argv, timeout):
+            proc = self.ws.exec(argv, timeout=timeout, workdir="/ws", env={"PYTHONHASHSEED": "0"})
+            return {"exit_code": proc.returncode, "stdout": proc.stdout.decode(errors="replace"),
+                    "stderr": proc.stderr.decode(errors="replace")}
+        trials = 0
+        for mutator in ledger.records("mutators"):
+            for seed in reversed(ledger.records("seeds")):
+                if time.monotonic() >= deadline - 15 or trials >= self.task.directed.context_mutator_batch:
+                    return
+                if any(t["mutator_id"] == mutator["id"] and t["parent_sha256"] == seed["sha256"] for t in ledger.records("trials")):
+                    continue
+                run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, min(180, int(deadline - time.monotonic())))
+                trials += 1
 
     def replay(self, recipe, build, campaign):
         records = []
@@ -387,7 +449,7 @@ class Campaign:
                     vh_id=matched[0]["vh_id"] if matched else "",
                     output_tail=(campaign / logs[0]["path"]).read_text(errors="replace"))
                 for w in matched:
-                    self.store.update_vh(w["vh_id"], crash_id=crash_id, poc_status="crash")
+                    self.store.update_vh(w["vh_id"], crash_id=crash_id, poc_status="crashed")
                     self.store.move_vh(w["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
         save(campaign / "findings.json", records)
         return records
@@ -443,12 +505,22 @@ class Campaign:
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             self.ws.copy_source(self.source, self.task.project)
             self.ws.start(self.image, memory_mb=self.task.limits.ws_memory_mb,
-                          cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
-            if self.task.directed.mode != "baseline":
+                          cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids,
+                          network=self.task.integrate.allow_network)
+            if "policy" in self.task.stages:
+                from fbv3 import policy_stage
+                stage("policy")
+                derived = policy_stage.run(self.task, self.store, self.pool, self.ws,
+                                           run_id=self.run_id, run_dir=self.root)
+                if derived["status"] != "completed":
+                    raise RuntimeError("the upstream policy analysis did not finish")
+            if self.task.directed.mode != "baseline" and {"analysis", "discovery"} & set(self.task.stages):
                 stage("analysis")
                 self.analyze()
                 save(self.root / "task.json", self.task.to_dict())
                 self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(self.task.to_dict()), self.run_id))
+            if not {"integrate", "harness", "directed"} & set(self.task.stages):
+                raise _StagesComplete
             initial = self.task.jvm.initial_build or self.task.integrate.initial_build
             stage("integrate")
             recipe = validate_recipe(json.loads(Path(initial).read_text())) if initial else None
@@ -466,6 +538,10 @@ class Campaign:
                         for p in Path(directory).rglob("*"):
                             if p.is_file() and not p.is_symlink():
                                 shutil.copyfile(p, campaign / "corpus" / digest(p))
+                    if self.task.parent_run_dir and self.task.jvm.initial_runtime:
+                        for p in (Path(self.task.parent_run_dir) / "shared/fuzz/jvm").glob("*/crashes/crash-*"):
+                            if p.is_file() and not p.is_symlink():
+                                shutil.copyfile(p, campaign / "crashes" / ("crash-" + digest(p)))
                     if not any((campaign / "corpus").iterdir()):
                         (campaign / "corpus" / "empty").write_bytes(b"")
                         (campaign / "corpus" / "ascii").write_bytes(b"{}")
@@ -477,7 +553,7 @@ class Campaign:
                 except (RuntimeError, ConfigError) as exc:
                     feedback = "Previous recipe and measured failure:\n" + json.dumps(recipe) + "\n" + str(exc)
                     self.store.emit("jvm_build_rejected", round=number, reason=str(exc)[-3000:])
-                    if number == self.task.integrate.max_rounds or initial:
+                    if number == self.task.integrate.max_rounds or self.task.jvm.initial_runtime:
                         raise
                     recipe = None
             from fbv3.sandbox.workspace import copy_runtime_bundle
@@ -489,12 +565,24 @@ class Campaign:
             save(group_root / "jvm-build.json", recipe)
             save(group_root / "jvm-runtime.json", {"image": self.image, "recipe": recipe,
                 "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")})
+            evidence = self.root / "results/jvm"
+            copy_runtime_bundle(group_root / "out/address", evidence / "runtime", "fbv3-jvm")
+            shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
+            for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
+                shutil.copy2(group_root / name, evidence / name)
+            for name in ("build.log", "review.json"):
+                if (build / name).is_file():
+                    shutil.copy2(build / name, evidence / name)
+            from fbv3.triage import preserve_environment
+            preserve_environment(self.task, self.root, self.source)
             lg = LogicGroup("jvm", "fbv3-jvm", group_root / "out/address",
                 harness_sources=[group_root / "harness" / recipe["harness_path"]],
                 harness_root=group_root / "harness", build_recipe=group_root / "build.sh",
                 entries=tuple(t.function for t in self.task.targets))
             self.store.set_harness("jvm", "accepted", binary=lg.binary, source_path=str(lg.harness_sources[0]),
                 builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
+            if "directed" not in self.task.stages:
+                raise _StagesComplete
             stage("directed")
             remaining = self.timeout(self.task.directed.duration_seconds + self.task.triage.reserve_seconds + 180)
             reserve = min(self.task.triage.reserve_seconds, int(remaining * .35)) if self.task.triage.enabled else 0
@@ -531,6 +619,10 @@ class Campaign:
                 "before": before, "after": after, "findings": findings, "fuzzer_exit_code": fuzz.returncode,
                 "fuzzer_log_sha256": digest(campaign / "fuzzer.log")}
             save(self.root / "results/jvm.json", measured)
+            for pattern in ("coverage-*", "fuzzer.log", "findings.json", "replay-*.log"):
+                for path in campaign.glob(pattern):
+                    if path.is_file():
+                        shutil.copy2(path, evidence / path.name)
             def metrics(value):
                 return {"functions_covered": value["counters"]["METHOD"]["covered"],
                         "functions_total": value["counters"]["METHOD"]["total"],
@@ -541,8 +633,11 @@ class Campaign:
                 "functions_queued": self.exploration.get("queued", 0),
                 "functions_analysed": sum(x["status"] == "complete" for x in self.exploration["assessments"]),
                 "exploration": self.exploration,
+                "context_guidance": self.exploration.get("context_guidance", {}),
                 "corpus_inputs": sum(p.is_file() for p in (campaign / "corpus").iterdir()),
                 "crashes": len(self.store.crashes("jvm"))})
+            status = "completed"
+        except _StagesComplete:
             status = "completed"
         except KeyboardInterrupt:
             reason = "interrupted"
@@ -556,11 +651,14 @@ class Campaign:
             docker.kill_run_containers(self.run_id)
             self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
                           (json.dumps({"stages": stages, "logic_groups": self.groups}),))
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+            packaging_error = False
             try:
                 from fbv3.triage import package_pending, reconcile_duplicates
                 package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
                 reconcile_duplicates(self.store, self.root)
             except Exception as exc:
+                packaging_error = True
                 status = "incomplete"
                 reason = (reason + "; " if reason else "") + "crash evidence packaging failed: " + str(exc)
                 log.exception("JVM evidence packaging incomplete")
@@ -568,8 +666,10 @@ class Campaign:
             summary = report.summarize(self.store, status=status, end_reason=reason, stages=stages,
                                        logic_groups=self.groups, elapsed_s=time.monotonic() - start)
             report.package(self.store, self.root)
-            report.write_result(summary, self.root)
             report.write_markdown(self.store, summary, self.root)
+            report.write_result(summary, self.root)
+            if not packaging_error:
+                self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
             progress.close()
             for sig, previous in handlers.items():
                 signal.signal(sig, previous)

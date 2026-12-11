@@ -78,13 +78,19 @@ def doctor(args) -> int:
         check("engine resources", engine_resources, "Use --profile small for a small project, or increase Docker's memory/CPU allocation.", False)
     check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
-    base = args.image or IntegrateConfig().base_image
-    check("toolchain", lambda: present(base), f"docker pull {base}")
+    is_jvm = getattr(args, "language", "native") == "jvm"
+    from fbv3.config import JvmConfig
+    base = args.image or (JvmConfig().image if is_jvm else IntegrateConfig().base_image)
+    check("toolchain", lambda: present(base), "Run setup --language jvm." if is_jvm else f"docker pull {base}")
     if args.smoke:
-        from fbv3.installation import smoke_toolchain
+        if is_jvm:
+            from fbv3.jvm.toolchain import smoke as smoke_toolchain
+        else:
+            from fbv3.installation import smoke_toolchain
         check("toolchain smoke test", lambda: smoke_toolchain(base),
               "Check the selected toolchain image, workspace mount permissions, and Docker resource allocation.")
-    check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
+    if not is_jvm:
+        check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
     login_ok = False
     if getattr(args, "backend", None) == "local":
         from fbv3.config import LocalModelConfig
@@ -274,6 +280,7 @@ def add_commands(sub) -> None:
     from fbv3.verify_fix import add_command as add_verify_fix
     add_verify_fix(sub)
     p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
+    p.add_argument("--language", choices=("native", "jvm"), default="native", help="toolchain to check")
     p.add_argument("--backend", choices=("claude", "codex", "local"))
     from fbv3.cli import add_local_args
     add_local_args(p)

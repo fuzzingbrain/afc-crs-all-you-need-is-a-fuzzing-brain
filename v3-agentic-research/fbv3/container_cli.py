@@ -64,13 +64,17 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
     return map_task_paths(data, convert)
 
 
-def setup() -> int:
-    base = IntegrateConfig().base_image
-    if not docker.image_exists(base):
-        rc = subprocess.call(["docker", "pull", "--platform", "linux/amd64", base])
-        if rc:
-            return rc
-    image.ensure_image()
+def setup(language: str = "native") -> int:
+    if language in ("native", "all"):
+        base = IntegrateConfig().base_image
+        if not docker.image_exists(base):
+            rc = subprocess.call(["docker", "pull", "--platform", "linux/amd64", base])
+            if rc:
+                return rc
+        image.ensure_image()
+    if language in ("jvm", "all"):
+        from fbv3.jvm.toolchain import ensure_image
+        ensure_image()
     print("Toolchain and workspace images are ready. Saved logins are preserved. "
           "Run `doctor` to check them; use `login claude` or `login codex` if needed.")
     return 0
@@ -157,8 +161,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(argv: list[str]) -> int:
-    if argv == ["setup"]:
-        return setup()
     if argv and argv[0] == "import-login":
         try:
             if len(argv) != 2 and not (len(argv) == 3 and argv[2] == "--encoded-stdin"):

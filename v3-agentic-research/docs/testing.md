@@ -125,6 +125,14 @@ Every toolbox build independently compares the installed wheel's Python files
 with the selected source and exercises its console entry point from an unrelated
 directory. The toolbox test stage removes the source package before running the
 ordinary suite, so missing wheel contents cannot be hidden by checkout imports.
+The check also verifies the packaged Jazzer Dockerfile. For real Java acceptance,
+set `FBV3_TEST_JVM_SOURCE` to json-sanitizer commit
+`3c41873bb623d04f103c4c689c4efd44fa1eb03f` and `FBV3_TEST_JVM_FIXED_SOURCE` to
+`d9b27685daa23ec65a055a2fc58c5ed677ee155c`, install the image with
+`fbv3 setup --language jvm`, then run
+`pytest -m docker -q tests/test_jvm_integration.py`. This uses unchanged upstream
+code and checks both versions, continuation, context mutation, ordinary Java
+production reproduction, and exported-report replay.
 The toolbox CI also invokes the installed CLI with its output on an actual
 32 MiB Docker tmpfs. The scan must reject that filesystem before checking
 provider logins or preparing images, preserve existing customer files, and

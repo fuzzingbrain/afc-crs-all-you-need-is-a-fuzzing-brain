@@ -63,6 +63,34 @@ def test_container_login_uses_subscription_authentication(monkeypatch):
     assert calls[1][0] == ["claude", "auth", "login", "--claudeai"]
 
 
+def test_jvm_setup_installs_only_the_selected_toolchain(monkeypatch):
+    from fbv3.jvm import toolchain
+    calls = []
+    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
+    monkeypatch.setattr(container_cli.image, "ensure_image", lambda: calls.append("native"))
+    monkeypatch.setattr(container_cli.docker, "image_exists", lambda image: True)
+    assert container_cli.main(["setup", "--language", "jvm"]) == 0
+    assert calls == ["jazzer"]
+    assert container_cli.main(["setup", "--language", "all"]) == 0
+    assert calls == ["jazzer", "native", "jazzer"]
+
+
+def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
+    import subprocess
+    from fbv3.jvm import toolchain
+    calls = []
+    monkeypatch.setenv("DOCKER_HOST", "unix:///selected-engine.sock")
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
+        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert toolchain.ensure_image() == "fbv3-jazzer:0.30.0"
+    argv, options = calls[0]
+    assert argv == ["docker", "build", "--platform", "linux/amd64", "--memory=1024m", "-t", "fbv3-jazzer:0.30.0", "-"]
+    assert "sha256sum -c -" in options["input"] and "openjdk-21" in options["input"]
+    assert options["env"]["DOCKER_HOST"] == "unix:///selected-engine.sock"
+
+
 def test_encoded_arguments_preserve_json_quotes_and_unicode(monkeypatch):
     calls = []
     monkeypatch.setattr(container_cli.subprocess, "call", lambda argv, **kw: calls.append(argv) or 0)
