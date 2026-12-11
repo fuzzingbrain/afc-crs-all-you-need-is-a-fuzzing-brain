@@ -402,8 +402,8 @@ task libyaml: project libyaml, stages discovery, harness, directed
   [ok ] codex login: codex: Logged in using ChatGPT
 ```
 
-Every line must say `ok` before you spend anything. An API key found in the
-environment is reported as an error, not used.
+Every line must say `ok` before you spend anything. CLI backends remove ambient
+API credentials and require a subscription login.
 
 **5. Run it.** One command. An OSS-Fuzz project, about 25 minutes for libyaml:
 
@@ -587,8 +587,8 @@ task libyaml: project libyaml, stages discovery, harness, directed
   [ok ] codex login: codex: Logged in using ChatGPT
 ```
 
-If a login line fails, FBv3 stops before spending anything: an API key in the
-environment is reported as an error, not used.
+If a login line fails, FBv3 stops before spending anything. CLI backends remove
+ambient API credentials and require a subscription login.
 
 ## One command
 
@@ -861,12 +861,14 @@ reclaim) and carries `fbv3.run=<run id>`; a run removes exactly its own
 containers, never anything else on a shared host. Every concurrency knob
 defaults to **1**.
 
-Agent sessions use the selected CLI's subscription login. API-key and endpoint
+CLI agent sessions use the selected CLI's subscription login. API-key and endpoint
 variables are stripped from each session's environment, each backend is checked
 before a run starts, and each Claude session's `init` event is checked again for
 its key source. The optional portable `import-login` command transfers only the
 selected subscription credential file into the toolbox's private login storage;
 these login credentials are excluded from run reports and exports.
+The local backend may receive `FBV3_LOCAL_API_KEY` for an existing authenticated
+model service. That credential is removed before execution tools are started.
 
 ## Verified workflows
 
@@ -917,5 +919,5 @@ thresholds, the fp-seed branch, the PoC attempt limit, that only a reproduced
 crash promotes a VH, that the gate re-runs its own smoke test, that a
 submission's claims are checked against the files on disk, that roles get only
 their own tools, that the harness source is never truncated into a prompt,
-that a libFuzzer timeout is not counted as a bug, and that no API key can
-reach a session.
+that a libFuzzer timeout is not counted as a bug, and that API credentials do
+not reach subscription CLI sessions or execution tools.
