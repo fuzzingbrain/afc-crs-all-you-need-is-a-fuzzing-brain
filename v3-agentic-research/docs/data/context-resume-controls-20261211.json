@@ -930,5 +930,230 @@
       "cancelled": false,
       "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-crash-recovery-v1"
     }
+  },
+  "yyjson_selection_query": {
+    "classification": "equivalent selection-query cost on a genuine yyjson ledger",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+    "context_identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+    "database_sha256": "c2d7f034b8e441399652203fa48e9812b2cea8356c1dc8413ed91019ad6a50ac",
+    "selection_unchanged": true,
+    "covered_lines_unchanged": true,
+    "measurements": [
+      {
+        "arm": "before",
+        "repetition": 1,
+        "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+        "seed_count": 32,
+        "seconds": 0.033917513996129856,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_seconds": [
+          0.004674641997553408,
+          0.004415222996613011,
+          0.004738504998385906,
+          0.004420390992891043,
+          0.004540352005278692
+        ],
+        "untraced_median_seconds": 0.004540352005278692,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "after",
+        "repetition": 1,
+        "code_revision": "512ae5f7b05093c1233e217b709b369aaf5fd7b9",
+        "seed_count": 32,
+        "seconds": 0.024682978008058853,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_seconds": [
+          0.004307151000830345,
+          0.00400488699960988,
+          0.003670990001410246,
+          0.003834796996670775,
+          0.004494756998610683
+        ],
+        "untraced_median_seconds": 0.00400488699960988,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "after",
+        "repetition": 2,
+        "code_revision": "512ae5f7b05093c1233e217b709b369aaf5fd7b9",
+        "seed_count": 32,
+        "seconds": 0.0241882819973398,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_seconds": [
+          0.004584440001053736,
+          0.004168756990111433,
+          0.003915413006325252,
+          0.0036765159893548116,
+          0.0037365000025602058
+        ],
+        "untraced_median_seconds": 0.003915413006325252,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "before",
+        "repetition": 2,
+        "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+        "seed_count": 32,
+        "seconds": 0.034382317011477426,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_seconds": [
+          0.004820970993023366,
+          0.004310162999900058,
+          0.0043140050111105666,
+          0.004249096004059538,
+          0.004257591004716232
+        ],
+        "untraced_median_seconds": 0.004310162999900058,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "before",
+        "repetition": 3,
+        "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+        "seed_count": 32,
+        "seconds": 0.03369708699756302,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_seconds": [
+          0.005385081996791996,
+          0.004374786993139423,
+          0.0046630059950985014,
+          0.004682826998759992,
+          0.004638357000658289
+        ],
+        "untraced_median_seconds": 0.0046630059950985014,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "after",
+        "repetition": 3,
+        "code_revision": "512ae5f7b05093c1233e217b709b369aaf5fd7b9",
+        "seed_count": 32,
+        "seconds": 0.02439594699535519,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_seconds": [
+          0.004481736992602237,
+          0.003826521002338268,
+          0.003847062005661428,
+          0.003658652989543043,
+          0.00398151199624408
+        ],
+        "untraced_median_seconds": 0.003847062005661428,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "after",
+        "repetition": 4,
+        "code_revision": "512ae5f7b05093c1233e217b709b369aaf5fd7b9",
+        "seed_count": 32,
+        "seconds": 0.0247341759968549,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_seconds": [
+          0.004280092005501501,
+          0.003988723998190835,
+          0.0037300660042092204,
+          0.003693303995532915,
+          0.004021927990834229
+        ],
+        "untraced_median_seconds": 0.003988723998190835,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "before",
+        "repetition": 4,
+        "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+        "seed_count": 32,
+        "seconds": 0.03489000099943951,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_seconds": [
+          0.0047284050087910146,
+          0.004506658995524049,
+          0.0046592770086135715,
+          0.004334281999035738,
+          0.004533697006991133
+        ],
+        "untraced_median_seconds": 0.004533697006991133,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "before",
+        "repetition": 5,
+        "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+        "seed_count": 32,
+        "seconds": 0.034280110005056486,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_seconds": [
+          0.005336930000339635,
+          0.004371445000288077,
+          0.004393163995700888,
+          0.004248864002875052,
+          0.004436590999830514
+        ],
+        "untraced_median_seconds": 0.004393163995700888,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      },
+      {
+        "arm": "after",
+        "repetition": 5,
+        "code_revision": "512ae5f7b05093c1233e217b709b369aaf5fd7b9",
+        "seed_count": 32,
+        "seconds": 0.023300949003896676,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_seconds": [
+          0.004371144008473493,
+          0.0036606180074159056,
+          0.003811735994531773,
+          0.0036144039913779125,
+          0.003860861004795879
+        ],
+        "untraced_median_seconds": 0.003811735994531773,
+        "selection_sha256": "6b6ac9dd91c4beb212179cb9f756dd1c7357073d45a42ef5f77a2a41929c1ac7",
+        "covered_lines_sha256": "0981df4062e1b96e9a2600275d14ce716560286a384904c397f183f157e4a934"
+      }
+    ],
+    "medians": {
+      "before": {
+        "seconds": 0.034280110005056486,
+        "retained_python_bytes": 586948,
+        "peak_python_bytes": 647611,
+        "untraced_median_seconds": 0.004533697006991133
+      },
+      "after": {
+        "seconds": 0.02439594699535519,
+        "retained_python_bytes": 586760,
+        "peak_python_bytes": 616857,
+        "untraced_median_seconds": 0.003915413006325252
+      }
+    }
   }
 }

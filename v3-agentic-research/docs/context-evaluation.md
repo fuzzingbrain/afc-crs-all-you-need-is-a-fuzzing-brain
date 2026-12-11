@@ -127,6 +127,11 @@ Python allocations from 2.52 MiB to 0.56 MiB while preserving every covered
 source line. With allocation tracing enabled, median loading and selection
 took 34 ms instead of 24 ms. Complete evidence remains available for selected
 inputs and exported reports.
+A follow-up SQLite projection avoided decoding the unused feature arrays.
+On the same 32 inputs, five alternating repetitions reduced median untraced
+selection time from 4.53 ms to 3.92 ms; traced peak Python allocations fell
+from 648 kB to 617 kB. Both selected inputs and all covered lines were identical.
+The restoration controls retain the two code revisions and every measurement.
 
 One of Qwen's rejected low-score hypotheses claimed that a hex reader needed
 an extra byte beyond the documented four-byte input padding. A separate public
