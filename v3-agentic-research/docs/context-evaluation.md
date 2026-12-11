@@ -37,6 +37,11 @@ security-impact review, and upstream triage agreed on an invalid read in
 new reportable bugs. Context guidance recorded 37 measured seeds, one context,
 one mutator, 11 attempts, and four gains. Those gains do not establish that the
 mutator caused the original discovery.
+A frozen serial collection then replayed 3,415 more genuine inih inputs in
+3,669 seconds. Content-addressed import reduced the retained total from 4,532
+to 4,531; 427 inputs remained pending. It preserved the one known defect and
+reported no new finding. The restoration controls retain this exhausted-budget
+baseline before the bounded-concurrency follow-up.
 A later [restoration control](data/context-resume-controls-20261211.json)
 reopened the original context, complete mutation script, dataflow citations,
 and all 11 attempts from a verified copy of its ledger. The same controls also

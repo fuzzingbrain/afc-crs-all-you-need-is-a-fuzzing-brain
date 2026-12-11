@@ -897,5 +897,38 @@
     "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-runtime-identity.tar.gz",
     "archive_sha256": "e30651307c93d03605e62dacfe4e4ec386882526df3262a5f2b63fa6f4203aa6",
     "archive_bytes": 17874953
+  },
+  "inih_serial_crash_recovery": {
+    "code_revision": "eed6b33f656a73fde70573f01d33f33659724d2c",
+    "exit_code": 1,
+    "elapsed_seconds": 3669.181797787998,
+    "original_result_sha256": "8c93f0e0ac4b4340b15125fc00eb6a8e91bc335c414d40eef20fd80e25fd8ba7",
+    "before": {
+      "raw_crashes": {
+        "total": 4532,
+        "pending": 3843,
+        "unimported": 3843
+      },
+      "distinct_bugs": 1,
+      "reportable_bugs": 0
+    },
+    "after": {
+      "raw_crashes": {
+        "total": 4531,
+        "pending": 427
+      },
+      "distinct_bugs": 1,
+      "reportable_bugs": 0
+    },
+    "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-crash-recovery-v1",
+    "collector_report": {
+      "run_id": "08f2a103b0a345ffa4e9e5e6855d11e4",
+      "replayed": 3415,
+      "pending": 427,
+      "new_findings": 0,
+      "budget_exhausted": true,
+      "cancelled": false,
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-crash-recovery-v1"
+    }
   }
 }
