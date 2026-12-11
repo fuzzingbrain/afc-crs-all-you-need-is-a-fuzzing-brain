@@ -3,8 +3,10 @@
 The Docker toolbox runs FBv3, its subscription CLIs, and a private Linux Docker
 Engine in one persistent service. Windows, macOS, and Linux use the same build,
 fuzzing, triage, and report code. You only install Docker and clone this
-repository on the host. A Claude or ChatGPT subscription is needed for agent
-work; a prebuilt baseline scan can run without either login.
+repository on the host. Agent work uses a Claude/ChatGPT subscription or an
+[existing local model service](local-models.md); a prebuilt baseline scan can
+run without either. The toolbox installs FBv3 and its build tools, while you
+manage the inference service and model weights separately.
 Use `doctor --no-agent` when preparing a machine only for baseline fuzzing or
 replaying saved reports.
 Add `--smoke` to compile and execute a small AddressSanitizer/libFuzzer target

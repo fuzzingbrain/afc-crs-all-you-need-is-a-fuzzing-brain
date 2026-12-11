@@ -12,9 +12,8 @@ while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instanc
 }
 $action = if ($remaining.Count) { $remaining[0] } else { '--help' }
 if ($action -eq 'model') {
-    $remaining.RemoveAt(0)
-    & (Join-Path $PSScriptRoot 'model.ps1') @remaining
-    exit $LASTEXITCODE
+    [Console]::Error.WriteLine('FBv3 connects to an existing model service. Use doctor --backend local --local-url URL --local-model ID.')
+    exit 2
 }
 if ($action -in @('--help', '-h', 'help')) {
     @'
@@ -22,7 +21,7 @@ FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Local models: model info, model install, model pull, model serve, model status
+Existing model service: doctor --backend local --local-url URL --local-model ID
 Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login

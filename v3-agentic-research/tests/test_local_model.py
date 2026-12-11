@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 import sys
 import threading
 from dataclasses import asdict
@@ -359,72 +358,3 @@ def test_local_tool_result_storage_rejects_a_workspace_symlink(tmp_path):
     with pytest.raises(RuntimeError, match="leaves the session"):
         bounded_tool_result(json.dumps({"stdout": "output" * 10000}), session, 16384, 4096)
     assert not list(outside.iterdir())
-
-
-@pytest.mark.parametrize("launcher", ["bash", "pwsh"])
-def test_portable_model_launcher_runs_on_the_host_without_docker(tmp_path, launcher):
-    from test_portable_launcher import bash, powershell
-    if launcher == "bash" and os.name == "nt":
-        pytest.skip("Windows uses the PowerShell host launcher")
-    executable = bash() if launcher == "bash" else powershell()
-    if not executable:
-        pytest.skip(f"{launcher} is unavailable")
-    program = tmp_path / "print_args.py"
-    program.write_text("import json,sys\nprint(json.dumps(sys.argv[1:]))\n")
-    if os.name == "nt":
-        binary = tmp_path / "llama.cmd"
-        binary.write_text(f'@"{sys.executable}" "{program}" %*\r\n')
-    else:
-        binary = tmp_path / "llama"
-        binary.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{program}" "$@"\n')
-        binary.chmod(0o755)
-    root = Path(__file__).resolve().parents[1]
-    argv = [executable, str(root / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(root / "fbv3.ps1")]
-    result = subprocess.run([*argv, "model", "serve", "--model", "/path with spaces/model.gguf"],
-                            env={**os.environ, "FBV3_MODEL_REPO": "example/test-model:Q4_K_M",
-                                 "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "")},
-                            capture_output=True, text=True, timeout=15)
-    assert result.returncode == 0, result.stderr
-    args = json.loads(result.stdout.splitlines()[-1])
-    assert args[:2] == ["serve", "-hf"]
-    assert args[2] == "example/test-model:Q4_K_M"
-    assert args[args.index("--host") + 1] == "127.0.0.1"
-    assert args[-2:] == ["--model", "/path with spaces/model.gguf"]
-
-
-@pytest.mark.parametrize("launcher", ["bash", "powershell"])
-def test_small_host_requires_an_explicit_model_choice(tmp_path, launcher):
-    from test_portable_launcher import bash, powershell
-    executable = bash() if launcher == "bash" else powershell()
-    if not executable:
-        pytest.skip(f"{launcher} is unavailable")
-    root = Path(__file__).resolve().parents[1]
-    env = {key: value for key, value in os.environ.items() if key != "FBV3_MODEL_REPO"}
-    if launcher == "bash":
-        code = '''source "$1" help >/dev/null
-memory_kib() { echo 2097152; }
-model_repo
-if check_model_capacity; then exit 90; else test "$?" -eq 2; fi
-export FBV3_MODEL_REPO=example/chosen-model:Q4_K_M
-check_model_capacity
-model_repo
-'''
-        argv = [executable, "-c", code, "quality-capacity-test", str(root / "model.sh")]
-    else:
-        script = tmp_path / "capacity.ps1"
-        script.write_text('''param([string]$ModelScript)
-$ErrorActionPreference = 'Stop'
-. $ModelScript help | Out-Null
-function HostMemoryKiB { return 2097152 }
-ModelRepo
-$rejected = $false
-try { CheckModelCapacity } catch { $rejected = $_.Exception.Message.Contains('No smaller model') }
-if (-not $rejected) { throw 'Small-host default was not rejected.' }
-$env:FBV3_MODEL_REPO = 'example/chosen-model:Q4_K_M'
-CheckModelCapacity
-ModelRepo
-''')
-        argv = [executable, "-NoProfile", "-NonInteractive", "-File", str(script), str(root / "model.ps1")]
-    result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M", "example/chosen-model:Q4_K_M"]

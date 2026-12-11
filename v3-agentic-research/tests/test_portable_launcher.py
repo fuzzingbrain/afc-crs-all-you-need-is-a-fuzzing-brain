@@ -301,6 +301,41 @@ def test_launcher_help_does_not_contact_docker(fake_docker, launcher):
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
+@pytest.mark.parametrize("action", ["info", "install", "pull", "serve", "status"])
+def test_model_management_commands_stop_before_any_docker_work(fake_docker, launcher, action):
+    _, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    result = subprocess.run([*prefix, "model", action], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 2
+    assert "existing model service" in result.stderr and "--local-url" in result.stderr
+    assert not commands.exists()
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
+def test_existing_model_connection_settings_reach_the_toolbox(fake_docker, launcher):
+    _, commands, env = fake_docker
+    executable = bash() if launcher == "bash" else powershell()
+    if not executable:
+        pytest.skip(f"{launcher} is unavailable")
+    prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
+    env.update(FBV3_LOCAL_URL="http://host.docker.internal:8001/v1", FBV3_LOCAL_MODEL="research-model")
+    args = ["doctor", "--backend", "local", "--local-family", "kimi", "--local-reasoning-format", "kimi-k3"]
+    result = subprocess.run([*prefix, *args], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in commands.read_text().splitlines()]
+    invocation = next(a for a in calls if "fbv3-container" in a)
+    assert "FBV3_LOCAL_URL" in invocation and "FBV3_LOCAL_MODEL" in invocation
+    forwarded = invocation[invocation.index("fbv3-container") + 1:]
+    if launcher == "powershell":
+        assert forwarded[0] == "--encoded-argv"
+        forwarded = json.loads(base64.b64decode(forwarded[1]))
+    assert forwarded == args
+
+
+@pytest.mark.parametrize("launcher", ["bash", "powershell"])
 def test_opening_saved_pages_resolves_host_paths_without_contacting_docker(fake_docker, launcher):
     workspace, commands, env = fake_docker
     executable = bash() if launcher == "bash" else powershell()

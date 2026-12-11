@@ -12,8 +12,9 @@ your subscription, or run an open model on your own computer.
 
 You need **Git, Docker, and a model backend**. The subscription setup is below;
 for inference entirely on your own computer, follow [local models](docs/local-models.md).
-That workflow supports self-hosted Qwen, Kimi, and MiniMax servers, with a
-streaming tool-call check before scanning.
+That workflow connects to your existing Qwen, Kimi, or MiniMax server, with a
+streaming tool-call check before scanning. You provide the API URL and loaded
+model ID; FBv3 does not download weights or manage the inference server.
 The Docker toolbox installs Python, both agent CLIs, and the Linux toolchain.
 Use Docker Desktop in Linux-container mode on Windows/macOS, or Docker Engine
 with Compose v2 on Linux. Lightweight projects can use the automatic small

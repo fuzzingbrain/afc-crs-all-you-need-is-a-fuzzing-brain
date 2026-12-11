@@ -1,102 +1,71 @@
-# Models on your own computer
+# Connect an existing model service
 
-FBv3 can use a locally deployed model through its Chat Completions tool-calling
-API. Select `--backend local` to run every role locally. This mode does not need
-a Claude Code or Codex login and does not fall back to a subscription backend.
-The build, fuzzing, reproduction, and report checks stay the same.
+FBv3 connects to a model service that you already operate. You provide its API
+URL and loaded model ID; FBv3 handles agent conversations and tool calls. Model
+weights, inference engines, GPU allocation, and service lifecycle stay under
+your control. FBv3 does not download weights or start a model server.
+
+Select `--backend local` to run every role through that service. This mode does
+not need a Claude Code or Codex login and does not fall back to a subscription
+backend. The build, fuzzing, reproduction, and report checks stay the same.
 See [model quality](model-quality.md) for the real-case comparison and release
 criteria. No local model is currently advertised as having reached 90% parity.
 
-## Install and start
+## Service requirements
 
-From the FBv3 checkout, install the official llama.cpp application:
+Use an existing Chat Completions endpoint that provides:
 
-```sh
-./fbv3.sh model info
-./fbv3.sh model install
-./fbv3.sh model pull
-```
+- `GET /v1/models` with the loaded model IDs.
+- Streaming `POST /v1/chat/completions` with parsed function calls.
+- A configured chat template and tool parser suitable for the selected model.
+- Enough context for the task's input, tool results, and output budget.
 
-On Windows, use `./fbv3.ps1 model install`, open a new PowerShell terminal, and
-run `./fbv3.ps1 model pull`. `model pull` downloads the text-model weights and
-displays progress; later starts reuse them. Start the server using the instructions
-for your installation below. Keep its terminal open; press Ctrl-C to stop it.
-`model status` lists the loaded model.
-
-The default evaluation model is Qwen4-35B-A3B Q4_K_M. On hosts with less than
-48 GiB of RAM, the launcher stops before downloading or starting it. Choose a
-smaller model explicitly with `FBV3_MODEL_REPO`; FBv3 never silently exchanges
-analysis quality for a smaller download. Local models have not yet passed the
-Claude/Codex quality comparison. Both examples use one request at a time, 16K
-context, and up to eight CPU threads. The Qwen4
-GGUF files occupy approximately 33 GB. Allow additional
-RAM for inference, Docker, and the project build. A small FBv3 resource profile
-does not make the model itself smaller. Set `FBV3_MODEL_REPO` to a smaller
-tool-capable GGUF model when your computer cannot fit this one. `model info`
-shows the host's available disk and memory before downloading anything.
-
-A smaller starting point is [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF),
-whose text weights occupy approximately 3.03 GB. Its FBv3 tool-calling preflight
-was tested with an 8 GiB, two-CPU server limit and 16K context. This verifies
-compatibility, not equivalent analysis quality. On macOS/Linux:
+For example, a local service on port 8080 can be inspected with:
 
 ```sh
-export FBV3_MODEL_REPO=ggml-org/Qwen3.5-4B-GGUF:Q4_K_M
-./fbv3.sh model pull
-./fbv3.sh model serve
+curl --fail --silent --show-error --noproxy '*' http://127.0.0.1:8080/v1/models
 ```
 
-In Windows PowerShell, set
-`$env:FBV3_MODEL_REPO = 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M'`, then use the same
-commands with `.\fbv3.ps1`. The model selection affects inference; the normal
-small FBv3 profile still controls build and fuzzer resources.
-
-The model launcher accepts these environment settings:
-
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| `FBV3_MODEL_REPO` | `ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M` | Explicit model and quantization |
-| `FBV3_MODEL_BIND` | `127.0.0.1` | Server listening address |
-| `FBV3_MODEL_PORT` | `8080` | Server port |
-| `FBV3_MODEL_CONTEXT` | `16384` | Context tokens |
-| `FBV3_MODEL_THREADS` | Host CPU count, capped at `8` | CPU threads |
-
-Extra arguments after `model serve` are forwarded to llama.cpp. See the
-[official model files](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) and
-[llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).
+On Windows, use `curl.exe` for this command. The current local backend accepts
+localhost, loopback IPs, and `host.docker.internal`. If your authorized service
+runs on another machine, configure its local forwarding separately and give
+FBv3 that local URL. An unavailable model produces a preflight error; FBv3 will
+not fetch or replace it.
 
 ## Connect FBv3
 
-For a native FBv3 installation, start `./fbv3.sh model serve`. In another terminal,
-the default URL is `http://127.0.0.1:8080/v1`:
+With a native FBv3 installation and the service already running:
 
 ```sh
-fbv3 doctor --backend local
-fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 600 -o runs/local-first-scan
+fbv3 doctor --backend local --local-url http://127.0.0.1:8080/v1
+fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --local-url http://127.0.0.1:8080/v1 --profile small --budget 20 --duration 600 -o runs/local-first-scan
 ```
 
-The Docker toolbox reaches the host through `host.docker.internal`. On Linux
-with Docker Engine, start the model listening on the Docker host gateway address:
+When the server advertises several models, add `--local-model ID` using an ID
+from `/v1/models`. You can also set `FBV3_LOCAL_URL` and `FBV3_LOCAL_MODEL` in
+your environment.
+
+The Docker toolbox reaches a host service through `host.docker.internal`.
+Configure your existing inference server to listen on an interface reachable
+from Docker. On Linux with Docker Engine, inspect the host gateway with:
 
 ```sh
-export FBV3_MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
-./fbv3.sh model serve
+docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'
 ```
 
-On Docker Desktop for Windows/macOS, start `model serve` with its normal loopback
-listener. If the toolbox cannot reach it, choose a host interface reachable from
-Docker using `FBV3_MODEL_BIND`. Use the corresponding firewall settings to restrict
-access to this computer.
-
-Then, in another terminal, set up and check the toolbox:
+Choose that address in your inference server's own configuration when needed.
+On Docker Desktop for Windows/macOS, use the host interface supported by your
+existing server and Docker Desktop. Then set up FBv3 and connect:
 
 ```sh
 ./fbv3.sh setup
-./fbv3.sh doctor --backend local
-./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 600 -o runs/local-first-scan
+./fbv3.sh doctor --backend local --local-url http://host.docker.internal:8080/v1
+./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --local-url http://host.docker.internal:8080/v1 --profile small --budget 20 --duration 600 -o runs/local-first-scan
 ```
 
-Windows uses the same commands with `./fbv3.ps1`.
+Windows uses the same commands with `.\fbv3.ps1`. `setup` prepares the FBv3
+application and build/fuzzing toolchain; it does not install an inference engine
+or model weights.
 
 `--local-url URL` overrides the API address. `--local-model ID` selects one of
 the IDs advertised by `/v1/models`; with exactly one loaded model, selection is
@@ -155,9 +124,10 @@ time, tool execution, and report paths.
 
 These adapters target local or self-hosted Chat Completions servers. The server
 must expose `/v1/models`, streaming `/v1/chat/completions`, and parsed OpenAI-style
-function calls. Run the model author's serving recipe on hardware that fits its
-weights and KV cache. The default desktop launcher still installs Qwen4; selecting
-a different family does not download or provision a model.
+function calls. Your inference server remains responsible for loading the model,
+applying its chat template, and parsing tool calls. Select the model already
+advertised by that service; changing the FBv3 family setting only changes the
+request adapter.
 
 | Loaded model | Automatic request behavior | Serving reference |
 | --- | --- | --- |

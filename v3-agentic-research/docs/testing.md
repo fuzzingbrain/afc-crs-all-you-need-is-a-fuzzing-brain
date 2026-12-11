@@ -152,7 +152,7 @@ FBV3_TEST_AGENT_BACKEND=codex python -m pytest -q -m agent
 # For an account with approved Daybreak access, explicitly add:
 FBV3_TEST_AGENT_BACKEND=codex FBV3_TEST_AGENT_DAYBREAK=1 \
   python -m pytest -q -m agent
-# With the model server from docs/local-models.md running on this computer:
+# With your existing model service configured as described in docs/local-models.md:
 FBV3_TEST_AGENT_BACKEND=local FBV3_LOCAL_URL=http://127.0.0.1:8080/v1 \
   python -m pytest -q -m agent tests/test_agent_integration.py
 ```

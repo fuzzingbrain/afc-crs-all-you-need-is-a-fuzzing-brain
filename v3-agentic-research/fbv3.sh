@@ -14,8 +14,8 @@ while [[ $# -gt 0 ]]; do
 done
 action="${1:---help}"
 if [[ "$action" == model ]]; then
-    shift
-    exec bash "$script_dir/model.sh" "$@"
+    echo 'FBv3 connects to an existing model service. Use doctor --backend local --local-url URL --local-model ID.' >&2
+    exit 2
 fi
 if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
     cat <<'HELP'
@@ -23,7 +23,7 @@ FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Local models: model info, model install, model pull, model serve, model status
+Existing model service: doctor --backend local --local-url URL --local-model ID
 Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
 Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
