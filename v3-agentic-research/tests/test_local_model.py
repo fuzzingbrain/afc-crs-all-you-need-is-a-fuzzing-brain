@@ -28,9 +28,9 @@ def model_server():
         def log_message(self, *_):
             pass
 
-        def send_json(self, value):
+        def send_json(self, value, status=200):
             body = json.dumps(value).encode()
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -46,8 +46,12 @@ def model_server():
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             history = any("HISTORY_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
+            server_context = any("SERVER_CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
             previous = [m for m in body.get("messages", []) if m["role"] == "tool"]
             if self.path == "/v1/chat/completions/input_tokens":
+                if server_context:
+                    self.send_json({"error":{"message":"Not Found"}}, 404)
+                    return
                 oversized = any("CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
                 near_limit = any("NEAR_LIMIT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
                 self.send_json({"input_tokens": 20000 if oversized else 15000 if near_limit else
@@ -55,6 +59,9 @@ def model_server():
                 return
             requests.append(body)
             assert self.path == "/v1/chat/completions"
+            if server_context and len(previous) >= 2:
+                self.send_json({"error":{"code":"context_length_exceeded", "message":"too many tokens"}}, 400)
+                return
             if body["tools"][0]["function"]["name"] == "fbv3_ready":
                 chunks = ([{"delta": {"content": json.loads(previous[-1]["content"])["token"]}, "finish_reason": "stop"}]
                     if previous else [{"delta": {"reasoning_content": "Check readiness.", "tool_calls": [{"index": 0,
@@ -241,6 +248,24 @@ def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tool
     assert [item["name"] for item in records] == ["parse", "parse2"]
     assert len(requests) == 4 and 2048 <= requests[2]["max_tokens"] < 4096
     assert requests[3]["max_tokens"] == 4096
+
+
+def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST SERVER_CONTEXT_TEST",
+                      tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 3, result.error
+    records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
+    assert [item["name"] for item in records] == ["parse", "parse2"]
+    assert len(requests) == 4
+    assert requests[3]["messages"][:2] == requests[2]["messages"][:2]
+    kept = requests[3]["messages"][2:]
+    assert [message["role"] for message in kept] == ["assistant", "tool"]
+    assert kept[0]["tool_calls"][0]["id"] == kept[1]["tool_call_id"]
+    assert json.loads(kept[1]["content"])["accepted"][0]["name"] == "parse2"
 
 
 def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp_path, model_server):

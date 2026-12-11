@@ -12,6 +12,22 @@ from fbv3.runtime import local_api
 from fbv3.runtime.local_models import model_options, validate_options
 
 
+@pytest.mark.parametrize("status,error,expected", [
+    (400, {"code":"context_length_exceeded"}, True),
+    (413, {"code":"context_window_exceeded"}, True),
+    (400, {"type":"exceed_context_size_error"}, True),
+    (400, {"message":"This model's maximum context length is 8192 tokens. However, your prompt contains 9000 input tokens."}, True),
+    (400, {"message":"request (9000 tokens) exceeds the available context size (8192 tokens)"}, True),
+    (429, {"code":"context_length_exceeded"}, False),
+    (500, {"code":"context_length_exceeded"}, False),
+    (400, {"code":"invalid_request_error", "message":"invalid tool schema"}, False),
+    (413, {"message":"request body too large"}, False),
+    (400, {"message":"Invalid input contains: This model's maximum context length is 8192 tokens"}, False),
+])
+def test_only_server_context_errors_allow_history_recovery(status, error, expected):
+    assert local_api.LocalAPIError(status, "response", {"error":error}).context_overflow is expected
+
+
 @pytest.mark.parametrize("model,family,dialect,expected", [
     ("ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M", "qwen", "qwen",
      {"chat_template_kwargs": {"reasoning_effort": "high", "enable_thinking": True, "preserve_thinking": True}}),

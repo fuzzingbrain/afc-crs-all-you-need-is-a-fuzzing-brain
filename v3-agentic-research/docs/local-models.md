@@ -113,6 +113,9 @@ defaults so quality results can be traced to the actual inference setup.
 Long tool responses are saved in the agent's session directory. The model receives
 an excerpt and a path it can read, so large compiler logs and upstream discussions
 remain available without filling the next request.
+When the service explicitly rejects an oversized conversation, FBv3 removes
+complete old tool exchanges and retries within the same deadline. It preserves
+the original task and latest exchange, and never re-executes an earlier tool.
 Roles that must submit an artifact receive at most two follow-up turns if the
 model stops without an accepted submission. These turns retain the original
 permissions and deadline. A missing submission after those attempts is recorded

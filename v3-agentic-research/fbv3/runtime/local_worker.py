@@ -140,10 +140,14 @@ def drop_oldest_exchange(messages: list[dict]) -> list[dict] | None:
 def fit_messages(base: str, payload: dict, context: int, output: int, timeout: float,
                  tokenizer_available: bool | None, preserve_history: bool = True) -> tuple[list[dict], bool, int]:
     messages = payload["messages"]
+    deadline = time.monotonic() + timeout
     if tokenizer_available is not False:
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("local prompt sizing deadline reached")
             try:
-                count = request_json(base, "chat/completions/input_tokens", {**payload, "messages": messages}, timeout=min(30, timeout))
+                count = request_json(base, "chat/completions/input_tokens", {**payload, "messages": messages}, timeout=min(30, remaining))
                 tokens = count.get("input_tokens")
                 if type(tokens) is not int:
                     break
@@ -169,6 +173,25 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
             event("local.context", action="drop_oldest_exchange", input_tokens=tokens, context_tokens=context)
     tool_tokens = (len(json.dumps(payload.get("tools", []), ensure_ascii=False)) + 2) // 3
     return compact(messages, max(1024, context-tool_tokens), output), False, output
+
+
+def complete_with_context_recovery(base: str, payload: dict, deadline: float, on_progress=None):
+    """Recover a server-confirmed overflow without replaying any tool call."""
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("local model session deadline reached")
+        try:
+            return complete(base, payload, remaining, on_progress)
+        except LocalAPIError as exc:
+            if not exc.context_overflow:
+                raise
+            reduced = drop_oldest_exchange(payload["messages"])
+            if reduced is None:
+                raise RuntimeError("local server rejected the remaining task and latest tool exchange as too large; "
+                    "increase the server context and agents.local.context_tokens, or reduce agents.local.max_output_tokens") from exc
+            payload["messages"] = reduced
+            event("local.context", action="retry_server_context_overflow", messages=len(reduced))
 
 
 async def run(ctx_path: Path) -> int:
@@ -226,8 +249,9 @@ async def run(ctx_path: Path) -> int:
             try:
                 usage = {}
                 for attempt in range(2):
-                    message, finish, used = await asyncio.to_thread(complete, cfg["base_url"], payload,
-                                                                  max(0.1, deadline-time.monotonic()), progress)
+                    message, finish, used = await asyncio.to_thread(complete_with_context_recovery,
+                                                                  cfg["base_url"], payload, deadline, progress)
+                    messages = payload["messages"]
                     event("local.response", message=message, finish_reason=finish, usage=used)
                     for key, value in used.items():
                         usage[key] = usage.get(key, 0) + value if isinstance(value, (int, float)) else value

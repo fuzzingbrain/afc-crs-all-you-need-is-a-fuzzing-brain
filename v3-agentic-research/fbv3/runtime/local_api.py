@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import secrets
 import time
 import urllib.error
@@ -35,9 +36,25 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class LocalAPIError(RuntimeError):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, details: dict | None = None):
         super().__init__(message)
         self.status = status
+        self.details = details or {}
+
+    @property
+    def context_overflow(self) -> bool:
+        if self.status not in (400, 413):
+            return False
+        error = self.details.get("error", self.details)
+        if not isinstance(error, dict):
+            return False
+        if error.get("code") in ("context_length_exceeded", "context_window_exceeded") or error.get("type") == "exceed_context_size_error":
+            return True
+        message = error.get("message", "")
+        return isinstance(message, str) and bool(re.match(
+            r"(?:This model's maximum context length is \d+ tokens\b|"
+            r"The prompt is too long: \d+, model maximum context length: \d+\b|"
+            r"request \(\d+ tokens\) exceeds the available context size \(\d+ tokens\))", message))
 
 
 def open_request(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60):
@@ -50,7 +67,11 @@ def open_request(base_url: str, route: str, payload: dict | None = None, *, time
         return opener.open(request, timeout=max(0.1, timeout))
     except urllib.error.HTTPError as exc:
         detail = exc.read(16000).decode(errors="replace")
-        raise LocalAPIError(exc.code, f"local model HTTP {exc.code}: {detail}") from exc
+        try:
+            value = json.loads(detail)
+        except ValueError:
+            value = {}
+        raise LocalAPIError(exc.code, f"local model HTTP {exc.code}: {detail}", value if isinstance(value, dict) else {}) from exc
 
 
 def request_json(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60) -> dict:
