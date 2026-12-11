@@ -255,6 +255,12 @@ retained. Strict triage is queued against this independently discovered input.
 The same data also retain a real MSan worker pass after input/script integrity
 checks were added.
 
+The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
+at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged
+yyjson/MSan crashing replay. Both paths retained full sanitizer execution
+records, and report publication checked those records against the actual
+mutation attempts. The two tests passed in 23.4 seconds.
+
 A [full real-container regression](data/container-compatibility-20261211.json)
 at `78498b9` completed with 46 tests passed and five skipped in 21.6 minutes.
 The frozen run covers the available Docker acceptance suite, including actual
