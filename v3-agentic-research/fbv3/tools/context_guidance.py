@@ -10,7 +10,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, MAX_INPUT, digest, file_digest, observed_path
+from fbv3.directed.context import ContextStore, MAX_INPUT, digest, file_digest, observed_path, read_input
 from fbv3.fuzz import seed_coverage
 from fbv3.program_analysis import _citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -238,13 +238,13 @@ def preflight_mutator(server, store, context_id, code):
                 f"(exit {result.get('exit_code')}): " + str(result.get("stderr", ""))[-500:]) from None
         if result["exit_code"] or report.get("ok") is not True:
             raise ValueError("mutator failed on its measured evidence input: " + str(report.get("error", "runner failed")))
-        if (output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT
-                or type(report.get("size")) is not int or report["size"] != output.stat().st_size):
+        data = read_input(output)
+        if type(report.get("size")) is not int or report["size"] != len(data):
             raise ValueError("mutator preflight produced an invalid output file")
         if file_digest(source) != sha or script.read_bytes() != code.encode():
             raise ValueError("mutator preflight input or code changed during execution")
-        child = file_digest(output)
-        return {"input_sha256":sha,"output_sha256":child,"size":output.stat().st_size,
+        child = digest(data)
+        return {"input_sha256":sha,"output_sha256":child,"size":len(data),
                 "unchanged":child == sha,"runner":report}
     finally:
         shutil.rmtree(temporary, ignore_errors=True)

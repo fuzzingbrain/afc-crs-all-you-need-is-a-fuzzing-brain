@@ -16,7 +16,7 @@ from collections import deque
 from pathlib import Path
 
 from fbv3.directed.context import (ContextStore, MAX_INPUT, INFRASTRUCTURE_RETRIES,
-                                  INFRASTRUCTURE_RETRY_SECONDS, canonical, digest, file_digest)
+                                  INFRASTRUCTURE_RETRY_SECONDS, canonical, digest, file_digest, read_input)
 from fbv3.files import atomic_text
 from fbv3.fuzz import seed_coverage, signature
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES, CONTEXT_EVENT
@@ -27,17 +27,7 @@ logger = logging.getLogger(__name__)
 
 def _corpus_bytes(path: Path) -> bytes:
     """Bound the opened file even if an engine replaces it after enumeration."""
-    if path.is_symlink():
-        raise ValueError("context corpus input is a symbolic link")
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-    with os.fdopen(descriptor, "rb") as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INPUT:
-            raise ValueError("context corpus input must be a bounded regular file")
-        data = stream.read(MAX_INPUT + 1)
-        if len(data) > MAX_INPUT:
-            raise ValueError("context corpus input grew beyond its size limit")
-        return data
+    return read_input(path)
 
 
 def weighted_locations(contexts):
@@ -324,11 +314,14 @@ class RuntimeGuidance:
                 return {**result, "error": "mutator did not return a valid runner result",
                         "error_kind": "infrastructure", "phase": phase, "exit_code": proc.returncode}
             result["runner"] = report
-            if proc.returncode or not report.get("ok"):
+            if proc.returncode or report.get("ok") is not True:
                 return {**result, "error": report.get("error", "mutator failed"), "error_kind": "mutator"}
-            if output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT:
-                return {**result, "error": "mutator produced an invalid output file", "error_kind": "mutator"}
-            data = output.read_bytes()
+            try:
+                data = read_input(output)
+                if type(report.get("size")) is not int or report["size"] != len(data):
+                    raise ValueError("mutator output size differs from its runner result")
+            except (OSError, ValueError) as exc:
+                return {**result, "error": str(exc), "error_kind": "mutator"}
             child = self.store.stage_input(data)
             result["child_sha256"] = child
             if child == parent["hash"]:

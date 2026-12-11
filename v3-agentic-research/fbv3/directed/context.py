@@ -33,6 +33,21 @@ def file_digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def read_input(path: Path) -> bytes:
+    """Read the opened regular file within the context input-size bound."""
+    if path.is_symlink():
+        raise ValueError("context input is a symbolic link")
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INPUT:
+            raise ValueError("context input must be a bounded regular file")
+        data = stream.read(MAX_INPUT + 1)
+        if len(data) > MAX_INPUT:
+            raise ValueError("context input grew beyond its size limit")
+        return data
+
+
 def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 

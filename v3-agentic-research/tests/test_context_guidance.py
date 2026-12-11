@@ -1498,7 +1498,7 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     def execute(argv, **kwargs):
         if argv[0] == "python3":
             Path(argv[-1]).write_bytes(Path(argv[-2]).read_bytes() + b"!")
-            return subprocess.CompletedProcess(argv, 0, b'{"ok":true}', b'')
+            return subprocess.CompletedProcess(argv, 0, json.dumps({'ok':True,'size':Path(argv[-1]).stat().st_size}).encode(), b'')
         return subprocess.CompletedProcess(argv, 0, b'', b'')
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store = store
@@ -1540,7 +1540,7 @@ def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_
     def execute(argv, **kwargs):
         if argv[0] == "python3":
             Path(argv[-1]).write_bytes(b"input!")
-            return subprocess.CompletedProcess(argv,0,b'{"ok":true}',b'')
+            return subprocess.CompletedProcess(argv,0,json.dumps({'ok':True,'size':Path(argv[-1]).stat().st_size}).encode(),b'')
         replayed.append(True)
         library.write_bytes(b"changed shared code")
         return subprocess.CompletedProcess(argv,1,b'',b'ERROR: AddressSanitizer: heap-buffer-overflow')
@@ -1609,7 +1609,7 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
             Path(argv[-1]).write_bytes(b"input!")
             if changed=="parent_during":Path(argv[-2]).write_bytes(b"other input")
             if changed=="script_during":Path(argv[-3]).write_text("def mutate(seed): return b'other'")
-            return subprocess.CompletedProcess(argv,0,b'{"ok":true}',b'')
+            return subprocess.CompletedProcess(argv,0,json.dumps({'ok':True,'size':Path(argv[-1]).stat().st_size}).encode(),b'')
         store.input_path(digest(b"input!")).write_bytes(b"different executed input")
         return subprocess.CompletedProcess(argv,1,b'',b'ERROR: AddressSanitizer: heap-buffer-overflow')
     worker=RuntimeGuidance.__new__(RuntimeGuidance)
@@ -1649,7 +1649,7 @@ def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, c
     def execute(argv, **kwargs):
         if argv[0] == "python3":
             Path(argv[-1]).write_bytes(Path(argv[-2]).read_bytes() + b"!")
-            return subprocess.CompletedProcess(argv, 0, b'{"ok":true}', b'')
+            return subprocess.CompletedProcess(argv, 0, json.dumps({'ok':True,'size':Path(argv[-1]).stat().st_size}).encode(), b'')
         return subprocess.CompletedProcess(argv, code, b'', stderr)
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store = store
@@ -1665,6 +1665,55 @@ def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, c
     assert result["child_sha256"] == digest(b"original!")
     store.record_attempt(mutator_id, parent, result)
     assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
+
+
+@pytest.mark.parametrize("lane", ["worker", "preflight"])
+@pytest.mark.parametrize("changed", ["symlink", "fifo", "oversized", "size_mismatch"])
+def test_mutator_output_is_bounded_and_matches_the_real_runner(tmp_path, lane, changed):
+    from fbv3.directed.context import MAX_INPUT
+    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.tools import context_guidance as api
+    if changed == "fifo" and not hasattr(os,"mkfifo"):
+        pytest.skip("named pipes are unavailable")
+    manifest={"binary":"bounded-mutator-output"}
+    store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent=store.add_seed(b"input",measurement())
+    context=store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":parent})
+    code="def mutate(seed): return seed + b'!'"
+    store.add_mutator(context,{"code":code})
+    (tmp_path/"coverage").mkdir()
+    outside=tmp_path/"outside-input"
+    outside.write_bytes(b"must not be consumed")
+    calls=[]
+    def execute(argv, **kwargs):
+        assert argv[0]=="python3", "invalid output reached the sanitizer"
+        proc=subprocess.run([sys.executable,"-S","-P",mutator_runner.__file__,*argv[4:]],
+            capture_output=True,timeout=10,env={**os.environ,**kwargs.get("env",{})})
+        assert json.loads(proc.stdout)["size"]==6
+        output=Path(argv[-1]);output.unlink()
+        if changed=="symlink":output.symlink_to(outside)
+        elif changed=="fifo":os.mkfifo(output)
+        elif changed=="oversized":
+            with output.open("wb") as stream:stream.truncate(MAX_INPUT+1)
+        else:output.write_bytes(b"short")
+        calls.append(argv)
+        return proc
+    if lane=="worker":
+        worker=RuntimeGuidance.__new__(RuntimeGuidance)
+        worker.store,worker.manifest=store,manifest
+        worker.ws=SimpleNamespace(path=lambda value:tmp_path/value,to_container=str,exec=execute)
+        worker._left=lambda:100
+        result=worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
+        assert result["error_kind"]=="mutator" and "child_sha256" not in result
+    else:
+        def dexec(argv,**kwargs):
+            proc=execute(argv,**kwargs)
+            return {"exit_code":proc.returncode,"stdout":proc.stdout.decode(),"stderr":proc.stderr.decode()}
+        server=SimpleNamespace(_ws_root=lambda:tmp_path,_to_container=str,_dexec=dexec)
+        with pytest.raises(ValueError):api.preflight_mutator(server,store,context,code)
+    assert len(calls)==1 and outside.read_bytes()==b"must not be consumed"
+    assert not list((tmp_path/"coverage").iterdir()) and store.summary()["attempts"]==0
 
 
 def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):

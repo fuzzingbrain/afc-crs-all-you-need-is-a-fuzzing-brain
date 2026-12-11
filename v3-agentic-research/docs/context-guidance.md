@@ -58,7 +58,9 @@ New exact-input measurements and mutation replays verify the executable and
 recorded runtime bundle both before and after execution. A changed dependency
 remains an infrastructure failure; it cannot add coverage or promote a crash.
 Mutation replay also checks the recorded parent input, immutable script, and
-executed child input before accepting the result.
+executed child input before accepting the result. Preflight and worker execution
+read only bounded regular output files and verify the runner's reported size
+against the bytes actually retained.
 New complete-runtime mutation replays retain a hashed execution witness and
 the full sanitizer output, including executions that later fail coverage
 measurement. Report publication and restoration check their input, runtime,
