@@ -216,14 +216,18 @@ class RuntimeGuidance:
         output = work / "output.bin"
         phase = "mutator_runner"
         try:
-            proc = self.ws.exec(["python3", "-I", "/opt/fbv3/mutator_runner.py", self.ws.to_container(script),
+            proc = self.ws.exec(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", self.ws.to_container(script),
                 self.ws.to_container(self.store.input_path(parent["hash"])), self.ws.to_container(output)],
-                timeout=max(1, min(12, int(self._left()))))
+                timeout=max(1, min(12, int(self._left()))),
+                env={"PYTHONHASHSEED": "0", "PYTHONPATH": "", "PYTHONHOME": ""})
             try:
                 report = json.loads(proc.stdout.decode().strip().splitlines()[-1])
+                if not isinstance(report, dict):
+                    raise ValueError("runner result must be an object")
             except (ValueError, IndexError):
                 return {**result, "error": "mutator did not return a valid runner result",
                         "error_kind": "infrastructure", "phase": phase, "exit_code": proc.returncode}
+            result["runner"] = report
             if proc.returncode or not report.get("ok"):
                 return {**result, "error": report.get("error", "mutator failed"), "error_kind": "mutator"}
             if output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT:

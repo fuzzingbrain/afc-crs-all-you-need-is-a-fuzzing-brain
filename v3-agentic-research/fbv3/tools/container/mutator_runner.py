@@ -40,6 +40,7 @@ def main():
     script, seed, destination = map(Path, sys.argv[1:4])
     resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
+    runtime = {"python": sys.version.split()[0], "hash_randomization": sys.flags.hash_randomization}
     try:
         code = script.read_text()
         tree = validate_code(code)
@@ -56,9 +57,9 @@ def main():
             raise ValueError("mutate must return at most 8 MiB of bytes")
         with destination.open("xb") as out:
             out.write(bytes(value))
-        print(json.dumps({"ok": True, "size": len(value)}))
+        print(json.dumps({"ok": True, "size": len(value), **runtime}))
     except Exception as exc:
-        print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
+        print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}", **runtime}))
 
 
 if __name__ == "__main__":

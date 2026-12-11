@@ -285,6 +285,24 @@ def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
             mutator_runner.validate_code(code)
 
 
+def test_mutator_execution_repeats_set_iteration_deterministically(tmp_path):
+    source, seed = tmp_path / "mutator.py", tmp_path / "input"
+    seed.write_bytes(b"input")
+    source.write_text("def mutate(seed): return b','.join(set([seed,b'alpha',b'beta',b'gamma',b'delta']))\n")
+    # -I would ignore PYTHONHASHSEED. -S/-P exclude site initialization and
+    # unsafe import paths while allowing the explicit deterministic seed.
+    environment = {**os.environ, "PYTHONHASHSEED":"0", "PYTHONPATH":"", "PYTHONHOME":""}
+    outputs = set()
+    for number in range(6):
+        output = tmp_path / ("result-" + str(number))
+        result = subprocess.run([sys.executable, "-S", "-P", mutator_runner.__file__, str(source), str(seed), str(output)],
+                                env=environment, capture_output=True, text=True, check=True)
+        report = json.loads(result.stdout)
+        assert report["ok"] and report["hash_randomization"] == 0 and report["python"]
+        outputs.add(output.read_bytes())
+    assert len(outputs) == 1
+
+
 def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
     from fbv3.tools import context_guidance as api
     source = tmp_path / "src"
