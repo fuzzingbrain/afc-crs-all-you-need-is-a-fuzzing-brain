@@ -118,7 +118,8 @@ class RuntimeGuidance:
     def _publish_schedule(self):
         contexts = self.store.contexts()
         ranked = []
-        for seed in self.store.seeds(limit=4000):
+        seeds = self.store.seeds(limit=4000) if contexts else ()
+        for seed in seeds:
             weight = 1
             for context in contexts:
                 locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]
@@ -293,12 +294,13 @@ class RuntimeGuidance:
             shutil.rmtree(work, ignore_errors=True)
 
     def tick(self):
-        seeds = self.store.seeds(limit=4000)
-        if not seeds:
+        mutators = self.store.mutators()
+        seeds = self.store.seeds(limit=4000) if mutators else []
+        if mutators and not seeds:
             self._sample()
             seeds = self.store.seeds(limit=4000)
         executed = 0
-        for mutator in self.store.mutators():
+        for mutator in mutators:
             if self._left() < 15:
                 break
             context = self.store.context(mutator["context_id"])

@@ -260,6 +260,27 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
 
 
+def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_path, monkeypatch):
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary": "no-context-yet"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (store.root / "seeds.tsv").write_text("stale schedule\n")
+    (store.root / "energy.tsv").write_text("stale energy\n")
+    def expensive(**kwargs):
+        raise AssertionError("full seed evidence was loaded without a consumer")
+    monkeypatch.setattr(store, "seeds", expensive)
+    sampled = []
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store, worker.afl_available = store, True
+    worker._left = lambda: 100
+    worker._sample = lambda: sampled.append(True)
+    worker.tick()
+    assert sampled == [True]
+    assert (store.root / "seeds.tsv").read_text() == ""
+    assert (store.root / "energy.tsv").read_text() == ""
+
+
 def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):
     from fbv3.tools import context_guidance as api
     manifest = {"binary": "retries"}
