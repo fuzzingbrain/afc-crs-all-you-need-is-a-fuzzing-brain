@@ -103,12 +103,7 @@ def coverage_summary(evidence, selected=None):
     for name in sorted(source):
         if selected and name != selected["file"]:
             continue
-        merged = []
-        for start, end in sorted(source[name]):
-            if merged and start <= merged[-1][1] + 1:
-                merged[-1][1] = max(merged[-1][1], end)
-            else:
-                merged.append([start, end])
+        merged = seed_coverage.merge_line_spans(source[name])
         if len(merged) > remaining:
             complete = False
         if remaining and merged:
@@ -145,7 +140,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     if input_path:
         values = [ensure_seed(server, store, server._read_generated(server._to_host(input_path)))]
     elif path:
-        values = store.seeds(limit=4000)
+        values = store.seeds(limit=4000, lines_only=True)
     else:
         values = store.seeds(selected, limit)
     if path:
@@ -156,6 +151,10 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             progress[item["hash"]]["distinct_covered_prefix"], progress[item["hash"]]["distinct_covered_locations"],
             item["measured"], item["hash"]), reverse=True)
         values = values[:limit]
+        if not input_path:
+            # Full feature arrays are useful only for the handful of selected
+            # inputs returned to the model, not the entire ranking window.
+            values = [store.seed(item["hash"]) for item in values]
     return {"ok": True, "identity": store.identity, "seeds": [
         {"sha256": item["hash"], "size": item["size"], "input_path": server._to_container(store.input_path(item["hash"])),
          "coverage_export": server._to_container(store.root / "exports" / (item["hash"] + ".json.gz")),

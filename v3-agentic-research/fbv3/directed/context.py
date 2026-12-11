@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from fbv3.files import atomic_text, atomic_create_text
-from fbv3.fuzz.seed_coverage import location_hit
+from fbv3.fuzz.seed_coverage import location_hit, merge_line_spans
 
 MAX_INPUT = 8 * 1024 * 1024
 INFRASTRUCTURE_RETRIES = 3
@@ -300,7 +300,8 @@ class ContextStore:
                 added = db.total_changes - before
         return sha, added
 
-    def seeds(self, location: dict | None = None, limit: int = 1000) -> list[dict]:
+    def seeds(self, location: dict | None = None, limit: int = 1000, *, lines_only: bool = False) -> list[dict]:
+        """Read measured inputs, optionally retaining only line facts for scheduling."""
         limit = max(1, int(limit))
         values = []
         with self.connect() as db:
@@ -309,6 +310,9 @@ class ContextStore:
             for row in rows:
                 value = {**dict(row), "evidence": json.loads(row["evidence"])}
                 if location is None or location_hit(value["evidence"], location):
+                    if lines_only:
+                        value["evidence"] = {"lines":{name:merge_line_spans(spans)
+                            for name, spans in value["evidence"].get("lines", {}).items()}}
                     values.append(value)
                     if len(values) >= limit:
                         break

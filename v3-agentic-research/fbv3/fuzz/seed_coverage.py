@@ -86,6 +86,17 @@ def location_hit(evidence: dict, location: dict) -> bool:
     return bool(line and any(start <= line <= end for start, end in evidence.get("lines", {}).get(name, [])))
 
 
+def merge_line_spans(spans) -> list[list[int]]:
+    """Compact a union of covered lines without bridging an uncovered line."""
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
+
+
 def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
     """Return raw LLVM counts per compiled function, including unexecuted sides."""
     selected, line = source_name(location["file"]), int(location["line"])

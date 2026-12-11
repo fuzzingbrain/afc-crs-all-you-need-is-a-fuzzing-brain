@@ -134,7 +134,7 @@ class RuntimeGuidance:
     def _publish_schedule(self):
         contexts = self.store.contexts()
         ranked = []
-        seeds = {seed["hash"]:seed for seed in self.store.seeds(limit=4000)} if contexts else {}
+        seeds = {seed["hash"]:seed for seed in self.store.seeds(limit=4000, lines_only=True)} if contexts else {}
         # A useful context may cite an input older than the recent corpus window.
         for context in contexts:
             if (sha := context.get("seed_sha256")) and sha not in seeds:
@@ -313,10 +313,10 @@ class RuntimeGuidance:
 
     def tick(self):
         mutators = self.store.mutators()
-        seeds = self.store.seeds(limit=4000) if mutators else []
+        seeds = self.store.seeds(limit=4000, lines_only=True) if mutators else []
         if mutators and not seeds:
             self._sample()
-            seeds = self.store.seeds(limit=4000)
+            seeds = self.store.seeds(limit=4000, lines_only=True)
         executed = 0
         for mutator in mutators:
             if self._left() < 15:

@@ -94,6 +94,28 @@ def test_context_rejects_coverage_bound_to_another_input(tmp_path):
     assert not store.seeds()
 
 
+def test_line_only_seed_selection_preserves_real_coverage_and_full_evidence(tmp_path):
+    manifest={'binary':'compact-selection'}
+    store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha=store.add_seed(b'input',measurement())
+    full,=store.seeds()
+    compact,=store.seeds(lines_only=True)
+    assert compact=={**full,'evidence':{'lines':full['evidence']['lines']}}
+    assert store.seed(sha)==full
+    assert store.seeds({'file':'a.c','line':1},lines_only=True)==[compact]
+    assert not store.seeds({'file':'a.c','line':99},lines_only=True)
+
+
+def test_compact_covered_lines_do_not_bridge_missing_lines():
+    from fbv3.fuzz.seed_coverage import merge_line_spans
+    spans=[[9,12],[1,3],[2,4],[5,6],[9,10],[14,14]]
+    merged=merge_line_spans(spans)
+    assert merged==[[1,6],[9,12],[14,14]]
+    assert all(location_hit({'lines':{'a.c':spans}},{'file':'a.c','line':line}) ==
+               location_hit({'lines':{'a.c':merged}},{'file':'a.c','line':line}) for line in range(1,17))
+
+
 def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path):
     from fbv3.tools import context_guidance as api
     evidence = measurement(1)["evidence"]
@@ -157,12 +179,12 @@ def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, 
     assert api.read_seed_cov(session,target='a.c:4')['seeds'] == []
     queries = []
     original = ContextStore.seeds
-    def bounded(self, location=None, limit=1000):
-        queries.append((location,limit))
-        return original(self,location,limit)
+    def bounded(self, location=None, limit=1000, **kwargs):
+        queries.append((location,limit,kwargs))
+        return original(self,location,limit,**kwargs)
     monkeypatch.setattr(ContextStore,'seeds',bounded)
     result = api.read_seed_cov(session,target='a.c:4',call_path=['a.c:1']*8+['a.c:5','a.c:4'])
-    assert queries == [(None,4000)]
+    assert queries == [(None,4000,{'lines_only':True})]
     assert result['selection'] == {'mode':'path_progress','scope':'most_recent_4000','candidates':2}
     assert [row['sha256'] for row in result['seeds']] == [deep,short]
     facts = result['seeds'][0]['path_evidence']
@@ -640,7 +662,7 @@ def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(t
     assert weighted_locations(store.contexts()) == [({'file':'a.c','line':1},1),
                                                    ({'file':'a.c','line':2},8)]
     # Keep the actual evidence rows, but reproduce the bounded query's omission.
-    monkeypatch.setattr(store, 'seeds', lambda limit: [store.seed(recent)])
+    monkeypatch.setattr(store, 'seeds', lambda **kwargs: [store.seed(recent)])
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store, worker.afl_available = store, True
     worker._publish_schedule()
