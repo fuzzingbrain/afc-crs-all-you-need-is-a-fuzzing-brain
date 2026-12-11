@@ -41,6 +41,11 @@ A later [restoration control](data/context-resume-controls-20261211.json)
 reopened the original context, complete mutation script, dataflow citations,
 and all 11 attempts from a verified copy of its ledger. The same controls also
 retain a successful real yyjson MSan replay after script-identity validation.
+On a genuine 31-input yyjson ledger, rebuilding the feature index during the
+required export verification reduced median restore-plus-first-measurement
+time from 2.79 s to 1.55 s over three alternating repetitions. Each historical
+export was checked once instead of twice, and the new input still added exactly
+222 features. The MSan context regression also passed with compact seed selection.
 
 The identical discovered input and reviewed production reproducer were then
 run three times against r62 and three times against the actual fixing commit

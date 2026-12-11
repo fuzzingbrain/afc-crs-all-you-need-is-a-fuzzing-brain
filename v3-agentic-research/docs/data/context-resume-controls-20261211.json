@@ -318,5 +318,275 @@
         }
       ]
     }
+  },
+  "yyjson_restore_profile": {
+    "classification": "restoration performance control on a genuine 31-input yyjson ledger",
+    "original_database_sha256": "01b2b84b7af1a154e03e35d972f0aed08a391e8e4da798311752a3493b8ec13b",
+    "context_identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+    "measurements": [
+      {
+        "arm": "before",
+        "repetition": 1,
+        "code_revision": "a83d2efff97c29bd1df4c30a6e58e965c5c63faa",
+        "restore_seconds": 1.6966691940033343,
+        "first_measurement_seconds": 1.0793773400073405,
+        "total_seconds": 2.776046534010675,
+        "checked_exports": 62,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      },
+      {
+        "arm": "after",
+        "repetition": 1,
+        "code_revision": "8b14d80efd4b56886337d7b971eb553ec12952fd",
+        "restore_seconds": 1.5327573599934112,
+        "first_measurement_seconds": 0.13306614699831698,
+        "total_seconds": 1.6658235069917282,
+        "checked_exports": 31,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      },
+      {
+        "arm": "after",
+        "repetition": 2,
+        "code_revision": "8b14d80efd4b56886337d7b971eb553ec12952fd",
+        "restore_seconds": 1.377702092009713,
+        "first_measurement_seconds": 0.14779680699575692,
+        "total_seconds": 1.5254988990054699,
+        "checked_exports": 31,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      },
+      {
+        "arm": "before",
+        "repetition": 2,
+        "code_revision": "a83d2efff97c29bd1df4c30a6e58e965c5c63faa",
+        "restore_seconds": 1.9954461269953754,
+        "first_measurement_seconds": 1.0402700929989805,
+        "total_seconds": 3.035716219994356,
+        "checked_exports": 62,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      },
+      {
+        "arm": "before",
+        "repetition": 3,
+        "code_revision": "a83d2efff97c29bd1df4c30a6e58e965c5c63faa",
+        "restore_seconds": 1.7291865599981975,
+        "first_measurement_seconds": 1.0608550519973505,
+        "total_seconds": 2.790041611995548,
+        "checked_exports": 62,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      },
+      {
+        "arm": "after",
+        "repetition": 3,
+        "code_revision": "8b14d80efd4b56886337d7b971eb553ec12952fd",
+        "restore_seconds": 1.412274050002452,
+        "first_measurement_seconds": 0.1425114849989768,
+        "total_seconds": 1.5547855350014288,
+        "checked_exports": 31,
+        "distinct_checked_exports": 31,
+        "new_features": 222,
+        "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "summary": {
+          "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+          "seeds": 32,
+          "contexts": 0,
+          "mutators": 0,
+          "attempts": 0,
+          "features": 4591,
+          "exploration_attempts": 0,
+          "mutator_states": {},
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2
+        }
+      }
+    ],
+    "medians": {
+      "before": {
+        "restore_seconds": 1.7291865599981975,
+        "first_measurement_seconds": 1.0608550519973505,
+        "total_seconds": 2.790041611995548
+      },
+      "after": {
+        "restore_seconds": 1.412274050002452,
+        "first_measurement_seconds": 0.1425114849989768,
+        "total_seconds": 1.5547855350014288
+      }
+    }
+  },
+  "yyjson_compact_selection": {
+    "classification": "targeted real MSan compatibility after compact seed selection and checked restoration",
+    "code_revision": "8b14d80efd4b56886337d7b971eb553ec12952fd",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "604eb9b197464892fbaf51d73222374f0b8c75b22635d690db244dbee09efa3e",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "archive": "yyjson-msan-compact-selection.tar.gz",
+    "archive_sha256": "cd608b351f2c29fc1c5ee5bdcb42ca90659e774d959462d08a25bb2f91f6aa9a",
+    "archive_bytes": 16239426,
+    "source": {
+      "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "context": {
+      "ok": true,
+      "context_id": "fa40ac7f31db7dbf106fdd94059efb2e7fb3c7e329f7d4189bd543c9e4ade676",
+      "target_line_reached": false,
+      "condition_status": "unproven"
+    },
+    "mutator": {
+      "ok": true,
+      "mutator_id": "a3a1404a0f88e96eb481eb3ce269830bf9cda56d706ef8d38bf9d6f6e0122b55",
+      "status": "pending",
+      "note": "The runtime worker will execute and assess it against real seeds."
+    },
+    "guidance": {
+      "identity": "8315f79010a028820e1dfc8c3fa5dd873e6f7b79c9f2a18b69b8bc6ee2a039a6",
+      "seeds": 1,
+      "contexts": 1,
+      "mutators": 1,
+      "attempts": 1,
+      "features": 612,
+      "exploration_attempts": 0,
+      "mutator_states": {
+        "active": 1
+      },
+      "gains": 1,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2,
+      "included_inputs": 2,
+      "included_exports": 1,
+      "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+      "evidence": "results/context/yyjson_msan",
+      "worker_seconds": 0.0,
+      "error": "",
+      "worker_wall_share": 0.1,
+      "measurement_errors": 0,
+      "measurement_retry_exhausted": 0,
+      "worker_stopped": true,
+      "engine_scheduling": "corpus_worker",
+      "engine_selected_seeds": []
+    },
+    "crashes": [
+      {
+        "id": "d549cd8f81dc",
+        "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+        "crash_class": "use-of-uninitialized-value",
+        "source": "context_mutator",
+        "top_frames": [
+          [
+            "read_num",
+            "yyjson.c",
+            4270
+          ],
+          [
+            "read_root_single",
+            "yyjson.c",
+            5253
+          ],
+          [
+            "yyjson_read_opts",
+            "yyjson.c",
+            6290
+          ]
+        ]
+      }
+    ]
   }
 }
