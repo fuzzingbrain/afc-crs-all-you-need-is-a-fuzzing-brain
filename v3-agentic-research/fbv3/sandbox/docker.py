@@ -189,7 +189,7 @@ def run_container(argv: list[str], *, timeout: float, input: bytes | None = None
         # Only remove the unique container created by this invocation.
         if result is None or result.returncode == 124:
             try:
-                cleanup = run(["docker", "rm", "-f", name], timeout=60)
+                cleanup = run(["docker", "rm", "-f", "-v", name], timeout=60)
                 if cleanup.returncode and b"No such container" not in cleanup.stderr:
                     logger.warning("could not remove %s: %s", name, cleanup.stderr.decode(errors="replace")[-400:])
             except Exception as exc:  # noqa: BLE001 -- preserve the original failure
@@ -218,7 +218,7 @@ def kill_run_containers(run_id: str) -> int:
     listed = run(["docker", "ps", "-aq", "--filter", f"label={RUN_LABEL}={run_id}"], timeout=60)
     ids = listed.stdout.decode().split()
     if ids:
-        run(["docker", "rm", "-f", *ids], timeout=120)
+        run(["docker", "rm", "-f", "-v", *ids], timeout=120)
         logger.info("removed %d container(s) of run %s", len(ids), run_id)
     return len(ids)
 
@@ -231,7 +231,7 @@ def kill_session_containers(run_id: str, session_id: str) -> int:
                   "--filter", f"label={SESSION_LABEL}={session_id}"], timeout=30)
     ids = listed.stdout.decode().split() if listed.returncode == 0 else []
     if ids:
-        run(["docker", "rm", "-f", *ids], timeout=60)
+        run(["docker", "rm", "-f", "-v", *ids], timeout=60)
         logger.info("removed %d container(s) of session %s", len(ids), session_id)
     return len(ids)
 

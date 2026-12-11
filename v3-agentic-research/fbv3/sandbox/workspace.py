@@ -115,7 +115,7 @@ class Workspace:
                 if cp.returncode != 0:
                     raise RuntimeError(f"docker cp /src from {builder_image}: {cp.stderr.decode()[-500:]}")
             finally:
-                docker.run(["docker", "rm", "-f", cid], timeout=120)
+                docker.run(["docker", "rm", "-f", "-v", cid], timeout=120)
             for name in ENGINE_DIRS:
                 shutil.rmtree(staging / name, ignore_errors=True)
             subprocess.run(["chmod", "-R", "u+rwX", str(staging)], check=False,
@@ -162,7 +162,7 @@ class Workspace:
                 for tool in LLVM_TOOLS:
                     (staging / tool).replace(dest / tool)
         finally:
-            docker.run(["docker", "rm", "-f", cid], timeout=120)
+            docker.run(["docker", "rm", "-f", "-v", cid], timeout=120)
         return dest
 
     def copy_source(self, source_dir: Path, project: str) -> Path:
@@ -235,7 +235,7 @@ class Workspace:
             (self.root / "logs" / "container.log").write_bytes(logs.stdout + logs.stderr)
         except OSError as exc:
             logger.warning("could not keep the container log for %s: %s", self.container, exc)
-        docker.run(["docker", "rm", "-f", self.container], timeout=120)
+        docker.run(["docker", "rm", "-f", "-v", self.container], timeout=120)
         self.container = ""
 
 

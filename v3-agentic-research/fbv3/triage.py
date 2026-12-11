@@ -565,7 +565,7 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
               + docker.BASH_BIND_MOUNT +
               'here="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
               'name="fbv3-replay-$$-$RANDOM"\n'
-              'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
+              'trap \'docker rm -f -v "$name" >/dev/null 2>&1 || true\' EXIT\n'
               'timeout 120 docker run --rm --name "$name" --entrypoint "" --network none '
               + shlex.join(docker.resource_args(4096, 2.0)) + docker.portable_sanitizer_args(dest)
               + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '
@@ -1387,7 +1387,7 @@ class TriageStage:
                   'work="$(mktemp -d "$here/reproduction.XXXXXX")"\n'
                   'tar -xzf "$here/../../environment/source.tar.gz" -C "$work"\n'
                   'mkdir "$work/build"\nname="fbv3-production-$$-$RANDOM"\n'
-                  'trap \'docker rm -f "$name" >/dev/null 2>&1 || true\' EXIT\n'
+                  'trap \'docker rm -f -v "$name" >/dev/null 2>&1 || true\' EXIT\n'
                   f'timeout {cfg.reproduce_timeout_s} docker run --rm --name "$name" --entrypoint bash --network none '
                   + shlex.join(docker.resource_args(cfg.memory_mb, cfg.cpus)) + docker.portable_sanitizer_args(dest)
                   + ' --user "$(id -u):$(id -g)" -e HOME=/tmp '

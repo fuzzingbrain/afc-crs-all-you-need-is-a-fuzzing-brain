@@ -88,7 +88,7 @@ def test_llvm_extraction_stops_and_cleans_its_labeled_container(tmp_path, monkey
     assert [call[0][1] for call in calls] == ["create", "cp", "rm"]
     assert "fbv3.run=run1" in calls[0][0] and "fbv3.kind=tools" in calls[0][0]
     assert calls[0][1] == calls[1][1] == 5
-    assert calls[-1][0] == ["docker", "rm", "-f", "owned"]
+    assert calls[-1][0] == ["docker", "rm", "-f", "-v", "owned"]
 
 
 def test_interrupted_image_source_copy_never_publishes_partial_source(tmp_path, monkeypatch):
@@ -109,7 +109,7 @@ def test_interrupted_image_source_copy_never_publishes_partial_source(tmp_path, 
         ws.extract_source("image")
     assert not list(ws.path("src").iterdir())
     assert not list(ws.root.glob(".source-image-*"))
-    assert calls[-1] == ["docker", "rm", "-f", "owned"]
+    assert calls[-1] == ["docker", "rm", "-f", "-v", "owned"]
 
 
 def test_missing_matching_llvm_tool_does_not_publish_a_partial_toolset(tmp_path, monkeypatch):
@@ -129,4 +129,4 @@ def test_missing_matching_llvm_tool_does_not_publish_a_partial_toolset(tmp_path,
         ws.extract_llvm_tools("selected-builder")
     assert not list(ws.path("out/llvm").iterdir())
     assert not list(ws.path("out").glob(".llvm-*"))
-    assert calls[-1] == ["docker", "rm", "-f", "owned"]
+    assert calls[-1] == ["docker", "rm", "-f", "-v", "owned"]

@@ -667,7 +667,7 @@ def test_session_cleanup_leaves_other_work_in_the_same_run_running():
         assert alive.returncode == 0 and alive.stdout.strip() == b"true"
     finally:
         if containers:
-            docker.run(["docker", "rm", "-f", *containers], timeout=60)
+            docker.run(["docker", "rm", "-f", "-v", *containers], timeout=60)
 
 
 def test_cancelling_a_foreground_replay_removes_its_real_container():
@@ -805,3 +805,40 @@ def test_installation_smoke_checks_the_real_compiler_and_fuzzer(tmp_path):
     from fbv3.installation import smoke_toolchain
     assert "AddressSanitizer/libFuzzer" in smoke_toolchain(IMAGE, directory=tmp_path)
     assert not list(tmp_path.glob(".fbv3-doctor-*"))
+
+
+def test_owned_container_cleanup_removes_only_its_anonymous_volumes(tmp_path):
+    import json
+
+    run_id = RUN_ID + "-volume-" + uuid.uuid4().hex[:8]
+    named = "fbv3-test-" + uuid.uuid4().hex
+    containers, anonymous = [], []
+    created = docker.run(["docker", "volume", "create", "--label", "fbv3.run=" + run_id, named], timeout=30)
+    assert created.returncode == 0, created.stderr.decode(errors="replace")
+    try:
+        for session in ("first", "second"):
+            result = docker.run(["docker", "create", "--pull=never", "--network", "none",
+                *docker.label_args(run_id, "volume-cleanup", session_id=session),
+                *docker.resource_args(256, 0.5, 64), "-v", "/probe-anonymous",
+                "-v", named + ":/probe-named", IMAGE, "true"], timeout=60)
+            assert result.returncode == 0, result.stderr.decode(errors="replace")
+            cid = result.stdout.decode().strip()
+            containers.append(cid)
+            inspected = docker.run(["docker", "inspect", "--format", "{{json .Mounts}}", cid], timeout=30)
+            mounts = json.loads(inspected.stdout)
+            anonymous.append(next(row["Name"] for row in mounts if row["Destination"] == "/probe-anonymous"))
+        assert len(set(anonymous)) == 2
+        assert docker.kill_session_containers(run_id, "first") == 1
+        assert docker.run(["docker", "volume", "inspect", anonymous[0]], timeout=30).returncode != 0
+        assert docker.run(["docker", "inspect", containers[1]], timeout=30).returncode == 0
+        assert docker.run(["docker", "volume", "inspect", anonymous[1]], timeout=30).returncode == 0
+        assert docker.kill_run_containers(run_id) == 1
+        assert docker.run(["docker", "volume", "inspect", anonymous[1]], timeout=30).returncode != 0
+        assert docker.run(["docker", "volume", "inspect", named], timeout=30).returncode == 0
+        (tmp_path / "acceptance.json").write_text(json.dumps({"image": IMAGE,
+            "run_id": run_id, "anonymous_volumes_removed": anonymous,
+            "named_volume_preserved": named, "unrelated_session_preserved": True}, indent=2) + "\n")
+    finally:
+        if containers:
+            docker.run(["docker", "rm", "-f", "-v", *containers], timeout=60)
+        docker.run(["docker", "volume", "rm", *anonymous, named], timeout=60)

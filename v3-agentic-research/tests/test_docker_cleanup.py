@@ -63,7 +63,7 @@ def test_an_interrupted_container_is_removed_by_its_own_name(monkeypatch, failur
     assert len(calls) == 2
     name = calls[0][calls[0].index("--name") + 1]
     assert name.startswith("fbv3-once-")
-    assert calls[1] == ["docker", "rm", "-f", name]
+    assert calls[1] == ["docker", "rm", "-f", "-v", name]
     assert "--name" not in command
 
 
@@ -97,7 +97,7 @@ def test_cancelled_foreground_container_removes_only_its_generated_name(monkeypa
     result = docker.run_container(["docker", "run", "--rm", "image"], timeout=120, stopped=stopped)
     assert result.returncode == 124
     name = calls[0][calls[0].index("--name") + 1]
-    assert calls[1] == ["docker", "rm", "-f", name]
+    assert calls[1] == ["docker", "rm", "-f", "-v", name]
 
 
 def test_session_cleanup_requires_both_identity_labels(monkeypatch):
@@ -110,4 +110,4 @@ def test_session_cleanup_requires_both_identity_labels(monkeypatch):
     assert docker.kill_session_containers("r1", "") == 0
     assert docker.kill_session_containers("r1", "s1") == 1
     assert calls == [["docker", "ps", "-aq", "--filter", "label=fbv3.run=r1", "--filter", "label=fbv3.session=s1"],
-                     ["docker", "rm", "-f", "owned-container"]]
+                     ["docker", "rm", "-f", "-v", "owned-container"]]

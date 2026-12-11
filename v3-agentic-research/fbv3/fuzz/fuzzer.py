@@ -403,13 +403,13 @@ class Fuzzer:
             # after the target budget ends.
             if self._proc.poll() is None:
                 self._proc.terminate()
-            docker.run(["docker", "rm", "-f", self.container], timeout=60)
+            docker.run(["docker", "rm", "-f", "-v", self.container], timeout=60)
             try:
                 self._proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
                 self._proc.wait(timeout=5)
-            docker.run(["docker", "rm", "-f", self.container], timeout=60)
+            docker.run(["docker", "rm", "-f", "-v", self.container], timeout=60)
             self._proc = None
         if self.spec.engine == "afl":
             # The engine may have produced its final inputs after the sync
