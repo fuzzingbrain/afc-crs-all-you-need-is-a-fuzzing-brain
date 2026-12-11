@@ -67,6 +67,15 @@ security-impact review, and upstream triage agreed on an invalid read in
 new reportable bugs. Context guidance recorded 37 measured seeds, one context,
 one mutator, 11 attempts, and four gains. Those gains do not establish that the
 mutator caused the original discovery.
+A later [ordinary-seed baseline](data/inih-baseline-discovery-20261211.json)
+reused that accepted runtime with six ordinary INI inputs and no model or
+context worker. It independently found the same defect and completed in
+39.3 seconds. Its newly discovered input also reproduced through the retained
+production API program 3/3 times before the upstream fix and exited cleanly
+3/3 times after it. The original reproducer rejected the different input;
+that failed control is retained alongside the separate copy with updated PoC
+bytes and hash. This establishes baseline discoverability, not a matched
+comparison of end-to-end model quality.
 A frozen serial collection then replayed 3,415 more genuine inih inputs in
 3,669 seconds. Content-addressed import reduced the retained total from 4,532
 to 4,531; 427 inputs remained pending. It preserved the one known defect and

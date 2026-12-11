@@ -1,0 +1,476 @@
+{
+  "format": "fbv3-inih-baseline-discovery-v1",
+  "date": "2026-12-11",
+  "classification": "ordinary-seed discoverability with a previously accepted harness; independent production fix control",
+  "baseline_discovery": {
+    "classification": "ordinary-seed baseline discoverability using a previously accepted harness; not a matched end-to-end model comparison",
+    "code_revision": "e655e8ae7586704aeac8055dc13fb9963205b7c1",
+    "exit_code": 0,
+    "elapsed_seconds": 39.33697769600258,
+    "source_comparison": [
+      {
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "source_portable_content_sha256": "6d8e69c9d681e301a6476d214ee9937eabfa12c64772eb0abca5ebff2b441c1b",
+        "source_portable_content_format": "fbv3-source-bytes-v1"
+      },
+      {
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "source_portable_content_sha256": "6d8e69c9d681e301a6476d214ee9937eabfa12c64772eb0abca5ebff2b441c1b",
+        "source_portable_content_format": "fbv3-source-bytes-v1"
+      }
+    ],
+    "original_result_sha256": "8c93f0e0ac4b4340b15125fc00eb6a8e91bc335c414d40eef20fd80e25fd8ba7",
+    "run_result_sha256": "8df33d1e5cf7bd0a6127215a74a80db5028ca79290da549d36ca0f4a6909ef14",
+    "initial_inputs": {
+      "comment": {
+        "sha256": "b84c943e11ff0270d6880e3006b28539860500e62a944745b182cfd46f070a0d",
+        "hex": "3b206f7264696e61727920636f6d6d656e740a"
+      },
+      "empty": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hex": ""
+      },
+      "key": {
+        "sha256": "d5c5f09b69f25bf5059606bc891a4bdaac96e4ba058fc001cab9a8a4b9ee7c39",
+        "hex": "6b65793d76616c75650a"
+      },
+      "section": {
+        "sha256": "bda10b36cc49f58176ba89e91075c711b89d4de3210d70b4c236014d73ce4e67",
+        "hex": "5b73656374696f6e5d0a6b65793d76616c75650a"
+      },
+      "sections": {
+        "sha256": "ebba5d378e988c27a0fe42a7b007f6a2b8835fcb7e50c9af1f04e22770d26b34",
+        "hex": "5b6f6e655d0a613d310a5b74776f5d0a623d320a"
+      },
+      "spaced": {
+        "sha256": "0213a24e0acea46f09302e6eb08f205ca2ee34a34df492e6635e5ccd90e76e9e",
+        "hex": "5b20737061636564205d0a206b6579203d2076616c7565200a"
+      }
+    },
+    "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-discovery/run",
+    "status": "completed",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "53c0ac3936052d5d13abf76aef570c310dd90e97914b6e9569dc508114715e82",
+      "code_revision": "e655e8ae7586704aeac8055dc13fb9963205b7c1",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "26254ee9de7681f8825433415443e7116ff24b98",
+      "source_dirty": false,
+      "source_repository": "benhoyt/inih",
+      "source_repository_url": "https://github.com/benhoyt/inih.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+      "source_portable_content_sha256": "6d8e69c9d681e301a6476d214ee9937eabfa12c64772eb0abca5ebff2b441c1b",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "sessions": {
+      "total": 0,
+      "by_backend": {},
+      "by_role": {},
+      "by_status": {},
+      "agent_minutes": 0.0,
+      "local_inference": [],
+      "active": []
+    },
+    "logic_groups": [
+      {
+        "lg": "ini_parse_string_length_fuzz",
+        "binary": "ini_parse_string_length_fuzz",
+        "mode": "baseline",
+        "entries": [
+          "ini_parse_string_length"
+        ],
+        "description": "",
+        "sanitizer": "address",
+        "root": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-discovery/run/lg/ini_parse_string_length_fuzz",
+        "function_index": {
+          "source": "coverage",
+          "functions": 10,
+          "error": ""
+        },
+        "coverage_initial": {
+          "functions_total": 10,
+          "functions_covered": 7,
+          "covered_names": [
+            "ini_find_chars_or_comment",
+            "ini_lskip",
+            "ini_parse_stream",
+            "ini_parse_string_length",
+            "ini_reader_string",
+            "ini_rstrip",
+            "ini_strncpy0"
+          ],
+          "regions_total": 109,
+          "regions_covered": 76,
+          "branches_total": 84,
+          "branches_covered": 43,
+          "expanded_functions_measured": 10,
+          "expanded_regions_total": 5,
+          "expanded_regions_covered": 4,
+          "expanded_branches_total": 0,
+          "expanded_branches_covered": 0
+        },
+        "coverage_finish_reserve_s": 21.8,
+        "runtime_identity": {
+          "format": "fbv3-target-runtime-v1",
+          "binary": "ini_parse_string_length_fuzz",
+          "builds": {
+            "address": {
+              "binary_sha256": "98e59628a747edbe501f32b7e43b866ef4136548bf87d06aaed1a40e46691613",
+              "runtime_sha256": "6a295821c7640c72f37b1e45c06ca881ac78ced50f37ffa4f743b7e4668074d3"
+            },
+            "coverage": {
+              "binary_sha256": "1958ba3350ea58e5d25b93c02fbc1c5cd98e4a0ed44902f3bc925cc0fcb4309a",
+              "runtime_sha256": "60fc8805529c1a6c02624d2ebc19f179ca9d6972a5fc4be8b6d3a9172a4d8394"
+            }
+          }
+        },
+        "build_evidence": {},
+        "functions_analysed": 0,
+        "functions_reused": 0,
+        "functions_queued": 0,
+        "vhs": 0,
+        "vhs_by_status": {},
+        "pocs": 0,
+        "crashes": 1,
+        "crash_signatures": [
+          "e8ee631671b9345b"
+        ],
+        "artifacts_skipped": {},
+        "seeds": 0,
+        "corpus_inputs": 133,
+        "coverage_final": {},
+        "coverage_final_error": "stage deadline exhausted",
+        "coverage_pushes": 0,
+        "coverage_pushes_without_gain": 0,
+        "fuzzer_errors": [],
+        "elapsed_s": 14.0,
+        "available_seconds": 600.0,
+        "exploration": {
+          "mode": "baseline",
+          "coverage_agent": "completed",
+          "baseline_reason": "",
+          "coverage_pushes": 0,
+          "stagnant_rounds": 0,
+          "seconds_since_coverage_gain": 8.7,
+          "corpus_replay": {
+            "available": 6,
+            "selected": 6,
+            "max_size": 25,
+            "generation": 1,
+            "selection": "new_then_least_recently_replayed",
+            "reservation": "992df32d7abc4e2797c32480f10aacad",
+            "replayed": 6,
+            "replay_complete": true,
+            "selection_seconds": 0,
+            "batch_replay": {
+              "status": "completed",
+              "elapsed_seconds": 0,
+              "exit_code": 0
+            },
+            "individual_replay": {
+              "attempted": 0,
+              "clean_exits": 0,
+              "timeouts": 0,
+              "nonzero_exits": 0
+            },
+            "cumulative": true,
+            "cache_reused": false,
+            "cache_saved": true,
+            "binary_sha256": "1958ba3350ea58e5d25b93c02fbc1c5cd98e4a0ed44902f3bc925cc0fcb4309a",
+            "measured_at": 1796984617.3769329,
+            "binary": "/ws/out/coverage/ini_parse_string_length_fuzz",
+            "corpus": "/ws/fuzz/global/corpus"
+          }
+        }
+      }
+    ],
+    "distinct_bugs": 1,
+    "reportable_bugs": 0,
+    "crashes": [
+      {
+        "lg": "ini_parse_string_length_fuzz",
+        "signature": "e8ee631671b9345b",
+        "class": "stack-buffer-overflow",
+        "source": "global",
+        "vh_id": null,
+        "where": "ini_parse_stream <- ini_parse_string_length <- ini_parse_stream",
+        "artifact": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-discovery/run/lg/ini_parse_string_length_fuzz/crashes/e8ee631671b9345b-44f869dbb78538f7c4df9a5afa20019021ccd4baca8136b8f500258e262d8751.bin",
+        "input_sha256": "44f869dbb78538f7c4df9a5afa20019021ccd4baca8136b8f500258e262d8751",
+        "input_hex": "5b0a656f5d6e613d310a5b0a656f9595959595959595959595959595959595959595959595959595959595959595959595959595957979797979797979797979797995959595959595959579797979797979797979797979797979797979797979797979797979797979797979797979ff623d5b2b7979797e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e287e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e797979797979797b7979797979f17e797979797979797b797979797979797979797979797979797979797979797979797979797979797940353535353535353535353535353535353579776f5cfd62797979797979797979797979797979797979797979797979ff623d5b2b797979797979797979797b797979797979797979797979797979797979797979797979797979797979797940623d320a797979797935353535353535353535353535353535353535353535353535353535353535353535353535353535353535353579776f5cfd3d310a9f7479776f5cfd623d5b7479776f320a7affffffffffffffffffffffff79776f320b656f596e61ffffffffffffffffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000faffffffffffffffffffffffffffffdfffffffffffffffff623d5b7479776f320a7a40623d0a656f5d6e650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003d310a5b0a656f5d6e613d310a9f7479320a"
+      }
+    ],
+    "report_sha256": "d135832a9998909dade45657d2bcea2fe7b41cd9cd0e2b066cd41cf47aba6040",
+    "raw_archive_sha256": "b4009cc27fb3fd258f32cd920494cacac0ac871f86b58b0bedbcd6303c432743",
+    "raw_archive_bytes": 23326955
+  },
+  "original_input_check_failure": {
+    "classification": "upstream fix control for the independently discovered ordinary-seed baseline input",
+    "discovery_result_sha256": "8df33d1e5cf7bd0a6127215a74a80db5028ca79290da549d36ca0f4a6909ef14",
+    "format": "fbv3-upstream-fix-regression-v1",
+    "finding": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-blind-v1/results/findings/ini_parse_string_length-e8ee631671b9345b",
+    "upstream": "https://github.com/benhoyt/inih/commit/8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+    "image": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "input_sha256": "44f869dbb78538f7c4df9a5afa20019021ccd4baca8136b8f500258e262d8751",
+    "reproducer_sha256": "ed7a0725353fbe2ac9c41d362b9cfacfd72ff76980cf32eb5d92431955cfe5ce",
+    "results": [
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 1,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/before-1",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      },
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 2,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/before-2",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      },
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 3,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/before-3",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 1,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/after-1",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 2,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/after-2",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 3,
+        "matched": false,
+        "phase": "input",
+        "incomplete_reason": "standalone reproducer did not finish its input phase",
+        "exit_code": 1,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control/after-3",
+        "output_log_sha256": "e7910116373f50370bdb171d4473fe145b228dd681458bb63e3d36ded802ca4a"
+      }
+    ]
+  },
+  "fixed_input_generator_control": {
+    "classification": "upstream fix control for the independently discovered ordinary-seed baseline input",
+    "discovery_result_sha256": "8df33d1e5cf7bd0a6127215a74a80db5028ca79290da549d36ca0f4a6909ef14",
+    "format": "fbv3-upstream-fix-regression-v1",
+    "finding": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-blind-v1/results/findings/ini_parse_string_length-e8ee631671b9345b",
+    "upstream": "https://github.com/benhoyt/inih/commit/8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+    "image": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "input_sha256": "44f869dbb78538f7c4df9a5afa20019021ccd4baca8136b8f500258e262d8751",
+    "reproducer_sha256": "1de79447a94971c109acea8f783f0bde322a25d7a8c4578026416ec37cfc5656",
+    "original_reproducer_sha256": "ed7a0725353fbe2ac9c41d362b9cfacfd72ff76980cf32eb5d92431955cfe5ce",
+    "initial_replay_failure": "inih-baseline-fix-control/result.json",
+    "results": [
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 1,
+        "matched": true,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 1,
+        "crash_class": "stack-buffer-underflow",
+        "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+        "top_frames": [
+          [
+            "ini_parse_stream",
+            "ini.c",
+            167
+          ],
+          [
+            "ini_parse_string_length",
+            "ini.c",
+            324
+          ],
+          [
+            "ini_parse_stream",
+            "ini.c",
+            99
+          ]
+        ],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/before-1",
+        "output_log_sha256": "544ff0c11d696bfa3720c6c01f30f8d3c36566ef1d3b29a0ff6d7e0aa09734f7"
+      },
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 2,
+        "matched": true,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 1,
+        "crash_class": "stack-buffer-underflow",
+        "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+        "top_frames": [
+          [
+            "ini_parse_stream",
+            "ini.c",
+            167
+          ],
+          [
+            "ini_parse_string_length",
+            "ini.c",
+            324
+          ],
+          [
+            "ini_parse_stream",
+            "ini.c",
+            99
+          ]
+        ],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/before-2",
+        "output_log_sha256": "e4018c976b30cb6ebf11b9f94522460420b01f3de3cea6060d50c5ca65137226"
+      },
+      {
+        "version": "before",
+        "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+        "source_content_sha256": "6ff6ace50ed0bd0ae2e46795f568e95e4c247d70461e8eedff5cd253447af14e",
+        "repeat": 3,
+        "matched": true,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 1,
+        "crash_class": "stack-buffer-underflow",
+        "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+        "top_frames": [
+          [
+            "ini_parse_stream",
+            "ini.c",
+            167
+          ],
+          [
+            "ini_parse_string_length",
+            "ini.c",
+            324
+          ],
+          [
+            "ini_parse_stream",
+            "ini.c",
+            99
+          ]
+        ],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/before-3",
+        "output_log_sha256": "f7f98c1281ddae2da29fbfc508967da19cc02fa26ac58f900a0e4220fdfe5977"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 1,
+        "matched": false,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 0,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/after-1",
+        "output_log_sha256": "6aabd416b4920ab8c46adeb76e888bd82cefc38b3b79358e1e825da9072de111"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 2,
+        "matched": false,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 0,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/after-2",
+        "output_log_sha256": "6aabd416b4920ab8c46adeb76e888bd82cefc38b3b79358e1e825da9072de111"
+      },
+      {
+        "version": "after",
+        "commit": "8e06f6b77b5d4471bdc6d85ada81b67d37354a5c",
+        "source_content_sha256": "4ddffcf168518b2c7ec9495b7b788e29c3c9a52614c495de2a665fc6d32d09f5",
+        "repeat": 3,
+        "matched": false,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 0,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-baseline-fix-control-v2/after-3",
+        "output_log_sha256": "6aabd416b4920ab8c46adeb76e888bd82cefc38b3b79358e1e825da9072de111"
+      }
+    ]
+  },
+  "fix_controls_archive_sha256": "b05444d04c54acf1f84e83600ad29445777982dc96d20bcedf5aecce5bfaa2f5",
+  "fix_controls_archive_bytes": 191264
+}
