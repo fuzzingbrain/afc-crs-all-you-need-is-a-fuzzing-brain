@@ -695,7 +695,8 @@ earlier attempts; its exploration_frontier ranks measured candidate blockers.
 Pass an attempt_id to inspect one in full. Recheck the current corpus before
 reusing a previous blocker. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
-Query target="file:line" for exact nearby branch evidence; each seed also gives
+Query target="file:line" for exact branch counts, including unexecuted true/false
+sides in target_branches; each seed also gives
 the path to its complete compressed LLVM export.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.

@@ -113,6 +113,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     return {"ok": True, "identity": store.identity, "seeds": [
         {"sha256": item["hash"], "size": item["size"], "input_path": server._to_container(store.input_path(item["hash"])),
          "coverage_export": server._to_container(store.root / "exports" / (item["hash"] + ".json.gz")),
+         **({"target_branches":store.branch_evidence(item["hash"], selected)} if selected else {}),
          "evidence": item["evidence"] if include_features else coverage_summary(item["evidence"], selected)} for item in values],
         "note": "Only independently measured inputs appear here. Line coverage does not establish a vulnerability condition."}
 

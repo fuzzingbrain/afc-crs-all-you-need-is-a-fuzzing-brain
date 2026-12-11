@@ -301,6 +301,17 @@ class ContextStore:
             row = db.execute("SELECT * FROM seeds WHERE hash=?", (sha,)).fetchone()
         return {**dict(row), "evidence": json.loads(row["evidence"])} if row else None
 
+    def branch_evidence(self, sha: str, location: dict) -> dict:
+        from fbv3.fuzz.seed_coverage import branches_at
+        seed = self.seed(sha)
+        if seed is None:
+            raise ValueError("branch evidence requires a measured input")
+        with gzip.open(self.root / "exports" / (sha + ".json.gz"), "rb") as stream:
+            raw = stream.read()
+        if digest(raw) != seed["evidence"]["export_sha256"]:
+            raise ValueError("saved context coverage was modified")
+        return branches_at(json.loads(raw), location)
+
     def add_context(self, body: dict) -> str:
         text = canonical(body)
         key = digest(text.encode())

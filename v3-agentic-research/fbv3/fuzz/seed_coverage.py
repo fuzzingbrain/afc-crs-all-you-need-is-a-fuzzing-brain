@@ -57,6 +57,25 @@ def location_hit(evidence: dict, location: dict) -> bool:
     return bool(line and any(start <= line <= end for start, end in evidence.get("lines", {}).get(name, [])))
 
 
+def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
+    """Return raw LLVM counts per compiled function, including unexecuted sides."""
+    selected, line = source_name(location["file"]), int(location["line"])
+    records = set()
+    for unit in data.get("data", []):
+        for function in unit.get("functions", []):
+            files = function.get("filenames") or []
+            if not files or source_name(files[0]) != selected:
+                continue
+            for branch in function.get("branches", []):
+                if len(branch) >= 9 and branch[6] == 0 and branch[0] <= line <= branch[2]:
+                    records.add((str(function.get("name", "")), *map(int, branch[:6])))
+    ordered = sorted(records, key=lambda value:(value[1:5],value[0],value[5:]))
+    maximum = max(1,min(64,int(limit)))
+    return {"file":selected, "line":line, "complete":len(ordered)<=maximum, "records":[
+        {"function":item[0], "start":list(item[1:3]), "end":list(item[3:5]),
+         "true_count":item[5], "false_count":item[6]} for item in ordered[:maximum]]}
+
+
 def measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
             timeout_s: int = 30) -> tuple[dict, str]:
     """One process, one input, fresh profile. Never mix in the empty corpus."""

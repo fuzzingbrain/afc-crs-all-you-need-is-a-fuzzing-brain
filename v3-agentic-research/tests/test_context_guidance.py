@@ -120,6 +120,35 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
     assert digest(gzip.decompress(Path(brief["coverage_export"]).read_bytes())) == brief["evidence"]["export_sha256"]
 
 
+def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {"binary":"branch-counts"}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* source */\n'*8)
+    sha = store.add_seed(b'input',measurement(1))
+    session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
+    item, = api.read_seed_cov(session,target='a.c:2')['seeds']
+    assert item['evidence']['target_line_reached']
+    assert item['target_branches'] == {'file':'a.c','line':2,'complete':True,'records':[
+        {'function':'parse','start':[2,1],'end':[2,9],'true_count':0,'false_count':1}]}
+    export = store.root/'exports'/(sha+'.json.gz')
+    with gzip.open(export,'wb') as stream:
+        stream.write(measurement(0)['export'])
+    with pytest.raises(ValueError,match='coverage was modified'):
+        api.read_seed_cov(session,target='a.c:2')
+
+
+def test_branch_counts_remain_per_compiled_function_and_report_truncation():
+    from fbv3.fuzz.seed_coverage import branches_at
+    raw = json.loads(measurement()['export'])
+    raw['data'][0]['functions'].append({**raw['data'][0]['functions'][0], 'name':'parse<int>'})
+    result = branches_at(raw,{'file':'a.c','line':2},limit=1)
+    assert not result['complete'] and len(result['records']) == 1
+    assert result['records'][0]['true_count'] == 1 and result['records'][0]['false_count'] == 0
+
+
 def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api, server as real_server
     from fbv3.fuzz.coverage import FunctionRow, write_index
