@@ -423,6 +423,12 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     if err:
         return {"ok": False, "error": err}
     binary = _target_bin()
+    from fbv3.fuzz.reach_witness import stage_input
+    from fbv3.triage import sha256
+    original_path = path
+    saved, input_sha, input_size = stage_input(_ws_root(), _to_host(path), deadline=CTX.get("session_deadline"))
+    path = _to_container(saved)
+    binary_sha = sha256(_to_host(binary), deadline=CTX.get("session_deadline"))
     # A large C++ target with full debug info takes a while just to load in gdb.
     probe_timeout = max(1, int(CTX.get("probe_timeout_s", 240)))
     deadline = time.monotonic() + probe_timeout
@@ -448,7 +454,9 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     from fbv3.files import atomic_create_text
     log_path = _out() / "reach-probes" / (uuid.uuid4().hex + ".log")
     atomic_create_text(log_path, ("Workspace debugger:\n" + initial + "\nFallback debugger:\n" if fallback else "") + text)
-    out = {"ok": True, "input": path, "target": target, "reached": reached,
+    out = {"ok": True, "input": path, "original_input":original_path, "input_sha256":input_sha,
+           "input_size":input_size, "binary":binary, "binary_sha256":binary_sha,
+           "target": target, "reached": reached,
            "reachability": "reached" if reached else "inconclusive" if inconclusive else "not_reached",
            "inconclusive": inconclusive, "breakpoint_set": breakpoint_set,
            "debugger": "fallback" if fallback else "workspace", "debugger_exit_code": gdb["exit_code"],
@@ -462,11 +470,34 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     elif inconclusive:
         out["note"] = ("The debugger did not establish both a resolved breakpoint and a completed target execution; "
                        "this does not show that the input misses the target. Inspect gdb_log or use coverage evidence.")
-    try:
-        run = _run_input(path)
-        out.update({f"run_{k}": v for k, v in run.items()})
-    except TimeoutError:
-        out["run_skipped"] = "The agent session budget was exhausted after the debugger probe."
+    def same_files():
+        try:
+            return not saved.is_symlink() and sha256(saved) == input_sha and sha256(_to_host(binary)) == binary_sha
+        except (OSError, ValueError):
+            return False
+    if same_files():
+        try:
+            run = _run_input(path, binary=binary)
+            out.update({f"run_{k}": v for k, v in run.items()})
+        except TimeoutError:
+            out["run_skipped"] = "The agent session budget was exhausted after the debugger probe."
+    else:
+        out["run_skipped"] = "The retained input or target binary changed during the debugger probe."
+    # The target sees /ws/state read-only. Also reject host-side changes before
+    # retaining an observation that another session might use as evidence.
+    unchanged = same_files()
+    out["identity_unchanged"] = unchanged
+    if not unchanged:
+        out.update(ok=False, reached=False, reachability="inconclusive", inconclusive=True,
+                   error="The retained input or target binary changed during the debugger probe.")
+    out["gdb_log_sha256"] = sha256(log_path)
+    witness = {"format":"fbv3-reach-witness-v1", "timestamp":_now(),
+               "run_id":CTX.get("run_id", ""), "session_id":CTX.get("session_id", ""),
+               "source":CTX.get("source_identity") or {}, "identity_unchanged":unchanged,
+               **out}
+    witness_path = log_path.with_suffix(".json")
+    atomic_create_text(witness_path, json.dumps(witness, indent=2, ensure_ascii=False) + "\n")
+    out.update(witness=_to_container(witness_path), witness_sha256=sha256(witness_path))
     return out
 
 

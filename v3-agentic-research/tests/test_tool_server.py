@@ -35,6 +35,7 @@ def ctx(tmp_path, monkeypatch):
         (ws / d).mkdir(parents=True, exist_ok=True)
     (session / "work").mkdir(parents=True, exist_ok=True)
     (session / "out").mkdir(parents=True, exist_ok=True)
+    (ws / "out/address/fuzz").write_bytes(b"test runtime")
     server.CTX.clear()
     server.CTX.update({
         "session_dir": str(session), "session_id": "abc123def456", "role": "finder",
@@ -325,10 +326,51 @@ def test_a_path_outside_the_workspace_is_refused(ctx):
 
 
 def test_reach_probe_reports_a_hit_and_the_backtrace(ctx):
+    import hashlib
     ctx["state"]["run_output"] = ("Breakpoint 1, wpng_byte (p=0x1) at wpng.c:712\n"
                                  "#0 wpng_byte at wpng.c:712\n#1 write_png at wpng.c:830\n")
     res = server.reach_probe("wpng_byte", generator_code="def generate(n):\n    return b'A'\n")
     assert res["ok"] and res["reached"] and "wpng_byte" in res["hit"]
+    assert res["input_sha256"] == hashlib.sha256(b"A").hexdigest()
+    assert res["input"].startswith("/ws/state/reach-probes/inputs/")
+    witness = server._to_host(res["witness"])
+    saved = json.loads(witness.read_text())
+    assert hashlib.sha256(witness.read_bytes()).hexdigest() == res["witness_sha256"]
+    assert saved["identity_unchanged"] and saved["input_sha256"] == res["input_sha256"]
+    assert saved["gdb_log_sha256"] == hashlib.sha256(server._to_host(res["gdb_log"]).read_bytes()).hexdigest()
+
+
+def test_reach_probe_reuses_exact_bytes_after_the_original_input_changes(ctx, monkeypatch):
+    original = ctx["session"] / "work/input.bin"
+    original.write_bytes(b"original bytes")
+    calls = []
+    def execute(argv, **kwargs):
+        calls.append(argv)
+        assert server._to_host(argv[-1]).read_bytes() == b"original bytes"
+        if argv[0] == "gdb":
+            original.write_bytes(b"different bytes")
+            output = "Breakpoint 1, parse () at parse.c:10\n#0 parse\n"
+        else:
+            output = ""
+        return {"exit_code":0,"timed_out":False,"stdout":output,"stderr":""}
+    monkeypatch.setattr(server, "_dexec", execute)
+    result = server.reach_probe("parse", input_path=server._to_container(original))
+    assert result["ok"] and result["reached"] and len(calls) == 2
+    assert all(argv[-1] == result["input"] for argv in calls)
+    assert original.read_bytes() == b"different bytes"
+
+
+def test_reach_probe_declines_a_witness_when_the_executable_changes(ctx, monkeypatch):
+    source = ctx["session"] / "work/input.bin"
+    source.write_bytes(b"input")
+    def execute(argv, **kwargs):
+        if argv[0] == "gdb":
+            (ctx["ws"] / "out/address/fuzz").write_bytes(b"different executable")
+        return {"exit_code":0,"timed_out":False,"stdout":"Breakpoint 1, parse ()\n","stderr":""}
+    monkeypatch.setattr(server, "_dexec", execute)
+    result = server.reach_probe("parse", input_path=server._to_container(source))
+    assert not result["ok"] and not result["reached"] and result["reachability"] == "inconclusive"
+    assert not json.loads(server._to_host(result["witness"]).read_text())["identity_unchanged"]
 
 
 def test_reach_probe_says_when_the_symbol_is_unknown(ctx):

@@ -172,6 +172,7 @@ class DirectedRun:
         identity = {key: source[key] for key, pattern in (
             ("source_commit", r"(?:[0-9a-f]{40}|[0-9a-f]{64})"), ("source_content_sha256", r"[0-9a-f]{64}"))
             if isinstance(source.get(key), str) and re.fullmatch(pattern, source[key])}
+        self._source_identity = identity
         if identity:
             if type(source.get("source_dirty")) is bool:
                 identity["source_dirty"] = source["source_dirty"]
@@ -319,6 +320,7 @@ class DirectedRun:
     def _ctx(self, **extra) -> dict:
         return {
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
+            "source_identity": self._source_identity,
             "target_bin": "/ws/out/address/" + self.lg.binary,
             "coverage_bin": "/ws/out/coverage/" + self.lg.binary,
             "union_corpus": "/ws/fuzz/global/corpus",
