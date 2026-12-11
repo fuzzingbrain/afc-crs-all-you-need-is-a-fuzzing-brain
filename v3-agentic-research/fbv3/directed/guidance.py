@@ -241,11 +241,11 @@ class RuntimeGuidance:
             target = "/ws/out/address/" + self.run.lg.binary
             if file_digest(self.ws.to_host(target)) != self.manifest["sanitizer_sha256"]:
                 raise ValueError("sanitizer binary changed")
-            argv = [target] if self.afl_target else [target, "-runs=1", self.ws.to_container(self.store.input_path(child))]
+            input_path = self.ws.to_container(self.store.input_path(child))
+            argv = [target, input_path] if self.afl_target else [target, "-runs=1", input_path]
             proc = self.ws.exec(argv,
                 timeout=max(1, min(self.run.cfg.per_input_timeout_s + 5, int(self._left()))),
-                env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS},
-                **({"stdin": data} if self.afl_target else {}))
+                env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)
