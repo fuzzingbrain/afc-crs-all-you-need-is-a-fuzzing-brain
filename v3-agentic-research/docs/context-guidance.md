@@ -45,7 +45,10 @@ inputs, witnessed native selections, and their available LLVM exports under
 `results/context/<target>/`.
 
 The worker uses bounded slices and aims for roughly 10% of the directed
-stage's wall time. Sink, key-condition, and path locations receive weights
+stage's wall time. Temporary measurement/replay failures retain their inputs
+and retry up to three times; they do not count as broken mutator code.
+`guidance_status` includes recent attempts and infrastructure failures.
+Sink, key-condition, and path locations receive weights
 8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.
 The report distinguishes `native_active`, `afl_active`, an available adapter,

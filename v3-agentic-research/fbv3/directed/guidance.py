@@ -12,7 +12,8 @@ import time
 import uuid
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, MAX_INPUT, canonical, digest, file_digest
+from fbv3.directed.context import (ContextStore, MAX_INPUT, INFRASTRUCTURE_RETRIES,
+                                  INFRASTRUCTURE_RETRY_SECONDS, canonical, digest, file_digest)
 from fbv3.files import atomic_text
 from fbv3.fuzz import seed_coverage, signature
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES
@@ -60,6 +61,8 @@ class RuntimeGuidance:
         self.stop = threading.Event()
         self.thread = None
         self._seen: dict[str, tuple] = {}
+        self._measurement_retries: dict[str, tuple] = {}
+        self._measurement_errors = 0
         self._random = random.Random(0)
         self._seconds = 0.0
         self._error = ""
@@ -100,6 +103,9 @@ class RuntimeGuidance:
             evidence = {**self.store.summary(), "evidence_error": self._error}
         return {**evidence,
                 "worker_seconds": round(self._seconds, 2), "error": self._error,
+                "measurement_errors": self._measurement_errors,
+                "measurement_retry_exhausted": sum(item[1] >= INFRASTRUCTURE_RETRIES
+                                                    for item in self._measurement_retries.values()),
                 "worker_stopped": self.thread is None or not self.thread.is_alive(),
                 "engine_scheduling": mode, "engine_selected_seeds": sorted(selected)}
 
@@ -148,10 +154,16 @@ class RuntimeGuidance:
         corpus = self.ws.path("fuzz/global/corpus")
         candidates = []
         for path in corpus.iterdir():
-            if path.is_symlink() or not path.is_file():
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                info = path.stat()
+            except OSError:
                 continue
-            info = path.stat()
             stamp = (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            retry = self._measurement_retries.get(path.name)
+            if retry and retry[0] == stamp and (retry[1] >= INFRASTRUCTURE_RETRIES or retry[2] > time.monotonic()):
+                continue
             if info.st_size <= MAX_INPUT and self._seen.get(path.name) != stamp:
                 candidates.append((info.st_mtime_ns, path.name, stamp))
         for _, name, stamp in sorted(candidates, reverse=True)[:self.run.cfg.context_seed_batch]:
@@ -159,9 +171,16 @@ class RuntimeGuidance:
                 break
             try:
                 self.measure((corpus / name).read_bytes())
-            except (OSError, ValueError) as exc:
-                logger.debug("context seed measurement: %s", exc)
-            self._seen[name] = stamp
+            except (OSError, ValueError, RuntimeError) as exc:
+                previous = self._measurement_retries.get(name)
+                count = previous[1] + 1 if previous and previous[0] == stamp else 1
+                self._measurement_retries[name] = (stamp, count,
+                    time.monotonic() + INFRASTRUCTURE_RETRY_SECONDS * count)
+                self._measurement_errors += 1
+                logger.warning("%s: context seed measurement attempt %d: %s", self.run.lg.name, count, exc)
+            else:
+                self._seen[name] = stamp
+                self._measurement_retries.pop(name, None)
 
     def _select(self, mutator, context, seeds):
         attempted = self.store.attempted_parents(mutator["id"])
@@ -182,7 +201,11 @@ class RuntimeGuidance:
 
     def _execute(self, mutator, context, parent):
         from fbv3.tools.container.mutator_runner import validate_code
-        validate_code(mutator["body"]["code"])
+        result = {"context_id": mutator["context_id"], "vh_id": context.get("vh_id", "")}
+        try:
+            validate_code(mutator["body"]["code"])
+        except (ValueError, SyntaxError) as exc:
+            return {**result, "error": str(exc), "error_kind": "mutator"}
         scripts = self.store.root / "scripts"
         scripts.mkdir(exist_ok=True)
         script = scripts / (mutator["id"] + ".py")
@@ -191,7 +214,7 @@ class RuntimeGuidance:
         work = self.ws.path("coverage") / ("mutation-" + uuid.uuid4().hex)
         work.mkdir()
         output = work / "output.bin"
-        result = {"context_id": mutator["context_id"], "vh_id": context.get("vh_id", "")}
+        phase = "mutator_runner"
         try:
             proc = self.ws.exec(["python3", "-I", "/opt/fbv3/mutator_runner.py", self.ws.to_container(script),
                 self.ws.to_container(self.store.input_path(parent["hash"])), self.ws.to_container(output)],
@@ -199,19 +222,21 @@ class RuntimeGuidance:
             try:
                 report = json.loads(proc.stdout.decode().strip().splitlines()[-1])
             except (ValueError, IndexError):
-                report = {"ok": False, "error": "mutator did not return a valid runner result"}
+                return {**result, "error": "mutator did not return a valid runner result",
+                        "error_kind": "infrastructure", "phase": phase, "exit_code": proc.returncode}
             if proc.returncode or not report.get("ok"):
-                return {**result, "error": report.get("error", "mutator failed")}
+                return {**result, "error": report.get("error", "mutator failed"), "error_kind": "mutator"}
             if output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT:
-                return {**result, "error": "mutator produced an invalid output file"}
+                return {**result, "error": "mutator produced an invalid output file", "error_kind": "mutator"}
             data = output.read_bytes()
             child = self.store.stage_input(data)
             result["child_sha256"] = child
             if child == parent["hash"]:
                 return {**result, "unchanged": True}
+            phase = "sanitizer_replay"
             target = "/ws/out/address/" + self.run.lg.binary
             if file_digest(self.ws.to_host(target)) != self.manifest["sanitizer_sha256"]:
-                return {**result, "error": "sanitizer binary changed"}
+                raise ValueError("sanitizer binary changed")
             argv = [target] if self.afl_target else [target, "-runs=1", self.ws.to_container(self.store.input_path(child))]
             proc = self.ws.exec(argv,
                 timeout=max(1, min(self.run.cfg.per_input_timeout_s + 5, int(self._left()))),
@@ -226,7 +251,10 @@ class RuntimeGuidance:
                 result["crashed"] = crash is not None
                 if crash:
                     result["crash"] = crash
-            if not proc.returncode and self._left() >= 5:
+            if not proc.returncode:
+                phase = "coverage_measurement"
+                if self._left() < 5:
+                    raise ValueError("context slice ended before coverage measurement")
                 measured = self.measure(data)
                 result["new_features"] = measured["new_features"]
                 result["target_line_newly_reached"] = (seed_coverage.location_hit(measured["evidence"], context["location"])
@@ -237,6 +265,8 @@ class RuntimeGuidance:
                 shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
                 self.run.store.emit("context_gain", lg=self.run.lg.name, mutator=mutator["id"], parent=parent["hash"], **result)
             return result
+        except (OSError, ValueError, RuntimeError) as exc:
+            return {**result, "error": str(exc), "error_kind": "infrastructure", "phase": phase}
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -255,8 +285,9 @@ class RuntimeGuidance:
                 continue
             try:
                 result = self._execute(mutator, context, parent)
-            except (OSError, ValueError) as exc:
-                result = {"error": str(exc)}
+            except (OSError, ValueError, RuntimeError) as exc:
+                result = {"context_id": mutator["context_id"], "vh_id": context.get("vh_id", ""),
+                          "error": str(exc), "error_kind": "infrastructure", "phase": "setup"}
             self.store.record_attempt(mutator["id"], parent["hash"], result)
             executed += 1
             if executed >= self.run.cfg.context_mutator_batch:

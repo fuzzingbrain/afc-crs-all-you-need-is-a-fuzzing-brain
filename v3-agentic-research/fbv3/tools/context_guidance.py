@@ -122,7 +122,7 @@ def submit_mutator(server, context_id, code, dataflow_trace):
 
 def guidance_status(server):
     store = store_for(server)
-    return {"ok": True, **store.summary(), "mutators": [
+    return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(), "mutators": [
         {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
         for row in store.mutators(include_paused=True)[:20]]}
 

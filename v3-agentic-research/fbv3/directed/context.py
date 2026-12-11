@@ -19,6 +19,8 @@ from fbv3.files import atomic_text
 from fbv3.fuzz.seed_coverage import location_hit
 
 MAX_INPUT = 8 * 1024 * 1024
+INFRASTRUCTURE_RETRIES = 3
+INFRASTRUCTURE_RETRY_SECONDS = 30
 
 
 def digest(data: bytes) -> str:
@@ -77,6 +79,10 @@ class ContextStore:
                 CREATE TABLE IF NOT EXISTS attempts(mutator TEXT NOT NULL REFERENCES mutators(id),
                     parent TEXT NOT NULL REFERENCES seeds(hash), result TEXT NOT NULL,
                     created REAL NOT NULL, PRIMARY KEY(mutator,parent));
+                CREATE TABLE IF NOT EXISTS attempt_errors(id INTEGER PRIMARY KEY,
+                    mutator TEXT NOT NULL REFERENCES mutators(id), parent TEXT NOT NULL REFERENCES seeds(hash),
+                    result TEXT NOT NULL, created REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS attempt_errors_by_parent ON attempt_errors(mutator,parent,created);
             """)
             if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
                 for row in db.execute("SELECT evidence FROM seeds").fetchall():
@@ -104,6 +110,9 @@ class ContextStore:
                     rows = dst.execute("SELECT hash,evidence FROM seeds").fetchall()
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
+                    if dst.execute("SELECT 1 FROM sqlite_master WHERE name='attempt_errors'").fetchone():
+                        children.update(json.loads(row[0]).get("child_sha256", "") for row in
+                                        dst.execute("SELECT result FROM attempt_errors"))
             for sha, evidence in rows:
                 source = previous.input_path(sha)
                 export = previous.root / "exports" / (sha + ".json.gz")
@@ -236,12 +245,28 @@ class ContextStore:
 
     def attempted_parents(self, mutator: str) -> set[str]:
         with self.connect() as db:
-            return {row[0] for row in db.execute("SELECT parent FROM attempts WHERE mutator=?", (mutator,))}
+            rows = db.execute("""SELECT parent FROM attempts WHERE mutator=?
+                UNION SELECT parent FROM attempt_errors WHERE mutator=? GROUP BY parent
+                HAVING COUNT(*)>=? OR MAX(created)>?""", (mutator, mutator, INFRASTRUCTURE_RETRIES,
+                                                         time.time() - INFRASTRUCTURE_RETRY_SECONDS))
+            return {row[0] for row in rows}
+
+    def recent_attempts(self, limit: int = 20) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""SELECT mutator,parent,result,created FROM attempts
+                UNION ALL SELECT mutator,parent,result,created FROM attempt_errors
+                ORDER BY created DESC LIMIT ?""", (max(1, min(100, limit)),)).fetchall()
+        return [{**dict(row), "result": json.loads(row["result"])} for row in rows]
 
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
         gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
         failed = bool(result.get("error"))
         with self.connect() as db:
+            if failed and result.get("error_kind") == "infrastructure":
+                if db.execute("SELECT 1 FROM attempts WHERE mutator=? AND parent=?", (mutator, parent)).fetchone() is None:
+                    db.execute("INSERT INTO attempt_errors(mutator,parent,result,created) VALUES (?,?,?,?)",
+                               (mutator, parent, canonical(result), time.time()))
+                return
             inserted = db.execute("INSERT OR IGNORE INTO attempts VALUES (?,?,?,?)",
                                   (mutator, parent, canonical(result), time.time())).rowcount
             if inserted:
@@ -257,7 +282,7 @@ class ContextStore:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
-                attempts = target.execute("SELECT parent,result FROM attempts").fetchall()
+                attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
         selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
         selected.update(extra_inputs)
         for parent, result in attempts:
@@ -292,4 +317,7 @@ class ContextStore:
                       for name in ("seeds", "contexts", "mutators", "attempts", "features")}
             counts["mutator_states"] = {r[0]: r[1] for r in db.execute("SELECT status,COUNT(*) FROM mutators GROUP BY status")}
             counts["gains"] = db.execute("SELECT COALESCE(SUM(gains),0) FROM mutators").fetchone()[0]
+            counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
+            counts["retry_exhausted"] = db.execute("SELECT COUNT(*) FROM (SELECT mutator,parent FROM attempt_errors "
+                "GROUP BY mutator,parent HAVING COUNT(*)>=?)", (INFRASTRUCTURE_RETRIES,)).fetchone()[0]
         return {"identity": self.identity, **counts}

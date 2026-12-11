@@ -120,6 +120,109 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
 
 
+def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {"binary": "retries"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"parent", measurement())
+    child = store.stage_input(b"independently-executed-child")
+    context = store.add_context({"condition": "condition"})
+    mutator = store.add_mutator(context, {"code": "def mutate(seed): return seed"})
+    failure = {"error": "coverage lock timed out", "error_kind": "infrastructure",
+               "phase": "coverage_measurement", "child_sha256": child, "exit_code": 0}
+    store.record_attempt(mutator, parent, failure)
+    assert parent in store.attempted_parents(mutator)
+    with store.connect() as db:
+        db.execute("UPDATE attempt_errors SET created=0")
+    assert parent not in store.attempted_parents(mutator)
+    for _ in range(2):
+        store.record_attempt(mutator, parent, failure)
+    with store.connect() as db:
+        db.execute("UPDATE attempt_errors SET created=0")
+    assert parent in store.attempted_parents(mutator)
+    status = api.guidance_status(SimpleNamespace(CTX={"context_identity": store.identity}, _ws_root=lambda: tmp_path))
+    assert status["infrastructure_errors"] == 3 and status["retry_exhausted"] == 1
+    assert status["mutators"][0]["trials"] == status["mutators"][0]["failures"] == 0
+    assert status["recent_attempts"][0]["result"] == failure
+    resumed = ContextStore(tmp_path / "resume", store.identity)
+    assert resumed.restore_from(tmp_path)
+    resumed.initialize(manifest)
+    assert resumed.input_path(child).read_bytes() == b"independently-executed-child"
+    assert resumed.publish(tmp_path / "published")["included_inputs"] == 2
+    assert (tmp_path / "published/inputs" / child).is_file()
+    for number in range(3):
+        seed = store.add_seed(str(number).encode(), measurement())
+        store.record_attempt(mutator, seed, {"error": "ValueError: broken code", "error_kind": "mutator"})
+    assert store.mutators(include_paused=True)[0]["status"] == "paused"
+
+
+def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(tmp_path):
+    from fbv3.directed.guidance import RuntimeGuidance
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    seed = corpus / "input"
+    seed.write_bytes(b"before")
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    worker._left = lambda: 100
+    attempts = []
+    def measure(data):
+        attempts.append(data)
+        if len(attempts) <= 3:
+            raise ValueError("coverage lock unavailable")
+    worker.measure = measure
+    for number in range(3):
+        worker._sample()
+        stamp, count, _ = worker._measurement_retries["input"]
+        assert count == number + 1 and "input" not in worker._seen
+        worker._measurement_retries["input"] = (stamp, count, 0)
+    worker._sample()
+    assert len(attempts) == 3
+    seed.write_bytes(b"changed input")
+    worker._sample()
+    assert attempts[-1] == b"changed input" and "input" in worker._seen
+    assert worker._measurement_retries == {} and worker._measurement_errors == 3
+
+
+def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary": "test"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"original", measurement())
+    context_id = store.add_context({"location":{"file":"a.c","line":2}})
+    mutator_id = store.add_mutator(context_id, {"code":"def mutate(seed): return seed + b'!'"})
+    binary = tmp_path / "out/address/test"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"unchanged sanitizer identity")
+    (tmp_path / "coverage").mkdir()
+    def execute(argv, **kwargs):
+        if argv[0] == "python3":
+            Path(argv[-1]).write_bytes(Path(argv[-2]).read_bytes() + b"!")
+            return subprocess.CompletedProcess(argv, 0, b'{"ok":true}', b'')
+        return subprocess.CompletedProcess(argv, 0, b'', b'')
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store = store
+    worker.ws = SimpleNamespace(path=lambda value: tmp_path / value, to_container=str,
+        to_host=lambda value: tmp_path / value.removeprefix("/ws/"), exec=execute)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="test"), cfg=SimpleNamespace(per_input_timeout_s=5))
+    worker.afl_target = False
+    worker.manifest = {"sanitizer_sha256":digest(binary.read_bytes())}
+    worker._left = lambda: 100
+    def unavailable(data):
+        raise ValueError("LLVM export lock unavailable")
+    worker.measure = unavailable
+    result = worker._execute(store.mutators()[0], store.context(context_id), store.seed(parent))
+    assert result["error_kind"] == "infrastructure" and result["phase"] == "coverage_measurement"
+    assert result["exit_code"] == 0 and result["child_sha256"] == digest(b"original!")
+    assert result["context_id"] == context_id and store.input_path(result["child_sha256"]).is_file()
+    store.record_attempt(mutator_id, parent, result)
+    assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
+
+
 def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
     source, seed, result = (tmp_path / name for name in ("mutate.py", "seed", "result"))
     seed.write_bytes(b"abcd")
