@@ -844,6 +844,10 @@ def test_slow_llvm_replay_cannot_freeze_visible_engine_or_analysis_progress(tmp_
     corpus.mkdir(exist_ok=True)
     (corpus / "one").write_bytes(b"one")
     (corpus / "metadata").mkdir()
+    try:
+        (corpus / "alias").symlink_to(corpus / "one")
+    except (OSError, NotImplementedError):
+        pass  # Some Windows installations cannot create symbolic links.
     monkeypatch.setattr(run, "_collect_coverage", lambda *a, **k: pytest.fail("status sampling started an LLVM export"))
     run._fill_queue([FN])
     assert progress.snapshot(store.run_dir)["targets"][0]["planned"] == 1

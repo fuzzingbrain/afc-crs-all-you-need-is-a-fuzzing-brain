@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import heapq
 import logging
+import os
 import queue
 import re
 import shutil
@@ -54,6 +55,21 @@ from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
 logger = logging.getLogger(__name__)
 
 PRIO_VERIFY, PRIO_POC, PRIO_NEW_FINDER, PRIO_FINDER, PRIO_FP = 0, 0, 1, 2, 3
+
+
+def _corpus_count(path: Path) -> int:
+    """Count current regular inputs without a separate stat for every path."""
+    count = 0
+    try:
+        with os.scandir(path) as entries:
+            for entry in entries:
+                try:
+                    count += entry.is_file(follow_symlinks=False)
+                except OSError:
+                    continue
+    except (FileNotFoundError, NotADirectoryError):
+        return 0
+    return count
 
 
 class _WorkQueue(queue.PriorityQueue):
@@ -786,7 +802,7 @@ class DirectedRun:
                     tail = "\n".join(stream.read().decode("utf-8", "replace").splitlines()[-200:])
                 rec.update({k: v for k, v in parse_stats(tail, int(SAMPLE_S)).items()
                             if k in ("edges", "features", "exec_s")})
-            rec["corpus"] = sum(path.is_file() for path in corpus.iterdir()) if corpus.is_dir() else 0
+            rec["corpus"] = _corpus_count(corpus)
         except OSError:
             pass
         if self.index_source == "coverage" and self._fn_rows:
@@ -1577,8 +1593,7 @@ class DirectedRun:
             # reporting (a harness this slow explores badly) but not bug counts.
             "artifacts_skipped": dict(self._monitor.skipped) if self._monitor else {},
             "seeds": self.store.seed_count(self.lg.name),
-            "corpus_inputs": sum(path.is_file() for path in self.ws.path("fuzz/global/corpus").iterdir())
-                             if self.ws.path("fuzz/global/corpus").is_dir() else 0,
+            "corpus_inputs": _corpus_count(self.ws.path("fuzz/global/corpus")),
             "coverage_final": final,
             "coverage_final_error": err,
             "coverage_pushes": self._breaker_runs,
