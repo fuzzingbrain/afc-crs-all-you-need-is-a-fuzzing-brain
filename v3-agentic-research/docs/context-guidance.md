@@ -69,6 +69,9 @@ sides. The older `uncovered_lines` field names region or branch starts; it does
 not mean every expression on that source line was unexecuted.
 Exact-input branch queries resolve LLVM macro file IDs, retain separate
 expansions, and prioritize executed instances when the response is bounded.
+Version 2 of the exact-input feature summary also counts executed macro
+expansions. Before recording new gains, an older ledger rebuilds this index
+from its verified LLVM exports; its original measurements remain readable.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Repeated locations use their highest weight, and cited evidence
 inputs remain eligible after leaving the recent-seed window. Native libFuzzer retains ordinary mutation for three quarters of

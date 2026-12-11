@@ -168,6 +168,50 @@ def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
     assert branches_at(raw, {'file':'macros.h', 'line':20}, limit=1)['records'][0]['function'] == 'parse'
 
 
+def test_macro_feature_upgrade_preserves_old_evidence_without_false_gains(tmp_path):
+    from fbv3.directed.context import file_digest
+    raw = json.loads(measurement()['export'])
+    fn = raw['data'][0]['functions'][0]
+    fn['filenames'] += ['/src/macros.h','/src/macros.h','/usr/include/system.h']
+    fn['branches'] += [[20,4,20,12,0,3,1,0,4], [20,4,20,12,0,3,2,0,4],
+                       [20,4,20,12,1,0,3,0,4], [20,4,20,12,1,0,99,0,4]]
+    fn['regions'] += [[20,4,20,12,3,1,0,0]]
+    def measured(version):
+        encoded = json.dumps(raw).encode()
+        return {'export':encoded,'evidence':{**summarize(raw,version=version),
+                **({'summary_version':version} if version != 1 else {}),'export_sha256':digest(encoded)}}
+    legacy, current = measured(1), measured(2)
+    extra = set(current['evidence']['features']) - set(legacy['evidence']['features'])
+    assert {tuple(json.loads(item)[-3:]) for item in extra} == {('parse',1,0),('parse',2,0)}
+    assert len(extra) == 3  # two independent branch expansions and one region
+    manifest = {'binary':'versioned-macro-features'}
+    original = ContextStore(tmp_path/'original',digest(canonical(manifest).encode()))
+    original.initialize(manifest)
+    old = original.add_seed(b'old real measurement',legacy)
+    original.add_context({'seed_sha256':old,'condition':'retained legacy evidence'})
+    # Recreate the feature index written by the preceding application version.
+    with original.connect() as db:
+        db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
+        db.execute('DELETE FROM features')
+        db.executemany('INSERT INTO features VALUES (?)',((value,) for value in legacy['evidence']['features']))
+    before = file_digest(original.path)
+    restored = ContextStore(tmp_path/'continued',original.identity)
+    assert restored.restore_from(tmp_path/'original')
+    restored.initialize(manifest)
+    new, added = restored.add_seed_with_delta(b'same measured branches',current)
+    assert added == 0 and restored.summary()['feature_summary_version'] == 2
+    assert restored.summary()['features'] == len(current['evidence']['features'])
+    assert restored.seed(old)['evidence'] == legacy['evidence']
+    assert file_digest(original.path) == before
+    fn['branches'][1][4:6] = [1,0]
+    _, added = restored.add_seed_with_delta(b'new macro branch direction',measured(2))
+    assert added == 1
+    restored.add_context({'seed_sha256':new,'condition':'current evidence'})
+    assert restored.publish(tmp_path/'published')['included_exports'] == 2
+    with pytest.raises(ValueError,match='summary version'):
+        summarize(raw,version=99)
+
+
 def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api, server as real_server
     from fbv3.fuzz.coverage import FunctionRow, write_index

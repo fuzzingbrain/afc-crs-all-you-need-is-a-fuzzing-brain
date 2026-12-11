@@ -11,12 +11,17 @@ from pathlib import Path
 
 from fbv3.fuzz.coverage import NON_PROJECT, _plain_name
 
+SUMMARY_VERSION = 2
+
 
 def source_name(value: str) -> str:
     return value.replace("\\", "/").removeprefix("/src/").removeprefix("./")
 
 
-def summarize(data: dict) -> dict:
+def summarize(data: dict, *, version: int = 1) -> dict:
+    """Version 1 remains reproducible for previously saved evidence."""
+    if type(version) is not int or version not in (1, SUMMARY_VERSION):
+        raise ValueError("unsupported exact-input coverage summary version")
     features: set[str] = set()
     spans: dict[str, set[tuple[int, int]]] = {}
     for unit in data.get("data", []):
@@ -49,6 +54,30 @@ def summarize(data: dict) -> dict:
                     for direction in (4, 5):
                         if branch[direction] > 0:
                             features.add(json.dumps(["branch", name, *branch[:4], direction - 4], separators=(",", ":")))
+            if version >= 2:
+                # LLVM assigns a separate file ID to each macro expansion,
+                # including repeated expansions of the same header. Retain
+                # the compiled function and IDs to keep these features distinct.
+                for kind, entries, file_at, expansion_at in (
+                        ("region", fn.get("regions", []), 5, 6),
+                        ("branch", fn.get("branches", []), 6, 7)):
+                    for entry in entries:
+                        if len(entry) < (8 if kind == "region" else 9):
+                            continue
+                        file_id, expanded_id = int(entry[file_at]), int(entry[expansion_at])
+                        if (not (file_id or expanded_id) or not 0 <= file_id < len(files)
+                                or any(part in files[file_id] for part in NON_PROJECT)):
+                            continue
+                        filename = source_name(files[file_id])
+                        suffix = [str(fn.get("name", "")), file_id, expanded_id]
+                        if kind == "region":
+                            if entry[7] == 0 and entry[4] > 0:
+                                features.add(json.dumps([kind, filename, *entry[:4], *suffix], separators=(",", ":")))
+                        else:
+                            for direction in (4, 5):
+                                if entry[direction] > 0:
+                                    features.add(json.dumps([kind, filename, *entry[:4], direction - 4, *suffix],
+                                                            separators=(",", ":")))
     return {"features": sorted(features), "lines": {k: [list(span) for span in sorted(v)] for k, v in sorted(spans.items())}}
 
 
@@ -133,10 +162,10 @@ llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profi
         data = json.loads(result.stdout)
         if data.get("type") != "llvm.coverage.json.export":
             raise ValueError("unexpected LLVM export type")
-        evidence = summarize(data)
+        evidence = summarize(data, version=SUMMARY_VERSION)
     except (ValueError, TypeError, AttributeError) as exc:
         return {}, f"invalid single-input coverage: {exc}"
-    evidence.update(input_sha256=expected_input_sha256,
+    evidence.update(summary_version=SUMMARY_VERSION, input_sha256=expected_input_sha256,
                     measured_at=time.time(), duration_s=round(time.monotonic() - started, 3),
                     export_sha256=hashlib.sha256(result.stdout).hexdigest())
     if runner := getattr(ws, "coverage_runner", None):

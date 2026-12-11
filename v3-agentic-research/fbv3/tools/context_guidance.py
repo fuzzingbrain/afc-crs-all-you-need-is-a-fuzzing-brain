@@ -115,6 +115,7 @@ def coverage_summary(evidence, selected=None):
             lines[name] = merged[:remaining]
             remaining -= len(lines[name])
     return {**{k: evidence[k] for k in ("measured_at", "duration_s", "export_sha256") if k in evidence},
+            "summary_version":evidence.get("summary_version", 1),
             "feature_counts": counts, "lines": lines, "lines_complete": complete,
             "line_scope": selected["file"] if selected else "project",
             **({"target_line_reached": seed_coverage.location_hit(evidence, selected),

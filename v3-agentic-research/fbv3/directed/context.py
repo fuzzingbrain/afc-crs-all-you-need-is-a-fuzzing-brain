@@ -64,18 +64,24 @@ def copy_regular(source: Path, destination: Path, *, maximum: int | None = None)
                 output.write(data)
 
 
-def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> None:
+def coverage_features(raw: bytes, evidence: dict, input_sha256: str) -> list[str]:
     from fbv3.fuzz.seed_coverage import summarize
     if evidence.get("input_sha256", input_sha256) != input_sha256:
         raise ValueError("saved context coverage belongs to a different input")
-    with gzip.open(path, "rb") as stream:
-        raw = stream.read()
     if digest(raw) != evidence["export_sha256"]:
         raise ValueError("saved context coverage was modified")
     data = json.loads(raw)
-    if data.get("type") != "llvm.coverage.json.export" or summarize(data) != {
+    version = evidence.get("summary_version", 1)
+    summary = summarize(data, version=version)
+    if data.get("type") != "llvm.coverage.json.export" or summary != {
             "features": evidence["features"], "lines": evidence["lines"]}:
         raise ValueError("saved context coverage summary does not match its LLVM export")
+    return (summary if version == 2 else summarize(data, version=2))["features"]
+
+
+def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> list[str]:
+    with gzip.open(path, "rb") as stream:
+        return coverage_features(stream.read(), evidence, input_sha256)
 
 
 def verify_ledger(db) -> None:
@@ -170,10 +176,21 @@ class ContextStore:
                 CREATE INDEX IF NOT EXISTS exploration_attempts_by_time ON exploration_attempts(created DESC);
         """)
         if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
+            db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
             for row in db.execute("SELECT evidence FROM seeds"):
                 db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
                                ((feature,) for feature in json.loads(row[0])["features"]))
             db.execute("INSERT INTO metadata VALUES ('feature_index_v1','complete')")
+
+    def _upgrade_feature_index(self, db) -> None:
+        """Index old LLVM exports before attributing any version-2 novelty."""
+        if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v2'").fetchone():
+            return
+        db.execute("DELETE FROM features")
+        for sha, text in db.execute("SELECT hash,evidence FROM seeds"):
+            features = verify_coverage_export(self.root / "exports" / (sha + ".json.gz"), json.loads(text), sha)
+            db.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
+        db.execute("INSERT INTO metadata VALUES ('feature_index_v2','complete')")
 
     def restore_from(self, workspace: Path) -> bool:
         """Copy only independently hash-checked evidence for this exact identity."""
@@ -215,7 +232,7 @@ class ContextStore:
                 with restored:
                     for table in ("features", "metadata"):
                         if restored.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
-                            restored.execute("DELETE FROM " + table + (" WHERE key='feature_index_v1'" if table == "metadata" else ""))
+                            restored.execute("DELETE FROM " + table + (" WHERE key IN ('feature_index_v1','feature_index_v2')" if table == "metadata" else ""))
             for sha in children - {""} - {row[0] for row in rows}:
                 source = previous.input_path(sha)
                 copied_input = staging / "inputs" / sha
@@ -265,6 +282,7 @@ class ContextStore:
             raise ValueError("coverage evidence belongs to a different input")
         if digest(raw) != measurement["evidence"]["export_sha256"]:
             raise ValueError("coverage export digest mismatch")
+        features = coverage_features(raw, measurement["evidence"], sha)
         from fbv3.locks import file_lock
         with file_lock(self.root / ".seed-write.lock", "save seed evidence", wait_s=30):
             if self.seed(sha) is not None:
@@ -273,11 +291,12 @@ class ContextStore:
             with gzip.open(export, "wb") as out:
                 out.write(raw)
             with self.connect() as db:
+                self._upgrade_feature_index(db)
                 db.execute("INSERT INTO seeds VALUES (?,?,?,?)",
                            (sha, len(data), canonical(measurement["evidence"]), time.time()))
                 before = db.total_changes
                 db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
-                               ((feature,) for feature in measurement["evidence"]["features"]))
+                               ((feature,) for feature in features))
                 added = db.total_changes - before
         return sha, added
 
@@ -525,4 +544,6 @@ class ContextStore:
         counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
         counts["retry_exhausted"] = db.execute("SELECT COUNT(*) FROM (SELECT mutator,parent FROM attempt_errors "
             "GROUP BY mutator,parent HAVING COUNT(*)>=?)", (INFRASTRUCTURE_RETRIES,)).fetchone()[0]
+        counts["feature_summary_version"] = (2 if db.execute(
+            "SELECT 1 FROM metadata WHERE key='feature_index_v2'").fetchone() else 1)
         return {"identity": self.identity, **counts}
