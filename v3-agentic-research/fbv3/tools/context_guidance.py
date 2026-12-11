@@ -274,7 +274,8 @@ def submit_mutator(server, context_id, code, dataflow_trace):
             "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."}
 
 
-def report_attempt(server, target, seed_sha256, observation, call_path, citations, context_id="", reach_witnesses=None):
+def report_attempt(server, target, seed_sha256, observation, call_path, citations, context_id="", reach_witnesses=None,
+                   execution_witnesses=None):
     store = store_for(server)
     if not observation.strip() or len(observation) > 4096 or len(call_path) > 32 or len(citations) > 16:
         raise ValueError("give a bounded explanation of the attempted path and its remaining blocker")
@@ -285,10 +286,17 @@ def report_attempt(server, target, seed_sha256, observation, call_path, citation
     witnesses = list(dict.fromkeys(witnesses))
     for key in witnesses:
         store.retain_reach_witness(key, seed_sha256)
+    executions = [] if execution_witnesses is None else execution_witnesses
+    if not isinstance(executions, list) or len(executions) > 8 or any(not isinstance(key,str) for key in executions):
+        raise ValueError("give at most eight execution witness identities")
+    executions = list(dict.fromkeys(executions))
+    for key in executions:
+        store.retain_execution_witness(key, seed_sha256)
     key = store.add_exploration_attempt({"target": location(server, target), "seed_sha256": seed_sha256,
         "observation": observation.strip(), "call_path": [location(server, item) for item in call_path],
         "citations": cited, "context_id": context_id, "vh_id": server.CTX.get("vh_id", ""),
-        "origin": origin(server), **({"reach_witnesses":witnesses} if witnesses else {})})
+        "origin": origin(server), **({"reach_witnesses":witnesses} if witnesses else {}),
+        **({"execution_witnesses":executions} if executions else {})})
     attempt = store.exploration_attempt(key)
     return {"ok": True, "attempt_id": key, **{field: attempt[field] for field in
         ("target_line_reached", "call_path", "covered_prefix", "condition_status", "path_order")}}
@@ -315,6 +323,18 @@ def _reach_witnesses(server, store, attempt):
     return result
 
 
+def _execution_witnesses(server, store, attempt):
+    result = []
+    for key in attempt.get("execution_witnesses", []):
+        value = store.execution_witness(key, attempt["seed_sha256"])
+        result.append({"sha256":key, **{name:value.get(name) for name in
+            ("execution_complete", "incomplete_reason", "identity_unchanged", "exit_code", "crashed",
+             "input_sha256", "binary_sha256", "runtime_sha256")},
+            "record":server._to_container(store.root / "execution-witnesses/records" / (key + ".json")),
+            "output_log":server._to_container(store.root / "execution-witnesses/logs" / (value["output_log_sha256"] + ".log"))})
+    return result
+
+
 def _mutator_summary(row):
     return {key:row[key] for key in ("id", "context_id", "status", "trials", "gains", "failures")}
 
@@ -327,7 +347,8 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
         attempt = store.exploration_attempt(attempt_id)
         return {"ok": True, "identity": store.identity, "exploration_attempt":attempt,
                 "seed":_seed_reference(server,store,attempt["seed_sha256"]),
-                "reach_witnesses":_reach_witnesses(server,store,attempt)}
+                "reach_witnesses":_reach_witnesses(server,store,attempt),
+                "execution_witnesses":_execution_witnesses(server,store,attempt)}
     if context_id:
         context = store.context(context_id)
         prerequisites = [row for row in store.contexts() if row.get("parent_context_id") == context_id]

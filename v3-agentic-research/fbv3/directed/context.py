@@ -97,22 +97,24 @@ def verify_coverage_export(path: Path, evidence: dict, input_sha256: str, *, bra
         return coverage_features(stream.read(), evidence, input_sha256, branch_checks=branch_checks)
 
 
-def witness_ids(body: dict) -> list[str]:
-    values = body.get("reach_witnesses", [])
+def witness_ids(body: dict, field="reach_witnesses") -> list[str]:
+    if field not in ("reach_witnesses", "execution_witnesses"):
+        raise ValueError("invalid exploration witness category")
+    values = body.get(field, [])
     if (not isinstance(values, list) or len(values) > 8 or any(
             not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key) for key in values)):
-        raise ValueError("invalid exploration debugger references")
+        raise ValueError("invalid exploration " + field + " references")
     return values
 
 
-def witness_references(db) -> dict[str, str]:
+def witness_references(db, field="reach_witnesses") -> dict[str, str]:
     references = {}
     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exploration_attempts'").fetchone() is None:
         return references
     for seed, text in db.execute("SELECT seed,body FROM exploration_attempts"):
-        for key in witness_ids(json.loads(text)):
+        for key in witness_ids(json.loads(text), field):
             if key in references and references[key] != seed:
-                raise ValueError("debugger witness references different inputs")
+                raise ValueError(field + " witness references different inputs")
             references[key] = seed
     return references
 
@@ -149,6 +151,7 @@ def verify_ledger(db, manifest=None) -> dict:
             if "runtime" in evidence:
                 verify_execution_identity(evidence["runtime"],manifest,"coverage")
     witness_references(db)
+    witness_references(db, "execution_witnesses")
     contexts = {key: checked_definition(body,key,"context definition")
                 for key, body in db.execute("SELECT id,body FROM contexts")}
     branch_checks = {}
@@ -338,6 +341,7 @@ class ContextStore:
                     remaining_timeout(1, deadline, stopped)
                     branch_checks = verify_ledger(dst,original_manifest)
                     witnesses = witness_references(dst)
+                    executions = witness_references(dst, "execution_witnesses")
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
@@ -376,6 +380,10 @@ class ContextStore:
             from fbv3.fuzz.reach_witness import copy as copy_witness
             for key, seed in witnesses.items():
                 copy_witness(previous.root / "reach-witnesses", staging / "reach-witnesses", key,
+                    input_path=staging / "inputs" / seed, manifest=original_manifest, deadline=deadline, stopped=stopped)
+            from fbv3.fuzz.target_witness import copy as copy_execution
+            for key, seed in executions.items():
+                copy_execution(previous.root / "execution-witnesses", staging / "execution-witnesses", key,
                     input_path=staging / "inputs" / seed, manifest=original_manifest, deadline=deadline, stopped=stopped)
             atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
@@ -611,6 +619,8 @@ class ContextStore:
             self.context(body["context_id"])
         for witness in witness_ids(body):
             self.reach_witness(witness, body["seed_sha256"])
+        for witness in witness_ids(body, "execution_witnesses"):
+            self.execution_witness(witness, body["seed_sha256"])
         body = {**body, **observed_path(seed["evidence"], body["call_path"]),
                 "target_line_reached": location_hit(seed["evidence"], body["target"]),
                 "condition_status": "unproven"}
@@ -637,6 +647,17 @@ class ContextStore:
         if digest(canonical(manifest).encode()) != self.identity:
             raise ValueError("saved context manifest was modified")
         return read(self.root / "reach-witnesses", key, input_path=self.input_path(seed), manifest=manifest)
+
+    def retain_execution_witness(self, key: str, seed: str) -> dict:
+        from fbv3.fuzz.target_witness import copy as copy_witness
+        if self.seed(seed) is None:
+            raise ValueError("execution witness requires a measured input")
+        return copy_witness(self.root.parents[2] / "state/target-runs", self.root / "execution-witnesses", key,
+                            input_path=self.input_path(seed), manifest=self.manifest())
+
+    def execution_witness(self, key: str, seed: str) -> dict:
+        from fbv3.fuzz.target_witness import read
+        return read(self.root / "execution-witnesses", key, input_path=self.input_path(seed), manifest=self.manifest())
 
     def exploration_attempt(self, key: str) -> dict:
         with self.connect() as db:
@@ -728,6 +749,7 @@ class ContextStore:
                 source.backup(target)
                 branch_checks = verify_ledger(target,manifest)
                 witnesses = witness_references(target)
+                executions = witness_references(target, "execution_witnesses")
                 with target:
                     self._initialize_schema(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
@@ -767,6 +789,10 @@ class ContextStore:
         for key, seed in witnesses.items():
             copy_witness(self.root / "reach-witnesses", destination / "reach-witnesses", key,
                          input_path=destination / "inputs" / seed, manifest=manifest)
+        from fbv3.fuzz.target_witness import copy as copy_execution
+        for key, seed in executions.items():
+            copy_execution(self.root / "execution-witnesses", destination / "execution-witnesses", key,
+                           input_path=destination / "inputs" / seed, manifest=manifest)
         atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
         provenance_path = self.root / "restored_from.json"
         if provenance_path.is_file():
@@ -777,6 +803,7 @@ class ContextStore:
             atomic_text(destination / "restored_from.json", canonical(provenance) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
                   "included_reach_witnesses":len(witnesses),
+                  "included_execution_witnesses":len(executions),
                   "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")
         return result

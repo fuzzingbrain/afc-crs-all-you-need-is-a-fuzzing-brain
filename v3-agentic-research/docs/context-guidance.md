@@ -35,7 +35,7 @@ flowchart LR
 | `reach_probe` | Runs the debugger and sanitizer on the same retained read-only input. Returns input, complete runtime, executable, log, and witness hashes; an incomplete debugger run remains inconclusive. |
 | `submit_context` | Requires a measured seed and real source `file:line` locations. Optional `branch_goal` identifies one measured LLVM expression and its desired true/false side. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. Executes it on the context's measured input first, returning script errors for immediate repair. |
-| `report_attempt` | Retains a measured input, source-cited candidate path, covered locations, and remaining blockers. Optional `reach_witnesses` bind checked debugger records and full logs to that same input. `guidance_status(attempt_id=...)` reads the complete record. |
+| `report_attempt` | Retains a measured input, source-cited candidate path, covered locations, and remaining blockers. Optional `reach_witnesses` and `execution_witnesses` bind checked debugger or sanitizer records and full logs to that input. `guidance_status(attempt_id=...)` reads the complete record. |
 | `guidance_status` | Reads a saved attempt, context, or mutator by ID. Returns its evidence input and checked paths to complete mutator code and dataflow. |
 | Worker | Executes scripts in the workspace container, bounds CPU/memory/output, checks the sanitizer target, and measures coverage gains. |
 | Engine | libFuzzer uses its custom-mutator hook; AFL++ uses a C shared library or supported Python adapter. Ordinary mutation remains available. |
@@ -45,7 +45,7 @@ The identity binds source content and commit, original harness text, sanitizer,
 both binary hashes, and both complete runtime bundles. State lives in `lg/<target>/state/context/<identity>/`.
 Resume verifies saved input and coverage hashes before restoring it. Full
 report exports include the ledger, source-cited contexts, exploration reports, scripts, attempted
-inputs, cited debugger records and logs, witnessed native selections, and their available LLVM exports under
+inputs, cited execution/debugger records and logs, witnessed native selections, and their available LLVM exports under
 `results/context/<target>/`. Exporting an older ledger upgrades the report copy
 while preserving the original evidence database.
 Version 1 ledgers migrate only when their original identity and both retained

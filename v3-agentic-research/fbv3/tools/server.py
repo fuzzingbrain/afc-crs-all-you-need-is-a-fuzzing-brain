@@ -570,11 +570,12 @@ def submit_mutator(context_id: str, code: str, dataflow_trace: Annotated[list[di
 @recorded
 def report_attempt(target: ContextLocation, seed_sha256: ContextSeedHash, observation: str,
                    call_path: list[ContextLocation], citations: ContextCitations,
-                   context_id: str = "", reach_witnesses: list[str] | None = None) -> dict:
-    """Retain a source-cited exploration attempt against a measured seed. Optional reach_witnesses are exact hashes returned by reach_probe. Coverage does not prove a condition or call order."""
+                   context_id: str = "", reach_witnesses: list[str] | None = None,
+                   execution_witnesses: list[str] | None = None) -> dict:
+    """Retain a source-cited exploration attempt against a measured seed. Optional reach_witnesses and execution_witnesses are exact hashes returned by reach_probe and run_target. Coverage does not prove a condition or call order."""
     from fbv3.tools import context_guidance
     return context_guidance.report_attempt(sys.modules[__name__], target, seed_sha256, observation,
-                                           call_path, citations, context_id, reach_witnesses)
+                                           call_path, citations, context_id, reach_witnesses, execution_witnesses)
 
 
 @recorded

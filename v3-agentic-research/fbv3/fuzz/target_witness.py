@@ -2,14 +2,72 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import uuid
+from pathlib import Path
 
 from fbv3.budget import BudgetExpired
-from fbv3.fuzz.reach_witness import retain_text, stage_input
+from fbv3.fuzz.reach_witness import MAX_LOG, _directory, _regular_bytes, retain_text, stage_input
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.triage import bundle_fingerprint, sha256
 
 FORMAT = "fbv3-target-witness-v1"
+
+
+def read(root: Path, identity: str, *, input_path: Path, manifest: dict) -> dict:
+    """Verify a cited execution against its measured input and target identity."""
+    if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity):
+        raise ValueError("expected a full execution witness identity")
+    record = root / "records" / (identity + ".json")
+    if root.parent.is_symlink() or root.is_symlink() or record.parent.is_symlink():
+        raise ValueError("saved execution witness was modified")
+    data = _regular_bytes(record, MAX_LOG)
+    if hashlib.sha256(data).hexdigest() != identity:
+        raise ValueError("saved execution witness was modified")
+    value = json.loads(data)
+    if not isinstance(value, dict):
+        raise ValueError("invalid execution witness")
+    log_id = value.get("output_log_sha256", "")
+    source = value.get("source") or {}
+    if (value.get("format") != FORMAT or not isinstance(log_id, str) or not re.fullmatch(r"[0-9a-f]{64}", log_id)
+            or value.get("input_sha256") != input_path.name or input_path.parent.is_symlink()
+            or hashlib.sha256(_regular_bytes(input_path, 8 * 1024 * 1024)).hexdigest() != input_path.name
+            or value.get("binary_sha256") != manifest.get("sanitizer_sha256")
+            or not manifest.get("sanitizer_runtime_sha256")
+            or value.get("runtime_sha256") != manifest["sanitizer_runtime_sha256"]
+            or not isinstance(source, dict) or source.get("source_content_sha256") != manifest.get("source")):
+        raise ValueError("saved execution witness belongs to different evidence")
+    log = root / "logs" / (log_id + ".log")
+    if log.parent.is_symlink() or hashlib.sha256(_regular_bytes(log, MAX_LOG)).hexdigest() != log_id:
+        raise ValueError("saved execution log was modified")
+    return value
+
+
+def copy(source: Path, destination: Path, identity: str, *, input_path: Path, manifest: dict,
+         deadline=None, stopped=None) -> dict:
+    """Copy checked execution metadata and its complete log atomically."""
+    from fbv3.directed.context import copy_regular
+    value = read(source, identity, input_path=input_path, manifest=manifest)
+    for category, name in (("records", identity + ".json"), ("logs", value["output_log_sha256"] + ".log")):
+        path = _directory(destination, category) / name
+        if not path.exists():
+            temporary = path.parent / (".copy-" + uuid.uuid4().hex)
+            try:
+                copy_regular(source / category / name, temporary, maximum=MAX_LOG, deadline=deadline, stopped=stopped)
+                if sha256(temporary, deadline=deadline) != name.rsplit(".", 1)[0]:
+                    raise ValueError("copied execution evidence was modified")
+                try:
+                    os.link(temporary, path)
+                except FileExistsError:
+                    pass
+            finally:
+                temporary.unlink(missing_ok=True)
+        if path.is_symlink() or sha256(path, deadline=deadline) != name.rsplit(".", 1)[0]:
+            raise ValueError("copied execution evidence was modified")
+    return value
 
 
 def run(server, original_path: str) -> dict:

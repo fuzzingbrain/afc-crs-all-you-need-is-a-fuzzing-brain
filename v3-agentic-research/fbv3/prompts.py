@@ -748,7 +748,8 @@ facts do not establish actual call order.
 After a useful attempt, call report_attempt with its measured seed, candidate
 source path, observations, and remaining blocker. Include reach_witnesses with
 the exact witness_sha256 values returned by reach_probe for this same input.
-The complete checked debugger logs then survive resume and report export. The next session can reuse
+Include execution_witnesses from run_target for exact sanitizer executions.
+The complete checked logs then survive resume and report export. The next session can reuse
 these facts even when this attempt produced no context or mutator.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
