@@ -222,6 +222,7 @@ class DirectedRun:
         self._stop_threads = threading.Event()
         self._t0 = time.monotonic()
         self._harness_src: dict[str, str] = {}
+        self._runtime_identity: dict = {}
         self._harness_coverage_files: set[str] = set()
         self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
@@ -404,6 +405,8 @@ class DirectedRun:
                 copy_runtime_bundle(self.lg.coverage_out, self.ws.path("out/coverage"), self.lg.binary)
             except FileNotFoundError:
                 logger.warning("%s: the coverage build has no %s", self.lg.name, self.lg.binary)
+        from fbv3.fuzz.runtime_identity import record as record_runtime
+        self._runtime_identity = record_runtime(self.ws.root, self.lg.binary, deadline=self._deadline)
         if self.llvm_dir is not None and self.llvm_dir.is_dir():
             dest = self.ws.path("out/llvm")
             dest.mkdir(parents=True, exist_ok=True)
@@ -694,6 +697,7 @@ class DirectedRun:
                     "branches_total": sum(row.branches_total for row in rows),
                     "branches_covered": sum(row.branches_covered for row in rows)}
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
+                 "runtime_identity": self._runtime_identity,
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
                  "exploration": self._exploration_progress(),
                  "coverage_initial": measured,
@@ -786,7 +790,7 @@ class DirectedRun:
                                     description=self.lg.description or "(no description given)",
                                     max_functions=self.cfg.phase1_max_functions)
         if self._previously_analysed_fns:
-            task += "\nPreviously completed finder analyses on this exact binary; prioritize other functions:\n" + ", ".join(sorted(self._previously_analysed_fns))
+            task += "\nPreviously completed finder analyses on this compatible saved runtime; prioritize other functions:\n" + ", ".join(sorted(self._previously_analysed_fns))
         res = self._session("mapper", system=system, task=task, subject="mapper")
         return _jsonl(res.out_dir / "functions.jsonl") if res.session_id else []
 
@@ -1484,6 +1488,7 @@ class DirectedRun:
         vhs = self.store.vhs(self.lg.name)
         crashes = self.store.crashes(self.lg.name)
         report = {
+            "runtime_identity": self._runtime_identity,
             # What a finder actually ran on, not what was queued: a 900s stage
             # can queue forty functions and reach two.
             "functions_analysed": len(self._analysed_fns),

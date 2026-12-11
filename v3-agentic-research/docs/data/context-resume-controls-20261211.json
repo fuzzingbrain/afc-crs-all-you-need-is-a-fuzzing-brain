@@ -588,5 +588,96 @@
         ]
       }
     ]
+  },
+  "complete_runtime_identity": {
+    "classification": "targeted complete-runtime identity migration of genuine yyjson evidence",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "ff65eed940ae5c894b44664e7d9f22ef73012c3118f2dbd15d2456ae011db956",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "original_identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+    "original_database_sha256": "01b2b84b7af1a154e03e35d972f0aed08a391e8e4da798311752a3493b8ec13b",
+    "runtime": {
+      "format": "fbv3-target-runtime-v1",
+      "binary": "read_fuzzer",
+      "builds": {
+        "address": {
+          "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+          "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+        },
+        "coverage": {
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+          "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+        }
+      }
+    },
+    "manifest": {
+      "binary": "read_fuzzer",
+      "coverage_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "format": "fbv3-context-v2",
+      "harness_sha256": "4899709ef457c6f9cf5038c1ebf2128252dfde93015bde05b51f121416361aef",
+      "sanitizer": "address",
+      "sanitizer_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+      "source": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "sanitizer_runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107",
+      "coverage_runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+    },
+    "record_seconds": 0.016674999991664663,
+    "restore_seconds": 1.5547158169938484,
+    "historical": {
+      "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+      "seeds": 31,
+      "contexts": 0,
+      "mutators": 0,
+      "attempts": 0,
+      "features": 4369,
+      "exploration_attempts": 0,
+      "mutator_states": {},
+      "gains": 0,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2
+    },
+    "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "reported_new_features": 222,
+    "result": {
+      "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+      "seeds": 32,
+      "contexts": 0,
+      "mutators": 0,
+      "attempts": 0,
+      "features": 4591,
+      "exploration_attempts": 0,
+      "mutator_states": {},
+      "gains": 0,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2
+    },
+    "provenance": {
+      "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+      "restored_identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+      "workspace": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-qwen-continue-v2/lg/yyjson_read_opts"
+    }
   }
 }

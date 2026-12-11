@@ -195,14 +195,34 @@ class ContextStore:
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
         db.execute("INSERT INTO metadata VALUES ('feature_index_v2','complete')")
 
-    def restore_from(self, workspace: Path) -> bool:
-        """Copy only independently hash-checked evidence for this exact identity."""
-        previous = ContextStore(workspace, self.identity)
+    def restore_from(self, workspace: Path, *, previous_identity: str = "", manifest: dict | None = None) -> bool:
+        """Copy checked evidence, including a verified v1 runtime migration."""
+        previous = ContextStore(workspace, previous_identity or self.identity)
         if self.root.exists() or not previous.path.is_file():
             return False
-        manifest = json.loads((previous.root / "manifest.json").read_text())
-        if digest(canonical(manifest).encode()) != self.identity:
+        original_manifest = json.loads((previous.root / "manifest.json").read_text())
+        if digest(canonical(original_manifest).encode()) != previous.identity:
             raise ValueError("saved context manifest was modified")
+        target_manifest = original_manifest if manifest is None else manifest
+        if digest(canonical(target_manifest).encode()) != self.identity:
+            raise ValueError("restored context manifest does not match its identity")
+        if previous.identity != self.identity:
+            # The only supported identity migration adds complete runtime
+            # bundle hashes. Never relabel evidence from another source,
+            # harness, sanitizer, or executable.
+            legacy = {k:v for k,v in target_manifest.items()
+                      if k not in ("sanitizer_runtime_sha256", "coverage_runtime_sha256")}
+            legacy["format"] = "fbv3-context-v1"
+            if target_manifest.get("format") != "fbv3-context-v2" or legacy != original_manifest:
+                raise ValueError("unsupported context identity migration")
+            from fbv3.fuzz.runtime_identity import compatible
+            current = self.root.parents[2]
+            for kind, prefix in (("address", "sanitizer"), ("coverage", "coverage")):
+                runtime = current / "out" / kind
+                expected = target_manifest.get(prefix + "_runtime_sha256")
+                if (not expected or compatible(Path(workspace), runtime, kind, target_manifest["binary"]) != expected
+                        or file_digest(runtime / target_manifest["binary"]) != target_manifest[prefix + "_sha256"]):
+                    return False
         self.root.parent.mkdir(parents=True, exist_ok=True)
         staging = self.root.parent / (".restore-" + uuid.uuid4().hex)
         staging.mkdir()
@@ -245,8 +265,9 @@ class ContextStore:
                 copy_regular(source, copied_input, maximum=MAX_INPUT)
                 if file_digest(copied_input) != sha:
                     raise ValueError("saved context mutation was modified")
-            atomic_text(staging / "manifest.json", canonical(manifest) + "\n")
-            atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace), "identity": self.identity}) + "\n")
+            atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
+            atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
+                "identity": previous.identity, "restored_identity": self.identity}) + "\n")
             staging.rename(self.root)
             return True
         finally:
@@ -578,6 +599,13 @@ class ContextStore:
         if digest(canonical(manifest).encode()) != self.identity:
             raise ValueError("context report manifest was modified")
         atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
+        provenance_path = self.root / "restored_from.json"
+        if provenance_path.is_file():
+            provenance = json.loads(provenance_path.read_text())
+            if (provenance.get("restored_identity", provenance.get("identity")) != self.identity
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(provenance.get("identity", "")))):
+                raise ValueError("context restoration provenance has a different identity")
+            atomic_text(destination / "restored_from.json", canonical(provenance) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
                   "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")

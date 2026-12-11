@@ -657,6 +657,56 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
 
 
+@pytest.mark.parametrize("changed", ["", "unrecorded", "library", "recorded_parent", "source"])
+def test_legacy_context_migration_requires_the_complete_retained_runtime(tmp_path, changed):
+    from fbv3.fuzz.runtime_identity import record
+    old, new = tmp_path / "old", tmp_path / "new"
+    for kind in ("address", "coverage"):
+        runtime = old / "out" / kind
+        runtime.mkdir(parents=True)
+        (runtime / "fuzz").write_bytes(kind.encode())
+        (runtime / "libparser.so").write_bytes(b"original shared code")
+    before = record(old, "fuzz")
+    if changed == "unrecorded":
+        (old / "state/runtime.json").unlink()
+    legacy = {"format":"fbv3-context-v1", "binary":"fuzz", "source":"same source",
+        "source_commit":"same commit", "sanitizer":"address", "harness_sha256":"same harness",
+        "sanitizer_sha256":before["builds"]["address"]["binary_sha256"],
+        "coverage_sha256":before["builds"]["coverage"]["binary_sha256"]}
+    previous = ContextStore(old, digest(canonical(legacy).encode()))
+    previous.initialize(legacy)
+    seed = previous.add_seed(b"measured input", measurement())
+    database_before = previous.path.read_bytes()
+    if changed == "recorded_parent":
+        (old / "out/address/libparser.so").write_bytes(b"changed retained shared code")
+    shutil.copytree(old / "out", new / "out")
+    if changed == "library":
+        (new / "out/coverage/libparser.so").write_bytes(b"changed shared code")
+    current = record(new, "fuzz")
+    manifest = {**legacy, "format":"fbv3-context-v2",
+        "sanitizer_runtime_sha256":current["builds"]["address"]["runtime_sha256"],
+        "coverage_runtime_sha256":current["builds"]["coverage"]["runtime_sha256"]}
+    if changed == "source":
+        manifest["source"] = "different source"
+    restored = ContextStore(new, digest(canonical(manifest).encode()))
+    if changed == "source":
+        with pytest.raises(ValueError, match="unsupported context identity migration"):
+            restored.restore_from(old, previous_identity=previous.identity, manifest=manifest)
+    else:
+        assert restored.restore_from(old, previous_identity=previous.identity, manifest=manifest) == (changed in ("", "unrecorded"))
+    assert previous.path.read_bytes() == database_before
+    if changed in ("", "unrecorded"):
+        restored.initialize(manifest)
+        assert restored.seed(seed)["evidence"] == previous.seed(seed)["evidence"]
+        provenance = json.loads((restored.root / "restored_from.json").read_text())
+        assert provenance["identity"] == previous.identity and provenance["restored_identity"] == restored.identity
+        assert json.loads((restored.root / "manifest.json").read_text()) == manifest
+        restored.publish(tmp_path / "published", [seed])
+        assert json.loads((tmp_path / "published/restored_from.json").read_text()) == provenance
+    else:
+        assert not restored.root.exists()
+
+
 def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_path, monkeypatch):
     from fbv3.directed.guidance import RuntimeGuidance
     manifest = {"binary": "no-context-yet"}

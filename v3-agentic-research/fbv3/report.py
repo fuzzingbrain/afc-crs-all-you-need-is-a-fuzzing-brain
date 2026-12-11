@@ -601,7 +601,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
             if context.get("evidence"):
                 L.append(f"- [context evidence]({context['evidence']}/summary.json)")
         if lg.get("functions_reused"):
-            L.append(f"- {lg['functions_reused']} completed function analyses reused from the identical saved binary")
+            L.append(f"- {lg['functions_reused']} completed function analyses reused from the compatible saved runtime")
         if lg.get("artifacts_skipped"):
             L.append(f"- artifacts that were not bugs: {lg['artifacts_skipped']}")
         L.append("")

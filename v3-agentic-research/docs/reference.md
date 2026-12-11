@@ -75,7 +75,7 @@ reached function can replace an older finder task that has not started. Active
 and completed analyses still count against the configured limit.
 A finder counts as complete only after submitting its source-cited assessment.
 Partial or missing assessments keep their hypotheses but remain unfinished;
-continuation reuses only explicit completions on the identical source and binary.
+continuation reuses only explicit completions on compatible source and runtime identities.
 When measured coverage stalls, every 12 completed finder analyses allow a
 coverage agent session of up to 120 seconds, provided enough time remains for follow-up.
 Pending verification and PoC work keeps priority. Set
@@ -134,10 +134,11 @@ that run, preserves all saved evidence, and writes an incomplete report.
 hypotheses into independent verification, before new function analysis, and saves
 their original records in `results/continuation.json`. A previous verdict or PoC
 claim is never treated as proof in the new run. Completed finder analyses are
-reused only when the saved source-content fingerprint and target binary hash
-both match. Use `--set directed.reuse_completed_analysis=false` to analyze those
+reused only when the saved source-content fingerprint and complete target runtime
+match. New runs record binary, shared-library, and runtime-data hashes before execution.
+Older runs compare their retained runtime trees. Use `--set directed.reuse_completed_analysis=false` to analyze those
 functions again. The continuation also retains cumulative LLVM coverage when
-the source fingerprint and coverage binary are identical. Its next measurement
+the source fingerprint and complete coverage runtime are identical. Its next measurement
 merges new execution evidence with that saved profile; changed binaries start
 fresh. Compatible acknowledged replay history also follows imported inputs,
 so short continuations prioritize corpus entries that still need replay.

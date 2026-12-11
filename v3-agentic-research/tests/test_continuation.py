@@ -439,7 +439,7 @@ def test_continued_entry_selection_contains_only_current_groups(tmp_path, legacy
     fresh.close()
 
 
-@pytest.mark.parametrize("changed", ["", "binary", "source", "disabled", "unknown_source"])
+@pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "disabled", "unknown_source"])
 def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
     from fbv3.runtime.session import SessionResult
     root = tmp_path / "old"
@@ -460,6 +460,19 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     (root / "results/program").mkdir()
     (root / "results/program/analysis.json").write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
     task = continuation.prepare(root, output=str(tmp_path / "new"))
+    if changed in ("runtime", "recorded_runtime", "recorded_change"):
+        from fbv3.fuzz.runtime_identity import record
+        original = root / "lg/parser/out/address"
+        (original / "libparser.so").write_bytes(b"original runtime library")
+        if changed.startswith("recorded_"):
+            record(root / "lg/parser", "fuzz")
+        if changed == "runtime":
+            altered = tmp_path / "changed-runtime"
+            shutil.copytree(original, altered)
+            (altered / "libparser.so").write_bytes(b"changed runtime library")
+            task.prebuilt[0].asan_out = str(altered)
+        elif changed == "recorded_change":
+            (original / "libparser.so").write_bytes(b"changed retained runtime library")
     fresh = Store(Path(task.output))
     fresh.start_run(task.name, task.to_dict())
     metadata = Path(task.output) / "results/source.json"
@@ -476,13 +489,14 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
         task.directed.reuse_completed_analysis = False
     continuation.import_pending(task, fresh, task.prebuilt)
     saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
-    assert saved["completed_functions"] == ({"parser": ["decode@formats/text.c", "parsed"]} if not changed else {})
+    assert saved["completed_functions"] == ({"parser": ["decode@formats/text.c", "parsed"]}
+                                           if changed in ("", "recorded_runtime") else {})
     assert saved["source_unchanged"] == (changed not in ("source", "unknown_source"))
     assert (Path(task.output) / "results/program/analysis.json").exists() == saved["source_unchanged"]
     fresh.close()
 
 
-@pytest.mark.parametrize("changed", ["", "binary", "source", "unknown_source", "profile_link", "directory_link"])
+@pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "unknown_source", "profile_link", "directory_link"])
 def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
     import hashlib
     from fbv3.fuzz.coverage import measurement_key
@@ -504,6 +518,19 @@ def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
             coverage.mkdir()
             (coverage / name).symlink_to(outside / name)
     task = continuation.prepare(root, output=str(tmp_path / "new"))
+    if changed in ("runtime", "recorded_runtime", "recorded_change"):
+        from fbv3.fuzz.runtime_identity import record
+        original = root / "lg/parser/out/coverage"
+        (original / "libparser.so").write_bytes(b"original instrumented library")
+        if changed.startswith("recorded_"):
+            record(root / "lg/parser", "fuzz")
+        if changed == "runtime":
+            replacement = tmp_path / "changed-runtime"
+            shutil.copytree(original, replacement)
+            (replacement / "libparser.so").write_bytes(b"changed instrumented library")
+            task.prebuilt[0].coverage_out = str(replacement)
+        elif changed == "recorded_change":
+            (original / "libparser.so").write_bytes(b"changed retained instrumented library")
     if changed == "binary":
         replacement = tmp_path / "rebuilt"
         replacement.mkdir()
@@ -518,8 +545,8 @@ def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
     continuation.import_pending(task, fresh, task.prebuilt)
     saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
     retained = saved["coverage_profiles"]
-    assert bool(retained) == (not changed)
-    if not changed:
+    assert bool(retained) == (changed in ("", "recorded_runtime"))
+    if retained:
         item = retained["parser"]
         assert item["binary_sha256"] == binary_sha
         assert (Path(task.output) / item["profile"]).read_bytes() == b"saved indexed profile"

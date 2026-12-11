@@ -46,15 +46,23 @@ class RuntimeGuidance:
         if not source.get("source_content_sha256"):
             from fbv3.provenance import source_fingerprint
             source["source_content_sha256"] = source_fingerprint(run.src_dir, deadline=run._deadline)
-        self.manifest = {"format": "fbv3-context-v1", "source": source.get("source_content_sha256"),
+        legacy = {"format": "fbv3-context-v1", "source": source.get("source_content_sha256"),
             "source_commit": source.get("source_commit", ""), "binary": run.lg.binary,
             "sanitizer": run.lg.sanitizer, "sanitizer_sha256": file_digest(self.ws.path("out/address") / run.lg.binary),
             "coverage_sha256": file_digest(self.ws.path("out/coverage") / run.lg.binary),
             "harness_sha256": digest(canonical(run._harness_src).encode())}
+        builds = run._runtime_identity["builds"]
+        self.manifest = {**legacy, "format":"fbv3-context-v2",
+            "sanitizer_runtime_sha256":builds["address"]["runtime_sha256"],
+            "coverage_runtime_sha256":builds["coverage"]["runtime_sha256"]}
         self.store = ContextStore(self.ws.root, digest(canonical(self.manifest).encode()))
         if run.task.parent_run_dir:
             previous = Path(run.task.parent_run_dir) / "lg" / run.lg.name
-            if self.store.restore_from(previous):
+            restored = self.store.restore_from(previous)
+            if not restored:
+                restored = self.store.restore_from(previous, previous_identity=digest(canonical(legacy).encode()),
+                                                   manifest=self.manifest)
+            if restored:
                 run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
         self.store.initialize(self.manifest)
         from fbv3.fuzz.isolated_coverage import IsolatedCoverage

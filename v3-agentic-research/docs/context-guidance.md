@@ -40,12 +40,14 @@ flowchart LR
 | Report | A line hit remains distinct from a satisfied condition. Only independently replayed crashes enter the existing finding pipeline. |
 
 The identity binds source content and commit, original harness text, sanitizer,
-and both binary hashes. State lives in `lg/<target>/state/context/<identity>/`.
+both binary hashes, and both complete runtime bundles. State lives in `lg/<target>/state/context/<identity>/`.
 Resume verifies saved input and coverage hashes before restoring it. Full
 report exports include the ledger, source-cited contexts, exploration reports, scripts, attempted
 inputs, witnessed native selections, and their available LLVM exports under
 `results/context/<target>/`. Exporting an older ledger upgrades the report copy
 while preserving the original evidence database.
+Version 1 ledgers migrate only when their original identity and both retained
+runtime trees match. New runs also check their recorded runtime hashes.
 Restoration rebuilds the current feature index during that same verification
 pass. Live context, mutator, and attempt reads check their content identities.
 

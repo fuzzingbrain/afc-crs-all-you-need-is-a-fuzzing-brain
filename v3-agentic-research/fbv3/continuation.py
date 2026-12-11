@@ -200,16 +200,14 @@ def import_pending(task: Task, store: Store, groups) -> int:
         old_source = new_source = None
     source_unchanged = bool(same_source and old_source and old_source == new_source)
     if source_unchanged and task.directed.reuse_completed_analysis:
-        from fbv3.triage import sha256
+        from fbv3.fuzz.runtime_identity import compatible
         try:
             saved_continuation = json.loads((root / "results/continuation.json").read_text())
             ancestors = (saved_continuation.get("completed_functions") or {}) if saved_continuation.get("assessment_version") == 1 else {}
         except (OSError, ValueError):
             ancestors = {}
         for group in groups:
-            prior = root / "lg" / group.name / "out/address" / group.binary
-            current = Path(group.asan_out) / group.binary
-            if prior.is_file() and current.is_file() and sha256(prior) == sha256(current):
+            if compatible(root / "lg" / group.name, Path(group.asan_out), "address", group.binary):
                 prefix = group.name + "/"
                 names = {subject.removeprefix(prefix) for subject in completed if subject and subject.startswith(prefix)}
                 names.update(str(name) for name in ancestors.get(group.name, []))
@@ -246,12 +244,13 @@ def import_pending(task: Task, store: Store, groups) -> int:
 
 
 def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
-    """Retain real indexed profiles only for an identical coverage binary."""
+    """Retain real indexed profiles only for an identical coverage runtime."""
     import os
     import shutil
     import tempfile
     from fbv3.files import atomic_text
     from fbv3.fuzz.coverage import measurement_key
+    from fbv3.fuzz.runtime_identity import compatible
     from fbv3.triage import sha256
 
     retained = {}
@@ -266,6 +265,9 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
                 continue
             binary_sha = sha256(prior)
             if sha256(current) != binary_sha:
+                continue
+            runtime_sha = compatible(root / "lg" / group.name, Path(group.coverage_out), "coverage", group.binary)
+            if runtime_sha is None:
                 continue
             key = measurement_key("/ws/out/coverage/" + group.binary, "/ws/fuzz/global/corpus")
             prefix = "profile-" + key
@@ -287,7 +289,7 @@ def _preserve_coverage(root: Path, destination: Path, groups) -> dict:
             from fbv3.fuzz.corpus_history import stage as stage_corpus_history
             history = stage_corpus_history(root / "lg" / group.name, target.parent,
                                            run_root=root, key=key, identity=binary_sha)
-            retained[group.name] = {"binary_sha256": binary_sha, "profile_sha256": profile_sha,
+            retained[group.name] = {"binary_sha256": binary_sha, "runtime_sha256": runtime_sha, "profile_sha256": profile_sha,
                                     "profile": str(target.relative_to(destination)), "parent_profile": str(source), **history}
         except OSError as exc:
             logger.warning("%s: could not retain optional coverage profile: %s", group.name, exc)
