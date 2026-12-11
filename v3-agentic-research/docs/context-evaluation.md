@@ -319,6 +319,14 @@ selection and six sanitizer execution witnesses survived export. The complete
 run took 1,067 seconds and its 85 requests generated 77,761 tokens at 147.92
 server-generation tokens/s. This adds a different public API to the evidence;
 it does not establish a discovery advantage over ordinary fuzzing.
+The [verified continuation](data/yyjson-json-patch-followup-20261211.json)
+reused those unchanged binaries and two completed analyses. Its two model
+sessions completed, one more function was analysed, and measured coverage
+rose from 161 to 164/579 functions and from 1,036 to 1,076/3,070 branches.
+The delivered ledger retained two active mutators, 23 attempts, three gains,
+21 sanitizer execution witnesses, and observed native seed selection. No crash
+or reportable finding was produced. The 606-second run generated 38,013 tokens
+at 146.42 server-generation tokens/s; its report archive passed verification.
 
 A [targeted caller/callee control](data/yyjson-nested-context-control-20261211.json)
 at `dd2ff51` gave Qwen an untaken expression in `f64_bin_to_dec_fast` and the
