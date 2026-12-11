@@ -1759,5 +1759,51 @@
       "archive_sha256": "d96abc1a112f2f077ae48f85e5319e25663959085a5326cf4b13f026f6348908",
       "archive_bytes": 2503435
     }
+  },
+  "exact_branch_expressions": {
+    "classification": "source expressions attached to unchanged exact-input LLVM branch counts",
+    "code_revision": "ce14093e7133ec7e8498c6cfbca1ca35a8d142d2",
+    "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "context_identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+    "database_sha256": "c2d7f034b8e441399652203fa48e9812b2cea8356c1dc8413ed91019ad6a50ac",
+    "coverage_export_sha256": "2ee6f8ad171dc4c130d193903b0a4ced8ab10086ce8b2193445307d320596598",
+    "target_branches": {
+      "file": "src/yyjson.c",
+      "line": 3345,
+      "complete": true,
+      "records": [
+        {
+          "function": "yyjson.c:read_num_hex",
+          "start": [
+            3345,
+            13
+          ],
+          "end": [
+            3345,
+            24
+          ],
+          "true_count": 1,
+          "false_count": 3,
+          "source_expression": "*cur == '-'",
+          "source_expression_complete": true
+        },
+        {
+          "function": "yyjson.c:read_num_hex",
+          "start": [
+            3345,
+            28
+          ],
+          "end": [
+            3345,
+            39
+          ],
+          "true_count": 0,
+          "false_count": 3,
+          "source_expression": "*cur == '+'",
+          "source_expression_complete": true
+        }
+      ]
+    },
+    "original_database_unchanged": true
   }
 }

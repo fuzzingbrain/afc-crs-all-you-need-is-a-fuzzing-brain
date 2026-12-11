@@ -128,7 +128,9 @@ both targeted diagnostics.
 
 The same retained input also checks evidence precision. At `yyjson.c:3345`,
 the source line executes while one expression's true side remains untaken
-(LLVM counts `0 / 3`). Attempt ranking selects the later unexecuted location
+(LLVM counts `0 / 3`). Exact-input queries now identify that expression as
+`*cur == '+'`, distinct from the neighboring `*cur == '-'` (`1 / 3`), using
+the original source bytes and verified export. Attempt ranking selects the later unexecuted location
 at line 3366 from its measured candidate path. A further control checked 1,462
 macro-expanded branch records at 63 source locations. These are targeted
 evidence regressions, not additional discoveries; their inputs and results are
