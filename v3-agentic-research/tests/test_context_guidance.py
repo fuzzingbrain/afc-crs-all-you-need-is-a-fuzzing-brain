@@ -287,7 +287,7 @@ def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports
     (tmp_path / "src/a.c").write_text("/* source line */\n" * 8)
     seed = store.add_seed(b"actual input", measurement())
     server = SimpleNamespace(CTX={"context_identity":store.identity, "session_id":"first"},
-                             _ws_root=lambda:tmp_path)
+                             _ws_root=lambda:tmp_path, _to_container=str)
     args = {"target":"a.c:4", "seed_sha256":seed, "observation":"The branch remains unexplained.",
             "call_path":["a.c:1", "a.c:4", "a.c:5"], "citations":["a.c:1-5"]}
     report = api.report_attempt(server, **args)
@@ -352,6 +352,50 @@ def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path
         with pytest.raises(ValueError, match='Resolve function names with query_call_graph'):
             operation(session, **{**arguments, 'target':'parse'})
     assert store.summary()['contexts'] == store.summary()['exploration_attempts'] == 1
+
+
+def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {'binary':'reopen-context'}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* source */\n'*8)
+    sha = store.add_seed(b'input',measurement())
+    session = SimpleNamespace(CTX={'context_identity':store.identity,'session_id':'first'},
+                              _ws_root=lambda:tmp_path,_to_container=str)
+    args = dict(target='a.c:4',condition='a difficult condition',description='source analysis',
+                seed_sha256=sha,call_path=['a.c:1'],citations=['a.c:4'],kind='key_condition')
+    context = api.submit_context(session,**args)['context_id']
+    child = api.submit_context(session,**{**args,'target':'a.c:2','condition':'its prerequisite',
+                                         'parent_context_id':context})['context_id']
+    code = '# retained source\n'*400 + 'def mutate(seed): return seed\n'
+    trace = [{'function':'parse','variable':'input','source':'argument','citation':'a.c:1',
+              'unused':'not part of the trace contract'} for _ in range(9)]
+    mutator = api.submit_mutator(session,context,code,trace)['mutator_id']
+    session.CTX['session_id'] = 'next'
+    status = api.guidance_status(session)
+    assert {row['id'] for row in status['recent_contexts']} == {context,child}
+    saved = api.guidance_status(session,context_id=context)
+    assert saved['context']['origin']['session_id'] == 'first'
+    assert saved['seed']['sha256'] == sha and Path(saved['seed']['input_path']).read_bytes() == b'input'
+    assert saved['prerequisites'][0]['id'] == child and saved['prerequisites_complete']
+    assert saved['mutators'][0]['id'] == mutator and saved['mutators_complete']
+    detail = api.guidance_status(session,mutator_id=mutator)['mutator']
+    assert not detail['code_complete'] and len(detail['code']) == 6000
+    assert detail['code_sha256'] == digest(code.encode())
+    assert not detail['dataflow_trace_complete'] and len(detail['dataflow_trace']) == 8
+    assert Path(detail['code_path']).read_text() == code
+    definition = json.loads(Path(detail['definition_path']).read_text())
+    assert definition['id'] == mutator and definition['context_id'] == context
+    assert definition['body']['code'] == code and len(definition['body']['dataflow_trace']) == 9
+    assert all('unused' not in step for step in definition['body']['dataflow_trace'])
+    with pytest.raises(ValueError,match='select one'):
+        api.guidance_status(session,context_id=context,mutator_id=mutator)
+    with store.connect() as db:
+        db.execute('UPDATE contexts SET body=? WHERE id=?',(canonical({'condition':'changed'}),context))
+    with pytest.raises(ValueError,match='definition was modified'):
+        api.guidance_status(session,context_id=context)
 
 
 def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):

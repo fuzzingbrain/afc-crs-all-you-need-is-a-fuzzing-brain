@@ -343,7 +343,10 @@ class ContextStore:
             row = db.execute("SELECT body FROM contexts WHERE id=?", (key,)).fetchone()
         if row is None:
             raise ValueError("unknown context")
-        return json.loads(row[0])
+        body = json.loads(row[0])
+        if digest(canonical(body).encode()) != key:
+            raise ValueError("saved context definition was modified")
+        return body
 
     def contexts(self) -> list[dict]:
         with self.connect() as db:
@@ -382,20 +385,28 @@ class ContextStore:
         code = self.mutator(key)["body"]["code"]
         if not isinstance(code, str):
             raise ValueError("saved context mutator code must be text")
+        return self._mutator_file(key, "py", code, "script", "code")
+
+    def mutator_definition(self, key: str) -> Path:
+        row = self.mutator(key)
+        value = {"id":key, "context_id":row["context_id"], "body":row["body"]}
+        return self._mutator_file(key, "json", canonical(value) + "\n", "definition", "record")
+
+    def _mutator_file(self, key: str, suffix: str, content: str, label: str, recorded: str) -> Path:
         directory = self.root / "scripts"
         if directory.is_symlink() or not directory.resolve().is_relative_to(self.root):
             raise ValueError("context mutator script directory leaves its evidence store")
         directory.mkdir(exist_ok=True)
-        path = directory / (key + ".py")
+        path = directory / (key + "." + suffix)
         if path.is_symlink():
-            raise ValueError("saved context mutator script must not be a symbolic link")
+            raise ValueError(f"saved context mutator {label} must not be a symbolic link")
         if not path.exists():
             try:
-                atomic_create_text(path, code)
+                atomic_create_text(path, content)
             except FileExistsError:
                 pass
-        if path.is_symlink() or path.read_bytes() != code.encode("utf-8"):
-            raise ValueError("saved context mutator script differs from its recorded code")
+        if path.is_symlink() or path.read_bytes() != content.encode("utf-8"):
+            raise ValueError(f"saved context mutator {label} differs from its recorded {recorded}")
         return path
 
     def attempted(self, mutator: str, parent: str) -> bool:

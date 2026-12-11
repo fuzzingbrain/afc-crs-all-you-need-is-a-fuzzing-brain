@@ -507,10 +507,10 @@ def report_attempt(target: str, seed_sha256: str, observation: str, call_path: l
 
 
 @recorded
-def guidance_status(attempt_id: str = "") -> dict:
-    """Read measured mutation gains and recent exploration attempts. Give attempt_id to read one complete retained attempt."""
+def guidance_status(attempt_id: str = "", context_id: str = "", mutator_id: str = "") -> dict:
+    """Read measured gains and retained contexts. Select one attempt_id, context_id or mutator_id for its evidence; mutator details include bounded previews and paths to the complete checked script and definition."""
     from fbv3.tools import context_guidance
-    return context_guidance.guidance_status(sys.modules[__name__], attempt_id)
+    return context_guidance.guidance_status(sys.modules[__name__], attempt_id, context_id, mutator_id)
 
 
 @recorded

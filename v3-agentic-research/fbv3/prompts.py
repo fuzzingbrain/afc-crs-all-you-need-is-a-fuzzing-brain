@@ -696,7 +696,10 @@ CONTEXT_GUIDANCE = """\
 Runtime context guidance is enabled. A background worker continuously tests
 submitted mutators against the measured live corpus. Read guidance_status for
 earlier attempts; its exploration_frontier ranks measured candidate blockers.
-Pass an attempt_id to inspect one in full. Recheck the current corpus before
+Pass an attempt_id, context_id or mutator_id to inspect the saved evidence and
+reuse its input. Mutator details give checked paths to the complete script and
+dataflow definition; read them before revising another session's work.
+Recheck the current corpus before
 reusing a previous blocker. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
 For a newly generated input, call read_seed_cov(input_path="/ws/...") and use

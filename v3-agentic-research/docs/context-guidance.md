@@ -34,6 +34,7 @@ flowchart LR
 | `submit_context` | Requires a measured seed and real source `file:line` locations. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. |
 | `report_attempt` | Retains a measured input, source-cited candidate path, covered locations, and the agent's explanation of remaining blockers. `guidance_status(attempt_id=...)` reads the complete record. |
+| `guidance_status` | Reads a saved attempt, context, or mutator by ID. Returns its evidence input and checked paths to complete mutator code and dataflow. |
 | Worker | Executes scripts in the workspace container, bounds CPU/memory/output, checks the sanitizer target, and measures coverage gains. |
 | Engine | libFuzzer uses its custom-mutator hook; AFL++ uses a C shared library or supported Python adapter. Ordinary mutation remains available. |
 | Report | A line hit remains distinct from a satisfied condition. Only independently replayed crashes enter the existing finding pipeline. |

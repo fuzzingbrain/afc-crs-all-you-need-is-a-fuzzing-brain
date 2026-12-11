@@ -7,7 +7,7 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, file_digest, observed_path
+from fbv3.directed.context import ContextStore, digest, file_digest, observed_path
 from fbv3.fuzz import seed_coverage
 from fbv3.program_analysis import _citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -203,7 +203,7 @@ def submit_mutator(server, context_id, code, dataflow_trace):
             citation = "/ws/harness/" + _citation(server._ws_root() / "harness", value.removeprefix("/ws/harness/"))[0]
         else:
             citation = _citation(server._ws_root() / "src", value)[0]
-        trace.append({**step, "citation": citation})
+        trace.append({key:step[key] for key in ("function", "variable", "source")} | {"citation":citation})
     key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server)})
     return {"ok": True, "mutator_id": key, "status": "pending", "note": "The runtime worker will execute and assess it against real seeds."}
 
@@ -222,18 +222,63 @@ def report_attempt(server, target, seed_sha256, observation, call_path, citation
         ("target_line_reached", "call_path", "covered_prefix", "condition_status", "path_order")}}
 
 
-def guidance_status(server, attempt_id=""):
+def _seed_reference(server, store, sha):
+    if not sha:
+        return {}
+    seed = store.seed(sha)
+    if seed is None:
+        raise ValueError("saved context references an unmeasured input")
+    return {"sha256":sha, "size":seed["size"], "input_path":server._to_container(store.input_path(sha)),
+            "coverage_export":server._to_container(store.root / "exports" / (sha + ".json.gz"))}
+
+
+def _mutator_summary(row):
+    return {key:row[key] for key in ("id", "context_id", "status", "trials", "gains", "failures")}
+
+
+def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
     store = store_for(server)
+    if sum(bool(value) for value in (attempt_id, context_id, mutator_id)) > 1:
+        raise ValueError("select one attempt_id, context_id or mutator_id")
     if attempt_id:
-        return {"ok": True, "identity": store.identity, "exploration_attempt": store.exploration_attempt(attempt_id)}
+        attempt = store.exploration_attempt(attempt_id)
+        return {"ok": True, "identity": store.identity, "exploration_attempt":attempt,
+                "seed":_seed_reference(server,store,attempt["seed_sha256"])}
+    if context_id:
+        context = store.context(context_id)
+        prerequisites = [row for row in store.contexts() if row.get("parent_context_id") == context_id]
+        mutators = [_mutator_summary(row) for row in store.mutators(include_paused=True)
+                    if row["context_id"] == context_id]
+        return {"ok":True, "identity":store.identity, "context":{"id":context_id, **context},
+                "seed":_seed_reference(server,store,context.get("seed_sha256", "")),
+                "prerequisites":[{"id":row["id"], "location":row.get("location"),
+                    "condition":row.get("condition", "")[:400], "seed_sha256":row.get("seed_sha256", "")}
+                    for row in prerequisites[:10]], "prerequisites_complete":len(prerequisites)<=10,
+                "mutators":mutators[:20], "mutators_complete":len(mutators)<=20}
+    if mutator_id:
+        row = store.mutator(mutator_id)
+        body, code = row["body"], row["body"]["code"]
+        trace = body.get("dataflow_trace", [])
+        compact_trace = [{key:str(step.get(key, ""))[:500] for key in ("function", "variable", "source", "citation")}
+                         for step in trace[:8]]
+        return {"ok":True, "identity":store.identity, "mutator":{**_mutator_summary(row),
+                "code":code[:6000], "code_complete":len(code)<=6000, "code_sha256":digest(code.encode()),
+                "code_path":server._to_container(store.mutator_script(mutator_id)),
+                "definition_path":server._to_container(store.mutator_definition(mutator_id)),
+                "dataflow_trace":compact_trace, "dataflow_trace_complete":compact_trace == trace,
+                "origin":body.get("origin", {})}}
+    contexts = store.contexts()
     exploration = [{"id": row["id"], "target": row["target"], "seed_sha256": row["seed_sha256"],
         "context_id": row.get("context_id", ""), "target_line_reached": row["target_line_reached"],
         "covered_prefix": row["covered_prefix"], "path_locations": len(row["call_path"]),
         "condition_status": row["condition_status"], "path_order": row["path_order"],
         "observation": row["observation"][:800]} for row in store.recent_exploration_attempts()]
-    return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(), "mutators": [
-        {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
-        for row in store.mutators(include_paused=True)[:20]], "recent_exploration_attempts": exploration,
+    return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(),
+        "recent_contexts":[{"id":row["id"], "location":row.get("location"), "kind":row.get("kind", ""),
+            "condition":row.get("condition", "")[:400], "seed_sha256":row.get("seed_sha256", ""),
+            "parent_context_id":row.get("parent_context_id", "")} for row in contexts[-20:]],
+        "mutators":[_mutator_summary(row) for row in store.mutators(include_paused=True)[:20]],
+        "recent_exploration_attempts": exploration,
         "exploration_frontier":store.exploration_frontier()}
 
 
