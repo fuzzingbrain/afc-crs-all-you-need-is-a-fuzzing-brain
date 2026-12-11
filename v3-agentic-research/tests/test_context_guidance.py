@@ -698,6 +698,8 @@ def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_pa
         for table in ("attempt_errors", "features", "metadata"):
             db.execute("DROP TABLE " + table)
     original = file_digest(store.path)
+    assert [row["id"] for row in store.mutators()] == [mutator]
+    assert file_digest(store.path) == original
     output = tmp_path / "published"
     result = store.publish(output)
     assert file_digest(store.path) == original
