@@ -294,12 +294,42 @@ class ContextStore:
 
     def publish(self, destination: Path, extra_inputs=()) -> dict:
         """Preserve the ledger and inputs actually cited or executed in a report."""
+        from fbv3.locks import file_lock
+        destination = Path(destination)
+        resolved = destination.resolve()
+        if destination.is_symlink() or resolved.is_relative_to(self.root) or self.root.is_relative_to(resolved):
+            raise ValueError("context report destination overlaps its source evidence")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".context-publish-", dir=destination.parent))
+        backup = destination.with_name(".context-previous-" + uuid.uuid4().hex)
+        try:
+            result = self._publish_into(staging, extra_inputs)
+            with file_lock(destination.parent / ("." + destination.name + ".publish.lock"), "publish context evidence", wait_s=30):
+                if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+                    raise ValueError("context report destination must be a directory")
+                if destination.exists():
+                    destination.rename(backup)
+                try:
+                    staging.rename(destination)
+                except BaseException:
+                    if backup.exists():
+                        backup.rename(destination)
+                    raise
+                shutil.rmtree(backup, ignore_errors=True)
+            return result
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    def _publish_into(self, destination: Path, extra_inputs) -> dict:
         destination.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
                 attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
+                evidence_by_sha = {sha: json.loads(evidence) for sha, evidence in
+                                   target.execute("SELECT hash,evidence FROM seeds")}
+                summary = self._summary_from(target)
         selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
         selected.update(extra_inputs)
         for parent, result in attempts:
@@ -313,26 +343,29 @@ class ContextStore:
             (destination / "inputs").mkdir(exist_ok=True)
             shutil.copyfile(source, destination / "inputs" / sha)
             copied += 1
-            evidence = self.seed(sha)
-            if evidence:
+            evidence = evidence_by_sha.get(sha)
+            if evidence is not None:
                 export = self.root / "exports" / (sha + ".json.gz")
-                verify_coverage_export(export, evidence["evidence"])
+                verify_coverage_export(export, evidence)
                 (destination / "exports").mkdir(exist_ok=True)
                 shutil.copyfile(export, destination / "exports" / export.name)
                 exports += 1
         shutil.copyfile(self.root / "manifest.json", destination / "manifest.json")
-        result = {**self.summary(), "included_inputs": copied, "included_exports": exports,
+        result = {**summary, "included_inputs": copied, "included_exports": exports,
                   "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")
         return result
 
     def summary(self) -> dict:
         with self.connect() as db:
-            counts = {name: db.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-                      for name in ("seeds", "contexts", "mutators", "attempts", "features")}
-            counts["mutator_states"] = {r[0]: r[1] for r in db.execute("SELECT status,COUNT(*) FROM mutators GROUP BY status")}
-            counts["gains"] = db.execute("SELECT COALESCE(SUM(gains),0) FROM mutators").fetchone()[0]
-            counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
-            counts["retry_exhausted"] = db.execute("SELECT COUNT(*) FROM (SELECT mutator,parent FROM attempt_errors "
-                "GROUP BY mutator,parent HAVING COUNT(*)>=?)", (INFRASTRUCTURE_RETRIES,)).fetchone()[0]
+            return self._summary_from(db)
+
+    def _summary_from(self, db) -> dict:
+        counts = {name: db.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
+                  for name in ("seeds", "contexts", "mutators", "attempts", "features")}
+        counts["mutator_states"] = {r[0]: r[1] for r in db.execute("SELECT status,COUNT(*) FROM mutators GROUP BY status")}
+        counts["gains"] = db.execute("SELECT COALESCE(SUM(gains),0) FROM mutators").fetchone()[0]
+        counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
+        counts["retry_exhausted"] = db.execute("SELECT COUNT(*) FROM (SELECT mutator,parent FROM attempt_errors "
+            "GROUP BY mutator,parent HAVING COUNT(*)>=?)", (INFRASTRUCTURE_RETRIES,)).fetchone()[0]
         return {"identity": self.identity, **counts}

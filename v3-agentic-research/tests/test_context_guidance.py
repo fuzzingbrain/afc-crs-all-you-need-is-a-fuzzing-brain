@@ -94,6 +94,9 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path)
     expected = set(measurement(0)["evidence"]["features"]) | set(measurement(1)["evidence"]["features"])
     assert restored.summary()["features"] == len(expected)
     assert len(list((restored.root / "exports").iterdir())) == 2
+    published = tmp_path / "published-report"
+    store.publish(published, [first])
+    previous_summary = (published / "summary.json").read_bytes()
     changed = {**store.seed(first)["evidence"], "lines":{"a.c":[[1,9000]]}}
     with store.connect() as db:
         db.execute("UPDATE seeds SET evidence=? WHERE hash=?", (canonical(changed), first))
@@ -101,6 +104,10 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path)
         ContextStore(tmp_path / "rejected-summary", store.identity).restore_from(tmp_path)
     with pytest.raises(ValueError, match="does not match its LLVM export"):
         store.publish(tmp_path / "rejected-report", [first])
+    assert not (tmp_path / "rejected-report").exists()
+    with pytest.raises(ValueError, match="does not match its LLVM export"):
+        store.publish(published, [first])
+    assert (published / "summary.json").read_bytes() == previous_summary
 
 
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
@@ -164,6 +171,10 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     published = resumed.publish(tmp_path / "results/context")
     assert published["included_inputs"] == 2 and published["included_exports"] == 1
     assert (tmp_path / "results/context/inputs" / child).read_bytes() == b"next"
+    extra = resumed.stage_input(b"witnessed engine selection")
+    assert resumed.publish(tmp_path / "results/context", [extra])["included_inputs"] == 3
+    assert (tmp_path / "results/context/inputs" / extra).read_bytes() == b"witnessed engine selection"
+    assert not list((tmp_path / "results").glob(".context-previous-*"))
     (store.root / "exports" / (seed + ".json.gz")).write_bytes(gzip.compress(b"changed"))
     with pytest.raises(ValueError, match="coverage was modified"):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
