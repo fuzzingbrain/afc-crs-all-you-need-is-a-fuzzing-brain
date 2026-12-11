@@ -236,6 +236,21 @@ def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(t
     assert worker._measurement_retries == {} and worker._measurement_errors == 3
 
 
+@pytest.mark.parametrize("share,pause", [(0.1,90), (0.25,30), (1.0,15)])
+def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share, pause):
+    from fbv3.directed.guidance import RuntimeGuidance
+    clock, waits = [0.0], []
+    monkeypatch.setattr("fbv3.directed.guidance.time.monotonic", lambda:clock[0])
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_slice_s=45, context_interval_s=15, context_wall_share=share),
+                                 _left=lambda:1000)
+    worker.stop = SimpleNamespace(is_set=lambda:False, wait=lambda delay:waits.append(delay) or True)
+    worker._started, worker._seconds, worker._error = 0, 0, ""
+    worker.tick = lambda:clock.__setitem__(0,clock[0]+10)
+    worker._work()
+    assert waits == [pause] and worker._seconds == 10
+
+
 def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     from fbv3.directed.guidance import RuntimeGuidance
     manifest = {"binary": "test"}

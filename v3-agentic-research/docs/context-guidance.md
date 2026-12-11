@@ -44,8 +44,8 @@ report exports include the ledger, source-cited contexts, scripts, attempted
 inputs, witnessed native selections, and their available LLVM exports under
 `results/context/<target>/`.
 
-The worker uses bounded slices and aims for roughly 10% of the directed
-stage's wall time. Temporary measurement/replay failures retain their inputs
+The worker uses bounded slices and aims for `directed.context_wall_share` of
+the directed stage's wall time (default `0.1`). Temporary measurement/replay failures retain their inputs
 and retry up to three times; they do not count as broken mutator code.
 `guidance_status` includes recent attempts and infrastructure failures.
 Mutator execution fixes Python's hash seed and records its interpreter version.

@@ -268,6 +268,7 @@ class DirectedConfig:
     max_functions: int = 200
     coverage_interval_s: int = 180
     context_guidance: bool = False  # opt-in runtime seed/condition/mutator cooperation
+    context_wall_share: float = 0.1  # target fraction of directed wall time used by the extra worker
     context_interval_s: int = 15
     context_slice_s: int = 45
     context_seed_batch: int = 2
@@ -465,6 +466,8 @@ class Task:
             raise ConfigError("directed.planning_mode must be auto, model or coverage")
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
+        if not 0 < self.directed.context_wall_share <= 1:
+            raise ConfigError("directed.context_wall_share must be greater than 0 and at most 1")
         for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
             ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
             ("discovery", ("max_targets",)),

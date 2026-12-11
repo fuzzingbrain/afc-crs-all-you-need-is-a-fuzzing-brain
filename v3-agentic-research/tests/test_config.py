@@ -34,6 +34,9 @@ def test_unknown_keys_are_errors_at_every_level():
 @pytest.mark.parametrize("settings,match", [
     ({"directed": {"duration_seconds": "600"}}, "duration_seconds"),
     ({"directed": {"coverage_interval_s": 0}}, "coverage_interval_s"),
+    ({"directed": {"context_wall_share": 0}}, "context_wall_share"),
+    ({"directed": {"context_wall_share": 1.1}}, "context_wall_share"),
+    ({"directed": {"context_wall_share": float("nan")}}, "context_wall_share"),
     ({"directed": {"fuzzer_cpus": float("nan")}}, "fuzzer_cpus"),
     ({"directed": {"poc_threshold": 2.0}}, "poc_threshold"),
     ({"directed": {"libfuzzer_max_len": -1}}, "libfuzzer_max_len"),

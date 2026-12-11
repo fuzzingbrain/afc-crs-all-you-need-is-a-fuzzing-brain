@@ -116,6 +116,8 @@ scripts, and attempt results live under `lg/<target>/state/context/`; continuati
 reuses them only when the source, harness, and both target binaries match.
 The normal report archive includes the context ledger and the exact inputs and
 LLVM exports used by submitted contexts and mutation attempts under `results/context/`.
+`directed.context_wall_share` defaults to `0.1`; increase it when spare compute
+should measure more corpus inputs (for example, `--set directed.context_wall_share=0.25`).
 `directed.context_seed_batch`, `context_mutator_batch`, `context_slice_s`, and
 `context_interval_s` bound the extra work. The feature remains disabled by
 default while repeated real-project comparisons are collected.

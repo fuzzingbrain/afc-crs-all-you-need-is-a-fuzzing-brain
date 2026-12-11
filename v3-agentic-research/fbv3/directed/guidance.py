@@ -103,6 +103,7 @@ class RuntimeGuidance:
             evidence = {**self.store.summary(), "evidence_error": self._error}
         return {**evidence,
                 "worker_seconds": round(self._seconds, 2), "error": self._error,
+                "worker_wall_share": self.run.cfg.context_wall_share,
                 "measurement_errors": self._measurement_errors,
                 "measurement_retry_exhausted": sum(item[1] >= INFRASTRUCTURE_RETRIES
                                                     for item in self._measurement_retries.values()),
@@ -312,7 +313,8 @@ class RuntimeGuidance:
                 logger.warning("%s: context guidance: %s", self.run.lg.name, exc)
             self._seconds += time.monotonic() - started
             self._tick_deadline = float("inf")
-            # Bound the extra replay lane to roughly a tenth of campaign wall time.
-            pause = max(self.run.cfg.context_interval_s, self._seconds * 10 - (time.monotonic() - self._started))
+            # Keep the extra replay lane within its configured long-term share.
+            pause = max(self.run.cfg.context_interval_s,
+                        self._seconds / self.run.cfg.context_wall_share - (time.monotonic() - self._started))
             if self.stop.wait(min(pause, max(0, self._left()))):
                 break
