@@ -471,6 +471,12 @@ the streamed function call, random tool result, and final reply all verified.
 The [public native doctor](data/native-doctor-acceptance-20261211.json) also
 passed every check with the small profile, including the real ASan/libFuzzer
 compile/run and the existing Qwen4 streaming round trip.
+The [installed recipient check](data/installed-recipient-acceptance-20261211.json)
+then delivered the real inih report to a read-only, network-disabled toolbox
+with no Docker socket. Archive and finding integrity passed; requiring a new
+reportable issue correctly returned exit code 2 with only `new_upstream_issue`
+blocking submission. The initial acceptance script expected exit code 1;
+that failed assertion and the corrected check are retained.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

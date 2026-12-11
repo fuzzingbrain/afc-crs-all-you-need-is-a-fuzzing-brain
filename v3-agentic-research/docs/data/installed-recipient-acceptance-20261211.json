@@ -1,0 +1,137 @@
+{
+  "initial_control": {
+    "script_sha256": "7eeef23b5211b5f046f8221b6de03f20e8a2ab9b1b685b5537c8d86e59783b55",
+    "outcome": "acceptance assertion failed: expected exit 1, actual documented CLI failure exit 2; all finding checks passed and only new_upstream_issue blocked submission"
+  },
+  "classification": "actual installed toolbox audits a real portable inih finding offline and keeps its known-issue submission gate",
+  "image_id": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+  "report_archive_sha256": "828bd1028cdbc5fbdf489e31c5b3f282b76a23156d331af4116035631ab2f86d",
+  "elapsed_seconds": 8.017054424999515,
+  "runs": [
+    {
+      "arguments": [
+        "verify-bundle",
+        "/evidence/report.tar.gz",
+        "--json"
+      ],
+      "exit_code": 0,
+      "result": {
+        "ok": true,
+        "run_id": "08f2a103b0a345ffa4e9e5e6855d11e4",
+        "files": 8074
+      },
+      "stderr": ""
+    },
+    {
+      "arguments": [
+        "verify-report",
+        "/evidence/report.tar.gz",
+        "--json",
+        "--budget",
+        "2"
+      ],
+      "exit_code": 0,
+      "result": {
+        "ok": true,
+        "findings": [
+          {
+            "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+            "ok": true,
+            "checks": {
+              "crash_input": {
+                "ok": true,
+                "error": ""
+              },
+              "source_archive": {
+                "ok": true,
+                "error": ""
+              },
+              "runtime": {
+                "ok": true,
+                "error": ""
+              },
+              "runtime_hash": {
+                "ok": true,
+                "error": ""
+              },
+              "reviewed_reproducer": {
+                "ok": true,
+                "error": ""
+              },
+              "security_impact_binding": {
+                "ok": true,
+                "error": ""
+              },
+              "saved_report": {
+                "ok": true,
+                "error": ""
+              }
+            },
+            "warnings": [],
+            "reportable": false,
+            "blocked_by": [
+              "new_upstream_issue"
+            ]
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "arguments": [
+        "verify-report",
+        "/evidence/report.tar.gz",
+        "--json",
+        "--budget",
+        "2",
+        "--require-reportable"
+      ],
+      "exit_code": 2,
+      "result": {
+        "ok": false,
+        "findings": [
+          {
+            "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+            "ok": true,
+            "checks": {
+              "crash_input": {
+                "ok": true,
+                "error": ""
+              },
+              "source_archive": {
+                "ok": true,
+                "error": ""
+              },
+              "runtime": {
+                "ok": true,
+                "error": ""
+              },
+              "runtime_hash": {
+                "ok": true,
+                "error": ""
+              },
+              "reviewed_reproducer": {
+                "ok": true,
+                "error": ""
+              },
+              "security_impact_binding": {
+                "ok": true,
+                "error": ""
+              },
+              "saved_report": {
+                "ok": true,
+                "error": ""
+              }
+            },
+            "warnings": [],
+            "reportable": false,
+            "blocked_by": [
+              "new_upstream_issue"
+            ]
+          }
+        ]
+      },
+      "stderr": ""
+    }
+  ]
+}
