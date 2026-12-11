@@ -452,6 +452,9 @@ on Python 3.11; 35 were skipped. The final image at `5b022dd` was then assigned
 to `fbv3-toolbox:local`, its code fingerprint matched the source, and it reached
 the existing Qwen4 service. The previous local image is retained as
 `fbv3-toolbox:pre-ctxfuzz-20261211`.
+An [actual installed-model round trip](data/toolbox-qwen-roundtrip-20261211.json)
+then passed with 131,072 context tokens and the same high-reasoning adapter:
+the streamed function call, random tool result, and final reply all verified.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

@@ -1,0 +1,8 @@
+{
+  "classification": "actual installed toolbox to existing Qwen4 streaming tool-result round trip",
+  "image_id": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+  "exit_code": 0,
+  "elapsed_seconds": 2.8266130950069055,
+  "stdout": "{\"detail\": \"qwen4-35b-a3b-q4_k_m at http://host.docker.internal:8080/v1; local inference; qwen / qwen; 131072 context tokens; tool calling verified (streaming round trip)\"}",
+  "stderr": ""
+}
