@@ -523,6 +523,9 @@ A [non-root recipient check](data/installed-recipient-nonroot-20261211.json)
 then reproduced the same fault using the existing host UID/GID and Docker
 group. All 8,195 output files belonged to the host user and were readable
 without an ownership repair, matching the normal launcher's user model.
+The [current native doctor](data/native-doctor-acceptance-v2-20261211.json)
+also passed all 11 checks on the same final code fingerprint, including a new
+sanitizer/libFuzzer compile/run and the existing Qwen4 tool-call round trip.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.
