@@ -1,0 +1,115 @@
+{
+  "format": "fbv3-jvm-continuation-acceptance-v1",
+  "classification": "existing-runtime recovery and bounded exploration control",
+  "run_dir": "runs/jvm-json-sanitizer-qwen-v123-v3-resume",
+  "run_id": "c3c02a59d364415780498f9721ed93fb",
+  "parent_run_id": "1df668697dbf4740884088d2de0e65fb",
+  "status": "completed",
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+    "code_revision": "74973ad6dd1a6b1f9c7752ba5e4e8b53fe2db9eb",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "elapsed_minutes": 6.06,
+  "runtime_byte_identical_to_parent": true,
+  "exploration_status": "budget_exhausted",
+  "reused_assessments": 4,
+  "functions_analysed": 5,
+  "coverage_final": {
+    "functions_covered": 30,
+    "functions_total": 48,
+    "branches_covered": 476,
+    "branches_total": 685
+  },
+  "corpus_inputs": 3339,
+  "context_guidance": {
+    "seeds": 25,
+    "features": 803,
+    "contexts": 1,
+    "mutators": 1,
+    "trials": 13,
+    "identity": "6264e0ed594d1d59365aa9458cac77e7ad42359fdebe0a98e53fa5ed2a0b7da0",
+    "attempts": 13,
+    "gains": 0,
+    "mutation_errors": 0,
+    "engine_scheduling": "jazzer_corpus",
+    "worker_seconds": 32.34,
+    "worker_wall_share": 0.1,
+    "worker_stopped": true,
+    "measurement_errors": 0,
+    "error": ""
+  },
+  "vhs": {
+    "total": 1,
+    "by_status": {
+      "poc_generated": 1
+    },
+    "with_poc": 1
+  },
+  "sessions": {
+    "total": 4,
+    "by_backend": {
+      "local": 4
+    },
+    "by_role": {
+      "finder": 1,
+      "reviewer": 1,
+      "seed": 1,
+      "verifier": 1
+    },
+    "by_status": {
+      "completed": 4
+    },
+    "agent_minutes": 2.7,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 36,
+        "request_seconds": 117.126,
+        "first_token_requests": 36,
+        "first_token_seconds": 9.903,
+        "measured_output_tokens": 18080,
+        "output_seconds": 117.126,
+        "server_generation_tokens": 18080,
+        "server_generation_seconds": 107.44,
+        "server_prompt_tokens": 39955,
+        "server_prompt_seconds": 7.922,
+        "tool_results_shortened": 7,
+        "tool_result_original_chars": 518628,
+        "tool_result_context_chars": 25049,
+        "end_to_end_tokens_per_second": 154.363,
+        "server_generation_tokens_per_second": 168.279,
+        "server_prompt_tokens_per_second": 5043.292,
+        "mean_first_token_seconds": 0.275
+      }
+    ],
+    "active": []
+  },
+  "result_sha256": "231b9f5af819e838ee54e74f2c6cd4cbc6615e600b8e427be537ed9637b8b980",
+  "triage_enabled": false,
+  "strict_parent_result": "jvm-model-discovery-20261211.json",
+  "limit": "This continuation control intentionally skips repeated triage; its saved crash remains needs_review. The parent run records the completed strict out_of_scope decision."
+}

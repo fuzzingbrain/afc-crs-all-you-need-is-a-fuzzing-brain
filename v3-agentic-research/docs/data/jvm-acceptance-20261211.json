@@ -182,6 +182,21 @@
       ],
       "result": "passed",
       "seconds": 136.99
+    },
+    {
+      "kind": "final JVM deadline and continuation acceptance",
+      "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+      "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-22e24ae89013.tar.gz",
+      "archive_sha256": "067117693a0ad059c89151acc254a3945f02968216b002737c934b0a4eb5aa36",
+      "checks": [
+        "unchanged vulnerable and fixed upstream source",
+        "stable replay and standalone production control",
+        "exact-runtime continuation",
+        "real MCP context mutation and bounded worker",
+        "tamper-resistant restoration and exported-report replay"
+      ],
+      "result": "passed",
+      "seconds": 139.89
     }
   ]
 }

@@ -1,0 +1,63 @@
+{
+  "format": "fbv3-jvm-deployment-acceptance-v2",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+    "code_revision": "74973ad6dd1a6b1f9c7752ba5e4e8b53fe2db9eb",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "uninstalled",
+      "PyYAML": "6.0.1"
+    }
+  },
+  "toolbox_tag": "fbv3-toolbox:local",
+  "toolbox_image": "sha256:4ce7cd666faa8a28bafbbda1d3b2095d9c9c36411ab71a9163d5af2e719b1b2e",
+  "rollback_tag": "fbv3-toolbox:jvm-20261211-pre-final",
+  "previous_toolbox_image": "sha256:68d83c34a7705694ddddc4a25d1dd4fd6450a6eaa898a9cfb4e6b0c199203876",
+  "jazzer_image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "installed_package": {
+    "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+    "source_files_verified": 124,
+    "python": "3.11.2",
+    "fastmcp": "4.2.7",
+    "bundled_jazzer_recipe": true
+  },
+  "host_tests": {
+    "passed": 1678,
+    "skipped": 27,
+    "deselected": 63,
+    "seconds": 224.79,
+    "junit": "runs/jvm-controls/installed-v4/host-junit.xml",
+    "junit_sha256": "fe0af7ca9ac78f0ea026497b3b6cf23064c82e599471d70dd956084b95da88b7"
+  },
+  "installed_tests": {
+    "passed": 1670,
+    "skipped": 35,
+    "deselected": 63,
+    "seconds": 205.862,
+    "junit": "runs/jvm-controls/installed-v4/junit.xml",
+    "junit_sha256": "497ffad30c34c633e6f13990b7716a7e17bc52964f92f47e44e83ac673e59e9f"
+  },
+  "real_docker_tests": {
+    "passed": 1,
+    "seconds": 139.89,
+    "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-22e24ae89013.tar.gz",
+    "archive_sha256": "067117693a0ad059c89151acc254a3945f02968216b002737c934b0a4eb5aa36"
+  },
+  "installed_doctor": {
+    "passed": true,
+    "log": "runs/jvm-controls/installed-v4/doctor.log",
+    "sha256": "0faf9dd96560fe88fd3100f7a809c638557c548c40b5ab6dba87be30bb5ce65e",
+    "jazzer_coverage_smoke": true,
+    "local_streaming_tool_round_trip": true,
+    "model": "qwen4-35b-a3b-q4_k_m",
+    "context_tokens": 131072
+  },
+  "blind_model_evaluation": "jvm-model-discovery-20261211.json",
+  "continuation_acceptance": "jvm-continuation-20261211.json",
+  "model_management": "connects to an existing service; FBv3 does not download or host model weights"
+}
