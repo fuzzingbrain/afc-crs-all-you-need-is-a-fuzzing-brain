@@ -34,6 +34,53 @@ def test_single_input_evidence_preserves_branch_direction():
     assert not location_hit(first, {"file": "other.c", "line": 2})
 
 
+def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
+    manifest = {"binary": "history"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    first, count = store.add_seed_with_delta(b"first", measurement(0))
+    assert count == len(measurement(0)["evidence"]["features"])
+    _, count = store.add_seed_with_delta(b"second", measurement(1))
+    assert count == 1
+    assert store.add_seed_with_delta(b"first", measurement(1)) == (first, 0)
+    # A pre-feature-index state still contains independently measured seed
+    # exports. Upgrade that existing ledger instead of forgetting old coverage.
+    with store.connect() as db:
+        db.execute("DROP TABLE features")
+        db.execute("DELETE FROM metadata WHERE key='feature_index_v1'")
+    store.initialize(manifest)
+    assert store.summary()["features"] == len(set(measurement(0)["evidence"]["features"]) |
+                                                set(measurement(1)["evidence"]["features"]))
+    assert store.add_seed_with_delta(b"third", measurement(0))[1] == 0
+
+
+def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
+    import random
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary": "rotation"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    hashes = [store.add_seed(data, measurement()) for data in (b"old-one", b"old-two", b"current")]
+    context = store.add_context({"kind":"path", "location":{"file":"a.c","line":2}})
+    exhausted = store.add_mutator(context, {"code":"first"})
+    eligible = store.add_mutator(context, {"code":"second"})
+    store.record_attempt(exhausted, hashes[2], {"unchanged":True})
+    for sha in hashes[:2]:
+        store.record_attempt(eligible, sha, {"unchanged":True})
+    selected = store.seed(hashes[2])
+    monkeypatch.setattr(store, "seeds", lambda **kwargs: [selected])
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store, worker._random = store, random.Random(0)
+    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_mutator_batch=1))
+    worker._left = lambda: 100
+    worker._sample = worker._publish_schedule = lambda: None
+    executed = []
+    worker._execute = lambda mutator, context, parent: executed.append(mutator["id"]) or {"unchanged":True}
+    worker.tick()
+    assert executed == [eligible]
+    assert store.attempted(eligible, hashes[2])
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

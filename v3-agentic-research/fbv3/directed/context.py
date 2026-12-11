@@ -67,6 +67,9 @@ class ContextStore:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS seeds(hash TEXT PRIMARY KEY, size INTEGER NOT NULL,
                     evidence TEXT NOT NULL, measured REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS seeds_by_measurement ON seeds(measured DESC);
+                CREATE TABLE IF NOT EXISTS features(feature TEXT PRIMARY KEY) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS contexts(id TEXT PRIMARY KEY, body TEXT NOT NULL, created REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS mutators(id TEXT PRIMARY KEY, context_id TEXT NOT NULL REFERENCES contexts(id),
                     body TEXT NOT NULL, status TEXT NOT NULL, trials INTEGER NOT NULL DEFAULT 0,
@@ -75,6 +78,11 @@ class ContextStore:
                     parent TEXT NOT NULL REFERENCES seeds(hash), result TEXT NOT NULL,
                     created REAL NOT NULL, PRIMARY KEY(mutator,parent));
             """)
+            if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
+                for row in db.execute("SELECT evidence FROM seeds").fetchall():
+                    db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
+                                   ((feature,) for feature in json.loads(row[0])["features"]))
+                db.execute("INSERT INTO metadata VALUES ('feature_index_v1','complete')")
 
     def restore_from(self, workspace: Path) -> bool:
         """Copy only independently hash-checked evidence for this exact identity."""
@@ -142,6 +150,10 @@ class ContextStore:
         return sha
 
     def add_seed(self, data: bytes, measurement: dict) -> str:
+        return self.add_seed_with_delta(data, measurement)[0]
+
+    def add_seed_with_delta(self, data: bytes, measurement: dict) -> tuple[str, int]:
+        """Atomically record a measurement and count features new to all saved evidence."""
         if len(data) > MAX_INPUT:
             raise ValueError("input exceeds the measurement limit")
         sha = self.stage_input(data)
@@ -151,25 +163,31 @@ class ContextStore:
         from fbv3.locks import file_lock
         with file_lock(self.root / ".seed-write.lock", "save seed evidence", wait_s=30):
             if self.seed(sha) is not None:
-                return sha
+                return sha, 0
             export = self.root / "exports" / (sha + ".json.gz")
             with gzip.open(export, "wb") as out:
                 out.write(raw)
             with self.connect() as db:
                 db.execute("INSERT INTO seeds VALUES (?,?,?,?)",
                            (sha, len(data), canonical(measurement["evidence"]), time.time()))
-        return sha
+                before = db.total_changes
+                db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
+                               ((feature,) for feature in measurement["evidence"]["features"]))
+                added = db.total_changes - before
+        return sha, added
 
     def seeds(self, location: dict | None = None, limit: int = 1000) -> list[dict]:
-        with self.connect() as db:
-            rows = db.execute("SELECT * FROM seeds ORDER BY measured DESC").fetchall()
+        limit = max(1, int(limit))
         values = []
-        for row in rows:
-            value = {**dict(row), "evidence": json.loads(row["evidence"])}
-            if location is None or location_hit(value["evidence"], location):
-                values.append(value)
-                if len(values) >= limit:
-                    break
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM seeds ORDER BY measured DESC" + (" LIMIT ?" if location is None else ""),
+                              (limit,) if location is None else ())
+            for row in rows:
+                value = {**dict(row), "evidence": json.loads(row["evidence"])}
+                if location is None or location_hit(value["evidence"], location):
+                    values.append(value)
+                    if len(values) >= limit:
+                        break
         return values
 
     def seed(self, sha: str) -> dict | None:
@@ -206,9 +224,10 @@ class ContextStore:
                        (key, context, text, "pending", time.time()))
         return key
 
-    def mutators(self) -> list[dict]:
+    def mutators(self, *, include_paused: bool = False) -> list[dict]:
         with self.connect() as db:
-            rows = db.execute("SELECT * FROM mutators WHERE status IN ('pending','active') ORDER BY gains DESC,trials,created").fetchall()
+            rows = db.execute("SELECT * FROM mutators" + ("" if include_paused else " WHERE status IN ('pending','active')")
+                              + " ORDER BY trials,gains DESC,created").fetchall()
         return [{**dict(row), "body": json.loads(row["body"])} for row in rows]
 
     def attempted(self, mutator: str, parent: str) -> bool:
@@ -270,7 +289,7 @@ class ContextStore:
     def summary(self) -> dict:
         with self.connect() as db:
             counts = {name: db.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-                      for name in ("seeds", "contexts", "mutators", "attempts")}
+                      for name in ("seeds", "contexts", "mutators", "attempts", "features")}
             counts["mutator_states"] = {r[0]: r[1] for r in db.execute("SELECT status,COUNT(*) FROM mutators GROUP BY status")}
             counts["gains"] = db.execute("SELECT COALESCE(SUM(gains),0) FROM mutators").fetchone()[0]
         return {"identity": self.identity, **counts}

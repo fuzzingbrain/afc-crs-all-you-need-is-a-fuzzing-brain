@@ -124,7 +124,7 @@ def guidance_status(server):
     store = store_for(server)
     return {"ok": True, **store.summary(), "mutators": [
         {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
-        for row in store.mutators()[:20]]}
+        for row in store.mutators(include_paused=True)[:20]]}
 
 
 def query_call_graph(server, function, source_file="", depth=2):

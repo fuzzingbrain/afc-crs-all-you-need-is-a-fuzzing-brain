@@ -131,7 +131,7 @@ class RuntimeGuidance:
         sha = self.store.stage_input(data)
         prior = self.store.seed(sha)
         if prior:
-            return prior
+            return {**prior, "new_features": 0}
         binary = "/ws/out/coverage/" + self.run.lg.binary
         if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
             raise ValueError("coverage binary changed")
@@ -141,8 +141,8 @@ class RuntimeGuidance:
             raise ValueError(error)
         if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
             raise ValueError("coverage binary changed during measurement")
-        self.store.add_seed(data, result)
-        return self.store.seed(sha)
+        _, added = self.store.add_seed_with_delta(data, result)
+        return {**self.store.seed(sha), "new_features": added}
 
     def _sample(self):
         corpus = self.ws.path("fuzz/global/corpus")
@@ -180,7 +180,7 @@ class RuntimeGuidance:
             return self._random.choice(interesting)[0]
         return self._random.choices([s for s, _ in interesting], [w for _, w in interesting])[0]
 
-    def _execute(self, mutator, context, parent, known):
+    def _execute(self, mutator, context, parent):
         from fbv3.tools.container.mutator_runner import validate_code
         validate_code(mutator["body"]["code"])
         scripts = self.store.root / "scripts"
@@ -228,11 +228,9 @@ class RuntimeGuidance:
                     result["crash"] = crash
             if not proc.returncode and self._left() >= 5:
                 measured = self.measure(data)
-                new = set(measured["evidence"]["features"]) - known
-                result["new_features"] = len(new)
+                result["new_features"] = measured["new_features"]
                 result["target_line_newly_reached"] = (seed_coverage.location_hit(measured["evidence"], context["location"])
                     and not seed_coverage.location_hit(parent["evidence"], context["location"]))
-                known.update(measured["evidence"]["features"])
             if result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"):
                 destination = self.run._poc_corpus() if result.get("crashed") else self.ws.path("fuzz/global/corpus")
                 destination.mkdir(parents=True, exist_ok=True)
@@ -247,8 +245,8 @@ class RuntimeGuidance:
         if not seeds:
             self._sample()
             seeds = self.store.seeds(limit=4000)
-        known = {feature for seed in seeds for feature in seed["evidence"]["features"]}
-        for mutator in self.store.mutators()[:self.run.cfg.context_mutator_batch]:
+        executed = 0
+        for mutator in self.store.mutators():
             if self._left() < 15:
                 break
             context = self.store.context(mutator["context_id"])
@@ -256,10 +254,13 @@ class RuntimeGuidance:
             if parent is None:
                 continue
             try:
-                result = self._execute(mutator, context, parent, known)
+                result = self._execute(mutator, context, parent)
             except (OSError, ValueError) as exc:
                 result = {"error": str(exc)}
             self.store.record_attempt(mutator["id"], parent["hash"], result)
+            executed += 1
+            if executed >= self.run.cfg.context_mutator_batch:
+                break
         if self._left() >= 10:
             self._sample()
         self._publish_schedule()
