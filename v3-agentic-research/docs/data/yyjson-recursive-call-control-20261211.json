@@ -1,0 +1,69 @@
+{
+  "format": "fbv3-recursive-call-control-v1",
+  "date": "2026-12-11",
+  "classification": "source-candidate graph regression on unchanged upstream yyjson; not runtime reachability proof",
+  "code_revision": "0fb0e3abc464d20ec0659cf539f13c49131a35cc",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "index_sha256": "378a3559717d26b7e3df9b33d1ec1aec6d4391d475be19a3c8c499b918782062",
+  "results": {
+    "before": {
+      "function": [
+        "unsafe_yyjson_mut_equals",
+        "/src/src/yyjson.c",
+        3027
+      ],
+      "self_calls": [],
+      "scanned_functions": 1,
+      "source_bytes": 424765,
+      "seconds": 0.059899076994042844
+    },
+    "after": {
+      "function": [
+        "unsafe_yyjson_mut_equals",
+        "/src/src/yyjson.c",
+        3027
+      ],
+      "self_calls": [
+        {
+          "caller": [
+            "unsafe_yyjson_mut_equals",
+            "/src/src/yyjson.c",
+            3027
+          ],
+          "callee": [
+            "unsafe_yyjson_mut_equals",
+            "/src/src/yyjson.c",
+            3027
+          ],
+          "line": 3043
+        },
+        {
+          "caller": [
+            "unsafe_yyjson_mut_equals",
+            "/src/src/yyjson.c",
+            3027
+          ],
+          "callee": [
+            "unsafe_yyjson_mut_equals",
+            "/src/src/yyjson.c",
+            3027
+          ],
+          "line": 3058
+        }
+      ],
+      "scanned_functions": 1,
+      "source_bytes": 424765,
+      "seconds": 0.05204191499797162
+    }
+  }
+}

@@ -222,6 +222,12 @@ The new submission preflight rejects that exact script immediately. Changing
 only the header to `bytearray` passed preflight and the actual sanitizer/LLVM
 worker, adding one measured feature without a crash.
 
+A [source-call regression](data/yyjson-recursive-call-control-20261211.json)
+on that same retained yyjson tree and LLVM function index exposed two omitted
+direct recursive calls in `unsafe_yyjson_mut_equals`, at lines 3043 and 3058.
+FBv3 `0fb0e3a` retains both source-cited candidates. This improves path analysis;
+it does not establish their runtime reachability.
+
 The same writer trajectory overstated a negative test's precision range.
 It had executed 3,988 random finite doubles at six precisions. An independent
 control retained that exact JSON body and ran all 15 precisions on the accepted
