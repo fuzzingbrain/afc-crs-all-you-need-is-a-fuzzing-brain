@@ -366,6 +366,26 @@ def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tm
         store.close()
 
 
+def test_crash_collection_progress_is_measured_and_belongs_to_the_active_operation(tmp_path):
+    from fbv3 import operations
+    root = tmp_path / "run"
+    store = Store(root)
+    store.start_run("Saved scan", {"stages":["directed"]})
+    store.end_run("completed")
+    operation = operations.start(store, "collect-crashes", seconds=120)
+    try:
+        value = {"target":"parser", "total":10, "attempted":4, "replayed":3, "remaining":7}
+        assert operations.progress(store, operation, value)
+        assert not operations.progress(store, {"id":"old-operation"}, {"replayed":10})
+        snapshot = progress.snapshot(root)
+        assert snapshot['operation']['progress'] == value
+        assert "replayed 3/10 saved inputs; 7 remaining" in progress.working_text(snapshot)
+        assert "replayed 3/10 saved inputs; 7 remaining" in progress.render_html(snapshot)
+    finally:
+        operations.finish(store, operation, "completed")
+        store.close()
+
+
 def test_live_finding_details_stay_bounded_without_truncating_the_totals(tmp_path):
     from report_contract import verification_evidence
     root = tmp_path / "run"

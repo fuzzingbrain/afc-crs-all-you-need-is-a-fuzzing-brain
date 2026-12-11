@@ -52,6 +52,21 @@ def current(store) -> dict:
             "elapsed_seconds": round(max(0, time.time() - value.get("started_at", time.time())), 1)}
 
 
+def progress(store, operation: dict, value: dict) -> bool:
+    """Update only the matching operation's measured progress."""
+    with store._lock:
+        rows = store._rows("SELECT value FROM run_metadata WHERE key='active_operation'")
+        try:
+            active = json.loads(rows[0]["value"]) if rows else {}
+        except (ValueError, TypeError):
+            return False
+        if active.get("id") != operation.get("id"):
+            return False
+        active["progress"] = value
+        store._x("UPDATE run_metadata SET value=? WHERE key='active_operation'", (json.dumps(active),))
+    return True
+
+
 def finish(store, operation: dict, status: str) -> None:
     rows = store._rows("SELECT value FROM run_metadata WHERE key='active_operation'")
     try:

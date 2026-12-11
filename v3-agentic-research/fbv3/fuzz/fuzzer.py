@@ -460,6 +460,7 @@ class CrashMonitor:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self.new_crashes = 0
+        self.completed_replays = 0
         self.skipped: dict[str, int] = {}
 
     def watch(self, source: str, crashes: Path) -> None:
@@ -613,6 +614,7 @@ class CrashMonitor:
             record = crash_inputs.read(metadata)
             record.update(state="replayed", **fields)
             crash_inputs.write(metadata, record)
+            self.completed_replays += 1
 
     def request_stop(self, *, drain: bool = True) -> None:
         if not drain:

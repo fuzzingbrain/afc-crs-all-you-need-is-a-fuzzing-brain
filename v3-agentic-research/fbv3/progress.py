@@ -124,6 +124,8 @@ def _event_text(item: dict) -> str:
         return f"{item.get('target', '')}: {item.get('status', '')}"
     if kind == "crash":
         return f"Saved {item.get('crash_class', 'crash')} in {item.get('lg', '')}"
+    if kind == "crash_collection_progress":
+        return f"{item.get('target', '')}: replayed {item.get('replayed', 0)}/{item.get('total', 0)} saved inputs; {item.get('remaining', 0)} remaining"
     if kind == "coverage_push":
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
     if kind == "coverage_continued":
@@ -311,7 +313,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             "remaining_seconds": round(max(0, deadline - now), 1) if active and deadline else None,
             "budget_seconds": seconds,
             "budget_used_seconds": min(seconds, max(0, seconds - max(0, deadline - ended))) if seconds and deadline else None,
-            "operation": {key: operation[key] for key in ("kind", "subject", "status") if key in operation},
+            "operation": {key: operation[key] for key in ("kind", "subject", "status", "progress") if key in operation},
             "provider_refusal": _decode(metadata.get("provider_refusal"), {}),
             "end_reason": run.get("end_reason") or run.get("error") or "", "sessions": sessions,
             "activities": activities, "counts": counts, "harnesses": harnesses, "targets": targets,
@@ -368,6 +370,9 @@ def session_backend(session: dict) -> str:
 
 def working_text(value: dict) -> str:
     parts = []
+    operation = value.get("operation") or {}
+    if operation.get("kind") == "collect-crashes" and operation.get("progress"):
+        parts.append(_event_text({"event":"crash_collection_progress", **operation["progress"]}))
     for work in value.get("activities") or []:
         if work.get("label"):
             parts.append(str(work["label"]))

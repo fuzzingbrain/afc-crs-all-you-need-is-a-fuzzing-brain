@@ -200,10 +200,32 @@ def test_interrupted_replay_is_retryable_and_runtime_tampering_is_rejected(tmp_p
     root = tmp_path / "run"
     previous(root, monkeypatch)
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: ("[timeout]", 124))
-    assert collect_crashes.collect(root, budget=1)["pending"] == 1
+    result = collect_crashes.collect(root, budget=1)
+    assert result["attempted"] == result["pending"] == 1 and result["replayed"] == 0
+    events = [json.loads(line) for line in (root/'events.jsonl').read_text().splitlines()]
+    progress = [row for row in events if row['event'] == 'crash_collection_progress'][-1]
+    assert progress['attempted'] == progress['remaining'] == 1 and progress['replayed'] == 0
     (root / "results/raw-crashes/parser/runtime/fuzz").write_bytes(b"changed")
     with pytest.raises(ConfigError, match="runtime changed"):
         collect_crashes.collect(root, budget=1)
+
+
+def test_failed_retry_is_not_counted_as_the_previous_success(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    previous(root, monkeypatch)
+    assert collect_crashes.collect(root, budget=1)["replayed"] == 1
+    monkeypatch.setattr(fuzzer, "reproduce", lambda **kw:("[timeout]", 124))
+    result = collect_crashes.collect(root, budget=1, retry_all=True)
+    assert result["attempted"] == result["deferred"] == 1
+    assert result["replayed"] == result["pending"] == 0
+    store = Store(root)
+    try:
+        last = json.loads(store._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]['value'])
+    finally:
+        store.close()
+    assert last['status'] == 'incomplete'
+    provenance = json.loads((root/last['provenance']).read_text())
+    assert provenance['tool']['code_sha256'] and provenance['operation']['status'] == 'incomplete'
 
 
 def test_raw_input_hash_is_checked_before_reuse(tmp_path):
@@ -248,6 +270,7 @@ def test_cancelled_collection_retains_pending_input_and_original_run_status(tmp_
     monkeypatch.setattr(fuzzer, "reproduce", interrupted)
     result = collect_crashes.collect(root, budget=1)
     assert result["cancelled"] and not result["budget_exhausted"] and result["pending"] == 1
+    assert result["attempted"] == 1 and result["replayed"] == 0
     assert report.load(root)["status"] == "incomplete" and not report.pending_refresh(root)
     current = Store(root)
     try:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import signal
 import threading
 import time
@@ -15,6 +16,8 @@ from fbv3.config import ConfigError, Task
 from fbv3.fuzz.fuzzer import CRASH_PREFIXES, CrashMonitor, is_afl_target
 from fbv3.locks import run_lock
 from fbv3.store import Store
+
+logger = logging.getLogger(__name__)
 
 
 def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> dict:
@@ -52,13 +55,13 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                 except ValueError:
                     pass
             from fbv3.operations import start as start_operation
-            operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget))
+            operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget), task=task.to_dict())
             metadata = {h["target"]: h for h in store.harnesses()}
             metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
             metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
             for path in (root / "results/raw-crashes").glob("*/runtime.json"):
                 metadata[path.parent.name] = {**metadata.get(path.parent.name, {}), **crash_inputs.read(path)}
-            replayed = 0
+            attempted = replayed = 0
             exhausted = False
             for name, info in sorted(metadata.items()):
                 directory = (root / "lg" / name).resolve()
@@ -78,11 +81,12 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                               for p in sorted(saved.iterdir()) if p.name.startswith(CRASH_PREFIXES)]
                 candidates += [("recovered_agent", p) for p in sorted((directory / "sessions").glob("*/out/crashing/*.bin"))]
                 try:
-                    for source, artifact in candidates:
-                        remaining_timeout(1, deadline, stopped)
-                        if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
-                            crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
-                    crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline, stopped=stopped)
+                    with store.working("crash_import", f"Preserve {name} saved crash inputs", target=name):
+                        for source, artifact in candidates:
+                            remaining_timeout(1, deadline, stopped)
+                            if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
+                                crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
+                        crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline, stopped=stopped)
                 except BudgetExpired:
                     exhausted = exhausted or time.monotonic() >= deadline
                     continue
@@ -119,6 +123,18 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                     harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
                     afl=is_afl_target(runtime, binary), deadline=deadline, stopped=stopped, raw_dir=raw)
                 monitor.save_dir.mkdir(parents=True, exist_ok=True)
+                group_attempted = group_replayed = 0
+                group_started = last_progress = time.monotonic()
+                def publish_progress():
+                    from fbv3.operations import progress
+                    value = {"target":name, "total":len(pending), "attempted":group_attempted,
+                        "replayed":group_replayed, "remaining":len(pending)-group_replayed,
+                        "elapsed_seconds":round(time.monotonic()-group_started, 2)}
+                    progress(store, operation, value)
+                    store.emit("crash_collection_progress", **value)
+                    logger.info("%s: replayed %d/%d saved inputs (%d attempt(s), %d remaining)",
+                                name, group_replayed, len(pending), group_attempted, value["remaining"])
+                publish_progress()
                 for artifact, record in pending:
                     try:
                         remaining_timeout(1, deadline, stopped)
@@ -130,22 +146,34 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                     if artifact.is_symlink() or digest != artifact.stem or digest != record.get("sha256"):
                         raise ConfigError(f"saved raw crash input changed: {artifact.name}")
                     origin = next(iter(record.get("origins") or []), {})
+                    before = monitor.completed_replays
                     monitor.handle(origin.get("source") or "recovered", artifact, vh_id=origin.get("vh_id"))
-                    replayed += 1
+                    attempted += 1
+                    group_attempted += 1
+                    completed = monitor.completed_replays - before
+                    replayed += completed
+                    group_replayed += completed
+                    if time.monotonic() - last_progress >= 5:
+                        publish_progress()
+                        last_progress = time.monotonic()
+                publish_progress()
             if any((root / "results/raw-crashes").glob("*/runtime.json")) or any((root / "results/raw-crashes").glob("*/*.bin")):
                 preserve_environment(task, root, root / "shared/src")
             packaged = package_pending(task, store, root, root / "shared/src", logic_groups=old.get("logic_groups", []))
-            operation_status = "cancelled" if stopped.is_set() else "budget_exhausted" if exhausted else "completed"
+            remaining = sum(crash_inputs.read(path).get("state") != "replayed"
+                            for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
+            remaining += sum(crash_inputs.deferred_count(path) for path in (root / "results/raw-crashes").glob("*")
+                             if path.is_dir() and not path.is_symlink())
+            deferred = attempted - replayed
+            operation_status = ("cancelled" if stopped.is_set() else "budget_exhausted" if exhausted
+                                else "incomplete" if remaining or deferred else "completed")
             from fbv3.operations import finish as finish_operation
             finish_operation(store, operation, operation_status)
             summary = refresh_report(store, root)
             summary["packaged"] = report.package(store, root)
             report.write_result(summary, root)
-            remaining = sum(crash_inputs.read(path).get("state") != "replayed"
-                            for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
-            remaining += sum(crash_inputs.deferred_count(path) for path in (root / "results/raw-crashes").glob("*")
-                             if path.is_dir() and not path.is_symlink())
-            result = {"run_id": store.run_id, "replayed": replayed, "pending": remaining,
+            result = {"run_id": store.run_id, "attempted": attempted, "replayed": replayed, "pending": remaining,
+                      "deferred": deferred,
                       "new_findings": packaged, "budget_exhausted": exhausted,
                       "cancelled": stopped.is_set(), "directory": str(root)}
             store.emit("crash_collection", **result)
@@ -162,9 +190,9 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
 def command(args) -> int:
     result = collect(Path(args.run_dir), budget=args.budget, retry_all=args.all)
     print(json.dumps(result, indent=2) if args.json else
-          f"Replayed {result['replayed']} input(s); {result['pending']} pending; "
+          f"Attempted {result['attempted']} input(s); replayed {result['replayed']}; {result['pending']} pending; "
           f"{result['new_findings']} new finding(s).\n{result['directory']}")
-    return 1 if result["budget_exhausted"] or result["cancelled"] else 0
+    return 1 if result["budget_exhausted"] or result["cancelled"] or result["pending"] or result["deferred"] else 0
 
 
 def add_command(sub) -> None:
