@@ -80,7 +80,7 @@ def out(ctx, name: str):
 def test_context_tool_schemas_explain_checked_locations_and_measured_inputs():
     import asyncio
     from fastmcp import Client, FastMCP
-    from jsonschema import validate
+    from jsonschema import ValidationError, validate
     api = FastMCP('context-schema-test')
     for function in (server.read_seed_cov, server.submit_context, server.submit_mutator, server.report_attempt):
         api.tool(function)
@@ -99,9 +99,16 @@ def test_context_tool_schemas_explain_checked_locations_and_measured_inputs():
     assert set(trace[0]) == {'function','variable','source','citation'}
     validate({'context_id':'a'*64,'code':'def mutate(seed): return seed','dataflow_trace':trace},
              values['submit_mutator'])
-    validate({'target':'src/parser.c:42','condition':'length exceeds capacity','description':'source guard',
-              'seed_sha256':'b'*64,'call_path':['src/parser.c:40'],'citations':['src/parser.c:40-48']},
-             values['submit_context'])
+    context = {'target':'src/parser.c:42','condition':'length exceeds capacity','description':'source guard',
+               'seed_sha256':'b'*64,'call_path':['src/parser.c:40'],'citations':['src/parser.c:40-48']}
+    validate(context, values['submit_context'])
+    branch = {'function':'parser.c:parse','start':[42,4],'end':[42,19],'side':'false',
+              'file_id':1,'expanded_file_id':0}
+    validate({**context,'branch_goal':branch},values['submit_context'])
+    for invalid in ({**branch,'start':[42]}, {**branch,'side':'either'}, {**branch,'file_id':-1},
+                    {**branch,'true_count':0}):
+        with pytest.raises(ValidationError):
+            validate({**context,'branch_goal':invalid},values['submit_context'])
 
 
 def test_mcp_review_schemas_expose_every_required_evidence_check():
