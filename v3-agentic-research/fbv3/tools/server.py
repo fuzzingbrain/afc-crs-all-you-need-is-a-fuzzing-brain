@@ -493,6 +493,13 @@ def guidance_status() -> dict:
 
 
 @recorded
+def query_call_graph(function: str, source_file: str = "", depth: int = 2) -> dict:
+    """Explore source-cited candidate calls among indexed functions. Runtime reachability is reported separately."""
+    from fbv3.tools import context_guidance
+    return context_guidance.query_call_graph(sys.modules[__name__], function, source_file, depth)
+
+
+@recorded
 def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
     """Add inputs to the fuzzer's corpus from `def generate(seed_num: int) -> bytes`.
 
@@ -812,6 +819,7 @@ def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
         res = build_workspace(
             base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=recipe,
             harness_files={overlay: code}, build_dir=bdir, sanitizer="address", engine="libfuzzer",
+            context_guidance=bool(CTX.get("context_guidance")),
             language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
             timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))),
             memory_mb=int(CTX.get("build_memory_mb", 8192)), cpus=float(CTX.get("build_cpus", 4.0)),
@@ -826,7 +834,7 @@ def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
             return {"ok": False, "error": "give the overlay: the /src/... source your harness replaces "
                                           "(list_build_targets shows which ones build.sh compiles)"}
         res = _build(builder_image=CTX["builder_image"], overlay=overlay, source=code, build_dir=bdir,
-                     sanitizer="address", engine="libfuzzer", language=CTX.get("language", "c"),
+                     sanitizer="address", engine="libfuzzer", context_guidance=bool(CTX.get("context_guidance")), language=CTX.get("language", "c"),
                      run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""), timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 1800))),
                      memory_mb=int(CTX.get("build_memory_mb", 8192)),
                      cpus=float(CTX.get("build_cpus", 4.0)),
@@ -927,7 +935,7 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     res = build_workspace(
         base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=build_sh,
         harness_files={harness_path: harness_code}, build_dir=bdir, sanitizer="address",
-        engine="libfuzzer", language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
+        engine="libfuzzer", context_guidance=bool(CTX.get("context_guidance")), language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
         timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))), memory_mb=int(CTX.get("build_memory_mb", 8192)),
         cpus=float(CTX.get("build_cpus", 4.0)), allow_network=bool(CTX.get("allow_network", False)),
         expected_binary=target_name or Path(harness_path).stem)
@@ -1309,7 +1317,7 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator,
-    guidance_status, submit_functions, submit_vh, submit_assessment,
+    guidance_status, query_call_graph, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage)}

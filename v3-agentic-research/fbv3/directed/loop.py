@@ -212,6 +212,7 @@ class DirectedRun:
         self._cost: dict[str, list[float]] = {}
         self._grace_used = False
         self._context_guidance = None
+        self._context_bootstrapped = False
 
     # -- time and bookkeeping ----------------------------------------------------------
 
@@ -544,7 +545,9 @@ class DirectedRun:
             per_input_timeout_s=self.cfg.per_input_timeout_s,
             max_len=self.cfg.libfuzzer_max_len,
             engine="afl" if self._afl else "libfuzzer", sanitizer=self.lg.sanitizer,
-            memory_mb=self.cfg.fuzzer_memory_mb, cpus=self.cfg.fuzzer_cpus, dict_file=self.lg.dict_file)
+            memory_mb=self.cfg.fuzzer_memory_mb, cpus=self.cfg.fuzzer_cpus, dict_file=self.lg.dict_file,
+            context_dir=self._context_guidance.store.root if self._context_guidance and
+                (self._context_guidance.afl_available if self._afl else self._context_guidance.native_available) else None)
 
     def _detect_engine(self) -> bool:
         self._afl = is_afl_target(self.ws.path("out/address"), self.lg.binary)
@@ -1093,6 +1096,10 @@ class DirectedRun:
         with self._lock:
             analysed = len(self._analysed_fns) - self._last_breaker_analysed
             plateau = time.monotonic() - self._last_coverage_gain
+        if (self._context_guidance and not self._context_bootstrapped and analysed >= 1
+                and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
+                and self._left() >= allowance + self._bar("finder")):
+            return True
         return bool(interval and allowance >= BAR_FLOOR and analysed >= interval
                     and plateau >= max(60, self.cfg.coverage_interval_s)
                     and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
@@ -1150,6 +1157,7 @@ class DirectedRun:
                             args = (min(self.cfg.breaker_slice_s, self._budget("breaker")),) if periodic else ()
                             with self._lock:
                                 self._last_breaker_analysed = len(self._analysed_fns)
+                                self._context_bootstrapped = True
                             if periodic:
                                 self.store.emit("coverage_interleave", lg=self.lg.name, budget_s=args[0],
                                                 analysed=self._last_breaker_analysed)

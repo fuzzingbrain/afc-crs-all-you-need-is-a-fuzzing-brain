@@ -57,6 +57,7 @@ def build_workspace(
     build_dir: Path,
     sanitizer: str = "address",
     engine: str = "libfuzzer",
+    context_guidance: bool = False,
     language: str = "c",
     run_id: str = "",
     session_id: str = "",
@@ -98,7 +99,8 @@ def build_workspace(
     copies = []
     for i, (rel, code) in enumerate(sorted(harness_files.items())):
         name = f"h{i}{Path(rel).suffix or '.c'}"
-        (stage / name).write_text(inject_marker(code, marker))
+        from fbv3.build.context_engine import instrument
+        (stage / name).write_text(inject_marker(instrument(code, enabled=context_guidance, engine=engine), marker))
         target = PurePosixPath("/src") / rel
         copies.append("mkdir -p " + shlex.quote(str(target.parent)) + " && cp " +
                       shlex.quote("/fbv3/" + name) + " " + shlex.quote(str(target)))

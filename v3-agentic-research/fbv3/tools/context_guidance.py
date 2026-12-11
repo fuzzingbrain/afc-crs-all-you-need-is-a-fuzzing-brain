@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import subprocess
+import re
+from collections import deque
+from pathlib import Path
 
-from fbv3.directed.context import ContextStore, MAX_INPUT, file_digest
+from fbv3.directed.context import ContextStore, file_digest
 from fbv3.fuzz import seed_coverage
 from fbv3.program_analysis import _citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -25,6 +28,15 @@ def location(server, value: str) -> dict:
     citation, _ = _citation(server._ws_root() / "src", value)
     filename, lines = citation.rsplit(":", 1)
     return {"file": seed_coverage.source_name(filename), "line": int(lines.split("-")[0])}
+
+
+def origin(server) -> dict:
+    identity = {"backend": server.CTX.get("backend", ""), "requested_model": server.CTX.get("model", "")}
+    try:
+        identity.update(json.loads((server._sdir() / "model.json").read_text()))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"run_id": server.CTX.get("run_id", ""), "session_id": server.CTX.get("session_id", ""), "model_identity": identity}
 
 
 def ensure_seed(server, store, data: bytes):
@@ -69,6 +81,8 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
     store = store_for(server)
     if kind not in ("sink", "path", "key_condition") or not condition.strip() or not description.strip():
         raise ValueError("give a context kind, concrete condition and description")
+    if len(condition) > 4096 or len(description) > 4096 or len(call_path) > 32 or len(citations) > 16:
+        raise ValueError("context exceeds the bounded description/path/citation limits")
     seed = store.seed(seed_sha256)
     if seed is None:
         raise ValueError("read_seed_cov must first measure the evidence input")
@@ -78,7 +92,7 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
     body = {"location": location(server, target), "condition": condition.strip(), "description": description.strip(),
         "seed_sha256": seed_sha256, "call_path": [location(server, item) for item in call_path],
         "citations": cited, "kind": kind, "vh_id": server.CTX.get("vh_id", ""),
-        "session_id": server.CTX.get("session_id", ""), "condition_status": "unproven"}
+        "origin": origin(server), "condition_status": "unproven"}
     key = store.add_context(body)
     return {"ok": True, "context_id": key, "target_line_reached": seed_coverage.location_hit(seed["evidence"], body["location"]),
             "condition_status": "unproven"}
@@ -87,16 +101,15 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
 def submit_mutator(server, context_id, code, dataflow_trace):
     store = store_for(server)
     validate_code(code)
-    if not dataflow_trace:
+    if not dataflow_trace or len(dataflow_trace) > 32:
         raise ValueError("trace the controlled bytes from the harness to the condition")
     trace = []
     for step in dataflow_trace:
-        if not isinstance(step, dict) or any(not isinstance(step.get(k), str) or not step[k].strip()
+        if not isinstance(step, dict) or any(not isinstance(step.get(k), str) or not step[k].strip() or len(step[k]) > 4096
                                             for k in ("function", "variable", "source", "citation")):
             raise ValueError("each trace step needs function, variable, source and citation")
         trace.append({**step, "citation": _citation(server._ws_root() / "src", step["citation"])[0]})
-    key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace,
-                                       "session_id": server.CTX.get("session_id", "")})
+    key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server)})
     return {"ok": True, "mutator_id": key, "status": "pending", "note": "The runtime worker will execute and assess it against real seeds."}
 
 
@@ -105,3 +118,54 @@ def guidance_status(server):
     return {"ok": True, **store.summary(), "mutators": [
         {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
         for row in store.mutators()[:20]]}
+
+
+def query_call_graph(server, function, source_file="", depth=2):
+    from fbv3.fuzz.coverage import load_index, function_aliases
+    rows = load_index(Path(server.CTX["function_index"]))
+    aliases = {}
+    for row in rows:
+        for alias in function_aliases(row.name) | {row.name}:
+            aliases.setdefault(alias, []).append(row)
+    roots = [row for row in aliases.get(function, []) if not source_file or
+             seed_coverage.source_name(row.file) == seed_coverage.source_name(source_file)]
+    if len(roots) != 1:
+        return {"ok": False, "error": "select one indexed function using its full name and source_file",
+                "candidates": [{"name": r.name, "file": r.file, "line": r.start_line} for r in roots[:20]]}
+    pending, seen, nodes, edges = deque([(roots[0], 0)]), set(), [], []
+    truncated = False
+    call = re.compile(r"\b([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*\(")
+    maximum = max(0, min(4, int(depth)))
+    while pending and len(nodes) < 64:
+        row, level = pending.popleft()
+        key = (row.name, row.file, row.start_line)
+        if key in seen:
+            continue
+        seen.add(key)
+        nodes.append({"name": row.name, "file": row.file, "line": row.start_line,
+                      "executed": row.execution_count > 0})
+        if level >= maximum:
+            continue
+        body = server._read_lines(row.file, row.start_line, min(row.end_line, row.start_line + 4095))
+        truncated |= row.end_line > row.start_line + 4095
+        for match in call.finditer(body):
+            for target in aliases.get(match.group(1), []):
+                dest = (target.name, target.file, target.start_line)
+                if dest == key:
+                    continue
+                edge = {"caller": list(key), "callee": list(dest),
+                        "callsite": f"{row.file}:{row.start_line + body.count(chr(10), 0, match.start())}"}
+                if edge not in edges:
+                    if len(edges) >= 128:
+                        truncated = True
+                        break
+                    edges.append(edge)
+                    pending.append((target, level + 1))
+            if len(edges) >= 128:
+                truncated = True
+                break
+        if len(edges) >= 128:
+            break
+    return {"ok": True, "source": "source_call_candidates", "nodes": nodes, "edges": edges[:128],
+            "truncated": truncated or bool(pending),
+            "note": "Source matches are candidate edges; use reach_probe for a witnessed runtime call path."}

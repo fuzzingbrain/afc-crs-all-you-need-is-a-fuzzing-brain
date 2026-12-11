@@ -189,6 +189,7 @@ class HarnessStage:
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
             "smoke_rss_limit_mb": self.task.directed.rss_limit_mb,
+            "context_guidance": self.task.directed.context_guidance,
             **integrated,
             **extra,
         }
@@ -474,14 +475,14 @@ class HarnessStage:
                 base_image=self.task.integrate.base_image,
                 source_dir=Path(self.integration.source_dir), build_sh=best.get("build_sh") or self.integration.build_sh,
                 harness_files={self.integration.harness_path: best["code"]}, build_dir=build_dir,
-                sanitizer=sanitizer, engine=self.task.engine, language=self.task.language,
+                sanitizer=sanitizer, engine=self.task.engine, context_guidance=self.task.directed.context_guidance, language=self.task.language,
                 run_id=self.run_id, timeout_s=self._timeout(self.task.integrate.build_timeout_s),
                 memory_mb=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus,
                 allow_network=self.task.integrate.allow_network, expected_binary=best["binary"],
                 stopped=self.pool.stopped)
         return build_harness(builder_image=self.task.builder_image, overlay=best["overlay"],
                              source=best["code"], build_dir=build_dir, sanitizer=sanitizer,
-                             engine=self.task.engine, language=self.task.language, run_id=self.run_id,
+                             engine=self.task.engine, context_guidance=self.task.directed.context_guidance, language=self.task.language, run_id=self.run_id,
                              timeout_s=self._timeout(hc.build_timeout_s), memory_mb=hc.build_memory_mb,
                              cpus=hc.build_cpus, expected_binary=best["binary"], stopped=self.pool.stopped)
 

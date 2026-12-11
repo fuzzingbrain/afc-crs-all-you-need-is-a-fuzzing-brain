@@ -36,7 +36,14 @@ class RuntimeGuidance:
             "coverage_sha256": file_digest(self.ws.path("out/coverage") / run.lg.binary),
             "harness_sha256": digest(canonical(run._harness_src).encode())}
         self.store = ContextStore(self.ws.root, digest(canonical(self.manifest).encode()))
+        if run.task.parent_run_dir:
+            previous = Path(run.task.parent_run_dir) / "lg" / run.lg.name
+            if self.store.restore_from(previous):
+                run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
         self.store.initialize(self.manifest)
+        from fbv3.build.context_engine import available, afl_available
+        self.native_available = available(self.ws.path("out/address") / run.lg.binary)
+        self.afl_available = afl_available(self.ws.path("out/address"))
         self.stop = threading.Event()
         self.thread = None
         self._seen: dict[str, tuple] = {}
@@ -54,8 +61,26 @@ class RuntimeGuidance:
         self.stop.set()
         if self.thread:
             self.thread.join()
+        logs = [f.log.read_text(errors="replace") for f in self.run._fuzzers if f.log.is_file()]
+        mode = ("native_active" if any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
+                "afl_active" if any("FBV3_CONTEXT_AFL active" in log for log in logs) else
+                "native_available" if self.native_available else "afl_available" if self.afl_available else "corpus_worker")
         return {**self.store.summary(), "worker_seconds": round(self._seconds, 2), "error": self._error,
-                "worker_stopped": self.thread is None or not self.thread.is_alive(), "engine_scheduling": "corpus_worker"}
+                "worker_stopped": self.thread is None or not self.thread.is_alive(),
+                "engine_scheduling": mode}
+
+    def _publish_schedule(self):
+        contexts = self.store.contexts()
+        ranked = []
+        for seed in self.store.seeds(limit=4000):
+            weight = 1
+            for context in contexts:
+                locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]
+                locations.extend((loc, 1) for loc in context.get("call_path", []))
+                weight += sum(w for loc, w in locations if seed_coverage.location_hit(seed["evidence"], loc))
+            if weight > 1:
+                ranked.append((min(weight, 65536), seed["hash"]))
+        atomic_text(self.store.root / "seeds.tsv", "".join(f"{weight} {sha}\n" for weight, sha in sorted(ranked, reverse=True)[:128]))
 
     def _left(self):
         return 0 if self.stop.is_set() else min(self.run._left(), self._tick_deadline - time.monotonic())
@@ -192,6 +217,7 @@ class RuntimeGuidance:
             self.store.record_attempt(mutator["id"], parent["hash"], result)
         if self._left() >= 10:
             self._sample()
+        self._publish_schedule()
 
     def _work(self):
         while not self.stop.is_set() and self.run._left() >= 15:

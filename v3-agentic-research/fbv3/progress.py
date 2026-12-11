@@ -37,6 +37,7 @@ TOOL_LABELS = {
     "reach_probe": "Check whether an input reaches the target", "coverage_frontier": "Inspect uncovered code",
     "create_seed": "Create a fuzzing input", "create_poc": "Create a reproduction input",
     "read_seed_cov": "Inspect measured input coverage", "submit_context": "Record a source-cited blocker",
+    "query_call_graph": "Inspect source-cited candidate calls",
     "submit_mutator": "Submit a runtime mutator", "guidance_status": "Inspect runtime mutation progress",
     "verify_reproducer": "Build and test a production reproducer",
 }

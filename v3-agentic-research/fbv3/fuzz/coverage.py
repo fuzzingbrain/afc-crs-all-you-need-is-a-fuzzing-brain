@@ -29,7 +29,7 @@ from fbv3.files import atomic_text
 
 logger = logging.getLogger(__name__)
 
-NON_PROJECT = ("/usr/", "/src/llvm-project/", "compiler-rt/", "/root/.cache/", "libfuzzer/",
+NON_PROJECT = ("/usr/", "/fbv3/", "/src/llvm-project/", "compiler-rt/", "/root/.cache/", "libfuzzer/",
                "/src/aflplusplus/", "/src/libfuzzer/", "/src/honggfuzz/")
 
 

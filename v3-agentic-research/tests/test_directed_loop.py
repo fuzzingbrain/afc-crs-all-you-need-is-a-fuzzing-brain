@@ -1105,6 +1105,20 @@ def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
     assert not run._periodic_frontier_ready()
 
 
+def test_context_bootstrap_keeps_verification_priority(tmp_path):
+    run, _, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=60)
+    run._context_guidance = object()
+    run._deadline = time.monotonic() + 1800
+    assert not run._periodic_frontier_ready()
+    run._analysed_fns.add("parse")
+    assert run._periodic_frontier_ready()
+    run._enqueue(0, run._verify, "pending-vh")
+    assert not run._periodic_frontier_ready()
+    run._bugq.get_nowait()
+    run._context_bootstrapped = True
+    assert not run._periodic_frontier_ready()
+
+
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
     from dataclasses import replace
     from fbv3 import progress

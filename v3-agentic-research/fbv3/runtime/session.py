@@ -152,6 +152,8 @@ class Session:
         ctx = {
             **self.ctx,
             "role": self.role,
+            "backend": self.backend,
+            "model": self.model,
             "tools": list(self.tools),
             "session_id": self.session_id,
             "session_dir": str(d),

@@ -148,6 +148,7 @@ class IntegrateStage:
             "min_edges": self.task.harness.min_edges, "min_exec_s": self.task.harness.min_exec_s,
             "probe_memory_mb": self.task.limits.ws_memory_mb,
             "smoke_rss_limit_mb": self.task.directed.rss_limit_mb,
+            "context_guidance": self.task.directed.context_guidance,
         }
 
     def _session(self, system: str, task: str, slug: str):
@@ -173,7 +174,7 @@ class IntegrateStage:
             cov = build_workspace(
                 base_image=self.cfg.base_image, source_dir=self.source_dir,
                 build_sh=sub["build_sh"], harness_files={sub["harness_path"]: sub["harness_code"]},
-                build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer",
+                build_dir=cov_dir, sanitizer="coverage", engine="libfuzzer", context_guidance=self.task.directed.context_guidance,
                 language=self.task.language, run_id=self.run_id, timeout_s=build_timeout,
                 memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
                 allow_network=self.cfg.allow_network, expected_binary=binary, stopped=self.pool.stopped)
@@ -260,7 +261,7 @@ class IntegrateStage:
                     base_image=self.cfg.base_image, source_dir=self.source_dir, build_sh=sub["build_sh"],
                     harness_files={sub["harness_path"]: sub["harness_code"]},
                     build_dir=self.ws.path(f"builds/{slug}/checks-{round_no}/{san}"), sanitizer=san,
-                    engine="libfuzzer", language=self.task.language, run_id=self.run_id,
+                    engine="libfuzzer", context_guidance=self.task.directed.context_guidance, language=self.task.language, run_id=self.run_id,
                     timeout_s=pool_timeout(self.pool, self.cfg.build_timeout_s),
                     memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
                     allow_network=self.cfg.allow_network, expected_binary=sub["binary"], stopped=self.pool.stopped)

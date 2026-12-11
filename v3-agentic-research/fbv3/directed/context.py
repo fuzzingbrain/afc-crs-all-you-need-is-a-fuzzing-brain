@@ -9,6 +9,9 @@ import re
 import sqlite3
 import os
 import tempfile
+import shutil
+import uuid
+from contextlib import contextmanager, closing
 import time
 from pathlib import Path
 
@@ -35,15 +38,23 @@ class ContextStore:
     def __init__(self, root: Path, identity: str):
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ValueError("invalid context identity")
-        self.root = Path(root) / "state/context" / identity
+        workspace = Path(root).resolve()
+        self.root = workspace / "state/context" / identity
+        if not self.root.resolve().is_relative_to(workspace):
+            raise ValueError("context state leaves its workspace")
         self.identity = identity
         self.path = self.root / "evidence.sqlite3"
 
+    @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def initialize(self, manifest: dict) -> None:
         if digest(canonical(manifest).encode()) != self.identity:
@@ -64,6 +75,41 @@ class ContextStore:
                     parent TEXT NOT NULL REFERENCES seeds(hash), result TEXT NOT NULL,
                     created REAL NOT NULL, PRIMARY KEY(mutator,parent));
             """)
+
+    def restore_from(self, workspace: Path) -> bool:
+        """Copy only independently hash-checked evidence for this exact identity."""
+        previous = ContextStore(workspace, self.identity)
+        if self.root.exists() or not previous.path.is_file():
+            return False
+        manifest = json.loads((previous.root / "manifest.json").read_text())
+        if digest(canonical(manifest).encode()) != self.identity:
+            raise ValueError("saved context manifest was modified")
+        self.root.parent.mkdir(parents=True, exist_ok=True)
+        staging = self.root.parent / (".restore-" + uuid.uuid4().hex)
+        staging.mkdir()
+        try:
+            for name in ("inputs", "exports"):
+                (staging / name).mkdir()
+            with closing(sqlite3.connect(previous.path.as_uri() + "?mode=ro", uri=True)) as src:
+                with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
+                    src.backup(dst)
+                    rows = dst.execute("SELECT hash,evidence FROM seeds").fetchall()
+            for sha, evidence in rows:
+                source = previous.input_path(sha)
+                export = previous.root / "exports" / (sha + ".json.gz")
+                if source.is_symlink() or export.is_symlink() or file_digest(source) != sha:
+                    raise ValueError("saved context input was modified")
+                with gzip.open(export, "rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != json.loads(evidence)["export_sha256"]:
+                        raise ValueError("saved context coverage was modified")
+                shutil.copyfile(source, staging / "inputs" / sha)
+                shutil.copyfile(export, staging / "exports" / export.name)
+            atomic_text(staging / "manifest.json", canonical(manifest) + "\n")
+            atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace), "identity": self.identity}) + "\n")
+            staging.rename(self.root)
+            return True
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
     def input_path(self, sha: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{64}", sha):
@@ -138,6 +184,11 @@ class ContextStore:
         if row is None:
             raise ValueError("unknown context")
         return json.loads(row[0])
+
+    def contexts(self) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT id,body FROM contexts ORDER BY created").fetchall()
+        return [{"id": row["id"], **json.loads(row["body"])} for row in rows]
 
     def add_mutator(self, context: str, body: dict) -> str:
         self.context(context)

@@ -187,6 +187,7 @@ def build_harness(
     build_dir: Path,
     sanitizer: str = "address",
     engine: str = "libfuzzer",
+    context_guidance: bool = False,
     language: str = "c",
     run_id: str = "",
     session_id: str = "",
@@ -213,7 +214,8 @@ def build_harness(
     work_dir.mkdir(parents=True, exist_ok=True)
     marker = "FBV3MARK-" + uuid.uuid4().hex
     src_file = build_dir / ("harness" + (Path(overlay).suffix or ".c"))
-    src_file.write_text(inject_marker(source, marker))
+    from fbv3.build.context_engine import instrument
+    src_file.write_text(inject_marker(instrument(source, enabled=context_guidance, engine=engine), marker))
     script = (docker.BUILD_PREFIX + "compile > /out/.fbv3_build.log 2>&1; rc=$?; "
               f"chown -R {docker.uid_gid()} /out /work 2>/dev/null; exit $rc")
     argv = [

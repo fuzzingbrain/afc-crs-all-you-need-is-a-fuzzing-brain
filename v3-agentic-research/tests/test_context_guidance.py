@@ -2,6 +2,8 @@ import gzip
 import json
 import subprocess
 import sys
+import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,6 +57,14 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         store.input_path("../../escape")
     with pytest.raises(ValueError, match="digest mismatch"):
         store.add_seed(b"bad", {"export": b"wrong", "evidence": measurement()["evidence"]})
+    resumed = ContextStore(tmp_path / "continued", store.identity)
+    assert resumed.restore_from(tmp_path)
+    resumed.initialize(manifest)
+    assert resumed.summary()["attempts"] == 1
+    assert resumed.seed(seed)["evidence"] == store.seed(seed)["evidence"]
+    (store.root / "exports" / (seed + ".json.gz")).write_bytes(gzip.compress(b"changed"))
+    with pytest.raises(ValueError, match="coverage was modified"):
+        ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
 
 
 def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
@@ -90,3 +100,62 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
         {"function": "parse", "variable": "value", "source": "input byte 0", "citation": "a.c:2"}])
     assert accepted["status"] == "pending"
     assert store.summary()["gains"] == 0
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang/libFuzzer")
+def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
+    from fbv3.build.context_engine import instrument, available
+    code = "#include <stddef.h>\n#include <stdint.h>\nint LLVMFuzzerTestOneInput(const uint8_t *p,size_t n) { volatile unsigned x=0; for(size_t i=0;i<n;i++) x+=p[i]; return 0; }\n"
+    source, binary = tmp_path / "target.c", tmp_path / "target"
+    source.write_text(instrument(code, enabled=True, engine="libfuzzer"))
+    compiled = subprocess.run(["clang", "-O1", "-fsanitize=fuzzer,address", str(source), "-o", str(binary)], capture_output=True, text=True)
+    if compiled.returncode and "cannot find" in compiled.stderr and "clang_rt" in compiled.stderr:
+        pytest.skip("clang has no installed libFuzzer runtime")
+    assert compiled.returncode == 0, compiled.stderr
+    assert available(binary)
+    inputs, corpus = tmp_path / "inputs", tmp_path / "corpus"
+    inputs.mkdir(); corpus.mkdir()
+    data = b"structured-input"; sha = digest(data)
+    (inputs / sha).write_bytes(data); (corpus / "seed").write_bytes(data)
+    (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
+    result = subprocess.run([str(binary), "-runs=1000", str(corpus)], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "FBV3_CONTEXT_DIR": str(tmp_path), "ASAN_OPTIONS": "detect_leaks=0"})
+    assert result.returncode == 0, result.stderr
+    assert "FBV3_CONTEXT_NATIVE active" in result.stderr
+    assert instrument(code, enabled=False, engine="libfuzzer") == code
+    assert instrument(code, enabled=True, engine="afl") == code
+    custom = code + "\nsize_t LLVMFuzzerCustomMutator(uint8_t *p,size_t n,size_t m,unsigned s) { return n; }"
+    assert instrument(custom, enabled=True, engine="libfuzzer") == custom
+
+
+def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monkeypatch):
+    from fbv3.tools.container import fbv3_afl_context as afl
+    data = b"valid-structure"; sha = digest(data)
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / sha).write_bytes(data)
+    (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
+    monkeypatch.setenv("FBV3_CONTEXT_DIR", str(tmp_path))
+    monkeypatch.setattr(afl, "_checked", 0)
+    afl.init(3)
+    assert afl.fuzz_count(data) == 9
+    assert afl.fuzz_count(b"other") == 1
+    values = [bytes(afl.fuzz(b"other", b"", 32)) for _ in range(100)]
+    assert any(len(v) == len(data) for v in values)
+    assert any(len(v) == len(b"other") for v in values)
+    assert len(afl.fuzz(data, b"", 2)) <= 2
+
+
+def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
+    from fbv3.tools import context_guidance as api
+    from fbv3.fuzz.coverage import FunctionRow, write_index
+    index = tmp_path / "index.json"
+    write_index([FunctionRow("parse", "/src/a.c", 1, 3, 1),
+                 FunctionRow("parse", "/src/b.c", 8, 9, 0),
+                 FunctionRow("consume", "/src/a.c", 5, 6, 1)], index)
+    server = SimpleNamespace(CTX={"function_index": str(index)},
+        _read_lines=lambda file, start, end: "int parse() {\n consume();\n}" if start == 1 else "")
+    assert not api.query_call_graph(server, "parse")["ok"]
+    value = api.query_call_graph(server, "parse", "a.c")
+    assert value["ok"] and value["source"] == "source_call_candidates"
+    assert any(edge["callsite"] == "/src/a.c:2" and edge["callee"][0] == "consume" for edge in value["edges"])
+    assert not api.query_call_graph(server, "parse", "a.c", depth=0)["edges"]

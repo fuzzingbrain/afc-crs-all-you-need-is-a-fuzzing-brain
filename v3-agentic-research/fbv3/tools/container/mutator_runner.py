@@ -4,7 +4,6 @@ import ast
 import builtins
 import importlib
 import json
-import resource
 import sys
 from pathlib import Path
 
@@ -37,6 +36,7 @@ def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
 
 
 def main():
+    import resource
     script, seed, destination = map(Path, sys.argv[1:4])
     resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))

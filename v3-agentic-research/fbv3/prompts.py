@@ -664,14 +664,14 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 
 # =============================================================================================
 
-CONTEXT_TOOLS = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
+CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status")
 
 CONTEXT_GUIDANCE = """\
 
 Runtime context guidance is enabled. A background worker continuously tests
 submitted mutators against the measured live corpus. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
-Use the source and reach_probe to identify the actual condition blocking the
+Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
