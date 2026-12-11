@@ -112,12 +112,20 @@ def _extract(path: Path, destination: Path, *, deadline: float | None = None) ->
                     if item.islnk() and (resolved not in members or not members[resolved].isfile()):
                         raise ConfigError(f"archive hardlink does not name a regular file: {name}")
             _check_host_layout(members, _host_path_rules(temporary), deadline=deadline)
+            # All archive paths have been checked, and links are created only
+            # after regular files. Avoid repeating mkdir/stat for thousands of
+            # report entries sharing a directory on mounted filesystems.
+            directories = {temporary}
+            def ensure_directory(directory: Path) -> None:
+                if directory not in directories:
+                    directory.mkdir(parents=True, exist_ok=True)
+                    directories.add(directory)
             for name, item in members.items():
                 remaining_timeout(60, deadline)
                 target = temporary / name
-                target.parent.mkdir(parents=True, exist_ok=True)
+                ensure_directory(target.parent)
                 if item.isdir():
-                    target.mkdir(exist_ok=True)
+                    ensure_directory(target)
                 elif item.isfile():
                     with archive.extractfile(item) as source, target.open("xb") as output:
                         while block := source.read(1024 * 1024):
