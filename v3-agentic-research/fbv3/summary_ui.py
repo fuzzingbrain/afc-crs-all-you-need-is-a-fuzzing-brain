@@ -43,6 +43,19 @@ def hunt_summary(summary: dict) -> str:
             '<div class="table"><table class="hunt-table"><thead><tr><th>Target</th><th>Analysed</th>'
             '<th>Functions reached</th><th>Branches taken</th><th>Saved inputs</th></tr></thead><tbody>'
             + ''.join(rows) + '</tbody></table></div></section>')
+        contexts = [target for target in result["targets"] if target.get("context_guidance")]
+        if contexts:
+            from fbv3.html_report import _link
+            items = []
+            for target in contexts:
+                context = target["context_guidance"]
+                evidence = context.get("evidence")
+                link = " · " + _link(evidence + "/summary.json", "Execution evidence") if evidence else ""
+                items.append('<li><strong>' + text(target["name"]) + '</strong>: '
+                             + text(report.context_summary(context)) + link + '</li>')
+            parts.append('<section aria-labelledby="context-guidance"><h2 id="context-guidance">Context guidance</h2>'
+                         '<p class="muted">Useful attempts reached new measured coverage, a target line, or an independently replayed crash.</p>'
+                         '<ul>' + ''.join(items) + '</ul></section>')
     work = result["remaining_work"]
     if any(work.values()):
         labels = (("functions", "Functions to analyse"), ("verification", "Hypotheses to verify"),

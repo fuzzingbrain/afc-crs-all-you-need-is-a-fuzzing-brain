@@ -14,6 +14,21 @@ from fbv3.files import atomic_text
 READINESS_LABELS = {"ready": "Reportable", "needs_review": "Needs review", "held": "Held", "resolved": "Resolved"}
 
 
+def context_summary(context: dict) -> str:
+    value = (f"{context.get('seeds', 0)} measured seeds, {context.get('contexts', 0)} contexts, "
+             f"{context.get('mutators', 0)} mutators, {context.get('attempts', 0)} completed attempts, "
+             f"{context.get('gains', 0)} useful attempts; "
+             f"engine: {context.get('engine_scheduling', 'corpus_worker')}")
+    for key, label in (("infrastructure_errors", "execution failures"), ("measurement_errors", "measurement failures"),
+                       ("retry_exhausted", "exhausted mutation retries"),
+                       ("measurement_retry_exhausted", "exhausted measurement retries")):
+        if context.get(key):
+            value += f"; {context[key]} {label}"
+    if context.get("error"):
+        value += "; error: " + str(context["error"])
+    return value
+
+
 def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
     """Group crashes that are one unbounded-recursion defect seen several ways.
 
@@ -571,10 +586,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         if "corpus_inputs" in lg:
             L.append(f"- {lg['corpus_inputs']} saved global corpus inputs")
         if context := lg.get("context_guidance"):
-            L.append(f"- context guidance: {context.get('seeds', 0)} measured seeds, "
-                     f"{context.get('contexts', 0)} contexts, {context.get('mutators', 0)} mutators, "
-                     f"{context.get('attempts', 0)} attempts, {context.get('gains', 0)} gains; "
-                     f"engine: {context.get('engine_scheduling', 'corpus_worker')}")
+            L.append("- context guidance: " + context_summary(context))
             if context.get("evidence"):
                 L.append(f"- [context evidence]({context['evidence']}/summary.json)")
         if lg.get("functions_reused"):

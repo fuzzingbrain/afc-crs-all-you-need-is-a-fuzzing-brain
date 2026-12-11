@@ -202,6 +202,10 @@ def render(summary: dict, *, width: int | None = None) -> str:
             if target.get("branches_total"):
                 lines.append(_clean(target["name"]) + ": function-body branches " + ratio(
                     target.get("branches_covered"), target["branches_total"]) + " taken.")
+            if context := target.get("context_guidance"):
+                from fbv3.report import context_summary
+                lines.append(textwrap.fill(_clean(target["name"]) + ": context guidance: "
+                                           + _clean(context_summary(context)), width))
     if any(result["remaining_work"].values()):
         work = result["remaining_work"]
         lines += ["", "WORK REMAINING", _table(("Analyse", "Verify", "PoC", "Harness", "Triage", "Raw"),
