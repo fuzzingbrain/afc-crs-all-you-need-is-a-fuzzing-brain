@@ -355,6 +355,12 @@ and portable hashes. Median Windows-mounted fingerprint time fell from
 19.79 to 10.60 seconds (46.5%); the Linux copy changed from 60.0 to 53.8 ms.
 This measures source-provenance work, not fuzzing throughput.
 
+The [complete source-snapshot control](data/source-snapshot-performance-20261211.json)
+then made six real copies of the unchanged Windows-mounted yyjson checkout,
+including its portable Git metadata. All copies retained the exact source hash
+and revision. Across three alternating pairs, reusing one metadata lookup per
+entry reduced median snapshot time from 83.25 to 57.47 seconds.
+
 A [same-input coverage replay control](data/coverage-batch-initialization-20261211.json)
 then compared three alternating pairs over 4,000 retained yyjson inputs on the
 Windows-mounted corpus, with one CPU and the same 300-second replay allowance.
@@ -376,6 +382,11 @@ visited those 6,372 entries exactly once through one directory iterator. With
 a deliberately short enumeration allowance, 24 slices retained 48 selected
 inputs; the longest slice was 0.289 seconds. This validates bounded progress
 through the actual mounted corpus, not fuzzing throughput.
+
+The separate [live-progress count control](data/corpus-count-performance-20261211.json)
+used that same closed corpus. Across three alternating pairs, both implementations
+returned exactly 6,372; median directory-count time fell from 35.43 seconds to
+0.031 seconds. This measures the progress sampler's filesystem work.
 
 The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
 at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged
@@ -402,6 +413,10 @@ A subsequent [source-build and MSan acceptance](data/post-context-acceptance-202
 on `dd2ff51` passed both real-container tests in 57.2 seconds. The unchanged
 known-defect yyjson target produced its expected MSan signature through an
 independently replayed context mutation and retained the execution witness.
+The [compact-dispatch acceptance](data/mutator-dispatch-acceptance-20261211.json)
+on `32cdd6d` subsequently passed three real AFL++ and MSan tests in 41.1 seconds,
+including exact-input replay, native selection, and the same unchanged MSan
+defect. The crashing mutation retained its matching execution witness.
 
 The [portable and browser regressions](data/portable-regressions-20261211.json)
 retain an initial run with nine failures caused by inherited `small` resource
@@ -411,13 +426,6 @@ Ordinary tests now isolate those inherited settings, while real Docker and
 model acceptance keeps the configured resource ceilings.
 
 ## Native scheduling cost
-
-The separate [live-progress count control](data/corpus-count-performance-20261211.json)
-used the unchanged 6,372-input yyjson corpus on the Windows-mounted drive.
-Across three alternating pairs, both implementations returned exactly 6,372;
-the median directory-count time fell from 35.43 seconds to 0.031 seconds.
-This measures the progress sampler's filesystem work, not target execution
-speed or vulnerability discovery.
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18
 and ASan/libFuzzer. Each version executed 500,000 inputs with five fixed random

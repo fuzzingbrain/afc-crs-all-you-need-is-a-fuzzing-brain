@@ -1,0 +1,57 @@
+{
+  "classification": "complete source snapshot cost on unchanged Windows-mounted yyjson; includes portable Git metadata and immutable copied source",
+  "before_revision": "e92f0ba",
+  "after_revision": "dd2ff5188e13e8b86dc2b310c15a16e711aecf99",
+  "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "before",
+      "seconds": 83.58149769200827,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    },
+    {
+      "repeat": 1,
+      "arm": "after",
+      "seconds": 57.46600291199866,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    },
+    {
+      "repeat": 2,
+      "arm": "after",
+      "seconds": 55.152069364005,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    },
+    {
+      "repeat": 2,
+      "arm": "before",
+      "seconds": 83.2452645279991,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    },
+    {
+      "repeat": 3,
+      "arm": "before",
+      "seconds": 83.18936999401194,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    },
+    {
+      "repeat": 3,
+      "arm": "after",
+      "seconds": 58.945327699999325,
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "git_revision": "6447536015f3d600f3d65323b10976103b337ca7"
+    }
+  ],
+  "complete": true,
+  "medians": {
+    "before": 83.2452645279991,
+    "after": 57.46600291199866
+  },
+  "archive_sha256": "5195fd3c318efd81d768c9ec9d7714d9302aeb2ecbe6daa47f4cb39992de0822",
+  "archive_bytes": 21663555
+}
