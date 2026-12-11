@@ -506,8 +506,11 @@ class ContextStore:
 
     def mutators(self, *, include_paused: bool = False) -> list[dict]:
         with self.connect() as db:
+            # Retryable infrastructure failures still consumed a worker slot.
+            # Count them for fair dispatch without treating them as code faults.
             rows = db.execute("SELECT * FROM mutators" + ("" if include_paused else " WHERE status IN ('pending','active')")
-                              + " ORDER BY trials,gains DESC,created").fetchall()
+                              + " ORDER BY trials + (SELECT COUNT(*) FROM attempt_errors e WHERE e.mutator=mutators.id),"
+                                " gains DESC,created,id").fetchall()
         return [{**dict(row), "body":checked_definition(row["body"],row["id"],"context mutator",row["context_id"] + "\0")}
                 for row in rows]
 

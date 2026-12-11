@@ -63,6 +63,8 @@ separately capped container per target, pinned to the running workspace image,
 so a long corpus export cannot consume the agent's measurement deadline. Its
 source and runtime mounts are read-only. Temporary measurement/replay failures retain their inputs
 and retry up to three times; they do not count as broken mutator code.
+They still count toward dispatch fairness, so a repeatedly failing replay
+cannot keep newly submitted mutators from receiving a trial.
 `guidance_status` includes recent attempts and infrastructure failures.
 Mutator execution fixes Python's hash seed and records its interpreter version.
 Each mutator first tries its context's measured input, including older evidence

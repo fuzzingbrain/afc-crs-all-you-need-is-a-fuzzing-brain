@@ -858,6 +858,35 @@ def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp
     assert worker._select(row, store.context(context), available)["hash"] == recent
 
 
+def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
+    import random
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary":"retry-fairness"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    witness = store.add_seed(b"witness", measurement())
+    store.add_seed(b"another eligible input", measurement(1))
+    context = store.add_context({"kind":"path", "location":{"file":"a.c","line":2},
+                                 "seed_sha256":witness})
+    retrying = store.add_mutator(context, {"code":"first"})
+    fresh = store.add_mutator(context, {"code":"second"})
+    store.record_attempt(retrying, witness, {"error":"coverage replay timed out",
+        "error_kind":"infrastructure", "phase":"coverage_measurement"})
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store, worker._random = store, random.Random(0)
+    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_mutator_batch=1))
+    worker._left = lambda: 100
+    worker._sample = worker._publish_schedule = lambda: None
+    executed = []
+    worker._execute = lambda mutator, context, parent: executed.append(mutator["id"]) or {"unchanged":True}
+    worker.tick()
+    assert executed == [fresh]
+    assert store.attempted(fresh, witness)
+    row = store.mutator(retrying)
+    assert row["status"] == "pending" and row["trials"] == row["failures"] == 0
+    assert store.summary()["infrastructure_errors"] == 1
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
