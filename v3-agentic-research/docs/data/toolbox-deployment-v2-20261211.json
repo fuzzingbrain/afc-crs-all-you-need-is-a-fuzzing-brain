@@ -1,0 +1,10 @@
+{
+  "classification": "deploy the extraction-optimized installed image after full unit and real upstream-defect recipient acceptance",
+  "code_revision": "09681bca81d7ffcff3862874cd0482e84b4f88a4",
+  "source_code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+  "previous_image": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+  "rollback_tag": "fbv3-toolbox:ctxfuzz-20261211-pre-extraction",
+  "deployed_image": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
+  "acceptance_log_sha256": "5798bf53b8d348653a1ab5f1d267eeea06bed34a9008015ae5c8a04e92b9c70e",
+  "recipient_evidence_archive_sha256": "fe948beaf24b778f37c2c29cc9a681a01d6f489cc6d3437da9f00a2337564e14"
+}

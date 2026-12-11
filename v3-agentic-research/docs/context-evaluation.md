@@ -473,7 +473,7 @@ model acceptance keeps the configured resource ceilings.
 The [installed-toolbox acceptance](data/toolbox-deployment-20261211.json)
 retains a first failure caused by a test using a removed checkout path. After
 fixing that test, the actual installed wheel passed all 1,630 ordinary tests
-on Python 3.11; 35 were skipped. The final image at `5b022dd` was then assigned
+on Python 3.11; 35 were skipped. The image at `5b022dd` was then assigned
 to `fbv3-toolbox:local`, its code fingerprint matched the source, and it reached
 the existing Qwen4 service. The previous local image is retained as
 `fbv3-toolbox:pre-ctxfuzz-20261211`.
@@ -495,6 +495,22 @@ the saved inih fault. `verify-fix` then reproduced its unpatched baseline and
 completed three clean executions with the independently retained upstream
 patch. The original reproduction and patch check took 140 and 206 seconds,
 including extraction of the 8,075-entry report on the Windows-mounted drive.
+After the isolated directory-creation optimization, the
+[candidate at `09681bc`](data/toolbox-extraction-acceptance-20261211.json)
+again passed all 1,630 installed-package tests, with 35 skipped.
+Its [real recipient replay](data/installed-recipient-replay-v2-20261211.json)
+reproduced the same fault and passed all three upstream-patch executions.
+Native Linux output storage reduced this acceptance's extraction overhead;
+those timings do not isolate the code change. The evidence archive contains
+8,509 independently rehashed files. Its first packaging attempt failed on
+container-owned files; the partial archive is retained, and only that
+validation directory's ownership was corrected before repacking.
+The [tested image was deployed](data/toolbox-deployment-v2-20261211.json)
+to `fbv3-toolbox:local`; the prior image remains available as
+`fbv3-toolbox:ctxfuzz-20261211-pre-extraction`. A fresh
+[installed Qwen round trip](data/toolbox-qwen-roundtrip-v2-20261211.json)
+also passed at 128K context. The earlier 47-test container regression remains
+at `5b022dd`; the later archive change has its own exact-revision acceptance.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.
