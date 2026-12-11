@@ -84,6 +84,67 @@ def test_jvm_low_score_is_closed_without_spending_a_verifier_session(tmp_path):
         campaign.store.close()
 
 
+@pytest.mark.parametrize("failure,left,stopped,expected", [
+    ("timeout", .5, False, "budget_exhausted"),
+    ("timeout", 50, False, "incomplete"),
+    ("skipped", 25, False, "budget_exhausted"),
+    ("error", 0, False, "incomplete"),
+    ("timeout", 0, True, "incomplete"),
+    ("short-window", 0, False, "budget_exhausted"),
+])
+def test_jvm_exploration_retains_partial_hypotheses_at_real_deadline(tmp_path, monkeypatch, failure, left, stopped, expected):
+    from threading import Event
+    from types import SimpleNamespace
+    from fbv3.config import Task
+    from fbv3.jvm import runner
+    from fbv3.jvm.evidence import save
+    from fbv3.runtime.session import SessionResult
+
+    now = [1000.0]
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now[0])
+    task = Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": []})
+    subject = runner.Campaign(task, tmp_path, "installed-image", 2000)
+    subject.source.mkdir()
+    save(tmp_path / "lg/jvm/jvm-runtime.json", {"files": {}})
+    build = tmp_path / "build"
+    (build / "harness").mkdir(parents=True)
+    campaign = tmp_path / "campaign"
+    (campaign / "corpus").mkdir(parents=True)
+    calls, stop = [], Event()
+    deadline = 1035 if failure == "short-window" else 1100
+    def run(role, **kwargs):
+        calls.append((role, kwargs["min_runtime"]))
+        directory = tmp_path / "sessions" / role
+        out = directory / "out"
+        out.mkdir(parents=True)
+        status = "completed"
+        if role == "finder":
+            (out / "vhs.jsonl").write_text(json.dumps({"function_name": "wrong-name",
+                "description": "retained accepted hypothesis", "finder_score": .75}) + "\n")
+            now[0] = deadline - left
+            if stopped:
+                stop.set()
+            status = failure
+        return SessionResult(role, role, "local", status, error="controlled session result", session_dir=str(directory))
+    subject.pool = SimpleNamespace(run=run, stopped=stop)
+    before = {"methods": [{"name": "org.example.Parser.read([B)V", "file": "Parser.java", "line": 3, "covered": True}]}
+    try:
+        subject.explore(recipe(), build, campaign, before, deadline)
+        saved = json.loads((tmp_path / "results/jvm-analysis.json").read_text())
+        assert saved["status"] == expected
+        assert not saved["assessments"]
+        hypotheses = subject.store.vhs("jvm")
+        if failure == "short-window":
+            assert calls == [("seed", 0)] and not hypotheses
+        else:
+            assert calls == [("seed", 0), ("finder", runner.MIN_FINDER_SECONDS)]
+            assert len(hypotheses) == 1 and hypotheses[0]["status"] == "pending_verify"
+            assert hypotheses[0]["function_name"] == before["methods"][0]["name"]
+            assert saved["hypotheses"] == [hypotheses[0]["id"]]
+    finally:
+        subject.store.close()
+
+
 def test_jvm_analysis_prioritizes_selected_and_reached_methods():
     from fbv3.jvm.runner import rank_methods
     rows = [{"name": name, "covered": covered, "file": name.split(".")[1] + ".java", "line": 1}

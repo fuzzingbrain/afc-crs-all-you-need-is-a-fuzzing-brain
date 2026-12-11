@@ -24,10 +24,17 @@ from fbv3.source import checkout_repository, snapshot_source
 from fbv3.store import Store
 
 log = logging.getLogger(__name__)
+MIN_FINDER_SECONDS = 40
 
 
 class _StagesComplete(Exception):
     pass
+
+
+class _SessionFailure(RuntimeError):
+    def __init__(self, result):
+        self.result = result
+        super().__init__(f"{result.role} session {result.status}: {result.error}")
 
 
 def rank_methods(methods, entries=()):
@@ -115,17 +122,32 @@ class Campaign:
             cmd += docker.bind_mount(host, guest, mode or "rw")
         return docker.run_container([*cmd, self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
 
-    def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None):
+    def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None, min_runtime=0):
         result = self.pool.run(role, scope="jvm", subject=subject,
             system="You are working on an authorized JVM fuzzing project. Read the actual frozen source. "
                    "Never modify upstream source, invent a bug, or present an untested claim as established. "
                    "Use only the exposed tools and submit your result through the requested tool.",
             task=prompt, tools=tools, ctx={"container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
                 "language": "jvm", **self.jvm_ctx, **(ctx or {})},
-            session_root=self.ws.path("sessions"), deadline=deadline or self.deadline)
+            session_root=self.ws.path("sessions"), deadline=deadline or self.deadline, min_runtime=min_runtime)
         if not result.ok:
-            raise RuntimeError(f"{role} session {result.status}: {result.error}")
+            raise _SessionFailure(result)
         return Path(result.session_dir) / "out"
+
+    def collect_finder(self, out, function, *, require_assessment=True):
+        assessment = out / "finder_assessment.json"
+        if require_assessment or assessment.is_file():
+            self.exploration["assessments"].append({"function": function, **json.loads(assessment.read_text())})
+            self.publish_progress()
+        submitted = []
+        hypotheses = out / "vhs.jsonl"
+        for line in hypotheses.read_text().splitlines() if hypotheses.is_file() else []:
+            vh = json.loads(line)
+            vh["function_name"] = function["name"]
+            vid = self.store.create_vh("jvm", **vh)
+            self.exploration["hypotheses"].append(vid)
+            submitted.append((vid, vh))
+        return submitted
 
     def analyze(self):
         prompt = (f"Read the actual JVM project under /src/{self.task.project}. Submit_program_analysis with overview, "
@@ -410,8 +432,8 @@ class Campaign:
         self.publish_progress()
         state = self.root / "results/jvm-analysis.json"
         save(state, self.exploration)
-        def available():
-            return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
+        def available(minimum=15):
+            return time.monotonic() < deadline - minimum and not self.pool.stopped.is_set()
         try:
             if guidance_worker:
                 guidance_worker.start()
@@ -447,7 +469,7 @@ class Campaign:
                     self.exploration["context_session_error"] = str(exc)
             selected = [m for m in methods if m["name"] not in completed][:limit]
             for method in selected:
-                if not available():
+                if not available(MIN_FINDER_SECONDS):
                     break
                 function = {**method, "file": self.task.project + "/" + method["file"],
                             "start_line": method["line"], "end_line": method["line"]}
@@ -457,26 +479,29 @@ class Campaign:
                     "resource limits, properties, and actual public reachability. Use jvm_probe for real execution "
                     "and coverage evidence. Submit_vh for concrete hypotheses, then submit_jvm_assessment with "
                     "source citations and an honest completion status. Harness:\n" + recipe["harness_code"])
-                out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment", *guidance_tools),
-                                   method["name"], ctx={"function": function}, deadline=deadline)
-                assessment = json.loads((out / "finder_assessment.json").read_text())
-                self.exploration["assessments"].append({"function": function, **assessment})
-                self.publish_progress()
-                vhs = out / "vhs.jsonl"
-                submitted = []
-                for line in vhs.read_text().splitlines() if vhs.exists() else []:
-                    vh = json.loads(line)
-                    if vh["function_name"] != method["name"]:
-                        vh["function_name"] = method["name"]
-                    vid = self.store.create_vh("jvm", **vh)
-                    self.exploration["hypotheses"].append(vid)
-                    submitted.append((vid, vh))
+                try:
+                    out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment", *guidance_tools),
+                                       method["name"], ctx={"function": function}, deadline=deadline,
+                                       min_runtime=MIN_FINDER_SECONDS)
+                except _SessionFailure as exc:
+                    # Tool-accepted hypotheses remain useful even when the final
+                    # assessment misses the exploration deadline.
+                    if exc.result.session_dir:
+                        self.collect_finder(Path(exc.result.session_dir) / "out", function, require_assessment=False)
+                    raise
+                submitted = self.collect_finder(out, function)
                 save(state, self.exploration)
                 for vid, vh in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                     self.verify_hypothesis(vid, vh, function, deadline)
                 save(state, self.exploration)
             done = {x["function"]["name"] for x in self.exploration["assessments"] if x["status"] == "complete"}
             self.exploration["status"] = "completed" if all(m["name"] in done for m in methods) else "budget_exhausted"
+        except _SessionFailure as exc:
+            left = deadline - time.monotonic()
+            exhausted = not self.pool.stopped.is_set() and (
+                (exc.result.status == "timeout" and left <= 1) or
+                (exc.result.status == "skipped" and left <= MIN_FINDER_SECONDS))
+            self.exploration.update(status="budget_exhausted" if exhausted else "incomplete", reason=str(exc))
         except (RuntimeError, FileNotFoundError) as exc:
             self.exploration.update(status="incomplete", reason=str(exc))
         finally:
