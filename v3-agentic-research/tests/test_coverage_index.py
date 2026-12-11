@@ -123,6 +123,27 @@ def test_harness_file_resolution_does_not_erase_same_named_library_files():
     assert coverage.project_functions(rows[:1], ["fuzz/driver.c"]) == rows[:1]
 
 
+def test_untaken_branch_side_can_share_a_line_with_executed_code(tmp_path):
+    from fbv3.fuzz.seed_coverage import location_hit, summarize
+    exported = {"data":[{"files":[{"filename":"/src/a.c", "segments":[
+        [1,1,5,True,True,False],[4,1,0,False,False,False]]}],"functions":[{
+        "name":"parse","count":5,"filenames":["/src/a.c"],
+        "regions":[[1,1,4,1,5,0,0,0]],"branches":[[2,5,2,12,0,5,0,0,4]]}]}]}
+    row, = coverage.parse_export(exported)
+    assert row.uncovered_lines == (2,) and location_hit(summarize(exported),{'file':'a.c','line':2})
+    evidence = coverage.exploration_evidence(row)
+    assert evidence['uncovered_lines_kind'] == 'uncovered_region_or_branch_start'
+    assert evidence['uncovered_branches'] == [{'start':[2,5],'end':[2,12],'side':'true'}]
+    assert evidence['uncovered_branches_complete']
+    old = row.to_dict()
+    old.pop('uncovered_branches')
+    index = tmp_path/'old-index.json'
+    index.write_text(json.dumps([old]))
+    restored, = coverage.load_index(index)
+    assert restored.uncovered_branches == ()
+    assert not coverage.exploration_evidence(restored)['uncovered_branches_complete']
+
+
 def test_the_export_script_is_bounded_and_isolated():
     script = coverage.export_script("/ws/out/coverage/fuzz", "/ws/fuzz/global/corpus", "/ws/coverage/prof-a")
     assert 'remaining=2' in script and 'timeout -k 1 "$remaining"' in script

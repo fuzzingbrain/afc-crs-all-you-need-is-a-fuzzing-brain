@@ -503,9 +503,10 @@ How to work (one focused push per session):
    does not reach yet, plus measured untaken branches inside reached functions.
    Prefer a DEEP target that does interesting work
    (parsing, copying, length arithmetic) over a shallow or trivial one.
-2. Read the covered caller and the uncovered target (or the exact uncovered
-   source lines in a partial function) to see what condition gates
+2. Read the covered caller and the uncovered target (or the reported untaken
+   branch side in a partial function) to see what condition gates
    the call: a tag, a magic value, a length field, a parser state.
+   A region/branch start line can contain other code that already executed.
 3. Write `def generate(n: int) -> bytes` producing an input that satisfies the
    gate and `reach_probe` the target with it. Iterate, reading where it stops.
 4. `create_seed` the input as soon as it gets closer than what the fuzzer

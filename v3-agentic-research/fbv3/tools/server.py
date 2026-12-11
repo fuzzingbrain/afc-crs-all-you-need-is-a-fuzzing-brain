@@ -549,7 +549,8 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     functions that are. Reuses a recent measured index; refresh=True explicitly re-measures the corpus.
     The result includes its measurement source and age. Ranked with callees that do
     parsing / copying / length arithmetic first. Also returns partial_functions with measured
-    untaken branches and exact uncovered source lines inside already reached functions."""
+    untaken branch sides and uncovered region/branch start locations inside reached functions.
+    A listed start line may also contain other code that already executed."""
     from fbv3.fuzz import coverage
 
     class _WS:
@@ -604,7 +605,7 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
                              "_rank": (int(interesting), caller.execution_count)})
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
-                **coverage.exploration_evidence(row)} for row in sorted(covered, key=coverage.exploration_order)
+                **coverage.exploration_evidence(row, max_branches=4)} for row in sorted(covered, key=coverage.exploration_order)
                if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
     context_frontier = {}
     if CTX.get("context_identity"):

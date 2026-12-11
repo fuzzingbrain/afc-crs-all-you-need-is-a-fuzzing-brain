@@ -44,7 +44,8 @@ class FunctionRow:
     regions_covered: int = 0
     branches_total: int = 0
     branches_covered: int = 0
-    uncovered_lines: tuple[int, ...] = ()
+    uncovered_lines: tuple[int, ...] = ()  # legacy name: starts of uncovered regions or branch sides
+    uncovered_branches: tuple[tuple[int, int, int, int, int], ...] = ()  # start/end coordinates, side 0=true/1=false
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -374,6 +375,8 @@ def parse_export(data: dict) -> list[FunctionRow]:
         row.branches_total, row.branches_covered = len(branches), sum(branches.values())
         row.uncovered_lines = tuple(sorted({location[0] for samples in (regions, branches)
                                             for location, hit in samples.items() if not hit}))[:32]
+        row.uncovered_branches = tuple(sorted((*location[:4], location[4] - 4)
+                                               for location, hit in branches.items() if not hit))[:32]
     return list(merged.values())
 
 
@@ -481,10 +484,15 @@ def exploration_order(row: FunctionRow) -> tuple:
             row.file, row.start_line, row.name)
 
 
-def exploration_evidence(row: FunctionRow) -> dict:
+def exploration_evidence(row: FunctionRow, *, max_branches: int = 8) -> dict:
+    selected = row.uncovered_branches[:max(0,min(32,max_branches))]
     return {"execution_count": row.execution_count, "regions_covered": row.regions_covered,
             "regions_total": row.regions_total, "branches_covered": row.branches_covered,
-            "branches_total": row.branches_total, "uncovered_lines": list(row.uncovered_lines)}
+            "branches_total": row.branches_total, "uncovered_lines": list(row.uncovered_lines),
+            "uncovered_lines_kind":"uncovered_region_or_branch_start",
+            "uncovered_branches":[{"start":list(branch[:2]), "end":list(branch[2:4]),
+                "side":"true" if branch[4] == 0 else "false"} for branch in selected],
+            "uncovered_branches_complete":row.branches_total-row.branches_covered <= len(selected)}
 
 
 def exploration_state(rows: list[FunctionRow]) -> tuple:
