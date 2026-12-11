@@ -16,7 +16,7 @@ from fbv3.directed.context import (ContextStore, MAX_INPUT, INFRASTRUCTURE_RETRI
                                   INFRASTRUCTURE_RETRY_SECONDS, canonical, digest, file_digest)
 from fbv3.files import atomic_text
 from fbv3.fuzz import seed_coverage, signature
-from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES
+from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES, CONTEXT_EVENT
 
 logger = logging.getLogger(__name__)
 
@@ -83,15 +83,17 @@ class RuntimeGuidance:
         logs = [f.log.read_text(errors="replace") for f in self.run._fuzzers if f.log.is_file()]
         selected = set()
         for fuzzer in self.run._fuzzers:
-            event = fuzzer.spec.crashes / ".fbv3-context-native"
-            if event.is_file():
+            for name in (CONTEXT_EVENT, ".fbv3-context-native"):
+                event = fuzzer.spec.crashes / name
+                if not event.is_file():
+                    continue
                 with event.open() as stream:
                     for line in stream:
                         sha = line.strip()
                         if re.fullmatch(r"[0-9a-f]{64}", sha) and self.store.input_path(sha).is_file():
                             selected.add(sha)
-        mode = ("native_active" if selected or any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
-                "afl_active" if any("FBV3_CONTEXT_AFL active" in log for log in logs) else
+        mode = ("afl_active" if self.afl_target and (selected or any("FBV3_CONTEXT_AFL active" in log for log in logs)) else
+                "native_active" if selected or any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
                 "native_available" if self.native_available else "afl_available" if self.afl_available else "corpus_worker")
         destination = Path(self.run.store.run_dir) / "results/context" / self.run.lg.name
         try:

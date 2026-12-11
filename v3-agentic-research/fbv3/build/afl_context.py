@@ -102,7 +102,13 @@ size_t afl_custom_fuzz(void *data, unsigned char *buf, size_t size,
                     if(n>=0 && (unsigned long)n<=maximum && fseek(f,0,SEEK_SET)==0
                        && fread(c->out,1,(size_t)n,f)==(size_t)n) {
                         size=(size_t)n;
-                        if(!c->announced) { fprintf(stderr,"FBV3_CONTEXT_AFL active\n"); c->announced=1; }
+                        if(!c->announced) {
+                            fprintf(stderr,"FBV3_CONTEXT_AFL active\n");
+                            const char *event_path=getenv("FBV3_CONTEXT_EVENT");
+                            FILE *event=event_path ? fopen(event_path,"a") : NULL;
+                            if(event) { fprintf(event,"%s\n",c->names[i]); fclose(event); }
+                            c->announced=1;
+                        }
                     }
                 }
                 fclose(f);

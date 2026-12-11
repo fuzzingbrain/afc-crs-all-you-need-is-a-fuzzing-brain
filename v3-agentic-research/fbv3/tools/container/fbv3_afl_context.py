@@ -52,6 +52,12 @@ def fuzz(buf, add_buf, max_size):
                 data = path.read_bytes()
                 if not _announced:
                     print("FBV3_CONTEXT_AFL active", file=sys.stderr, flush=True)
+                    if event := os.environ.get("FBV3_CONTEXT_EVENT"):
+                        try:
+                            with open(event, "a") as stream:
+                                stream.write(sha + "\n")
+                        except OSError:
+                            pass
                     _announced = True
         except OSError:
             pass

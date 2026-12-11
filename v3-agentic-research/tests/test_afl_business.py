@@ -16,7 +16,7 @@ import pytest
 
 from fbv3.build.builder import build_harness
 from fbv3.build.afl_context import prepare, selection_hash
-from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec
+from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec, CONTEXT_EVENT
 from fbv3.sandbox import docker
 
 pytestmark = pytest.mark.docker
@@ -117,6 +117,7 @@ def test_real_afl_executes_context_mutation_stage(tmp_path, monkeypatch):
             time.sleep(0.1)
         assert fuzzer.initialized(), fuzzer.log.read_text(errors="replace")[-4000:]
         assert "FBV3_CONTEXT_AFL active" in fuzzer.log.read_text(errors="replace")
+        assert sha in (fuzzer.spec.crashes / CONTEXT_EVENT).read_text().splitlines()
     finally:
         fuzzer.stop()
         docker.kill_run_containers(run_id)

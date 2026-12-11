@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 ASAN_OPTIONS = "detect_leaks=0:symbolize=1:abort_on_error=0:handle_abort=1:allocator_may_return_null=1"
 UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
+CONTEXT_EVENT = ".fbv3-context-selections"
 # libFuzzer names an artifact after what happened to it. "crash-" is the only
 # one that can be a memory-safety bug; the others say up front that they are
 # not, and reproducing them would cost a container each (a timeout costs the
@@ -134,9 +135,8 @@ class Fuzzer:
                 *docker.label_args(self.run_id, "fuzzer"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
                 "--network", "none", *docker.resource_args(s.memory_mb, s.cpus), *docker.sanitizer_args()]
         if s.context_dir is not None:
-            base += [*docker.bind_mount(s.context_dir, "/context", "ro"), "-e", "FBV3_CONTEXT_DIR=/context"]
-            if s.engine == "libfuzzer":
-                base += ["-e", "FBV3_CONTEXT_EVENT=/crashes/.fbv3-context-native"]
+            base += [*docker.bind_mount(s.context_dir, "/context", "ro"), "-e", "FBV3_CONTEXT_DIR=/context",
+                     "-e", "FBV3_CONTEXT_EVENT=/crashes/" + CONTEXT_EVENT]
             if s.engine == "afl":
                 from fbv3.build.afl_context import LIBRARY
                 if (s.context_dir / LIBRARY).is_file():
@@ -174,7 +174,7 @@ class Fuzzer:
                 cmd += ["-x", dictionary]
             cmd += ["--", f"/out/{s.binary}"]
             return base + [*docker.bind_mount(s.build_out, "/out", "ro"), *docker.bind_mount(afl_in, "/afl_in"),
-                           *docker.bind_mount(afl_out, "/afl_out"), s.image, *cmd]
+                           *docker.bind_mount(afl_out, "/afl_out"), *docker.bind_mount(s.crashes, "/crashes"), s.image, *cmd]
         rss = docker.fuzzer_rss_limit(s.memory_mb, s.rss_limit_mb, s.fork)
         largest = self._largest_input()
         max_len = s.max_len or max(4096, largest, self._auto_max_len)

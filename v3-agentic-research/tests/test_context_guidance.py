@@ -390,7 +390,9 @@ def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monk
     (tmp_path / "inputs" / sha).write_bytes(data)
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
     monkeypatch.setenv("FBV3_CONTEXT_DIR", str(tmp_path))
+    monkeypatch.setenv("FBV3_CONTEXT_EVENT", str(tmp_path / "selected"))
     monkeypatch.setattr(afl, "_checked", 0)
+    monkeypatch.setattr(afl, "_announced", False)
     afl.init(3)
     assert afl.fuzz_count(data) == 9
     assert afl.fuzz_count(b"other") == 1
@@ -398,6 +400,7 @@ def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monk
     assert any(len(v) == len(data) for v in values)
     assert any(len(v) == len(b"other") for v in values)
     assert len(afl.fuzz(data, b"", 2)) <= 2
+    assert sha in (tmp_path / "selected").read_text().splitlines()
 
 
 def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
@@ -430,6 +433,7 @@ def test_native_afl_energy_and_mutation_limits(tmp_path, monkeypatch):
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
     (tmp_path / "energy.tsv").write_text(f"9 {selection_hash(data):x} {len(data)}\n")
     monkeypatch.setenv("FBV3_CONTEXT_DIR", str(tmp_path))
+    monkeypatch.setenv("FBV3_CONTEXT_EVENT", str(tmp_path / "selected"))
     lib = ctypes.CDLL(str(library))
     lib.afl_custom_init.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     lib.afl_custom_init.restype = ctypes.c_void_p
@@ -448,5 +452,6 @@ def test_native_afl_energy_and_mutation_limits(tmp_path, monkeypatch):
         lengths = [lib.afl_custom_fuzz(state, b"x", 1, ctypes.byref(out), None, 0, 64) for _ in range(100)]
         assert len(data) in lengths and 1 in lengths
         assert lib.afl_custom_fuzz(state, data, len(data), ctypes.byref(out), None, 0, 2) <= 2
+        assert sha in (tmp_path / "selected").read_text().splitlines()
     finally:
         lib.afl_custom_deinit(state)
