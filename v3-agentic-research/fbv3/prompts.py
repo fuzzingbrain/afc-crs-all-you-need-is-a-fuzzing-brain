@@ -550,6 +550,11 @@ Steps:
    conventions from the public contract, upstream examples or tests. When a
    small execution can settle a claimed path or loop, use the existing target
    or a focused public-API probe against unchanged source and record the result.
+   The global fuzzer is already running. Use `run_target` or `reach_probe` for
+   concrete inputs tied to a source-level question. Keep any extra fuzzing
+   experiment short enough to finish this function's assessment; record a
+   longer exploration need in the VH and let the exploration/reproduction
+   stages continue it.
 3. For each memory operation that could fail (write, copy, read, allocation,
    free, index, size arithmetic), decide whether input can make it go wrong. If
    yes, and you are not sure it is safe, call `submit_vh`. One function can
