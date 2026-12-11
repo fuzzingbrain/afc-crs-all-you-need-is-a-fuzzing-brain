@@ -323,6 +323,13 @@ runs replayed all 4,000 inputs, produced identical coverage exports, and finishe
 in 19.3 seconds at the median. This improves replay completeness as well as
 latency; the old partial exports are retained in the comparison.
 
+The [live-corpus sampling control](data/corpus-sampling-performance-20261211.json)
+used the same closed 6,372-file yyjson corpus, with 2,124 inputs already measured
+and 608 exhausted retries. Three alternating pairs selected the same 3,640
+inputs in the same order. One metadata lookup per entry reduced median sampling
+and input-reading time from 95.0 to 24.2 seconds. This control hashes the actual
+selected bytes in place of LLVM replay, so it measures corpus-management cost.
+
 The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
 at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged
 yyjson/MSan crashing replay. Both paths retained full sanitizer execution

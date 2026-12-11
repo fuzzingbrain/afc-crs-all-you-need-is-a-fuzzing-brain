@@ -1,0 +1,58 @@
+{
+  "classification": "context sampler metadata and bounded input-reading cost on unchanged yyjson corpus; replay replaced with input hashing",
+  "before_revision": "8c4706f",
+  "after_revision": "1129c34a7351043353251d3ee5c4a675520d2884",
+  "before_module_sha256": "c17039772d239a57b4dbd4115e76ad4e881a0e664797441aa1d431769b437826",
+  "corpus_inputs": 6372,
+  "already_measured": 2124,
+  "exhausted_retries": 608,
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "before",
+      "seconds": 97.3899775010068,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    },
+    {
+      "repeat": 1,
+      "arm": "after",
+      "seconds": 24.37846373600769,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    },
+    {
+      "repeat": 2,
+      "arm": "after",
+      "seconds": 24.238346436002757,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    },
+    {
+      "repeat": 2,
+      "arm": "before",
+      "seconds": 95.02825581199431,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    },
+    {
+      "repeat": 3,
+      "arm": "before",
+      "seconds": 77.79893810400972,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    },
+    {
+      "repeat": 3,
+      "arm": "after",
+      "seconds": 18.86798182000348,
+      "selected": 3640,
+      "sequence_sha256": "3e9b4c5daa8b846777051fbdf97eff29f4a8b0ffb742ef2a8d5e69174b90b7e5"
+    }
+  ],
+  "overlapped_native_benchmark": false,
+  "medians": {
+    "before": 95.02825581199431,
+    "after": 24.238346436002757
+  }
+}
