@@ -1,0 +1,201 @@
+{
+  "format": "fbv3-jsmn-branch-control-v1",
+  "classification": "source-invariant explanation of a measured coverage plateau; not a formal proof",
+  "code_revision": "73af6bab747b561e3418357879125e41a963128e",
+  "source": {
+    "source_commit": "25647e692c7906b96ffd2b05ca54c097948e879c",
+    "source_dirty": false,
+    "source_repository": "zserge/jsmn",
+    "source_repository_url": "https://github.com/zserge/jsmn.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "d83e3ee0a51c33a35e5b66214e5136b596036b1d62b43748bd75d2fb4328c954",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "fixture": {
+    "format": "fbv3-context-ablation-v1",
+    "source_commit": "25647e692c7906b96ffd2b05ca54c097948e879c",
+    "source_content_sha256": "d83e3ee0a51c33a35e5b66214e5136b596036b1d62b43748bd75d2fb4328c954",
+    "harness_sha256": "0fa838023ed79de00f87db28482f6e5d5f8b90849f316689f74ed4a95fcfca23",
+    "binaries": {
+      "address": "e1e63d26a339a03ef83c96e00d951fdd5161d694703e949ea10a144716a4b921",
+      "coverage": "ded4406936aa2c1c1c6a54cc4a5f26efa441e83347d4087bee976870a3b72f97"
+    },
+    "initial_corpus": {
+      "array": "3918ee94a4ee6f13ef5763c05e9b67c3cf0c5584aaab77864199899dab690691",
+      "empty-object": "df5795fa87739e6371392c1419e05d0e936a7f16f5e60f5d0aa1c0de2dbed45d"
+    },
+    "duration_seconds": 300,
+    "whole_run_minutes": 8,
+    "repeats": 3,
+    "note": "All arms use the identical native-hook binary; absent context environment falls through to LLVMFuzzerMutate."
+  },
+  "original_result_sha256": "f179a44f4c9fad1a5b552a81c8d018b95d039876a95df06455f33c5fcc90e37c",
+  "source_file_sha256": "c04533e9181e1e33baceb0f55ac449b05145bb936e8c68cc77dfe0d8277514fb",
+  "profile_sha256": "2d84dd0a6128ef3e5bf3361b548b1c4136225691baad29da74f04192d2718139",
+  "export_sha256": "3953db2a25ca401b437bcb543a1a8bee95c56f26fd76562222ebaaf952b39793",
+  "export_file_sha256": "7fce6a558a651057d0382d8cc2778936ae702c45ceca442e6c90e9f09ae6c5f7",
+  "command": [
+    "/mnt/d/fbv3-research/ctxfuzz-20261210/jsmn-scheduler-ablation/context-1/lg/jsmn_parse/out/llvm/llvm-cov",
+    "export",
+    "-num-threads=1",
+    "-skip-expansions",
+    "-instr-profile=/mnt/d/fbv3-research/ctxfuzz-20261210/jsmn-scheduler-ablation/context-1/lg/jsmn_parse/coverage/profile-f0467a2abafd1354-ded4406936aa2c1c1c6a54cc4a5f26efa441e83347d4087bee976870a3b72f97.profdata",
+    "/mnt/d/fbv3-research/ctxfuzz-20261210/jsmn-scheduler-ablation/context-1/lg/jsmn_parse/out/coverage/jsmn_fuzz"
+  ],
+  "builds": {
+    "address": {
+      "binary_sha256": "e1e63d26a339a03ef83c96e00d951fdd5161d694703e949ea10a144716a4b921",
+      "build_log_sha256": "06de028dbdc25a3c272ab9e5d48fcc8edf8b91d7469528ab258d1445e4a01c9a",
+      "compile_command": "clang -O1 -fno-omit-frame-pointer -gline-tables-only -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion -Wno-error=deprecated-declarations -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=unknown-warning-option -Wno-error=vla-cxx-extension -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION -fsanitize=address -fsanitize-address-use-after-scope -fsanitize=fuzzer-no-link -I/src -o /out/jsmn_fuzz /src/fuzz/jsmn_fuzz.c -fsanitize=fuzzer"
+    },
+    "coverage": {
+      "binary_sha256": "ded4406936aa2c1c1c6a54cc4a5f26efa441e83347d4087bee976870a3b72f97",
+      "build_log_sha256": "85de76079fc5113aacefefd33ebb86656c08abf62643b4963c333295824bff9a",
+      "compile_command": "clang -O1 -fno-omit-frame-pointer -gline-tables-only -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion -Wno-error=deprecated-declarations -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=unknown-warning-option -Wno-error=vla-cxx-extension -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION -fprofile-instr-generate -fcoverage-mapping -pthread -Wl,--no-as-needed -Wl,-ldl -Wl,-lm -Wno-unused-command-line-argument -I/src -o /out/jsmn_fuzz /src/fuzz/jsmn_fuzz.c -fsanitize=fuzzer"
+    }
+  },
+  "measurement": {
+    "functions": 9,
+    "branches_total": 94,
+    "branches_covered": 88,
+    "uncovered": [
+      {
+        "start": [
+          339,
+          13
+        ],
+        "end": [
+          339,
+          31
+        ],
+        "side": "false",
+        "source_expression": "token->start != -1",
+        "source_expression_complete": true,
+        "true_count": 14292,
+        "false_count": 0,
+        "source_argument": "initialized token"
+      },
+      {
+        "start": [
+          354,
+          13
+        ],
+        "end": [
+          354,
+          31
+        ],
+        "side": "false",
+        "source_expression": "token->start != -1",
+        "source_expression_complete": true,
+        "true_count": 99741,
+        "false_count": 0,
+        "source_argument": "initialized token"
+      },
+      {
+        "start": [
+          367,
+          37
+        ],
+        "end": [
+          367,
+          51
+        ],
+        "side": "false",
+        "source_expression": "tokens != NULL",
+        "source_expression_complete": true,
+        "true_count": 6118,
+        "false_count": 0,
+        "source_argument": "null-token mode"
+      },
+      {
+        "start": [
+          388,
+          17
+        ],
+        "end": [
+          388,
+          38
+        ],
+        "side": "false",
+        "source_expression": "tokens[i].start != -1",
+        "source_expression_complete": true,
+        "true_count": 3753,
+        "false_count": 0,
+        "source_argument": "initialized token"
+      },
+      {
+        "start": [
+          430,
+          37
+        ],
+        "end": [
+          430,
+          51
+        ],
+        "side": "false",
+        "source_expression": "tokens != NULL",
+        "source_expression_complete": true,
+        "true_count": 17763,
+        "false_count": 0,
+        "source_argument": "null-token mode"
+      },
+      {
+        "start": [
+          446,
+          11
+        ],
+        "end": [
+          446,
+          32
+        ],
+        "side": "false",
+        "source_expression": "tokens[i].start != -1",
+        "source_expression_complete": true,
+        "true_count": 2165,
+        "false_count": 0,
+        "source_argument": "initialized token"
+      }
+    ]
+  },
+  "assumptions": {
+    "public_entry": "jsmn_init followed by jsmn_parse, as in the unchanged reviewed harness",
+    "build_mode": "JSMN_PARENT_LINKS and JSMN_STRICT are not defined by either retained compile command",
+    "ordinary_fuzzer_max_len": [
+      4096
+    ],
+    "largest_retained_corpus_input_bytes": 2920,
+    "harness_input_growth": "at most one doubling after PART; positions remain representable as int for these inputs",
+    "no_external_state_mutation": "token state is written only by the unchanged harness and library"
+  },
+  "source_arguments": {
+    "initialized token": {
+      "citations": [
+        "jsmn.h:107-118",
+        "jsmn.h:124-130",
+        "jsmn.h:168-184",
+        "jsmn.h:206-222",
+        "jsmn.h:286-309",
+        "jsmn.h:459-463"
+      ],
+      "reason": "Fresh token start begins at -1, but every successful allocation is filled with its nonnegative input position before any later traversal. Allocator failure does not advance toknext. The parser is initialized before each harness parse."
+    },
+    "null-token mode": {
+      "citations": [
+        "jsmn.h:168-171",
+        "jsmn.h:207-210",
+        "jsmn.h:286-291",
+        "jsmn.h:313-316",
+        "jsmn.h:375-377",
+        "jsmn.h:459-463"
+      ],
+      "reason": "With tokens NULL, initialized toknext stays zero and toksuper stays -1, including the colon assignment. Therefore the second operand tokens != NULL is not evaluated as false after toksuper != -1 succeeds."
+    }
+  },
+  "limitations": [
+    "This explanation covers the retained build and input/state assumptions.",
+    "It does not establish reachability for arbitrary externally modified parser/token state or very large input positions.",
+    "No branch is removed from reported coverage, and no finding is created."
+  ]
+}

@@ -27,6 +27,15 @@ This short comparison demonstrates no discovery or coverage benefit. The
 [machine-readable results](data/context-ablation-20261211.json) contain every
 repetition, its token usage, and the shared source, harness and binary hashes.
 
+A later [source-invariant control](data/jsmn-branch-feasibility-20261211.json)
+inspected a retained 172/178-branch run without rebuilding it. All six missing
+directions are false sides of short-circuit operands: four initialized-token
+checks and two NULL-token checks. The retained compiler commands, original
+harness, measured 4 KiB fuzzer limit, and source initialization paths explain
+why those sides are unavailable under this run's state and input assumptions.
+The exact LLVM counts, source expressions, and hashes are retained. Coverage
+still reports 172/178; this bounded source argument is not a formal proof.
+
 ## Real-defect check
 
 A separate blind run at FBv3 `dac25e0` found the actual
