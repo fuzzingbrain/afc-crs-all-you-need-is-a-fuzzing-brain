@@ -155,6 +155,17 @@ truncation. The [continuation data](data/yyjson-continuation-20261211.json) reta
 the unsuccessful provider run, per-run measurements, shared binary hashes, and
 both targeted diagnostics.
 
+A [reader follow-up](data/yyjson-reader-followup-20261211.json) at FBv3
+`fc56931` repeated the same 1,800-second continuation with the unchanged
+source and binaries. All nine Qwen4 sessions completed; six additional
+functions were analysed and all six hypotheses were rejected. Coverage rose
+from 119 to 121 functions and from 928 to 1,150 branches. The submitted
+context mutator completed ten trials, recorded four gains and 19 new measured
+features, and produced no crash. Five trials returned unchanged inputs. The
+combined implementation changes and continuing native fuzzing prevent an
+isolated effectiveness comparison. The verified report archive retains the
+exact inputs, mutator, coverage exports, and rejected hypotheses.
+
 A [storage control](data/coverage-storage-performance-20261211.json) replayed
 the same 1,328 retained yyjson inputs with disk and tmpfs profile directories;
 the complete LLVM exports were byte-identical. A later same-code comparison
