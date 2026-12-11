@@ -16,5 +16,27 @@
     "exit_code": 0,
     "stdout": "Windows PowerShell parser accepted the checked-out launcher",
     "stderr": ""
-  }
+  },
+  "execution_policies": [
+    {
+      "Scope": "MachinePolicy",
+      "ExecutionPolicy": "Undefined"
+    },
+    {
+      "Scope": "UserPolicy",
+      "ExecutionPolicy": "Undefined"
+    },
+    {
+      "Scope": "Process",
+      "ExecutionPolicy": "Undefined"
+    },
+    {
+      "Scope": "CurrentUser",
+      "ExecutionPolicy": "Undefined"
+    },
+    {
+      "Scope": "LocalMachine",
+      "ExecutionPolicy": "RemoteSigned"
+    }
+  ]
 }

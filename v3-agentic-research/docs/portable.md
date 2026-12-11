@@ -130,6 +130,10 @@ Use PowerShell 5.1 or newer. If your local script policy requires signed or
 trusted scripts, follow your organization's normal process for allowing the
 checked-out `fbv3.ps1`. The launcher preserves arguments containing spaces and
 maps Windows drive/UNC paths into the container workspace.
+Windows can treat a WSL UNC checkout as a remote script under
+[`RemoteSigned`](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
+Use the Bash launcher inside WSL, or run the PowerShell launcher from a checkout
+approved under your Windows script policy.
 
 ## Workspaces and persistent data
 
