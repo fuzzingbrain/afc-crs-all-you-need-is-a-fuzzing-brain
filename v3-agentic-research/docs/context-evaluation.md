@@ -262,8 +262,8 @@ The upstream JSON5 input `0.e42` reproduced an uninitialized read three times
 before the fix and exited cleanly three times after it. An agentless FBv3 scan
 preserved one distinct crash and exported a verified report bundle. A targeted
 context mutator independently reproduced the same fault from `0.e12`.
-This validates MSan execution and evidence delivery; strict triage remains
-pending, and it is not a blind discovery. The
+This validates MSan execution and evidence delivery; the supplied-input
+experiment is not a blind discovery. The
 [regression data](data/yyjson-msan-regression-20261211.json) also retain the
 earlier nonreproducing input and acceptance-check failures.
 
@@ -277,9 +277,18 @@ in 123.6 seconds and exported a verified bundle. Its comparison wrapper first
 failed because copying the source to a Windows-mounted filesystem changed
 executable permission bits. An independent comparison found identical bytes,
 paths, and links across all 934 entries; both exact hashes and the failure are
-retained. Strict triage is queued against this independently discovered input.
+retained.
 The same data also retain a real MSan worker pass after input/script integrity
 checks were added.
+
+[Strict Qwen triage](data/yyjson-msan-triage-20261211.json) of the discovered
+`0.E44` finished in 579 seconds. All four review sessions completed. Stable
+replay passed 3/3, and a separately built production application reproduced
+the defect through the public `yyjson_read` API. Security review classified
+it as `out_of_scope`: the retained plain GCC/Clang builds returned the correct
+value, so the evidence establishes a real undefined-behavior defect without
+a demonstrated production security consequence. The verified report keeps
+the reproducer and review evidence; reportable new vulnerabilities remain zero.
 
 A [source-identity performance control](data/source-fingerprint-performance-20261211.json)
 compared three alternating pairs on the unchanged Linux and Windows-mounted

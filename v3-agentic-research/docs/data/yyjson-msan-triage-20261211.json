@@ -1,0 +1,288 @@
+{
+  "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+  "exit_code": 0,
+  "elapsed_seconds": 579.0705987039983,
+  "original_result_sha256": "2dcf7658a80abd8619157bd53ab17a80c4e19e3d89876d74d7d60f748e7bb327",
+  "report_sha256": "53998702cafea2bf7c9c1b2058441a13e5e37080e197ac6adadb8446b5a0f19c",
+  "raw_archive_sha256": "b711667ec85ac7371ac8bff39500183e6d529193b3dcec70a27d9b245f2b2290",
+  "status": "completed",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "9693dff5f93a60a724e0df080350add1a509702ee91e689ebda6136647fcf660",
+    "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "64faecfbe534c75b352b24798bda9a738b6f45505ee90c0bb45f46b701d47935",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "sessions": {
+    "total": 4,
+    "by_backend": {
+      "local": 4
+    },
+    "by_role": {
+      "crash_auditor": 1,
+      "production_reviewer": 1,
+      "security_reviewer": 1,
+      "triager": 1
+    },
+    "by_status": {
+      "completed": 4
+    },
+    "agent_minutes": 9.1,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 53,
+        "request_seconds": 359.947,
+        "first_token_requests": 53,
+        "first_token_seconds": 17.49,
+        "measured_output_tokens": 46460,
+        "output_seconds": 359.947,
+        "server_generation_tokens": 46460,
+        "server_generation_seconds": 342.832,
+        "server_prompt_tokens": 61861,
+        "server_prompt_seconds": 14.943,
+        "end_to_end_tokens_per_second": 129.075,
+        "server_generation_tokens_per_second": 135.518,
+        "server_prompt_tokens_per_second": 4139.871,
+        "mean_first_token_seconds": 0.33
+      }
+    ],
+    "active": []
+  },
+  "distinct_bugs": 1,
+  "reportable_bugs": 0,
+  "format": "fbv3-known-defect-strict-triage-v1",
+  "classification": "Strict Qwen triage of independently discovered yyjson 0.E44; existing upstream defect, no demonstrated security consequence in tested production configurations.",
+  "finding": {
+    "id": "yyjson_msan-83e6aa02c47ea2f3",
+    "status": "out_of_scope",
+    "triage_state": "finished",
+    "input_sha256": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416",
+    "crash_class": "use-of-uninitialized-value",
+    "signatures": [
+      "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c"
+    ],
+    "basic_verified": true,
+    "production_verified": true,
+    "stable_replay": {
+      "passed": true,
+      "attempts": [
+        {
+          "attempt": 1,
+          "matched": true,
+          "exit_code": 1,
+          "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+          "top_frames": [
+            [
+              "read_num",
+              "yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "yyjson.c",
+              6290
+            ]
+          ]
+        },
+        {
+          "attempt": 2,
+          "matched": true,
+          "exit_code": 1,
+          "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+          "top_frames": [
+            [
+              "read_num",
+              "yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "yyjson.c",
+              6290
+            ]
+          ]
+        },
+        {
+          "attempt": 3,
+          "matched": true,
+          "exit_code": 1,
+          "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+          "top_frames": [
+            [
+              "read_num",
+              "yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "yyjson.c",
+              6290
+            ]
+          ]
+        }
+      ]
+    },
+    "upstream_lookup": {
+      "repository": "ibireme/yyjson",
+      "queries": [
+        "repo:ibireme/yyjson is:issue \"read_num\"",
+        "repo:ibireme/yyjson is:pr \"read_num\""
+      ],
+      "candidates": [
+        {
+          "url": "https://github.com/ibireme/yyjson/issues/229",
+          "title": "[FEAT] Optionally track in-document byte-spans for parsed values",
+          "state": "closed",
+          "verified_maintainer": false,
+          "updated_at": "2025-09-05T17:36:40Z",
+          "body_sha256": "acd4394eff3c5fcf15437e5f2de209412f5e497cb25e157e35d6ac523273d1e2"
+        }
+      ],
+      "error": ""
+    },
+    "existing_issue_gate": {
+      "matched": [],
+      "unresolved": []
+    },
+    "security_gate": {
+      "decision": "out_of_scope",
+      "reason": "Independent review establishes that the reproduced event is not security-relevant.",
+      "rules": [],
+      "unresolved_rules": [],
+      "assessment": {
+        "attacker_controlled": true,
+        "evidence": "The triggering bytes are fully attacker-controlled: any 5-byte document such as \"0.E44\" passed to yyjson_read with YYJSON_READ_JSON5 (or YYJSON_READ_ALLOW_EXT_NUMBER) reaches __builtin_clzll(0) at /src/src/yyjson.c:1990 via read_num (yyjson.c:4237). The caller-side prerequisite is that the application enables the JSON5/EXT_NUMBER flag while parsing untrusted data, which is the documented purpose of those flags (doc/API.md:441-497). No security proxy rules were active for this target (security_proxy.active_rules is empty), so scope rests on: attacker-controlled input, supported public entry point yyjson_read (yyjson.h:997), concrete demonstrated consequence of undefined behavior plus sanitizer-visible failure (MSan use-of-uninitialized-value at yyjson.c:4270; UBSan clz(0) at yyjson.c:1990), and the practical limit that a plain x86-64 build produced a numerically correct value (0.0) in the tested configuration, so no memory-corruption or wrong-value consequence was demonstrated.",
+        "rules": []
+      },
+      "inactive_rules": []
+    },
+    "reason": "Independent review establishes that the reproduced event is not security-relevant.",
+    "analysis": {
+      "verdict": "library_bug",
+      "title": "yyjson read_num: __builtin_clzll(0) UB for exponent numbers without significant digits (e.g. \"0.E44\") under YYJSON_READ_JSON5",
+      "root_cause": "read_num() assumes the significand is non-zero wherever u64_lz_bits() is used, but the YYJSON_READ_ALLOW_EXT_NUMBER extension (enabled by YYJSON_READ_JSON5) admits numbers whose integer and fraction parts contain no significant digits, e.g. \"0.E44\": the leading_dot branch at /src/src/yyjson.c:3918-3930 jumps to digi_exp_more (yyjson.c:4109) without ever assigning sig, so sig stays 0 (initialized at yyjson.c:3872). Fast path 1 only covers exp <= 22 (F64_POW10_MAX_EXACT_EXP, yyjson.c:1191, condition at yyjson.c:4158-4162); fast path 2 (yyjson.c:4178-4180) does not exclude sig == 0 and calls lz = u64_lz_bits(sig) at yyjson.c:4237, which executes __builtin_clzll(0) (yyjson.c:1990) - UB per the documented precondition at yyjson.c:1987. Under MSan the result is poisoned and detected at yyjson.c:4270:25; under UBSan the clz(0) call itself is flagged. The slow path repeats the same assumption (u64_lz_bits(fp.sig) near yyjson.c:4345).",
+      "impact": "A remote-supplied JSON document parsed with YYJSON_READ_JSON5 (or YYJSON_READ_ALLOW_EXT_NUMBER) can reach __builtin_clzll(0) UB in read_num. Demonstrated consequences: (1) MSan reports use-of-uninitialized-value at yyjson.c:4270 and UBSan reports clz(0) at yyjson.c:1990, so sanitizer-instrumented builds (common in CI/fuzzing of untrusted input) fail on attacker-chosen 5-byte input; (2) the UB is compiler-observable: with clzll(0) undefined, an optimizing compiler may assume sig != 0 and optimize surrounding logic unsoundly, and on platforms where the clz fallback is defined differently (e.g. MSVC _BitScanReverse64 with zero input leaves the output undefined per the branch at yyjson.c:1991-1996) the computed significand/exponent are architecture-dependent. In the plain x86-64 -O1 build tested, the parsed value happened to serialize as \"0.0\" (numerically correct), so no memory corruption or wrong-value was demonstrated there; the concrete demonstrated consequence is UB and sanitizer-visible failure, not memory safety. Practical limit: requires the application to enable YYJSON_READ_JSON5 or YYJSON_READ_ALLOW_EXT_NUMBER while parsing untrusted data, and an exponent > 22 on a number with zero significant digits (e.g. \"0.E44\", \"0.e300\")."
+    },
+    "production_replay": {
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "use-of-uninitialized-value",
+      "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+      "top_frames": [
+        [
+          "read_num",
+          "yyjson.c",
+          4270
+        ],
+        [
+          "read_root_single",
+          "yyjson.c",
+          5253
+        ],
+        [
+          "yyjson_read_opts",
+          "yyjson.c",
+          6290
+        ]
+      ]
+    },
+    "security_review": {
+      "decision": "not_security",
+      "observed_effect": "Under MemorySanitizer instrumentation the library aborts with use-of-uninitialized-value at yyjson.c:4270 (replay exit 1); under UBSan, \"passing zero to clz()\" at yyjson.c:1990. These are the only observed failures. I independently re-ran the exact trigger inputs (\"0.E44\", \"0.e300\", \"0.E-40\") against the unmodified /src source in plain (non-sanitized) builds with gcc -O0/-O1/-O2/-O3/-Os and clang -O0/-O2/-O3: every build parses the input, returns the numerically correct value 0.0 (re-serialized \"0.0\"), exits 0, with no crash, no memory-safety fault, and no wrong value. \".E5\" is rejected by the parser, and a control (\"1.23E4\" -> 12300.0) confirms normal behavior.",
+      "limitations": "The defect is genuine compiler-level undefined behavior (__builtin_clzll(0)) on an attacker-reachable path, and it is a real correctness bug worth fixing (guard sig==0 before the fast paths). However: (1) on x86-64, clzll(0) maps to hardware BSR which leaves the destination unchanged, and the surrounding arithmetic (sig1 = 0 << lz => 0; add==0 fails the `add + 1 > 1` branch) yields the correct value 0.0 in every plain gcc/clang build tested at all optimization levels \u2014 so no wrong-value, memory-corruption, invalid-access, or crash consequence is demonstrated in any supported production configuration; (2) the MSan abort and UBSan diagnostic are instrumentation-induced exits of sanitizer builds, which the review rules explicitly say must not be treated as a production availability impact; (3) a compiler could in principle optimize unsoundly around the UB, but that is speculative and no such miscompile was observed; (4) yyjson is a library with no in-tree server, so \"a sanitizer build of an application dies on a 5-byte input\" is not an evidenced availability impact of any deployed component. MSan's own origin line (\"ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking\") further indicates the poisoned value stems from modeling the UB builtin rather than a real uninitialized-memory read of attacker-visible data; no information-disclosure primitive exists. Unresolved: cross-compiler miscompilation risk remains theoretical.",
+      "checks": {
+        "attacker_control": {
+          "verdict": "pass",
+          "evidence": "The triggering bytes are fully attacker-chosen document content: '0.E44' (the 5-byte PoC emitted by generate_poc.py) takes the EXT_NUMBER branch leading_dot -> goto digi_exp_more (yyjson.c:3918-3924, 4109) with sig left at its initial 0 (yyjson.c:3872) and exp==44 > F64_POW10_MAX_EXACT_EXP=22 (yyjson.c:1191), so fast path 1 (yyjson.c:4158-4162) is skipped and fast path 2 (yyjson.c:4176-4180) is entered without excluding sig==0, reaching u64_lz_bits(sig) (yyjson.c:4237) = __builtin_clzll(0) (yyjson.c:1990).",
+          "citations": [
+            "/src/src/yyjson.c:3872",
+            "/src/src/yyjson.c:3921",
+            "/src/src/yyjson.c:3924",
+            "/src/src/yyjson.c:4109",
+            "/src/src/yyjson.c:4158",
+            "/src/src/yyjson.c:4176",
+            "/src/src/yyjson.c:4237",
+            "/src/src/yyjson.c:1990",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/generate_poc.py:4",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/app.c:24"
+          ]
+        },
+        "production_path": {
+          "verdict": "pass",
+          "evidence": "The fault is reached through supported production use: yyjson_read is the primary shipped public API (yyjson.h:997-1003) and YYJSON_READ_JSON5 / YYJSON_READ_ALLOW_EXT_NUMBER are shipped, documented, non-deprecated flags (yyjson.h:824-837). The production reproducer is a minimal app that reads the PoC file into a fully-initialized buffer and calls only yyjson_read(buf, rd, YYJSON_READ_JSON5) (bundle app.c:24), compiled against the unmodified /src/src/yyjson.c (bundle build.sh:4-6); the replay reproduced the exact MSan signature through yyjson_read_opts:6290 -> read_root_single:5253 -> read_num:4270. No internal APIs, no harness code, no contract violation.",
+          "citations": [
+            "/src/src/yyjson.h:997",
+            "/src/src/yyjson.h:1001",
+            "/src/src/yyjson.h:824",
+            "/src/src/yyjson.h:833",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/app.c:24",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/build.sh:4",
+            "/src/src/yyjson.c:6290",
+            "/src/src/yyjson.c:5253"
+          ]
+        },
+        "security_consequence": {
+          "verdict": "fail",
+          "evidence": "No concrete security consequence is demonstrated in supported production configurations. The only observed failures are sanitizer-instrumentation exits: the MSan use-of-uninitialized-value report at yyjson.c:4270 and the UBSan clz(0) diagnostic at yyjson.c:1990 \u2014 per review rules these instrumented aborts are not themselves a production impact, and MSan's own origin line says 'invalid (0). Might be a bug in MemorySanitizer origin tracking'. I independently compiled the unmodified /src/src/yyjson.c into plain (non-sanitized) drivers and ran the trigger inputs: gcc -O0/-O1/-O2/-O3/-Os and clang -O0/-O2/-O3 all parse '0.E44', '0.e300' and '0.E-40' returning the numerically correct 0.0 with exit code 0 \u2014 no crash, no memory error, no wrong value, no disclosure primitive. There is no invalid allocation, memory access, or availability failure of any non-instrumented process; yyjson is a library with no in-tree server component, so no deployed availability impact exists to claim.",
+          "citations": [
+            "/src/src/yyjson.c:1987",
+            "/src/src/yyjson.c:1990",
+            "/src/src/yyjson.c:4270",
+            "/src/src/yyjson.c:3918",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/build.sh:4",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/app.c:24"
+          ]
+        },
+        "feasibility": {
+          "verdict": "pass",
+          "evidence": "The attack scenario itself (attacker-chosen document bytes reaching the UB via the documented public API) is feasible and was reproduced: the saved production reproducer replays with matched=true and the exact reported signature, and my independent probes confirmed the same code path executes on plain builds (correct result, but clzll(0) still executed). The prerequisite \u2014 an application enabling YYJSON_READ_JSON5/EXT_NUMBER while parsing untrusted data \u2014 is exactly the documented purpose of those flags, so the path is realistic. Feasibility passes for reaching the UB; the failing security_consequence check is what defeats the impact claim.",
+          "citations": [
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/app.c:24",
+            "/ws/state/yyjson_msan-83e6aa02c47ea2f3-production-8308147e/generate_poc.py:4",
+            "/src/src/yyjson.h:824",
+            "/src/src/yyjson.c:4237"
+          ]
+        }
+      },
+      "bundle_sha256": "a415a57bd5d4f1c0e5e957415f8d784692848948c4922157b6065504b3c2ae49",
+      "input_sha256": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416"
+    }
+  }
+}
