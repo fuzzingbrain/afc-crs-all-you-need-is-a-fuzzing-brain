@@ -1,11 +1,12 @@
 {
   "classification": "requirement-by-requirement final acceptance of the authorized eight-hour local integration work",
-  "observed_utc": "2026-12-11T12:45:09.171032+00:00",
+  "audit_procedure_sha256": "b8727adad3f3c8886ed50d5e83707f0adde6dbdcaad698a91dc878feb8f9dfdb",
+  "observed_utc": "2026-12-11T12:47:51.033586+00:00",
   "authorized_window_utc": [
     "2026-12-11T04:50:24Z",
     "2026-12-11T12:50:24Z"
   ],
-  "audited_head": "4fdbad544b35f4447d288f7ec366bbf2f721cfa3",
+  "audited_head": "d435bf2f9865f5b75a5e35e012664c9be2e0ed29",
   "source_code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
   "deployed_image": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
   "existing_model_service": {
@@ -133,6 +134,7 @@
     "production_matched": true,
     "upstream_fix_clean_runs": 3,
     "known_issue_submission_held": true,
+    "submission_export_held": true,
     "nonroot_host_owned_files": 8195,
     "evidence_archive_sha256": "fe948beaf24b778f37c2c29cc9a681a01d6f489cc6d3437da9f00a2337564e14"
   },
@@ -188,8 +190,8 @@
       "remaining_owned_containers": 0
     }
   ],
-  "validated_evidence_documents": 58,
-  "audited_commits": 197,
+  "validated_evidence_documents": 60,
+  "audited_commits": 200,
   "author": "OwenSanzas <zesheng@tamu.edu>",
   "remaining_limits": [
     "Full automatic recursive CtxFuzz orchestration is not implemented.",
@@ -197,6 +199,5 @@
     "Kimi and MiniMax need acceptance against actual user-provided endpoints.",
     "The comparisons do not establish a discovery advantage or model-quality parity.",
     "Fuzzing and targeted branch witnesses are not formal verification."
-  ],
-  "audit_procedure_sha256": "bd72e74781fe98b0eb438fb2a6cf2b58a51a6b69707b842f152d22a9a86385ad"
+  ]
 }
