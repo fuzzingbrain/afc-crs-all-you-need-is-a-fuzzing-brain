@@ -52,6 +52,25 @@ increased measured coverage from 112 to 115 of 579 functions and from 657 to
 839 of 3,068 branches. It found no crash and produced no runtime mutator.
 Longer continuation runs are needed to assess this larger target.
 
+## Native scheduling cost
+
+The same pinned jsmn source and reviewed harness were compiled with Clang 18
+and ASan/libFuzzer. Each version executed 500,000 inputs with five fixed random
+seeds; ordinary/context-enabled arms rotated order on one CPU. An identical-code
+control measured timing noise. A separate control removed scheduling-code
+coverage instrumentation before comparing the bounded seed cache.
+
+| Implementation | Context-enabled median executions/s | Ordinary median executions/s |
+| --- | ---: | ---: |
+| Uncached, scheduling coverage disabled | 260,958 | 153,015 |
+| Cached, scheduling coverage disabled | 329,913 | 155,375 |
+
+The cache improved the context-enabled median by about 26% in this workload.
+Each matched random seed saved 0.40–0.45 seconds per 500,000 executions. This is
+a scheduling-cost measurement, not evidence of better bug discovery. The
+[full timing data](data/native-scheduling-performance-20261211.json) preserve
+all controls, compiler identity, source/binary hashes, and individual runs.
+
 For a fresh deployment, use the pinned commands in
 [local-model acceptance](local-models.md#check-real-discovery-and-delivery).
 Enable the feature with `--set directed.context_guidance=true` and retain
