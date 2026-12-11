@@ -259,10 +259,14 @@ class RuntimeGuidance:
         output = work / "output.bin"
         phase = "mutator_runner"
         try:
+            evidence_deadline = time.monotonic() + max(0,self._left())
+            parent_path = self.store.verified_input(parent["hash"], deadline=evidence_deadline)
             proc = self.ws.exec(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", self.ws.to_container(script),
-                self.ws.to_container(self.store.input_path(parent["hash"])), self.ws.to_container(output)],
+                self.ws.to_container(parent_path), self.ws.to_container(output)],
                 timeout=max(1, min(12, int(self._left()))),
                 env={"PYTHONHASHSEED": "0", "PYTHONPATH": "", "PYTHONHOME": ""})
+            self.store.verified_input(parent["hash"], deadline=evidence_deadline)
+            self.store.mutator_script(mutator["id"])
             try:
                 report = json.loads(proc.stdout.decode().strip().splitlines()[-1])
                 if not isinstance(report, dict):
@@ -289,12 +293,13 @@ class RuntimeGuidance:
                 "runtime_sha256":self.manifest.get("sanitizer_runtime_sha256", ""),
                 "deadline":deadline, "label":"sanitizer"}
             runtime = verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
-            input_path = self.ws.to_container(self.store.input_path(child))
+            input_path = self.ws.to_container(self.store.verified_input(child, deadline=deadline))
             argv = [target, input_path] if self.afl_target else [target, "-runs=1", input_path]
             proc = self.ws.exec(argv,
                 timeout=remaining_timeout(self.run.cfg.per_input_timeout_s+5,deadline),
                 env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
             verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
+            self.store.verified_input(child, deadline=deadline)
             result["sanitizer_runtime"] = runtime
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)

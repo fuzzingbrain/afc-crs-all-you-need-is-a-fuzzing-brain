@@ -399,6 +399,14 @@ class ContextStore:
             raise ValueError("expected a full SHA-256 input identity")
         return self.root / "inputs" / sha
 
+    def verified_input(self, sha: str, *, deadline=None) -> Path:
+        from fbv3.triage import sha256
+        path = self.input_path(sha)
+        if (path.parent.is_symlink() or path.is_symlink() or not path.is_file()
+                or sha256(path, deadline=deadline) != sha):
+            raise ValueError("saved context input was modified")
+        return path
+
     def stage_input(self, data: bytes) -> str:
         if len(data) > MAX_INPUT:
             raise ValueError("input exceeds the measurement limit")
@@ -411,8 +419,7 @@ class ContextStore:
             try:
                 os.link(temporary, path)
             except FileExistsError:
-                if file_digest(path) != sha:
-                    raise ValueError("saved input digest mismatch")
+                self.verified_input(sha)
         finally:
             Path(temporary).unlink(missing_ok=True)
         return sha

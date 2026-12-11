@@ -1345,6 +1345,45 @@ def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp
         store.mutator(key)
 
 
+@pytest.mark.parametrize("changed", ["parent_before", "parent_during", "script_during", "child_during"])
+def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, changed):
+    from fbv3.directed.guidance import RuntimeGuidance
+    binary=tmp_path/"out/address/fuzz"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"unchanged executable")
+    manifest={"sanitizer_sha256":digest(binary.read_bytes())}
+    store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent=store.add_seed(b"input",measurement())
+    context=store.add_context({"location":{"file":"a.c","line":2}})
+    key=store.add_mutator(context,{"code":"def mutate(seed): return seed + b'!'"})
+    (tmp_path/"coverage").mkdir()
+    calls=[]
+    def execute(argv, **kwargs):
+        calls.append(argv)
+        if argv[0]=="python3":
+            Path(argv[-1]).write_bytes(b"input!")
+            if changed=="parent_during":Path(argv[-2]).write_bytes(b"other input")
+            if changed=="script_during":Path(argv[-3]).write_text("def mutate(seed): return b'other'")
+            return subprocess.CompletedProcess(argv,0,b'{"ok":true}',b'')
+        store.input_path(digest(b"input!")).write_bytes(b"different executed input")
+        return subprocess.CompletedProcess(argv,1,b'',b'ERROR: AddressSanitizer: heap-buffer-overflow')
+    worker=RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws=SimpleNamespace(path=lambda value:tmp_path/value,to_container=str,
+        to_host=lambda value:tmp_path/value.removeprefix("/ws/"),exec=execute)
+    worker.store,worker.manifest,worker.afl_target=store,manifest,False
+    worker._left=lambda:100
+    worker.run=SimpleNamespace(lg=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
+        _monitor=SimpleNamespace(handle=lambda *args,**kwargs:pytest.fail("changed input promoted a crash")))
+    if changed=="parent_before":store.input_path(parent).write_bytes(b"other input")
+    result=worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
+    assert result["error_kind"]=="infrastructure" and "crashed" not in result
+    assert result["phase"]==("sanitizer_replay" if changed=="child_during" else "mutator_runner")
+    assert len(calls)==(0 if changed=="parent_before" else 2 if changed=="child_during" else 1)
+    store.record_attempt(key,parent,result)
+    assert store.summary()["infrastructure_errors"]==1 and store.summary()["attempts"]==0
+
+
 @pytest.mark.parametrize("code,stderr,phase", [
     (124, b"[timeout]", "sanitizer_replay"),
     (127, b"command not found", "sanitizer_replay"),

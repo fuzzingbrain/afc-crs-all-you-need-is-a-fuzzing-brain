@@ -212,9 +212,7 @@ def preflight_mutator(server, store, context_id, code):
     sha = context.get("seed_sha256", "")
     if not sha or store.seed(sha) is None:
         raise ValueError("mutator context needs a measured evidence input")
-    source = store.input_path(sha)
-    if source.is_symlink() or not source.is_file() or file_digest(source) != sha:
-        raise ValueError("saved context input was modified")
+    source = store.verified_input(sha)
     script = store.root / "preflight" / (digest(code.encode()) + ".py")
     script.parent.mkdir(exist_ok=True)
     if script.parent.is_symlink() or not script.parent.resolve().is_relative_to(store.root):
