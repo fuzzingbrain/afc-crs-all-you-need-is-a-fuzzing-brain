@@ -5,12 +5,15 @@ from __future__ import annotations
 import ipaddress
 import json
 import math
+import os
 import re
 import secrets
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from fbv3.runtime.auth import LOCAL_API_KEY_ENV
 
 
 def validate_url(value: str) -> str:
@@ -58,10 +61,35 @@ class LocalAPIError(RuntimeError):
             r"request \(\d+ tokens\) exceeds the available context size \(\d+ tokens\))", message))
 
 
+def _api_key() -> str:
+    key = os.environ.get(LOCAL_API_KEY_ENV, "")
+    if any(ord(char) < 33 or ord(char) > 126 for char in key):
+        from fbv3.config import ConfigError
+        raise ConfigError(f"{LOCAL_API_KEY_ENV} must contain only visible ASCII characters")
+    return key
+
+
+def _redact(value, key: str):
+    """Prevent a service echoing its credential into saved model evidence."""
+    if not key:
+        return value
+    if isinstance(value, str):
+        return value.replace(key, "[REDACTED]")
+    if isinstance(value, dict):
+        return {_redact(k, key): _redact(v, key) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(item, key) for item in value]
+    return value
+
+
 def open_request(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60):
     url = validate_url(base_url) + "/" + route.lstrip("/")
+    key = _api_key()
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None,
-                                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+                                     headers=headers)
     # A configured system proxy must never receive local source or evidence.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
@@ -69,15 +97,17 @@ def open_request(base_url: str, route: str, payload: dict | None = None, *, time
     except urllib.error.HTTPError as exc:
         detail = exc.read(16000).decode(errors="replace")
         try:
-            value = json.loads(detail)
+            value = _redact(json.loads(detail), key)
+            detail = json.dumps(value)
         except ValueError:
             value = {}
-        raise LocalAPIError(exc.code, f"local model HTTP {exc.code}: {detail}", value if isinstance(value, dict) else {}) from exc
+            detail = _redact(detail, key)
+        raise LocalAPIError(exc.code, f"local model HTTP {exc.code}: {detail}", value if isinstance(value, dict) else {}) from None
 
 
 def request_json(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60) -> dict:
     with open_request(base_url, route, payload, timeout=timeout) as response:
-        value = json.load(response)
+        value = _redact(json.load(response), _api_key())
     if not isinstance(value, dict):
         raise RuntimeError("local model returned a non-object response")
     return value
@@ -115,6 +145,7 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
     started = time.monotonic()
     finish, usage, last_progress, chunks, pending = "", {}, started, 0, ""
     first_token, timings = None, {}
+    credential = _api_key()
     with open_request(base, "chat/completions", {**payload, "stream": True,
                       "stream_options": {"include_usage": True}}, timeout=timeout) as response:
         for raw in response:
@@ -125,7 +156,7 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
                 break
             if not line:
                 continue
-            data = json.loads(line)
+            data = _redact(json.loads(line), credential)
             if on_delta:
                 on_delta(data)
             if data.get("error"):

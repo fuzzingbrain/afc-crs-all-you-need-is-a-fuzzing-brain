@@ -32,7 +32,10 @@ def deadline_scope(deadline):
     finally:
         _DEADLINE.reset(token)
 
+LOCAL_API_KEY_ENV = "FBV3_LOCAL_API_KEY"
+
 API_ENV_VARS = (
+    LOCAL_API_KEY_ENV,
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_BASE_URL",
@@ -63,6 +66,15 @@ def scrubbed_env(base: dict[str, str] | None = None) -> dict[str, str]:
     for name in list(env):
         if name.startswith("CLAUDE_CODE_") or name.startswith("CLAUDECODE"):
             env.pop(name, None)
+    return env
+
+
+def agent_env(backend: str, base: dict[str, str] | None = None) -> dict[str, str]:
+    """Only the local HTTP worker receives the existing model's credential."""
+    source = os.environ if base is None else base
+    env = scrubbed_env(source)
+    if backend == "local" and source.get(LOCAL_API_KEY_ENV):
+        env[LOCAL_API_KEY_ENV] = source[LOCAL_API_KEY_ENV]
     return env
 
 

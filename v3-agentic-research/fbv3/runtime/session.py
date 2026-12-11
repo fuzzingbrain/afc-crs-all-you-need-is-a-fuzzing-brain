@@ -225,7 +225,8 @@ class Session:
             raise ValueError(f"unknown backend {self.backend!r}")
         (self.dir / "cmd.json").write_text(json.dumps(
             {"backend": self.backend, "argv": argv, "cwd": str(self.dir / "work"),
-             "env_removed": list(auth.API_ENV_VARS)}, indent=2) + "\n")
+             "env_removed": [name for name in auth.API_ENV_VARS
+                             if self.backend != "local" or name != auth.LOCAL_API_KEY_ENV]}, indent=2) + "\n")
         started = time.monotonic()
         result = self._spawn(argv)
         result.duration_s = round(time.monotonic() - started, 2)
@@ -237,7 +238,7 @@ class Session:
         res = SessionResult(self.session_id, self.role, self.backend, "error")
         try:
             proc = subprocess.Popen(
-                argv, cwd=str(self.dir / "work"), env=auth.scrubbed_env(),
+                argv, cwd=str(self.dir / "work"), env=auth.agent_env(self.backend),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                 text=True, bufsize=1, start_new_session=True,
             )

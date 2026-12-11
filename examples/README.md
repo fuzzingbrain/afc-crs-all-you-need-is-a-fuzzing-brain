@@ -40,6 +40,7 @@ fbv3 verify-bundle runs/jsmn-local.tar.gz
 For Kimi or MiniMax, change the URL and model ID; the workflow stays the same.
 For example: `moonshotai/Kimi-K2.6` or `MiniMaxAI/MiniMax-M2.5`.
 Custom aliases can use `--local-family qwen|kimi|minimax`.
+If the service requires Bearer authentication, set `FBV3_LOCAL_API_KEY`.
 See [connection settings](../v3-agentic-research/docs/local-models.md) for
 reasoning options, local forwarding, and Docker/PowerShell usage.
 

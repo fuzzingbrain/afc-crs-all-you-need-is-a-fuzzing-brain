@@ -12,7 +12,7 @@ import pytest
 
 from fbv3.cli import build_parser, task_from_args
 from fbv3.config import ConfigError, LocalModelConfig
-from fbv3.runtime.local_api import check_local, validate_url
+from fbv3.runtime.local_api import LocalAPIError, check_local, request_json, validate_url
 from fbv3.runtime.session import Session
 
 RESEARCH = ("The public parse API accepts a byte buffer and its explicit length. "
@@ -22,7 +22,10 @@ RESEARCH = ("The public parse API accepts a byte buffer and its explicit length.
 
 @pytest.fixture
 def model_server():
-    requests = []
+    class Requests(list):
+        required_token = ""
+
+    requests = Requests()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -36,7 +39,18 @@ def model_server():
             self.end_headers()
             self.wfile.write(body)
 
+        def authorized(self):
+            if requests.required_token and self.headers.get("Authorization") != "Bearer " + requests.required_token:
+                self.send_json({"error": {"message": "Invalid credential: " + self.headers.get("Authorization", "")}}, 401)
+                return False
+            return True
+
         def do_GET(self):
+            if not self.authorized():
+                return
+            if self.path == "/v1/echo-error":
+                self.send_json({"error": {"message": self.headers.get("Authorization", "")}}, 400)
+                return
             if self.path == "/props":
                 self.send_json({"default_generation_settings": {"n_ctx": 16384}, "build_info": "local-test-build"})
                 return
@@ -44,6 +58,8 @@ def model_server():
             self.send_json({"data": [{"id": "test-local-model"}]})
 
         def do_POST(self):
+            if not self.authorized():
+                return
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             history = any("HISTORY_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
             server_context = any("SERVER_CONTEXT_TEST" in str(m.get("content", "")) for m in body.get("messages", []))
@@ -160,6 +176,43 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     assert exchanges[0]["tools"][0]["function"]["parameters"]["additionalProperties"] is False
     assert "FBv3 accepted submit_report" in result.final_text
     assert os.path.isfile(session.dir / "trajectory.jsonl")
+
+
+def test_authenticated_local_service_works_without_saving_the_key(tmp_path, model_server, monkeypatch):
+    url, requests = model_server
+    credential = 'local-test-secret-"escaped"'
+    requests.required_token = credential
+    monkeypatch.delenv("FBV3_LOCAL_API_KEY", raising=False)
+    with pytest.raises(LocalAPIError) as rejected:
+        request_json(url, "models")
+    assert rejected.value.status == 401
+    monkeypatch.setenv("FBV3_LOCAL_API_KEY", credential)
+    cfg = LocalModelConfig(base_url=url)
+    assert "tool calling verified" in check_local(cfg)
+    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Research the public API.", task_prompt="Submit the report.",
+                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(cfg), timeout_s=30, max_turns=1)
+    result = session.run()
+    assert result.status == "completed", result.error
+    assert (result.out_dir / "report.md").read_text() == RESEARCH
+    with pytest.raises(LocalAPIError) as echoed:
+        request_json(url, "echo-error")
+    assert echoed.value.details == {"error": {"message": "Bearer [REDACTED]"}}
+    assert credential not in str(echoed.value)
+    for path in session.dir.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            data = path.read_bytes()
+            assert credential.encode() not in data, path
+            assert json.dumps(credential)[1:-1].encode() not in data, path
+
+
+@pytest.mark.parametrize("credential", ["newline\r\nInjected: value", "a b", "a\t", "密码"])
+def test_invalid_local_credentials_are_rejected_without_disclosure(monkeypatch, credential):
+    monkeypatch.setenv("FBV3_LOCAL_API_KEY", credential)
+    with pytest.raises(ConfigError) as exc:
+        request_json("http://127.0.0.1:1/v1", "models")
+    assert str(exc.value) == "FBV3_LOCAL_API_KEY must contain only visible ASCII characters"
 
 
 def test_nonterminal_submission_returns_the_real_tool_result_to_the_model(tmp_path, model_server):

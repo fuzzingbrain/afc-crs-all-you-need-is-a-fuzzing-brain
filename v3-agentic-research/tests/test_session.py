@@ -131,6 +131,14 @@ def test_every_api_key_variable_is_removed(monkeypatch):
     assert env["PATH"] == "/usr/bin"  # the rest of the environment survives
 
 
+def test_only_the_local_agent_receives_the_local_service_key():
+    base = {name: "secret" for name in auth.API_ENV_VARS}
+    base["PATH"] = "/usr/bin"
+    assert auth.agent_env("local", base) == {"PATH": "/usr/bin", auth.LOCAL_API_KEY_ENV: "secret"}
+    for backend in ("claude", "codex"):
+        assert auth.agent_env(backend, base) == {"PATH": "/usr/bin"}
+
+
 def test_an_api_key_in_a_claude_session_is_an_auth_error():
     assert auth.claude_init_error({"apiKeySource": "ANTHROPIC_API_KEY"})
     assert auth.claude_init_error({"apiKeySource": "none"}) == ""

@@ -208,7 +208,7 @@ if ($action -eq 'import-login') {
     exit $result
 }
 $execArgs = @('exec')
-foreach ($localName in @('FBV3_LOCAL_URL', 'FBV3_LOCAL_MODEL')) {
+foreach ($localName in @('FBV3_LOCAL_URL', 'FBV3_LOCAL_MODEL', 'FBV3_LOCAL_API_KEY')) {
     if ([Environment]::GetEnvironmentVariable($localName)) { $execArgs += @('--env', $localName) }
 }
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }

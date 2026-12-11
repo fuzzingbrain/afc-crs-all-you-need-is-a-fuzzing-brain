@@ -180,6 +180,7 @@ if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
 policy_env=()
 [[ -z "${FBV3_LOCAL_URL:-}" ]] || policy_env+=(--env FBV3_LOCAL_URL)
 [[ -z "${FBV3_LOCAL_MODEL:-}" ]] || policy_env+=(--env FBV3_LOCAL_MODEL)
+[[ -z "${FBV3_LOCAL_API_KEY:-}" ]] || policy_env+=(--env FBV3_LOCAL_API_KEY)
 case "$action" in
     scan|run|check|triage|feedback|sync-feedback|policy|resume)
         [[ -z "${GH_TOKEN:-}" ]] || policy_env+=(--env GH_TOKEN)

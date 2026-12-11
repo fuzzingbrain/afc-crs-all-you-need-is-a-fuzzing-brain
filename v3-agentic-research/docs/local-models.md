@@ -45,6 +45,10 @@ When the server advertises several models, add `--local-model ID` using an ID
 from `/v1/models`. You can also set `FBV3_LOCAL_URL` and `FBV3_LOCAL_MODEL` in
 your environment.
 
+For a service requiring Bearer authentication, set `FBV3_LOCAL_API_KEY` in the
+same shell before running FBv3. It is passed only to the local HTTP worker;
+saved tasks, reports, CLI agents, and build/fuzzing tools do not receive it.
+
 The Docker toolbox reaches a host service through `host.docker.internal`.
 Configure your existing inference server to listen on an interface reachable
 from Docker. On Linux with Docker Engine, inspect the host gateway with:
