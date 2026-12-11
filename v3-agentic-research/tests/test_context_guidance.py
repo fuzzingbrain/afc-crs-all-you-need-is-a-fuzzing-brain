@@ -1407,6 +1407,63 @@ def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
     assert measured[-1] == b"3" and len(measured) == 5
 
 
+def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_path, monkeypatch):
+    from fbv3.directed import guidance
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    for number in range(96):
+        (corpus / str(number)).write_bytes(str(number).encode())
+    actual_scandir, visits, scans = os.scandir, [], []
+    class TrackedScan:
+        def __init__(self, path):
+            self.iterator, self.closed = actual_scandir(path), False
+            scans.append(self)
+        def __next__(self):
+            entry = next(self.iterator)
+            visits.append(entry.name)
+            return entry
+        def close(self):
+            self.closed = True
+            self.iterator.close()
+    monkeypatch.setattr(guidance.os,"scandir",TrackedScan)
+    worker = guidance.RuntimeGuidance.__new__(guidance.RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=96))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    measured = []
+    worker.measure = measured.append
+    worker._left = lambda:0 if len(visits)>=32 else 100
+    worker._sample()
+    assert len(visits)==32 and not measured and len(scans)==1 and not scans[0].closed
+    worker._left = lambda:100
+    worker._sample()
+    assert len(scans)==1 and scans[0].closed and worker._sample_scan is None
+    assert len(visits)==len(set(visits))==96
+    assert set(measured)=={str(number).encode() for number in range(96)}
+    assert not worker._sample_candidates and worker._measurement_errors==0
+
+
+def test_stopping_context_worker_closes_a_partial_directory_scan(tmp_path):
+    import threading
+    from fbv3.directed.guidance import RuntimeGuidance
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    for number in range(40):
+        (corpus / str(number)).write_bytes(b"input")
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    worker._left = lambda:0
+    worker._sample()
+    scan = worker._sample_scan
+    assert scan is not None
+    worker.stop, worker.thread = threading.Event(), None
+    worker.stop_work()
+    assert worker.stop.is_set() and worker._sample_scan is None
+    assert next(scan,None) is None
+
+
 @pytest.mark.parametrize("share,pause", [(0.1,90), (0.25,30), (1.0,15)])
 def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share, pause):
     from fbv3.directed.guidance import RuntimeGuidance

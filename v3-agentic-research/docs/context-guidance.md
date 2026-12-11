@@ -72,8 +72,10 @@ statistics against the retained completed attempts, and recompute claimed
 target-line transitions from both measured inputs.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
-the directed stage's wall time (default `0.1`). Exact-input LLVM replay uses one
-separately capped container per target, pinned to the running workspace image,
+the directed stage's wall time (default `0.1`). Corpus enumeration pauses near
+a slice's deadline and resumes the same directory iterator on the next pass,
+preserving progress on slow mounted filesystems. Exact-input LLVM replay uses
+one separately capped container per target, pinned to the running workspace image,
 so a long corpus export cannot consume the agent's measurement deadline. Its
 source and runtime mounts are read-only. Temporary measurement/replay failures retain their inputs
 and retry up to three times; they do not count as broken mutator code.

@@ -107,6 +107,8 @@ class RuntimeGuidance:
         self._measurement_retries: dict[str, tuple] = {}
         self._measurement_errors = 0
         self._sample_newest = True
+        self._sample_scan = None
+        self._sample_candidates = {}
         self._random = random.Random(0)
         self._seconds = 0.0
         self._error = ""
@@ -121,6 +123,10 @@ class RuntimeGuidance:
         self.stop.set()
         if self.thread:
             self.thread.join()
+        scan = getattr(self, "_sample_scan", None)
+        if scan is not None:
+            scan.close()
+            self._sample_scan = None
 
     def finish(self):
         self.stop_work()
@@ -210,9 +216,27 @@ class RuntimeGuidance:
 
     def _sample(self):
         corpus = self.ws.path("fuzz/global/corpus")
-        candidates = []
-        with os.scandir(corpus) as entries:
-            for entry in entries:
+        candidates = getattr(self, "_sample_candidates", None)
+        if candidates is None:
+            candidates = self._sample_candidates = {}
+        entries = getattr(self, "_sample_scan", None)
+        if entries is None:
+            entries = self._sample_scan = os.scandir(corpus)
+        scanned = 0
+        try:
+            while True:
+                # Resume this same iterator next slice so a slow mounted
+                # filesystem cannot exhaust the whole stage, and later
+                # directory entries still advance instead of starving.
+                if scanned and scanned % 32 == 0 and self._left() < 10:
+                    break
+                try:
+                    entry = next(entries)
+                except StopIteration:
+                    entries.close()
+                    self._sample_scan = None
+                    break
+                scanned += 1
                 try:
                     info = entry.stat(follow_symlinks=False)
                 except OSError:
@@ -224,13 +248,18 @@ class RuntimeGuidance:
                 if retry and retry[0] == stamp and (retry[1] >= INFRASTRUCTURE_RETRIES or retry[2] > time.monotonic()):
                     continue
                 if info.st_size <= MAX_INPUT and self._seen.get(entry.name) != stamp:
-                    candidates.append((info.st_mtime_ns, entry.name, stamp))
-        pending = deque(sorted(candidates))
+                    candidates[entry.name] = (info.st_mtime_ns, entry.name, stamp)
+        except BaseException:
+            entries.close()
+            self._sample_scan = None
+            raise
+        pending = deque(sorted(candidates.values()))
         for _ in range(min(len(pending), self.run.cfg.context_seed_batch)):
             if self._left() < 5:
                 break
             newest = getattr(self, "_sample_newest", True)
             _, name, stamp = pending.pop() if newest else pending.popleft()
+            candidates.pop(name, None)
             self._sample_newest = not newest
             try:
                 self.measure(_corpus_bytes(corpus / name))
