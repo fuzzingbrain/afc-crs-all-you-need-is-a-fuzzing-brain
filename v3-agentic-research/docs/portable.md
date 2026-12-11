@@ -183,6 +183,8 @@ If the report lists raw inputs awaiting replay, run
 `collect-crashes RUN_DIR --budget 20` first. It also recovers the final crash
 files left by stopped fuzzers and agent sessions, verifies the saved runtime,
 and creates pending finding packages without requiring an agent login.
+Add `--workers 4` to replay up to four inputs concurrently (default 1, maximum 8).
+The saved resource profile still limits each container.
 Collection reports attempted and completed replays separately. A remaining or
 interrupted replay produces a nonzero exit status; rerunning the command resumes
 from preserved evidence. The live page shows completion counts during collection.

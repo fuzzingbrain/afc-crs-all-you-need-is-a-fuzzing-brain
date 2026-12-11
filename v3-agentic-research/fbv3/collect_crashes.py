@@ -8,6 +8,9 @@ import logging
 import signal
 import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 from fbv3 import crash_inputs, report
@@ -20,13 +23,84 @@ from fbv3.store import Store
 logger = logging.getLogger(__name__)
 
 
-def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False) -> dict:
+def _check_input(artifact: Path, record: dict) -> None:
+    if artifact.is_symlink():
+        raise ConfigError(f"saved raw crash input changed: {artifact.name}")
+    with artifact.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != artifact.stem or digest != record.get("sha256"):
+        raise ConfigError(f"saved raw crash input changed: {artifact.name}")
+
+
+class _ReplayStop:
+    def __init__(self, stopped):
+        self.stopped = stopped
+        self.abort = threading.Event()
+
+    def is_set(self):
+        return self.abort.is_set() or self.stopped.is_set()
+
+    def set(self):
+        self.stopped.set()
+
+
+def _replays(pending, *, monitor, workers, deadline, stopped):
+    """Bound outstanding containers; yield their results in input order."""
+    from fbv3.fuzz.fuzzer import reproduce
+    cancellation = _ReplayStop(stopped)
+
+    def run(item):
+        artifact, record = item
+        try:
+            remaining_timeout(1, deadline, cancellation)
+            _check_input(artifact, record)
+            timeout = remaining_timeout(120, deadline, cancellation)
+        except BudgetExpired:
+            return None
+        return reproduce(image=monitor.image, build_out=monitor.build_out, binary=monitor.binary,
+                         artifact=artifact, afl=monitor.afl, run_id=monitor.run_id,
+                         timeout_s=timeout, stopped=cancellation)
+
+    if workers == 1:
+        for item in pending:
+            result = run(item)
+            if result is None:
+                break
+            yield (*item, result)
+        return
+
+    source = iter(pending)
+    jobs = deque()
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fbv3-replay")
+    def submit():
+        if cancellation.is_set() or time.monotonic() >= deadline:
+            return
+        item = next(source, None)
+        if item is not None:
+            jobs.append((item, pool.submit(run, item)))
+    try:
+        for _ in range(workers):
+            submit()
+        while jobs:
+            item, future = jobs.popleft()
+            result = future.result()
+            if result is not None:
+                yield (*item, result)
+            submit()
+    finally:
+        cancellation.abort.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def collect(run_dir: Path, *, budget: float = 20, retry_all: bool = False, workers: int = 1) -> dict:
+    if type(workers) is not int or not 1 <= workers <= 8:
+        raise ConfigError("collect-crashes workers must be between 1 and 8")
     from contextlib import ExitStack
     with ExitStack() as resources:
-        return _collect(run_dir, budget=budget, retry_all=retry_all, resources=resources)
+        return _collect(run_dir, budget=budget, retry_all=retry_all, workers=workers, resources=resources)
 
 
-def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dict:
+def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, resources) -> dict:
     from fbv3.cli import _budget_seconds
     from fbv3.policy_cli import refresh_report
     from fbv3.triage import bundle_fingerprint, package_pending, preserve_environment, resolve_image
@@ -55,7 +129,8 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                 except ValueError:
                     pass
             from fbv3.operations import start as start_operation
-            operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget), task=task.to_dict())
+            operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget), task=task.to_dict(),
+                                        options={"workers": workers, "retry_all": retry_all})
             metadata = {h["target"]: h for h in store.harnesses()}
             metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
             metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
@@ -132,39 +207,36 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                     harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
                     afl=is_afl_target(runtime, binary), deadline=deadline, stopped=stopped, raw_dir=raw)
                 monitor.save_dir.mkdir(parents=True, exist_ok=True)
+                effective_workers = min(workers, len(pending))
                 group_attempted = group_replayed = 0
                 group_started = last_progress = time.monotonic()
                 def publish_progress():
                     from fbv3.operations import progress
                     value = {"phase":"replay", "target":name, "total":len(pending), "attempted":group_attempted,
-                        "replayed":group_replayed, "remaining":len(pending)-group_replayed,
+                        "replayed":group_replayed, "remaining":len(pending)-group_replayed, "workers":effective_workers,
                         "elapsed_seconds":round(time.monotonic()-group_started, 2)}
                     progress(store, operation, value)
                     store.emit("crash_collection_progress", **value)
                     logger.info("%s: replayed %d/%d saved inputs (%d attempt(s), %d remaining)",
                                 name, group_replayed, len(pending), group_attempted, value["remaining"])
                 publish_progress()
-                for artifact, record in pending:
-                    try:
-                        remaining_timeout(1, deadline, stopped)
-                    except BudgetExpired:
-                        exhausted = exhausted or time.monotonic() >= deadline
-                        break
-                    with artifact.open("rb") as stream:
-                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                    if artifact.is_symlink() or digest != artifact.stem or digest != record.get("sha256"):
-                        raise ConfigError(f"saved raw crash input changed: {artifact.name}")
-                    origin = next(iter(record.get("origins") or []), {})
-                    before = monitor.completed_replays
-                    monitor.handle(origin.get("source") or "recovered", artifact, vh_id=origin.get("vh_id"))
-                    attempted += 1
-                    group_attempted += 1
-                    completed = monitor.completed_replays - before
-                    replayed += completed
-                    group_replayed += completed
-                    if time.monotonic() - last_progress >= 5:
-                        publish_progress()
-                        last_progress = time.monotonic()
+                with closing(_replays(pending, monitor=monitor, workers=effective_workers,
+                                      deadline=deadline, stopped=stopped)) as results:
+                    for artifact, record, (output, exit_code) in results:
+                        _check_input(artifact, record)
+                        origin = next(iter(record.get("origins") or []), {})
+                        before = monitor.completed_replays
+                        monitor.handle(origin.get("source") or "recovered", artifact, vh_id=origin.get("vh_id"),
+                                       output=output, exit_code=exit_code)
+                        attempted += 1
+                        group_attempted += 1
+                        completed = monitor.completed_replays - before
+                        replayed += completed
+                        group_replayed += completed
+                        if time.monotonic() - last_progress >= 5:
+                            publish_progress()
+                            last_progress = time.monotonic()
+                exhausted = exhausted or time.monotonic() >= deadline
                 publish_progress()
             if any((root / "results/raw-crashes").glob("*/runtime.json")) or any((root / "results/raw-crashes").glob("*/*.bin")):
                 preserve_environment(task, root, root / "shared/src")
@@ -180,7 +252,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                 operation={"kind":"collect-crashes", "status":completed_status, "running":False})
             operation_status = completed_status
             result = {"run_id": store.run_id, "attempted": attempted, "replayed": replayed, "pending": remaining,
-                      "deferred": deferred,
+                      "deferred": deferred, "workers": workers,
                       "new_findings": packaged, "budget_exhausted": exhausted,
                       "cancelled": stopped.is_set(), "directory": str(root)}
             store.emit("crash_collection", **result)
@@ -195,7 +267,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
 
 
 def command(args) -> int:
-    result = collect(Path(args.run_dir), budget=args.budget, retry_all=args.all)
+    result = collect(Path(args.run_dir), budget=args.budget, retry_all=args.all, workers=args.workers)
     print(json.dumps(result, indent=2) if args.json else
           f"Attempted {result['attempted']} input(s); replayed {result['replayed']}; {result['pending']} pending; "
           f"{result['new_findings']} new finding(s).\n{result['directory']}")
@@ -207,5 +279,7 @@ def add_command(sub) -> None:
     parser.add_argument("run_dir")
     parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
     parser.add_argument("--all", action="store_true", help="also replay inputs already collected")
+    parser.add_argument("--workers", type=int, default=1, choices=range(1, 9), metavar="N",
+                        help="replay up to N inputs concurrently (1-8; default: 1)")
     parser.add_argument("--json", action="store_true")
     parser.set_defaults(func=command)

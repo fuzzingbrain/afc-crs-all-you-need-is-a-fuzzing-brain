@@ -11,9 +11,12 @@ from pathlib import Path
 from fbv3.runtime.process import identity, owner_state
 
 
-def start(store, kind: str, *, seconds: int = 0, subject: str = "", task: dict | None = None) -> dict:
+def start(store, kind: str, *, seconds: int = 0, subject: str = "", task: dict | None = None,
+          options: dict | None = None) -> dict:
     value = {"id": uuid.uuid4().hex, "kind": kind, "subject": subject, "status": "running",
              "started_at": time.time(), "budget_seconds": seconds, "owner": identity(os.getpid())}
+    if options is not None:
+        value["options"] = options
     if task is not None:
         from fbv3.files import atomic_text
         from fbv3.provenance import runtime_info

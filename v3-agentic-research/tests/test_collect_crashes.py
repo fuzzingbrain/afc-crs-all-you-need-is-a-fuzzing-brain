@@ -283,8 +283,141 @@ def test_collect_rejects_changed_pending_input(tmp_path, monkeypatch):
 
 
 def test_collect_command_has_a_budget_and_needs_no_backend():
-    args = cli.build_parser().parse_args(["collect-crashes", "run", "--budget", "2", "--json"])
-    assert args.budget == 2 and args.func is collect_crashes.command
+    args = cli.build_parser().parse_args(["collect-crashes", "run", "--budget", "2", "--workers", "3", "--json"])
+    assert args.budget == 2 and args.workers == 3 and args.func is collect_crashes.command
+
+
+@pytest.mark.parametrize("workers", [0, 9, True, 1.5, "2"])
+def test_collection_rejects_invalid_worker_counts(tmp_path, workers):
+    with pytest.raises(ConfigError, match="workers must"):
+        collect_crashes.collect(tmp_path, workers=workers)
+
+
+def test_parallel_replay_is_bounded_and_publishes_on_the_owner_thread(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    from fbv3.sandbox import docker
+    root = tmp_path / "run"
+    group, _ = previous(root, monkeypatch, profile="small")
+    for number in range(7):
+        (group / f"fuzz/global/crashes/crash-{number}").write_bytes(bytes([number]))
+    first_wave = threading.Barrier(3)
+    lock = threading.Lock()
+    active = maximum = started = 0
+    owner = threading.get_ident()
+    published = []
+    def replay(**kw):
+        nonlocal active, maximum, started
+        assert docker.effective_limits(4096, 2) == (1024, 1)
+        with lock:
+            active += 1
+            maximum = max(maximum, active)
+            started += 1
+            number = started
+        if number <= 3:
+            first_wave.wait(timeout=5)
+        time.sleep(.005)
+        with lock:
+            active -= 1
+        return ASAN, 1
+    original = fuzzer.CrashMonitor.handle
+    def handle(self, source, artifact, **kw):
+        assert threading.get_ident() == owner
+        published.append(artifact.stem)
+        return original(self, source, artifact, **kw)
+    monkeypatch.setattr(fuzzer, "reproduce", replay)
+    monkeypatch.setattr(fuzzer.CrashMonitor, "handle", handle)
+    result = collect_crashes.collect(root, budget=1, workers=3)
+    expected = sorted(hashlib.sha256(value).hexdigest() for value in [b"trigger", *[bytes([n]) for n in range(7)]])
+    assert maximum == 3 and active == 0 and published == expected
+    assert result["workers"] == 3 and result["attempted"] == result["replayed"] == 8
+    assert result["pending"] == 0 and result["new_findings"] == 1
+    store = Store(root)
+    try:
+        last = json.loads(store._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]["value"])
+    finally:
+        store.close()
+    assert last["options"] == {"workers":3, "retry_all":False}
+    assert last["progress"]["workers"] == 3
+    assert json.loads((root / last["provenance"]).read_text())["operation"]["options"] == last["options"]
+
+
+def test_parallel_cancellation_drains_started_replays_without_starting_more(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    root = tmp_path / "run"
+    group, _ = previous(root, monkeypatch)
+    for number in range(4):
+        (group / f"fuzz/global/crashes/crash-{number}").write_bytes(bytes([number]))
+    expected = sorted(hashlib.sha256(value).hexdigest() for value in [b"trigger", *[bytes([n]) for n in range(4)]])
+    barrier = threading.Barrier(2)
+    started = []
+    def replay(**kw):
+        started.append(kw["artifact"].stem)
+        barrier.wait(timeout=5)
+        if kw["artifact"].stem == expected[0]:
+            kw["stopped"].set()
+            return ASAN, 1
+        for _ in range(100):
+            if kw["stopped"].is_set():
+                return "[stopped]", 124
+            time.sleep(.001)
+        pytest.fail("parallel worker was not cancelled")
+    monkeypatch.setattr(fuzzer, "reproduce", replay)
+    result = collect_crashes.collect(root, budget=1, workers=2)
+    assert sorted(started) == expected[:2]
+    assert result["cancelled"] and not result["budget_exhausted"]
+    assert result["attempted"] == 2 and result["replayed"] == result["deferred"] == 1
+    assert result["pending"] == 4
+    monkeypatch.setattr(fuzzer, "reproduce", lambda **kw:(ASAN, 1))
+    resumed = collect_crashes.collect(root, budget=1, workers=2)
+    assert resumed["attempted"] == resumed["replayed"] == 4 and resumed["pending"] == 0
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_collection_checks_input_again_before_publishing_replay(tmp_path, monkeypatch, workers):
+    root = tmp_path / "run"
+    previous(root, monkeypatch)
+    def corrupt(**kw):
+        kw["artifact"].write_bytes(b"changed during replay")
+        return ASAN, 1
+    monkeypatch.setattr(fuzzer, "reproduce", corrupt)
+    with pytest.raises(ConfigError, match="raw crash input changed"):
+        collect_crashes.collect(root, budget=1, workers=workers)
+    store = Store(root)
+    try:
+        assert not store.crashes()
+    finally:
+        store.close()
+    assert all(crash_inputs.read(p)["state"] == "pending"
+               for p in (root / "results/raw-crashes/parser").glob("*.json") if p.name != "runtime.json")
+
+
+def test_expired_parallel_queue_does_not_launch_queued_inputs(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    from types import SimpleNamespace
+    pending = []
+    for number in range(5):
+        data = bytes([number])
+        sha = hashlib.sha256(data).hexdigest()
+        artifact = tmp_path / (sha + ".bin")
+        artifact.write_bytes(data)
+        pending.append((artifact, {"sha256":sha}))
+    deadline = time.monotonic() + .5
+    barrier = threading.Barrier(2)
+    started = []
+    def replay(**kw):
+        started.append(kw["artifact"])
+        barrier.wait(timeout=5)
+        time.sleep(max(0, deadline - time.monotonic()) + .01)
+        return "[timeout]", 124
+    monkeypatch.setattr(fuzzer, "reproduce", replay)
+    monitor = SimpleNamespace(image="builder", build_out=tmp_path, binary="fuzz", afl=False, run_id="")
+    result = list(collect_crashes._replays(pending, monitor=monitor, workers=2,
+                                          deadline=deadline, stopped=threading.Event()))
+    assert len(started) == len(result) == 2
+    assert [row[0] for row in result] == [row[0] for row in pending[:2]]
 
 
 def test_cancelled_collection_retains_pending_input_and_original_run_status(tmp_path, monkeypatch):

@@ -156,9 +156,12 @@ fingerprint, citations, and requested entries still match. Use
 Run `fbv3 collect-crashes runs/my-library --budget 20` to replay the last raw
 inputs left by the fuzzers or agent sessions. This command needs Docker but no
 model login. It preserves content-addressed inputs, complete replay logs and
-the exact runtime in `results/raw-crashes/`; unfinished inputs remain pending
-for the next invocation. A large final crash batch is retained there as original
-producer files so shutdown does not consume the time reserved for triage. The
+the exact runtime in `results/raw-crashes/`; add `--workers 4` for up to four
+concurrent replay containers (default 1, maximum 8). Each container retains the
+run's resource limits. Input checks and report writes remain ordered. Unfinished
+inputs remain pending for the next invocation. A large final crash batch is
+retained there as original producer files so shutdown does not consume the
+time reserved for triage. The
 summary includes these files in its pending count and identifies them as
 `unimported` until collection hashes and imports them. Report exports include
 and checksum the retained batch. Live progress shows separate import and replay
