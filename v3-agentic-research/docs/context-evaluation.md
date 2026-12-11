@@ -5,6 +5,18 @@ from the results reported by the CtxFuzz paper. Raw runs retain the original
 inputs, model trajectories, source and binary identities, coverage exports,
 failures, and report evidence.
 
+| Check | Current result | Limit |
+| --- | --- | --- |
+| jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |
+| inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
+| yyjson 0.13.0 | Reader and writer exploration, measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
+| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. | Full recursive CtxFuzz orchestration, Java/Jazzer, and LibAFL remain unimplemented. |
+
+The next effectiveness priority is a bounded recursive exploration scheduler,
+followed by longer matched comparisons on harder targets. Existing Qwen4 has
+real-run evidence; Kimi and MiniMax still need acceptance against actual
+user-provided endpoints before making comparable quality claims.
+
 ## Fixed Qwen4 comparison
 
 On 2026-12-11, FBv3 `e8239b6` ran three repetitions of baseline fuzzing,
