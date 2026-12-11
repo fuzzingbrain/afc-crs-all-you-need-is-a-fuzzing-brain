@@ -1,0 +1,143 @@
+{
+  "format": "fbv3-jvm-model-evaluation-v1",
+  "run_dir": "runs/jvm-json-sanitizer-v4",
+  "run_id": "574d1dcaf5894cfeb0009b808fee6895",
+  "status": "completed",
+  "source": {
+    "source_commit": "d978b247faab6fa9b206e5bfc82a2e8e73c6d09a",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "c57b12fdd2f68370ffd5c4d35ca660c91b8cf6ba3ae492ea3a9666cd4d5da359",
+    "source_portable_content_sha256": "c33ca61894d648bac61c83e150fd1657eaebc28ccf34e60f1cdbd7c74d2dcea3",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "86571c71ee88c989f04466ee8f5b18e820b12f627bb3fa6fb3880677ff1bff7d",
+    "code_revision": "e4360cbbec27a3b3edd2a9df0a907ebf1c6ca720",
+    "code_dirty": true,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "elapsed_minutes": 25.01,
+  "initial_analysis_reused": true,
+  "initial_build_supplied": true,
+  "accepted_build_round": 4,
+  "sessions": {
+    "total": 21,
+    "by_backend": {
+      "local": 21
+    },
+    "by_role": {
+      "breaker": 1,
+      "finder": 15,
+      "integrator": 3,
+      "reviewer": 1,
+      "seed": 1
+    },
+    "by_status": {
+      "completed": 21
+    },
+    "agent_minutes": 24.2,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 226,
+        "request_seconds": 981.568,
+        "first_token_requests": 226,
+        "first_token_seconds": 56.865,
+        "measured_output_tokens": 153508,
+        "output_seconds": 981.568,
+        "server_generation_tokens": 153508,
+        "server_generation_seconds": 925.125,
+        "server_prompt_tokens": 246129,
+        "server_prompt_seconds": 49.308,
+        "tool_results_shortened": 22,
+        "tool_result_original_chars": 1817555,
+        "tool_result_context_chars": 78157,
+        "end_to_end_tokens_per_second": 156.391,
+        "server_generation_tokens_per_second": 165.932,
+        "server_prompt_tokens_per_second": 4991.638,
+        "mean_first_token_seconds": 0.252
+      }
+    ],
+    "active": []
+  },
+  "coverage_before": {
+    "METHOD": {
+      "covered": 14,
+      "total": 61
+    },
+    "LINE": {
+      "covered": 90,
+      "total": 801
+    },
+    "BRANCH": {
+      "covered": 54,
+      "total": 736
+    },
+    "INSTRUCTION": {
+      "covered": 390,
+      "total": 4016
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 35,
+      "total": 61
+    },
+    "LINE": {
+      "covered": 526,
+      "total": 801
+    },
+    "BRANCH": {
+      "covered": 450,
+      "total": 736
+    },
+    "INSTRUCTION": {
+      "covered": 2264,
+      "total": 4016
+    }
+  },
+  "functions_analysed": 15,
+  "functions_queued": 61,
+  "corpus_inputs": 3167,
+  "context_guidance": {
+    "seeds": 21,
+    "features": 695,
+    "contexts": 1,
+    "mutators": 1,
+    "trials": 4,
+    "identity": "f2f1bb8298da73e94340558b4b3ea064a7466cf2761dcaeaad387b581d71587a",
+    "gains": 2
+  },
+  "vhs": {
+    "total": 10,
+    "by_status": {
+      "pending_verify": 10
+    },
+    "with_poc": 0
+  },
+  "stable_crashes": 0,
+  "reportable": 0,
+  "result_sha256": "3cf40f87b8ef948528f12e29abea68bf5ad0813bb47e021c34d80c1d7f11255d",
+  "limits": [
+    "No new reportable finding.",
+    "Reused source analysis and an initial build draft; three model repair rounds were needed.",
+    "The run started before the reachable-method scheduling fix; ten low-score hypotheses remained pending.",
+    "The old display showed zero completed context attempts; the retained JVM ledger has four actual trials."
+  ]
+}
