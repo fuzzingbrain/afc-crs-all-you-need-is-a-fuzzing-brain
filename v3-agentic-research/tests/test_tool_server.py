@@ -361,6 +361,7 @@ def test_missing_debugger_uses_fallback_and_retains_complete_probe_log(ctx, monk
 @pytest.mark.parametrize("output,code,expected", [
     ("gdb: error while loading shared libraries", 127, "inconclusive"),
     ("Breakpoint 1 at 0x1234\nwarning: ptrace: Operation not permitted", 1, "inconclusive"),
+    ("Breakpoint 1 at 0x1234\nProgram received signal SIGSTOP, Stopped (signal).", 0, "inconclusive"),
     ("Breakpoint 1 at 0x1234\n[Inferior 1 (process 42) exited normally]\nNo stack.", 1, "not_reached"),
 ])
 def test_probe_distinguishes_failed_debugging_from_a_completed_miss(ctx, monkeypatch, output, code, expected):

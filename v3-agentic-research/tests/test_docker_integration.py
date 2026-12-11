@@ -533,11 +533,12 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
     assert "fbv3-ws" in (tmp_path / "ws" / "logs" / "container.json").read_text()
 
 
-def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, monkeypatch):
+@pytest.mark.parametrize("engine", ("libfuzzer", "afl"))
+def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, monkeypatch, engine):
     from fbv3.sandbox.workspace import copy_runtime_bundle
     from fbv3.tools import server
     image.ensure_image()
-    result = build(tmp_path, HARNESS)
+    result = build(tmp_path, HARNESS, engine=engine)
     assert result.ok, result.feedback()
     ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
     copy_runtime_bundle(Path(result.out_dir), ws.path("out/address"), result.binary)

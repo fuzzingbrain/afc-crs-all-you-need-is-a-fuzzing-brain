@@ -293,9 +293,19 @@ def _target_bin() -> str:
     raise RuntimeError("there is no built fuzz target yet: call build_harness first")
 
 
+def _single_input_argv(binary: str, cinput: str, timeout: int = 0) -> list[str]:
+    from fbv3.fuzz.fuzzer import is_afl_target
+    host = _to_host(binary)
+    if is_afl_target(host.parent, host.name):
+        # AFL's standalone driver uses the one-file argument form. Passing
+        # libFuzzer options can enter its persistent stdin loop instead.
+        return [binary, cinput]
+    return [binary, "-runs=1", *([f"-timeout={max(5, timeout - 10)}"] if timeout else []), cinput]
+
+
 def _run_input(cinput: str, binary: str | None = None, timeout: int = 0) -> dict:
     timeout = timeout or int(CTX.get("run_timeout_s", 60))
-    res = _dexec([binary or _target_bin(), "-runs=1", f"-timeout={max(5, timeout - 10)}", cinput],
+    res = _dexec(_single_input_argv(binary or _target_bin(), cinput, timeout),
                  timeout=timeout, env=_env_run())
     output = res["stderr"] + res["stdout"]
     # A fatal signal counts even with nothing printed: a stack overflow that
@@ -418,7 +428,7 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     deadline = time.monotonic() + probe_timeout
     argv = ["gdb", "-q", "-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on",
             "-ex", f"break {target}", "-ex", "run", "-ex", "bt 25", "-ex", "info args",
-            "--args", binary, "-runs=1", path]
+            "--args", *_single_input_argv(binary, path)]
     gdb = _dexec(argv, timeout=probe_timeout, env={"ASAN_OPTIONS": GDB_ASAN, "LC_ALL": "C"})
     initial = gdb["stdout"] + gdb["stderr"]
     fallback = gdb["exit_code"] in (126, 127) and "gdb" in initial.lower() and any(
@@ -433,7 +443,7 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     hit = re.search(r"Breakpoint 1(?:\.\d+)?, ", text)
     reached = bool(hit)
     breakpoint_set = reached or bool(re.search(r"Breakpoint 1 at ", text))
-    ended = bool(re.search(r"exited normally|exited with code |Program (?:received|terminated with) signal", text))
+    ended = bool(re.search(r"exited normally|exited with code |Program terminated with signal", text))
     inconclusive = not reached and (gdb["timed_out"] or not breakpoint_set or not ended)
     from fbv3.files import atomic_create_text
     log_path = _out() / "reach-probes" / (uuid.uuid4().hex + ".log")
