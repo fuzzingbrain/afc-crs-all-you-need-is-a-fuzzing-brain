@@ -679,5 +679,109 @@
       "restored_identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
       "workspace": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-qwen-continue-v2/lg/yyjson_read_opts"
     }
+  },
+  "debugger_witnesses": {
+    "classification": "real debugger reach, completed miss, and unresolved-symbol controls",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "e63343c817f743318b018c4cb75075a0b9881428133f7f4af89df3659d85b2b6",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "code_revision": "97444a6854982cea1478dd4455d9b7ea134d5ed0",
+    "image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+    "runs": [
+      {
+        "engine": "libfuzzer",
+        "probes": [
+          {
+            "target": "compress2",
+            "reachability": "reached",
+            "input_sha256": "856ebb4b13e568565118d9d425359c406513ce9f85e2ea2a932f1b0ce1b10116",
+            "input_size": 16,
+            "binary_sha256": "2b41d3293dd733ce30f031261e72565cee6eb18eee248ebe5d0f3da0c63df91c",
+            "gdb_log_sha256": "14ff765bc8a33ed4ea4a7cd6dff8512b972802abc523655d1bb3a552497427aa",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          },
+          {
+            "target": "compress2",
+            "reachability": "not_reached",
+            "input_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+            "input_size": 1,
+            "binary_sha256": "2b41d3293dd733ce30f031261e72565cee6eb18eee248ebe5d0f3da0c63df91c",
+            "gdb_log_sha256": "dd2f53800fd5289c12e969f829ed137a02f13aeffb5af2126f93a7d1a61ee4ba",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          },
+          {
+            "target": "fbv3_no_such_zlib_function",
+            "reachability": "inconclusive",
+            "input_sha256": "856ebb4b13e568565118d9d425359c406513ce9f85e2ea2a932f1b0ce1b10116",
+            "input_size": 16,
+            "binary_sha256": "2b41d3293dd733ce30f031261e72565cee6eb18eee248ebe5d0f3da0c63df91c",
+            "gdb_log_sha256": "a974abb2e9442911cabc20e393321f1d1e17539872c35dd0b222fc520e63bb72",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          }
+        ]
+      },
+      {
+        "engine": "afl",
+        "probes": [
+          {
+            "target": "fbv3_no_such_zlib_function",
+            "reachability": "inconclusive",
+            "input_sha256": "856ebb4b13e568565118d9d425359c406513ce9f85e2ea2a932f1b0ce1b10116",
+            "input_size": 16,
+            "binary_sha256": "db785feec2b6c4f6bc61bb5d24997ff9fc82b5f91c7a27ad4085e8270a8f9cf5",
+            "gdb_log_sha256": "6d9f83b5a08bc83e8aeb18c39338f216fe19eb43c735fe34cd23cf091578e305",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          },
+          {
+            "target": "compress2",
+            "reachability": "reached",
+            "input_sha256": "856ebb4b13e568565118d9d425359c406513ce9f85e2ea2a932f1b0ce1b10116",
+            "input_size": 16,
+            "binary_sha256": "db785feec2b6c4f6bc61bb5d24997ff9fc82b5f91c7a27ad4085e8270a8f9cf5",
+            "gdb_log_sha256": "3eacb7adaff50cc67b419da5af8888b6ac7830d91fa7f902fb17a54d6e19d855",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          },
+          {
+            "target": "compress2",
+            "reachability": "not_reached",
+            "input_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+            "input_size": 1,
+            "binary_sha256": "db785feec2b6c4f6bc61bb5d24997ff9fc82b5f91c7a27ad4085e8270a8f9cf5",
+            "gdb_log_sha256": "58c276b007e385a440f0e31e6ad7d5197e9d21ecd19eae1c647af3dea24ed0b5",
+            "debugger": "fallback",
+            "run_exit_code": 0
+          }
+        ]
+      }
+    ],
+    "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/zlib-reach-witness-regression.tar.gz",
+    "archive_sha256": "c687d91ecfc8856b1553934d21327388d6fbf8e91da4690355787e13d45a891d",
+    "archive_bytes": 27428881,
+    "retained_test_failures": [
+      {
+        "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder_afl_-09936a90e98b.tar.gz",
+        "sha256": "1676843c86199a211d0c67e51c6f6fe272449784f66f59c30a2396510eca3803",
+        "reason": "initial test omitted its json import after the real breakpoint had already been reached"
+      },
+      {
+        "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder_libfuzzer_-6a91de338cbf.tar.gz",
+        "sha256": "6632bd44626852fff5f11814a342012f9c41fc103ed70930ccf444b8c7df6605",
+        "reason": "initial test omitted its json import after the real breakpoint had already been reached"
+      }
+    ]
   }
 }
