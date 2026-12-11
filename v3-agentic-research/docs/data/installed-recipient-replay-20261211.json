@@ -1,0 +1,301 @@
+{
+  "classification": "installed toolbox reproduces the retained real inih issue and verifies the actual upstream patch",
+  "image_id": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+  "report_archive_sha256": "828bd1028cdbc5fbdf489e31c5b3f282b76a23156d331af4116035631ab2f86d",
+  "patch_sha256": "7a6f04956fcf81f689f4ac572d50f97eb469aa94910401bf4bbf77bdd37061cb",
+  "runs": [
+    {
+      "mode": "production",
+      "arguments": [
+        "reproduce",
+        "/mnt/d/fbv3-research/ctxfuzz-20261210/deployed-toolbox-inih.report.tar.gz",
+        "--finding",
+        "ini_parse_string_length-e8ee631671b9345b",
+        "--profile",
+        "small",
+        "--budget",
+        "4",
+        "--timeout",
+        "90",
+        "--json",
+        "-o",
+        "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/production"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 140.16706722200615,
+      "result": {
+        "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+        "mode": "production",
+        "input_sha256": "23fef876a01d5f2358b462d249b8d0f22b564498b87572efa7fe17192dcc0226",
+        "image": {
+          "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "digests": [
+            "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+          ],
+          "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+          "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "original": {
+            "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "digests": [
+              "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+            ],
+            "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+            "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "original": {
+              "requested": "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04",
+              "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "digests": [
+                "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+                "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+              ],
+              "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+              "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+            },
+            "changed": false
+          },
+          "changed": false
+        },
+        "output": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/production",
+        "matched": true,
+        "fbv3": {
+          "name": "FBv3",
+          "version": "0.1.0",
+          "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+          "python": "3.11.2",
+          "platform": "linux",
+          "machine": "x86_64",
+          "dependencies": {
+            "fastmcp": "4.2.7",
+            "PyYAML": "6.0.4"
+          }
+        },
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 1,
+        "crash_class": "stack-buffer-underflow",
+        "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+        "top_frames": [
+          [
+            "ini_parse_stream",
+            "ini.c",
+            167
+          ],
+          [
+            "ini_parse_string_length",
+            "ini.c",
+            324
+          ],
+          [
+            "ini_parse_stream",
+            "ini.c",
+            99
+          ]
+        ],
+        "output_tail": "=================================================================\n==18==ERROR: AddressSanitizer: stack-buffer-underflow on address 0x7f3014b0002f at pc 0x55fc0a533b66 bp 0x7ffc58ba4930 sp 0x7ffc58ba4920\nREAD of size 1 at 0x7f3014b0002f thread T0\n    #0 0x55fc0a533b65 in ini_parse_stream /source/ini.c:167\n    #1 0x55fc0a5342b7 in ini_parse_string_length /source/ini.c:324\n    #2 0x55fc0a5344a4 in main /reproducer/app.c:26\n    #3 0x7f30168221c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #4 0x7f301682228a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #5 0x55fc0a533384 in _start (/work/app+0x2384) (BuildId: 3cbf6cee3e46fc513e59b6e6125ec22ff8964670)\n\nAddress 0x7f3014b0002f is located in stack of thread T0 at offset 47 in frame\n    #0 0x55fc0a53380b in ini_parse_stream /source/ini.c:99\n\n  This frame has 4 object(s):\n    [48, 64) 'abyss' (line 123) <== Memory access at offset 47 underflows this variable\n    [80, 130) 'section' (line 111)\n    [176, 226) 'prev_name' (line 113)\n    [272, 472) 'line' (line 102)\nHINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork\n      (longjmp and C++ exceptions *are* supported)\nSUMMARY: AddressSanitizer: stack-buffer-underflow /source/ini.c:167 in ini_parse_stream\nShadow bytes around the buggy address:\n  0x7f3014affd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014affe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014affe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014afff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014afff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n=>0x7f3014b00000: f1 f1 f1 f1 f1[f1]00 00 f2 f2 00 00 00 00 00 00\n  0x7f3014b00080: 02 f2 f2 f2 f2 f2 00 00 00 00 00 00 02 f2 f2 f2\n  0x7f3014b00100: f2 f2 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014b00180: 00 00 00 00 00 00 00 00 00 00 00 f3 f3 f3 f3 f3\n  0x7f3014b00200: f3 f3 f3 f3 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f3014b00280: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\nShadow byte legend (one shadow byte represents 8 application bytes):\n  Addressable:           00\n  Partially addressable: 01 02 03 04 05 06 07 \n  Heap left redzone:       fa\n  Freed heap region:       fd\n  Stack left redzone:      f1\n  Stack mid redzone:       f2\n  Stack right redzone:     f3\n  Stack after return:      f5\n  Stack use after scope:   f8\n  Global redzone:          f9\n  Global init order:       f6\n  Poisoned by user:        f7\n  Container overflow:      fc\n  Array cookie:            ac\n  Intra object redzone:    bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==18==ABORTING\n",
+        "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/production"
+      }
+    },
+    {
+      "mode": "fix",
+      "arguments": [
+        "verify-fix",
+        "/mnt/d/fbv3-research/ctxfuzz-20261210/deployed-toolbox-inih.report.tar.gz",
+        "--finding",
+        "ini_parse_string_length-e8ee631671b9345b",
+        "--patch",
+        "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/upstream.diff",
+        "--profile",
+        "small",
+        "--budget",
+        "6",
+        "--timeout",
+        "90",
+        "--attempts",
+        "3",
+        "--json",
+        "-o",
+        "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 205.64437471498968,
+      "result": {
+        "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+        "patch_sha256": "7a6f04956fcf81f689f4ac572d50f97eb469aa94910401bf4bbf77bdd37061cb",
+        "output": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix",
+        "candidate_passes": true,
+        "attempts": [
+          {
+            "matched": false,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "ini_parse_string_length returned 1\n",
+            "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix/patched-1",
+            "clean": true
+          },
+          {
+            "matched": false,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "ini_parse_string_length returned 1\n",
+            "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix/patched-2",
+            "clean": true
+          },
+          {
+            "matched": false,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "ini_parse_string_length returned 1\n",
+            "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix/patched-3",
+            "clean": true
+          }
+        ],
+        "expected_exit_codes": [
+          0
+        ],
+        "required_attempts": 3,
+        "created_at": "2026-12-11T12:23:27Z",
+        "fbv3": {
+          "name": "FBv3",
+          "version": "0.1.0",
+          "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+          "python": "3.11.2",
+          "platform": "linux",
+          "machine": "x86_64",
+          "dependencies": {
+            "fastmcp": "4.2.7",
+            "PyYAML": "6.0.4"
+          }
+        },
+        "baseline": {
+          "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+          "mode": "production",
+          "input_sha256": "23fef876a01d5f2358b462d249b8d0f22b564498b87572efa7fe17192dcc0226",
+          "image": {
+            "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "digests": [
+              "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+            ],
+            "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+            "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "original": {
+              "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "digests": [
+                "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+                "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+              ],
+              "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+              "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "original": {
+                "requested": "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04",
+                "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+                "digests": [
+                  "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+                  "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+                ],
+                "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+                "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+              },
+              "changed": false
+            },
+            "changed": false
+          },
+          "output": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix/baseline",
+          "matched": true,
+          "fbv3": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+            "python": "3.11.2",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.7",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "stack-buffer-underflow",
+          "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+          "top_frames": [
+            [
+              "ini_parse_stream",
+              "ini.c",
+              167
+            ],
+            [
+              "ini_parse_string_length",
+              "ini.c",
+              324
+            ],
+            [
+              "ini_parse_stream",
+              "ini.c",
+              99
+            ]
+          ],
+          "output_tail": "=================================================================\n==18==ERROR: AddressSanitizer: stack-buffer-underflow on address 0x7f2d9dd0002f at pc 0x55ca0430bb66 bp 0x7ffe9930bd40 sp 0x7ffe9930bd30\nREAD of size 1 at 0x7f2d9dd0002f thread T0\n    #0 0x55ca0430bb65 in ini_parse_stream /source/ini.c:167\n    #1 0x55ca0430c2b7 in ini_parse_string_length /source/ini.c:324\n    #2 0x55ca0430c4a4 in main /reproducer/app.c:26\n    #3 0x7f2d9fa821c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #4 0x7f2d9fa8228a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #5 0x55ca0430b384 in _start (/work/app+0x2384) (BuildId: 3cbf6cee3e46fc513e59b6e6125ec22ff8964670)\n\nAddress 0x7f2d9dd0002f is located in stack of thread T0 at offset 47 in frame\n    #0 0x55ca0430b80b in ini_parse_stream /source/ini.c:99\n\n  This frame has 4 object(s):\n    [48, 64) 'abyss' (line 123) <== Memory access at offset 47 underflows this variable\n    [80, 130) 'section' (line 111)\n    [176, 226) 'prev_name' (line 113)\n    [272, 472) 'line' (line 102)\nHINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork\n      (longjmp and C++ exceptions *are* supported)\nSUMMARY: AddressSanitizer: stack-buffer-underflow /source/ini.c:167 in ini_parse_stream\nShadow bytes around the buggy address:\n  0x7f2d9dcffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dcffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dcffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dcfff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dcfff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n=>0x7f2d9dd00000: f1 f1 f1 f1 f1[f1]00 00 f2 f2 00 00 00 00 00 00\n  0x7f2d9dd00080: 02 f2 f2 f2 f2 f2 00 00 00 00 00 00 02 f2 f2 f2\n  0x7f2d9dd00100: f2 f2 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dd00180: 00 00 00 00 00 00 00 00 00 00 00 f3 f3 f3 f3 f3\n  0x7f2d9dd00200: f3 f3 f3 f3 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f2d9dd00280: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\nShadow byte legend (one shadow byte represents 8 application bytes):\n  Addressable:           00\n  Partially addressable: 01 02 03 04 05 06 07 \n  Heap left redzone:       fa\n  Freed heap region:       fd\n  Stack left redzone:      f1\n  Stack mid redzone:       f2\n  Stack right redzone:     f3\n  Stack after return:      f5\n  Stack use after scope:   f8\n  Global redzone:          f9\n  Global init order:       f6\n  Poisoned by user:        f7\n  Container overflow:      fc\n  Array cookie:            ac\n  Intra object redzone:    bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==18==ABORTING\n",
+          "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/installed-recipient-replay/fix/baseline"
+        },
+        "image": {
+          "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "digests": [
+            "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+          ],
+          "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+          "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "original": {
+            "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "digests": [
+              "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+            ],
+            "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+            "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "original": {
+              "requested": "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04",
+              "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+              "digests": [
+                "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+                "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+              ],
+              "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+              "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+            },
+            "changed": false
+          },
+          "changed": false
+        },
+        "input_sha256": "23fef876a01d5f2358b462d249b8d0f22b564498b87572efa7fe17192dcc0226",
+        "source_archive_sha256": "23a272c2a1cf142cec4eafe6adc7fcea15cd60efb44d00848ee3861bd05efca5",
+        "reproducer_sha256": "ed7a0725353fbe2ac9c41d362b9cfacfd72ff76980cf32eb5d92431955cfe5ce",
+        "patched_source_sha256": "51c5568044644c8804f87387b4191e9191798796eef53c144b80f880635b9864",
+        "reason": "The original fault reproduced; every fresh patched production run completed cleanly.",
+        "evidence_sha256": "9aebf522e86eec4278c43e772af3c1009786d8becb4f096c52842e250d0c2056"
+      }
+    }
+  ]
+}

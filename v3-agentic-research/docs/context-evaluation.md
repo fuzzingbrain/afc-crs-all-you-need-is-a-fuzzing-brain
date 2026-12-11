@@ -489,6 +489,12 @@ with no Docker socket. Archive and finding integrity passed; requiring a new
 reportable issue correctly returned exit code 2 with only `new_upstream_issue`
 blocking submission. The initial acceptance script expected exit code 1;
 that failed assertion and the corrected check are retained.
+A subsequent [installed-toolbox reproduction](data/installed-recipient-replay-20261211.json)
+rebuilt the reviewed production reproducer from that exact report and matched
+the saved inih fault. `verify-fix` then reproduced its unpatched baseline and
+completed three clean executions with the independently retained upstream
+patch. The original reproduction and patch check took 140 and 206 seconds,
+including extraction of the 8,075-entry report on the Windows-mounted drive.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

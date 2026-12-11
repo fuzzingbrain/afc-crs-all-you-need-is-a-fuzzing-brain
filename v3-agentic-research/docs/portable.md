@@ -319,6 +319,9 @@ bounds generation across the workspace (20 by default). If it expires, the
 previous dashboard remains intact.
 
 `reproduce` accepts an exported archive, a saved run, or one finding directory.
+For one recipient finding, use `export RUN --finding FINDING_ID -o finding.tar.gz`;
+this retains its source and reproduction evidence while avoiding the extraction
+of unrelated campaign files. Keep the full export for experiment review.
 You can inspect an exported `.tar.gz` directly with `view ARCHIVE --report`
 or `view ARCHIVE --json`. The archive is verified first. `view ARCHIVE --html`
 unpacks it into a new sibling `*-extracted` directory so its evidence links
