@@ -225,17 +225,18 @@ def verify_ledger(db, manifest=None) -> dict:
             if not body.get("seed_sha256") or normalize_branch_goal(body["branch_goal"]) != body["branch_goal"]:
                 raise ValueError("saved context branch identity is invalid")
             branch_checks.setdefault(body["seed_sha256"], []).append((body["location"], body["branch_goal"], None))
-    mutator_contexts, mutator_stats, mutator_bodies = {}, {}, {}
+    mutator_contexts, mutator_stats, mutator_codes, replacements = {}, {}, {}, {}
     for key, context, body, status, trials, gains, failures in db.execute(
             "SELECT id,context_id,body,status,trials,gains,failures FROM mutators"):
-        mutator_bodies[key] = checked_definition(body,key,"context mutator",context + "\0")
+        definition = checked_definition(body,key,"context mutator",context + "\0")
+        mutator_codes[key] = digest(canonical(definition.get("code")).encode())
+        replacements[key] = replacement_id(definition)
         mutator_contexts[key] = context
         mutator_stats[key] = {"actual":(trials,gains,failures,status), "expected":[0,0,0]}
-    for key, body in mutator_bodies.items():
-        previous = replacement_id(body)
-        if previous and (previous == key or previous not in mutator_bodies
+    for key, previous in replacements.items():
+        if previous and (previous == key or previous not in mutator_codes
                 or mutator_contexts[previous] != mutator_contexts[key]
-                or mutator_bodies[previous].get("code") == body.get("code")):
+                or mutator_codes[previous] == mutator_codes[key]):
             raise ValueError("saved mutator replacement has invalid provenance")
     for table in ("attempts", "attempt_errors"):
         if table not in tables:
