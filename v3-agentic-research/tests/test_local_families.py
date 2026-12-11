@@ -106,7 +106,29 @@ def test_stream_reassembles_interleaved_calls_and_preserves_reasoning_extensions
     assert message["reasoning_details"] == [{"index": 0, "type": "reasoning.text", "text": "AB", "signature": "sig"}]
     assert [(c["id"], c["function"]["name"], json.loads(c["function"]["arguments"])) for c in message["tool_calls"]] == [
         ("call-a", "first", {"a": 1}), ("call-b", "second", {"b": 2})]
-    assert finish == "tool_calls" and usage == {"completion_tokens": 19}
+    assert finish == "tool_calls" and usage["completion_tokens"] == usage["local_measured_output_tokens"] == 19
+    assert usage["local_completed_requests"] == 1 and usage["local_output_seconds"] >= 0
+
+
+def test_stream_retains_weightable_server_timing_totals(monkeypatch):
+    chunks = [{"choices":[{"delta":{"content":"done"}, "finish_reason":"stop"}]},
+              {"choices":[], "usage":{"completion_tokens":200},
+               "timings":{"predicted_n":200, "predicted_ms":1250.0, "prompt_n":900, "prompt_ms":300.0}}]
+    monkeypatch.setattr(local_api, "open_request", lambda *a, **kw: wire_response(chunks))
+    _, _, usage = local_api.stream_completion("http://localhost/v1", {}, 3)
+    assert usage["local_server_generation_tokens"] == 200
+    assert usage["local_server_generation_seconds"] == 1.25
+    assert usage["local_server_prompt_tokens"] == 900
+    assert usage["local_server_prompt_seconds"] == 0.3
+    assert usage["local_first_token_requests"] == 1
+
+
+def test_stream_preserves_a_structured_context_overflow(monkeypatch):
+    monkeypatch.setattr(local_api, "open_request", lambda *a, **kw:
+                        wire_response([{"error":{"code":"context_length_exceeded"}}]))
+    with pytest.raises(local_api.LocalAPIError) as captured:
+        local_api.stream_completion("http://localhost/v1", {}, 3)
+    assert captured.value.context_overflow
 
 
 @pytest.mark.parametrize("family", ["qwen", "kimi", "minimax"])

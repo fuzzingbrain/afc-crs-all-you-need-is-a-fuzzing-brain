@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fbv3.files import atomic_text
+from fbv3.runtime import inference_metrics
 
 READINESS_LABELS = {"ready": "Reportable", "needs_review": "Needs review", "held": "Held", "resolved": "Resolved"}
 
@@ -244,6 +245,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
             "by_role": _bucket(sessions, "role"),
             "by_status": _bucket(sessions, "status"),
             "agent_minutes": round(sum(s["duration_s"] or 0 for s in sessions) / 60.0, 1),
+            "local_inference": inference_metrics.summarize(sessions),
             "active": [{"id": s["id"], "role": s["role"], "backend": s["backend"], "subject": s.get("subject") or "",
                         "elapsed_seconds": round(max(0, time.time() - s["created_at"]), 1)}
                        for s in sessions if s["status"] == "running"],
@@ -373,6 +375,8 @@ def render(summary: dict) -> str:
         lines.append(f"\nactive: {active['role']} on {active['backend']} ({active['subject'] or '-'}) — {active['elapsed_seconds']:.0f}s")
     lines.append(f"\n{ses['total']} agent session(s), {ses['agent_minutes']} agent-min: "
                  + ", ".join(f"{k} {n}" for k, n in ses["by_backend"].items()))
+    for measured in ses.get("local_inference", []):
+        lines.append("  local inference: " + inference_metrics.describe(measured))
     bad = {k: n for k, n in ses["by_status"].items() if k not in ("completed", "max_turns", "running")}
     if bad:
         lines.append("  session failures: " + ", ".join(f"{k} {n}" for k, n in bad.items()))
@@ -452,6 +456,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
              + ", ".join(summary.get("stages", [])))
     from fbv3.display import absolute_path
     L.append(f"- run directory: `{absolute_path(run_dir)}`")
+    for measured in (summary.get("sessions") or {}).get("local_inference", []):
+        L.append("- local inference: " + inference_metrics.describe(measured))
     if summary.get("language"):
         L.append(f"- harness language: `{summary['language']}`")
     if summary.get("provider_refusal"):

@@ -177,15 +177,25 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
 
 def complete_with_context_recovery(base: str, payload: dict, deadline: float, on_progress=None):
     """Recover a server-confirmed overflow without replaying any tool call."""
+    rejected_seconds, retries = 0.0, 0
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("local model session deadline reached")
         try:
-            return complete(base, payload, remaining, on_progress)
+            started = time.monotonic()
+            message, finish, usage = complete(base, payload, remaining, on_progress)
+            if retries:
+                usage["local_context_overflow_retries"] = retries
+                for key in ("local_request_seconds", "local_output_seconds", "local_first_token_seconds"):
+                    if key in usage:
+                        usage[key] += rejected_seconds
+            return message, finish, usage
         except LocalAPIError as exc:
             if not exc.context_overflow:
                 raise
+            rejected_seconds += time.monotonic() - started
+            retries += 1
             reduced = drop_oldest_exchange(payload["messages"])
             if reduced is None:
                 raise RuntimeError("local server rejected the remaining task and latest tool exchange as too large; "

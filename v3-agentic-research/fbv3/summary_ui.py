@@ -26,6 +26,10 @@ def hunt_summary(summary: dict) -> str:
     from fbv3.terminal_summary import data
     result = data(summary)
     parts = []
+    if measured := result["sessions"].get("local_inference"):
+        from fbv3.runtime.inference_metrics import describe
+        parts.append('<section aria-labelledby="local-inference"><h2 id="local-inference">Local inference</h2><ul>'
+                     + ''.join('<li>' + text(describe(item)) + '</li>' for item in measured) + '</ul></section>')
     def ratio(current, total):
         return text(current if current is not None else "—") + " / " + text(total if total is not None else "—")
     if result["targets"]:

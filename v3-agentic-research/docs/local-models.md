@@ -110,6 +110,9 @@ is the llama.cpp spelling. A larger context can retain more source evidence,
 but its allocation must be increased both on the server and in the FBv3 task.
 The saved local session metadata records the server build and its generation
 defaults so quality results can be traced to the actual inference setup.
+Saved summaries also report measured request throughput and first-token latency.
+When the server supplies generation timings, its token rate is reported separately;
+rates are calculated from total tokens and time for each model and endpoint.
 Long tool responses are saved in the agent's session directory. The model receives
 an excerpt and a path it can read, so large compiler logs and upstream discussions
 remain available without filling the next request.

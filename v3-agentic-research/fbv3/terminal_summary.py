@@ -133,7 +133,7 @@ def data(summary: dict) -> dict:
             "elapsed_minutes": summary.get("elapsed_minutes", 0), "stages": summary.get("stages") or [],
             "tool": {key: tool[key] for key in ("version", "code_sha256", "python", "platform", "machine") if key in tool},
             "operation": {key: operation[key] for key in ("kind", "subject", "status", "running", "elapsed_seconds", "budget_seconds") if key in operation},
-            "sessions": {key: sessions[key] for key in ("total", "agent_minutes", "by_status", "active") if key in sessions},
+            "sessions": {key: sessions[key] for key in ("total", "agent_minutes", "by_status", "active", "local_inference") if key in sessions},
             "status": summary.get("status") or "unknown", "counts": {
                 "hypotheses": (summary.get("vhs") or {}).get("total", 0),
                 "pocs": (summary.get("vhs") or {}).get("with_poc", 0),
@@ -172,6 +172,9 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append(textwrap.fill("Active: " + _clean(session.get("backend")) + " / "
             + _clean(session.get("role")) + " / " + _clean(session.get("subject"))
             + f" ({float(session.get('elapsed_seconds') or 0):.0f}s)", width))
+    from fbv3.runtime.inference_metrics import describe as describe_inference
+    for measured in result["sessions"].get("local_inference") or []:
+        lines.append(textwrap.fill("Local inference: " + _clean(describe_inference(measured)), width))
     program = result["program"]
     if program["status"]:
         lines += ["", "ENTRY POINTS", "Analysis: " + _clean(program["status"])

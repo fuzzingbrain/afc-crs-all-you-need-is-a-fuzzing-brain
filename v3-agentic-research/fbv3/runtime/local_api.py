@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import re
 import secrets
 import time
@@ -111,7 +112,9 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
     """Accumulate the actual assistant message for a subsequent tool turn."""
     message = {"role": "assistant", "content": ""}
     calls: dict[int, dict] = {}
-    finish, usage, last_progress, chunks, pending = "", {}, time.monotonic(), 0, ""
+    started = time.monotonic()
+    finish, usage, last_progress, chunks, pending = "", {}, started, 0, ""
+    first_token, timings = None, {}
     with open_request(base, "chat/completions", {**payload, "stream": True,
                       "stream_options": {"include_usage": True}}, timeout=timeout) as response:
         for raw in response:
@@ -126,13 +129,20 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
             if on_delta:
                 on_delta(data)
             if data.get("error"):
+                overflow = LocalAPIError(400, "local model stream error: " + str(data["error"]), {"error":data["error"]})
+                if overflow.context_overflow:
+                    raise overflow
                 raise RuntimeError(str(data["error"]))
             usage.update(data.get("usage") or {})
+            if isinstance(data.get("timings"), dict):
+                timings.update(data["timings"])
             previous_pending = pending
             for choice in data.get("choices") or []:
                 if choice.get("index", 0) != 0:
                     raise RuntimeError("local model returned multiple completion choices")
                 delta = choice.get("delta") or {}
+                if first_token is None and any(value for key, value in delta.items() if key != "role"):
+                    first_token = time.monotonic() - started
                 if delta:
                     chunks += 1
                 finish = choice.get("finish_reason") or finish
@@ -161,6 +171,19 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
             raise RuntimeError("local model returned duplicate tool call IDs")
     if not finish:
         raise RuntimeError("local model stream ended before a finish reason")
+    elapsed = max(0.0, time.monotonic() - started)
+    usage.update(local_completed_requests=1, local_request_seconds=elapsed)
+    if first_token is not None:
+        usage.update(local_first_token_requests=1, local_first_token_seconds=first_token)
+    if type(usage.get("completion_tokens")) is int and usage["completion_tokens"] >= 0:
+        usage.update(local_measured_output_tokens=usage["completion_tokens"], local_output_seconds=elapsed)
+    for prefix, tokens_key, time_key in (("generation", "predicted_n", "predicted_ms"),
+                                         ("prompt", "prompt_n", "prompt_ms")):
+        tokens, milliseconds = timings.get(tokens_key), timings.get(time_key)
+        if (type(tokens) is int and 0 <= tokens <= 2**63 - 1 and type(milliseconds) in (int, float)
+                and 0 < milliseconds <= 2**63 - 1 and math.isfinite(milliseconds)):
+            usage["local_server_" + prefix + "_tokens"] = tokens
+            usage["local_server_" + prefix + "_seconds"] = milliseconds / 1000
     return message, finish, usage
 
 
