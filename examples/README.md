@@ -19,6 +19,7 @@ Bring your existing model service; FBv3 does not download or host models.
 
 Install [FBv3](../v3-agentic-research/README.md) and Docker first. Set the URL and
 model ID to values from your existing service's `/v1/models` endpoint.
+The Qwen example assumes the service already has 128K context allocated.
 
 ```bash
 export FBV3_LOCAL_URL=http://127.0.0.1:8080/v1
@@ -29,6 +30,7 @@ fbv3 doctor --backend local
 fbv3 scan https://github.com/zserge/jsmn.git \
   --revision 25647e692c7906b96ffd2b05ca54c097948e879c \
   --backend local --profile small --sessions 1 --budget 20 --duration 600 \
+  --set agents.local.context_tokens=131072 \
   --set agents.local.reasoning_effort=high \
   --set agents.local.max_output_tokens=8192 -o runs/jsmn-local
 fbv3 summary runs/jsmn-local

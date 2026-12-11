@@ -100,12 +100,13 @@ prompt and tool results. The preflight streams a real tool call before a scan
 starts, returns a randomly generated token through that tool, and checks that
 the model can read it back. It uses the same request adapter and streaming
 decoder as agent sessions. An incompatible model or chat template produces an actionable failure.
-For a quality-focused Qwen4 evaluation, use the model author's
+For a quality-focused Qwen4 evaluation on a service already allocated 128K
+context, use the model author's
 [generation guidance](https://huggingface.co/Qwen/Qwen4-35B-A3B) rather than
 assuming an inference server's defaults are suitable:
 
 ```sh
-fbv3 scan ./my-library --backend local --budget 20 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 --set 'agents.local.sampling={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repeat_penalty":1.0}'
+fbv3 scan ./my-library --backend local --budget 20 --set agents.local.context_tokens=131072 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 --set 'agents.local.sampling={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repeat_penalty":1.0}'
 ```
 
 The sampling object is optional and its supported keys are checked before a
@@ -230,3 +231,5 @@ The portable toolbox uses `./fbv3.sh` in place of `fbv3`; PowerShell uses
 failed discovery-quality check. Preserve that run before trying a longer
 budget. Record longer runs separately with their actual settings, and use
 `resume` to test continued exploration of the saved source and binary.
+For an existing 128K service, add `--set agents.local.context_tokens=131072`;
+otherwise these commands retain the configured context budget (16K by default).
