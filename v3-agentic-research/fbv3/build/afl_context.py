@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from fbv3.build.context_cache import SOURCE as CACHE_SOURCE
+
 LIBRARY = "afl/libfbv3_context.so"
 
 SOURCE = r'''
@@ -11,21 +13,23 @@ SOURCE = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+''' + CACHE_SOURCE + r'''
 #define CAP (8u * 1024u * 1024u)
 typedef struct {
     unsigned char *out;
     char names[128][65];
-    unsigned weights[128], count, energy_count, announced;
+    unsigned weights[128], count, total, energy_count, announced;
+    FBV3ContextCache cache;
     unsigned energy_weights[128];
     unsigned long long energy_hashes[128], energy_sizes[128];
     uint32_t random;
     time_t checked;
 } Context;
-static uint32_t next(Context *c) {
+static FBV3_CONTEXT_NOCOV uint32_t next(Context *c) {
     uint32_t x=c->random; x^=x<<13; x^=x>>17; x^=x<<5;
     return c->random=x;
 }
-static uint64_t hash_bytes(const unsigned char *p, size_t n) {
+static FBV3_CONTEXT_NOCOV uint64_t hash_bytes(const unsigned char *p, size_t n) {
     uint32_t h=0xffffffffu;
     for(size_t i=0;i<n;i++) {
         h^=p[i];
@@ -33,7 +37,7 @@ static uint64_t hash_bytes(const unsigned char *p, size_t n) {
     }
     return h^0xffffffffu;
 }
-static void refresh(Context *c) {
+static FBV3_CONTEXT_NOCOV void refresh(Context *c) {
     const char *dir=getenv("FBV3_CONTEXT_DIR");
     time_t now=time(NULL);
     if(!dir || now==c->checked) return;
@@ -43,10 +47,11 @@ static void refresh(Context *c) {
     if(snprintf(path,sizeof(path),"%s/seeds.tsv",dir)>=(int)sizeof(path)) return;
     FILE *f=fopen(path,"r");
     if(f) {
-        c->count=0;
+        c->count=0; c->total=0;
         while(c->count<128 && fscanf(f,"%u %64[0-9a-f]%c",&weight,name,&end)==3) {
             if(strlen(name)!=64 || end!='\n' || !weight || weight>65536) break;
             strcpy(c->names[c->count],name); c->weights[c->count++]=weight;
+            c->total+=weight;
         }
         fclose(f);
     }
@@ -63,7 +68,7 @@ static void refresh(Context *c) {
         fclose(f);
     }
 }
-void *afl_custom_init(void *afl, unsigned seed) {
+FBV3_CONTEXT_NOCOV void *afl_custom_init(void *afl, unsigned seed) {
     (void)afl;
     Context *c=calloc(1,sizeof(*c));
     if(!c) return NULL;
@@ -71,7 +76,7 @@ void *afl_custom_init(void *afl, unsigned seed) {
     if(!c->out) { free(c); return NULL; }
     return c;
 }
-unsigned afl_custom_fuzz_count(void *data, const unsigned char *buf, size_t size) {
+FBV3_CONTEXT_NOCOV unsigned afl_custom_fuzz_count(void *data, const unsigned char *buf, size_t size) {
     Context *c=data; refresh(c);
     uint64_t hash=hash_bytes(buf,size);
     for(unsigned i=0;i<c->energy_count;i++)
@@ -79,8 +84,8 @@ unsigned afl_custom_fuzz_count(void *data, const unsigned char *buf, size_t size
             return c->energy_weights[i]>16 ? 16 : c->energy_weights[i];
     return 1;
 }
-void afl_custom_splice_optout(void *data) { (void)data; }
-size_t afl_custom_fuzz(void *data, unsigned char *buf, size_t size,
+FBV3_CONTEXT_NOCOV void afl_custom_splice_optout(void *data) { (void)data; }
+FBV3_CONTEXT_NOCOV size_t afl_custom_fuzz(void *data, unsigned char *buf, size_t size,
                       unsigned char **output, unsigned char *other,
                       size_t other_size, size_t maximum) {
     (void)other; (void)other_size;
@@ -89,29 +94,18 @@ size_t afl_custom_fuzz(void *data, unsigned char *buf, size_t size,
     if(size>maximum) size=maximum;
     memcpy(c->out,buf,size);
     if(c->count && (next(c)&3u)==0) {
-        unsigned total=0,i=0;
-        for(i=0;i<c->count;i++) total+=c->weights[i];
-        unsigned choice=next(c)%total;
+        unsigned i=0;
+        unsigned choice=next(c)%c->total;
         for(i=0;i+1<c->count && choice>=c->weights[i];i++) choice-=c->weights[i];
-        char path[4096]; const char *dir=getenv("FBV3_CONTEXT_DIR");
-        if(dir && snprintf(path,sizeof(path),"%s/inputs/%s",dir,c->names[i])<(int)sizeof(path)) {
-            FILE *f=fopen(path,"rb");
-            if(f) {
-                if(fseek(f,0,SEEK_END)==0) {
-                    long n=ftell(f);
-                    if(n>=0 && (unsigned long)n<=maximum && fseek(f,0,SEEK_SET)==0
-                       && fread(c->out,1,(size_t)n,f)==(size_t)n) {
-                        size=(size_t)n;
-                        if(!c->announced) {
-                            fprintf(stderr,"FBV3_CONTEXT_AFL active\n");
-                            const char *event_path=getenv("FBV3_CONTEXT_EVENT");
-                            FILE *event=event_path ? fopen(event_path,"a") : NULL;
-                            if(event) { fprintf(event,"%s\n",c->names[i]); fclose(event); }
-                            c->announced=1;
-                        }
-                    }
-                }
-                fclose(f);
+        const char *dir=getenv("FBV3_CONTEXT_DIR"); size_t selected;
+        if(dir && fbv3_context_cache_read(&c->cache,dir,c->names[i],c->out,maximum,&selected)) {
+            size=selected;
+            if(!c->announced) {
+                fprintf(stderr,"FBV3_CONTEXT_AFL active\n");
+                const char *event_path=getenv("FBV3_CONTEXT_EVENT");
+                FILE *event=event_path ? fopen(event_path,"a") : NULL;
+                if(event) { fprintf(event,"%s\n",c->names[i]); fclose(event); }
+                c->announced=1;
             }
         }
     }
@@ -120,8 +114,8 @@ size_t afl_custom_fuzz(void *data, unsigned char *buf, size_t size,
     *output=c->out;
     return size;
 }
-void afl_custom_deinit(void *data) {
-    Context *c=data; if(c) { free(c->out); free(c); }
+FBV3_CONTEXT_NOCOV void afl_custom_deinit(void *data) {
+    Context *c=data; if(c) { fbv3_context_cache_clear(&c->cache); free(c->out); free(c); }
 }
 '''
 

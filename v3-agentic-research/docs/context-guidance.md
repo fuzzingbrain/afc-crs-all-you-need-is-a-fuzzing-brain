@@ -52,6 +52,8 @@ Mutator execution fixes Python's hash seed and records its interpreter version.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.
+The native adapters cache up to 128 immutable seeds within 8 MiB per process.
+Their scheduling code does not add libFuzzer coverage feedback.
 The report distinguishes `native_active`, `afl_active`, an available adapter,
 and corpus-only cooperation.
 
