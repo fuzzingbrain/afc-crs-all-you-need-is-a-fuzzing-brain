@@ -215,6 +215,10 @@ class ContextStore:
         with self.connect() as db:
             return db.execute("SELECT 1 FROM attempts WHERE mutator=? AND parent=?", (mutator, parent)).fetchone() is not None
 
+    def attempted_parents(self, mutator: str) -> set[str]:
+        with self.connect() as db:
+            return {row[0] for row in db.execute("SELECT parent FROM attempts WHERE mutator=?", (mutator,))}
+
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
         gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
         failed = bool(result.get("error"))

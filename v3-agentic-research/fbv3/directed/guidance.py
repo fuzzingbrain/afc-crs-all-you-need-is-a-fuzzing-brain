@@ -164,7 +164,8 @@ class RuntimeGuidance:
             self._seen[name] = stamp
 
     def _select(self, mutator, context, seeds):
-        available = [s for s in seeds if not self.store.attempted(mutator["id"], s["hash"])]
+        attempted = self.store.attempted_parents(mutator["id"])
+        available = [s for s in seeds if s["hash"] not in attempted]
         if not available:
             return None
         locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]

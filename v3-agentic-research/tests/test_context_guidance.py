@@ -50,6 +50,7 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     store.record_attempt(mutator, seed, result)
     store.record_attempt(mutator, seed, result)
     assert store.summary()["attempts"] == 1
+    assert store.attempted_parents(mutator) == {seed}
     assert store.mutators()[0]["status"] == "active"
     assert ContextStore(tmp_path, store.identity).seed(seed)
     with pytest.raises(ValueError, match="manifest"):
