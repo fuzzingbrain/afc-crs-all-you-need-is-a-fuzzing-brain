@@ -268,6 +268,16 @@ line across the three inputs. The original failed script remains paused in
 the ledger. This control explicitly supplied the failure to the model;
 automatic repair through the public continuation workflow is measured separately.
 
+The [public resume control](data/yyjson-writer-auto-repair-20261211.json)
+at `b3ab61d` selected the saved failure automatically. Qwen submitted a changed
+script with explicit replacement provenance; all six independently witnessed
+replacement executions exited cleanly, and one added a coverage feature.
+The original three failures remain in the delivered report. The full run
+completed three new analyses, reused four prior analyses, increased measured
+branches from 1,231 to 1,254/3,080, and found no crash. Its report archive passed
+integrity verification. The branch increase includes ordinary fuzzing and the
+other submitted mutator; it is not attributed entirely to the repair.
+
 A [source-call regression](data/yyjson-recursive-call-control-20261211.json)
 on that same retained yyjson tree and LLVM function index exposed two omitted
 direct recursive calls in `unsafe_yyjson_mut_equals`, at lines 3043 and 3058.
