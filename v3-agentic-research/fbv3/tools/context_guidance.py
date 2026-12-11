@@ -54,7 +54,8 @@ def ensure_seed(server, store, data: bytes):
     if file_digest(server._to_host(binary)) != manifest["coverage_sha256"]:
         raise ValueError("coverage binary changed; restart guidance with its new identity")
     measured, error = seed_coverage.measure(SessionWorkspace(), binary=binary,
-        input_path=server._to_container(store.input_path(sha)), timeout_s=server._tool_timeout(40))
+        input_path=server._to_container(store.input_path(sha)), expected_input_sha256=sha,
+        timeout_s=server._tool_timeout(40))
     if error:
         raise ValueError(error)
     if file_digest(server._to_host(binary)) != manifest["coverage_sha256"]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shlex
 import time
 from pathlib import Path
@@ -56,30 +57,43 @@ def location_hit(evidence: dict, location: dict) -> bool:
     return bool(line and any(start <= line <= end for start, end in evidence.get("lines", {}).get(name, [])))
 
 
-def measure(ws, *, binary: str, input_path: str, timeout_s: int = 30) -> tuple[dict, str]:
+def measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
+            timeout_s: int = 30) -> tuple[dict, str]:
     """One process, one input, fresh profile. Never mix in the empty corpus."""
     from fbv3.config import ConfigError
     from fbv3.locks import file_lock
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_input_sha256):
+        raise ValueError("single-input coverage requires its expected SHA-256")
     deadline = time.monotonic() + timeout_s
     try:
         with file_lock(Path(ws.root) / "coverage/.fbv3-export.lock", "single-input coverage", wait_s=timeout_s):
             remaining = int(deadline - time.monotonic())
             if remaining < 5:
                 return {}, "single-input coverage budget exhausted waiting for an export"
-            return _measure(ws, binary=binary, input_path=input_path, timeout_s=remaining)
+            return _measure(ws, binary=binary, input_path=input_path,
+                            expected_input_sha256=expected_input_sha256, timeout_s=remaining)
     except (ConfigError, OSError) as exc:
         return {}, "single-input coverage lock failed: " + str(exc)
 
 
-def _measure(ws, *, binary: str, input_path: str, timeout_s: int) -> tuple[dict, str]:
+def _measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
+             timeout_s: int) -> tuple[dict, str]:
     timeout_s = max(5, int(timeout_s))
     q = shlex.quote
     script = f"""set -eu
 export PATH=/ws/out/llvm:$PATH
 p=$(mktemp -d /tmp/fbv3-seed-cov.XXXXXXXX)
 trap 'rm -rf "$p"' EXIT
+cp -- {q(input_path)} "$p/input"
+check_input() {{
+  actual=$(sha256sum <"$p/input")
+  [ "${{actual%% *}}" = {q(expected_input_sha256)} ] || {{ echo "single-input coverage input changed" >&2; exit 1; }}
+}}
+check_input
+chmod 400 "$p/input"
 export LLVM_PROFILE_FILE="$p/%p.profraw"
-timeout -k 1 {max(1, timeout_s // 3)} {q(binary)} -runs=1 {q(input_path)} >"$p/run.log" 2>&1 || {{ cat "$p/run.log" >&2; exit 1; }}
+timeout -k 1 {max(1, timeout_s // 3)} {q(binary)} -runs=1 "$p/input" >"$p/run.log" 2>&1 || {{ cat "$p/run.log" >&2; exit 1; }}
+check_input
 llvm-profdata merge -num-threads=1 -sparse "$p"/*.profraw -o "$p/merged.profdata"
 llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profile="$p/merged.profdata" {q(binary)}
 """
@@ -94,6 +108,7 @@ llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profi
         evidence = summarize(data)
     except (ValueError, TypeError, AttributeError) as exc:
         return {}, f"invalid single-input coverage: {exc}"
-    evidence.update(measured_at=time.time(), duration_s=round(time.monotonic() - started, 3),
+    evidence.update(input_sha256=expected_input_sha256,
+                    measured_at=time.time(), duration_s=round(time.monotonic() - started, 3),
                     export_sha256=hashlib.sha256(result.stdout).hexdigest())
     return {"evidence": evidence, "export": result.stdout}, ""

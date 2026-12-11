@@ -56,8 +56,10 @@ def copy_regular(source: Path, destination: Path, *, maximum: int | None = None)
                 output.write(data)
 
 
-def verify_coverage_export(path: Path, evidence: dict) -> None:
+def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> None:
     from fbv3.fuzz.seed_coverage import summarize
+    if evidence.get("input_sha256", input_sha256) != input_sha256:
+        raise ValueError("saved context coverage belongs to a different input")
     with gzip.open(path, "rb") as stream:
         raw = stream.read()
     if digest(raw) != evidence["export_sha256"]:
@@ -173,7 +175,7 @@ class ContextStore:
                 if file_digest(copied_input) != sha:
                     raise ValueError("saved context input was modified")
                 copy_regular(export, copied_export)
-                verify_coverage_export(copied_export, json.loads(evidence))
+                verify_coverage_export(copied_export, json.loads(evidence), sha)
             # The derived feature index must come from the verified exports,
             # never from unchecked cached rows in a copied database.
             with closing(sqlite3.connect(staging / "evidence.sqlite3")) as restored:
@@ -226,6 +228,8 @@ class ContextStore:
             raise ValueError("input exceeds the measurement limit")
         sha = self.stage_input(data)
         raw = measurement["export"]
+        if measurement["evidence"].get("input_sha256", sha) != sha:
+            raise ValueError("coverage evidence belongs to a different input")
         if digest(raw) != measurement["evidence"]["export_sha256"]:
             raise ValueError("coverage export digest mismatch")
         from fbv3.locks import file_lock
@@ -393,7 +397,7 @@ class ContextStore:
                 (destination / "exports").mkdir(exist_ok=True)
                 copied_export = destination / "exports" / export.name
                 copy_regular(export, copied_export)
-                verify_coverage_export(copied_export, evidence)
+                verify_coverage_export(copied_export, evidence, sha)
                 exports += 1
         manifest = json.loads((self.root / "manifest.json").read_text())
         if digest(canonical(manifest).encode()) != self.identity:

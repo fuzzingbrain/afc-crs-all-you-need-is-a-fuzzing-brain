@@ -34,6 +34,46 @@ def test_single_input_evidence_preserves_branch_direction():
     assert not location_hit(first, {"file": "other.c", "line": 2})
 
 
+def test_exact_input_measurement_rejects_changed_bytes_before_execution(tmp_path):
+    from fbv3.fuzz.seed_coverage import measure
+    (tmp_path / "coverage").mkdir()
+    seed = tmp_path / "seed"
+    seed.write_bytes(b"changed")
+    ws = SimpleNamespace(root=tmp_path, exec=lambda argv, timeout: subprocess.run(
+        argv, capture_output=True, timeout=timeout))
+    result, error = measure(ws, binary="/bin/true", input_path=str(seed),
+                            expected_input_sha256=digest(b"original"))
+    assert result == {} and "input changed" in error
+    assert seed.read_bytes() == b"changed"
+
+
+def test_exact_input_measurement_checks_its_private_copy_after_execution(tmp_path):
+    from fbv3.fuzz.seed_coverage import measure
+    (tmp_path / "coverage").mkdir()
+    seed = tmp_path / "seed"
+    seed.write_bytes(b"original")
+    target = tmp_path / "target"
+    target.write_text('#!/bin/sh\nchmod 600 "$2"\nprintf changed > "$2"\n')
+    target.chmod(0o755)
+    ws = SimpleNamespace(root=tmp_path, exec=lambda argv, timeout: subprocess.run(
+        argv, capture_output=True, timeout=timeout))
+    result, error = measure(ws, binary=str(target), input_path=str(seed),
+                            expected_input_sha256=digest(b"original"))
+    assert result == {} and "input changed" in error
+    assert seed.read_bytes() == b"original"
+
+
+def test_context_rejects_coverage_bound_to_another_input(tmp_path):
+    manifest = {"binary":"input-identity"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    measured = measurement()
+    measured["evidence"]["input_sha256"] = digest(b"different")
+    with pytest.raises(ValueError, match="different input"):
+        store.add_seed(b"actual", measured)
+    assert not store.seeds()
+
+
 def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path):
     from fbv3.tools import context_guidance as api
     evidence = measurement(1)["evidence"]

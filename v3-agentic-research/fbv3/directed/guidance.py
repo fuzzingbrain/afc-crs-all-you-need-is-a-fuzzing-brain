@@ -147,7 +147,8 @@ class RuntimeGuidance:
         if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
             raise ValueError("coverage binary changed")
         result, error = seed_coverage.measure(self.ws, binary=binary,
-            input_path=self.ws.to_container(self.store.input_path(sha)), timeout_s=max(5, min(40, int(self._left()))))
+            input_path=self.ws.to_container(self.store.input_path(sha)), expected_input_sha256=sha,
+            timeout_s=max(5, min(40, int(self._left()))))
         if error:
             raise ValueError(error)
         if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
