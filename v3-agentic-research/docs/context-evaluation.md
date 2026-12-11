@@ -455,6 +455,9 @@ the existing Qwen4 service. The previous local image is retained as
 An [actual installed-model round trip](data/toolbox-qwen-roundtrip-20261211.json)
 then passed with 131,072 context tokens and the same high-reasoning adapter:
 the streamed function call, random tool result, and final reply all verified.
+The [public native doctor](data/native-doctor-acceptance-20261211.json) also
+passed every check with the small profile, including the real ASan/libFuzzer
+compile/run and the existing Qwen4 streaming round trip.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

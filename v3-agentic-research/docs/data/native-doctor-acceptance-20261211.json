@@ -1,0 +1,89 @@
+{
+  "classification": "actual native public doctor, toolchain compile/run and existing local model round trip",
+  "code_revision": "9e6eb54460e86ff51de107652d6b2ccb8dc7584f",
+  "exit_code": 0,
+  "elapsed_seconds": 19.362793328007683,
+  "result": {
+    "ok": true,
+    "checks": [
+      {
+        "name": "Python",
+        "ok": true,
+        "detail": "3.12.3",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "resource profile",
+        "ok": true,
+        "detail": "small",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "Docker",
+        "ok": true,
+        "detail": "server 29.8.2",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "container platform",
+        "ok": true,
+        "detail": "Linux/x86_64; overlayfs storage",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "engine resources",
+        "ok": true,
+        "detail": "31.2 GiB RAM; 24 CPUs available to the engine/toolbox",
+        "fix": "",
+        "required": false
+      },
+      {
+        "name": "container limits",
+        "ok": true,
+        "detail": "1024 MiB, 1.0 CPU",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "toolchain",
+        "ok": true,
+        "detail": "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "toolchain smoke test",
+        "ok": true,
+        "detail": "compiled and ran an AddressSanitizer/libFuzzer target inside the selected toolchain",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "workspace",
+        "ok": true,
+        "detail": "fbv3-ws:6bfe13bd5a3e",
+        "fix": "",
+        "required": false
+      },
+      {
+        "name": "local model",
+        "ok": true,
+        "detail": "qwen4-35b-a3b-q4_k_m at http://127.0.0.1:8080/v1; local inference; qwen / qwen; 131072 context tokens; tool calling verified (streaming round trip)",
+        "fix": "",
+        "required": true
+      },
+      {
+        "name": "workspace disk",
+        "ok": true,
+        "required": false,
+        "detail": "3.1 GiB free in /home/ze/fbv3/v3-agentic-research",
+        "fix": ""
+      }
+    ]
+  },
+  "stderr": "05:53:53   prepare  Checking Python\n05:53:53   prepare  Checking resource profile\n05:53:53   prepare  Checking Docker\n05:53:53   prepare  Checking container platform\n05:53:54   prepare  Checking engine resources\n05:53:54   prepare  Checking container limits\n05:53:54   prepare  Checking toolchain\n05:53:54   prepare  Checking toolchain smoke test\n05:53:55   prepare  Checking workspace\n05:53:55   prepare  Checking local model\n05:54:10   prepare  Checking local model \u00b7 15s elapsed"
+}
