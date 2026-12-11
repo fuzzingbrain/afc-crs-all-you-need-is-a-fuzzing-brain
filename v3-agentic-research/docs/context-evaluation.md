@@ -1,0 +1,58 @@
+# Context-guidance evaluation
+
+These are FBv3 measurements on unchanged public projects. They are separate
+from the results reported by the CtxFuzz paper. Raw runs retain the original
+inputs, model trajectories, source and binary identities, coverage exports,
+failures, and report evidence.
+
+## Fixed Qwen4 comparison
+
+On 2026-12-11, FBv3 `e8239b6` ran three repetitions of baseline fuzzing,
+agent-guided fuzzing, and runtime context guidance against
+[jsmn `25647e6`](https://github.com/zserge/jsmn/commit/25647e692c7906b96ffd2b05ca54c097948e879c).
+All nine runs used the same source, reviewed harness, ASan and LLVM binaries,
+two initial inputs, one session, 300-second target duration, and eight-minute
+whole-run budget. The order rotated between repetitions. The model was
+`ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M`, with 16,384 context tokens, 8,192 maximum
+output tokens, and high reasoning effort.
+
+| Arm | Covered branches, out of 178 | Functions analysed | Crashes |
+| --- | --- | --- | --- |
+| Baseline | 172, 172, 172 | 0, 0, 0 | 0, 0, 0 |
+| Agent | 172, 171, 172 | 1, 1, 3 | 0, 0, 0 |
+| Context | 172, 171, 172 | 1, 2, 1 | 0, 0, 0 |
+
+The context arm measured live inputs but submitted no contexts or mutators.
+This short comparison demonstrates no discovery or coverage benefit. The
+[machine-readable results](data/context-ablation-20261211.json) contain every
+repetition, its token usage, and the shared source, harness and binary hashes.
+
+## Real-defect check
+
+A separate blind run at FBv3 `dac25e0` found the actual
+[inih r62 long-line defect](https://github.com/benhoyt/inih/pull/206).
+Independent sanitizer replay, production reproduction, validity review,
+security-impact review, and upstream triage agreed on an invalid read in
+`ini_parse_stream`. It was correctly held as an already-known issue, with zero
+new reportable bugs. Context guidance recorded 37 measured seeds, one context,
+one mutator, 11 attempts, and four gains. Those gains do not establish that the
+mutator caused the original discovery.
+
+The identical discovered input and reviewed production reproducer were then
+run three times against r62 and three times against the actual fixing commit
+[`8e06f6b`](https://github.com/benhoyt/inih/commit/8e06f6b77b5d4471bdc6d85ada81b67d37354a5c).
+All original-version runs reproduced the same defect; all fixed-version runs
+reached the execution phase and exited cleanly. See the
+[recipient acceptance workflow](testing.md) for replaying an exported real
+finding and checking its upstream patch.
+
+A first blind yyjson run at
+[`6447536`](https://github.com/ibireme/yyjson/commit/6447536015f3d600f3d65323b10976103b337ca7)
+increased measured coverage from 112 to 115 of 579 functions and from 657 to
+839 of 3,068 branches. It found no crash and produced no runtime mutator.
+Longer continuation runs are needed to assess this larger target.
+
+For a fresh deployment, use the pinned commands in
+[local-model acceptance](local-models.md#check-real-discovery-and-delivery).
+Enable the feature with `--set directed.context_guidance=true` and retain
+misses as well as successful findings.

@@ -61,5 +61,5 @@ formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/rese
 establishes a different kind of result under explicit program and environment
 assumptions. A passing fuzz campaign is not such a proof.
 
-See [configuration](reference.md), [real-container tests](testing.md), and
+See [measured results](context-evaluation.md), [configuration](reference.md), [real-container tests](testing.md), and
 [pinned discovery cases](local-models.md#check-real-discovery-and-delivery).
