@@ -102,6 +102,12 @@ Six real zlib debugger controls, across libFuzzer and AFL++, separately checked
 a reached function, a completed miss, and an unresolved symbol. Their retained
 read-only inputs, executable hashes, full logs, and witness records were independently
 rehashed; the restoration controls include the archive and initial test failures.
+Ordinary target executions also retain immutable input and runtime identities,
+full logs, and hashed witness records. Two real zlib controls passed under
+libFuzzer and AFL++. A separate unchanged-yyjson control bound a clean target
+execution to its measured input, published the cited record and complete log,
+and restored them from the context ledger in 2.62 seconds. The original ledger
+remained byte-identical. These are evidence-delivery checks, not discoveries.
 
 The identical discovered input and reviewed production reproducer were then
 run three times against r62 and three times against the actual fixing commit
