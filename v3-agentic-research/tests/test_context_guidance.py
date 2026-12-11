@@ -1055,6 +1055,53 @@ def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastruc
         store.repair_candidates()
 
 
+def test_replacement_requires_execution_and_survives_restore(tmp_path):
+    manifest = {"binary":"repair-provenance"}
+    store = ContextStore(tmp_path / "original",digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(4)]
+    context = store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":seeds[0]})
+    original_code = "def mutate(seed): return seed[0]+b'x'"
+    broken = store.add_mutator(context,{"code":original_code})
+    for seed in seeds[:3]:
+        store.record_attempt(broken,seed,{"error":"TypeError", "error_kind":"mutator"})
+    other_context = store.add_context({"location":{"file":"a.c","line":3}})
+    with pytest.raises(ValueError,match="same context"):
+        store.add_mutator(other_context,{"code":"def mutate(seed): return seed", "replaces_mutator_id":broken})
+    with pytest.raises(ValueError,match="change"):
+        store.add_mutator(context,{"code":original_code, "replaces_mutator_id":broken})
+    replacement = store.add_mutator(context,{"code":"def mutate(seed): return seed+b'x'", "replaces_mutator_id":broken})
+    assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
+    store.record_attempt(replacement,seeds[0],{"error":"timeout", "error_kind":"infrastructure"})
+    assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
+    store.record_attempt(replacement,seeds[0],{"new_features":0})
+    assert store.repair_candidates() == []
+    for seed in seeds[1:]:
+        store.record_attempt(replacement,seed,{"error":"later TypeError", "error_kind":"mutator"})
+    assert [r["mutator_id"] for r in store.repair_candidates()] == [replacement]
+    published = tmp_path / "report"
+    store.publish(published)
+    restored = ContextStore(tmp_path / "restored",store.identity)
+    restored.restore_from(tmp_path / "original")
+    assert [r["mutator_id"] for r in restored.repair_candidates()] == [replacement]
+    assert restored.mutator(replacement)["body"]["replaces_mutator_id"] == broken
+
+
+def test_publication_rejects_forged_replacement_provenance(tmp_path):
+    manifest = {"binary":"forged-replacement"}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    context = store.add_context({"location":{"file":"a.c","line":2}})
+    body = canonical({"code":"def mutate(seed): return seed", "replaces_mutator_id":"0"*64})
+    key = digest((context + "\0" + body).encode())
+    with store.connect() as db:
+        db.execute("INSERT INTO mutators(id,context_id,body,status,created) VALUES (?,?,?,?,?)",
+                   (key,context,body,"pending",0))
+    with pytest.raises(ValueError,match="replacement has invalid provenance"):
+        store.publish(tmp_path / "report")
+    assert not (tmp_path / "report").exists()
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
@@ -1669,6 +1716,14 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path, mon
     accepted = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
         {"function": "parse", "variable": "value", "source": "input byte 0", "citation": "a.c:2"}])
     assert accepted["status"] == "pending"
+    trace = [{"function":"parse", "variable":"value", "source":"input byte 0", "citation":"a.c:2"}]
+    with pytest.raises(ValueError,match="change"):
+        api.submit_mutator(server,result["context_id"],"def mutate(seed): return seed",trace,accepted["mutator_id"])
+    with pytest.raises(ValueError,match="same context"):
+        api.submit_mutator(server,child["context_id"],"def mutate(seed): return seed+b'x'",trace,accepted["mutator_id"])
+    corrected = api.submit_mutator(server,result["context_id"],"def mutate(seed): return seed+b'x'",
+                                   trace,accepted["mutator_id"])
+    assert store.mutator(corrected["mutator_id"])["body"]["replaces_mutator_id"] == accepted["mutator_id"]
     (tmp_path / "harness").mkdir()
     (tmp_path / "harness/driver.c").write_text("int entry(const char *data) { return parse(data + 4); }\n")
     traced = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [

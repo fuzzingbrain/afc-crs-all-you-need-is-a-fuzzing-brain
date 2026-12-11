@@ -1139,7 +1139,8 @@ class DirectedRun:
                     self._context_repair_cache = (float("-inf"), None)
                 task += ("\nFirst repair this saved mutator, which paused after repeated code failures. "
                          "Read its complete definition with guidance_status(mutator_id=...), inspect the measured "
-                         "failure inputs and context, then submit a corrected replacement for the same context. "
+                         "failure inputs and context, then submit a corrected replacement for the same context "
+                         "with replaces_mutator_id set to the saved mutator ID. "
                          "The previous attempts remain evidence; a replacement needs its own worker replay. "
                          "If the condition cannot be repaired from the available evidence, record the blocker "
                          "with report_attempt and explain it.\n" + json.dumps(repair, ensure_ascii=False))

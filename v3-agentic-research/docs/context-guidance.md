@@ -96,6 +96,11 @@ its saved definition and actual errors priority. With periodic exploration
 enabled, this repair can resume a stalled frontier after one completed analysis.
 Each failed mutator gets at most one automatic repair pass per directed run;
 verification and PoC work keep priority, and the worker must test any replacement.
+Corrected scripts record `replaces_mutator_id`. A submitted replacement stops
+future repair passes for its predecessor only after a successful worker attempt;
+the original definition and failures remain in the report. Publication and
+restoration verify that replacement provenance names a changed script for the
+same context.
 Coverage frontiers include bounded untaken-branch coordinates and true/false
 sides. Available `source_expression` fields quote the corresponding LLVM byte
 range, including individual short-circuit conditions. Long excerpts are marked

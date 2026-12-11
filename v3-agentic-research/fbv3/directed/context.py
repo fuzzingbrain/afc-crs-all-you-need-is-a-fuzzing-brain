@@ -44,6 +44,13 @@ def checked_definition(text: str, key: str, kind: str, prefix: str = "") -> dict
     return body
 
 
+def replacement_id(body: dict) -> str:
+    value = body.get("replaces_mutator_id", "")
+    if not isinstance(value, str) or value and not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("invalid mutator replacement identity")
+    return value
+
+
 def observed_path(evidence: dict, locations: list[dict]) -> dict:
     """Coverage of candidate locations does not establish their execution order."""
     path = [{"file": loc["file"], "line": loc["line"], "line_reached": location_hit(evidence, loc)}
@@ -203,12 +210,18 @@ def verify_ledger(db, manifest=None) -> dict:
             if not body.get("seed_sha256") or normalize_branch_goal(body["branch_goal"]) != body["branch_goal"]:
                 raise ValueError("saved context branch identity is invalid")
             branch_checks.setdefault(body["seed_sha256"], []).append((body["location"], body["branch_goal"], None))
-    mutator_contexts, mutator_stats = {}, {}
+    mutator_contexts, mutator_stats, mutator_bodies = {}, {}, {}
     for key, context, body, status, trials, gains, failures in db.execute(
             "SELECT id,context_id,body,status,trials,gains,failures FROM mutators"):
-        checked_definition(body,key,"context mutator",context + "\0")
+        mutator_bodies[key] = checked_definition(body,key,"context mutator",context + "\0")
         mutator_contexts[key] = context
         mutator_stats[key] = {"actual":(trials,gains,failures,status), "expected":[0,0,0]}
+    for key, body in mutator_bodies.items():
+        previous = replacement_id(body)
+        if previous and (previous == key or previous not in mutator_bodies
+                or mutator_contexts[previous] != mutator_contexts[key]
+                or mutator_bodies[previous].get("code") == body.get("code")):
+            raise ValueError("saved mutator replacement has invalid provenance")
     for table in ("attempts", "attempt_errors"):
         if table not in tables:
             continue
@@ -587,6 +600,10 @@ class ContextStore:
 
     def add_mutator(self, context: str, body: dict) -> str:
         self.context(context)
+        if previous := replacement_id(body):
+            original = self.mutator(previous)
+            if original["context_id"] != context or original["body"].get("code") == body.get("code"):
+                raise ValueError("replacement must change the original mutator's code for the same context")
         text = canonical(body)
         key = digest((context + "\0" + text).encode())
         with self.connect() as db:
@@ -616,6 +633,22 @@ class ContextStore:
         excluded = set(excluded)
         selected = []
         with self.connect() as db:
+            # A submitted script alone is not a repair. Stop retrying the old
+            # definition only after its explicit replacement ran successfully.
+            # Keep that relationship even if the replacement later pauses.
+            for key, context, text in db.execute("SELECT id,context_id,body FROM mutators "
+                    "WHERE trials>failures AND body LIKE '%\"replaces_mutator_id\"%'"):
+                body = checked_definition(text,key,"context mutator",context + "\0")
+                previous = replacement_id(body)
+                if not previous:
+                    continue
+                original = db.execute("SELECT context_id,body FROM mutators WHERE id=?",(previous,)).fetchone()
+                if original is None or original[0] != context or previous == key:
+                    raise ValueError("saved mutator replacement has invalid provenance")
+                old = checked_definition(original[1],previous,"context mutator",context + "\0")
+                if old.get("code") == body.get("code"):
+                    raise ValueError("saved mutator replacement has unchanged code")
+                excluded.add(previous)
             rows = db.execute("SELECT id,context_id,body,trials,gains,failures FROM mutators "
                               "WHERE status='paused' AND failures>=3 ORDER BY created,id")
             for key, context, body, trials, gains, failures in rows:

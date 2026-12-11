@@ -250,9 +250,13 @@ def preflight_mutator(server, store, context_id, code):
         shutil.rmtree(temporary, ignore_errors=True)
 
 
-def submit_mutator(server, context_id, code, dataflow_trace):
+def submit_mutator(server, context_id, code, dataflow_trace, replaces_mutator_id=""):
     store = store_for(server)
     validate_code(code)
+    if replaces_mutator_id:
+        original = store.mutator(replaces_mutator_id)
+        if original["context_id"] != context_id or original["body"].get("code") == code:
+            raise ValueError("replacement must change the original mutator's code for the same context")
     if not dataflow_trace or len(dataflow_trace) > 32:
         raise ValueError("trace the controlled bytes from the harness to the condition")
     trace = []
@@ -267,7 +271,8 @@ def submit_mutator(server, context_id, code, dataflow_trace):
             citation = _citation(server._ws_root() / "src", value)[0]
         trace.append({key:step[key] for key in ("function", "variable", "source")} | {"citation":citation})
     preflight = preflight_mutator(server,store,context_id,code)
-    key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server)})
+    key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server),
+        **({"replaces_mutator_id":replaces_mutator_id} if replaces_mutator_id else {})})
     return {"ok": True, "mutator_id": key, "status": "pending", "preflight":preflight,
             "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."}
 
@@ -334,7 +339,9 @@ def _execution_witnesses(server, store, attempt):
 
 
 def _mutator_summary(row):
-    return {key:row[key] for key in ("id", "context_id", "status", "trials", "gains", "failures")}
+    return {**{key:row[key] for key in ("id", "context_id", "status", "trials", "gains", "failures")},
+            **({"replaces_mutator_id":row["body"]["replaces_mutator_id"]}
+               if row.get("body", {}).get("replaces_mutator_id") else {})}
 
 
 def guidance_status(server, attempt_id="", context_id="", mutator_id=""):

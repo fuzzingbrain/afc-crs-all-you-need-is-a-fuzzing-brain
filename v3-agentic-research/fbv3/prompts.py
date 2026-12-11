@@ -723,7 +723,9 @@ submitted mutators against the measured live corpus. Read guidance_status for
 earlier attempts; its exploration_frontier ranks measured candidate blockers.
 Pass an attempt_id, context_id or mutator_id to inspect the saved evidence and
 reuse its input. Mutator details give checked paths to the complete script and
-dataflow definition; read them before revising another session's work.
+dataflow definition; read them before revising another session's work. When
+correcting a saved script, set submit_mutator's replaces_mutator_id to that
+script's ID. Its replacement must pass its own worker replay.
 Recheck the current corpus before
 reusing a previous blocker. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
