@@ -53,9 +53,8 @@ int main(int argc, char **argv) {
 
 def test_python_afl_adapter_rejects_changed_seed_without_claiming_selection(tmp_path, monkeypatch):
     import importlib.util
-    from pathlib import Path
     from types import SimpleNamespace
-    path = Path(__file__).resolve().parents[1] / "fbv3/tools/container/fbv3_afl_context.py"
+    path = importlib.util.find_spec("fbv3.tools.container.fbv3_afl_context").origin
     spec = importlib.util.spec_from_file_location("afl_seed_identity", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
