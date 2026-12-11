@@ -208,6 +208,12 @@ def test_short_exports_bound_corpus_preparation(seconds, requested, selected):
     assert 'timeout -k 1 "$batch_seconds"' in script
 
 
+@pytest.mark.parametrize("seconds,maximum", [(1,1),(24,8),(60,20),(300,30)])
+def test_batch_initialization_retains_a_bounded_individual_fallback(seconds, maximum):
+    script = coverage.export_script("/coverage/fuzz", "/corpus", "/profiles/current", replay_seconds=seconds)
+    assert f'[ "$batch_seconds" -le {maximum} ] || batch_seconds={maximum}' in script
+
+
 def test_index_round_trip(tmp_path):
     rows = coverage.parse_export(EXPORT)
     path = tmp_path / "index.json"

@@ -128,7 +128,10 @@ batch_exit=-1
 batch_elapsed=0
 : > "$prof/replayed.list"
 batch_seconds=$((deadline - SECONDS))
-[ "$batch_seconds" -le {min(10, max(1, replay_seconds // 3))} ] || batch_seconds={min(10, max(1, replay_seconds // 3))}
+# A real 4000-input yyjson corpus needs more than ten seconds to initialise.
+# Cap this phase at one third of the replay allowance and thirty seconds;
+# let a healthy batch finish before launching individual fallback processes.
+[ "$batch_seconds" -le {min(30, max(1, replay_seconds // 3))} ] || batch_seconds={min(30, max(1, replay_seconds // 3))}
 if [ "$batch_seconds" -le 0 ]; then batch_status=budget_exhausted; fi
 if [ "$batch_seconds" -gt 0 ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
   batch_started=$SECONDS
