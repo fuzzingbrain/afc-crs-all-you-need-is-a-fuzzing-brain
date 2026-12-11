@@ -671,7 +671,7 @@ class DirectedRun:
                  "coverage_initial": measured,
                  "coverage_current": measured, **(final or {})}
         if self._context_guidance:
-            value["context_guidance"] = self._context_guidance.store.summary()
+            value["context_guidance"] = {**self._context_guidance.store.summary(), **value.get("context_guidance", {})}
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
 
@@ -1397,13 +1397,15 @@ class DirectedRun:
 
     def _finish(self) -> dict:
         self._stop_threads.set()
-        context_report = self._context_guidance.finish() if self._context_guidance else None
+        if self._context_guidance:
+            self._context_guidance.stop_work()
         self._close_open_vhs()
         for fuzzer in self._fuzzers:
             try:
                 fuzzer.stop()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("%s: stopping fuzzer %s: %s", self.lg.name, fuzzer.spec.name, exc)
+        context_report = self._context_guidance.finish() if self._context_guidance else None
         for failure in self._fuzzer_errors:
             source_log = Path(failure["log"])
             saved_log = Path(self.store.run_dir) / "results/runtime" / self.lg.name / (source_log.parent.name + ".log")

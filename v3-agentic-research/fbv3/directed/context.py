@@ -94,6 +94,8 @@ class ContextStore:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
                     src.backup(dst)
                     rows = dst.execute("SELECT hash,evidence FROM seeds").fetchall()
+                    children = {json.loads(row[0]).get("child_sha256", "") for row in
+                                dst.execute("SELECT result FROM attempts")}
             for sha, evidence in rows:
                 source = previous.input_path(sha)
                 export = previous.root / "exports" / (sha + ".json.gz")
@@ -104,6 +106,11 @@ class ContextStore:
                         raise ValueError("saved context coverage was modified")
                 shutil.copyfile(source, staging / "inputs" / sha)
                 shutil.copyfile(export, staging / "exports" / export.name)
+            for sha in children - {""} - {row[0] for row in rows}:
+                source = previous.input_path(sha)
+                if source.is_symlink() or file_digest(source) != sha:
+                    raise ValueError("saved context mutation was modified")
+                shutil.copyfile(source, staging / "inputs" / sha)
             atomic_text(staging / "manifest.json", canonical(manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace), "identity": self.identity}) + "\n")
             staging.rename(self.root)
@@ -219,6 +226,42 @@ class ContextStore:
                            (gained, failed, mutator))
                 db.execute("UPDATE mutators SET status=CASE WHEN failures>=3 OR (trials>=32 AND gains=0) "
                            "THEN 'paused' WHEN gains>0 THEN 'active' ELSE 'pending' END WHERE id=?", (mutator,))
+
+    def publish(self, destination: Path, extra_inputs=()) -> dict:
+        """Preserve the ledger and inputs actually cited or executed in a report."""
+        destination.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source:
+            with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
+                source.backup(target)
+                contexts = target.execute("SELECT body FROM contexts").fetchall()
+                attempts = target.execute("SELECT parent,result FROM attempts").fetchall()
+        selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
+        selected.update(extra_inputs)
+        for parent, result in attempts:
+            selected.add(parent)
+            selected.add(json.loads(result).get("child_sha256", ""))
+        copied, exports = 0, 0
+        for sha in sorted(selected - {""}):
+            source = self.input_path(sha)
+            if source.is_symlink() or file_digest(source) != sha:
+                raise ValueError("context report input was modified")
+            (destination / "inputs").mkdir(exist_ok=True)
+            shutil.copyfile(source, destination / "inputs" / sha)
+            copied += 1
+            evidence = self.seed(sha)
+            if evidence:
+                export = self.root / "exports" / (sha + ".json.gz")
+                with gzip.open(export, "rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != evidence["evidence"]["export_sha256"]:
+                        raise ValueError("context report coverage was modified")
+                (destination / "exports").mkdir(exist_ok=True)
+                shutil.copyfile(export, destination / "exports" / export.name)
+                exports += 1
+        shutil.copyfile(self.root / "manifest.json", destination / "manifest.json")
+        result = {**self.summary(), "included_inputs": copied, "included_exports": exports,
+                  "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections"}
+        atomic_text(destination / "summary.json", canonical(result) + "\n")
+        return result
 
     def summary(self) -> dict:
         with self.connect() as db:

@@ -290,6 +290,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
+                "context_guidance": item.get("context_guidance") or {},
                 "exploration": item.get("exploration") or {},
                 "history": [{key: sample[key] for key in ("t", "functions_covered", "edges")} for sample in reversed(samples)]})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []

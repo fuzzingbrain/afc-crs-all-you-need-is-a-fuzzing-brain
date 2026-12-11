@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import shutil
 import threading
 import time
@@ -44,6 +45,18 @@ class RuntimeGuidance:
         from fbv3.build.context_engine import available, afl_available
         self.native_available = available(self.ws.path("out/address") / run.lg.binary)
         self.afl_available = afl_available(self.ws.path("out/address"))
+        from fbv3.fuzz.fuzzer import is_afl_target
+        self.afl_target = is_afl_target(self.ws.path("out/address"), run.lg.binary)
+        if self.afl_target:
+            from fbv3.build.afl_context import prepare
+            try:
+                native_afl = prepare(self.store.root, run.task.builder_image or run.task.integrate.base_image,
+                    run_id=run.run_id, timeout_s=max(1, min(60, int(run._left()))))
+                self.afl_available |= native_afl
+                run.store.emit("context_afl_adapter", lg=run.lg.name, native=native_afl,
+                               available=self.afl_available)
+            except (OSError, RuntimeError, ValueError) as exc:
+                logger.warning("%s: AFL context adapter: %s", run.lg.name, exc)
         self.stop = threading.Event()
         self.thread = None
         self._seen: dict[str, tuple] = {}
@@ -57,17 +70,38 @@ class RuntimeGuidance:
         self.thread = threading.Thread(target=self._work, daemon=True, name="context-" + self.run.lg.name)
         self.thread.start()
 
-    def finish(self):
+    def stop_work(self):
         self.stop.set()
         if self.thread:
             self.thread.join()
+
+    def finish(self):
+        self.stop_work()
         logs = [f.log.read_text(errors="replace") for f in self.run._fuzzers if f.log.is_file()]
-        mode = ("native_active" if any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
+        selected = set()
+        for fuzzer in self.run._fuzzers:
+            event = fuzzer.spec.crashes / ".fbv3-context-native"
+            if event.is_file():
+                with event.open() as stream:
+                    for line in stream:
+                        sha = line.strip()
+                        if re.fullmatch(r"[0-9a-f]{64}", sha) and self.store.input_path(sha).is_file():
+                            selected.add(sha)
+        mode = ("native_active" if selected or any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
                 "afl_active" if any("FBV3_CONTEXT_AFL active" in log for log in logs) else
                 "native_available" if self.native_available else "afl_available" if self.afl_available else "corpus_worker")
-        return {**self.store.summary(), "worker_seconds": round(self._seconds, 2), "error": self._error,
+        destination = Path(self.run.store.run_dir) / "results/context" / self.run.lg.name
+        try:
+            evidence = {**self.store.publish(destination, selected),
+                        "evidence": destination.relative_to(self.run.store.run_dir).as_posix()}
+        except Exception as exc:
+            self._error = "context evidence publication failed: " + str(exc)
+            logger.error("%s: %s", self.run.lg.name, self._error)
+            evidence = {**self.store.summary(), "evidence_error": self._error}
+        return {**evidence,
+                "worker_seconds": round(self._seconds, 2), "error": self._error,
                 "worker_stopped": self.thread is None or not self.thread.is_alive(),
-                "engine_scheduling": mode}
+                "engine_scheduling": mode, "engine_selected_seeds": sorted(selected)}
 
     def _publish_schedule(self):
         contexts = self.store.contexts()
@@ -80,7 +114,15 @@ class RuntimeGuidance:
                 weight += sum(w for loc, w in locations if seed_coverage.location_hit(seed["evidence"], loc))
             if weight > 1:
                 ranked.append((min(weight, 65536), seed["hash"]))
-        atomic_text(self.store.root / "seeds.tsv", "".join(f"{weight} {sha}\n" for weight, sha in sorted(ranked, reverse=True)[:128]))
+        selected = sorted(ranked, reverse=True)[:128]
+        if self.afl_available:
+            from fbv3.build.afl_context import selection_hash
+            rows = []
+            for weight, sha in selected:
+                data = self.store.input_path(sha).read_bytes()
+                rows.append(f"{weight} {selection_hash(data):x} {len(data)}\n")
+            atomic_text(self.store.root / "energy.tsv", "".join(rows))
+        atomic_text(self.store.root / "seeds.tsv", "".join(f"{weight} {sha}\n" for weight, sha in selected))
 
     def _left(self):
         return 0 if self.stop.is_set() else min(self.run._left(), self._tick_deadline - time.monotonic())
@@ -125,7 +167,7 @@ class RuntimeGuidance:
         available = [s for s in seeds if not self.store.attempted(mutator["id"], s["hash"])]
         if not available:
             return None
-        locations = [(context["location"], 8 if context["kind"] == "sink" else 4)]
+        locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]
         locations.extend((loc, 1) for loc in context.get("call_path", []))
         scored = [(seed, 1 + sum(weight for loc, weight in locations
                                 if seed_coverage.location_hit(seed["evidence"], loc))) for seed in available]
@@ -169,9 +211,11 @@ class RuntimeGuidance:
             target = "/ws/out/address/" + self.run.lg.binary
             if file_digest(self.ws.to_host(target)) != self.manifest["sanitizer_sha256"]:
                 return {**result, "error": "sanitizer binary changed"}
-            proc = self.ws.exec([target, "-runs=1", self.ws.to_container(self.store.input_path(child))],
+            argv = [target] if self.afl_target else [target, "-runs=1", self.ws.to_container(self.store.input_path(child))]
+            proc = self.ws.exec(argv,
                 timeout=max(1, min(self.run.cfg.per_input_timeout_s + 5, int(self._left()))),
-                env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
+                env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS},
+                **({"stdin": data} if self.afl_target else {}))
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)

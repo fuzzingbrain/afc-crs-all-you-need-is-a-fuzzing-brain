@@ -97,6 +97,29 @@ binary starts a fresh profile and corpus rotation; incompatible saved profiles
 are replaced by a fresh measured replay.
 File-local functions with the same name are tracked separately by source file,
 including when completed analysis is reused after a continuation.
+
+Runtime context guidance is opt-in. Add `--set directed.context_guidance=true`
+to a scan or continuation. Agents can inspect independently replayed seed
+coverage, query source-cited candidate call paths, record a concrete blocking
+condition, and submit a bounded Python `mutate(seed: bytes) -> bytes` function.
+A separate worker runs each mutation in the target workspace, checks it with
+the saved sanitizer binary, and imports inputs that add measured coverage or
+produce an independently replayed crash. Reaching a line does not prove the
+stated vulnerability condition.
+
+New libFuzzer builds include an optional native seed-selection hook. AFL++
+uses a C custom-mutator library built in the target toolchain, with a Python
+adapter available when the engine supports it. Existing prebuilt targets still
+receive useful inputs through their live corpus. The saved target report says
+whether native scheduling actually ran. Exact-input LLVM exports, contexts,
+scripts, and attempt results live under `lg/<target>/state/context/`; continuation
+reuses them only when the source, harness, and both target binaries match.
+The normal report archive includes the context ledger and the exact inputs and
+LLVM exports used by submitted contexts and mutation attempts under `results/context/`.
+`directed.context_seed_batch`, `context_mutator_batch`, `context_slice_s`, and
+`context_interval_s` bound the extra work. The feature remains disabled by
+default while repeated real-project comparisons are collected.
+
 `watch --compact --json` emits concise status snapshots with counts,
 active sessions, target progress and finding decisions, without repeating full
 source analysis or report evidence on every refresh. `fbv3 dashboard runs` writes an offline,

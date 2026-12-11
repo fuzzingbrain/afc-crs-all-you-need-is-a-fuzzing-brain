@@ -14,10 +14,56 @@ from pathlib import Path
 import pytest
 
 from fbv3.build.builder import build_harness
+from fbv3.build.afl_context import prepare, selection_hash
 from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec
 from fbv3.sandbox import docker
 
 pytestmark = pytest.mark.docker
+
+
+def test_real_afl_executes_context_mutation_stage(tmp_path, monkeypatch):
+    image = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
+    if not docker.image_exists(image):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {image}")
+        pytest.skip(f"{image} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "afl-context-" + uuid.uuid4().hex[:12]
+    selected = os.environ.get("FBV3_TEST_AFL_BUILD")
+    if selected:
+        build = Path(selected).resolve(strict=True)
+    else:
+        result = build_harness(builder_image=image, overlay="/src/compress_fuzzer.c",
+            source=(Path(__file__).parents[1] / "docker/test-zlib-harness.c").read_text(),
+            build_dir=tmp_path / "build", run_id=run_id, engine="afl", timeout_s=180,
+            memory_mb=1024, cpus=1)
+        assert result.ok, result.feedback()
+        build = Path(result.out_dir)
+    context, corpus = tmp_path / "context", tmp_path / "corpus"
+    (context / "inputs").mkdir(parents=True)
+    assert prepare(context, image, run_id=run_id, timeout_s=60)
+    corpus.mkdir()
+    data = b"independently selected zlib input" * 3
+    sha = hashlib.sha256(data).hexdigest()
+    (context / "inputs" / sha).write_bytes(data)
+    (context / "seeds.tsv").write_text(f"9 {sha}\n")
+    (context / "energy.tsv").write_text(f"9 {selection_hash(data):x} {len(data)}\n")
+    (corpus / "initial").write_bytes(b"x")
+    fuzzer = Fuzzer(FuzzerSpec(name="zlib-context", image=image, build_out=build,
+        binary="compress_fuzzer", corpus=corpus, crashes=tmp_path / "execution/crashes",
+        engine="afl", context_dir=context, max_total_time=20, memory_mb=768, cpus=1), run_id=run_id)
+    try:
+        fuzzer.start()
+        deadline = time.monotonic() + 35
+        while fuzzer.running() and time.monotonic() < deadline:
+            if "FBV3_CONTEXT_AFL active" in fuzzer.log.read_text(errors="replace"):
+                break
+            time.sleep(0.1)
+        assert fuzzer.initialized(), fuzzer.log.read_text(errors="replace")[-4000:]
+        assert "FBV3_CONTEXT_AFL active" in fuzzer.log.read_text(errors="replace")
+    finally:
+        fuzzer.stop()
+        docker.kill_run_containers(run_id)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="independent Linux inotify read oracle")

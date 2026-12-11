@@ -53,6 +53,7 @@ fbv3 scan ./my-library --backend codex --budget 20 -o runs/my-library
 ## More examples
 
 - [Pinned acceptance cases: jsmn → inih r62 → yyjson](../v3-agentic-research/docs/local-models.md#check-real-discovery-and-delivery)
+- [Runtime context guidance](../v3-agentic-research/docs/reference.md): add `--set directed.context_guidance=true`.
 - [Automated acceptance tests](../v3-agentic-research/docs/testing.md)
 - [Model quality criteria](../v3-agentic-research/docs/model-quality.md)
 - FBv2: [task files](aixcc/) · [AIxCC challenge data](aixcc-challenges/README.md)

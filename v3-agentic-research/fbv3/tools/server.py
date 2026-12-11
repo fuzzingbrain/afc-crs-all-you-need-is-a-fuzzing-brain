@@ -471,11 +471,12 @@ def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5) ->
 
 @recorded
 def submit_context(target: str, condition: str, description: str, seed_sha256: str,
-                   call_path: list[str], citations: list[str], kind: str = "key_condition") -> dict:
+                   call_path: list[str], citations: list[str], kind: str = "key_condition",
+                   parent_context_id: str = "") -> dict:
     """Record a source-cited blocker/target using a measured seed. Paths use file:line; conditions remain unproven."""
     from fbv3.tools import context_guidance
     return context_guidance.submit_context(sys.modules[__name__], target, condition, description,
-                                           seed_sha256, call_path, citations, kind)
+                                           seed_sha256, call_path, citations, kind, parent_context_id)
 
 
 @recorded

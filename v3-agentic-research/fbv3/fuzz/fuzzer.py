@@ -135,10 +135,16 @@ class Fuzzer:
                 "--network", "none", *docker.resource_args(s.memory_mb, s.cpus), *docker.sanitizer_args()]
         if s.context_dir is not None:
             base += [*docker.bind_mount(s.context_dir, "/context", "ro"), "-e", "FBV3_CONTEXT_DIR=/context"]
+            if s.engine == "libfuzzer":
+                base += ["-e", "FBV3_CONTEXT_EVENT=/crashes/.fbv3-context-native"]
             if s.engine == "afl":
-                modules = Path(__file__).resolve().parents[1] / "tools/container"
-                base += [*docker.bind_mount(modules, "/opt/fbv3-context", "ro"),
-                         "-e", "PYTHONPATH=/opt/fbv3-context", "-e", "AFL_PYTHON_MODULE=fbv3_afl_context"]
+                from fbv3.build.afl_context import LIBRARY
+                if (s.context_dir / LIBRARY).is_file():
+                    base += ["-e", "AFL_CUSTOM_MUTATOR_LIBRARY=/context/" + LIBRARY]
+                else:
+                    modules = Path(__file__).resolve().parents[1] / "tools/container"
+                    base += [*docker.bind_mount(modules, "/opt/fbv3-context", "ro"),
+                             "-e", "PYTHONPATH=/opt/fbv3-context", "-e", "AFL_PYTHON_MODULE=fbv3_afl_context"]
         if s.engine == "afl":
             afl_in, afl_out = s.crashes.parent / "afl_in", s.crashes.parent / "afl_out"
             afl_in.mkdir(parents=True, exist_ok=True)

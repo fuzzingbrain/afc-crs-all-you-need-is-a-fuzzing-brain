@@ -77,12 +77,14 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5):
         "note": "Only independently measured inputs appear here. Line coverage does not establish a vulnerability condition."}
 
 
-def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind):
+def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind, parent_context_id=""):
     store = store_for(server)
     if kind not in ("sink", "path", "key_condition") or not condition.strip() or not description.strip():
         raise ValueError("give a context kind, concrete condition and description")
     if len(condition) > 4096 or len(description) > 4096 or len(call_path) > 32 or len(citations) > 16:
         raise ValueError("context exceeds the bounded description/path/citation limits")
+    if parent_context_id:
+        store.context(parent_context_id)
     seed = store.seed(seed_sha256)
     if seed is None:
         raise ValueError("read_seed_cov must first measure the evidence input")
@@ -92,7 +94,7 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
     body = {"location": location(server, target), "condition": condition.strip(), "description": description.strip(),
         "seed_sha256": seed_sha256, "call_path": [location(server, item) for item in call_path],
         "citations": cited, "kind": kind, "vh_id": server.CTX.get("vh_id", ""),
-        "origin": origin(server), "condition_status": "unproven"}
+        "origin": origin(server), "condition_status": "unproven", "parent_context_id": parent_context_id}
     key = store.add_context(body)
     return {"ok": True, "context_id": key, "target_line_reached": seed_coverage.location_hit(seed["evidence"], body["location"]),
             "condition_status": "unproven"}

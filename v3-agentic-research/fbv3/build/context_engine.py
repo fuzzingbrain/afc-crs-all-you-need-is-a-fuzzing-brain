@@ -62,6 +62,9 @@ __attribute__((weak)) size_t LLVMFuzzerCustomMutator(uint8_t *data, size_t size,
                                 size = n;
                                 if (!fbv3_context_announced) {
                                     fprintf(stderr, "FBV3_CONTEXT_NATIVE active\n");
+                                    const char *event_path = getenv("FBV3_CONTEXT_EVENT");
+                                    FILE *event = event_path ? fopen(event_path, "a") : NULL;
+                                    if (event) { fprintf(event, "%s\n", fbv3_context_names[i]); fclose(event); }
                                     fbv3_context_announced = 1;
                                 }
                             }

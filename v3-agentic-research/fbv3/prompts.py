@@ -678,7 +678,10 @@ bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
 Each dataflow step needs function, variable, source, and a real source citation.
 Use guidance_status to inspect measured trials and gains, then revise a failed
-condition or choose another call path. Ordinary fuzzing continues throughout.
+condition or choose another call path. If an earlier branch blocks this
+condition, submit that smaller prerequisite with parent_context_id set to the
+blocked context, and solve it using its own measured seed and source evidence.
+Ordinary fuzzing continues throughout.
 Only independently replayed crashes establish a finding; an accepted script or
 covered line is not a vulnerability confirmation.
 """

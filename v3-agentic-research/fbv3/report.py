@@ -570,6 +570,13 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                      f"[fuzzer log]({saved_log})")
         if "corpus_inputs" in lg:
             L.append(f"- {lg['corpus_inputs']} saved global corpus inputs")
+        if context := lg.get("context_guidance"):
+            L.append(f"- context guidance: {context.get('seeds', 0)} measured seeds, "
+                     f"{context.get('contexts', 0)} contexts, {context.get('mutators', 0)} mutators, "
+                     f"{context.get('attempts', 0)} attempts, {context.get('gains', 0)} gains; "
+                     f"engine: {context.get('engine_scheduling', 'corpus_worker')}")
+            if context.get("evidence"):
+                L.append(f"- [context evidence]({context['evidence']}/summary.json)")
         if lg.get("functions_reused"):
             L.append(f"- {lg['functions_reused']} completed function analyses reused from the identical saved binary")
         if lg.get("artifacts_skipped"):

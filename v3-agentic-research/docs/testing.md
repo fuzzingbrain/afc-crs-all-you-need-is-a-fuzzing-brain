@@ -79,6 +79,24 @@ continuation. A separate real AFL test publishes a seed after initialization
 with an old modification time and observes the engine opening the numbered
 peer input through Linux inotify. It then independently hashes the AFL queue
 and requires every final input in the saved corpus.
+The same pinned zlib image also checks that AFL++ executes the native context
+mutation stage, including builds without Python support:
+
+```bash
+FBV3_TEST_IMAGE=fbv3-test-zlib python -m pytest -q -m docker tests/test_afl_business.py::test_real_afl_executes_context_mutation_stage
+```
+
+For a real known-defect runtime check, set `FBV3_TEST_CONTEXT_CASE` to a JSON
+file outside the checkout and run `python -m pytest -q -m docker
+tests/test_real_context_acceptance.py`. The case names a previously reviewed
+`run`, `source_commit`, and `logic_group`, a clean `seed_hex`, the arguments to
+`submit_context` and `submit_mutator`, expected `crash_classes`, and a
+`fault_frame` such as `["parse", "parser.c", 42]`. This test reuses the exact
+saved source and binaries, executes the actual mutation worker and independent
+crash monitor, and retains `acceptance.json` under `runs/context-tests/`.
+It measures targeted execution, not discovery. A separate blind-discovery
+case can set `"context_guidance": true` in its existing external case file.
+
 The pinned Alpine image provides an incompatible runtime: Docker's own loader
 failure must become an incomplete scan with its log retained in the archive.
 Controlled provider executables replay fixed refusal events through a real CLI

@@ -45,7 +45,8 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     assert not store.seeds({"file": "a.c", "line": 4})
     context = store.add_context({"condition": "branch is false"})
     mutator = store.add_mutator(context, {"code": "def mutate(seed): return seed"})
-    result = {"new_features": 1, "child": "next"}
+    child = store.stage_input(b"next")
+    result = {"new_features": 1, "child_sha256": child}
     store.record_attempt(mutator, seed, result)
     store.record_attempt(mutator, seed, result)
     assert store.summary()["attempts"] == 1
@@ -62,6 +63,10 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     resumed.initialize(manifest)
     assert resumed.summary()["attempts"] == 1
     assert resumed.seed(seed)["evidence"] == store.seed(seed)["evidence"]
+    assert resumed.input_path(child).read_bytes() == b"next"
+    published = resumed.publish(tmp_path / "results/context")
+    assert published["included_inputs"] == 2 and published["included_exports"] == 1
+    assert (tmp_path / "results/context/inputs" / child).read_bytes() == b"next"
     (store.root / "exports" / (seed + ".json.gz")).write_bytes(gzip.compress(b"changed"))
     with pytest.raises(ValueError, match="coverage was modified"):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
@@ -94,6 +99,12 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
         api.submit_context(server, "a.c:2", "value == 0", "check", "0" * 64, [], ["a.c:2"], "key_condition")
     result = api.submit_context(server, "a.c:2", "value == 0", "check", sha, ["a.c:1"], ["a.c:2"], "key_condition")
     assert result["target_line_reached"] and result["condition_status"] == "unproven"
+    child = api.submit_context(server, "a.c:1", "input exists", "prerequisite", sha, [],
+                               ["a.c:1"], "path", result["context_id"])
+    assert store.context(child["context_id"])["parent_context_id"] == result["context_id"]
+    with pytest.raises(ValueError, match="unknown context"):
+        api.submit_context(server, "a.c:1", "input exists", "prerequisite", sha, [],
+                           ["a.c:1"], "path", "missing")
     with pytest.raises(ValueError, match="trace"):
         api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [])
     accepted = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
@@ -119,9 +130,11 @@ def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
     (inputs / sha).write_bytes(data); (corpus / "seed").write_bytes(data)
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
     result = subprocess.run([str(binary), "-runs=1000", str(corpus)], capture_output=True, text=True, timeout=30,
-        env={**os.environ, "FBV3_CONTEXT_DIR": str(tmp_path), "ASAN_OPTIONS": "detect_leaks=0"})
+        env={**os.environ, "FBV3_CONTEXT_DIR": str(tmp_path), "FBV3_CONTEXT_EVENT": str(tmp_path / "selected"),
+             "ASAN_OPTIONS": "detect_leaks=0"})
     assert result.returncode == 0, result.stderr
     assert "FBV3_CONTEXT_NATIVE active" in result.stderr
+    assert sha in (tmp_path / "selected").read_text().splitlines()
     assert instrument(code, enabled=False, engine="libfuzzer") == code
     assert instrument(code, enabled=True, engine="afl") == code
     custom = code + "\nsize_t LLVMFuzzerCustomMutator(uint8_t *p,size_t n,size_t m,unsigned s) { return n; }"
@@ -159,3 +172,39 @@ def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
     assert value["ok"] and value["source"] == "source_call_candidates"
     assert any(edge["callsite"] == "/src/a.c:2" and edge["callee"][0] == "consume" for edge in value["edges"])
     assert not api.query_call_graph(server, "parse", "a.c", depth=0)["edges"]
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not shutil.which("cc"), reason="needs Linux C compiler")
+def test_native_afl_energy_and_mutation_limits(tmp_path, monkeypatch):
+    import ctypes
+    from fbv3.build.afl_context import SOURCE, selection_hash
+    source, library = tmp_path / "mutator.c", tmp_path / "mutator.so"
+    source.write_text(SOURCE)
+    subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(library)],
+                   capture_output=True, text=True, check=True)
+    data = b"selected real corpus bytes"; sha = digest(data)
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / sha).write_bytes(data)
+    (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
+    (tmp_path / "energy.tsv").write_text(f"9 {selection_hash(data):x} {len(data)}\n")
+    monkeypatch.setenv("FBV3_CONTEXT_DIR", str(tmp_path))
+    lib = ctypes.CDLL(str(library))
+    lib.afl_custom_init.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    lib.afl_custom_init.restype = ctypes.c_void_p
+    lib.afl_custom_fuzz_count.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+    lib.afl_custom_fuzz_count.restype = ctypes.c_uint
+    lib.afl_custom_fuzz.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p, ctypes.c_size_t, ctypes.c_size_t]
+    lib.afl_custom_fuzz.restype = ctypes.c_size_t
+    lib.afl_custom_deinit.argtypes = [ctypes.c_void_p]
+    state = lib.afl_custom_init(None, 3)
+    assert state
+    try:
+        assert lib.afl_custom_fuzz_count(state, data, len(data)) == 9
+        assert lib.afl_custom_fuzz_count(state, b"other", 5) == 1
+        out = ctypes.c_void_p()
+        lengths = [lib.afl_custom_fuzz(state, b"x", 1, ctypes.byref(out), None, 0, 64) for _ in range(100)]
+        assert len(data) in lengths and 1 in lengths
+        assert lib.afl_custom_fuzz(state, data, len(data), ctypes.byref(out), None, 0, 2) <= 2
+    finally:
+        lib.afl_custom_deinit(state)
