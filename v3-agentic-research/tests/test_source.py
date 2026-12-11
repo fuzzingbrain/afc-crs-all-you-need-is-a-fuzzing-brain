@@ -286,6 +286,45 @@ def test_source_fingerprint_detects_content_and_ignores_git_administration(tmp_p
     assert source_fingerprint(root) != before
 
 
+def test_portable_source_identity_retains_bytes_and_paths_but_not_execute_bits(tmp_path):
+    from fbv3.provenance import source_fingerprint, source_fingerprints
+    root = tmp_path / "source"
+    root.mkdir()
+    source = root / "file.c"
+    source.write_text("first")
+    source.chmod(0o644)
+    initial = source_fingerprints(root)
+    assert initial["source_content_sha256"] == source_fingerprint(root)
+    assert initial["source_portable_content_format"] == "fbv3-source-bytes-v1"
+    source.chmod(0o755)
+    executable = source_fingerprints(root)
+    if initial["source_content_sha256"] == executable["source_content_sha256"]:
+        pytest.skip("filesystem does not preserve executable bits")
+    assert executable["source_content_sha256"] == source_fingerprint(root)
+    assert initial["source_portable_content_sha256"] == executable["source_portable_content_sha256"]
+    source.write_text("second")
+    changed = source_fingerprints(root)
+    assert changed["source_portable_content_sha256"] != executable["source_portable_content_sha256"]
+    source.rename(root / "renamed.c")
+    assert source_fingerprints(root)["source_portable_content_sha256"] != changed["source_portable_content_sha256"]
+
+
+def test_portable_source_identity_records_symlink_targets_and_ignores_git(tmp_path):
+    from fbv3.provenance import source_fingerprints
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "link").symlink_to("first.c")
+    initial = source_fingerprints(root)
+    (root / ".git").mkdir()
+    (root / ".git/config").write_text("administrative metadata")
+    assert source_fingerprints(root) == initial
+    (root / "link").unlink()
+    (root / "link").symlink_to("second.c")
+    changed = source_fingerprints(root)
+    assert changed["source_content_sha256"] != initial["source_content_sha256"]
+    assert changed["source_portable_content_sha256"] != initial["source_portable_content_sha256"]
+
+
 @pytest.mark.parametrize("remote,public,identity", [
     ("https://name:secret@gitlab.example/team/library.git?token=secret#fragment",
      "https://gitlab.example/team/library.git", "gitlab.example/team/library"),

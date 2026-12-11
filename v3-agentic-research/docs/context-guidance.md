@@ -43,6 +43,10 @@ flowchart LR
 
 The identity binds source content and commit, original harness text, sanitizer,
 both binary hashes, and both complete runtime bundles. State lives in `lg/<target>/state/context/<identity>/`.
+New source records also include `source_portable_content_sha256`
+(`fbv3-source-bytes-v1`) to diagnose copies across filesystems that change
+executable permission bits. It binds paths, file bytes, and symlink targets.
+The original `source_content_sha256` still governs strict identity checks.
 Resume verifies saved input and coverage hashes before restoring it. Full
 report exports include the ledger, source-cited contexts, exploration reports, scripts, attempted
 inputs, cited execution/debugger records and logs, witnessed native selections, and their available LLVM exports under

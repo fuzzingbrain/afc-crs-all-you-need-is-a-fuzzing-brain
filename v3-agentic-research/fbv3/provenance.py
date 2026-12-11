@@ -42,13 +42,11 @@ def source_web_links(info: dict) -> dict[str, str]:
     return result
 
 
-def source_fingerprint(source: Path, *, deadline=None, stopped=None) -> str:
-    """Content identity of the source tree, independent of Git administration."""
-    import json
+def _source_tree_items(source: Path, *, deadline=None, stopped=None):
+    """Yield the existing source identity records without reading a file twice."""
     import os
     import stat
     from fbv3.budget import remaining_timeout
-    digest = hashlib.sha256()
     root = Path(source).resolve()
     for parent, directories, files in os.walk(root, followlinks=False):
         directories[:] = sorted(name for name in directories if name != ".git")
@@ -69,8 +67,33 @@ def source_fingerprint(source: Path, *, deadline=None, stopped=None) -> str:
                 item = (relative, "file", bool(path.stat().st_mode & stat.S_IXUSR), content.hexdigest())
             else:
                 item = (relative, "directory")
-            digest.update(json.dumps(item, separators=(",", ":")).encode() + b"\n")
+            yield item
+
+
+def source_fingerprint(source: Path, *, deadline=None, stopped=None) -> str:
+    """Exact tree identity, including file executability and excluding Git data."""
+    import json
+    digest = hashlib.sha256()
+    for item in _source_tree_items(source, deadline=deadline, stopped=stopped):
+        digest.update(json.dumps(item, separators=(",", ":")).encode() + b"\n")
     return digest.hexdigest()
+
+
+def source_fingerprints(source: Path, *, deadline=None, stopped=None) -> dict[str, str]:
+    """Record exact identity and a diagnostic identity portable across mode changes.
+
+    The portable identity still binds paths, file bytes and symlink targets. It
+    is supplemental evidence, never a replacement for runtime or resume checks.
+    """
+    import json
+    exact, portable = hashlib.sha256(), hashlib.sha256()
+    for item in _source_tree_items(source, deadline=deadline, stopped=stopped):
+        exact.update(json.dumps(item, separators=(",", ":")).encode() + b"\n")
+        portable_item = (item[0], item[1], item[3]) if item[1] == "file" else item
+        portable.update(json.dumps(portable_item, separators=(",", ":")).encode() + b"\n")
+    return {"source_content_sha256": exact.hexdigest(),
+            "source_portable_content_sha256": portable.hexdigest(),
+            "source_portable_content_format": "fbv3-source-bytes-v1"}
 
 
 def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", recovered: bool = False,
@@ -85,7 +108,7 @@ def record_source(run_dir: Path, source: Path, *, requested_revision: str = "", 
     info = {**git_metadata(source, deadline=deadline, stopped=stopped),
             "source_dependencies": dependencies,
             "missing_submodules": missing_submodules(source, dependencies=dependencies, deadline=deadline, stopped=stopped),
-            "source_content_sha256": source_fingerprint(source, deadline=deadline, stopped=stopped),
+            **source_fingerprints(source, deadline=deadline, stopped=stopped),
             "requested_revision": requested_revision,
             "recorded_from": "saved_source_after_run" if recovered else "initial_source_snapshot"}
     atomic_text(path, json.dumps(info, indent=2, ensure_ascii=False) + "\n")
