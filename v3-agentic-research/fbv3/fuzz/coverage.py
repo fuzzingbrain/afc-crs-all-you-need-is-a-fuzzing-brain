@@ -63,7 +63,8 @@ def measurement_key(coverage_binary: str, corpus_dir: str) -> str:
 
 
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
-                  replay_seconds: int = 300, *, cumulative: bool = False) -> str:
+                  replay_seconds: int = 300, *, cumulative: bool = False,
+                  scratch_root: str | None = None) -> str:
     # Preparing thousands of links on a mounted filesystem can consume the
     # entire replay window. Bound that preparation too; the persistent fair
     # selector and cumulative LLVM profile continue the work on later exports.
@@ -80,11 +81,18 @@ export PATH=/ws/out/llvm:$PATH
 binary={shlex.quote(coverage_binary)}
 corpus={shlex.quote(corpus_dir)}
 prof={shlex.quote(prof_dir)}
+scratch_root={shlex.quote(scratch_root or '')}
 selection_state={shlex.quote(selection_state)}
 cache_base={shlex.quote(cache_base)}
 cumulative={str(bool(cumulative)).lower()}
-rm -rf "$prof" && mkdir -p "$prof"
-trap 'rm -rf "$prof"' EXIT
+if [ -n "$scratch_root" ]; then
+  mkdir -p "$scratch_root"
+  prof=$(mktemp -d "$scratch_root/fbv3-coverage.XXXXXXXX")
+else
+  rm -rf "$prof" && mkdir -p "$prof"
+fi
+cache_stage=""
+trap 'rm -rf "$prof"; if [ -n "$cache_stage" ]; then rm -rf "$cache_stage"; fi' EXIT
 : > "$prof/empty_input"
 deadline=$((SECONDS + {max(1, int(replay_seconds))}))
 binary_sha=""
@@ -160,8 +168,6 @@ if [ "$batch_ok" = false ]; then
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
-python3 "$prof/corpus_selection.py" finish "$selection_state" "$prof/selection.json" "$prof/replayed.list" "$batch_ok" \\
-  || echo "could not acknowledge the coverage replay; unacknowledged inputs will be retried" >&2
 timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
 llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/fresh.profdata"
 if [ "$cumulative" = true ] && [ -f "$cache" ] && [ ! -L "$cache" ]; then
@@ -191,9 +197,13 @@ if [ "$cumulative" = true ]; then
   if [ -f "$cache_base.current" ] && [ ! -L "$cache_base.current" ]; then
     read -r previous_sha <"$cache_base.current" || true
   fi
-  if mv -T "$prof/merged.profdata" "$cache"; then
+  # Scratch may be on another filesystem. Copy beside the retained cache
+  # first so interruption or ENOSPC cannot publish a partial profile.
+  if cache_stage=$(mktemp -d "$cache_base-stage.XXXXXXXX") && \\
+      cp "$prof/merged.profdata" "$cache_stage/profile" && \\
+      mv -T "$cache_stage/profile" "$cache"; then
     cache_saved=true
-    if printf '%s\\n' "$binary_sha" >"$prof/current" && mv -T "$prof/current" "$cache_base.current"; then
+    if printf '%s\\n' "$binary_sha" >"$cache_stage/current" && mv -T "$cache_stage/current" "$cache_base.current"; then
       if [[ "$previous_sha" =~ ^[0-9a-f]{{64}}$ ]] && [ "$previous_sha" != "$binary_sha" ]; then
         rm -f "$cache_base-$previous_sha.profdata" || true
       fi
@@ -201,7 +211,12 @@ if [ "$cumulative" = true ]; then
   else
     echo "could not retain cumulative coverage; current measurement remains valid" >&2
   fi
+  if [ -n "$cache_stage" ]; then rm -rf "$cache_stage"; cache_stage=""; fi
 fi
+# A failed LLVM merge/export is not a completed measurement. Leave its
+# reservation pending so the next export retries those inputs.
+python3 "$prof/corpus_selection.py" finish "$selection_state" "$prof/selection.json" "$prof/replayed.list" "$batch_ok" \\
+  || echo "could not acknowledge the coverage replay; unacknowledged inputs will be retried" >&2
 python3 "$prof/replay_metadata.py" "$prof/selection.json" "$prof/replay.log" \\
   --selection-seconds "$selection_seconds" --batch-status "$batch_status" --batch-exit-code "$batch_exit" \\
   --batch-seconds "$batch_elapsed" --individual-counts "$individual_clean" "$individual_timeouts" "$individual_nonzero" \\
@@ -449,7 +464,8 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
     timeout_s = max(1, int(timeout_s))
     started = time.monotonic()
     script = export_script(coverage_binary, corpus_dir, prof_dir,
-                           replay_seconds=max(1, int(timeout_s * 0.7)), cumulative=True)
+                           replay_seconds=max(1, int(timeout_s * 0.7)), cumulative=True,
+                           scratch_root="/tmp")
     res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     if res.returncode != 0:
         resource_hint = ("INFRA: the coverage process received SIGKILL. Check the container's memory limit and logs; "

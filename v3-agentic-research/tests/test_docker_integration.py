@@ -318,6 +318,65 @@ PY
     assert not set(results["first"]["acknowledged"]) & set(results["second"]["acknowledged"])
 
 
+def test_full_cache_filesystem_preserves_the_previous_real_coverage_profile(tmp_path):
+    """A real ENOSPC during cross-filesystem publication cannot truncate evidence."""
+    import json
+    import shlex
+
+    from fbv3.fuzz.coverage import export_script
+
+    result = build(tmp_path, HARNESS, sanitizer="coverage")
+    assert result.ok, result.feedback()
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "input").write_bytes(b"\x05hello hello hello")
+    replay = export_script("/cov/" + result.binary, "/corpus", "/cache/replay",
+                           max_inputs=1, replay_seconds=30, cumulative=True, scratch_root="/tmp")
+    command = "set -eu\nbash -lc " + shlex.quote(replay) + " >/tmp/first.json 2>/tmp/first.log\n"
+    command += '''python3 - <<'PY'
+import hashlib, os
+from pathlib import Path
+cache, = Path('/cache').glob('profile-*.profdata')
+assert cache.stat().st_size > 8192
+Path('/tmp/expected-cache').write_text(hashlib.sha256(cache.read_bytes()).hexdigest())
+info = os.statvfs('/cache')
+remaining = info.f_bavail * info.f_frsize - 8192
+assert remaining > 0
+with open('/cache/filler', 'wb') as out:
+    while remaining:
+        size = min(remaining, 16384)
+        out.write(b'x' * size)
+        remaining -= size
+    out.flush()
+    os.fsync(out.fileno())
+PY
+'''
+    command += "bash -lc " + shlex.quote(replay) + " >/tmp/second.json 2>/tmp/second.log\n"
+    command += '''python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+cache, = Path('/cache').glob('profile-*.profdata')
+assert hashlib.sha256(cache.read_bytes()).hexdigest() == Path('/tmp/expected-cache').read_text()
+assert not list(Path('/cache').glob('profile-*-stage.*'))
+assert all('pending' not in json.loads(path.read_text()) for path in Path('/cache').glob('selection-*.json'))
+exported = json.loads(Path('/tmp/second.json').read_text())
+assert any(f['name'] == 'compress2' and f['count'] > 0 for unit in exported['data'] for f in unit['functions'])
+log = Path('/tmp/second.log').read_text()
+metadata = next(json.loads(line.partition('=')[2]) for line in log.splitlines() if line.startswith('FBV3_COVERAGE_REPLAY='))
+assert metadata['cache_reused'] and not metadata['cache_saved'] and metadata['replay_complete']
+assert 'No space left on device' in log
+print(json.dumps(metadata))
+PY
+'''
+    checked = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+        *docker.label_args(RUN_ID, "coverage-cache-full"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
+        *docker.resource_args(1024, 1, 128), "--tmpfs", "/cache:rw,size=256k,mode=1777",
+        *docker.bind_mount(result.out_dir, "/cov", "ro"), *docker.bind_mount(corpus, "/corpus", "ro"),
+        IMAGE, "-lc", command], timeout=120)
+    assert checked.returncode == 0, (checked.stderr + checked.stdout).decode(errors="replace")
+    assert not json.loads(checked.stdout)["cache_saved"]
+
+
 def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     """The level-zero compressor is reached only by the full late input."""
     import hashlib
@@ -336,7 +395,8 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     probe = _OneOff(IMAGE, result.out_dir, RUN_ID, corpus, 1024, 1)
     def measure(name):
         replay = probe.exec(["bash", "-lc", export_script("/cov/" + result.binary, "/corpus",
-            "/ws/coverage/" + name, max_inputs=2, replay_seconds=60, cumulative=True)], timeout=120)
+            "/ws/coverage/" + name, max_inputs=2, replay_seconds=60, cumulative=True,
+            scratch_root="/tmp")], timeout=120)
         assert replay.returncode == 0, replay.stderr.decode(errors="replace")
         metadata = next(json.loads(line.partition("=")[2]) for line in replay.stderr.decode().splitlines()
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
