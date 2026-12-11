@@ -508,6 +508,10 @@ How to work (one focused push per session):
    branch side in a partial function) to see what condition gates
    the call: a tag, a magic value, a length field, a parser state.
    A region/branch start line can contain other code that already executed.
+   Use source_expression and the true/false side to identify the exact
+   short-circuit operand. Check the retained compiler configuration and the
+   public entry's state initialization. If those constraints exclude this
+   direction, retain the source-cited reason and choose another frontier.
 3. Write `def generate(n: int) -> bytes` producing an input that satisfies the
    gate and `reach_probe` the target with it. Iterate, reading where it stops.
 4. `create_seed` the input as soon as it gets closer than what the fuzzer
@@ -716,6 +720,8 @@ file:line locations, not function names; query_call_graph gives checked location
 Query target="file:line" for exact branch counts, including unexecuted true/false
 sides in target_branches; each seed also gives
 the path to its complete compressed LLVM export.
+For an untaken branch, use coverage_frontier's source_expression and direction. A
+mutation that only repeats the already-covered side is not a solved blocker.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Use direction="callers" to trace a deep target back toward a reached entry.
