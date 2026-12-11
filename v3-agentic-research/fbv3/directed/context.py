@@ -8,6 +8,7 @@ import json
 import re
 import sqlite3
 import os
+import stat
 import tempfile
 import shutil
 import uuid
@@ -34,6 +35,25 @@ def file_digest(path: Path) -> str:
 
 def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def copy_regular(source: Path, destination: Path, *, maximum: int | None = None) -> None:
+    """Copy the opened regular file, not a path that can change during export."""
+    if source.is_symlink():
+        raise ValueError("context evidence must not be a symbolic link")
+    descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or maximum is not None and info.st_size > maximum:
+            raise ValueError("invalid context evidence file")
+        with destination.open("xb") as output:
+            if maximum is None:
+                shutil.copyfileobj(stream, output)
+            else:
+                data = stream.read(maximum + 1)
+                if len(data) > maximum:
+                    raise ValueError("context evidence grew beyond its size limit")
+                output.write(data)
 
 
 def verify_coverage_export(path: Path, evidence: dict) -> None:
@@ -128,11 +148,13 @@ class ContextStore:
             for sha, evidence in rows:
                 source = previous.input_path(sha)
                 export = previous.root / "exports" / (sha + ".json.gz")
-                if source.is_symlink() or export.is_symlink() or file_digest(source) != sha:
+                copied_input = staging / "inputs" / sha
+                copied_export = staging / "exports" / export.name
+                copy_regular(source, copied_input, maximum=MAX_INPUT)
+                if file_digest(copied_input) != sha:
                     raise ValueError("saved context input was modified")
-                verify_coverage_export(export, json.loads(evidence))
-                shutil.copyfile(source, staging / "inputs" / sha)
-                shutil.copyfile(export, staging / "exports" / export.name)
+                copy_regular(export, copied_export)
+                verify_coverage_export(copied_export, json.loads(evidence))
             # The derived feature index must come from the verified exports,
             # never from unchecked cached rows in a copied database.
             with closing(sqlite3.connect(staging / "evidence.sqlite3")) as restored:
@@ -142,9 +164,10 @@ class ContextStore:
                             restored.execute("DELETE FROM " + table + (" WHERE key='feature_index_v1'" if table == "metadata" else ""))
             for sha in children - {""} - {row[0] for row in rows}:
                 source = previous.input_path(sha)
-                if source.is_symlink() or file_digest(source) != sha:
+                copied_input = staging / "inputs" / sha
+                copy_regular(source, copied_input, maximum=MAX_INPUT)
+                if file_digest(copied_input) != sha:
                     raise ValueError("saved context mutation was modified")
-                shutil.copyfile(source, staging / "inputs" / sha)
             atomic_text(staging / "manifest.json", canonical(manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace), "identity": self.identity}) + "\n")
             staging.rename(self.root)
@@ -338,19 +361,24 @@ class ContextStore:
         copied, exports = 0, 0
         for sha in sorted(selected - {""}):
             source = self.input_path(sha)
-            if source.is_symlink() or file_digest(source) != sha:
-                raise ValueError("context report input was modified")
             (destination / "inputs").mkdir(exist_ok=True)
-            shutil.copyfile(source, destination / "inputs" / sha)
+            copied_input = destination / "inputs" / sha
+            copy_regular(source, copied_input, maximum=MAX_INPUT)
+            if file_digest(copied_input) != sha:
+                raise ValueError("context report input was modified")
             copied += 1
             evidence = evidence_by_sha.get(sha)
             if evidence is not None:
                 export = self.root / "exports" / (sha + ".json.gz")
-                verify_coverage_export(export, evidence)
                 (destination / "exports").mkdir(exist_ok=True)
-                shutil.copyfile(export, destination / "exports" / export.name)
+                copied_export = destination / "exports" / export.name
+                copy_regular(export, copied_export)
+                verify_coverage_export(copied_export, evidence)
                 exports += 1
-        shutil.copyfile(self.root / "manifest.json", destination / "manifest.json")
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        if digest(canonical(manifest).encode()) != self.identity:
+            raise ValueError("context report manifest was modified")
+        atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
                   "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")

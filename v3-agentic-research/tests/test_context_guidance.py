@@ -110,6 +110,29 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path)
     assert (published / "summary.json").read_bytes() == previous_summary
 
 
+@pytest.mark.parametrize("operation", ["restore", "publish"])
+@pytest.mark.parametrize("damaged", ["inputs", "exports"])
+def test_saved_context_validates_the_copied_bytes(tmp_path, monkeypatch, operation, damaged):
+    from fbv3.directed import context as module
+    manifest = {"binary":"copied-evidence"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha = store.add_seed(b"first", measurement())
+    original = module.copy_regular
+    def changing_copy(source, destination, **kwargs):
+        original(source, destination, **kwargs)
+        if source.parent.name == damaged:
+            destination.write_bytes(b"modified" if damaged == "inputs" else gzip.compress(b"{}"))
+    monkeypatch.setattr(module, "copy_regular", changing_copy)
+    destination = tmp_path / operation
+    with pytest.raises(ValueError, match="was modified"):
+        if operation == "restore":
+            ContextStore(destination, store.identity).restore_from(tmp_path)
+        else:
+            store.publish(destination, [sha])
+    assert not (ContextStore(destination, store.identity).root if operation == "restore" else destination).exists()
+
+
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
