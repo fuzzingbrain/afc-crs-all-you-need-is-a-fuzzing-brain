@@ -519,6 +519,10 @@ to `fbv3-toolbox:local`; the prior image remains available as
 [installed Qwen round trip](data/toolbox-qwen-roundtrip-v2-20261211.json)
 also passed at 128K context. The earlier 47-test container regression remains
 at `5b022dd`; the later archive change has its own exact-revision acceptance.
+A [non-root recipient check](data/installed-recipient-nonroot-20261211.json)
+then reproduced the same fault using the existing host UID/GID and Docker
+group. All 8,195 output files belonged to the host user and were readable
+without an ownership repair, matching the normal launcher's user model.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

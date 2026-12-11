@@ -1,0 +1,86 @@
+{
+  "classification": "real installed production reproduction under the existing non-root host user and its Docker group",
+  "image_id": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
+  "uid": 1000,
+  "gid": 1001,
+  "docker_group": 1000,
+  "exit_code": 0,
+  "elapsed_seconds": 3.4165803370124195,
+  "host_owned_files": 8195,
+  "result": {
+    "finding_id": "ini_parse_string_length-e8ee631671b9345b",
+    "mode": "production",
+    "input_sha256": "23fef876a01d5f2358b462d249b8d0f22b564498b87572efa7fe17192dcc0226",
+    "image": {
+      "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+      "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+      "digests": [
+        "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+        "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+      ],
+      "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+      "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+      "original": {
+        "requested": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+        "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+        "digests": [
+          "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+        ],
+        "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+        "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+        "original": {
+          "requested": "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04",
+          "id": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+          "digests": [
+            "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "gcr.io/oss-fuzz-base/base-builder@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+          ],
+          "content_sha256": "fefb1a7ebcc64b8aca11cac3a69ff11ef5a47fabb5cd9d086da943914e115b52",
+          "reference": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e"
+        },
+        "changed": false
+      },
+      "changed": false
+    },
+    "output": "/tmp/fbv3-installed-recipient-nonroot/production",
+    "matched": true,
+    "fbv3": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+      "python": "3.11.2",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.7",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "phase": "run",
+    "incomplete_reason": "",
+    "exit_code": 1,
+    "crash_class": "stack-buffer-underflow",
+    "signature": "stack-buffer-underflow|ini_parse_stream@ini.c:167|ini_parse_string_length@ini.c|ini_parse_stream@ini.c",
+    "top_frames": [
+      [
+        "ini_parse_stream",
+        "ini.c",
+        167
+      ],
+      [
+        "ini_parse_string_length",
+        "ini.c",
+        324
+      ],
+      [
+        "ini_parse_stream",
+        "ini.c",
+        99
+      ]
+    ],
+    "output_tail": "=================================================================\n==18==ERROR: AddressSanitizer: stack-buffer-underflow on address 0x7f6c5a60002f at pc 0x560ce0ef2b66 bp 0x7ffcea8ade10 sp 0x7ffcea8ade00\nREAD of size 1 at 0x7f6c5a60002f thread T0\n    #0 0x560ce0ef2b65 in ini_parse_stream /source/ini.c:167\n    #1 0x560ce0ef32b7 in ini_parse_string_length /source/ini.c:324\n    #2 0x560ce0ef34a4 in main /reproducer/app.c:26\n    #3 0x7f6c5c3591c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #4 0x7f6c5c35928a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 36332baa6d9a6dea0fc8a69c4fabb902da2741ed)\n    #5 0x560ce0ef2384 in _start (/work/app+0x2384) (BuildId: 3cbf6cee3e46fc513e59b6e6125ec22ff8964670)\n\nAddress 0x7f6c5a60002f is located in stack of thread T0 at offset 47 in frame\n    #0 0x560ce0ef280b in ini_parse_stream /source/ini.c:99\n\n  This frame has 4 object(s):\n    [48, 64) 'abyss' (line 123) <== Memory access at offset 47 underflows this variable\n    [80, 130) 'section' (line 111)\n    [176, 226) 'prev_name' (line 113)\n    [272, 472) 'line' (line 102)\nHINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork\n      (longjmp and C++ exceptions *are* supported)\nSUMMARY: AddressSanitizer: stack-buffer-underflow /source/ini.c:167 in ini_parse_stream\nShadow bytes around the buggy address:\n  0x7f6c5a5ffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a5ffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a5ffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a5fff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a5fff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n=>0x7f6c5a600000: f1 f1 f1 f1 f1[f1]00 00 f2 f2 00 00 00 00 00 00\n  0x7f6c5a600080: 02 f2 f2 f2 f2 f2 00 00 00 00 00 00 02 f2 f2 f2\n  0x7f6c5a600100: f2 f2 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a600180: 00 00 00 00 00 00 00 00 00 00 00 f3 f3 f3 f3 f3\n  0x7f6c5a600200: f3 f3 f3 f3 00 00 00 00 00 00 00 00 00 00 00 00\n  0x7f6c5a600280: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\nShadow byte legend (one shadow byte represents 8 application bytes):\n  Addressable:           00\n  Partially addressable: 01 02 03 04 05 06 07 \n  Heap left redzone:       fa\n  Freed heap region:       fd\n  Stack left redzone:      f1\n  Stack mid redzone:       f2\n  Stack right redzone:     f3\n  Stack after return:      f5\n  Stack use after scope:   f8\n  Global redzone:          f9\n  Global init order:       f6\n  Poisoned by user:        f7\n  Container overflow:      fc\n  Array cookie:            ac\n  Intra object redzone:    bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==18==ABORTING\n",
+    "directory": "/tmp/fbv3-installed-recipient-nonroot/production"
+  },
+  "evidence_archive_sha256": "5c9c3048c69da6252d21f410553f619730dcebf6682ec7902809f513ab790c5e"
+}
