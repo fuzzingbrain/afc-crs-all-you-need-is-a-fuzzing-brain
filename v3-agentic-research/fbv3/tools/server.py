@@ -462,6 +462,35 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
 
 # -- seeds -------------------------------------------------------------------------------
 
+@recorded
+def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5) -> dict:
+    """Read measured seed coverage. Optionally measure one /ws input or query a source file:line."""
+    from fbv3.tools import context_guidance
+    return context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds)
+
+
+@recorded
+def submit_context(target: str, condition: str, description: str, seed_sha256: str,
+                   call_path: list[str], citations: list[str], kind: str = "key_condition") -> dict:
+    """Record a source-cited blocker/target using a measured seed. Paths use file:line; conditions remain unproven."""
+    from fbv3.tools import context_guidance
+    return context_guidance.submit_context(sys.modules[__name__], target, condition, description,
+                                           seed_sha256, call_path, citations, kind)
+
+
+@recorded
+def submit_mutator(context_id: str, code: str, dataflow_trace: list[dict]) -> dict:
+    """Submit mutate(seed: bytes) -> bytes for runtime execution. Trace steps need function, variable, source, citation."""
+    from fbv3.tools import context_guidance
+    return context_guidance.submit_mutator(sys.modules[__name__], context_id, code, dataflow_trace)
+
+
+@recorded
+def guidance_status() -> dict:
+    """Read the measured trials and gains of submitted runtime mutators."""
+    from fbv3.tools import context_guidance
+    return context_guidance.guidance_status(sys.modules[__name__])
+
 
 @recorded
 def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
@@ -1279,7 +1308,8 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 
 
 TOOLS = {f.__name__: f for f in (
-    exec, run_target, reach_probe, create_seed, coverage_frontier, submit_functions, submit_vh, submit_assessment,
+    exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator,
+    guidance_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage)}

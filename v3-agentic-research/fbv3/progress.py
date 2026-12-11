@@ -36,6 +36,8 @@ TOOL_LABELS = {
     "run_harness": "Replay a harness input", "run_target": "Replay a target input",
     "reach_probe": "Check whether an input reaches the target", "coverage_frontier": "Inspect uncovered code",
     "create_seed": "Create a fuzzing input", "create_poc": "Create a reproduction input",
+    "read_seed_cov": "Inspect measured input coverage", "submit_context": "Record a source-cited blocker",
+    "submit_mutator": "Submit a runtime mutator", "guidance_status": "Inspect runtime mutation progress",
     "verify_reproducer": "Build and test a production reproducer",
 }
 LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_analysis": "Preparing entry-point analysis",

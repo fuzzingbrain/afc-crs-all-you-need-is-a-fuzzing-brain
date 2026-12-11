@@ -1,0 +1,211 @@
+"""Runtime cooperation between measured corpus, agent mutators and fuzzers."""
+
+from __future__ import annotations
+
+import json
+import logging
+import random
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from fbv3.directed.context import ContextStore, MAX_INPUT, canonical, digest, file_digest
+from fbv3.files import atomic_text
+from fbv3.fuzz import seed_coverage, signature
+from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES
+
+logger = logging.getLogger(__name__)
+
+
+class RuntimeGuidance:
+    def __init__(self, run):
+        self.run, self.ws = run, run.ws
+        source = {}
+        try:
+            source = json.loads((Path(run.store.run_dir) / "results/source.json").read_text())
+        except (OSError, ValueError):
+            pass
+        if not source.get("source_content_sha256"):
+            from fbv3.provenance import source_fingerprint
+            source["source_content_sha256"] = source_fingerprint(run.src_dir, deadline=run._deadline)
+        self.manifest = {"format": "fbv3-context-v1", "source": source.get("source_content_sha256"),
+            "source_commit": source.get("source_commit", ""), "binary": run.lg.binary,
+            "sanitizer": run.lg.sanitizer, "sanitizer_sha256": file_digest(self.ws.path("out/address") / run.lg.binary),
+            "coverage_sha256": file_digest(self.ws.path("out/coverage") / run.lg.binary),
+            "harness_sha256": digest(canonical(run._harness_src).encode())}
+        self.store = ContextStore(self.ws.root, digest(canonical(self.manifest).encode()))
+        self.store.initialize(self.manifest)
+        self.stop = threading.Event()
+        self.thread = None
+        self._seen: dict[str, tuple] = {}
+        self._random = random.Random(0)
+        self._seconds = 0.0
+        self._error = ""
+        self._started = time.monotonic()
+        self._tick_deadline = float("inf")
+
+    def start(self):
+        self.thread = threading.Thread(target=self._work, daemon=True, name="context-" + self.run.lg.name)
+        self.thread.start()
+
+    def finish(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join()
+        return {**self.store.summary(), "worker_seconds": round(self._seconds, 2), "error": self._error,
+                "worker_stopped": self.thread is None or not self.thread.is_alive(), "engine_scheduling": "corpus_worker"}
+
+    def _left(self):
+        return 0 if self.stop.is_set() else min(self.run._left(), self._tick_deadline - time.monotonic())
+
+    def measure(self, data):
+        sha = self.store.stage_input(data)
+        prior = self.store.seed(sha)
+        if prior:
+            return prior
+        binary = "/ws/out/coverage/" + self.run.lg.binary
+        if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
+            raise ValueError("coverage binary changed")
+        result, error = seed_coverage.measure(self.ws, binary=binary,
+            input_path=self.ws.to_container(self.store.input_path(sha)), timeout_s=max(5, min(40, int(self._left()))))
+        if error:
+            raise ValueError(error)
+        if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
+            raise ValueError("coverage binary changed during measurement")
+        self.store.add_seed(data, result)
+        return self.store.seed(sha)
+
+    def _sample(self):
+        corpus = self.ws.path("fuzz/global/corpus")
+        candidates = []
+        for path in corpus.iterdir():
+            if path.is_symlink() or not path.is_file():
+                continue
+            info = path.stat()
+            stamp = (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            if info.st_size <= MAX_INPUT and self._seen.get(path.name) != stamp:
+                candidates.append((info.st_mtime_ns, path.name, stamp))
+        for _, name, stamp in sorted(candidates, reverse=True)[:self.run.cfg.context_seed_batch]:
+            if self._left() < 5:
+                break
+            try:
+                self.measure((corpus / name).read_bytes())
+            except (OSError, ValueError) as exc:
+                logger.debug("context seed measurement: %s", exc)
+            self._seen[name] = stamp
+
+    def _select(self, mutator, context, seeds):
+        available = [s for s in seeds if not self.store.attempted(mutator["id"], s["hash"])]
+        if not available:
+            return None
+        locations = [(context["location"], 8 if context["kind"] == "sink" else 4)]
+        locations.extend((loc, 1) for loc in context.get("call_path", []))
+        scored = [(seed, 1 + sum(weight for loc, weight in locations
+                                if seed_coverage.location_hit(seed["evidence"], loc))) for seed in available]
+        interesting = [(seed, score) for seed, score in scored if score > 1]
+        choice = self._random.random()
+        if choice < 0.25 or not interesting:
+            return self._random.choice(available)
+        if choice < 0.5:
+            return self._random.choice(interesting)[0]
+        return self._random.choices([s for s, _ in interesting], [w for _, w in interesting])[0]
+
+    def _execute(self, mutator, context, parent, known):
+        from fbv3.tools.container.mutator_runner import validate_code
+        validate_code(mutator["body"]["code"])
+        scripts = self.store.root / "scripts"
+        scripts.mkdir(exist_ok=True)
+        script = scripts / (mutator["id"] + ".py")
+        if not script.exists():
+            atomic_text(script, mutator["body"]["code"])
+        work = self.ws.path("coverage") / ("mutation-" + uuid.uuid4().hex)
+        work.mkdir()
+        output = work / "output.bin"
+        result = {"context_id": mutator["context_id"], "vh_id": context.get("vh_id", "")}
+        try:
+            proc = self.ws.exec(["python3", "-I", "/opt/fbv3/mutator_runner.py", self.ws.to_container(script),
+                self.ws.to_container(self.store.input_path(parent["hash"])), self.ws.to_container(output)],
+                timeout=max(1, min(12, int(self._left()))))
+            try:
+                report = json.loads(proc.stdout.decode().strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                report = {"ok": False, "error": "mutator did not return a valid runner result"}
+            if proc.returncode or not report.get("ok"):
+                return {**result, "error": report.get("error", "mutator failed")}
+            if output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT:
+                return {**result, "error": "mutator produced an invalid output file"}
+            data = output.read_bytes()
+            child = self.store.stage_input(data)
+            result["child_sha256"] = child
+            if child == parent["hash"]:
+                return {**result, "unchanged": True}
+            target = "/ws/out/address/" + self.run.lg.binary
+            if file_digest(self.ws.to_host(target)) != self.manifest["sanitizer_sha256"]:
+                return {**result, "error": "sanitizer binary changed"}
+            proc = self.ws.exec([target, "-runs=1", self.ws.to_container(self.store.input_path(child))],
+                timeout=max(1, min(self.run.cfg.per_input_timeout_s + 5, int(self._left()))),
+                env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
+            text = (proc.stdout + proc.stderr).decode(errors="replace")
+            fault = signature.extract_class(text, proc.returncode)
+            result.update(exit_code=proc.returncode, crash_class=fault)
+            if fault and fault not in NOT_A_BUG_CLASSES and self.run._monitor is not None:
+                crash = self.run._monitor.handle("context_mutator", self.store.input_path(child),
+                                                 vh_id=context.get("vh_id") or None)
+                result["crashed"] = crash is not None
+                if crash:
+                    result["crash"] = crash
+            if not proc.returncode and self._left() >= 5:
+                measured = self.measure(data)
+                new = set(measured["evidence"]["features"]) - known
+                result["new_features"] = len(new)
+                result["target_line_newly_reached"] = (seed_coverage.location_hit(measured["evidence"], context["location"])
+                    and not seed_coverage.location_hit(parent["evidence"], context["location"]))
+                known.update(measured["evidence"]["features"])
+            if result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"):
+                destination = self.run._poc_corpus() if result.get("crashed") else self.ws.path("fuzz/global/corpus")
+                destination.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
+                self.run.store.emit("context_gain", lg=self.run.lg.name, mutator=mutator["id"], parent=parent["hash"], **result)
+            return result
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def tick(self):
+        seeds = self.store.seeds(limit=4000)
+        if not seeds:
+            self._sample()
+            seeds = self.store.seeds(limit=4000)
+        known = {feature for seed in seeds for feature in seed["evidence"]["features"]}
+        for mutator in self.store.mutators()[:self.run.cfg.context_mutator_batch]:
+            if self._left() < 15:
+                break
+            context = self.store.context(mutator["context_id"])
+            parent = self._select(mutator, context, seeds)
+            if parent is None:
+                continue
+            try:
+                result = self._execute(mutator, context, parent, known)
+            except (OSError, ValueError) as exc:
+                result = {"error": str(exc)}
+            self.store.record_attempt(mutator["id"], parent["hash"], result)
+        if self._left() >= 10:
+            self._sample()
+
+    def _work(self):
+        while not self.stop.is_set() and self.run._left() >= 15:
+            started = time.monotonic()
+            self._tick_deadline = started + self.run.cfg.context_slice_s
+            try:
+                self.tick()
+                self._error = ""
+            except Exception as exc:
+                self._error = str(exc)
+                logger.warning("%s: context guidance: %s", self.run.lg.name, exc)
+            self._seconds += time.monotonic() - started
+            self._tick_deadline = float("inf")
+            # Bound the extra replay lane to roughly a tenth of campaign wall time.
+            pause = max(self.run.cfg.context_interval_s, self._seconds * 10 - (time.monotonic() - self._started))
+            if self.stop.wait(min(pause, max(0, self._left()))):
+                break

@@ -6,6 +6,7 @@ import hashlib
 import json
 import shlex
 import time
+from pathlib import Path
 
 from fbv3.fuzz.coverage import NON_PROJECT, _plain_name
 
@@ -57,6 +58,20 @@ def location_hit(evidence: dict, location: dict) -> bool:
 
 def measure(ws, *, binary: str, input_path: str, timeout_s: int = 30) -> tuple[dict, str]:
     """One process, one input, fresh profile. Never mix in the empty corpus."""
+    from fbv3.config import ConfigError
+    from fbv3.locks import file_lock
+    deadline = time.monotonic() + timeout_s
+    try:
+        with file_lock(Path(ws.root) / "coverage/.fbv3-export.lock", "single-input coverage", wait_s=timeout_s):
+            remaining = int(deadline - time.monotonic())
+            if remaining < 5:
+                return {}, "single-input coverage budget exhausted waiting for an export"
+            return _measure(ws, binary=binary, input_path=input_path, timeout_s=remaining)
+    except (ConfigError, OSError) as exc:
+        return {}, "single-input coverage lock failed: " + str(exc)
+
+
+def _measure(ws, *, binary: str, input_path: str, timeout_s: int) -> tuple[dict, str]:
     timeout_s = max(5, int(timeout_s))
     q = shlex.quote
     script = f"""set -eu

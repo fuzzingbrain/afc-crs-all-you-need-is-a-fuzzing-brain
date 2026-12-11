@@ -1,10 +1,15 @@
 import gzip
 import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from fbv3.directed.context import ContextStore, canonical, digest
 from fbv3.fuzz.seed_coverage import location_hit, summarize
+from fbv3.tools.container import mutator_runner
 
 
 def measurement(branch=0):
@@ -50,3 +55,38 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         store.input_path("../../escape")
     with pytest.raises(ValueError, match="digest mismatch"):
         store.add_seed(b"bad", {"export": b"wrong", "evidence": measurement()["evidence"]})
+
+
+def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
+    source, seed, result = (tmp_path / name for name in ("mutate.py", "seed", "result"))
+    seed.write_bytes(b"abcd")
+    source.write_text("import struct\ndef mutate(seed: bytes) -> bytes:\n return struct.pack('<I', len(seed)) + seed\n")
+    command = [sys.executable, mutator_runner.__file__, str(source), str(seed), str(result)]
+    proc = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert json.loads(proc.stdout)["ok"]
+    assert result.read_bytes() == b"\x04\0\0\0abcd"
+    for code in ("import os\ndef mutate(seed): return seed", "def mutate(seed): return seed.__class__"):
+        with pytest.raises(ValueError):
+            mutator_runner.validate_code(code)
+
+
+def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
+    from fbv3.tools import context_guidance as api
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "a.c").write_text("int parse(void) {\n return 0;\n}\n")
+    manifest = {"binary": "test"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha = store.add_seed(b"input", measurement())
+    server = SimpleNamespace(CTX={"context_identity": store.identity, "session_id": "s"}, _ws_root=lambda: tmp_path)
+    with pytest.raises(ValueError, match="first measure"):
+        api.submit_context(server, "a.c:2", "value == 0", "check", "0" * 64, [], ["a.c:2"], "key_condition")
+    result = api.submit_context(server, "a.c:2", "value == 0", "check", sha, ["a.c:1"], ["a.c:2"], "key_condition")
+    assert result["target_line_reached"] and result["condition_status"] == "unproven"
+    with pytest.raises(ValueError, match="trace"):
+        api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [])
+    accepted = api.submit_mutator(server, result["context_id"], "def mutate(seed): return seed", [
+        {"function": "parse", "variable": "value", "source": "input byte 0", "citation": "a.c:2"}])
+    assert accepted["status"] == "pending"
+    assert store.summary()["gains"] == 0

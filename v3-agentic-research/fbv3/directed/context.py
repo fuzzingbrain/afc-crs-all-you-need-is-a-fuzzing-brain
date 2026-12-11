@@ -7,6 +7,8 @@ import hashlib
 import json
 import re
 import sqlite3
+import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -68,10 +70,28 @@ class ContextStore:
             raise ValueError("expected a full SHA-256 input identity")
         return self.root / "inputs" / sha
 
-    def add_seed(self, data: bytes, measurement: dict) -> str:
+    def stage_input(self, data: bytes) -> str:
         if len(data) > MAX_INPUT:
             raise ValueError("input exceeds the measurement limit")
         sha = digest(data)
+        path = self.input_path(sha)
+        descriptor, temporary = tempfile.mkstemp(prefix=".input-", dir=path.parent)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(data)
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                if file_digest(path) != sha:
+                    raise ValueError("saved input digest mismatch")
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        return sha
+
+    def add_seed(self, data: bytes, measurement: dict) -> str:
+        if len(data) > MAX_INPUT:
+            raise ValueError("input exceeds the measurement limit")
+        sha = self.stage_input(data)
         raw = measurement["export"]
         if digest(raw) != measurement["evidence"]["export_sha256"]:
             raise ValueError("coverage export digest mismatch")
@@ -79,10 +99,6 @@ class ContextStore:
         with file_lock(self.root / ".seed-write.lock", "save seed evidence", wait_s=30):
             if self.seed(sha) is not None:
                 return sha
-            path = self.input_path(sha)
-            if not path.exists():
-                with path.open("xb") as out:
-                    out.write(data)
             export = self.root / "exports" / (sha + ".json.gz")
             with gzip.open(export, "wb") as out:
                 out.write(raw)
@@ -142,7 +158,7 @@ class ContextStore:
             return db.execute("SELECT 1 FROM attempts WHERE mutator=? AND parent=?", (mutator, parent)).fetchone() is not None
 
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
-        gained = bool(result.get("new_features") or result.get("condition_reached") or result.get("crashed"))
+        gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
         failed = bool(result.get("error"))
         with self.connect() as db:
             inserted = db.execute("INSERT OR IGNORE INTO attempts VALUES (?,?,?,?)",

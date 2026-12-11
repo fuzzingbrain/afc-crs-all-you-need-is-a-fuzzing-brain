@@ -664,6 +664,25 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 
 # =============================================================================================
 
+CONTEXT_TOOLS = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
+
+CONTEXT_GUIDANCE = """\
+
+Runtime context guidance is enabled. A background worker continuously tests
+submitted mutators against the measured live corpus. Start with read_seed_cov
+to obtain a real seed and its coverage (or measure an existing /ws input).
+Use the source and reach_probe to identify the actual condition blocking the
+target. Distinguish reaching a line from satisfying the vulnerability condition.
+Submit a source-cited context with submit_context, then trace the controlling
+bytes from the harness to that condition and submit_mutator with
+def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
+Each dataflow step needs function, variable, source, and a real source citation.
+Use guidance_status to inspect measured trials and gains, then revise a failed
+condition or choose another call path. Ordinary fuzzing continues throughout.
+Only independently replayed crashes establish a finding; an accepted script or
+covered line is not a vulnerability confirmation.
+"""
+
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "program_analyst": ("exec", "submit_program_analysis"),
     "policy_analyst": ("exec", "submit_policy_candidates"),

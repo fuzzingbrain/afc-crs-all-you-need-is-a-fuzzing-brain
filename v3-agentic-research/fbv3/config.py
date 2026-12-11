@@ -267,6 +267,11 @@ class DirectedConfig:
     phase1_max_functions: int = 12
     max_functions: int = 200
     coverage_interval_s: int = 180
+    context_guidance: bool = False  # opt-in runtime seed/condition/mutator cooperation
+    context_interval_s: int = 15
+    context_slice_s: int = 45
+    context_seed_batch: int = 2
+    context_mutator_batch: int = 4
     # Seconds the stage may overrun its duration to finish a hypothesis it has
     # already raised. Zero, because the duration is the user's number: a 30 min
     # stage once extended itself twice, by 330s and 430s, without being asked.
@@ -464,7 +469,8 @@ class Task:
             ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
             ("discovery", ("max_targets",)),
             ("harness", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
-            ("directed", ("coverage_interval_s", "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
+            ("directed", ("coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
+                          "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
             ("limits", ("ws_memory_mb", "ws_cpus", "ws_pids"))):
             for name in names:
                 if getattr(getattr(self, section), name) <= 0:

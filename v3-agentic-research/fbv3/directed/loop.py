@@ -211,6 +211,7 @@ class DirectedRun:
         self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
         self._grace_used = False
+        self._context_guidance = None
 
     # -- time and bookkeeping ----------------------------------------------------------
 
@@ -301,14 +302,19 @@ class DirectedRun:
             "poc_corpus": str(self._poc_corpus()),
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
+            **({"context_identity": self._context_guidance.store.identity} if self._context_guidance else {}),
             **extra,
         }
 
     def _session(self, role: str, *, system: str, task: str, subject: str = "", session_budget: float | None = None, **ctx_extra):
         budget = min(self._budget(role), session_budget) if session_budget is not None else self._budget(role)
         minimum = min(self._bar(role), max(BAR_FLOOR, budget / 3)) if session_budget is not None else self._bar(role)
+        tools = prompts.ROLE_TOOLS[role]
+        if self._context_guidance and role in ("seed", "breaker", "verifier", "poc", "fp_seed"):
+            tools += prompts.CONTEXT_TOOLS
+            system += prompts.CONTEXT_GUIDANCE
         res = self.pool.run(role, scope="directed", system=system, task=task + self.policy_context,
-                            tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(**ctx_extra),
+                            tools=tools, ctx=self._ctx(**ctx_extra),
                             session_root=self.ws.path("sessions"),
                             subject=f"{self.lg.name}/{subject}" if subject else self.lg.name,
                             deadline=self._deadline, min_runtime=minimum,
@@ -381,6 +387,11 @@ class DirectedRun:
             self._seed_corpus()
         self.ws.start(self.ws_image, memory_mb=self.task.limits.ws_memory_mb,
                       cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
+        if self.cfg.context_guidance and self.cfg.mode == "directed":
+            if not self._has_coverage():
+                raise ValueError("runtime context guidance requires the matching coverage build")
+            from fbv3.directed.guidance import RuntimeGuidance
+            self._context_guidance = RuntimeGuidance(self)
 
     def _seed_corpus(self) -> None:
         """The corpus starts from the project's own seed corpus when it ships one.
@@ -656,6 +667,8 @@ class DirectedRun:
                  "exploration": self._exploration_progress(),
                  "coverage_initial": measured,
                  "coverage_current": measured, **(final or {})}
+        if self._context_guidance:
+            value["context_guidance"] = self._context_guidance.store.summary()
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
 
@@ -1232,6 +1245,8 @@ class DirectedRun:
                 logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
                 return summary
             self._exploration_started = True
+            if self._context_guidance:
+                self._context_guidance.start()
             self._save_progress()
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
             sampler.start()
@@ -1374,6 +1389,7 @@ class DirectedRun:
 
     def _finish(self) -> dict:
         self._stop_threads.set()
+        context_report = self._context_guidance.finish() if self._context_guidance else None
         self._close_open_vhs()
         for fuzzer in self._fuzzers:
             try:
@@ -1422,6 +1438,7 @@ class DirectedRun:
             "fuzzer_errors": list(self._fuzzer_errors),
             "elapsed_s": round(time.monotonic() - self._t0, 1),
             "available_seconds": round(self._stage_budget, 1),
+            **({"context_guidance": context_report} if context_report is not None else {}),
         }
         used = report["elapsed_s"]
         asked = self._stage_budget
