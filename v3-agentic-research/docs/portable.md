@@ -67,7 +67,9 @@ Running that command again preserves the original scan status and reports the
 retry's completion state separately.
 
 `setup` builds the toolbox and prepares the toolchain. The first run downloads
-several images; subsequent runs reuse them. Login prints a URL/code that you
+several images; subsequent runs reuse them. The toolbox's private Docker Engine
+stores its own toolchain images, so leave several GiB free in Docker's data
+storage as well as in the selected workspace. Login prints a URL/code that you
 open in your normal browser. One subscription is enough.
 The source argument may also be an HTTPS Git URL. For example,
 `./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20`

@@ -431,6 +431,13 @@ The [Windows PowerShell 5.1 check](data/windows-powershell-acceptance-20261211.j
 accepted the launcher syntax. Actual execution from the WSL UNC checkout was
 blocked by the machine's unsigned-script policy; that policy was left intact,
 so this does not count as a Windows launcher execution pass.
+The [container cleanup acceptance](data/volume-cleanup-acceptance-20261211.json)
+on `5b022dd` checked the real Docker daemon: session cleanup removed its own
+anonymous volume, left the other session running, and preserved the named
+volume. Run cleanup then removed the remaining owned anonymous volume. The
+real compiler/libFuzzer smoke check also passed. This uses Docker's
+[anonymous-volume cleanup semantics](https://docs.docker.com/reference/cli/docker/container/rm/)
+without pruning unrelated containers, images, or volumes.
 
 ## Native scheduling cost
 

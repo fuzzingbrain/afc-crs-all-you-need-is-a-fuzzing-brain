@@ -1,0 +1,21 @@
+{
+  "classification": "actual Docker anonymous-volume cleanup, session isolation, named-volume preservation and installed compiler smoke",
+  "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+  "image_id": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+  "exit_code": 0,
+  "elapsed_seconds": 8.86441942898091,
+  "log_sha256": "1f66a8846a3279888dd6bd85c1be66116f4bed5b4a04e6cf94d0812a11a9b14b",
+  "archive_sha256": "6a68b52e6eec05ec5a7b63999cd909f3296f7e67342ad893cde15774c27e1e93",
+  "cases": [
+    {
+      "image": "fbv3-test-zlib",
+      "run_id": "test-92bee4a1-volume-d5d88e39",
+      "anonymous_volumes_removed": [
+        "f9b83a5202d9634b7daad8ec98a590b6a05f99ad19e82194a47726e27e5022f4",
+        "9f1c4feb92dd9854778fda4f4899f40e3c6535118360cf42c9a7f30a223de9da"
+      ],
+      "named_volume_preserved": "fbv3-test-d8be90ecbf7941fc8be99a7a68f104ce",
+      "unrelated_session_preserved": true
+    }
+  ]
+}
