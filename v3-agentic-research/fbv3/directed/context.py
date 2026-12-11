@@ -68,6 +68,24 @@ def verify_coverage_export(path: Path, evidence: dict) -> None:
         raise ValueError("saved context coverage summary does not match its LLVM export")
 
 
+def verify_ledger(db) -> None:
+    """Validate content-addressed definitions before they can be restored or cited."""
+    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise ValueError("saved context evidence has broken references")
+    contexts = {key: json.loads(body) for key, body in db.execute("SELECT id,body FROM contexts")}
+    for key, body in contexts.items():
+        if not isinstance(body, dict) or digest(canonical(body).encode()) != key:
+            raise ValueError("saved context definition was modified")
+        if body.get("parent_context_id") and body["parent_context_id"] not in contexts:
+            raise ValueError("saved context prerequisite is missing")
+        if body.get("seed_sha256") and db.execute("SELECT 1 FROM seeds WHERE hash=?", (body["seed_sha256"],)).fetchone() is None:
+            raise ValueError("saved context evidence seed is missing")
+    for key, context, body in db.execute("SELECT id,context_id,body FROM mutators"):
+        decoded = json.loads(body)
+        if not isinstance(decoded, dict) or digest((context + "\0" + canonical(decoded)).encode()) != key:
+            raise ValueError("saved context mutator was modified")
+
+
 class ContextStore:
     def __init__(self, root: Path, identity: str):
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
@@ -139,6 +157,7 @@ class ContextStore:
             with closing(sqlite3.connect(previous.path.as_uri() + "?mode=ro", uri=True)) as src:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
                     src.backup(dst)
+                    verify_ledger(dst)
                     rows = dst.execute("SELECT hash,evidence FROM seeds").fetchall()
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
@@ -348,6 +367,7 @@ class ContextStore:
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
+                verify_ledger(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
                 attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
                 evidence_by_sha = {sha: json.loads(evidence) for sha, evidence in

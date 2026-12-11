@@ -133,6 +133,23 @@ def test_saved_context_validates_the_copied_bytes(tmp_path, monkeypatch, operati
     assert not (ContextStore(destination, store.identity).root if operation == "restore" else destination).exists()
 
 
+@pytest.mark.parametrize("table", ["contexts", "mutators"])
+def test_saved_context_rejects_modified_content_addressed_definitions(tmp_path, table):
+    manifest = {"binary":"definition-integrity"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha = store.add_seed(b"first", measurement())
+    context = store.add_context({"condition":"source condition", "seed_sha256":sha})
+    store.add_mutator(context, {"code":"def mutate(seed): return seed"})
+    with store.connect() as db:
+        db.execute("UPDATE " + table + " SET body=?", (canonical({"code":"changed"}),))
+    with pytest.raises(ValueError, match="was modified"):
+        ContextStore(tmp_path / "restored", store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError, match="was modified"):
+        store.publish(tmp_path / "published")
+    assert not (tmp_path / "published").exists()
+
+
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
