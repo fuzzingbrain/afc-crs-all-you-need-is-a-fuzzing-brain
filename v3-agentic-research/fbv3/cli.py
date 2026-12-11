@@ -544,8 +544,9 @@ def _triage(args, resources) -> int:
             root = (run_dir / "lg" / name).resolve()
             if not root.is_relative_to(run_dir) or not binary or not (root / "out/address" / binary).is_file():
                 raise ConfigError(f"saved build is missing for logic group {name}")
+            from fbv3.harness.sources import saved_sources
             groups.append(LogicGroup(name, binary, root / "out/address",
-                harness_sources=sorted(p for p in (root / "harness").glob("*") if p.is_file()),
+                harness_sources=saved_sources(root / "harness"), harness_root=root / "harness",
                 sanitizer=info.get("sanitizer") or task.directed.sanitizer))
         # Saved runtime bundles replace potentially moved external prebuilt paths.
         for p in task.prebuilt:
@@ -553,7 +554,9 @@ def _triage(args, resources) -> int:
             p.asan_out, p.source_dir = str(saved / "out/address"), str(source)
             p.coverage_out = str(saved / "out/coverage") if (saved / "out/coverage" / p.binary).is_file() else ""
             p.build_recipe = str(saved / "build.sh") if (saved / "build.sh").is_file() else ""
-            p.harness_sources = tuple(str(h) for h in (saved / "harness").glob("*") if h.is_file())
+            from fbv3.harness.sources import saved_sources
+            p.harness_sources = tuple(str(h) for h in saved_sources(saved / "harness"))
+            p.harness_root = str(saved / "harness") if p.harness_sources else ""
             p.corpus_dirs = ()
         pre = preflight(task, build_image=False, deadline=deadline, triage_only=True)
         print("preflight:\n" + pre.text())

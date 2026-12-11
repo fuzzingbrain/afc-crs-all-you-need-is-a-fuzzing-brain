@@ -108,6 +108,11 @@ class LogicGroup:
     seed_corpus_zip: Path | None = None
     dict_file: str = ""  # container path under /out
     build_recipe: Path | None = None
+    harness_root: Path | None = None
+
+    def harness_layout(self) -> dict[str, Path]:
+        from fbv3.harness.sources import source_layout
+        return source_layout(self.harness_sources, self.harness_root)
 
     def names(self) -> list[str]:
         """Names that belong to the harness itself, not the library (for signatures)."""
@@ -389,10 +394,9 @@ class DirectedRun:
         self.ws.layout()
         if self.lg.build_recipe is not None and self.lg.build_recipe.is_file():
             shutil.copy2(self.lg.build_recipe, self.ws.path("build.sh"))
-        for src in self.lg.harness_sources:
-            if src.is_file():
-                (self.ws.path("harness") / src.name).write_bytes(src.read_bytes())
-                self._harness_src[src.name] = src.read_text(errors="replace")
+        from fbv3.harness.sources import copy_sources
+        layout = copy_sources(self.lg.harness_sources, self.ws.path("harness"), self.lg.harness_root)
+        self._harness_src = {name: src.read_text(errors="replace") for name, src in layout.items() if src.is_file()}
         copy_runtime_bundle(self.lg.asan_out, self.ws.path("out/address"), self.lg.binary)
         if self.lg.coverage_out is not None:
             try:

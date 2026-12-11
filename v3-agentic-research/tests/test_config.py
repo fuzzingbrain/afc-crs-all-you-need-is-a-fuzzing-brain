@@ -133,11 +133,12 @@ def test_loading_task_resolves_relative_prebuilt_paths(tmp_path):
     path.parent.mkdir()
     path.write_text(json.dumps({"name": "p", "project": "p", "stages": ["directed"],
         "prebuilt": [{"name": "f", "binary": "f", "asan_out": "../build", "coverage_out": "../cov",
-                      "source_dir": "../src", "harness_sources": ["../fuzz.c"], "corpus_dirs": ["../seeds"]}]}))
+                      "source_dir": "../src", "harness_sources": ["../fuzz.c"], "harness_root":"..", "corpus_dirs": ["../seeds"]}]}))
     saved = Task.load(path).prebuilt[0]
     assert saved.asan_out == str(tmp_path / "build") and saved.coverage_out == str(tmp_path / "cov")
     assert saved.source_dir == str(tmp_path / "src")
     assert saved.harness_sources == (str(tmp_path / "fuzz.c"),)
+    assert saved.harness_root == str(tmp_path)
     assert saved.corpus_dirs == (str(tmp_path / "seeds"),)
 
 

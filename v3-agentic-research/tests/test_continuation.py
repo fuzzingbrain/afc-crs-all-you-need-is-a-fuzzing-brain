@@ -84,6 +84,21 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     assert Path(task.output).parent == moved.parent
 
 
+def test_resume_retains_nested_same_named_harness_sources(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    harness = root / "lg/parser/harness"
+    (harness / "fuzz.c").unlink()
+    for name in ("one/driver.c", "two/driver.c"):
+        path = harness / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+    saved = continuation.prepare(root).prebuilt[0]
+    from fbv3.harness.sources import source_layout
+    assert saved.harness_root == str(harness)
+    assert set(source_layout(saved.harness_sources, Path(saved.harness_root))) == {"one/driver.c", "two/driver.c"}
+
+
 def test_resume_does_not_silently_trust_an_incomplete_recorded_image_identity(tmp_path, monkeypatch, capsys):
     from fbv3 import run
     root = tmp_path / "old"

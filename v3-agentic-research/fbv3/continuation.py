@@ -84,7 +84,9 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             coverage = directory / "out/coverage"
             if not (coverage / binary).is_file() and builds.get("coverage"):
                 coverage = store.resolve_saved_path(builds["coverage"])
-            harness = sorted(str(p) for p in (directory / "harness").glob("*") if p.is_file())
+            from fbv3.harness.sources import saved_sources
+            harness = [str(p) for p in saved_sources(directory / "harness")]
+            harness_root = str(directory / "harness") if harness else ""
             if not harness and info.get("source_path"):
                 candidate = store.resolve_saved_path(info["source_path"])
                 if candidate.is_file():
@@ -94,7 +96,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
                 coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
                 build_recipe=str(directory / "build.sh") if (directory / "build.sh").is_file() else "",
-                harness_sources=harness, corpus_dirs=corpora, entries=info.get("entries") or [],
+                harness_sources=harness, harness_root=harness_root, corpus_dirs=corpora, entries=info.get("entries") or [],
                 description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
                 engine=original.engine))
         restart = restart or (not prebuilt and not targets and "integrate" in original.stages)

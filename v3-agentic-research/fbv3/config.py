@@ -57,7 +57,7 @@ def map_task_paths(data: dict, convert) -> dict:
     fields_in(result, ("source_dir", "output", "parent_run_dir"))
     prebuilt_items = result.get("prebuilt")
     for prebuilt in prebuilt_items if isinstance(prebuilt_items, (list, tuple)) else []:
-        fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir", "build_recipe"), ("harness_sources", "corpus_dirs"))
+        fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir", "build_recipe", "harness_root"), ("harness_sources", "corpus_dirs"))
     fields_in(result.get("directed"), arrays=("corpus_dirs",))
     fields_in(result.get("integrate"), ("initial_build",))
     fields_in(result.get("analysis"), ("initial_analysis",))
@@ -199,6 +199,7 @@ class Prebuilt:
     engine: str = "libfuzzer"
     sanitizer: str = "address"
     build_recipe: str = ""  # exact generated build.sh, when available
+    harness_root: str = ""  # optional common source root; preserved across continuation
 
 
 @dataclass

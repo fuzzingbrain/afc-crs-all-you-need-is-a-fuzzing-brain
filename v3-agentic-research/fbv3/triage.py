@@ -604,9 +604,8 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
     copy_runtime_bundle(lg.asan_out, dest / "runtime", lg.binary)
     harness = dest / "harness"
     harness.mkdir(exist_ok=True)
-    for path in lg.harness_sources:
-        if path.is_file():
-            shutil.copy2(path, harness / path.name)
+    from fbv3.harness.sources import copy_sources
+    copy_sources(lg.harness_sources, harness, lg.harness_root)
     if lg.harness_sources and lg.harness_sources[0].is_file():
         path = lg.harness_sources[0]
         shutil.copy2(path, dest / ("fuzzer" + (path.suffix or ".cpp")))
@@ -652,8 +651,9 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
         root = (run_dir / "lg" / name).resolve()
         if not root.is_relative_to(run_dir.resolve()) or not binary or Path(binary).name != binary or not (root / "out/address" / binary).is_file():
             continue
+        from fbv3.harness.sources import saved_sources
         lg = LogicGroup(name, binary, root / "out/address",
-            harness_sources=sorted(p for p in (root / "harness").glob("*") if p.is_file()),
+            harness_sources=saved_sources(root / "harness"), harness_root=root / "harness",
             sanitizer=info.get("sanitizer") or task.directed.sanitizer)
         for crashes in merge_recursions(store.crashes(name)):
             if f"{_slug(name)}-{crashes[0]['signature_short']}" not in known:
@@ -983,9 +983,8 @@ class TriageStage:
                        deadline=self.deadline).layout()
         link_tree(self.source, ws.path("src"))
         copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
-        for h in lg.harness_sources:
-            if h.is_file():
-                shutil.copy2(h, ws.path("harness") / h.name)
+        from fbv3.harness.sources import copy_sources
+        copy_sources(lg.harness_sources, ws.path("harness"), lg.harness_root)
         records = []
         try:
             self._timeout(1)
@@ -1076,7 +1075,7 @@ class TriageStage:
             atomic_text(replay_log, output)
             agent_crash = {key: value for key, value in expected.items() if key != "output_tail"}
             evidence = {"crash": agent_crash, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
-                        "harness_files": ["/ws/harness/" + p.name for p in lg.harness_sources],
+                        "harness_files": ["/ws/harness/" + name for name in lg.harness_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
             if previous_dir is not None:
                 previous = _read(previous_dir / "triage.json")

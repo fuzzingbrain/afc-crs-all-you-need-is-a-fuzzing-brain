@@ -205,6 +205,9 @@ bundle before treating report delivery as complete.
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
 and accumulated global/PoC corpus. The new report links to its parent run.
+Prebuilt harness sources retain their common directory layout. Set
+`prebuilt[].harness_root` when a specific source root must survive continuation;
+same-named files in different directories remain distinct in evidence bundles.
 Source-generated targets are accepted only after address, coverage, and every
 requested sanitizer build succeeds. Compiler diagnostics from any required
 build return to the agent for repair within the configured round and time

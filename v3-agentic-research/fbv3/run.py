@@ -215,6 +215,11 @@ def _check_prebuilt(p: Prebuilt) -> str:
     missing = [s for s in p.harness_sources if not Path(s).is_file()]
     if missing:
         raise PreflightError(f"harness source(s) not found: {missing}")
+    from fbv3.harness.sources import source_layout
+    try:
+        source_layout(p.harness_sources, Path(p.harness_root) if p.harness_root else None)
+    except ValueError as exc:
+        raise PreflightError(str(exc)) from exc
     return f"{p.binary} ok"
 
 
@@ -317,6 +322,7 @@ class Runner:
                 coverage_out=Path(p.coverage_out) if p.coverage_out else None,
                 build_recipe=Path(p.build_recipe) if p.build_recipe else None,
                 harness_sources=[Path(s) for s in p.harness_sources],
+                harness_root=Path(p.harness_root) if p.harness_root else None,
                 corpus_dirs=[Path(s) for s in p.corpus_dirs],
                 description=p.description, entries=tuple(p.entries), sanitizer=p.sanitizer))
         return groups
