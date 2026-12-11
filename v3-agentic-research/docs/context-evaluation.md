@@ -299,6 +299,15 @@ reached target line. Whole-run branch coverage ended at 1,256/3,080, with no
 crash. Different model trajectories and session counts prevent interpreting
 the shorter elapsed time as an isolated speedup.
 
+The [longer writer continuation](data/yyjson-writer-followup-20261211.json)
+at `5b022dd` reused the first repaired run's source, binaries, corpus, and seven
+completed analyses. All five Qwen sessions completed, four more functions were
+analysed, and branches increased from 1,254 to 1,266/3,080. The delivered ledger
+contained three contexts, four mutators, 64 attempts, 23 gains, and 56 retained
+sanitizer execution witnesses. Its 142 requests generated 123,737 tokens at
+139.27 server-generation tokens/s and 132.02 end-to-end tokens/s. No new crash
+or reportable finding was produced; the exported report passed verification.
+
 A [targeted caller/callee control](data/yyjson-nested-context-control-20261211.json)
 at `dd2ff51` gave Qwen an untaken expression in `f64_bin_to_dec_fast` and the
 unchanged writer harness. It retained the caller's formatting condition,
