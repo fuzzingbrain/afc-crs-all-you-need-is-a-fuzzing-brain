@@ -747,6 +747,9 @@ these facts even when this attempt produced no context or mutator.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
+The submission first executes the script on its measured evidence input.
+Fix any returned execution error and resubmit; this check is not coverage or
+sanitizer confirmation. Use bytearray when modifying individual input bytes.
 Use explicit imports from struct, binascii, zlib, hashlib or math when needed;
 use f-strings, percent formatting or struct.pack instead of dynamic .format fields.
 Each dataflow step needs function, variable, source, and a real source citation.

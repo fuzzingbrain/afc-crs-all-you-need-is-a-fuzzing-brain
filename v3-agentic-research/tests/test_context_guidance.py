@@ -620,8 +620,9 @@ def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path
     assert store.summary()['contexts'] == store.summary()['exploration_attempts'] == 1
 
 
-def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tmp_path):
+def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api
+    monkeypatch.setattr(api,"preflight_mutator",lambda *args:{"unchanged":True})
     manifest = {'binary':'reopen-context'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1381,8 +1382,44 @@ def test_mutator_execution_repeats_set_iteration_deterministically(tmp_path):
     assert len(outputs) == 1
 
 
-def test_context_submission_requires_measured_seed_and_real_source(tmp_path):
+def test_mutator_submission_executes_the_measured_witness_before_accepting_code(tmp_path):
     from fbv3.tools import context_guidance as api
+    manifest={"binary":"real-script-preflight"}
+    store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* input contract */\n'*3)
+    (tmp_path/'coverage').mkdir()
+    sha=store.add_seed(b'\x00\x01\x02[1.5]',measurement())
+    context=store.add_context({'kind':'key_condition','location':{'file':'a.c','line':2},'seed_sha256':sha})
+    commands=[]
+    def execute(argv,*,timeout,env,workdir):
+        assert workdir == '/ws'
+        commands.append((argv,env))
+        proc=subprocess.run([sys.executable,'-S','-P',mutator_runner.__file__,*argv[4:]],
+            capture_output=True,text=True,timeout=timeout,env={**os.environ,**env})
+        return {'exit_code':proc.returncode,'stdout':proc.stdout,'stderr':proc.stderr}
+    session=SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,
+        _to_container=str,_dexec=execute)
+    trace=[{'function':'parse','variable':'seed','source':'control byte','citation':'a.c:2'}]
+    broken='def mutate(seed: bytes) -> bytes:\n    hdr=seed[:3]\n    hdr[0] |= 1\n    return bytes(hdr)+seed[3:]\n'
+    with pytest.raises(ValueError,match="bytes.*does not support item assignment"):
+        api.submit_mutator(session,context,broken,trace)
+    assert not store.mutators() and not list((tmp_path/'coverage').iterdir())
+    fixed=broken.replace('hdr=seed[:3]','hdr=bytearray(seed[:3])')
+    result=api.submit_mutator(session,context,fixed,trace)
+    assert result['preflight']['input_sha256']==sha
+    assert result['preflight']['output_sha256']==digest(b'\x01\x01\x02[1.5]')
+    assert result['preflight']['runner']['hash_randomization']==0
+    assert not result['preflight']['unchanged'] and store.summary()['attempts']==0
+    assert store.mutator(result['mutator_id'])['body']['code']==fixed
+    assert len(commands)==2 and all(env['PYTHONHASHSEED']=='0' for _,env in commands)
+    assert not list((tmp_path/'coverage').iterdir())
+
+
+def test_context_submission_requires_measured_seed_and_real_source(tmp_path, monkeypatch):
+    from fbv3.tools import context_guidance as api
+    monkeypatch.setattr(api,"preflight_mutator",lambda *args:{"unchanged":True})
     source = tmp_path / "src"
     source.mkdir()
     (source / "a.c").write_text("int parse(void) {\n return 0;\n}\n")

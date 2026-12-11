@@ -555,7 +555,7 @@ def submit_mutator(context_id: str, code: str, dataflow_trace: Annotated[list[di
         description="Each step must contain function, variable, source, and citation strings. Trace controlling bytes from the reviewed harness into the target condition.",
         examples=[[{"function":"LLVMFuzzerTestOneInput", "variable":"data", "source":"JSON bytes after the four-byte control header",
                     "citation":"/ws/harness/driver.c:21"}]])]) -> dict:
-    """Submit mutate(seed: bytes) -> bytes. Trace steps need function, variable, source, citation (source file:line or /ws/harness/file:line)."""
+    """Check mutate(seed: bytes) -> bytes on the context's measured input, then submit it. Fix execution errors and resubmit. Trace steps need function, variable, source, citation (source file:line or /ws/harness/file:line)."""
     from fbv3.tools import context_guidance
     return context_guidance.submit_mutator(sys.modules[__name__], context_id, code, dataflow_trace)
 

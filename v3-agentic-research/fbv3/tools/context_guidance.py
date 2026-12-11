@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import tempfile
 import time
 from collections import deque
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, digest, file_digest, observed_path
+from fbv3.directed.context import ContextStore, MAX_INPUT, digest, file_digest, observed_path
 from fbv3.fuzz import seed_coverage
 from fbv3.program_analysis import _citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -203,6 +205,53 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
             "condition_status": "unproven", **({"target_branch":observed} if observed is not None else {})}
 
 
+def preflight_mutator(server, store, context_id, code):
+    """Check the script on its real evidence seed inside the workspace."""
+    from fbv3.files import atomic_create_text
+    context = store.context(context_id)
+    sha = context.get("seed_sha256", "")
+    if not sha or store.seed(sha) is None:
+        raise ValueError("mutator context needs a measured evidence input")
+    source = store.input_path(sha)
+    if source.is_symlink() or not source.is_file() or file_digest(source) != sha:
+        raise ValueError("saved context input was modified")
+    script = store.root / "preflight" / (digest(code.encode()) + ".py")
+    script.parent.mkdir(exist_ok=True)
+    if script.parent.is_symlink() or not script.parent.resolve().is_relative_to(store.root):
+        raise ValueError("mutator preflight directory leaves its context evidence")
+    try:
+        atomic_create_text(script, code)
+    except FileExistsError:
+        pass
+    if script.is_symlink() or not script.is_file() or script.read_bytes() != code.encode():
+        raise ValueError("saved preflight script differs from the submitted code")
+    temporary = Path(tempfile.mkdtemp(prefix="mutator-check-", dir=server._ws_root() / "coverage"))
+    output = temporary / "output.bin"
+    try:
+        result = server._dexec(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py",
+            server._to_container(script), server._to_container(source), server._to_container(output)],
+            timeout=12, workdir="/ws", env={"PYTHONHASHSEED":"0", "PYTHONPATH":"", "PYTHONHOME":""})
+        try:
+            report = json.loads(result["stdout"].strip().splitlines()[-1])
+            if not isinstance(report, dict):
+                raise ValueError("runner result must be an object")
+        except (ValueError, IndexError):
+            raise RuntimeError("mutator preflight did not return a valid runner result "
+                f"(exit {result.get('exit_code')}): " + str(result.get("stderr", ""))[-500:]) from None
+        if result["exit_code"] or report.get("ok") is not True:
+            raise ValueError("mutator failed on its measured evidence input: " + str(report.get("error", "runner failed")))
+        if (output.is_symlink() or not output.is_file() or output.stat().st_size > MAX_INPUT
+                or type(report.get("size")) is not int or report["size"] != output.stat().st_size):
+            raise ValueError("mutator preflight produced an invalid output file")
+        if file_digest(source) != sha or script.read_bytes() != code.encode():
+            raise ValueError("mutator preflight input or code changed during execution")
+        child = file_digest(output)
+        return {"input_sha256":sha,"output_sha256":child,"size":output.stat().st_size,
+                "unchanged":child == sha,"runner":report}
+    finally:
+        shutil.rmtree(temporary, ignore_errors=True)
+
+
 def submit_mutator(server, context_id, code, dataflow_trace):
     store = store_for(server)
     validate_code(code)
@@ -219,8 +268,10 @@ def submit_mutator(server, context_id, code, dataflow_trace):
         else:
             citation = _citation(server._ws_root() / "src", value)[0]
         trace.append({key:step[key] for key in ("function", "variable", "source")} | {"citation":citation})
+    preflight = preflight_mutator(server,store,context_id,code)
     key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server)})
-    return {"ok": True, "mutator_id": key, "status": "pending", "note": "The runtime worker will execute and assess it against real seeds."}
+    return {"ok": True, "mutator_id": key, "status": "pending", "preflight":preflight,
+            "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."}
 
 
 def report_attempt(server, target, seed_sha256, observation, call_path, citations, context_id="", reach_witnesses=None):
