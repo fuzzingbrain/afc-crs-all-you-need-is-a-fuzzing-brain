@@ -413,7 +413,7 @@ class HarnessStage:
                 corpus_dir=cand["gate"]["smoke"]["corpus_dir"], timeout_s=self._timeout(180))
         else:
             rows, error = [], result.feedback()
-        evidence = check_entry(rows, target.function, error=error)
+        evidence = check_entry(rows, target.function, error=error, harness_files=[cand["overlay"]])
         cand["gate"]["entry_reachability"] = evidence
         if evidence["passed"]:
             cand["coverage_out"] = result.out_dir

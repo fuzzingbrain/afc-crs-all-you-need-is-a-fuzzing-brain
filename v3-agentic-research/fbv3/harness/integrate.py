@@ -194,6 +194,8 @@ class IntegrateStage:
                     "The coverage build produced no usable coverage data: " + err[:1200]
                     + "\nKeep $CFLAGS/$CXXFLAGS on the final compiler link command as well as compilation, "
                       "and link $LIB_FUZZING_ENGINE. A fixed -fsanitize=address link can omit the LLVM profile runtime.")
+        rows = [row for row in rows if not coverage.is_harness_function(
+            row.name, row.file, [sub["harness_path"]])]
         files = sorted({r.file for r in rows})
         if not rows:
             return ({"stage": "instrumentation", "functions": 0},
@@ -243,7 +245,8 @@ class IntegrateStage:
                 binary=cov.binary, run_id=self.run_id, corpus_dir=corpus,
                 timeout_s=pool_timeout(self.pool, 180), memory_mb=self.cfg.build_memory_mb, cpus=self.cfg.build_cpus,
                 stopped=self.pool.stopped)
-            entry_gate = check_entry(reached, expected_entry, error=error)
+            entry_gate = check_entry(reached, expected_entry, error=error,
+                                     harness_files=[sub["harness_path"]])
             record["entry_reachability"] = entry_gate
             if not entry_gate["passed"]:
                 record["stage"] = "entry_reachability"

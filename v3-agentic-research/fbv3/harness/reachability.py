@@ -1,9 +1,10 @@
 """Independent coverage evidence that a selected public entry really ran."""
 
-from fbv3.fuzz.coverage import function_aliases, function_source_name
+from fbv3.fuzz.coverage import function_aliases, function_source_name, is_harness_function
 
 
-def check_entry(rows, function: str, *, error: str = "") -> dict:
+def check_entry(rows, function: str, *, error: str = "", harness_files=()) -> dict:
+    rows = [row for row in rows if not is_harness_function(row.name, row.file, harness_files)]
     exact = [row for row in rows if row.name == function]
     candidates = exact or [row for row in rows if function in function_aliases(row.name)]
     names = {row.name for row in candidates}

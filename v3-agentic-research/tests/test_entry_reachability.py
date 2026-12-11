@@ -22,6 +22,16 @@ def test_ambiguous_short_name_does_not_match_an_unrelated_entry():
     assert check_entry(rows, "two::parse")["passed"]
 
 
+def test_a_generated_driver_namesake_does_not_prove_the_library_entry():
+    rows = [FunctionRow("parse", "/src/library/parser.c", 1, 4, 0),
+            FunctionRow("parse", "/src/fuzz/driver.c", 8, 12, 200),
+            FunctionRow("LLVMFuzzerTestOneInput", "/src/fuzz/driver.c", 14, 20, 200)]
+    result = check_entry(rows, "parse", harness_files=["fuzz/driver.c"])
+    assert not result["passed"] and len(result["matches"]) == 1
+    assert result["matches"][0]["file"] == "/src/library/parser.c"
+    assert not check_entry(rows, "LLVMFuzzerTestOneInput")["passed"]
+
+
 def test_qualified_cpp_overload_family_can_be_reached_by_one_overload():
     rows = [FunctionRow("pugi::xml_document::load(std::istream&, unsigned int)", "/src/pugixml.cpp", 1, 4, 3),
             FunctionRow("pugi::xml_document::load(std::wistream&, unsigned int)", "/src/pugixml.cpp", 8, 12, 0)]

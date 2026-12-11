@@ -148,6 +148,16 @@ def test_the_reason_reaches_the_next_round(tmp_path, monkeypatch):
     assert GOOD_SH.strip().splitlines()[1] in second  # its own build.sh comes back with it
 
 
+def test_coverage_of_only_the_driver_does_not_prove_library_instrumentation(tmp_path, monkeypatch):
+    stage, pool, store, _, _ = make(tmp_path, monkeypatch, max_rounds=1)
+    pool.files["integrator"] = submission(tmp_path)
+    monkeypatch.setattr(integrate, "instrumented_functions", lambda **kw: ([
+        FunctionRow("LLVMFuzzerTestOneInput", "/src/fuzz/h.c", 1, 8, 30),
+        FunctionRow("driver_helper", "/src/fuzz/h.c", 10, 15, 30)], ""))
+    assert not stage.run(Target("mylib_parse")).usable
+    assert store.harness_rounds("integrate")[0]["verdict"] == "instrumentation"
+
+
 def test_memory_limited_smoke_is_returned_for_harness_repair(tmp_path, monkeypatch):
     stage, pool, store, ws, _ = make(tmp_path, monkeypatch, functions=12, max_rounds=2)
     pool.files["integrator"] = submission(tmp_path)

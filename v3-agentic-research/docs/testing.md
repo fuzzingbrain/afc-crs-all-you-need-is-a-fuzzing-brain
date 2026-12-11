@@ -51,6 +51,8 @@ zlib. Its fixture pins both the compiler image and the source commit. It also
 checks compiler diagnostics, rejected overlays, read-only source mounts,
 unusual path characters, generated inputs, runtime bundles, and cancellation
 of a live replay or source-build container while preserving its build log.
+A paired zlib build checks that coverage of only the generated driver cannot
+establish library instrumentation or entry reachability.
 A debugger regression probes the real zlib entry through
 the analysis-image fallback when its pinned builder lacks gdb. The suite also builds and runs zlib with the `small`
 profile and checks that compiler parallelism respects its one-CPU limit:
