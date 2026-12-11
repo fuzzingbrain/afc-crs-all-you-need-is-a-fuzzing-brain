@@ -64,16 +64,24 @@ def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
     for unit in data.get("data", []):
         for function in unit.get("functions", []):
             files = function.get("filenames") or []
-            if not files or source_name(files[0]) != selected:
+            if not files:
                 continue
             for branch in function.get("branches", []):
-                if len(branch) >= 9 and branch[6] == 0 and branch[0] <= line <= branch[2]:
-                    records.add((str(function.get("name", "")), *map(int, branch[:6])))
-    ordered = sorted(records, key=lambda value:(value[1:5],value[0],value[5:]))
+                if len(branch) < 9:
+                    continue
+                file_id = int(branch[6])
+                if (0 <= file_id < len(files) and source_name(files[file_id]) == selected
+                        and branch[0] <= line <= branch[2]):
+                    records.add((str(function.get("name", "")), *map(int, branch[:8])))
+    # A frequently expanded macro can have hundreds of compiled instances.
+    # Put the instances executed by this input ahead of linked but idle code.
+    ordered = sorted(records, key=lambda value:(not any(value[5:7]),value[1:5],value[0],value[7:],value[5:7]))
     maximum = max(1,min(64,int(limit)))
     return {"file":selected, "line":line, "complete":len(ordered)<=maximum, "records":[
         {"function":item[0], "start":list(item[1:3]), "end":list(item[3:5]),
-         "true_count":item[5], "false_count":item[6]} for item in ordered[:maximum]]}
+         "true_count":item[5], "false_count":item[6],
+         **({"file_id":item[7], "expanded_file_id":item[8]} if any(item[7:]) else {})}
+        for item in ordered[:maximum]]}
 
 
 def measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,

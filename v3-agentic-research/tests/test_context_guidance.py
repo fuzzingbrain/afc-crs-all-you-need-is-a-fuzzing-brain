@@ -149,6 +149,25 @@ def test_branch_counts_remain_per_compiled_function_and_report_truncation():
     assert result['records'][0]['true_count'] == 1 and result['records'][0]['false_count'] == 0
 
 
+def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
+    from fbv3.fuzz.seed_coverage import branches_at
+    raw = json.loads(measurement()['export'])
+    function = raw['data'][0]['functions'][0]
+    function['filenames'] += ['/src/macros.h', '/src/macros.h']
+    function['branches'] += [[20, 4, 20, 12, 0, 3, 1, 0, 4],
+                             [20, 4, 20, 12, 0, 3, 2, 0, 4],
+                             [20, 4, 20, 12, 1, 0, 99, 0, 4]]
+    result = branches_at(raw, {'file':'macros.h', 'line':20})
+    assert result['complete']
+    assert [record['file_id'] for record in result['records']] == [1, 2]
+    assert all(record['false_count'] == 3 for record in result['records'])
+    assert not branches_at(raw, {'file':'a.c', 'line':20})['records']
+    assert not branches_at(raw, {'file':'macros.h', 'line':20}, limit=1)['complete']
+    idle = {**function, 'name':'a_idle', 'branches':[[20, 4, 20, 12, 0, 0, 1, 0, 4]]}
+    raw['data'][0]['functions'].insert(0, idle)
+    assert branches_at(raw, {'file':'macros.h', 'line':20}, limit=1)['records'][0]['function'] == 'parse'
+
+
 def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api, server as real_server
     from fbv3.fuzz.coverage import FunctionRow, write_index
