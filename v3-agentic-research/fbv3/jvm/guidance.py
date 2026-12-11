@@ -99,14 +99,22 @@ class Ledger:
             raise ValueError("JVM guidance manifest changed")
         return self
 
-    def records(self, table):
+    def records(self, table, *, limit=0):
         if table not in ("seeds", "contexts", "mutators", "trials"):
             raise ValueError("invalid guidance record type")
         with sqlite3.connect(self.path) as db:
-            values = [json.loads(row[0]) for row in db.execute("SELECT body FROM " + table + " ORDER BY rowid")]
+            if limit:
+                rows = reversed(db.execute("SELECT body FROM " + table + " ORDER BY rowid DESC LIMIT ?", (max(1, int(limit)),)).fetchall())
+            else:
+                rows = db.execute("SELECT body FROM " + table + " ORDER BY rowid")
+            values = [json.loads(row[0]) for row in rows]
         if table in ("contexts", "mutators"):
             return [self.get(table, value["id"]) for value in values]
         return values
+
+    def seed_hashes(self):
+        with sqlite3.connect(self.path) as db:
+            return {row[0] for row in db.execute("SELECT hash FROM seeds")}
 
     def get(self, table, identifier):
         column = "hash" if table == "seeds" else "id"
@@ -234,7 +242,11 @@ class Ledger:
         with sqlite3.connect(self.path) as db:
             counts = {name: db.execute("SELECT COUNT(*) FROM " + name).fetchone()[0]
                       for name in ("seeds", "features", "contexts", "mutators", "trials")}
-        counts.update(identity=self.identity, gains=sum(t.get("new_features", 0) > 0 for t in self.records("trials")))
+        trials = self.records("trials")
+        counts.update(identity=self.identity, attempts=counts["trials"],
+            gains=sum(t.get("new_features", 0) > 0 for t in trials),
+            mutation_errors=sum(t.get("status") == "failed" for t in trials),
+            engine_scheduling="jazzer_corpus")
         return counts
 
 
@@ -259,7 +271,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
         ledger.measured(witness)
         values = [ledger.get("seeds", witness["input_sha256"])]
     else:
-        values = ledger.records("seeds")[-4000:]
+        values = ledger.records("seeds", limit=4000)
     selected = location(server.CTX, target) if target else None
     if selected:
         values.sort(key=lambda item: hit(item["coverage"], selected), reverse=True)
@@ -304,8 +316,11 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         return next(t for t in ledger.records("trials") if (t["mutator_id"], t["parent_sha256"]) == pair)
     source = ledger.input(parent)
     script = ledger.root / "scripts" / (mutator["id"] + ".py")
-    if not script.exists():
-        script.write_text(mutator["code"])
+    from fbv3.files import atomic_create_text
+    try:
+        atomic_create_text(script, mutator["code"])
+    except FileExistsError:
+        pass
     if script.read_text() != mutator["code"]:
         raise ValueError("saved JVM mutator changed")
     work = Path(tempfile.mkdtemp(prefix="jvm-mutation-", dir=ledger.workspace / "coverage"))

@@ -7,7 +7,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, read_input, save
 from fbv3.sandbox import docker
 
 
@@ -15,9 +15,7 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     deadline = time.monotonic() + timeout
     cfg = ctx["jvm"]
     recipe = cfg["recipe"]
-    data = input_path.read_bytes()
-    if len(data) > 4 * 1024 * 1024:
-        raise ValueError("JVM probe inputs are limited to 4 MiB")
+    data = read_input(input_path)
     identity = hashlib.sha256(data).hexdigest()
     root = Path(cfg["campaign"]) / "probes" / (identity[:16] + "-" + uuid.uuid4().hex[:8])
     root.mkdir(parents=True)

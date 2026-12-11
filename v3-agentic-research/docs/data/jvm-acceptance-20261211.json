@@ -167,6 +167,21 @@
         "restore measured evidence from the report-export layout"
       ],
       "result": "passed"
+    },
+    {
+      "kind": "continuous Jazzer context scheduling and source-backed exception contracts",
+      "code_sha256": "c5c313ffde2c38b1fe061bc1ae73daf02c12f7783a6a1b39f2f93e6242f5b06e",
+      "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-5778cac53242.tar.gz",
+      "archive_sha256": "eb8212a55e126e92563875d41c412b23f7cf6595a5c14257d1e69cbe52cc7e49",
+      "checks": [
+        "javac AST inventory on the unchanged upstream regression test",
+        "reject exception filtering justified only by a historical test",
+        "retain the actual source and build script when resuming",
+        "measure new corpus inputs and run accepted mutations in successive worker ticks",
+        "restore and export the resulting measured ledger"
+      ],
+      "result": "passed",
+      "seconds": 136.99
     }
   ]
 }

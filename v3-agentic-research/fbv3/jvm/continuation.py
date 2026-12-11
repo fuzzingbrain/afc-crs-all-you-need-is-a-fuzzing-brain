@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from fbv3.config import ConfigError, Task
-from fbv3.jvm.evidence import bundle_manifest, validate_recipe
+from fbv3.jvm.evidence import bundle_manifest, recipe_artifacts_match, validate_recipe
 from fbv3.provenance import source_fingerprint
 
 
@@ -26,7 +26,8 @@ def prepare(root: Path, row: dict, *, targets=None, overrides=(), output="", dur
             recipe = validate_recipe(json.loads((group / "jvm-build.json").read_text()))
             saved = json.loads((group / "jvm-runtime.json").read_text())
             valid = (saved["recipe"] == recipe and saved["source_sha256"] == source_fingerprint(source)
-                     and saved["files"] == bundle_manifest(group / "out/address"))
+                     and saved["files"] == bundle_manifest(group / "out/address")
+                     and recipe_artifacts_match(group, recipe))
         except (OSError, ValueError, KeyError):
             valid = False
         if not valid:

@@ -15,7 +15,7 @@ from fbv3 import report
 from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
-from fbv3.jvm.evidence import bundle_manifest, contains_class, coverage_xml, digest, fault, save, validate_recipe, vm_options
+from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, fault, recipe_artifacts_match, save, validate_recipe, vm_options
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -134,7 +134,8 @@ class Campaign:
             "function (fully qualified Java class.method), description, input, call_path, prerequisites, "
             "selection_reason, citations, and public_contract {description,citations}. Cite actual /src/...:line "
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
-            "and existing tests. Include only supported public APIs as entry points. "
+            "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
+            "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
             f"Requested entries: {[t.function for t in self.task.targets]}.")
         prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
                  Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
@@ -216,7 +217,10 @@ class Campaign:
             "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
             "target_class MUST be the fully qualified generated HARNESS class declaring this method, "
             "not the upstream library class it invokes. For example, fuzz.ParserFuzzer for fuzz/ParserFuzzer.java. "
-            "Catch only documented expected input-validation exceptions. Do not swallow unexpected exceptions. "
+            "Catch only input-validation exceptions explicitly named in the public API contract. For each catch, "
+            "submit expected_exceptions [{exception,reason,citations}] citing non-test API documentation or declarations. "
+            "Tests that expect or tolerate an unchecked exception are insufficient. Do not swallow generic "
+            "Exception, RuntimeException, Throwable, Error, or undocumented bounds/null/cast exceptions. "
             "Use genuine APIs and API preconditions. Keep the target source unchanged. The build receives "
             "SRC=/work/project (writable copy), HARNESS=/harness (your separate harness tree), OUT=/out, "
             "and JAZZER_HOME=/opt/jazzer. Its working directory is $SRC. "
@@ -240,12 +244,14 @@ class Campaign:
             saved = json.loads((old / "jvm-runtime.json").read_text())
             if (saved["recipe"] != recipe or saved["image"] != self.image or
                     saved["source_sha256"] != source_fingerprint(self.source, deadline=self.deadline) or
-                    saved["files"] != bundle_manifest(old / "out/address")):
+                    saved["files"] != bundle_manifest(old / "out/address") or not recipe_artifacts_match(old, recipe)):
                 raise ConfigError("saved JVM runtime does not match its recipe, source, image, or hashes")
             directory.mkdir(parents=True)
             shutil.copytree(old / "out/address", directory / "out")
             shutil.copytree(old / "harness", directory / "harness")
             shutil.copy2(old / "build.sh", directory / "build.sh")
+            if (old / "exception-contracts.json").is_file():
+                shutil.copy2(old / "exception-contracts.json", directory / "exception-contracts.json")
             save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": saved["files"]})
             return directory
         work, out, harness = directory / "work", directory / "out", directory / "harness"
@@ -255,9 +261,22 @@ class Campaign:
         snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
         hp = harness / recipe["harness_path"]
         hp.parent.mkdir(parents=True, exist_ok=True)
-        hp.write_text(recipe["harness_code"], encoding="utf-8")
+        hp.write_bytes(recipe["harness_code"].encode("utf-8"))
         script = directory / "build.sh"
-        script.write_text("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\ncd \"$SRC\"\n" + recipe["build_sh"] + "\n")
+        script.write_bytes(build_script(recipe).encode("utf-8"))
+        from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
+        validation = directory / "validation"
+        validation.mkdir()
+        (validation / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE, encoding="utf-8")
+        inspected = self.container(["java", "/validation/Fbv3CatchInventory.java", "/harness/" + recipe["harness_path"]],
+            [(validation, "/validation", "ro"), (harness, "/harness", "ro")], timeout=120,
+            memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+        (directory / "exception-inventory.log").write_bytes(inspected.stdout + inspected.stderr)
+        if inspected.returncode:
+            raise RuntimeError("could not independently inspect Java catch clauses: " + inspected.stderr.decode(errors="replace")[-2000:])
+        catches = inventory(inspected.stdout.decode())
+        contracts = validate_filters(recipe, catches, self.source, self.task.project)
+        save(directory / "exception-contracts.json", {"catches": contracts})
         # Hash original Java sources independently; build products may be added,
         # but the recipe must not patch the code being evaluated.
         originals = {p.relative_to(self.source).as_posix(): digest(p) for p in self.source.rglob("*")
@@ -340,6 +359,8 @@ class Campaign:
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
+            "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
+                if (build / "exception-contracts.json").is_file() else {"status": "legacy runtime; inspect all catch clauses"},
             "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
                 if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
@@ -348,7 +369,9 @@ class Campaign:
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
-            "of documented exceptions, and whether failures would represent project defects. Use jvm_probe "
+            "of documented exceptions, and whether failures would represent project defects. Independently inspect "
+            "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
+            "exception is not sufficient authorization to hide it; reject that harness. Use jvm_probe "
             "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
             "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
             ("exec", "jvm_probe", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
@@ -370,11 +393,14 @@ class Campaign:
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         guidance = None
+        guidance_worker = None
         guidance_tools = ()
         if self.task.directed.context_guidance:
             from fbv3.jvm.guidance import Ledger
             guidance = Ledger({**self.jvm_ctx, "ws_root": str(self.ws.root), "run_id": self.run_id})
             guidance.initialize(runtime, self.task.parent_run_dir or None)
+            from fbv3.jvm.worker import RuntimeGuidance
+            guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
             guidance_tools = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
         methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
         limit = self.task.directed.max_functions or len(methods)
@@ -387,6 +413,8 @@ class Campaign:
         def available():
             return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
         try:
+            if guidance_worker:
+                guidance_worker.start()
             for vh in pending:
                 if not available():
                     break
@@ -412,7 +440,7 @@ class Campaign:
                 # Give context analysis its configured share after initial seed work.
                 guidance_deadline = min(deadline, time.monotonic() + max(1, self.task.directed.duration_seconds * self.task.directed.context_wall_share))
                 try:
-                    self.guide(guidance, before, recipe, guidance_deadline)
+                    self.guide(before, recipe, guidance_deadline)
                 except RuntimeError as exc:
                     if self.pool.stopped.is_set():
                         raise
@@ -453,13 +481,12 @@ class Campaign:
             self.exploration.update(status="incomplete", reason=str(exc))
         finally:
             if guidance:
-                self.exploration["context_guidance"] = guidance.summary()
+                self.exploration["context_guidance"] = guidance_worker.finish() if guidance_worker else guidance.summary()
                 shutil.copytree(guidance.root, self.root / "results/context/jvm", dirs_exist_ok=True)
             save(state, self.exploration)
 
-    def guide(self, ledger, measured, recipe, deadline):
+    def guide(self, measured, recipe, deadline):
         """A bounded context session and independent mutations while Jazzer runs."""
-        from fbv3.jvm.guidance import run_mutation
         if time.monotonic() >= deadline - 15:
             return
         frontier = [{"file": self.task.project + "/" + file, **line}
@@ -477,19 +504,6 @@ class Campaign:
             ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
             ("exec", "jvm_probe", "read_seed_cov", "submit_context", "submit_mutator", "guidance_status", "submit_report"),
             "coverage-context", deadline=deadline)
-        def command(argv, timeout):
-            proc = self.ws.exec(argv, timeout=timeout, workdir="/ws", env={"PYTHONHASHSEED": "0"})
-            return {"exit_code": proc.returncode, "stdout": proc.stdout.decode(errors="replace"),
-                    "stderr": proc.stderr.decode(errors="replace")}
-        trials = 0
-        for mutator in ledger.records("mutators"):
-            for seed in reversed(ledger.records("seeds")):
-                if time.monotonic() >= deadline - 15 or trials >= self.task.directed.context_mutator_batch:
-                    return
-                if any(t["mutator_id"] == mutator["id"] and t["parent_sha256"] == seed["sha256"] for t in ledger.records("trials")):
-                    continue
-                run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, min(180, int(deadline - time.monotonic())))
-                trials += 1
 
     def replay(self, recipe, build, campaign):
         records = []
@@ -665,6 +679,8 @@ class Campaign:
             copy_runtime_bundle(build / "out", group_root / "out/address", "fbv3-jvm")
             shutil.copytree(build / "harness", group_root / "harness", dirs_exist_ok=True)
             shutil.copy2(build / "build.sh", group_root / "build.sh")
+            if (build / "exception-contracts.json").is_file():
+                shutil.copy2(build / "exception-contracts.json", group_root / "exception-contracts.json")
             save(group_root / "jvm-build.json", recipe)
             save(group_root / "jvm-runtime.json", {"image": self.image, "recipe": recipe,
                 "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")})
@@ -673,7 +689,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json"):
+            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment

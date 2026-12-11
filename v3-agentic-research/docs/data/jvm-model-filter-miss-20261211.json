@@ -1,0 +1,144 @@
+{
+  "format": "fbv3-jvm-model-evaluation-v1",
+  "classification": "blind-model false-negative control",
+  "run_dir": "runs/jvm-json-sanitizer-qwen-v123",
+  "run_id": "ea4b167da1e64cb6bb94318a58698a96",
+  "status": "completed",
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "7ad802312c8ebbc0ab1f0fdbbe56ae2d29515e348db2e3d2e1d4fa99fa154890",
+    "code_revision": "effd2e48901af51e2a675bee67200e0924869e06",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "elapsed_minutes": 16.48,
+  "supplied_regression_trigger": false,
+  "initial_analysis_reused": false,
+  "initial_build_supplied": false,
+  "accepted_build_round": 1,
+  "sessions": {
+    "total": 7,
+    "by_backend": {
+      "local": 7
+    },
+    "by_role": {
+      "breaker": 1,
+      "finder": 2,
+      "integrator": 1,
+      "program_analyst": 1,
+      "reviewer": 1,
+      "seed": 1
+    },
+    "by_status": {
+      "completed": 7
+    },
+    "agent_minutes": 16.2,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 118,
+        "request_seconds": 479.257,
+        "first_token_requests": 118,
+        "first_token_seconds": 30.261,
+        "measured_output_tokens": 73788,
+        "output_seconds": 479.257,
+        "server_generation_tokens": 73788,
+        "server_generation_seconds": 449.863,
+        "server_prompt_tokens": 124256,
+        "server_prompt_seconds": 25.902,
+        "tool_results_shortened": 16,
+        "tool_result_original_chars": 997053,
+        "tool_result_context_chars": 52970,
+        "end_to_end_tokens_per_second": 153.963,
+        "server_generation_tokens_per_second": 164.023,
+        "server_prompt_tokens_per_second": 4797.199,
+        "mean_first_token_seconds": 0.256
+      }
+    ],
+    "active": []
+  },
+  "coverage_before": {
+    "METHOD": {
+      "covered": 11,
+      "total": 48
+    },
+    "LINE": {
+      "covered": 118,
+      "total": 714
+    },
+    "BRANCH": {
+      "covered": 114,
+      "total": 685
+    },
+    "INSTRUCTION": {
+      "covered": 516,
+      "total": 3651
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 28,
+      "total": 48
+    },
+    "LINE": {
+      "covered": 475,
+      "total": 714
+    },
+    "BRANCH": {
+      "covered": 453,
+      "total": 685
+    },
+    "INSTRUCTION": {
+      "covered": 2115,
+      "total": 3651
+    }
+  },
+  "functions_analysed": 2,
+  "functions_queued": 48,
+  "corpus_inputs": 2732,
+  "context_guidance": {
+    "seeds": 7,
+    "features": 510,
+    "contexts": 1,
+    "mutators": 1,
+    "trials": 1,
+    "identity": "dc6b9788c4e186c684fd285a9db205d4799a7f16b79e08db41bc1ebddb3a3fab",
+    "gains": 0
+  },
+  "vhs": {
+    "total": 3,
+    "by_status": {
+      "rejected": 3
+    },
+    "with_poc": 0
+  },
+  "stable_crashes": 0,
+  "reportable": 0,
+  "harness_sha256": "2e713df85254a7315cac71309db66180331a54b34bcb1c855faa89659bb7a0c7",
+  "result_sha256": "9b781632c782b38b4a64dc8f006c91384bdda0a168fff466e225cbfa98b8b877",
+  "diagnosis": "The source analyst identified the nesting exception, but the generated and approved harness swallowed ArrayIndexOutOfBoundsException based only on a historical unit test. The known defect was therefore hidden from Jazzer.",
+  "upstream_fix": "https://github.com/OWASP/json-sanitizer/pull/39",
+  "limit": "This is a retained false negative, not a successful model discovery."
+}

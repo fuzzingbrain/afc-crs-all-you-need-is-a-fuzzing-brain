@@ -28,6 +28,20 @@ def test_runtime_manifest_rejects_symlink(tmp_path):
         bundle_manifest(tmp_path)
 
 
+def test_jvm_probe_reads_only_bounded_regular_files(tmp_path):
+    from fbv3.jvm.evidence import MAX_INPUT, read_input
+    value = tmp_path / "input"
+    value.write_bytes(b"json")
+    assert read_input(value) == b"json"
+    (tmp_path / "alias").symlink_to(value)
+    with pytest.raises(ValueError, match="symbolic link"):
+        read_input(tmp_path / "alias")
+    with value.open("wb") as stream:
+        stream.truncate(MAX_INPUT + 1)
+    with pytest.raises(ValueError, match="4 MiB"):
+        read_input(value)
+
+
 def test_jvm_recipe_names_the_generated_entry_class():
     value = recipe()
     value["target_class"] = "org.example.Parser"
@@ -78,6 +92,55 @@ def test_jvm_analysis_prioritizes_selected_and_reached_methods():
     ordered = rank_methods(rows, ["p.Parser.selected"])
     assert [r["name"] for r in ordered] == ["p.Parser.selected()V", "p.Parser.read([B)V",
         "p.Parser.helper()V", "p.Other.unreached()V"]
+
+
+def test_jvm_mutation_selection_uses_new_reachable_parents_and_repairs():
+    from fbv3.jvm.worker import mutation_pair
+    class Ledger:
+        rows = {
+            "seeds": [{"sha256": "unreached", "coverage": {"lines": {}}},
+                {"sha256": "reached", "coverage": {"lines": {"Parser.java": [
+                    {"line": 7, "instructions_covered": 1}]}}}],
+            "contexts": [{"id": "context", "seed_sha256": "unreached",
+                "location": {"file": "Parser.java", "line": 7}}],
+            "mutators": [{"id": "original", "context_id": "context"},
+                {"id": "repair", "context_id": "context", "replaces_mutator_id": "original"}],
+            "trials": [{"mutator_id": "repair", "parent_sha256": "unreached", "status": "measured"}]}
+        def records(self, kind, *, limit=0):
+            return list(self.rows[kind])
+        def get(self, kind, identifier):
+            return next(x for x in self.rows[kind] if x["id"] == identifier)
+    ledger = Ledger()
+    assert mutation_pair(ledger) == (ledger.rows["mutators"][1], "reached")
+    ledger.rows["trials"].append({"mutator_id": "repair", "parent_sha256": "reached", "status": "measured"})
+    assert mutation_pair(ledger) is None
+
+
+def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
+    from types import SimpleNamespace
+    from fbv3.jvm import worker
+    now = [0.0]
+    pauses, ticks = [], []
+    monkeypatch.setattr(worker.time, "monotonic", lambda: now[0])
+    class Stop:
+        def is_set(self):
+            return False
+        def wait(self, seconds):
+            pauses.append(seconds)
+            now[0] += seconds
+            return False
+    cfg = SimpleNamespace(context_slice_s=45, context_interval_s=15, context_wall_share=.1)
+    subject = worker.RuntimeGuidance(None, None, cfg, 100, Stop())
+    subject.stop = Stop()
+    def tick():
+        ticks.append(now[0])
+        assert subject.left() <= 45
+        now[0] += 6
+    subject.tick = tick
+    subject.work()
+    assert ticks == [0, 60]
+    assert pauses == [54, 34]
+    assert subject.seconds == 12 and subject.left() == 0
 
 
 def test_jvm_fault_uses_deepest_cause_and_ignores_driver():
@@ -135,10 +198,19 @@ def test_plain_java_reproducer_matches_jazzer_fault():
     assert source_frames(plain)[0] == ["org.example.Parser.read", "Parser.java", 42]
 
 
+def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
+    from fbv3 import prompts
+    security, _ = prompts.security_reviewer(project="parser", binary="fbv3-jvm", evidence={"language": "jvm"})
+    production, _ = prompts.production_reviewer(project="parser", binary="fbv3-jvm", evidence={"language": "jvm"})
+    assert "bounds-check" in security and "actual native-memory violation" in security
+    assert "exception handling, isolation, resource limits" in security
+    assert "actual byte decoding" in production and "without invoking Jazzer" in production
+
+
 def test_jvm_resume_binds_source_and_complete_runtime(tmp_path):
     from fbv3.config import Task
     from fbv3.jvm.continuation import prepare
-    from fbv3.jvm.evidence import save
+    from fbv3.jvm.evidence import build_script, save
     from fbv3.provenance import source_fingerprint
     source, group = tmp_path / "source", tmp_path / "lg/jvm"
     source.mkdir()
@@ -146,6 +218,10 @@ def test_jvm_resume_binds_source_and_complete_runtime(tmp_path):
     runtime = group / "out/address"
     runtime.mkdir(parents=True)
     (runtime / "fbv3-jvm").write_text("launcher")
+    harness = group / "harness" / recipe()["harness_path"]
+    harness.parent.mkdir(parents=True)
+    harness.write_text(recipe()["harness_code"])
+    (group / "build.sh").write_text(build_script(recipe()))
     save(group / "jvm-build.json", recipe())
     save(group / "jvm-runtime.json", {"recipe": recipe(), "source_sha256": source_fingerprint(source),
          "image": "sha256:123", "files": bundle_manifest(runtime)})
@@ -154,9 +230,35 @@ def test_jvm_resume_binds_source_and_complete_runtime(tmp_path):
     task = prepare(tmp_path, row, output=str(tmp_path.parent / (tmp_path.name + "-next")))
     assert task.jvm.initial_runtime == str(group)
     assert task.jvm.image == "sha256:123"
+    harness.write_text("changed source")
+    with pytest.raises(ConfigError, match="changed"):
+        prepare(tmp_path, row)
+    harness.write_text(recipe()["harness_code"])
     (runtime / "fbv3-jvm").write_text("changed")
     with pytest.raises(ConfigError, match="changed"):
         prepare(tmp_path, row)
+
+
+def test_java_exception_filters_need_a_public_contract(tmp_path):
+    from fbv3.jvm.contracts import inventory, validate_filters
+    source = tmp_path / "source"
+    public = source / "src/main/java/p/Parser.java"
+    public.parent.mkdir(parents=True)
+    public.write_text("package p;\npublic class Parser {\n/** @throws ParseException for malformed input. */\n"
+                      "public void parse() throws ParseException {}\n}\n")
+    test = source / "src/test/java/p/ParserTest.java"
+    test.parent.mkdir(parents=True)
+    test.write_text("// A historical test expects ArrayIndexOutOfBoundsException.\n")
+    catches = inventory("8\tp.ParseException\n")
+    value = {"expected_exceptions": [{"exception": "ParseException", "reason": "malformed input",
+        "citations": ["/src/project/src/main/java/p/Parser.java:3-4"]}]}
+    assert validate_filters(value, catches, source, "project")[0]["line"] == 8
+    with pytest.raises(ConfigError, match="without a source-backed"):
+        validate_filters({}, catches, source, "project")
+    value["expected_exceptions"] = [{"exception": "ArrayIndexOutOfBoundsException", "reason": "test expects it",
+        "citations": ["/src/project/src/test/java/p/ParserTest.java:1"]}]
+    with pytest.raises(ConfigError, match="public API contract"):
+        validate_filters(value, inventory("12\tArrayIndexOutOfBoundsException\n"), source, "project")
 
 
 def test_jvm_container_uses_valid_writable_mount_mode(tmp_path, monkeypatch):

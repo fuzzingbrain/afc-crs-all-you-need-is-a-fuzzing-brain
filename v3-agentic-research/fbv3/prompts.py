@@ -1022,6 +1022,11 @@ script and relevant public headers/source. Do not edit the bundle or target.
 An incomplete review must use unknown. Call submit_production_review with all
 four checks and the public entry_point. Never manufacture evidence.
 """ + "\n" + ws_text(binary)
+    if evidence.get("language") in ("java", "jvm"):
+        system += ("\nFor this JVM finding, verify the standalone Java application's actual byte decoding "
+                   "and public API options. It must compile the unchanged project and reproduce the fault "
+                   "without invoking Jazzer or the fuzz harness. A stricter text decoder that rejects the "
+                   "saved bytes before the library call does not reproduce the library defect.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
@@ -1067,6 +1072,14 @@ checks and citations in both the original source and production bundle.
 Use needs_review for missing evidence; not_security requires a concrete,
 evidenced failed check. Never manufacture evidence.
 """ + "\n" + ws_text(binary)
+    if evidence.get("language") in ("java", "jvm"):
+        system += ("\nA JVM bounds-check, cast, null-reference, arithmetic, or parsing exception does not "
+                   "by itself establish an invalid native-memory access or memory corruption. Do not assign "
+                   "invalid_memory_read or memory_corruption without independent evidence of the actual "
+                   "native-memory violation. An uncaught exception in a standalone demonstration also does "
+                   "not by itself prove that a real service is unavailable: establish the supported caller's "
+                   "exception handling, isolation, resource limits, and feasible consequence. Jazzer security "
+                   "hooks are detection evidence; establish the underlying operation in the ordinary production path.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 

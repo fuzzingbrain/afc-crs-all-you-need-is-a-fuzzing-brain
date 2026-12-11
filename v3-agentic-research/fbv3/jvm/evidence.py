@@ -4,13 +4,32 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import stat
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path, PurePosixPath
 
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
+
+MAX_INPUT = 4 * 1024 * 1024
+
+
+def read_input(path: Path) -> bytes:
+    """Read a regular input through one descriptor, within the JVM probe bound."""
+    if path.is_symlink():
+        raise ValueError("JVM probe input is a symbolic link")
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INPUT:
+            raise ValueError("JVM probe input must be a regular file of at most 4 MiB")
+        data = stream.read(MAX_INPUT + 1)
+        if len(data) > MAX_INPUT:
+            raise ValueError("JVM probe input grew beyond 4 MiB")
+        return data
 
 
 def vm_options(rss_limit_mb: int, cpus: float) -> str:
@@ -63,6 +82,20 @@ def validate_recipe(value: dict) -> dict:
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")
     return value
+
+
+def build_script(recipe: dict) -> str:
+    return ("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\n"
+            "cd \"$SRC\"\n" + recipe["build_sh"] + "\n")
+
+
+def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
+    try:
+        return (bundle_manifest(group / "harness") == {
+                    recipe["harness_path"]: hashlib.sha256(recipe["harness_code"].encode("utf-8")).hexdigest()}
+                and (group / "build.sh").read_bytes() == build_script(recipe).encode("utf-8"))
+    except (OSError, ConfigError):
+        return False
 
 
 def bundle_manifest(root: Path) -> dict[str, str]:

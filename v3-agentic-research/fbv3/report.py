@@ -17,10 +17,11 @@ READINESS_LABELS = {"ready": "Reportable", "needs_review": "Needs review", "held
 
 def context_summary(context: dict) -> str:
     value = (f"{context.get('seeds', 0)} measured seeds, {context.get('contexts', 0)} contexts, "
-             f"{context.get('mutators', 0)} mutators, {context.get('attempts', 0)} completed attempts, "
+             f"{context.get('mutators', 0)} mutators, {context.get('attempts', context.get('trials', 0))} completed attempts, "
              f"{context.get('gains', 0)} useful attempts; "
              f"engine: {context.get('engine_scheduling', 'corpus_worker')}")
     for key, label in (("infrastructure_errors", "execution failures"), ("measurement_errors", "measurement failures"),
+                       ("mutation_errors", "failed mutations"),
                        ("exploration_attempts", "retained exploration reports"),
                        ("retry_exhausted", "exhausted mutation retries"),
                        ("measurement_retry_exhausted", "exhausted measurement retries")):

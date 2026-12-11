@@ -1444,20 +1444,25 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 @recorded
 def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harness_code: str,
                      class_path: list[str], project_classes: list[str],
-                     instrumentation_includes: list[str], notes: str = "") -> dict:
+                     instrumentation_includes: list[str], notes: str = "",
+                     expected_exceptions: list[dict] | None = None) -> dict:
     """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
 
     target_class is the fully qualified GENERATED HARNESS class containing
     public static void fuzzerTestOneInput(byte[]), not the library being fuzzed.
     Example: harness_path=fuzz/ParserFuzzer.java, target_class=fuzz.ParserFuzzer.
     instrumentation_includes matches upstream classes, e.g. org.example.**.
+    Every catch clause needs expected_exceptions=[{exception, reason, citations}].
+    Cite the public rejection contract naming that specific exception. Tests
+    expecting a runtime failure alone do not authorize swallowing it.
     The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
     JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
     """
     from fbv3.jvm.evidence import validate_recipe, save
     value = validate_recipe(dict(build_sh=build_sh, target_class=target_class,
         harness_path=harness_path, harness_code=harness_code, class_path=class_path,
-        project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes))
+        project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes,
+        expected_exceptions=expected_exceptions or []))
     save(_out() / "jvm-build.json", value)
     return {"ok": True, "recorded": True}
 

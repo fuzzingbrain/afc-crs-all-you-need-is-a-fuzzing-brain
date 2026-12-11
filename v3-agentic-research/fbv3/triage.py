@@ -1271,7 +1271,7 @@ class TriageStage:
                         review_bundle = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
                         shutil.copytree(dest / "reproducer", review_bundle)
                         fingerprint = bundle_fingerprint(review_bundle)
-                        review_evidence = {"crash": agent_crash, "bundle": ws.to_container(review_bundle),
+                        review_evidence = {"crash": agent_crash, "language": self.task.language, "bundle": ws.to_container(review_bundle),
                             "bundle_sha256": fingerprint, "replay": verified, "analysis": data,
                             "path_audit": audit, "source_commit": env.get("source_commit")}
                         review_system, review_prompt = prompts.production_reviewer(

@@ -60,6 +60,23 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     from fbv3.continuation import prepare
     from fbv3.replay import replay_report
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, write_reproducer_sources
+    from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
+    from fbv3.config import ConfigError
+    validation = tmp_path / "validation"
+    validation.mkdir()
+    (validation / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE)
+    parsed = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "java",
+        *docker.resource_args(1024, 1), *docker.bind_mount(validation, "/validation", "ro"),
+        *docker.bind_mount(sources[0], "/source", "ro"), IMAGE,
+        "/validation/Fbv3CatchInventory.java", "/source/src/test/java/com/google/json/JsonSanitizerTest.java"], timeout=60)
+    (tmp_path / "exception-inventory.log").write_bytes(parsed.stdout + parsed.stderr)
+    assert parsed.returncode == 0
+    historical = [row for row in inventory(parsed.stdout.decode()) if row["exception"] == "ArrayIndexOutOfBoundsException"]
+    assert historical
+    with pytest.raises(ConfigError, match="public API contract"):
+        validate_filters({"expected_exceptions": [{"exception": "ArrayIndexOutOfBoundsException",
+            "reason": "historical test expects it", "citations": ["json-sanitizer/src/test/java/com/google/json/JsonSanitizerTest.java:181-195"]}]},
+            historical, sources[0], "json-sanitizer")
     build = tmp_path / "build.json"
     save(build, recipe())
     seeds = tmp_path / "seeds"
@@ -163,6 +180,21 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
               "source": "opening bracket bytes increment the nesting depth", "citation": "/src/json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:250-266"}])
         assert mutation["ok"] and mutation["trial"]["fault"]["class"] == crashes[0]["crash_class"]
         assert ledger.summary()["trials"] == 1
+        # The runtime worker keeps measuring real corpus additions and applies
+        # the accepted script to new measured parents in later scheduling ticks.
+        from fbv3.config import DirectedConfig
+        from fbv3.jvm.worker import RuntimeGuidance
+        from threading import Event
+        (campaign / "corpus/ordinary-next").write_bytes(b'{"a":[]}')
+        cfg = DirectedConfig(context_seed_batch=1, context_mutator_batch=1)
+        worker = RuntimeGuidance(ledger, ws, cfg, time.monotonic() + 120, Event())
+        worker.tick()
+        worker.tick()
+        worker_summary = worker.finish()
+        trial_count = worker_summary["trials"]
+        assert trial_count >= 3 and worker_summary["attempts"] == trial_count
+        assert worker_summary["engine_scheduling"] == "jazzer_corpus"
+        assert all(t["status"] == "measured" for t in ledger.records("trials"))
     finally:
         ws.stop()
     restored_ctx = {**ctx, "ws_root": str(tmp_path / "guidance-restored/shared")}
@@ -170,7 +202,7 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     restored = Ledger(restored_ctx)
     restored.initialize(runtime, tmp_path / "guidance-run")
     assert restored.get("seeds", seed)["sha256"] == seed
-    assert restored.summary()["trials"] == 1
+    assert restored.summary()["trials"] == trial_count
     portable = tmp_path / "portable-guidance"
     shutil.copytree(ledger.root, portable / "results/context/jvm")
     with sqlite3.connect(portable / "results/context/jvm/evidence.sqlite3") as db:
@@ -178,7 +210,7 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     delivered = Ledger({**ctx, "ws_root": str(tmp_path / "guidance-delivered/shared")})
     delivered.initialize(runtime, portable)
     assert delivered.get("seeds", seed)["sha256"] == seed
-    assert delivered.summary()["trials"] == 1
+    assert delivered.summary()["trials"] == trial_count
     assert delivered.summary()["features"] == ledger.summary()["features"]
     tampered = tmp_path / "tampered-guidance"
     shutil.copytree(ledger.root, tampered / "results/context/jvm")

@@ -26,12 +26,16 @@ harness review, measured JaCoCo coverage, seed exploration, function analysis,
 hypothesis verification, PoC attempts, crash replay, production reproduction,
 security review, upstream checks, reports, and continuation. Runtime context
 guidance adds source-cited conditions and bounded Python mutations whose outputs
-are independently executed. JaCoCo supplies real method, line, and branch counts;
+are independently executed. A bounded worker keeps measuring new corpus inputs
+and applying accepted mutations throughout the hunt. JaCoCo supplies real method, line, and branch counts;
 it does not identify a branch's true/false side or prove call order.
 
 The default image is `fbv3-jazzer:0.30.0`, with JDK 21 and JaCoCo 0.8.16.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
+Java catch clauses are independently inventoried with javac. Each filtered
+exception needs a source-cited public rejection contract; a historical test
+expecting an unchecked exception is insufficient.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 
@@ -50,3 +54,7 @@ through a standalone Java program before the fix and exited cleanly 3/3 times
 after it. This establishes fuzzer discoverability; it does not establish a
 model advantage. Saved crash, timeout, and memory-limit inputs remain available
 for review, including when a whole-run deadline interrupts replay.
+
+The first [blind Qwen scan of v1.2.3](data/jvm-model-filter-miss-20261211.json)
+missed that defect because its harness swallowed the exception. This retained
+failure motivated the exception-contract gate above.
