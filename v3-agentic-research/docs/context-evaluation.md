@@ -9,7 +9,7 @@ failures, and report evidence.
 | --- | --- | --- |
 | jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |
 | inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
-| yyjson 0.13.0 | Reader and writer exploration, measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
+| yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
 | Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. | Full recursive CtxFuzz orchestration, Java/Jazzer, and LibAFL remain unimplemented. |
 
 The next effectiveness priority is a bounded recursive exploration scheduler,
@@ -307,6 +307,18 @@ contained three contexts, four mutators, 64 attempts, 23 gains, and 56 retained
 sanitizer execution witnesses. Its 142 requests generated 123,737 tokens at
 139.27 server-generation tokens/s and 132.02 end-to-end tokens/s. No new crash
 or reportable finding was produced; the exported report passed verification.
+
+A [fresh JSON Patch API scan](data/yyjson-json-patch-evaluation-20261211.json)
+at `5b022dd` selected public `yyjson_patch` without supplying a defect or
+crashing input. Qwen analysed the unchanged source, built and independently
+reviewed `patch_target`, and completed all six model sessions. The directed
+stage analysed two functions; measured coverage rose from 139 to 157/579
+functions and from 664 to 980/3,070 branches. One context and one mutator
+received five real trials, with no measured mutation gain or crash. Native
+selection and six sanitizer execution witnesses survived export. The complete
+run took 1,067 seconds and its 85 requests generated 77,761 tokens at 147.92
+server-generation tokens/s. This adds a different public API to the evidence;
+it does not establish a discovery advantage over ordinary fuzzing.
 
 A [targeted caller/callee control](data/yyjson-nested-context-control-20261211.json)
 at `dd2ff51` gave Qwen an untaken expression in `f64_bin_to_dec_fast` and the
