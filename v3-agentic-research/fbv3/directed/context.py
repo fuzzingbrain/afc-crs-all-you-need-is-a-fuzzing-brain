@@ -109,14 +109,52 @@ def witness_ids(body: dict, field="reach_witnesses") -> list[str]:
 
 def witness_references(db, field="reach_witnesses") -> dict[str, str]:
     references = {}
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exploration_attempts'").fetchone() is None:
-        return references
-    for seed, text in db.execute("SELECT seed,body FROM exploration_attempts"):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    rows = list(db.execute("SELECT seed,body FROM exploration_attempts")) if "exploration_attempts" in tables else []
+    for seed, text in rows:
         for key in witness_ids(json.loads(text), field):
             if key in references and references[key] != seed:
                 raise ValueError(field + " witness references different inputs")
             references[key] = seed
+    if field == "execution_witnesses":
+        for value in mutation_execution_references(db):
+            key, seed = value["identity"], value["input_sha256"]
+            if key in references and references[key] != seed:
+                raise ValueError(field + " witness references different inputs")
+            references[key] = seed
     return references
+
+
+def mutation_execution_references(db) -> list[dict]:
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    values = []
+    for table in ("attempts", "attempt_errors"):
+        if table not in tables:
+            continue
+        for mutator, text in db.execute("SELECT mutator,result FROM " + table):
+            result = json.loads(text)
+            if not isinstance(result, dict) or "execution_witness" not in result:
+                continue
+            key, child = result["execution_witness"], result.get("child_sha256")
+            if (not isinstance(key,str) or not re.fullmatch(r"[0-9a-f]{64}",key)
+                    or not isinstance(child,str) or not re.fullmatch(r"[0-9a-f]{64}",child)
+                    or type(result.get("exit_code")) is not int or not isinstance(result.get("crash_class"),str)):
+                raise ValueError("invalid mutation execution witness reference")
+            values.append({"identity":key,"input_sha256":child,"mutator_id":mutator,
+                           "exit_code":result["exit_code"],"crash_class":result["crash_class"]})
+    return values
+
+
+def verify_mutation_executions(root: Path, manifest: dict, references: list[dict], *, deadline=None, stopped=None) -> None:
+    from fbv3.budget import remaining_timeout
+    from fbv3.fuzz.target_witness import read
+    for expected in references:
+        remaining_timeout(1, deadline, stopped)
+        actual = read(root / "execution-witnesses", expected["identity"],
+                      input_path=root / "inputs" / expected["input_sha256"], manifest=manifest)
+        if (actual.get("identity_unchanged") is not True or any(actual.get(key) != value
+                for key,value in expected.items() if key != "identity")):
+            raise ValueError("saved mutation result does not match its execution witness")
 
 
 def verify_execution_identity(value: dict, manifest: dict, prefix: str) -> None:
@@ -342,6 +380,7 @@ class ContextStore:
                     branch_checks = verify_ledger(dst,original_manifest)
                     witnesses = witness_references(dst)
                     executions = witness_references(dst, "execution_witnesses")
+                    mutation_executions = mutation_execution_references(dst)
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
@@ -385,6 +424,7 @@ class ContextStore:
             for key, seed in executions.items():
                 copy_execution(previous.root / "execution-witnesses", staging / "execution-witnesses", key,
                     input_path=staging / "inputs" / seed, manifest=original_manifest, deadline=deadline, stopped=stopped)
+            verify_mutation_executions(staging, original_manifest, mutation_executions, deadline=deadline, stopped=stopped)
             atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
                 "identity": previous.identity, "restored_identity": self.identity}) + "\n")
@@ -757,6 +797,7 @@ class ContextStore:
                 branch_checks = verify_ledger(target,manifest)
                 witnesses = witness_references(target)
                 executions = witness_references(target, "execution_witnesses")
+                mutation_executions = mutation_execution_references(target)
                 with target:
                     self._initialize_schema(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
@@ -800,6 +841,7 @@ class ContextStore:
         for key, seed in executions.items():
             copy_execution(self.root / "execution-witnesses", destination / "execution-witnesses", key,
                            input_path=destination / "inputs" / seed, manifest=manifest)
+        verify_mutation_executions(destination, manifest, mutation_executions)
         atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
         provenance_path = self.root / "restored_from.json"
         if provenance_path.is_file():

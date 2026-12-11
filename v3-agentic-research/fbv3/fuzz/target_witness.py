@@ -17,6 +17,31 @@ from fbv3.triage import bundle_fingerprint, sha256
 FORMAT = "fbv3-target-witness-v1"
 
 
+def retain_mutation(root: Path, *, input_path: Path, manifest: dict, runtime: dict,
+                    output: str, exit_code: int, crash_class: str, crashed: bool,
+                    run_id: str = "", mutator_id: str = "") -> str:
+    """Keep a worker replay only after its caller checks before/after identity."""
+    from datetime import datetime, timezone
+    if (not manifest.get("sanitizer_runtime_sha256")
+            or runtime != {"binary_sha256":manifest.get("sanitizer_sha256"),
+                           "runtime_sha256":manifest["sanitizer_runtime_sha256"]}):
+        raise ValueError("mutation execution requires its complete recorded runtime")
+    _, log_sha = retain_text(root, "logs", output)
+    incomplete = "" if crashed else failure_reason(output, exit_code)
+    witness = {"format":FORMAT, "timestamp":datetime.now(timezone.utc).isoformat(),
+        "run_id":run_id, "session_id":"", "mutator_id":mutator_id,
+        "source":{"source_content_sha256":manifest.get("source"),
+                  "source_commit":manifest.get("source_commit", "")},
+        "input_sha256":input_path.name, "input_size":input_path.stat().st_size,
+        "binary":manifest.get("binary", ""), **runtime,
+        "identity_unchanged":True, "execution_complete":not bool(incomplete),
+        "incomplete_reason":incomplete, "exit_code":exit_code,
+        "crash_class":crash_class, "crashed":crashed, "output_log_sha256":log_sha}
+    _, identity = retain_text(root, "records", json.dumps(witness, indent=2, ensure_ascii=False) + "\n")
+    read(root, identity, input_path=input_path, manifest=manifest)
+    return identity
+
+
 def read(root: Path, identity: str, *, input_path: Path, manifest: dict) -> dict:
     """Verify a cited execution against its measured input and target identity."""
     if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity):

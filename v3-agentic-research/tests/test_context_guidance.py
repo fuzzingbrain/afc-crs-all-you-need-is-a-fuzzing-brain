@@ -611,6 +611,47 @@ def test_execution_witnesses_bind_runtime_and_survive_report_restore(tmp_path):
         input_path=published/"inputs"/seed,manifest=manifest)==witness
 
 
+@pytest.mark.parametrize("status", ["clean", "incomplete", "crash"])
+def test_mutation_execution_logs_survive_publication_and_resume_without_child_coverage(tmp_path, status):
+    from fbv3.fuzz import target_witness
+    manifest={"format":"fbv3-context-v2","source":digest(b"source"),"binary":"fuzz",
+              "sanitizer_sha256":digest(b"executable"),"sanitizer_runtime_sha256":digest(b"runtime")}
+    runtime={"binary_sha256":manifest["sanitizer_sha256"],"runtime_sha256":manifest["sanitizer_runtime_sha256"]}
+    store=ContextStore(tmp_path/"original",digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent=store.add_seed(b"parent",measurement())
+    child=store.stage_input(b"executed child")
+    context=store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":parent})
+    mutator=store.add_mutator(context,{"code":"def mutate(seed): return seed+b'!'"})
+    code=124 if status=="incomplete" else 1 if status=="crash" else 0
+    fault="heap-buffer-overflow" if status=="crash" else ""
+    output="[timeout]" if status=="incomplete" else "complete retained sanitizer output\n"
+    key=target_witness.retain_mutation(store.root/"execution-witnesses",input_path=store.input_path(child),
+        manifest=manifest,runtime=runtime,output=output,exit_code=code,crash_class=fault,
+        crashed=status=="crash",mutator_id=mutator)
+    result={"child_sha256":child,"exit_code":code,"crash_class":fault,"execution_witness":key,
+            "sanitizer_runtime":runtime,"crashed":status=="crash"}
+    if status=="incomplete":result.update(error="replay timed out",error_kind="infrastructure")
+    store.record_attempt(mutator,parent,result)
+    assert store.seed(child) is None
+    published=tmp_path/"published"
+    assert store.publish(published)["included_execution_witnesses"]==1
+    witness=target_witness.read(published/"execution-witnesses",key,input_path=published/"inputs"/child,manifest=manifest)
+    assert witness["execution_complete"] is (status!="incomplete")
+    assert (published/"execution-witnesses/logs"/(witness["output_log_sha256"]+".log")).read_text()==output
+    resumed=ContextStore(tmp_path/"resumed",store.identity)
+    assert resumed.restore_from(tmp_path/"original")
+    assert target_witness.read(resumed.root/"execution-witnesses",key,input_path=resumed.input_path(child),manifest=manifest)==witness
+    table="attempt_errors" if status=="incomplete" else "attempts"
+    with store.connect() as db:
+        db.execute("UPDATE "+table+" SET result=?",(canonical({**result,"exit_code":255}),))
+    with pytest.raises(ValueError,match="result does not match its execution witness"):
+        store.publish(published)
+    with pytest.raises(ValueError,match="result does not match its execution witness"):
+        ContextStore(tmp_path/"corrupt",store.identity).restore_from(tmp_path/"original")
+    assert target_witness.read(published/"execution-witnesses",key,input_path=published/"inputs"/child,manifest=manifest)==witness
+
+
 def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch):
     import threading
     from fbv3.budget import BudgetExpired

@@ -59,6 +59,10 @@ recorded runtime bundle both before and after execution. A changed dependency
 remains an infrastructure failure; it cannot add coverage or promote a crash.
 Mutation replay also checks the recorded parent input, immutable script, and
 executed child input before accepting the result.
+New complete-runtime mutation replays retain a hashed execution witness and
+the full sanitizer output, including executions that later fail coverage
+measurement. Report publication and restoration check their input, runtime,
+mutator identity, exit status, and crash class against the attempt record.
 Restoration rebuilds the current feature index during that same verification
 pass and obeys the directed-stage deadline. An interrupted copy is discarded;
 the previous ledger remains available for another continuation. Live context,

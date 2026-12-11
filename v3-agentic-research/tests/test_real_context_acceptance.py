@@ -80,6 +80,15 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
                   "guidance":guidance.finish(), "crashes":store.crashes()}
         (output / "acceptance.json").write_text(json.dumps(result, indent=2) + "\n")
         assert result["guidance"]["attempts"] >= 1 and result["guidance"]["gains"] >= 1
+        assert result["guidance"]["included_execution_witnesses"] >= 1
+        from fbv3.fuzz.target_witness import read as read_execution
+        executions = [row["result"] for row in guidance.store.recent_attempts(100)
+                      if row["result"].get("crashed")]
+        assert executions, output
+        for execution in executions:
+            witness = read_execution(guidance.store.root / "execution-witnesses", execution["execution_witness"],
+                input_path=guidance.store.input_path(execution["child_sha256"]), manifest=guidance.manifest)
+            assert witness["execution_complete"] and witness["crash_class"] in case["crash_classes"]
         assert any(record["source"] == "context_mutator" and record["crash_class"] in case["crash_classes"]
                    and case["fault_frame"] in record["top_frames"] for record in result["crashes"]), output
     finally:

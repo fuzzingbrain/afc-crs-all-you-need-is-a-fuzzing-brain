@@ -304,6 +304,13 @@ class RuntimeGuidance:
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)
+            if self.manifest.get("sanitizer_runtime_sha256"):
+                from fbv3.fuzz.target_witness import retain_mutation
+                result["execution_witness"] = retain_mutation(self.store.root / "execution-witnesses",
+                    input_path=self.store.input_path(child), manifest=self.manifest, runtime=runtime,
+                    output=text, exit_code=proc.returncode, crash_class=fault,
+                    crashed=bool(fault and fault not in NOT_A_BUG_CLASSES),
+                    run_id=getattr(self.run,"run_id",""), mutator_id=mutator["id"])
             if fault and fault not in NOT_A_BUG_CLASSES:
                 phase = "independent_replay"
                 if self.run._monitor is None:
