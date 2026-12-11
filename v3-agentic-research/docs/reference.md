@@ -113,7 +113,10 @@ adapter available when the engine supports it. Existing prebuilt targets still
 receive useful inputs through their live corpus. The saved target report says
 whether native scheduling actually ran. Exact-input LLVM exports, contexts,
 scripts, and attempt results live under `lg/<target>/state/context/`; continuation
-reuses them only when the source, harness, and both target binaries match.
+reuses them only when the source, harness, and both complete target runtimes match.
+New source builds also retain executable-bound compiler logs and recipes under
+`results/builds/`; analysis sessions can read the checked paths in
+`state/build-evidence.json`. Older prebuilts may have no compiler record.
 The normal report archive includes the context ledger and the exact inputs and
 LLVM exports used by submitted contexts and mutation attempts under `results/context/`.
 `directed.context_wall_share` defaults to `0.1`; increase it when spare compute
