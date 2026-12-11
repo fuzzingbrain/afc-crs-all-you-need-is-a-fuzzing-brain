@@ -250,6 +250,14 @@ The new submission preflight rejects that exact script immediately. Changing
 only the header to `bytearray` passed preflight and the actual sanitizer/LLVM
 worker, adding one measured feature without a crash.
 
+A [real Qwen repair control](data/yyjson-model-mutator-repair-20261211.json)
+reloaded that exact failed mutator and its measured context. The completed
+model session submitted a replacement; three independent worker executions
+finished cleanly, recording four new features and one newly reached target
+line across the three inputs. The original failed script remains paused in
+the ledger. This control explicitly supplied the failure to the model;
+automatic repair through the public continuation workflow is measured separately.
+
 A [source-call regression](data/yyjson-recursive-call-control-20261211.json)
 on that same retained yyjson tree and LLVM function index exposed two omitted
 direct recursive calls in `unsafe_yyjson_mut_equals`, at lines 3043 and 3058.

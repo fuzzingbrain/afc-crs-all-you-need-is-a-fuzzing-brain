@@ -1,0 +1,203 @@
+{
+  "classification": "targeted real-model repair of its own failed writer mutator; not discovery",
+  "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "mut_write_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "coverage": {
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+      }
+    }
+  },
+  "original_context": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+  "original_mutator": "4e3ebe9640b2ff51d468a3e024bfac9a182d75774e9ab620ef96eabdfff4a01a",
+  "session": {
+    "id": "aaefb36ad3cb4228876a39ad69fcc1c3",
+    "status": "completed",
+    "error": ""
+  },
+  "replacement_attempts": [
+    {
+      "mutator": "4c1a4234841e5e9985283ec243754ea9722622f9d4b42e03630f8ca0daae18cf",
+      "parent": "0290bb336c807095887feac6cd3ab95210f58dc9a0c4910624e974e1120e130e",
+      "result": {
+        "child_sha256": "62c26ba54fd32107cd3409c79ef6b2c7d001980b19bd1234d2b96dbcfc140b69",
+        "context_id": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 0,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 100
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "target_line_newly_reached": true,
+        "vh_id": ""
+      },
+      "created": 1796985982.8732908
+    },
+    {
+      "mutator": "4c1a4234841e5e9985283ec243754ea9722622f9d4b42e03630f8ca0daae18cf",
+      "parent": "ff74a123ade5ad4ae4b462f4b377b170dde5afb1b31ae29bb3ff9b695b9941e7",
+      "result": {
+        "child_sha256": "4612ed78602f158f596dac581dbb8992036e81e127e2374ffb5d26b952bca983",
+        "context_id": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 3,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 8007
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796985964.4633353
+    },
+    {
+      "mutator": "4c1a4234841e5e9985283ec243754ea9722622f9d4b42e03630f8ca0daae18cf",
+      "parent": "69ddb5442601c2956ee226e7d638d3ff092e38d5c7e073bc7cd3abe84f7d0bbb",
+      "result": {
+        "child_sha256": "2b5fb1731fc70537106e0453130a111f6a98b5ffe29835482146087decebe5f2",
+        "context_id": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 1,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 53
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796985946.1757317
+    }
+  ],
+  "guidance": {
+    "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+    "seeds": 37,
+    "contexts": 2,
+    "mutators": 2,
+    "attempts": 6,
+    "features": 5721,
+    "exploration_attempts": 4,
+    "mutator_states": {
+      "active": 1,
+      "paused": 1
+    },
+    "gains": 3,
+    "infrastructure_errors": 0,
+    "retry_exhausted": 0,
+    "feature_summary_version": 2,
+    "included_inputs": 9,
+    "included_exports": 9,
+    "included_reach_witnesses": 3,
+    "included_execution_witnesses": 0,
+    "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+    "evidence": "results/context/yyjson_mut_write_opts",
+    "worker_seconds": 12.39,
+    "error": "",
+    "worker_wall_share": 0.3,
+    "measurement_errors": 0,
+    "measurement_retry_exhausted": 0,
+    "worker_stopped": true,
+    "engine_scheduling": "native_available",
+    "engine_selected_seeds": []
+  },
+  "crashes": [],
+  "replacement_executed": true,
+  "archive_sha256": "1c3b04c9f58227659213874da384ac0bc5249430cefd78acd8895a7aaa9e7c68",
+  "archive_bytes": 26215886,
+  "format": "fbv3-real-model-mutator-repair-v1",
+  "replacement_mutators": [
+    {
+      "id": "4c1a4234841e5e9985283ec243754ea9722622f9d4b42e03630f8ca0daae18cf",
+      "context_id": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+      "status": "active",
+      "trials": 3,
+      "gains": 3,
+      "failures": 0,
+      "code": "def mutate(seed: bytes) -> bytes:\n    # seed layout: data[0]=read-flag bit, data[1]=write-flag low byte,\n    # data[2]=FP format/precision byte, data[3:]=JSON5 body.\n    # Keep the header; mutate the body's escape payload so the parser\n    # exercises different read_uni_esc / hex_load_2 branches.\n    # FIX: previous version kept hdr as bytes and did hdr[0] |= 1,\n    # raising TypeError ('bytes' object does not support item\n    # assignment); hdr is now a mutable bytearray like body.\n    if len(seed) < 4:\n        return seed\n    hdr = bytearray(seed[:3])\n    body = bytearray(seed[3:])\n    # force JSON5 read flag so EXT_ESCAPE \\x stays enabled\n    hdr[0] |= 1\n    # vary write flags: ESCAPE_UNICODE|ALLOW_INVALID_UNICODE base plus\n    # PRETTY (0x01) so the pretty writer also sees decoded escapes\n    hdr[1] = (hdr[1] | 0x02) & 0xFF\n    # rotate body offset to shift which escape the parser sees first\n    if len(body) > 8:\n        off = (body[3] % (len(body) - 8))\n        body = body[off:] + body[:off]\n    # sprinkle an extra \\u escape if a backslash-u is absent\n    if b'\\\\u' not in bytes(body):\n        body = body[:4] + b'\\\\u0041' + body[4:]\n    return bytes(hdr) + bytes(body)",
+      "dataflow_trace": [
+        {
+          "citation": "/ws/harness/mut_write_fuzzer.c:202",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "data[0] bit 0 read-flag byte selects YYJSON_READ_JSON5 (EXT_ESCAPE \\x, surrogates) into rflg",
+          "variable": "data[0] bit 0"
+        },
+        {
+          "citation": "/ws/harness/mut_write_fuzzer.c:208",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "body copied into writable buf and parsed via yyjson_read_opts(buf, bnum, rflg, ...)",
+          "variable": "rflg/buf"
+        },
+        {
+          "citation": "/ws/harness/mut_write_fuzzer.c:236",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "mutated hdr[1] low byte feeds wflg write flags (ESCAPE_UNICODE bit forced on)",
+          "variable": "wflg"
+        },
+        {
+          "citation": "src/yyjson.c:4916-4918",
+          "function": "read_str_opt",
+          "source": "backslash in a string token enters copy_escape; case 'u' calls read_uni_esc",
+          "variable": "src"
+        },
+        {
+          "citation": "src/yyjson.c:4937-4939",
+          "function": "read_str_opt",
+          "source": "under JSON5 EXT_ESCAPE, case 'x' calls hex_load_2 on the two hex digits",
+          "variable": "src"
+        },
+        {
+          "citation": "src/yyjson.c:4700",
+          "function": "read_uni_esc",
+          "source": "decodes \\uXXXX plus surrogate pairs into UTF-8 dst",
+          "variable": "src/dst"
+        },
+        {
+          "citation": "src/yyjson.c:1079",
+          "function": "hex_load_2",
+          "source": "parses two hex digits for \\x escapes (JSON5-only branch)",
+          "variable": "src"
+        }
+      ]
+    }
+  ],
+  "interpretation": "Targeted delivery using an explicitly supplied prior failure. The model repaired its original script and the worker executed the replacement; public automatic repair scheduling is evaluated separately."
+}
