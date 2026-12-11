@@ -68,6 +68,8 @@ class SourceExpressions:
             return [{**item, **self.expression(item.get("file", filename),
                                               item.get("start"), item.get("end"))} for item in items]
         result = dict(evidence)
+        if "records" in result:
+            result["records"] = branches(result["records"])
         if "uncovered_branches" in result:
             result["uncovered_branches"] = branches(result["uncovered_branches"])
         if "expanded_coverage" in result:

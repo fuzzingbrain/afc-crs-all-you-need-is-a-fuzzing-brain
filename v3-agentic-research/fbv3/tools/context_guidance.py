@@ -139,6 +139,9 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     store = store_for(server)
     limit = max(1, min(20, int(max_seeds)))
     selected = location(server, target) if target else None
+    if selected:
+        from fbv3.fuzz.coverage_source import SourceExpressions
+        expressions = SourceExpressions(server._ws_root() / "src")
     if (call_path is not None and (not isinstance(call_path, list) or len(call_path) > 32)
             or call_path and selected is None):
         raise ValueError("path-based seed selection needs a target and at most 32 source file:line steps")
@@ -165,7 +168,8 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     return {"ok": True, "identity": store.identity, "seeds": [
         {"sha256": item["hash"], "size": item["size"], "input_path": server._to_container(store.input_path(item["hash"])),
          "coverage_export": server._to_container(store.root / "exports" / (item["hash"] + ".json.gz")),
-         **({"target_branches":store.branch_evidence(item["hash"], selected)} if selected else {}),
+         **({"target_branches":expressions.annotate(store.branch_evidence(item["hash"], selected), selected["file"])}
+            if selected else {}),
          **({"path_evidence":progress[item["hash"]]} if path else {}),
          "evidence": item["evidence"] if include_features else coverage_summary(item["evidence"], selected)} for item in values],
         **({"selection":selection} if path else {}),

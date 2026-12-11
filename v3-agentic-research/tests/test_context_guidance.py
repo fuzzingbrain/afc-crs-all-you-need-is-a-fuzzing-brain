@@ -246,13 +246,14 @@ def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
-    (tmp_path/'src/a.c').write_text('/* source */\n'*8)
+    (tmp_path/'src/a.c').write_text('/* source */\nx != 123\n' + '/* source */\n'*6)
     sha = store.add_seed(b'input',measurement(1))
     session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
     item, = api.read_seed_cov(session,target='a.c:2')['seeds']
     assert item['evidence']['target_line_reached']
     assert item['target_branches'] == {'file':'a.c','line':2,'complete':True,'records':[
-        {'function':'parse','start':[2,1],'end':[2,9],'true_count':0,'false_count':1}]}
+        {'function':'parse','start':[2,1],'end':[2,9],'true_count':0,'false_count':1,
+         'source_expression':'x != 123','source_expression_complete':True}]}
     export = store.root/'exports'/(sha+'.json.gz')
     with gzip.open(export,'wb') as stream:
         stream.write(measurement(0)['export'])

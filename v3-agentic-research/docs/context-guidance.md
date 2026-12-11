@@ -29,7 +29,7 @@ flowchart LR
 
 | Part | Contract |
 | --- | --- |
-| `read_seed_cov` | Returns measured input hashes, compact coverage, and the LLVM export path. Query `target="file:line"` for branch counts; add a source `call_path` to rank recent inputs toward an uncovered target. |
+| `read_seed_cov` | Returns measured input hashes, compact coverage, and the LLVM export path. Query `target="file:line"` for branch counts and source expressions; add a source `call_path` to rank recent inputs toward an uncovered target. |
 | `query_call_graph` | Returns bounded, source-cited candidate edges. Use `direction="callers"` to trace prerequisites; runtime probes establish actual reachability. |
 | `reach_probe` | Runs the debugger and sanitizer on the same retained read-only input. Returns input, complete runtime, executable, log, and witness hashes; an incomplete debugger run remains inconclusive. |
 | `submit_context` | Requires a measured seed and real source `file:line` locations. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
