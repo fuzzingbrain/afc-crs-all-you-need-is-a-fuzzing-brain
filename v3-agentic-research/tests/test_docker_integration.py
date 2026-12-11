@@ -310,6 +310,9 @@ PY
         assert metadata["available"] == 4000
         assert 0 < metadata["replayed"] <= metadata["selected"] <= 32
         assert metadata["replay_complete"] == (metadata["replayed"] == metadata["selected"])
+        assert metadata["batch_replay"]["status"] in ("no_driver", "budget_exhausted")
+        assert metadata["individual_replay"]["attempted"] == metadata["replayed"]
+        assert metadata["individual_replay"]["clean_exits"] == metadata["replayed"]
         assert item["main"] == metadata["replayed"] + 1 and item["deflate"] > 0
         assert len(item["acknowledged"]) == metadata["replayed"]
     assert not set(results["first"]["acknowledged"]) & set(results["second"]["acknowledged"])

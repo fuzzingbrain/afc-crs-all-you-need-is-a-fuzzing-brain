@@ -62,6 +62,7 @@ def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inpu
     replay_seconds = max(1, int(replay_seconds))
     max_inputs = min(max(1, int(max_inputs)), 16 * replay_seconds)
     selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
+    metadata = resources.files("fbv3.fuzz").joinpath("replay_metadata.py").read_text(encoding="utf-8")
     key = measurement_key(coverage_binary, corpus_dir)
     selection_state = str(PurePosixPath(prof_dir).parent / ("selection-" + key + ".json"))
     cache_base = str(PurePosixPath(prof_dir).parent / ("profile-" + key))
@@ -96,27 +97,56 @@ export LLVM_PROFILE_FILE="$prof/replay-%m.profraw"
 cat >"$prof/corpus_selection.py" <<'FBV3_CORPUS_SELECTION'
 {selector}
 FBV3_CORPUS_SELECTION
+cat >"$prof/replay_metadata.py" <<'FBV3_REPLAY_METADATA'
+{metadata}
+FBV3_REPLAY_METADATA
+selection_started=$SECONDS
 python3 "$prof/corpus_selection.py" select "$corpus" "$prof/batch-corpus" "$selection_state" {max(1, int(max_inputs))} "$binary_sha" >"$prof/selection.json"
+selection_seconds=$((SECONDS - selection_started))
 max_len=$(python3 -c 'import json,sys; print(max(1,json.load(open(sys.argv[1]))["max_size"]))' "$prof/selection.json")
 # A libFuzzer coverage binary can replay its initial corpus in one process.
 # This avoids thousands of startup/loader costs on a resumed hunt.
 batch_ok=false
+batch_status=no_driver
+batch_exit=-1
+batch_elapsed=0
 : > "$prof/replayed.list"
 batch_seconds=$((deadline - SECONDS))
 [ "$batch_seconds" -le {min(10, max(1, replay_seconds // 3))} ] || batch_seconds={min(10, max(1, replay_seconds // 3))}
+if [ "$batch_seconds" -le 0 ]; then batch_status=budget_exhausted; fi
 if [ "$batch_seconds" -gt 0 ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
+  batch_started=$SECONDS
   if timeout -k 1 "$batch_seconds" "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
+    batch_exit=0
+    batch_status=completed
+  else
+    batch_exit=$?
+    batch_status=failed
+    if [ "$batch_exit" -eq 124 ] || [ "$batch_exit" -eq 137 ]; then batch_status=timeout; fi
   fi
+  batch_elapsed=$((SECONDS - batch_started))
 fi
 i=0
+individual_clean=0
+individual_timeouts=0
+individual_nonzero=0
 if [ "$batch_ok" = false ]; then
   for f in "$prof/batch-corpus"/*; do
     [ -f "$f" ] || continue
     remaining=$((deadline - SECONDS))
     [ "$remaining" -gt 0 ] || break
     [ "$remaining" -le 2 ] || remaining=2
-    timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1 || true
+    if timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1; then
+      individual_clean=$((individual_clean+1))
+    else
+      individual_exit=$?
+      if [ "$individual_exit" -eq 124 ] || [ "$individual_exit" -eq 137 ]; then
+        individual_timeouts=$((individual_timeouts+1))
+      else
+        individual_nonzero=$((individual_nonzero+1))
+      fi
+    fi
     printf '%s\\n' "${{f##*/}}" >> "$prof/replayed.list"
     i=$((i+1))
     [ $i -ge {max(1, int(max_inputs))} ] && break
@@ -164,7 +194,11 @@ if [ "$cumulative" = true ]; then
     echo "could not retain cumulative coverage; current measurement remains valid" >&2
   fi
 fi
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["replayed"]=d["selected"] if sys.argv[2]=="true" else int(sys.argv[3]); d["replay_complete"]=d["replayed"]==d["selected"]; d.update(cumulative=sys.argv[4]=="true",cache_reused=sys.argv[5]=="true",cache_saved=sys.argv[6]=="true",binary_sha256=sys.argv[7]); print("FBV3_COVERAGE_REPLAY="+json.dumps(d,separators=(",",":")),file=sys.stderr)' "$prof/selection.json" "$batch_ok" "$i" "$cumulative" "$cache_reused" "$cache_saved" "$binary_sha"
+python3 "$prof/replay_metadata.py" "$prof/selection.json" "$prof/replay.log" \\
+  --selection-seconds "$selection_seconds" --batch-status "$batch_status" --batch-exit-code "$batch_exit" \\
+  --batch-seconds "$batch_elapsed" --individual-counts "$individual_clean" "$individual_timeouts" "$individual_nonzero" \\
+  --cumulative "$cumulative" --cache-reused "$cache_reused" --cache-saved "$cache_saved" \\
+  --binary-sha256 "$binary_sha" >&2
 """
 
 DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
@@ -352,6 +386,11 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
                 detail = (f"; replayed {replay['replayed']}" if type(replay.get("replayed")) is int else "")
                 logger.info("coverage replay selected %d/%d corpus inputs%s%s", replay["selected"], replay["available"], detail,
                             "; replay time limit reached" if not replay.get("replay_complete") else "")
+            batch = replay.get("batch_replay") or {}
+            if batch.get("status") in ("failed", "timeout"):
+                logger.info("coverage batch replay %s (exit %s, %ss); %d individual attempt(s)",
+                            batch["status"], batch.get("exit_code"), batch.get("elapsed_seconds"),
+                            (replay.get("individual_replay") or {}).get("attempted", 0))
         except (ValueError, TypeError, OSError):
             continue
         break
