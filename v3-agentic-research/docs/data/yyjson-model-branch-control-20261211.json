@@ -1,0 +1,363 @@
+{
+  "classification": "targeted real-model exact-branch delivery on unchanged yyjson; not discovery",
+  "code_revision": "167c3c64cf7327e40bff3777dc1939488680f2b4",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "original_result_sha256": "af3e7ed3ce55e1ba725d02135c16755d996620facc9fe76bc5a7ff6eca289ca9",
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "read_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+        "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+      },
+      "coverage": {
+        "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+        "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+      }
+    }
+  },
+  "initial_coverage": {
+    "functions_total": 579,
+    "functions_covered": 20,
+    "covered_names": [
+      "char_is_ctn",
+      "char_is_digit_or_fp",
+      "char_is_hex",
+      "char_is_nonzero",
+      "char_is_num",
+      "char_is_sign",
+      "char_is_space",
+      "char_to_lower",
+      "f64_bits_inf",
+      "f64_bits_nan",
+      "has_rflag",
+      "is_truncated_end",
+      "is_truncated_str",
+      "read_inf",
+      "read_inf_or_nan",
+      "read_nan",
+      "read_num",
+      "read_num_hex",
+      "read_root_minify",
+      "yyjson_read_opts"
+    ],
+    "regions_total": 5283,
+    "regions_covered": 211,
+    "branches_total": 3068,
+    "branches_covered": 72,
+    "expanded_functions_measured": 579,
+    "expanded_regions_total": 6890,
+    "expanded_regions_covered": 111,
+    "expanded_branches_total": 2924,
+    "expanded_branches_covered": 35
+  },
+  "session": {
+    "id": "3694f08e2976449fb08844ba065cf66c",
+    "status": "completed",
+    "error": ""
+  },
+  "attempts": [
+    {
+      "mutator": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "parent": "32754c4614cb6358b6ef6d001239efb75d43b03772500e7a03628fea0edf8feb",
+      "result": {
+        "child_sha256": "32754c4614cb6358b6ef6d001239efb75d43b03772500e7a03628fea0edf8feb",
+        "context_id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7",
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 78
+        },
+        "unchanged": true,
+        "vh_id": ""
+      },
+      "created": 1796985858.5742269
+    },
+    {
+      "mutator": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "parent": "6b72c5457c77f41b9b472c7c9c6d3f94727948e6da9a6e5d74a04f242693deb3",
+      "result": {
+        "child_sha256": "cec2e4bec809cd92988ca9ee9653b43a04bbf69756303ad73096875911aa98bc",
+        "context_id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 0,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 75
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+          "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+        },
+        "target_branch": {
+          "child_count": 1,
+          "goal": {
+            "end": [
+              3345,
+              39
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:read_num_hex",
+            "side": "true",
+            "start": [
+              3345,
+              28
+            ]
+          },
+          "parent_count": 1
+        },
+        "target_branch_newly_taken": false,
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796985842.8937724
+    },
+    {
+      "mutator": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "parent": "3be1ba622d9e3e0750f850da5567a7d0f16803986bd0255c9ea9cd5db46dc06b",
+      "result": {
+        "child_sha256": "32754c4614cb6358b6ef6d001239efb75d43b03772500e7a03628fea0edf8feb",
+        "context_id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 0,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 78
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+          "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+        },
+        "target_branch": {
+          "child_count": 1,
+          "goal": {
+            "end": [
+              3345,
+              39
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:read_num_hex",
+            "side": "true",
+            "start": [
+              3345,
+              28
+            ]
+          },
+          "parent_count": 1
+        },
+        "target_branch_newly_taken": false,
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796985825.1690693
+    },
+    {
+      "mutator": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "parent": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "result": {
+        "child_sha256": "32754c4614cb6358b6ef6d001239efb75d43b03772500e7a03628fea0edf8feb",
+        "context_id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7",
+        "crash_class": "",
+        "exit_code": 0,
+        "new_features": 2,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 78
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+          "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+        },
+        "target_branch": {
+          "child_count": 1,
+          "goal": {
+            "end": [
+              3345,
+              39
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:read_num_hex",
+            "side": "true",
+            "start": [
+              3345,
+              28
+            ]
+          },
+          "parent_count": 0
+        },
+        "target_branch_newly_taken": true,
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796985808.8809252
+    }
+  ],
+  "guidance": {
+    "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+    "seeds": 6,
+    "contexts": 1,
+    "mutators": 1,
+    "attempts": 4,
+    "features": 478,
+    "exploration_attempts": 1,
+    "mutator_states": {
+      "active": 1
+    },
+    "gains": 1,
+    "infrastructure_errors": 0,
+    "retry_exhausted": 0,
+    "feature_summary_version": 2,
+    "included_inputs": 5,
+    "included_exports": 5,
+    "included_reach_witnesses": 1,
+    "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+    "evidence": "results/context/yyjson_read_opts",
+    "worker_seconds": 11.02,
+    "error": "",
+    "worker_wall_share": 0.3,
+    "measurement_errors": 0,
+    "measurement_retry_exhausted": 0,
+    "worker_stopped": true,
+    "engine_scheduling": "native_available",
+    "engine_selected_seeds": []
+  },
+  "crashes": [],
+  "exact_branch_taken": true,
+  "archive_sha256": "8a533dd9d733b78820d0757798dbc8927b20d98fe2867022be52f4910024d6fd",
+  "archive_bytes": 18222291,
+  "format": "fbv3-real-model-exact-branch-control-v1",
+  "contexts": [
+    {
+      "branch_goal": {
+        "end": [
+          3345,
+          39
+        ],
+        "expanded_file_id": 0,
+        "file_id": 0,
+        "function": "yyjson.c:read_num_hex",
+        "side": "true",
+        "start": [
+          3345,
+          28
+        ]
+      },
+      "call_path": [
+        {
+          "file": "src/yyjson.c",
+          "line": 6320
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 5468
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 3930
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 3946
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 3345
+        }
+      ],
+      "citations": [
+        "src/yyjson.c:3335-3345",
+        "src/yyjson.c:3926-3947",
+        "src/yyjson.c:5286",
+        "src/yyjson.h:869"
+      ],
+      "condition": "read_num_hex is entered with *ptr pointing at '+' (a leading '+' sign before a 0x hex number, with YYJSON_READ_ALLOW_EXT_NUMBER set), so the second OR operand (*cur == '+') at src/yyjson.c:3345 cols 28-39 evaluates true.",
+      "description": "Measured seed 4ff0658e... reaches read_num_hex via read_num:3946 but only with *cur=='-' or no sign: branch [3345,28]-[3345,39] (*cur == '+') has true_count=0, false_count=3. Root cause: read_num (src/yyjson.c:3926-3933) handles a leading '+' with cur++; continue while leaving *ptr at the original '+', and the hex dispatch at 3944-3946 passes ptr unchanged into read_num_hex. Input contract (harness read_fuzzer.c): 2-byte LE flag header must include YYJSON_READ_ALLOW_EXT_NUMBER (1<<9, src/yyjson.h:869); payload must contain a value token starting with \"+0x\" (e.g. +0xdeadbeef) inside an array. Verified: seed 3be1ba622d9e3e0750f850da5567a7d0f16803986bd0255c9ea9cd5db46dc06b (the measured seed with '+' inserted before 0xdeadbeef) measures true_count=1, false_count=2 for that branch; reach_probe confirms read_num_hex at 3345 via read_num:3946 <- read_root_minify:5468 <- yyjson_read_opts:6320.",
+      "kind": "key_condition",
+      "location": {
+        "file": "src/yyjson.c",
+        "line": 3345
+      },
+      "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7"
+    }
+  ],
+  "mutators": [
+    {
+      "id": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "context_id": "46f53f89de0bb531112038b25e207e2468935b95de40c13ae9e2f8ec622366d7",
+      "status": "active",
+      "trials": 4,
+      "gains": 1,
+      "failures": 0,
+      "code": "def mutate(seed: bytes) -> bytes:\n    # Input contract (harness read_fuzzer.c:49-61): bytes[0..1] are the LE flag mask,\n    # bytes[2:] the JSON payload. Ensure YYJSON_READ_ALLOW_EXT_NUMBER (1<<9) is set so\n    # read_num's hex dispatch (src/yyjson.c:3944-3946) can fire, then inject a '+'\n    # before an existing 0x/0X hex token so read_num's leading-'+' path (3930-3933)\n    # leaves *ptr at '+' and read_num_hex evaluates (*cur == '+') true at 3345.\n    if len(seed) < 3:\n        return seed\n    out = bytearray(seed)\n    out[0] = out[0] | 0x02   # low byte of flag mask: set bit 9 (0x200)\n    i = out.find(b\"0x\")\n    if i < 0:\n        i = out.find(b\"0X\")\n    if i >= 3 and out[i - 1] not in b\"+-\":\n        out.insert(i, ord(\"+\"))\n    return bytes(out)",
+      "dataflow_trace": [
+        {
+          "citation": "/ws/harness/read_fuzzer.c:49",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "fuzz input bytes; bytes[0..1] LE flag mask, bytes[2..] payload",
+          "variable": "data"
+        },
+        {
+          "citation": "/ws/harness/read_fuzzer.c:50",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "data[0] | data[1]<<8 masked by VALID_READ_FLAGS; mutator forces bit 9 (YYJSON_READ_ALLOW_EXT_NUMBER, src/yyjson.h:869)",
+          "variable": "flg"
+        },
+        {
+          "citation": "/ws/harness/read_fuzzer.c:56",
+          "function": "LLVMFuzzerTestOneInput",
+          "source": "memcpy of payload after the 2-byte header; mutator inserts '+' before a 0x token in the payload",
+          "variable": "buf"
+        },
+        {
+          "citation": "src/yyjson.c:5286",
+          "function": "yyjson_read_opts",
+          "source": "parse dispatch char_is_num routes '+0x..' into read_num",
+          "variable": "cur"
+        },
+        {
+          "citation": "src/yyjson.c:3930",
+          "function": "read_num",
+          "source": "leading '+' path: *cur=='+' && cur==hdr -> cur++; continue, leaving *ptr at '+'",
+          "variable": "hdr/cur"
+        },
+        {
+          "citation": "src/yyjson.c:3946",
+          "function": "read_num",
+          "source": "after '0', has_allow(EXT_NUMBER) && char_to_lower(*cur)=='x' calls read_num_hex(ptr,...) with ptr still at '+'",
+          "variable": "ptr"
+        },
+        {
+          "citation": "src/yyjson.c:3345",
+          "function": "read_num_hex",
+          "source": "cur = *ptr points at '+', so (*cur == '-' || *cur == '+') takes the true side of the second operand",
+          "variable": "cur"
+        }
+      ]
+    }
+  ],
+  "interpretation": "The model delivered the requested exact branch through measured worker execution. This supplied-target acceptance is not a new vulnerability discovery or a general effectiveness comparison."
+}

@@ -195,6 +195,14 @@ child branch counts. Publication and restoration independently rechecked those
 counts against the retained exports. This is a targeted branch-feedback test,
 not a vulnerability discovery.
 
+A [real Qwen delivery control](data/yyjson-model-branch-control-20261211.json)
+then gave the model that same measured input and exact untaken branch. Its
+completed session submitted a source-traced mutator; the worker produced a
+78-byte child, independently executed it without a sanitizer fault, and
+measured the requested branch direction changing from zero to one. It recorded
+two new features and preserved the full exact-branch evidence. The target was
+supplied, so this establishes model-to-worker delivery rather than discovery.
+
 The retained context submission now passes with checked harness citations and
 source locations. Its measured input also remains eligible for native engine
 scheduling when deliberately omitted from the recent-seed window. A separate
