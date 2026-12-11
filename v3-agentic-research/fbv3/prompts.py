@@ -671,6 +671,8 @@ CONTEXT_GUIDANCE = """\
 Runtime context guidance is enabled. A background worker continuously tests
 submitted mutators against the measured live corpus. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
+Query target="file:line" for exact nearby branch evidence; each seed also gives
+the path to its complete compressed LLVM export.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Submit a source-cited context with submit_context, then trace the controlling

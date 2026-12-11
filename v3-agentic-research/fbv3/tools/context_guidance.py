@@ -63,7 +63,40 @@ def ensure_seed(server, store, data: bytes):
     return store.seed(sha)
 
 
-def read_seed_cov(server, target="", input_path="", max_seeds=5):
+def coverage_summary(evidence, selected=None):
+    """Keep model-facing evidence small without inventing covered lines."""
+    counts, target_features = {}, []
+    for encoded in evidence["features"]:
+        feature = json.loads(encoded)
+        counts[feature[0]] = counts.get(feature[0], 0) + 1
+        if (selected and len(feature) >= 6 and feature[0] in ("region", "branch")
+                and feature[1] == selected["file"] and feature[2] <= selected["line"] <= feature[4]):
+            target_features.append(feature)
+    lines, remaining, complete = {}, 64, True
+    source = evidence.get("lines", {})
+    for name in sorted(source):
+        if selected and name != selected["file"]:
+            continue
+        merged = []
+        for start, end in sorted(source[name]):
+            if merged and start <= merged[-1][1] + 1:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        if len(merged) > remaining:
+            complete = False
+        if remaining and merged:
+            lines[name] = merged[:remaining]
+            remaining -= len(lines[name])
+    return {**{k: evidence[k] for k in ("measured_at", "duration_s", "export_sha256") if k in evidence},
+            "feature_counts": counts, "lines": lines, "lines_complete": complete,
+            "line_scope": selected["file"] if selected else "project",
+            **({"target_line_reached": seed_coverage.location_hit(evidence, selected),
+                "target_features": target_features[:16], "target_features_complete": len(target_features) <= 16}
+               if selected else {})}
+
+
+def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False):
     store = store_for(server)
     limit = max(1, min(20, int(max_seeds)))
     selected = location(server, target) if target else None
@@ -73,7 +106,8 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5):
         values = store.seeds(selected, limit)
     return {"ok": True, "identity": store.identity, "seeds": [
         {"sha256": item["hash"], "size": item["size"], "input_path": server._to_container(store.input_path(item["hash"])),
-         "evidence": item["evidence"]} for item in values],
+         "coverage_export": server._to_container(store.root / "exports" / (item["hash"] + ".json.gz")),
+         "evidence": item["evidence"] if include_features else coverage_summary(item["evidence"], selected)} for item in values],
         "note": "Only independently measured inputs appear here. Line coverage does not establish a vulnerability condition."}
 
 

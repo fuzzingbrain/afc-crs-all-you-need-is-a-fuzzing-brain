@@ -29,7 +29,7 @@ flowchart LR
 
 | Part | Contract |
 | --- | --- |
-| `read_seed_cov` | Returns only measured input hashes and exact-input LLVM evidence. |
+| `read_seed_cov` | Returns measured input hashes, compact exact-input coverage, and the full LLVM export path. Query `target="file:line"` for nearby branches or use `include_features=true`. |
 | `query_call_graph` | Returns bounded, source-cited candidate edges; runtime probes establish actual reachability. |
 | `submit_context` | Requires a measured seed and real source citations. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. |

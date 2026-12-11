@@ -34,6 +34,32 @@ def test_single_input_evidence_preserves_branch_direction():
     assert not location_hit(first, {"file": "other.c", "line": 2})
 
 
+def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path):
+    from fbv3.tools import context_guidance as api
+    evidence = measurement(1)["evidence"]
+    summary = api.coverage_summary(evidence, {"file":"a.c", "line":2})
+    assert summary["target_line_reached"] and summary["lines_complete"]
+    assert [feature for feature in summary["target_features"] if feature[0] == "branch"] == [
+        ["branch", "a.c", 2, 1, 2, 9, 1]]
+    assert "features" not in summary
+    for line in range(1, 9):
+        assert location_hit(summary, {"file":"a.c", "line":line}) == location_hit(evidence, {"file":"a.c", "line":line})
+    sparse = {**evidence, "lines":{"a.c":[[line,line] for line in range(1,200,2)]}}
+    bounded = api.coverage_summary(sparse)
+    assert not bounded["lines_complete"] and len(bounded["lines"]["a.c"]) == 64
+    assert not location_hit(bounded, {"file":"a.c", "line":2})
+    manifest = {"binary":"summary"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha = store.add_seed(b"input", measurement(1))
+    server = SimpleNamespace(CTX={"context_identity":store.identity}, _ws_root=lambda:tmp_path, _to_container=str)
+    brief = api.read_seed_cov(server)["seeds"][0]
+    full = api.read_seed_cov(server, include_features=True)["seeds"][0]
+    assert brief["sha256"] == full["sha256"] == sha
+    assert full["evidence"] == evidence and "features" not in brief["evidence"]
+    assert digest(gzip.decompress(Path(brief["coverage_export"]).read_bytes())) == brief["evidence"]["export_sha256"]
+
+
 def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
     manifest = {"binary": "history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
