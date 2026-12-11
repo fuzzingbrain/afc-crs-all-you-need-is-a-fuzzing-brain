@@ -827,5 +827,75 @@
       "retry_exhausted": 0,
       "feature_summary_version": 2
     }
+  },
+  "yyjson_complete_runtime_identity": {
+    "classification": "targeted genuine MSan defect replay using complete runtime identity",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "e5b7b6803cb170f3839794a54b74781a49d0246dda1409bce80d769f4161c58b",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "manifest": {
+      "binary": "yyjson_msan",
+      "coverage_runtime_sha256": "6497d8075ce6602280d3d690cbd607a522dbf47433be5fcb81b200f3294a13db",
+      "coverage_sha256": "19cf0061782eec8194579aef850519df23d1f70be3fc76ab3b0d44bee72ad40f",
+      "format": "fbv3-context-v2",
+      "harness_sha256": "d5714f2543ad11b6faba7028ee34d8337ad77c5142b30ab3ddccddd4c9081c7f",
+      "sanitizer": "memory",
+      "sanitizer_runtime_sha256": "37750bde846fe5cc435667687102900abd698a9e822f2bac982cdb1d978a694f",
+      "sanitizer_sha256": "5f9627d9927b3dbea080e529ee9da073bf68475970aa0aacc6716941a43e4ec6",
+      "source": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9"
+    },
+    "guidance": {
+      "identity": "c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22",
+      "seeds": 1,
+      "contexts": 1,
+      "mutators": 1,
+      "attempts": 1,
+      "features": 612,
+      "exploration_attempts": 0,
+      "mutator_states": {
+        "active": 1
+      },
+      "gains": 1,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2,
+      "included_inputs": 2,
+      "included_exports": 1,
+      "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+      "evidence": "results/context/yyjson_msan",
+      "worker_seconds": 0.0,
+      "error": "",
+      "worker_wall_share": 0.1,
+      "measurement_errors": 0,
+      "measurement_retry_exhausted": 0,
+      "worker_stopped": true,
+      "engine_scheduling": "corpus_worker",
+      "engine_selected_seeds": []
+    },
+    "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+    "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-runtime-identity.tar.gz",
+    "archive_sha256": "e30651307c93d03605e62dacfe4e4ec386882526df3262a5f2b63fa6f4203aa6",
+    "archive_bytes": 17874953
   }
 }
