@@ -81,6 +81,11 @@ A frozen serial collection then replayed 3,415 more genuine inih inputs in
 to 4,531; 427 inputs remained pending. It preserved the one known defect and
 reported no new finding. The restoration controls retain this exhausted-budget
 baseline before the bounded-concurrency follow-up.
+The [fixed replay-scaling control](data/inih-replay-scaling-20261211.json)
+replayed the same 128 retained crashes in nine rotating runs. All 1,152 replays
+preserved their expected exit status and signature. Median time was 75.4 seconds
+with one worker, 40.0 with two, and 25.0 with four. The recovery continuation
+uses the smallest tested worker count within 5% of the best measured throughput.
 A later [restoration control](data/context-resume-controls-20261211.json)
 reopened the original context, complete mutation script, dataflow citations,
 and all 11 attempts from a verified copy of its ledger. The same controls also
@@ -329,6 +334,11 @@ and 608 exhausted retries. Three alternating pairs selected the same 3,640
 inputs in the same order. One metadata lookup per entry reduced median sampling
 and input-reading time from 95.0 to 24.2 seconds. This control hashes the actual
 selected bytes in place of LLVM replay, so it measures corpus-management cost.
+The subsequent [real-directory continuation check](data/corpus-scan-resume-control-20261211.json)
+visited those 6,372 entries exactly once through one directory iterator. With
+a deliberately short enumeration allowance, 24 slices retained 48 selected
+inputs; the longest slice was 0.289 seconds. This validates bounded progress
+through the actual mounted corpus, not fuzzing throughput.
 
 The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
 at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged

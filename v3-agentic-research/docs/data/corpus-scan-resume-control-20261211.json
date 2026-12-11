@@ -1,0 +1,183 @@
+{
+  "classification": "real closed-corpus continuation and deadline correctness; not a fuzzing-throughput comparison",
+  "code_revision": "e2fab3afa8acddeec017e735ba1f154cdc5f7f8c",
+  "corpus_inputs": 6372,
+  "input_metadata_sha256": "2b4cc1ba7affc2f91a3169b69ae58edddbf3ea7c4e8200fae57237433c87bb1a",
+  "slice_budget_seconds": 10.25,
+  "runs": [
+    {
+      "slice": 1,
+      "seconds": 0.2752265839953907,
+      "new_entries": 256,
+      "selected_total": 2,
+      "scan_complete": false
+    },
+    {
+      "slice": 2,
+      "seconds": 0.28206521799438633,
+      "new_entries": 288,
+      "selected_total": 4,
+      "scan_complete": false
+    },
+    {
+      "slice": 3,
+      "seconds": 0.27131223600008525,
+      "new_entries": 256,
+      "selected_total": 6,
+      "scan_complete": false
+    },
+    {
+      "slice": 4,
+      "seconds": 0.28421795001486316,
+      "new_entries": 288,
+      "selected_total": 8,
+      "scan_complete": false
+    },
+    {
+      "slice": 5,
+      "seconds": 0.2763787229778245,
+      "new_entries": 256,
+      "selected_total": 10,
+      "scan_complete": false
+    },
+    {
+      "slice": 6,
+      "seconds": 0.28909485597978346,
+      "new_entries": 256,
+      "selected_total": 12,
+      "scan_complete": false
+    },
+    {
+      "slice": 7,
+      "seconds": 0.2870343290269375,
+      "new_entries": 288,
+      "selected_total": 14,
+      "scan_complete": false
+    },
+    {
+      "slice": 8,
+      "seconds": 0.26845221800613217,
+      "new_entries": 256,
+      "selected_total": 16,
+      "scan_complete": false
+    },
+    {
+      "slice": 9,
+      "seconds": 0.28824736599926837,
+      "new_entries": 288,
+      "selected_total": 18,
+      "scan_complete": false
+    },
+    {
+      "slice": 10,
+      "seconds": 0.2732246649975423,
+      "new_entries": 288,
+      "selected_total": 20,
+      "scan_complete": false
+    },
+    {
+      "slice": 11,
+      "seconds": 0.2778006980079226,
+      "new_entries": 256,
+      "selected_total": 22,
+      "scan_complete": false
+    },
+    {
+      "slice": 12,
+      "seconds": 0.27653497699066065,
+      "new_entries": 288,
+      "selected_total": 24,
+      "scan_complete": false
+    },
+    {
+      "slice": 13,
+      "seconds": 0.28361045400379226,
+      "new_entries": 288,
+      "selected_total": 26,
+      "scan_complete": false
+    },
+    {
+      "slice": 14,
+      "seconds": 0.2660863939963747,
+      "new_entries": 288,
+      "selected_total": 28,
+      "scan_complete": false
+    },
+    {
+      "slice": 15,
+      "seconds": 0.27130197299993597,
+      "new_entries": 256,
+      "selected_total": 30,
+      "scan_complete": false
+    },
+    {
+      "slice": 16,
+      "seconds": 0.27979386298102327,
+      "new_entries": 288,
+      "selected_total": 32,
+      "scan_complete": false
+    },
+    {
+      "slice": 17,
+      "seconds": 0.26565549700171687,
+      "new_entries": 256,
+      "selected_total": 34,
+      "scan_complete": false
+    },
+    {
+      "slice": 18,
+      "seconds": 0.2761492840072606,
+      "new_entries": 288,
+      "selected_total": 36,
+      "scan_complete": false
+    },
+    {
+      "slice": 19,
+      "seconds": 0.2612424649996683,
+      "new_entries": 256,
+      "selected_total": 38,
+      "scan_complete": false
+    },
+    {
+      "slice": 20,
+      "seconds": 0.2645650089834817,
+      "new_entries": 256,
+      "selected_total": 40,
+      "scan_complete": false
+    },
+    {
+      "slice": 21,
+      "seconds": 0.2592571839923039,
+      "new_entries": 256,
+      "selected_total": 42,
+      "scan_complete": false
+    },
+    {
+      "slice": 22,
+      "seconds": 0.2736727789742872,
+      "new_entries": 256,
+      "selected_total": 44,
+      "scan_complete": false
+    },
+    {
+      "slice": 23,
+      "seconds": 0.2716972919879481,
+      "new_entries": 256,
+      "selected_total": 46,
+      "scan_complete": false
+    },
+    {
+      "slice": 24,
+      "seconds": 0.2269220279995352,
+      "new_entries": 164,
+      "selected_total": 48,
+      "scan_complete": true
+    }
+  ],
+  "directory_opens": 1,
+  "entries_visited": 6372,
+  "selected_inputs": 48,
+  "selected_sequence_sha256": "74915c45fb02c56d602e7676035e1d611afcd0d320fa36c6182d0ccf1cf0f8b5",
+  "all_entries_visited_once": true,
+  "maximum_slice_seconds": 0.28909485597978346
+}
