@@ -613,6 +613,10 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
               "runtime_sha256": bundle_fingerprint(dest / "runtime"), "language": task.language,
               "original_build_directory": str(lg.asan_out), "toolchain": env["toolchain"], "runner": env["runner"],
               "harnesses": [h for h in store.harnesses() if h["target"] == lg.name or h["binary"] == lg.binary]}
+    from fbv3.build import evidence as build_evidence
+    compiled = build_evidence.read(dest / "runtime", lg.binary)
+    if compiled is not None:
+        recipe["compiler_evidence"] = build_evidence.references(compiled, dest)
     _json(dest / "build_recipe.json", recipe)
     generated_build = getattr(lg, "build_recipe", None) or run_dir / "lg" / lg.name / "build.sh"
     if not generated_build.is_file():

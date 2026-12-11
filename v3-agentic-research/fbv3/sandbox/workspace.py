@@ -265,6 +265,8 @@ def copy_runtime_bundle(src_out: Path, dst: Path, binary: str) -> Path:
         raise FileNotFoundError(f"fuzz target {source} does not exist")
     if (src_out / "afl-fuzz").is_file():
         shutil.copytree(src_out, dst, dirs_exist_ok=True, symlinks=True)
+        from fbv3.build.evidence import copy as copy_build_evidence
+        copy_build_evidence(src_out,dst,binary)
         return dst / binary
     shutil.copy2(source, dst / binary)
     # A prebuilt target handed to us (a benchmark case, an archive) can arrive
@@ -280,6 +282,8 @@ def copy_runtime_bundle(src_out: Path, dst: Path, binary: str) -> Path:
         elif entry.is_file() and ".so" in entry.name:
             shutil.copy2(entry, dst / entry.name)
     _copy_declared_runtime_files(src_out, dst, binary)
+    from fbv3.build.evidence import copy as copy_build_evidence
+    copy_build_evidence(src_out,dst,binary)
     return dst / binary
 
 

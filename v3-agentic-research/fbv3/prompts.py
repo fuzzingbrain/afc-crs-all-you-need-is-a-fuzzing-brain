@@ -24,6 +24,7 @@ container with no network:
 - /src            the project source exactly as the build saw it (read-only)
 - /ws             the workspace; your own scratch dir (writable) is the cwd of `exec`
 - /ws/harness     the fuzz harness source(s)
+- /ws/state/build-evidence.json  saved compiler-log and build-recipe locations, when available
 - {target_path}
 Read code with rg / sed -n 'a,bp' / grep -n; keep each output small (line
 ranges, not whole files). The analysis image includes gdb, python3, file, xxd,
@@ -548,6 +549,10 @@ Steps:
 2. Read the function and, as needed, its callers and callees in /src. Check
    the actual declarations and relevant build macros before making claims
    about integer width, signedness, conversions, pointer ownership or capacity.
+   Use the recorded build evidence before probing debug-line mappings;
+   debuggers can resolve an absent source line to a nearby instruction.
+   If the exact compiler configuration is unavailable, record that limitation
+   and analyse the supported paths instead of repeatedly guessing macros.
    Cite those declarations and the guards that establish the claimed range;
    do not infer a field's type from a nearby variable or assume a caller invariant.
    Trace complete caller/callee state transitions, including loop conditions,

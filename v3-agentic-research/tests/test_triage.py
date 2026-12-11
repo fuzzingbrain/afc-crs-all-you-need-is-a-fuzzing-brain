@@ -603,6 +603,7 @@ def test_previous_triage_submission_cannot_follow_an_external_link(tmp_path):
 
 @pytest.mark.parametrize("interrupted_copy", [False, True])
 def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, monkeypatch, interrupted_copy):
+    from fbv3.build import evidence as build_evidence
     root = tmp_path / "run"
     source = root / "shared/src"
     source.mkdir(parents=True)
@@ -610,6 +611,9 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     runtime = root / "lg/fuzz/out/address"
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"saved binary")
+    build_evidence.record(runtime, "fuzz", log="saved compiler log\n", recipe=None, image="builder",
+        sanitizer="address", engine="libfuzzer", language="c", marker="marker",
+        provided_sources={}, staged_sources={})
     crash = root / "lg/fuzz/crashes/abc-first.bin"
     crash.parent.mkdir()
     crash.write_bytes(b"original")
@@ -650,6 +654,8 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     assert (dest / "inputs/abc/abc-second.bin").read_bytes() == b"variant"
     assert (dest / "sanitizer.log").read_text() == TRACE
     assert (dest / "runtime/fuzz").read_bytes() == b"saved binary"
+    recipe = json.loads((dest / "build_recipe.json").read_text())
+    assert (dest / recipe["compiler_evidence"]["build_log"]).read_text() == "saved compiler log\n"
     from fbv3.evidence import inspect_evidence
     assert inspect_evidence(dest)["ok"]
     store.close()

@@ -26,6 +26,7 @@ only the translation units that were instrumented.
 from __future__ import annotations
 
 import shutil
+import hashlib
 import shlex
 import uuid
 from pathlib import Path, PurePosixPath
@@ -157,6 +158,13 @@ def build_workspace(
         return res
     if prune:
         prune_out(out_dir, res.binary)
+    from fbv3.build.evidence import record, sha256
+    staged = {rel:sha256(stage / (f"h{i}" + (Path(rel).suffix or ".c")))
+              for i,(rel,_) in enumerate(sorted(harness_files.items()))}
+    record(out_dir,res.binary,log=log,recipe=build_sh,image=base_image,sanitizer=sanitizer,
+           engine=engine,language=language,marker=marker,
+           provided_sources={rel:hashlib.sha256(code.encode()).hexdigest() for rel,code in harness_files.items()},
+           staged_sources=staged)
     res.ok = True
     return res
 

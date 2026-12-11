@@ -41,6 +41,35 @@ def test_offline_audit_and_guarded_export_require_intact_current_evidence(tmp_pa
     assert not (tmp_path / "must-not-exist.tar.gz").exists()
 
 
+@pytest.mark.parametrize("changed", ["build.log", "manifest.json", "reference"])
+def test_optional_compiler_evidence_is_checked_before_guarded_export(tmp_path, changed):
+    from fbv3.build import evidence as build_evidence
+    root, finding = ready_report(tmp_path)
+    path = build_evidence.record(finding / "runtime", "fuzz", log="clang -DFLAG=1 fuzz.c\n",
+        recipe=None, image="builder", sanitizer="address", engine="libfuzzer", language="c",
+        marker="marker", provided_sources={}, staged_sources={})
+    recipe = json.loads((finding / "build_recipe.json").read_text())
+    recipe["compiler_evidence"] = build_evidence.references(build_evidence.read(finding / "runtime", "fuzz"), finding)
+    triage._json(finding / "build_recipe.json", recipe)
+    assert evidence.audit_report(root)["ok"]
+    exported = export_bundle(root, tmp_path / "before.tar.gz", finding_id="f", require_reportable=True)
+    assert evidence.audit_report(exported, require_reportable=True)["ok"]
+    if changed == "reference":
+        recipe["compiler_evidence"]["manifest"] = "../outside.json"
+        triage._json(finding / "build_recipe.json", recipe)
+    elif changed == "manifest.json":
+        manifest = json.loads((path / changed).read_text())
+        manifest["builder_image_reference"] = "different image"
+        triage._json(path / changed, manifest)
+    else:
+        (path / changed).write_text("changed compiler command")
+    result = evidence.audit_report(root)
+    assert not result["ok"]
+    assert not result["findings"][0]["checks"]["compiler_evidence"]["ok"]
+    with pytest.raises(ConfigError, match="compiler_evidence"):
+        export_bundle(root, tmp_path / "after.tar.gz", finding_id="f", require_reportable=True)
+
+
 def test_omitting_both_impact_hashes_cannot_skip_offline_integrity_check(tmp_path):
     root, finding = ready_report(tmp_path)
     record = json.loads((finding / "triage.json").read_text())

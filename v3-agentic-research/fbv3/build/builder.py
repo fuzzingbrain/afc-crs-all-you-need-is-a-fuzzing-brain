@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import hashlib
 import shutil
 import uuid
 from dataclasses import dataclass, field
@@ -216,7 +217,8 @@ def build_harness(
     src_file = build_dir / ("harness" + (Path(overlay).suffix or ".c"))
     from fbv3.build.context_engine import instrument
     src_file.write_text(inject_marker(instrument(source, enabled=context_guidance, engine=engine), marker))
-    script = (docker.BUILD_PREFIX + "compile > /out/.fbv3_build.log 2>&1; rc=$?; "
+    script = (docker.BUILD_PREFIX + 'if [ -f "$SRC/build.sh" ]; then cp "$SRC/build.sh" /out/.fbv3_build_recipe; fi\n'
+              + "compile > /out/.fbv3_build.log 2>&1; rc=$?; "
               f"chown -R {docker.uid_gid()} /out /work 2>/dev/null; exit $rc")
     argv = [
         "docker", "run", "--rm", "--entrypoint", "bash",
@@ -235,6 +237,9 @@ def build_harness(
     log += proc.stderr.decode("utf-8", "replace")
     (build_dir / "build.log").write_text(log)
     log_file.unlink(missing_ok=True)
+    recipe_file = out_dir / ".fbv3_build_recipe"
+    recipe = recipe_file.read_text(errors="replace") if recipe_file.is_file() else None
+    recipe_file.unlink(missing_ok=True)
     targets = fuzz_targets(out_dir)
     res = BuildResult(False, sanitizer, str(out_dir), binaries=targets, log_path=str(build_dir / "build.log"))
     if proc.returncode != 0:
@@ -256,5 +261,10 @@ def build_harness(
         return res
     if prune:
         prune_out(out_dir, res.binary)
+    from fbv3.build.evidence import record, sha256
+    record(out_dir,res.binary,log=log,recipe=recipe,image=builder_image,sanitizer=sanitizer,
+           engine=engine,language=language,marker=marker,
+           provided_sources={overlay:hashlib.sha256(source.encode()).hexdigest()},
+           staged_sources={overlay:sha256(src_file)})
     res.ok = True
     return res

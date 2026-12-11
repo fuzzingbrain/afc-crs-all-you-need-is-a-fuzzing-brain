@@ -224,6 +224,7 @@ class DirectedRun:
         self._t0 = time.monotonic()
         self._harness_src: dict[str, str] = {}
         self._runtime_identity: dict = {}
+        self._build_evidence: dict = {}
         self._harness_coverage_files: set[str] = set()
         self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
@@ -321,6 +322,7 @@ class DirectedRun:
         return {
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
             "source_identity": self._source_identity,
+            "build_evidence": self._build_evidence,
             "target_bin": "/ws/out/address/" + self.lg.binary,
             "coverage_bin": "/ws/out/coverage/" + self.lg.binary,
             "union_corpus": "/ws/fuzz/global/corpus",
@@ -409,6 +411,27 @@ class DirectedRun:
                 logger.warning("%s: the coverage build has no %s", self.lg.name, self.lg.binary)
         from fbv3.fuzz.runtime_identity import record as record_runtime
         self._runtime_identity = record_runtime(self.ws.root, self.lg.binary, deadline=self._deadline)
+        from fbv3.build import evidence as build_evidence
+        for kind, runtime in self._runtime_identity["builds"].items():
+            saved = build_evidence.publish(self.ws.path("out/" + kind),self.lg.binary,
+                Path(self.store.run_dir) / "results/builds" / self.lg.name / kind,
+                binary_sha=runtime["binary_sha256"],deadline=self._deadline)
+            if saved is None:
+                continue
+            directory = build_evidence.directory(self.ws.path("out/" + kind)) / runtime["binary_sha256"]
+            self._build_evidence[kind] = {key:saved[key] for key in
+                ("binary_sha256", "builder_image_reference", "sanitizer", "engine", "language")}
+            self._build_evidence[kind].update(
+                manifest=self.ws.to_container(directory / "manifest.json"),
+                build_log=self.ws.to_container(directory / "build.log"),
+                recipe=self.ws.to_container(directory / "build.sh") if "build.sh" in saved["files"] else "",
+                report_evidence=Path(saved["directory"]).relative_to(self.store.run_dir).as_posix())
+        from fbv3.files import atomic_text
+        build_info = {"format":"fbv3-session-build-evidence-v1", "builds":self._build_evidence,
+            "provided_recipe":"/ws/build.sh" if self.ws.path("build.sh").is_file() else "",
+            "note":"Only the listed build records are bound to the executable. An absent record leaves compiler flags unknown."}
+        atomic_text(self.ws.path("state/build-evidence.json"),json.dumps(build_info,indent=2)+"\n")
+        self.policy_context += "\n\n## Saved build configuration\n" + json.dumps(build_info,sort_keys=True) + "\n"
         if self.llvm_dir is not None and self.llvm_dir.is_dir():
             dest = self.ws.path("out/llvm")
             dest.mkdir(parents=True, exist_ok=True)
@@ -703,6 +726,7 @@ class DirectedRun:
                     "expanded_branches_covered": sum(row.expanded_branches_covered for row in rows)}
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
                  "runtime_identity": self._runtime_identity,
+                 "build_evidence": self._build_evidence,
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
                  "exploration": self._exploration_progress(),
                  "coverage_initial": measured,
@@ -1494,6 +1518,7 @@ class DirectedRun:
         crashes = self.store.crashes(self.lg.name)
         report = {
             "runtime_identity": self._runtime_identity,
+            "build_evidence": self._build_evidence,
             # What a finder actually ran on, not what was queued: a 900s stage
             # can queue forty functions and reach two.
             "functions_analysed": len(self._analysed_fns),

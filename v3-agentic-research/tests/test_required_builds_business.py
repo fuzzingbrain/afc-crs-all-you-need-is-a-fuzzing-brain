@@ -26,6 +26,7 @@ REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
 
 
 def test_real_coverage_compiler_error_repairs_the_recipe_and_keeps_all_builds(tmp_path, monkeypatch):
+    from fbv3.build import evidence as build_evidence
     if not docker.image_exists(IMAGE):
         if os.environ.get("FBV3_TEST_IMAGE"):
             pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
@@ -99,6 +100,11 @@ def test_real_coverage_compiler_error_repairs_the_recipe_and_keeps_all_builds(tm
                               run_dir=tmp_path / "run", integration=integrated).run_target(task.targets[0])
         assert result.status == "accepted" and result.rounds == 2
         assert set(result.builds) == {"address", "coverage", "undefined"}
+        for sanitizer, output in result.builds.items():
+            recorded = build_evidence.read(Path(output), "compress_fuzzer")
+            assert recorded["sanitizer"] == sanitizer
+            assert (Path(recorded["directory"]) / "build.sh").read_text() == recipe
+            assert recorded["compiled_marker"].encode() in (Path(output) / "compress_fuzzer").read_bytes()
         assert provider.calls == ["harness", "reviewer", "harness", "reviewer"]
         assert (Path(result.source_path).parent / "build.sh").read_text() == recipe
         assert (source / "build.sh").read_text() == recipe

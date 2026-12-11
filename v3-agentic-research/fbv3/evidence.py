@@ -66,6 +66,12 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
             checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime", deadline=deadline) == recipe["runtime_sha256"])
         else:
             warnings.append("This older report has no recorded runtime hash; only binary presence was checked.")
+        if "compiler_evidence" in recipe:
+            def verify_compiler_evidence():
+                from fbv3.build import evidence as build_evidence
+                saved = build_evidence.read(directory / "runtime", binary, deadline=deadline)
+                return saved is not None and recipe["compiler_evidence"] == build_evidence.references(saved, directory, deadline=deadline)
+            checked("compiler_evidence", verify_compiler_evidence)
     reviewed = (record.get("production_review") or {}).get("bundle_sha256")
     if reviewed or (record.get("production_verified") and record.get("verification_version") is not None):
         checked("reviewed_reproducer", lambda: bool(reviewed) and

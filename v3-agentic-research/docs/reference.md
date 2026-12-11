@@ -249,6 +249,12 @@ and harness agents can supply small valid examples for structured formats;
 the independent smoke run copies at most 64 inputs and 32 MiB, preserves the
 originals, and carries its corpus into the later hunt. The
 saved harness-round evidence includes the matched function and execution count.
+Successful builds also retain their compiler log, available build recipe, and
+harness source hashes beside the runtime bundle. Directed agents receive the
+records that match their actual executable; report exports include them under
+`results/builds/<target>/`. Older prebuilt targets remain usable, with missing
+compiler configuration recorded as unknown. Individual finding packages carry
+the matching record beside `runtime/`; `verify-report` checks its hashes.
 Debugger probes use the existing analysis image when the project's build image
 omits gdb. Each probe retains its full debugger log and distinguishes an
 established miss from an unavailable debugger, unresolved breakpoint, or timeout.

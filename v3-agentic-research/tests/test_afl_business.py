@@ -24,6 +24,7 @@ pytestmark = pytest.mark.docker
 
 def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_path, monkeypatch):
     from fbv3.directed.context import ContextStore, canonical, digest, file_digest
+    from fbv3.build import evidence as build_evidence
     from fbv3.directed.guidance import RuntimeGuidance
     from fbv3.fuzz.isolated_coverage import IsolatedCoverage
     from fbv3.locks import file_lock
@@ -46,9 +47,16 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
             timeout_s=180, memory_mb=1024, cpus=1)
         assert result.ok, result.feedback()
         builds[sanitizer] = Path(result.out_dir)
+        recorded = build_evidence.read(builds[sanitizer], result.binary)
+        assert recorded["sanitizer"] == sanitizer and recorded["engine"] == engine
+        assert recorded["binary_sha256"] == file_digest(builds[sanitizer] / result.binary)
+        assert recorded["compiled_marker"].encode() in (builds[sanitizer] / result.binary).read_bytes()
+        assert (Path(recorded["directory"]) / "build.log").read_text() == Path(result.log_path).read_text()
+        assert (Path(recorded["directory"]) / "build.sh").is_file()
     ws = Workspace(tmp_path / "workspace", run_id=run_id).layout()
     for sanitizer, output in builds.items():
         copy_runtime_bundle(output, ws.path("out/" + sanitizer), "compress_fuzzer")
+        assert build_evidence.read(ws.path("out/" + sanitizer), "compress_fuzzer")["binary_sha256"] == file_digest(output / "compress_fuzzer")
     ws.extract_llvm_tools(image)
     ws.path("fuzz/global/corpus").mkdir(parents=True)
     manifest = {"sanitizer_sha256":file_digest(ws.path("out/address/compress_fuzzer")),
