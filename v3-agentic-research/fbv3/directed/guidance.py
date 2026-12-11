@@ -10,6 +10,7 @@ import shutil
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 
 from fbv3.directed.context import (ContextStore, MAX_INPUT, INFRASTRUCTURE_RETRIES,
@@ -63,6 +64,7 @@ class RuntimeGuidance:
         self._seen: dict[str, tuple] = {}
         self._measurement_retries: dict[str, tuple] = {}
         self._measurement_errors = 0
+        self._sample_newest = True
         self._random = random.Random(0)
         self._seconds = 0.0
         self._error = ""
@@ -169,9 +171,13 @@ class RuntimeGuidance:
                 continue
             if info.st_size <= MAX_INPUT and self._seen.get(path.name) != stamp:
                 candidates.append((info.st_mtime_ns, path.name, stamp))
-        for _, name, stamp in sorted(candidates, reverse=True)[:self.run.cfg.context_seed_batch]:
+        pending = deque(sorted(candidates))
+        for _ in range(min(len(pending), self.run.cfg.context_seed_batch)):
             if self._left() < 5:
                 break
+            newest = getattr(self, "_sample_newest", True)
+            _, name, stamp = pending.pop() if newest else pending.popleft()
+            self._sample_newest = not newest
             try:
                 self.measure((corpus / name).read_bytes())
             except (OSError, ValueError, RuntimeError) as exc:

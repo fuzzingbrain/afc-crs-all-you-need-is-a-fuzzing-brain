@@ -287,6 +287,32 @@ def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(t
     assert worker._measurement_retries == {} and worker._measurement_errors == 3
 
 
+def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
+    from fbv3.directed.guidance import RuntimeGuidance
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    def add(number):
+        path = corpus / str(number)
+        path.write_bytes(str(number).encode())
+        os.utime(path, ns=(number * 10**9, number * 10**9))
+    for number in range(1, 5):
+        add(number)
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    worker._left = lambda: 100
+    measured = []
+    worker.measure = measured.append
+    worker._sample()
+    assert measured == [b"4", b"1"]
+    add(5)
+    worker._sample()
+    assert measured == [b"4", b"1", b"5", b"2"]
+    worker._sample()
+    assert measured[-1] == b"3" and len(measured) == 5
+
+
 @pytest.mark.parametrize("share,pause", [(0.1,90), (0.25,30), (1.0,15)])
 def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share, pause):
     from fbv3.directed.guidance import RuntimeGuidance
