@@ -136,11 +136,21 @@ def deferred_count(directory: Path) -> int:
     return sum(len(value["entries"]) - value["imported"] for _, value in deferred_batches(directory))
 
 
-def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, stopped=None) -> int:
+def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, stopped=None,
+                    on_progress=None) -> int:
     """Content-address retained batches incrementally within the caller's budget."""
     from fbv3.budget import remaining_timeout
     imported = 0
-    for index, record in deferred_batches(directory):
+    batches = list(deferred_batches(directory))
+    total = sum(len(record["entries"]) - record["imported"] for _, record in batches)
+    last_progress = None
+    def publish_progress():
+        nonlocal last_progress
+        if on_progress is not None and imported != last_progress:
+            on_progress({"phase":"import", "imported":imported, "total":total, "remaining":total-imported})
+            last_progress = imported
+    publish_progress()
+    for index, record in batches:
         if record.get("lg") != lg or record.get("binary") != binary or not isinstance(record.get("source"), str):
             raise ValueError(f"deferred crash batch belongs to another target: {index}")
         before = record["imported"]
@@ -158,9 +168,11 @@ def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, sto
                 imported += 1
                 if (record["imported"] - before) % 64 == 0:
                     write(index, record)
+                    publish_progress()
         finally:
             if record["imported"] != before:
                 write(index, record)
+                publish_progress()
     return imported
 
 

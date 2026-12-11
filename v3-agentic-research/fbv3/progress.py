@@ -125,6 +125,8 @@ def _event_text(item: dict) -> str:
     if kind == "crash":
         return f"Saved {item.get('crash_class', 'crash')} in {item.get('lg', '')}"
     if kind == "crash_collection_progress":
+        if item.get("phase") == "import":
+            return f"{item.get('target', '')}: imported {item.get('imported', 0)}/{item.get('total', 0)} deferred inputs; {item.get('remaining', 0)} remaining"
         return f"{item.get('target', '')}: replayed {item.get('replayed', 0)}/{item.get('total', 0)} saved inputs; {item.get('remaining', 0)} remaining"
     if kind == "coverage_push":
         return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")

@@ -86,7 +86,16 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                             remaining_timeout(1, deadline, stopped)
                             if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
                                 crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
-                        crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline, stopped=stopped)
+                        import_started = time.monotonic()
+                        def import_progress(value):
+                            from fbv3.operations import progress
+                            value = {**value, "target":name, "elapsed_seconds":round(time.monotonic()-import_started, 2)}
+                            progress(store, operation, value)
+                            store.emit("crash_collection_progress", **value)
+                            logger.info("%s: imported %d/%d deferred crash inputs (%d remaining)",
+                                        name, value["imported"], value["total"], value["remaining"])
+                        crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline,
+                                                     stopped=stopped, on_progress=import_progress)
                 except BudgetExpired:
                     exhausted = exhausted or time.monotonic() >= deadline
                     continue
@@ -127,7 +136,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, resources) -> dic
                 group_started = last_progress = time.monotonic()
                 def publish_progress():
                     from fbv3.operations import progress
-                    value = {"target":name, "total":len(pending), "attempted":group_attempted,
+                    value = {"phase":"replay", "target":name, "total":len(pending), "attempted":group_attempted,
                         "replayed":group_replayed, "remaining":len(pending)-group_replayed,
                         "elapsed_seconds":round(time.monotonic()-group_started, 2)}
                     progress(store, operation, value)

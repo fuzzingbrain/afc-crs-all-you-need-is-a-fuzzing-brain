@@ -160,7 +160,8 @@ for the next invocation. A large final crash batch is retained there as original
 producer files so shutdown does not consume the time reserved for triage. The
 summary includes these files in its pending count and identifies them as
 `unimported` until collection hashes and imports them. Report exports include
-and checksum the retained batch. Follow collection with
+and checksum the retained batch. Live progress shows separate import and replay
+counts, including the inputs still pending. Follow collection with
 `fbv3 triage runs/my-library --budget 20`.
 To move or
 share a finished report together with every saved reproduction file:

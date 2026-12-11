@@ -136,6 +136,7 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
                                  excluded=set(), prefixes=("crash-",))
     stopped = threading.Event()
     original = crash_inputs.preserve
+    progress = []
     def first(*args, **kwargs):
         value = original(*args, **kwargs)
         stopped.set()
@@ -143,7 +144,9 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
     with monkeypatch.context() as scoped:
         scoped.setattr(crash_inputs, "preserve", first)
         with pytest.raises(BudgetExpired):
-            crash_inputs.import_deferred(raw, lg="p", binary="fuzz", stopped=stopped)
+            crash_inputs.import_deferred(raw, lg="p", binary="fuzz", stopped=stopped, on_progress=progress.append)
+    assert progress == [{'phase':'import','imported':0,'total':2,'remaining':2},
+                        {'phase':'import','imported':1,'total':2,'remaining':1}]
     assert crash_inputs.deferred_count(raw) == 1
     index, value = next(crash_inputs.deferred_batches(raw))
     path = index.parent / "inputs" / value["entries"][value["imported"]]["name"]
@@ -154,7 +157,10 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
         crash_inputs.import_deferred(raw, lg="p", binary="fuzz")
     path.unlink()
     path.write_bytes(data)
-    assert crash_inputs.import_deferred(raw, lg="p", binary="fuzz") == 1
+    progress.clear()
+    assert crash_inputs.import_deferred(raw, lg="p", binary="fuzz", on_progress=progress.append) == 1
+    assert progress == [{'phase':'import','imported':0,'total':1,'remaining':1},
+                        {'phase':'import','imported':1,'total':1,'remaining':0}]
     assert crash_inputs.deferred_count(raw) == 0
 
 

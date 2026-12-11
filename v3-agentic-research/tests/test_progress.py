@@ -381,6 +381,11 @@ def test_crash_collection_progress_is_measured_and_belongs_to_the_active_operati
         assert snapshot['operation']['progress'] == value
         assert "replayed 3/10 saved inputs; 7 remaining" in progress.working_text(snapshot)
         assert "replayed 3/10 saved inputs; 7 remaining" in progress.render_html(snapshot)
+        imported = {"phase":"import", "target":"parser", "total":3843, "imported":64, "remaining":3779}
+        assert operations.progress(store, operation, imported)
+        snapshot = progress.snapshot(root)
+        assert "imported 64/3843 deferred inputs; 3779 remaining" in progress.working_text(snapshot)
+        assert "imported 64/3843 deferred inputs; 3779 remaining" in progress.render_html(snapshot)
     finally:
         operations.finish(store, operation, "completed")
         store.close()
