@@ -72,8 +72,10 @@ def _citation(source: Path, value: str) -> tuple[str, str]:
     name, start, end = match.group(1), int(match.group(2)), int(match.group(3) or match.group(2))
     root = source.resolve()
     path = (root / name).resolve()
-    if not path.is_relative_to(root) or not path.is_file() or end < start or end - start > 100:
-        raise ValueError(f"citation leaves the source snapshot or has an invalid range: {value}")
+    if end < start or end - start > 100:
+        raise ValueError(f"citation has an invalid range: {value}; split it into ranges of at most 101 lines")
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError(f"citation leaves the source snapshot or names a missing file: {value}")
     # Read a bounded neighborhood for checking multiline declarations.
     lines, number = [], 0
     with path.open(encoding="utf-8", errors="replace") as stream:

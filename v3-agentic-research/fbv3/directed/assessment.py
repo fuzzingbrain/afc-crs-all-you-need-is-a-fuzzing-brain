@@ -7,19 +7,26 @@ from pathlib import Path
 
 
 def validate(status: str, evidence: str, citations: list[str], remaining: str,
-             source: Path, function: dict) -> dict:
+             source: Path, function: dict, *, harness: Path | None = None) -> dict:
     from fbv3.program_analysis import _citation
     if status not in ("complete", "incomplete"):
         raise ValueError("status must be complete or incomplete")
     if not evidence.strip():
         raise ValueError("describe the memory operations and control flow actually examined")
-    if status == "complete" and (not citations or remaining.strip()):
-        raise ValueError("a complete assessment needs source citations and no remaining work")
+    if status == "complete" and not citations:
+        raise ValueError("a complete assessment needs source citations")
+    if status == "complete" and remaining.strip():
+        raise ValueError('remaining must be "" for complete; use incomplete if assigned-function work remains, '
+                         'or put optional follow-up observations in evidence')
     if status == "incomplete" and not remaining.strip():
         raise ValueError("an incomplete assessment must explain the remaining work")
     if not isinstance(citations, list) or any(not isinstance(item, str) for item in citations):
         raise ValueError("citations must be a list of source locations")
-    locations = list(dict.fromkeys(_citation(source, item)[0] for item in citations))
+    def checked(item):
+        if item.startswith("/ws/harness/") and harness is not None:
+            return "/ws/harness/" + _citation(harness, item.removeprefix("/ws/harness/"))[0]
+        return _citation(source, item)[0]
+    locations = list(dict.fromkeys(checked(item) for item in citations))
     if not function.get("name"):
         raise ValueError("the session has no assigned function")
     if status == "complete" and function.get("file") and function.get("start_line", 0) > 0:

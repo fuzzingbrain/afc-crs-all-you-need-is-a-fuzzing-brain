@@ -714,16 +714,21 @@ def submit_vh(function_name: str, description: str, score: float, important_cont
 
 
 @recorded
-def submit_assessment(status: str, evidence: str, citations: list[str], remaining: str = "") -> dict:
+def submit_assessment(status: Literal["complete", "incomplete"], evidence: str, citations: list[str], remaining: str = "") -> dict:
     """Finish this function's analysis after submitting all VHs.
 
     Use complete only after examining the assigned function's relevant memory
-    operations and input paths. Cite real /src/file:line locations. Use incomplete
-    and explain remaining work when time or missing evidence prevents that.
+    operations and input paths. Cite real /src/file:line locations; generated
+    input contracts may additionally cite /ws/harness/file:line. Keep each cited
+    range to at most 100 lines. For complete,
+    remaining must be exactly empty. Use incomplete and explain remaining work
+    when time or missing evidence prevents completion. Put optional follow-up
+    observations outside this assigned function in evidence.
     """
     from fbv3.directed.assessment import validate
     try:
-        value = validate(status, evidence, citations, remaining, _ws_root() / "src", CTX.get("function") or {})
+        value = validate(status, evidence, citations, remaining, _ws_root() / "src", CTX.get("function") or {},
+                         harness=_ws_root() / "harness")
     except (ValueError, TypeError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
     (_out() / "finder_assessment.json").write_text(json.dumps(value, indent=2) + "\n")

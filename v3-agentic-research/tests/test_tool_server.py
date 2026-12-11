@@ -82,12 +82,13 @@ def test_mcp_review_schemas_expose_every_required_evidence_check():
     from jsonschema import ValidationError, validate
     api = FastMCP("review-schema-test")
     for function in (server.submit_path_audit, server.submit_production_review, server.submit_security_impact,
-                     server.submit_triage):
+                     server.submit_triage, server.submit_assessment):
         api.tool(function)
     async def schemas():
         async with Client(api) as client:
             return {tool.name: tool.input_schema for tool in await client.list_tools()}
     schemas = asyncio.run(schemas())
+    assert set(schemas["submit_assessment"]["properties"]["status"]["enum"]) == {"complete", "incomplete"}
     assert set(schemas["submit_triage"]["properties"]["severity"]["enum"]) == {
         "", "critical", "high", "medium", "low", "info"}
     assert set(schemas["submit_triage"]["properties"]["verdict"]["enum"]) == {
@@ -453,6 +454,20 @@ def test_finder_completion_requires_real_source_evidence(ctx):
     assert server.submit_assessment("complete", "Checked the buffer access and caller length contract.", ["/src/parser.c:1"])["ok"]
     saved = out(ctx, "finder_assessment.json")
     assert saved["function"] == "parse" and saved["citations"] == ["parser.c:1"]
+
+
+def test_finder_can_cite_preserved_harness_contract_without_replacing_project_evidence(ctx):
+    (ctx['ws']/'src/parser.c').write_text('int parse(const char *p) { return p[0]; }\n')
+    harness = ctx['ws']/'harness/nested/driver.c'
+    harness.parent.mkdir(parents=True)
+    harness.write_text('/* the reviewed input adapter */\n')
+    server.CTX['function'] = {'name':'parse','file':'/src/parser.c','start_line':1,'end_line':1}
+    citations = ['/src/parser.c:1','/ws/harness/nested/driver.c:1']
+    assert server.submit_assessment('complete','Checked the adapter contract and library access.',citations)['ok']
+    assert out(ctx,'finder_assessment.json')['citations'] == ['parser.c:1','/ws/harness/nested/driver.c:1']
+    assert not server.submit_assessment('complete','Only read the adapter.',citations[1:])['ok']
+    failure = server.submit_assessment('complete','Read the function.',citations,'None material.')
+    assert not failure['ok'] and 'remaining must be ""' in failure['error']
 
 
 def test_submit_verdict_is_one_record(ctx):

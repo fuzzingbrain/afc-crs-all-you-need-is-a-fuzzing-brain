@@ -569,6 +569,10 @@ Steps:
 4. Finish with `submit_assessment`. Use status complete only after examining
    the relevant operations and input paths; cite the source lines inspected.
    If time or evidence is insufficient, use incomplete and record what remains.
+   For complete, set remaining="". Keep optional work outside this assigned
+   function in evidence or a submitted VH. Generated input-contract evidence
+   may cite /ws/harness/<file>:<line>, alongside the assigned source function.
+   Split large citations into ranges of at most 100 lines.
    A complete assessment can contain zero or several submitted VHs.
 
 Scores: 0.75 you think it can crash; 0.5 or 0.25 suspicious but unsure. The
