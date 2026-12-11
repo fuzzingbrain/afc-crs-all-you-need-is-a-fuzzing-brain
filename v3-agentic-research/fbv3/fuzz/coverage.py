@@ -272,16 +272,62 @@ def function_aliases(name: str) -> set[str]:
     return {alias for alias in aliases if alias and not alias.startswith("_Z")}
 
 
+HARNESS_ENTRIES = frozenset({"LLVMFuzzerTestOneInput", "LLVMFuzzerInitialize", "LLVMFuzzerCustomMutator",
+                            "LLVMFuzzerCustomCrossOver", "LLVMFuzzerRunDriver"})
+
+
+def _coverage_path(value: str) -> str:
+    value = str(value).replace("\\", "/").removeprefix("./")
+    return re.sub(r"^(?:[A-Za-z]:)?/src/", "", value)
+
+
 def is_harness_function(name: str, file: str = "", harness_files=()) -> bool:
-    """Recognize generated driver code without guessing from binary names."""
-    entries = {"LLVMFuzzerTestOneInput", "LLVMFuzzerInitialize", "LLVMFuzzerCustomMutator",
-               "LLVMFuzzerCustomCrossOver", "LLVMFuzzerRunDriver"}
-    if function_aliases(name) & entries:
+    """Recognize entry symbols and resolved source files without basename guesses."""
+    if function_aliases(name) & HARNESS_ENTRIES:
         return True
-    normalized = str(file).replace("\\", "/")
-    basename = normalized.rsplit("/", 1)[-1]
-    return bool(basename and any(basename == str(path).replace("\\", "/").rsplit("/", 1)[-1]
-                                 for path in harness_files))
+    normalized = _coverage_path(file)
+    return bool(normalized and any(normalized == _coverage_path(path) for path in harness_files))
+
+
+def harness_file_resolution(rows, harness_files=()) -> tuple[set[str], set[str]]:
+    """Separate identified driver files from paths that still have ambiguous provenance."""
+    files = {_coverage_path(row.file) for row in rows if row.file}
+    entry_files = {_coverage_path(row.file) for row in rows
+                   if row.file and function_aliases(row.name) & HARNESS_ENTRIES}
+    resolved, ambiguous = set(), set()
+    for path in sorted(harness_files, key=lambda path: "/" not in _coverage_path(path)):
+        reference = _coverage_path(path)
+        if not reference:
+            continue
+        basename = reference.rsplit("/", 1)[-1]
+        strong = {name for name in files if name == reference or
+                  ("/" in reference and not reference.startswith("/") and
+                   not re.match(r"^[A-Za-z]:/", reference) and name.endswith("/" + reference))}
+        # A bare filename does not distinguish /src/fuzz/x.c from /src/lib/x.c.
+        candidates = strong if "/" in reference else {
+            name for name in files if name.rsplit("/", 1)[-1] == basename}
+        if len(candidates) > 1:
+            identified = candidates & resolved
+            identified = identified if len(identified) == 1 else candidates & entry_files
+            if len(identified) == 1:
+                candidates = identified
+        if len(candidates) == 1:
+            resolved.update(candidates)
+        elif len(candidates) > 1:
+            ambiguous.update(candidates)
+    return resolved, ambiguous - resolved
+
+
+def resolve_harness_files(rows, harness_files=()) -> set[str]:
+    return harness_file_resolution(rows, harness_files)[0]
+
+
+def project_functions(rows, harness_files=(), *, exclude_ambiguous=False) -> list[FunctionRow]:
+    rows = list(rows)
+    resolved, ambiguous = harness_file_resolution(rows, harness_files)
+    if exclude_ambiguous:
+        resolved |= ambiguous
+    return [row for row in rows if not is_harness_function(row.name, row.file, resolved)]
 
 
 def parse_export(data: dict) -> list[FunctionRow]:

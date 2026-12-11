@@ -194,8 +194,7 @@ class IntegrateStage:
                     "The coverage build produced no usable coverage data: " + err[:1200]
                     + "\nKeep $CFLAGS/$CXXFLAGS on the final compiler link command as well as compilation, "
                       "and link $LIB_FUZZING_ENGINE. A fixed -fsanitize=address link can omit the LLVM profile runtime.")
-        rows = [row for row in rows if not coverage.is_harness_function(
-            row.name, row.file, [sub["harness_path"]])]
+        rows = coverage.project_functions(rows, [sub["harness_path"]], exclude_ambiguous=True)
         files = sorted({r.file for r in rows})
         if not rows:
             return ({"stage": "instrumentation", "functions": 0},

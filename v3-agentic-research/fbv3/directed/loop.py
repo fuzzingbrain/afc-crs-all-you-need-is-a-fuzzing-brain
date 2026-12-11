@@ -222,6 +222,7 @@ class DirectedRun:
         self._stop_threads = threading.Event()
         self._t0 = time.monotonic()
         self._harness_src: dict[str, str] = {}
+        self._harness_coverage_files: set[str] = set()
         self._last_progress = float("-inf")
         self._cost: dict[str, list[float]] = {}
         self._grace_used = False
@@ -322,7 +323,7 @@ class DirectedRun:
             "union_corpus": "/ws/fuzz/global/corpus",
             "function_index": str(self.function_index),
             "function_index_source": self.index_source, "coverage_interval_s": self.cfg.coverage_interval_s,
-            "harness_files": list(self._harness_src),
+            "harness_files": sorted(set(self._harness_src) | self._harness_coverage_files),
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
             "poc_corpus": str(self._poc_corpus()),
@@ -492,8 +493,9 @@ class DirectedRun:
             self._coverage_lock.release()
 
     def _project_functions(self, rows):
+        self._harness_coverage_files.update(coverage.resolve_harness_files(rows, self._harness_src))
         return [row for row in rows if not coverage.is_harness_function(
-            row.name, row.file, self._harness_src)]
+            row.name, row.file, self._harness_coverage_files)]
 
     def _accept_coverage(self, rows: list[coverage.FunctionRow]) -> bool:
         state = coverage.exploration_state(rows)
@@ -793,7 +795,8 @@ class DirectedRun:
         for fn in mapped:
             if len(self._queued_fns) >= self.cfg.max_functions:
                 break
-            if coverage.is_harness_function(fn["name"], fn.get("file", ""), self._harness_src):
+            if coverage.is_harness_function(fn["name"], fn.get("file", ""),
+                                            set(self._harness_src) | self._harness_coverage_files):
                 continue
             if self._claim_function(fn["name"], fn.get("file", "")):
                 self._enqueue(PRIO_FINDER, self._finder, fn)
@@ -825,7 +828,8 @@ class DirectedRun:
             previously_reached = set(self._seen_reachable)
             self._seen_reachable.update((row.name, self._function_file(row.file)) for row in rows if row.execution_count > 0)
         for row in rows:
-            if coverage.is_harness_function(row.name, row.file, self._harness_src):
+            if coverage.is_harness_function(row.name, row.file,
+                                            set(self._harness_src) | self._harness_coverage_files):
                 continue
             if row.execution_count <= 0:
                 continue

@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from fbv3.fuzz.coverage import is_harness_function, parse_export
+from fbv3.fuzz.coverage import parse_export, project_functions
 from fbv3.harness.reachability import check_entry
 from fbv3.sandbox import docker
 
@@ -15,7 +15,8 @@ pytestmark = pytest.mark.docker
 
 
 @pytest.mark.parametrize("instrument_library", [False, True])
-def test_real_library_coverage_is_distinct_from_driver_coverage(instrument_library):
+@pytest.mark.parametrize("same_basename", [False, True])
+def test_real_library_coverage_is_distinct_from_driver_coverage(instrument_library, same_basename):
     image = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
     if not docker.image_exists(image):
         if os.environ.get("FBV3_TEST_IMAGE"):
@@ -23,6 +24,9 @@ def test_real_library_coverage_is_distinct_from_driver_coverage(instrument_libra
         pytest.skip(f"{image} is not pulled")
     profile = "-fprofile-instr-generate -fcoverage-mapping"
     flags = "-O1 -g" + (" " + profile if instrument_library else "")
+    driver = "/src/driver/compress.c" if same_basename else "/src/compress_fuzzer.c"
+    reference = "compress.c" if same_basename else driver
+    prepare = "mkdir -p /src/driver; cp /src/compress_fuzzer.c /src/driver/compress.c" if same_basename else ":"
     script = f"""set -euo pipefail
 cd /src/zlib
 test "$(git rev-parse HEAD)" = e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca
@@ -30,7 +34,8 @@ make distclean >/dev/null 2>&1 || true
 export CC=clang CFLAGS={shlex.quote(flags)}
 ./configure --static >/dev/null
 make -j2 libz.a >/dev/null
-clang -O1 -g {profile} -I. /src/compress_fuzzer.c -c -o /tmp/entry.o
+{prepare}
+clang -O1 -g {profile} -I. {shlex.quote(driver)} -c -o /tmp/entry.o
 clang++ {profile} -fsanitize=fuzzer /tmp/entry.o ./libz.a -o /tmp/entry
 LLVM_PROFILE_FILE=/tmp/entry.profraw /tmp/entry -runs=1 >/dev/null 2>&1
 llvm-profdata merge -sparse /tmp/entry.profraw -o /tmp/entry.profdata
@@ -43,7 +48,6 @@ llvm-cov export -skip-expansions -instr-profile=/tmp/entry.profdata /tmp/entry
     assert result.returncode == 0, result.stderr.decode(errors="replace")[-4000:]
     rows = parse_export(json.loads(result.stdout))
     assert any(row.name == "LLVMFuzzerTestOneInput" and row.execution_count > 0 for row in rows)
-    project = [row for row in rows if not is_harness_function(
-        row.name, row.file, ["/src/compress_fuzzer.c"])]
+    project = project_functions(rows, [reference])
     assert bool(project) is instrument_library
-    assert check_entry(rows, "compress2", harness_files=["/src/compress_fuzzer.c"])["passed"] is instrument_library
+    assert check_entry(rows, "compress2", harness_files=[reference])["passed"] is instrument_library

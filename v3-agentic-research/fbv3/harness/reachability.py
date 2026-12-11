@@ -1,12 +1,17 @@
 """Independent coverage evidence that a selected public entry really ran."""
 
-from fbv3.fuzz.coverage import function_aliases, function_source_name, is_harness_function
+from fbv3.fuzz.coverage import (_coverage_path, function_aliases, function_source_name,
+                               harness_file_resolution, project_functions)
 
 
 def check_entry(rows, function: str, *, error: str = "", harness_files=()) -> dict:
-    rows = [row for row in rows if not is_harness_function(row.name, row.file, harness_files)]
+    rows = list(rows)
+    _, ambiguous_files = harness_file_resolution(rows, harness_files)
+    rows = project_functions(rows, harness_files)
     exact = [row for row in rows if row.name == function]
     candidates = exact or [row for row in rows if function in function_aliases(row.name)]
+    if not error and any(_coverage_path(row.file) in ambiguous_files for row in candidates):
+        error = "ambiguous harness source path; provide the full source-relative driver path"
     names = {row.name for row in candidates}
     # Architecture analysis selects a source-level API. A qualified C++ API
     # can have several overloads; executing one proves that API is reached.

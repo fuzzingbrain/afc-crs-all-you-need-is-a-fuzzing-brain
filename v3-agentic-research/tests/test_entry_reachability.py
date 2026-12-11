@@ -32,6 +32,18 @@ def test_a_generated_driver_namesake_does_not_prove_the_library_entry():
     assert not check_entry(rows, "LLVMFuzzerTestOneInput")["passed"]
 
 
+def test_same_named_driver_and_library_files_preserve_the_actual_entry_gate():
+    rows = [FunctionRow("parse", "/src/library/driver.c", 1, 4, 0),
+            FunctionRow("parse", "/src/fuzz/driver.c", 8, 12, 200),
+            FunctionRow("LLVMFuzzerTestOneInput", "/src/fuzz/driver.c", 14, 20, 200)]
+    result = check_entry(rows, "parse", harness_files=["driver.c"])
+    assert not result["passed"] and [r["file"] for r in result["matches"]] == ["/src/library/driver.c"]
+    rows[0].execution_count = 1
+    assert check_entry(rows, "parse", harness_files=["driver.c"])["passed"]
+    ambiguous = check_entry(rows[:2], "parse", harness_files=["driver.c"])
+    assert not ambiguous["passed"] and "ambiguous harness source" in ambiguous["error"]
+
+
 def test_qualified_cpp_overload_family_can_be_reached_by_one_overload():
     rows = [FunctionRow("pugi::xml_document::load(std::istream&, unsigned int)", "/src/pugixml.cpp", 1, 4, 3),
             FunctionRow("pugi::xml_document::load(std::wistream&, unsigned int)", "/src/pugixml.cpp", 8, 12, 0)]

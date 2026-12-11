@@ -107,6 +107,20 @@ def test_harness_filter_uses_exact_files_and_entry_symbols():
     assert coverage.is_harness_function("helper", r"C:\src\fuzz.cc", ["fuzz.cc"])
     assert not coverage.is_harness_function("parse", "/src/library/parse.c", ["parse_fuzzer.c"])
     assert not coverage.is_harness_function("main", "/src/library/tool.c", [])
+    assert not coverage.is_harness_function("parse", "/src/library/driver.c", ["fuzz/driver.c"])
+
+
+def test_harness_file_resolution_does_not_erase_same_named_library_files():
+    rows = [coverage.FunctionRow("parse", "/src/library/driver.c", 1, 10, 0),
+            coverage.FunctionRow("parse", "/src/fuzz/driver.c", 1, 10, 8),
+            coverage.FunctionRow("LLVMFuzzerTestOneInput", "/src/fuzz/driver.c", 12, 20, 8)]
+    assert coverage.resolve_harness_files(rows, ["driver.c"]) == {"fuzz/driver.c"}
+    assert coverage.project_functions(rows, ["driver.c"]) == rows[:1]
+    assert coverage.project_functions(rows, ["/src/fuzz/driver.c"]) == rows[:1]
+    assert coverage.project_functions(rows[:2], ["driver.c"]) == rows[:2]
+    assert coverage.project_functions(rows[:2], ["driver.c"], exclude_ambiguous=True) == []
+    assert coverage.harness_file_resolution(rows[:2], ["driver.c", "fuzz/driver.c"]) == ({"fuzz/driver.c"}, set())
+    assert coverage.project_functions(rows[:1], ["fuzz/driver.c"]) == rows[:1]
 
 
 def test_the_export_script_is_bounded_and_isolated():
