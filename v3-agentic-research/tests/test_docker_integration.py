@@ -564,6 +564,8 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
         import hashlib, json
         witness = json.loads(server._to_host(probe["witness"]).read_text())
         assert witness["identity_unchanged"] and witness["input_sha256"] == hashlib.sha256(b"\x06hello from zlib").hexdigest()
+        from fbv3.triage import bundle_fingerprint
+        assert witness["runtime_sha256"] == bundle_fingerprint(ws.path("out/address"))
         assert probe["input"].startswith("/ws/state/reach-probes/inputs/")
         assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", probe["input"]], timeout=10).returncode == 0
         (session / "work/short.bin").write_bytes(b"x")

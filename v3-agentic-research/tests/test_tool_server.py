@@ -337,6 +337,8 @@ def test_reach_probe_reports_a_hit_and_the_backtrace(ctx):
     saved = json.loads(witness.read_text())
     assert hashlib.sha256(witness.read_bytes()).hexdigest() == res["witness_sha256"]
     assert saved["identity_unchanged"] and saved["input_sha256"] == res["input_sha256"]
+    from fbv3.triage import bundle_fingerprint
+    assert saved["runtime_sha256"] == bundle_fingerprint(ctx["ws"] / "out/address")
     assert saved["gdb_log_sha256"] == hashlib.sha256(server._to_host(res["gdb_log"]).read_bytes()).hexdigest()
 
 
@@ -370,6 +372,23 @@ def test_reach_probe_declines_a_witness_when_the_executable_changes(ctx, monkeyp
     monkeypatch.setattr(server, "_dexec", execute)
     result = server.reach_probe("parse", input_path=server._to_container(source))
     assert not result["ok"] and not result["reached"] and result["reachability"] == "inconclusive"
+    assert not json.loads(server._to_host(result["witness"]).read_text())["identity_unchanged"]
+
+
+def test_reach_probe_declines_a_witness_when_a_runtime_dependency_changes(ctx, monkeypatch):
+    dependency = ctx["ws"] / "out/address/libparser.so"
+    dependency.write_bytes(b"original library")
+    calls = []
+    def execute(argv, **kwargs):
+        calls.append(argv)
+        dependency.write_bytes(b"changed library")
+        return {"exit_code":0,"timed_out":False,"stdout":"Breakpoint 1, parse ()\n","stderr":""}
+    monkeypatch.setattr(server, "_dexec", execute)
+    source = ctx["session"] / "work/input.bin"
+    source.write_bytes(b"input")
+    result = server.reach_probe("parse", input_path=server._to_container(source))
+    assert not result["ok"] and not result["reached"] and result["reachability"] == "inconclusive"
+    assert len(calls) == 1 and "runtime changed" in result["run_skipped"]
     assert not json.loads(server._to_host(result["witness"]).read_text())["identity_unchanged"]
 
 
