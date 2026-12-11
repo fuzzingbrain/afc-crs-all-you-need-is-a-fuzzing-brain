@@ -263,6 +263,25 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
     assert store.attempted(eligible, hashes[2])
 
 
+def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp_path):
+    import random
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary":"older-context-witness"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    witness = store.add_seed(b"original structured input", measurement())
+    recent = store.add_seed(b"new unrelated input", measurement(1))
+    context = store.add_context({"kind":"path", "location":{"file":"a.c","line":2}, "seed_sha256":witness})
+    mutator = store.add_mutator(context, {"code":"def mutate(seed): return seed"})
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store, worker._random = store, random.Random(0)
+    row = store.mutators()[0]
+    available = [store.seed(recent)]
+    assert worker._select(row, store.context(context), available)["hash"] == witness
+    store.record_attempt(mutator, witness, {"unchanged":True})
+    assert worker._select(row, store.context(context), available)["hash"] == recent
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

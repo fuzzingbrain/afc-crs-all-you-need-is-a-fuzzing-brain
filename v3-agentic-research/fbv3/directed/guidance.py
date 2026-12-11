@@ -200,6 +200,10 @@ class RuntimeGuidance:
 
     def _select(self, mutator, context, seeds):
         attempted = self.store.attempted_parents(mutator["id"])
+        if (witness := context.get("seed_sha256")) and witness not in attempted:
+            original = next((seed for seed in seeds if seed["hash"] == witness), None) or self.store.seed(witness)
+            if original is not None:
+                return original
         available = [s for s in seeds if s["hash"] not in attempted]
         if not available:
             return None

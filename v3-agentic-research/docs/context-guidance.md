@@ -53,6 +53,8 @@ source and runtime mounts are read-only. Temporary measurement/replay failures r
 and retry up to three times; they do not count as broken mutator code.
 `guidance_status` includes recent attempts and infrastructure failures.
 Mutator execution fixes Python's hash seed and records its interpreter version.
+Each mutator first tries its context's measured input, including older evidence
+outside the recent-seed window, before exploring other eligible seeds.
 After one completed code analysis, the first context pass may use a shortened
 session while leaving time for worker replay. Pending verification and PoC
 work retain priority. Its event records how many contexts and mutators were
