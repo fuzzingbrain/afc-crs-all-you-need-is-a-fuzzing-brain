@@ -573,31 +573,34 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
         row.name, row.file, CTX.get("harness_files", []))]
     covered = [r for r in rows if r.execution_count > 0]
     uncovered = [r for r in rows if r.execution_count == 0]
-    aliases = {}
-    for row in uncovered:
-        for alias in coverage.function_aliases(row.name):
-            aliases.setdefault(alias, []).append(row)
-    call_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\(")
+    from fbv3.fuzz.source_calls import SourceCalls, identity
+    def read_source(filename, limit):
+        with _to_host(filename).open("rb") as stream:
+            return stream.read(limit)
+    graph = SourceCalls(rows, read_source)
+    uncovered_ids = {identity(row) for row in uncovered}
     risky = re.compile(r"\b(memcpy|memmove|strcpy|strcat|sprintf|alloca|malloc|realloc|len|size|count|idx|offset)\b",
                        re.I)
     frontier, seen = [], set()
     for caller in sorted(covered, key=lambda r: -r.execution_count):
-        body = _read_lines(caller.file, caller.start_line, caller.end_line)
-        for m in call_re.finditer(body):
-            for tgt in aliases.get(m.group(1), []):
-                identity = (tgt.name, tgt.file, tgt.start_line)
-                if identity in seen or identity == (caller.name, caller.file, caller.start_line):
-                    continue
-                seen.add(identity)
-                interesting = bool(risky.search(_read_lines(tgt.file, tgt.start_line, tgt.end_line)))
-                frontier.append({"target": tgt.name, "file": tgt.file, "lines": [tgt.start_line, tgt.end_line],
-                                 "called_from": caller.name, "hint": "parsing/copy/length ops" if interesting else "",
-                                 "_rank": (int(interesting), caller.execution_count)})
+        for edge, target in graph.neighbors(identity(caller), "callees"):
+            if target in seen or target not in uncovered_ids:
+                continue
+            seen.add(target)
+            tgt = graph.rows[target]
+            interesting = bool(risky.search(graph.body(target)))
+            frontier.append({"target": tgt.name, "file": tgt.file, "lines": [tgt.start_line, tgt.end_line],
+                             "called_from": caller.name, "callsite": f"{caller.file}:{edge[2]}",
+                             "hint": "parsing/copy/length ops" if interesting else "",
+                             "_rank": (int(interesting), caller.execution_count)})
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
                 **coverage.exploration_evidence(row)} for row in sorted(covered, key=coverage.exploration_order)
                if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
     return {"ok": True, "measurement": measurement, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
+            "candidate_analysis": {"source": "source_call_candidates", "scanned_functions": len(graph.scanned),
+                "source_bytes": graph.bytes_read, "truncated": graph.truncated,
+                "unavailable_files": sorted(graph.unavailable_files)[:16]},
             "frontier": frontier[: max(1, int(max_targets))], "partial_functions": partial[:max(1, int(max_targets))]}
 
 

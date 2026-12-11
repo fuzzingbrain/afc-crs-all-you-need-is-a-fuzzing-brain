@@ -61,6 +61,15 @@ class SourceCalls:
             self.sources[filename] = text.splitlines()
         return self.sources[filename]
 
+    def body(self, key):
+        row = self.rows[key]
+        lines = self._source(row.file)
+        end = min(row.end_line, row.start_line + 4095)
+        self.truncated |= end < row.end_line or row.end_line > len(lines)
+        body = "\n".join(lines[max(0, row.start_line - 1):end])
+        self.truncated |= len(body) > 262144
+        return body[:262144]
+
     def scan(self, key):
         if key in self.scanned:
             return
@@ -69,12 +78,7 @@ class SourceCalls:
             return
         self.scanned.add(key)
         row = self.rows[key]
-        lines = self._source(row.file)
-        end = min(row.end_line, row.start_line + 4095)
-        self.truncated |= end < row.end_line or row.end_line > len(lines)
-        body = "\n".join(lines[max(0, row.start_line - 1):end])
-        self.truncated |= len(body) > 262144
-        body = body[:262144]
+        body = self.body(key)
         opening = body.find("{")
         own = function_aliases(row.name)
         line, previous = row.start_line, 0

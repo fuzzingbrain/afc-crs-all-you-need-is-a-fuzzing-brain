@@ -579,14 +579,24 @@ def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(tmp_path, 
     from fbv3.tools import server
     rows = [coverage.FunctionRow("ns::entry()", "/src/a.cc", 1, 5, 12),
             coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 0),
-            coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0)]
+            coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0),
+            coverage.FunctionRow("comment_only", "/src/a.cc", 30, 30, 0)]
+    (tmp_path / "src").mkdir()
+    lines = [""] * 30
+    lines[:5] = ["int ns::entry() {", "// comment_only();", 'const char *s = "comment_only()";',
+                 "return ns::parse(1);", "}"]
+    lines[9:15] = ["int ns::parse(int n) {", "memcpy(dst, src, len);", "", "", "", "}"]
+    lines[19:25] = ["int ns::parse(char const *s) {", "memcpy(dst, src, len);", "", "", "", "}"]
+    lines[29] = "int comment_only() { return 0; }"
+    (tmp_path / "src/a.cc").write_text("\n".join(lines))
     monkeypatch.setattr(server, "CTX", {"ws_root": str(tmp_path), "coverage_bin": "bin", "union_corpus": "corpus"})
     monkeypatch.setattr(coverage, "collect_functions", lambda *a, **k: (rows, ""))
-    monkeypatch.setattr(server, "_read_lines", lambda file, start, end: "ns::parse(1);" if start == 1 else "memcpy(dst, src, len);")
     result = server.coverage_frontier.__wrapped__()
-    assert result["covered_functions"] == 1 and result["uncovered_linked"] == 2
+    assert result["covered_functions"] == 1 and result["uncovered_linked"] == 3
     assert {r["target"] for r in result["frontier"]} == {rows[1].name, rows[2].name}
     assert {tuple(r["lines"]) for r in result["frontier"]} == {(10, 15), (20, 25)}
+    assert {r["callsite"] for r in result["frontier"]} == {"/src/a.cc:4"}
+    assert not result["candidate_analysis"]["truncated"]
 
 
 def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monkeypatch):
