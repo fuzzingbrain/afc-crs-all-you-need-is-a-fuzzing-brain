@@ -37,7 +37,18 @@ def test_overloads_keep_their_identity_without_treating_definitions_as_calls():
     graph.scan_all()
     first, second = map(identity, rows)
     assert graph.forward[first] == []
-    assert graph.forward[second] == [(second, first, 2)]
+    # Source-only resolution cannot exclude the current overload as a candidate.
+    assert graph.forward[second] == [(second, first, 2), (second, second, 2)]
+
+
+def test_direct_recursion_keeps_its_actual_callsite_without_a_definition_edge():
+    text = b"int descend(int n) {\n  return n ? descend(n - 1) : 0;\n}\n"
+    row = FunctionRow("descend", "/src/a.c", 1, 3, 1)
+    graph = SourceCalls([row], lambda name, limit: text[:limit])
+    key = identity(row)
+    graph.scan_all()
+    assert graph.forward[key] == graph.reverse[key] == [(key, key, 2)]
+    assert list(graph.neighbors(key, "callers")) == [((key, key, 2), key)]
 
 
 def test_source_and_function_limits_are_reported(monkeypatch):

@@ -121,6 +121,8 @@ The report distinguishes `native_active`, `afl_active`, an available adapter,
 and corpus-only cooperation.
 
 This implementation supports FBv3's current C/C++ libFuzzer and AFL++ targets.
+Source call candidates retain direct recursive calls and distinguish their
+callsites from function definitions. Overload resolution remains conservative.
 Condition decomposition currently runs inside the normal agent sessions;
 measured attempt reports and `parent_context_id` carry its evidence between
 sessions. The paper's full automatic recursive key-condition orchestrator

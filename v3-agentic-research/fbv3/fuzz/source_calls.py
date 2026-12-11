@@ -90,7 +90,7 @@ class SourceCalls:
                 continue
             for target in self.aliases.get(match.group(1), ()):
                 edge = key, target, line
-                if target == key or edge in self.edges:
+                if edge in self.edges:
                     continue
                 if len(self.edges) >= MAX_EDGES:
                     self.truncated = True
