@@ -529,6 +529,11 @@ A [non-root recipient check](data/installed-recipient-nonroot-20261211.json)
 then reproduced the same fault using the existing host UID/GID and Docker
 group. All 8,195 output files belonged to the host user and were readable
 without an ownership repair, matching the normal launcher's user model.
+The [installed submission-export check](data/installed-submission-gate-20261211.json)
+also rejected `export --require-reportable` for the actual known-issue run,
+left its report byte-identical, and published no partial archive. Its initial
+use of an unpacked report was correctly rejected because `export` requires a
+saved run; that control is retained.
 The [current native doctor](data/native-doctor-acceptance-v2-20261211.json)
 also passed all 11 checks on the same final code fingerprint, including a new
 sanitizer/libFuzzer compile/run and the existing Qwen4 tool-call round trip.

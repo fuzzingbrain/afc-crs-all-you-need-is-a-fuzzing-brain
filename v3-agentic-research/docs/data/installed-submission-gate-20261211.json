@@ -1,0 +1,23 @@
+{
+  "classification": "installed non-root export rejects the genuine known issue before publishing an archive; incorrect unpacked-report input retained",
+  "image_id": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
+  "source_result_sha256": "8c93f0e0ac4b4340b15125fc00eb6a8e91bc335c414d40eef20fd80e25fd8ba7",
+  "source_result_unchanged": true,
+  "output_directory_empty": true,
+  "runs": [
+    {
+      "input": "unpacked-report-control",
+      "exit_code": 2,
+      "elapsed_seconds": 0.5647648059821222,
+      "stdout": "",
+      "stderr": "configuration error: no run found in /report\n"
+    },
+    {
+      "input": "actual-saved-run",
+      "exit_code": 2,
+      "elapsed_seconds": 1.113181161985267,
+      "stdout": "",
+      "stderr": "configuration error: finding is not ready for submission; unmet checks: no existing upstream report or disposition (new_upstream_issue). Inspect: fbv3 findings /report ini_parse_string_length-e8ee631671b9345b\n"
+    }
+  ]
+}
