@@ -49,6 +49,10 @@ the directed stage's wall time (default `0.1`). Temporary measurement/replay fai
 and retry up to three times; they do not count as broken mutator code.
 `guidance_status` includes recent attempts and infrastructure failures.
 Mutator execution fixes Python's hash seed and records its interpreter version.
+After one completed code analysis, the first context pass may use a shortened
+session while leaving time for worker replay. Pending verification and PoC
+work retain priority. Its event records how many contexts and mutators were
+actually submitted, including zero-result passes.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.

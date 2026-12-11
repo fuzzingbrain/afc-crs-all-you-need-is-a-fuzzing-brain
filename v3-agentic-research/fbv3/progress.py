@@ -131,6 +131,9 @@ def _event_text(item: dict) -> str:
         return f"{item.get('lg', '')}: retained replay order for {item.get('inputs', 0)} inputs"
     if kind == "coverage_interleave":
         return f"{item.get('lg', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
+    if kind == "context_generation":
+        return (f"{item.get('lg', '')}: saved {item.get('contexts_added', 0)} context(s), "
+                f"{item.get('mutators_added', 0)} runtime mutator(s)")
     if kind == "coverage_push_pending":
         return f"{item.get('lg', '')}: coverage exploration finished; background measurement pending"
     if kind == "finder_replaced":

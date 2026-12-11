@@ -1119,20 +1119,52 @@ def test_context_bootstrap_keeps_verification_priority(tmp_path):
     assert not run._periodic_frontier_ready()
 
 
-def test_context_bootstrap_fits_remaining_time_and_reserves_followup(tmp_path):
+def test_context_bootstrap_uses_completed_analysis_and_reserves_replay(tmp_path):
     from types import SimpleNamespace
     run, pool, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=120)
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(identity="test-context"))
     run._stage_budget = 300
     run._analysed_fns.add("parse")
-    run._deadline = time.monotonic() + 180
+    run._deadline = time.monotonic() + 130
     allowance = run._frontier_allowance()
-    assert 70 < allowance <= 75
+    assert 95 < allowance <= 100
     assert run._periodic_frontier_ready()
+    assert run._dispatch_bar() == 70
     run._session("breaker", system="coverage", task="inspect one blocker", session_budget=allowance)
     assert pool.budgets[-1] == ("breaker", allowance)
-    run._deadline = time.monotonic() + 130
+    run._deadline = time.monotonic() + 65
     assert not run._periodic_frontier_ready()
+
+
+def test_short_context_pass_runs_after_one_analysis(tmp_path, monkeypatch):
+    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
+    run._context_guidance = object()
+    run._stage_budget = 300
+    run._analysed_fns.add("finished")
+    run._deadline = time.monotonic() + 90
+    order = []
+    monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
+    def breaker(seconds):
+        order.append(("context", seconds))
+        run.stop_flag.set()
+    monkeypatch.setattr(run, "_breaker", breaker)
+    run._enqueue(2, run._finder, {"name": "waiting"})
+    run._schedule()
+    assert len(order) == 1 and order[0][0] == "context" and 55 < order[0][1] <= 60
+
+
+def test_context_pass_records_zero_result_and_requests_reusable_output(tmp_path):
+    from types import SimpleNamespace
+    run, pool, store = make(tmp_path)
+    run._context_guidance = SimpleNamespace(store=SimpleNamespace(
+        identity="test-context", summary=lambda: {"contexts": 0, "mutators": 0}))
+    run._breaker(session_budget=60)
+    assert "submit_mutator" in pool.prompts[-1][2] and "missing evidence" in pool.prompts[-1][2]
+    event = next(json.loads(line) for line in store.events.read_text().splitlines()
+                 if json.loads(line)["event"] == "context_generation")
+    assert event["contexts_added"] == event["mutators_added"] == 0
+    assert event["status"] == "completed"
 
 
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):

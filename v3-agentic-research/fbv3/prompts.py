@@ -671,6 +671,17 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 
 CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status")
 
+CONTEXT_BREAKER_TASK = """\
+
+This pass must try to deliver one reusable runtime context, not just a one-off
+seed. Start from read_seed_cov and one measured uncovered branch or function.
+Read its controlling source condition, submit_context with that measured seed,
+then submit_mutator with the cited input-to-condition trace. Submit early so
+the worker can execute it within this stage. Use guidance_status for feedback
+if time remains. If no defensible context or mutation is possible, explain the
+specific missing evidence in your final response; do not invent a condition.
+"""
+
 CONTEXT_GUIDANCE = """\
 
 Runtime context guidance is enabled. A background worker continuously tests

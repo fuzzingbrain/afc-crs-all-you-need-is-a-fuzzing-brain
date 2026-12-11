@@ -271,7 +271,18 @@ class DirectedRun:
 
     def _dispatch_bar(self) -> float:
         """The work loop keeps dispatching while *some* role can still start."""
-        return min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
+        normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
+        if (self._context_first_pass_pending() and self._analysed_fns
+                and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
+            return min(normal, BAR_FLOOR + self._context_replay_reserve())
+        return normal
+
+    def _context_first_pass_pending(self) -> bool:
+        return bool(self.cfg.breaker and self._context_guidance and not self._context_bootstrapped)
+
+    def _context_replay_reserve(self) -> float:
+        # Give the background worker time to notice and replay a late script.
+        return min(45.0, max(15.0, self.cfg.context_interval_s + 15.0))
 
     def _enough_time(self, role: str) -> bool:
         """Is there enough left for a session of this role to be worth starting?
@@ -1040,11 +1051,21 @@ class DirectedRun:
             before = self._coverage_best
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)")
+        context_before = self._context_guidance.store.summary() if self._context_guidance else None
+        if context_before is not None:
+            task += prompts.CONTEXT_BREAKER_TASK
         if session_budget is not None:
             task += f"\nThis coverage pass has at most {int(session_budget)} seconds. Choose one reachable frontier and submit useful seeds promptly."
         res = self._session("breaker", system=system, task=task, subject="breaker", session_budget=session_budget)
         self._record_seeds(res, "breaker")
         self._harvest_crashes(res)
+        if context_before is not None:
+            after = self._context_guidance.store.summary()
+            changes = {key + "_added": max(0, after[key] - context_before[key]) for key in ("contexts", "mutators")}
+            self.store.emit("context_generation", lg=self.lg.name, session=res.session_id,
+                            status=res.status, **changes)
+            logger.info("%s: context pass added %d context(s), %d mutator(s)", self.lg.name,
+                        changes["contexts_added"], changes["mutators_added"])
         self._breaker_runs += 1
         if session_budget is not None:
             with self._lock:
@@ -1096,9 +1117,8 @@ class DirectedRun:
         with self._lock:
             analysed = len(self._analysed_fns) - self._last_breaker_analysed
             plateau = time.monotonic() - self._last_coverage_gain
-        if (self._context_guidance and not self._context_bootstrapped and analysed >= 1
-                and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
-                and self._left() >= allowance + self._bar("finder")):
+        if (self._context_first_pass_pending() and analysed >= 1
+                and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return True
         return bool(interval and allowance >= BAR_FLOOR and analysed >= interval
                     and plateau >= max(60, self.cfg.coverage_interval_s)
@@ -1107,11 +1127,11 @@ class DirectedRun:
 
     def _frontier_allowance(self) -> float:
         allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
-        if self._context_guidance and not self._context_bootstrapped:
-            # A large project's initial coverage/review can leave less than a
-            # full 120-second slice. Fit its first context pass while still
-            # reserving one useful finder session and a small dispatch margin.
-            allowance = min(allowance, max(0.0, self._left() - self._bar("finder") - 5.0))
+        if self._context_first_pass_pending():
+            # One finder has already finished before this pass is eligible.
+            # Reserving another complete finder starved context generation in
+            # the real five-minute jsmn run. Reserve worker replay time instead.
+            allowance = min(allowance, max(0.0, self._left() - self._context_replay_reserve()))
         return allowance
 
     @staticmethod
@@ -1153,7 +1173,11 @@ class DirectedRun:
                 logger.warning("%s: task failed: %s", self.lg.name, fut.exception())
 
         try:
-            while self._left() > self._dispatch_bar():
+            while self._left() > self._dispatch_bar() or (
+                    self._context_first_pass_pending()
+                    and self._left() > BAR_FLOOR + self._context_replay_reserve()
+                    and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
+                    and any(not f.done() and role == "finder" for f, role in inflight_roles.items())):
                 bug_lane_idle = self._bugq.empty() and not any(
                     not f.done() and f not in breaker_futures for f in inflight)
                 periodic = bool(breaker_slots and self._frontier_ready() and not bug_lane_idle
