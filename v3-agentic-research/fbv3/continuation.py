@@ -30,6 +30,11 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             raise ConfigError("resume requires a finished run; stop the active scan first")
         data = json.loads(rows[0]["task"])
         original = Task.from_dict(data)
+        if original.language in ("java", "jvm"):
+            from fbv3.jvm.continuation import prepare as prepare_jvm
+            return prepare_jvm(root, rows[0], targets=targets, overrides=overrides, output=output,
+                duration=duration, budget=budget, mode=mode, backend=backend,
+                no_triage=no_triage, restart=restart)
         source = root / "shared/src"
         if not source.is_dir():
             raise ConfigError("the saved source snapshot is missing")
@@ -377,6 +382,13 @@ def command(args) -> int:
             task.integrate.base_image = task.builder_image
         task.runner_image = resolve_image(environment["runner"], task.runner_image,
             allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
+    if task.language in ("java", "jvm"):
+        from fbv3.jvm.runner import run
+        task.jvm.image = task.builder_image or task.jvm.image
+        summary = run(task, deadline=deadline)
+        print(report.render(summary))
+        print("\nrun directory: " + summary["run_dir"])
+        return 0 if summary["status"] == "completed" else 1
     check = preflight(task, deadline=deadline)
     print("preflight:\n" + check.text())
     if not check.ok:

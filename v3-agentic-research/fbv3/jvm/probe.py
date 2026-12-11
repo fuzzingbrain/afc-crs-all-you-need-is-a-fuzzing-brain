@@ -1,0 +1,62 @@
+"""Independently execute and measure a model-generated JVM input."""
+from __future__ import annotations
+
+import hashlib
+import time
+import shutil
+import uuid
+from pathlib import Path
+
+from fbv3.jvm.evidence import coverage_xml, digest, fault, save
+from fbv3.sandbox import docker
+
+
+def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
+    deadline = time.monotonic() + timeout
+    cfg = ctx["jvm"]
+    recipe = cfg["recipe"]
+    data = input_path.read_bytes()
+    if len(data) > 4 * 1024 * 1024:
+        raise ValueError("JVM probe inputs are limited to 4 MiB")
+    identity = hashlib.sha256(data).hexdigest()
+    root = Path(cfg["campaign"]) / "probes" / (identity[:16] + "-" + uuid.uuid4().hex[:8])
+    root.mkdir(parents=True)
+    (root / "input").write_bytes(data)
+    build = Path(cfg["build_out"])
+    args = ["/opt/jazzer/jazzer", "--cp=" + ":".join("/out/" + p for p in recipe["class_path"]),
+        "--target_class=" + recipe["target_class"],
+        "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
+        "--jvm_args=-Xmx" + str(cfg["heap_mb"]) + "m:-XX:-OmitStackTraceInFastThrow",
+        "--coverage_dump=/probe/coverage.exec", "--reproducer_path=/probe", "--keep_going=1",
+        "-artifact_prefix=/probe/", "-runs=1", "/input"]
+    def run(argv):
+        return docker.run_container(["docker", "run", "--rm", *docker.label_args(ctx.get("run_id", ""), "jvm-probe"),
+            "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none", "--entrypoint", argv[0],
+            *docker.resource_args(cfg["memory_mb"], cfg["cpus"]),
+            *docker.bind_mount(build, "/out", "ro"), *docker.bind_mount(root, "/probe"),
+            *docker.bind_mount(root / "input", "/input", "ro"), cfg["image"], *argv[1:]], timeout=max(1, deadline - time.monotonic()))
+    result = run(args)
+    output = result.stdout + result.stderr
+    (root / "execution.log").write_bytes(output)
+    finding = fault(output.decode(errors="replace"), recipe["target_class"])
+    value = {"input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
+             "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
+             "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}
+    if finding:
+        shutil.copyfile(root / "input", Path(cfg["campaign"]) / "crashes" / ("crash-" + identity))
+    elif result.returncode == 0:
+        shutil.copyfile(root / "input", Path(cfg["campaign"]) / "corpus" / identity)
+    if (root / "coverage.exec").is_file():
+        command = ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", "/probe/coverage.exec"]
+        for p in recipe["project_classes"]:
+            command += ["--classfiles", "/out/" + p]
+        cov = run([*command, "--xml", "/probe/coverage.xml"])
+        (root / "coverage.log").write_bytes(cov.stdout + cov.stderr)
+        if cov.returncode == 0 and (root / "coverage.xml").is_file():
+            measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]))
+            save(root / "coverage.json", measured)
+            value["coverage"] = {"counters": measured["counters"],
+                "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]]}
+    save(root / "witness.json", value)
+    value["witness"] = "/ws/" + str((root / "witness.json").relative_to(Path(ctx["ws_root"])))
+    return value

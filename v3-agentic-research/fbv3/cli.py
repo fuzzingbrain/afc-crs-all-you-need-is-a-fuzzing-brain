@@ -105,7 +105,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                    help="fetch this explicitly selected Git submodule at its pinned commit (repeatable)")
     g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
     g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
-    g.add_argument("--language", choices=("auto", "c", "c++"), default=None,
+    g.add_argument("--language", choices=("auto", "c", "c++", "java", "jvm"), default=None,
                    help="harness language (plain source scans detect it automatically)")
     g.add_argument("--name", help="a name for the run (default: the project)")
     g = p.add_argument_group("what to fuzz")
@@ -373,6 +373,12 @@ def cmd_run(args) -> int:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
     deadline = started + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
+    if task.language in ("java", "jvm"):
+        from fbv3.jvm.runner import run
+        summary = run(task, deadline=deadline)
+        print(report.render(summary))
+        print(f"\nrun directory: {summary['run_dir']}")
+        return 0 if summary["status"] == "completed" else 1
     pre = preflight(task, **({"deadline": deadline} if deadline is not None else {}))
     print("preflight:")
     print(pre.text())
@@ -392,6 +398,11 @@ def cmd_check(args) -> int:
     import time
 
     task = task_from_args(args)
+    if task.language in ("java", "jvm"):
+        from fbv3.jvm.runner import check
+        check(task)
+        print("JVM/Jazzer toolchain ready")
+        return 0
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     pre = preflight(task, build_image=not args.fast, **({"deadline": deadline} if deadline is not None else {}))
     print(f"task {task.name}: project {task.project}, stages {', '.join(task.stages)}")
@@ -528,7 +539,7 @@ def _triage(args, resources) -> int:
             task.limits.wall_time_seconds = _budget_seconds(args.budget)
         deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
         task.triage.enabled = True
-        source = run_dir / "shared/src"
+        source = run_dir / ("source" if task.language in ("java", "jvm") else "shared/src")
         if not source.is_dir():
             raise ConfigError(f"saved source tree is missing: {source}")
         task.output, task.source_dir = str(run_dir), str(source)

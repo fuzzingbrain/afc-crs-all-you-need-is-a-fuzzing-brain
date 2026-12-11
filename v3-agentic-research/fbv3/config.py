@@ -60,6 +60,7 @@ def map_task_paths(data: dict, convert) -> dict:
         fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir", "build_recipe", "harness_root"), ("harness_sources", "corpus_dirs"))
     fields_in(result.get("directed"), arrays=("corpus_dirs",))
     fields_in(result.get("integrate"), ("initial_build",))
+    fields_in(result.get("jvm"), ("initial_build", "initial_runtime"))
     fields_in(result.get("analysis"), ("initial_analysis",))
     fields_in(result.get("triage"), ("policy_dir", "security_proxy"))
     return result
@@ -87,7 +88,7 @@ ROLES = (
 STAGES = ("policy", "analysis", "integrate", "discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
-LANGUAGES = ("auto", "c", "c++")
+LANGUAGES = ("auto", "c", "c++", "java", "jvm")
 
 
 class ConfigError(ValueError):
@@ -329,6 +330,14 @@ class LimitsConfig:
 
 
 @dataclass
+class JvmConfig:
+    image: str = "fbv3-jazzer:0.30.0"
+    initial_build: str = ""
+    initial_runtime: str = ""
+    max_crashes: int = 20
+
+
+@dataclass
 class Task:
     name: str
     project: str
@@ -348,6 +357,7 @@ class Task:
     targets: list[Target] = field(default_factory=list)
     prebuilt: list[Prebuilt] = field(default_factory=list)
     integrate: IntegrateConfig = field(default_factory=IntegrateConfig)
+    jvm: JvmConfig = field(default_factory=JvmConfig)
     analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     harness: HarnessConfig = field(default_factory=HarnessConfig)
@@ -370,7 +380,7 @@ class Task:
             raise ConfigError("task must be a JSON object")
         data = dict(data)
         sub = {
-            "integrate": IntegrateConfig, "analysis": AnalysisConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
+            "integrate": IntegrateConfig, "jvm": JvmConfig, "analysis": AnalysisConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
             "directed": DirectedConfig, "triage": TriageConfig, "limits": LimitsConfig,
         }
         kw = {}
@@ -424,7 +434,11 @@ class Task:
         if bad:
             raise ConfigError(f"unknown stages {bad}; known {STAGES}")
         if self.language not in LANGUAGES:
-            raise ConfigError(f"language must be one of {LANGUAGES} (C/C++ only for now)")
+            raise ConfigError(f"language must be one of {LANGUAGES}")
+        if self.language in ("java", "jvm") and self.engine != "libfuzzer":
+            raise ConfigError("Jazzer uses libfuzzer; JVM targets do not support AFL")
+        if self.jvm.max_crashes < 1:
+            raise ConfigError("jvm.max_crashes must be positive")
         if self.engine not in ENGINES:
             raise ConfigError(f"engine must be one of {ENGINES}")
         if self.repository_url:

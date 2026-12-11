@@ -1,0 +1,119 @@
+"""Jazzer build contracts, JVM fault identities, and measured JaCoCo coverage."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path, PurePosixPath
+
+from fbv3.config import ConfigError
+from fbv3.files import atomic_text
+
+
+def save(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def relative(value: str) -> str:
+    p = PurePosixPath(value)
+    if not value or p.is_absolute() or any(x in ("..", ".") for x in p.parts) or any(c in value for c in '\\:*?"<>|') or any(ord(c) < 32 for c in value):
+        raise ConfigError(f"expected a relative JVM bundle path: {value!r}")
+    return str(p)
+
+
+def validate_recipe(value: dict) -> dict:
+    if not isinstance(value, dict):
+        raise ConfigError("JVM build recipe must be a JSON object")
+    for key in ("build_sh", "target_class", "harness_path", "harness_code"):
+        if not isinstance(value.get(key), str) or not value[key].strip():
+            raise ConfigError("missing JVM build field: " + key)
+    if not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", value["target_class"], re.ASCII):
+        raise ConfigError("invalid JVM target_class")
+    relative(value["harness_path"])
+    for key in ("class_path", "project_classes"):
+        if not isinstance(value.get(key), list) or not value[key]:
+            raise ConfigError("JVM build needs " + key)
+        for item in value[key]:
+            if not isinstance(item, str):
+                raise ConfigError(key + " must contain relative paths")
+            relative(item)
+    patterns = value.get("instrumentation_includes")
+    if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
+        raise ConfigError("JVM build needs explicit instrumentation_includes")
+    return value
+
+
+def bundle_manifest(root: Path) -> dict[str, str]:
+    result = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_symlink():
+            raise ConfigError("JVM runtime bundles must not contain symlinks: " + str(p))
+        if p.is_file():
+            result[p.relative_to(root).as_posix()] = digest(p)
+    return result
+
+
+def contains_class(path: Path, name: str) -> bool:
+    member = name.replace(".", "/") + ".class"
+    if path.is_dir():
+        return (path / member).is_file()
+    if path.is_file() and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            return member in archive.namelist()
+    return False
+
+
+_EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Caused by:)\s*([\w.$]+)(?::[^\n]*)?", re.M)
+_FRAME = re.compile(r"^\s*at\s+(?:[\w.]+/)?([\w.$<>]+)\(([^():]+\.java):(\d+)\)", re.M)
+
+
+def fault(output: str, target_class: str = "") -> dict | None:
+    matches = list(_EXCEPTION.finditer(output))
+    if not matches:
+        return None
+    kind = matches[-1].group(1)
+    frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
+    project = [f for f in frames if not f[0].startswith(("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + "."))]
+    located = project or frames
+    chosen = located[:3]
+    if not chosen:
+        return None
+    from fbv3.fuzz.signature import CrashSignature
+    signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
+    return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
+            "signature_short": signature.short}
+
+
+def coverage_xml(path: Path, source: Path) -> dict:
+    """Only count classes whose Java source exists in the frozen project."""
+    roots = {}
+    for p in source.rglob("*.java"):
+        if ".git" not in p.parts:
+            roots.setdefault(p.name, []).append(p.relative_to(source).as_posix())
+    classes, methods = [], []
+    totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
+    for package in ET.parse(path).getroot().iter("package"):
+        for cls in package.findall("class"):
+            suffix = "/".join(filter(None, (package.get("name", ""), cls.get("sourcefilename", ""))))
+            matches = [p for p in roots.get(cls.get("sourcefilename", ""), []) if p == suffix or p.endswith("/" + suffix)]
+            if len(matches) != 1:
+                continue
+            counters = {c.get("type"): (int(c.get("covered", "0")), int(c.get("missed", "0"))) for c in cls.findall("counter")}
+            for key, dest in totals.items():
+                covered, missed = counters.get(key, (0, 0))
+                dest["covered"] += covered
+                dest["total"] += covered + missed
+            classes.append(cls.get("name"))
+            for m in cls.findall("method"):
+                counts = {c.get("type"): int(c.get("covered", "0")) for c in m.findall("counter")}
+                methods.append({"name": cls.get("name", "").replace("/", ".") + "." + m.get("name", "") + m.get("desc", ""),
+                                "file": matches[0], "line": int(m.get("line", "0")), "covered": counts.get("METHOD", 0) > 0})
+    return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals, "methods": methods}

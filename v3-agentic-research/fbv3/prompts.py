@@ -954,6 +954,14 @@ root cause and affected operation, not just the sanitizer class or similar title
 Use null when the available evidence cannot establish whether they are the same.
 An existing public report does not mean a maintainer has accepted its claim.
 """ + "\n" + ws_text(binary)
+    if evidence.get("language") in ("java", "jvm"):
+        system += ("\nThis is a JVM/Jazzer target. The toolchain provides JDK 21 and Maven. "
+                   "For production reproduction, compile the unchanged Java sources with javac -g "
+                   "or the project's build system and call its supported API from a standalone Java main. "
+                   "Use verify_reproducer with Java application source and build/run scripts. "
+                   "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
+                   "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "
+                   "establish the actual operation and its consequence in production; the hook's exception alone is insufficient.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 

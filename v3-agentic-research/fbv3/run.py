@@ -114,10 +114,12 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
             for _, directories, files in os.walk(p):
                 remaining_timeout(1, deadline)
                 directories[:] = [name for name in directories if name != ".git"]
-                n += sum(Path(name).suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx") for name in files)
+                suffixes = ((".java", ".kt", ".scala") if task.language in ("java", "jvm") else
+                            (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"))
+                n += sum(Path(name).suffix.lower() in suffixes for name in files)
             if n == 0 and "integrate" in task.stages:
-                raise PreflightError(f"{p} holds no C/C++ source or header files")
-            return f"{p} ({n} C/C++ source/header files)"
+                raise PreflightError(f"{p} holds no {task.language} source files")
+            return f"{p} ({n} source/header files)"
 
         check("source tree", tree_ok)
     if not triage_only and task.integrate.initial_build and "integrate" in task.stages:

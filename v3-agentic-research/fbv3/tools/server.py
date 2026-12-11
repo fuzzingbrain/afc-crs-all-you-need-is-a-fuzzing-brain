@@ -1130,7 +1130,7 @@ def submit_program_analysis(analysis: dict) -> dict:
     from fbv3.program_analysis import validate
     try:
         value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)),
-                         require_public_contract=True)
+                         require_public_contract=True, language=CTX.get("language", "c"))
     except (ValueError, TypeError, OSError) as exc:
         return {"ok": False, "error": str(exc),
                 "retry": "Submit the entire corrected analysis object, including all previously supplied fields.",
@@ -1429,12 +1429,71 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
     return {"ok": True, "recorded": True}
 
 
+@recorded
+def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harness_code: str,
+                     class_path: list[str], project_classes: list[str],
+                     instrumentation_includes: list[str], notes: str = "") -> dict:
+    """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
+
+    The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
+    JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
+    """
+    from fbv3.jvm.evidence import validate_recipe, save
+    value = validate_recipe(dict(build_sh=build_sh, target_class=target_class,
+        harness_path=harness_path, harness_code=harness_code, class_path=class_path,
+        project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes))
+    save(_out() / "jvm-build.json", value)
+    return {"ok": True, "recorded": True}
+
+
+@recorded
+def submit_jvm_review(approved: bool, evidence: str, citations: list[str]) -> dict:
+    """Record an independent, source-cited JVM harness review."""
+    if not evidence.strip() or not citations:
+        raise ValueError("JVM review needs evidence and source citations")
+    from fbv3.program_analysis import _citation
+    citations = [_citation(_ws_root() / "src", c)[0] for c in citations]
+    from fbv3.jvm.evidence import save
+    save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations))
+    return {"ok": True, "recorded": True}
+
+
+@recorded
+def jvm_probe(input_path: str = "", generator_code: str = "") -> dict:
+    """Execute one saved/generated input with Jazzer and return its retained fault and measured JVM coverage."""
+    from fbv3.jvm.probe import execute
+    resolved, error = _resolve_input(input_path, generator_code, "jvm-probe")
+    if error:
+        return {"ok": False, "error": error}
+    return execute(CTX, _to_host(resolved), _tool_timeout(180))
+
+
+@recorded
+def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: str,
+                          citations: list[str], remaining: str = "") -> dict:
+    """Finish a source-cited JVM method assessment; complete requires no remaining work."""
+    from fbv3.program_analysis import _citation
+    from fbv3.jvm.evidence import save
+    if not evidence.strip() or not citations or (status == "complete" and remaining.strip()):
+        return {"ok": False, "error": "assessment needs evidence, citations, and an honest completion status"}
+    try:
+        checked = [_citation(_ws_root() / "src", c)[0] for c in citations]
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    assigned = (CTX.get("function") or {}).get("file", "").removeprefix("/src/")
+    if assigned and not any(c.rsplit(":", 1)[0] == assigned for c in checked):
+        return {"ok": False, "error": "cite the assigned method's source file"}
+    save(_out() / "finder_assessment.json", dict(status=status, evidence=evidence, citations=checked, remaining=remaining))
+    return {"ok": True, "recorded": True}
+
+
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
-    submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage)}
+    submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
+    submit_jvm_build, submit_jvm_review, jvm_probe, submit_jvm_assessment)}
 
 
 def main() -> None:

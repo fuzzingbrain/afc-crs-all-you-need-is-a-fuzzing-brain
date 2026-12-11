@@ -1083,7 +1083,7 @@ class TriageStage:
             replay_log = ws.path("state") / f"{fid}-sanitizer.log"
             atomic_text(replay_log, output)
             agent_crash = {key: value for key, value in expected.items() if key != "output_tail"}
-            evidence = {"crash": agent_crash, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
+            evidence = {"crash": agent_crash, "language": self.task.language, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + name for name in lg.harness_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
             if previous_dir is not None:

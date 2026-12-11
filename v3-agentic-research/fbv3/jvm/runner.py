@@ -1,0 +1,593 @@
+"""Source-to-report JVM scans using the existing FBv3 task and agent interfaces."""
+from __future__ import annotations
+
+import json
+import logging
+import hashlib
+import shlex
+import shutil
+import signal
+import time
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+
+from fbv3 import report
+from fbv3.budget import remaining_timeout
+from fbv3.config import ConfigError, Target, Task
+from fbv3.files import atomic_text, output_space
+from fbv3.jvm.evidence import bundle_manifest, contains_class, coverage_xml, digest, fault, save, validate_recipe
+from fbv3.provenance import record_source, runtime_info, source_fingerprint
+from fbv3.runtime.pool import AgentPool
+from fbv3.sandbox import docker
+from fbv3.sandbox.workspace import Workspace
+from fbv3.source import checkout_repository, snapshot_source
+from fbv3.store import Store
+
+log = logging.getLogger(__name__)
+
+
+def check(task: Task, *, deadline=None) -> str:
+    if task.prebuilt or not (task.source_dir or task.repository_url):
+        raise ConfigError("JVM scans currently require a source directory or HTTPS repository")
+    if task.engine != "libfuzzer":
+        raise ConfigError("Jazzer requires engine=libfuzzer")
+    if task.source_dir and not Path(task.source_dir).is_dir():
+        raise ConfigError("JVM source directory is missing: " + task.source_dir)
+    for directory in task.directed.corpus_dirs:
+        if not Path(directory).is_dir():
+            raise ConfigError("seed corpus directory is missing: " + directory)
+    if not docker.image_exists(task.jvm.image):
+        raise ConfigError(f"missing JVM toolchain {task.jvm.image}; build docker/jazzer.Dockerfile or set jvm.image")
+    result = docker.run(["docker", "image", "inspect", "--format", "{{.Id}}", task.jvm.image], timeout=30)
+    if result.returncode:
+        raise ConfigError("cannot resolve JVM toolchain image")
+    needs_agents = (task.directed.mode != "baseline" or task.harness.review or task.triage.enabled
+                    or not (task.jvm.initial_build or task.integrate.initial_build))
+    if needs_agents:
+        from fbv3.run import _backends
+        failures = [f"{backend}: {detail}" for backend, good, detail in _backends(task, deadline=deadline) if not good]
+        if failures:
+            raise ConfigError("JVM model preflight failed: " + "; ".join(failures))
+    return result.stdout.decode().strip()
+
+
+class Campaign:
+    def __init__(self, task, root, image, deadline):
+        self.task, self.root, self.image, self.deadline = task, root, image, deadline
+        self.store = Store(root)
+        self.run_id = self.store.start_run(task.name, task.to_dict())
+        self.pool = AgentPool(task.agents, self.store)
+        self.pool.deadline = deadline
+        self.ws = Workspace(root / "shared", run_id=self.run_id, deadline=deadline).layout()
+        self.source = root / "source"
+        self.groups = []
+        self.jvm_ctx = {}
+        self.analysis = {}
+        self.exploration = {"status": "pending", "assessments": [], "hypotheses": []}
+        self.stop_reason = ""
+        self.pool.on_refusal = lambda: docker.kill_run_containers(self.run_id)
+
+    def timeout(self, seconds):
+        return remaining_timeout(seconds, self.deadline, self.pool.stopped)
+
+    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp"):
+        cmd = ["docker", "run", "--rm",
+               *docker.label_args(self.run_id, "jvm"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
+               "--entrypoint", argv[0], "-w", workdir,
+               *docker.resource_args(memory or self.task.directed.fuzzer_memory_mb,
+                                     cpus or self.task.directed.fuzzer_cpus),
+               *([] if network else ["--network", "none"])]
+        for host, guest, mode in mounts:
+            cmd += docker.bind_mount(host, guest, mode or "rw")
+        return docker.run_container([*cmd, self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
+
+    def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None):
+        result = self.pool.run(role, scope="jvm", subject=subject,
+            system="You are working on an authorized JVM fuzzing project. Read the actual frozen source. "
+                   "Never modify upstream source, invent a bug, or present an untested claim as established. "
+                   "Use only the exposed tools and submit your result through the requested tool.",
+            task=prompt, tools=tools, ctx={"container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
+                "language": "jvm", **self.jvm_ctx, **(ctx or {})},
+            session_root=self.ws.path("sessions"), deadline=deadline or self.deadline)
+        if not result.ok:
+            raise RuntimeError(f"{role} session {result.status}: {result.error}")
+        return Path(result.session_dir) / "out"
+
+    def analyze(self):
+        prompt = (f"Read the actual JVM project under /src/{self.task.project}. Submit_program_analysis with overview, "
+            "build_notes, components [{name,responsibility,citations}], input_surfaces "
+            "[{name,input,trust_boundary,citations}], existing_fuzzers, and ranked candidates. Each candidate needs "
+            "function (fully qualified Java class.method), description, input, call_path, prerequisites, "
+            "selection_reason, citations, and public_contract {description,citations}. Cite actual /src/...:line "
+            "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
+            "and existing tests. Include only supported public APIs as entry points. "
+            f"Requested entries: {[t.function for t in self.task.targets]}.")
+        prior = Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None
+        if prior and prior.is_file() and self.task.jvm.initial_runtime and self.task.analysis.reuse_completed_analysis:
+            from fbv3.program_analysis import validate
+            self.analysis = validate(json.loads(prior.read_text())["analysis"], self.ws.path("src"),
+                self.task.analysis.max_candidates, require_public_contract=True, language="jvm")
+            self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
+        else:
+            out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis")
+            self.analysis = json.loads((out / "program_analysis.json").read_text())
+        if not self.task.targets:
+            self.task.targets = [Target(function=c["function"], description=c["description"])
+                                 for c in self.analysis["candidates"][:self.task.discovery.max_targets]]
+        value = {"status": "completed", "analysis": self.analysis,
+                 "selection": {"selected": [t.function for t in self.task.targets]}}
+        save(self.root / "results/program/analysis.json", value)
+        save(self.root / "results/program/selection.json", value["selection"])
+        return value
+
+    def continue_analysis(self, runtime_hash):
+        if not self.task.parent_run_dir or not self.task.jvm.initial_runtime:
+            return []
+        from fbv3.continuation import import_pending
+        from fbv3.directed.loop import LogicGroup
+        import_pending(self.task, self.store, [LogicGroup("jvm", "fbv3-jvm", self.root / "lg/jvm/out/address")],
+                       deadline=self.deadline, stopped=self.pool.stopped)
+        path = Path(self.task.parent_run_dir) / "results/jvm-analysis.json"
+        if path.is_file() and self.task.directed.reuse_completed_analysis:
+            previous = json.loads(path.read_text())
+            if previous.get("runtime_sha256") == runtime_hash:
+                self.exploration["assessments"] = [x for x in previous.get("assessments", []) if x.get("status") == "complete"]
+                self.exploration["reused_assessments"] = len(self.exploration["assessments"])
+        return self.store.vhs("jvm")
+
+    def verify_hypothesis(self, vid, vh, function, deadline):
+        def available():
+            return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
+        if not available() or vh["finder_score"] < self.task.directed.verify_threshold:
+            return
+        self.store.move_vh(vid, "verifying")
+        verified = self.session("verifier", "Independently verify this JVM hypothesis against the actual source. "
+            "Use jvm_probe to seek a real failure and measure reachability. Submit_verdict; a Java exception "
+            "alone is not proof of security impact.\n" + json.dumps(vh),
+            ("exec", "jvm_probe", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid}, deadline=deadline)
+        verdict = json.loads((verified / "verdict.json").read_text())
+        self.store.update_vh(vid, **{k: verdict[k] for k in ("score", "evidence", "verification_notes", "poc_guidance") if k in verdict})
+        if verdict.get("score", 0) < self.task.directed.poc_threshold:
+            self.store.move_vh(vid, "rejected", reason="independent verifier score below PoC threshold")
+            return
+        self.store.move_vh(vid, "pending_poc")
+        if not available():
+            return
+        self.store.move_vh(vid, "generating_poc")
+        self.session("poc", "Produce and independently execute an input for this verified JVM hypothesis. "
+            "Use jvm_probe so actual crashing bytes and execution evidence are retained. Submit_report "
+            "with the observed result; preserve a failed reproduction honestly.\n" + json.dumps({"hypothesis": vh, "verdict": verdict}),
+            ("exec", "jvm_probe", "create_seed", "submit_report"), vid,
+            ctx={"function": function, "vh_id": vid}, deadline=deadline)
+        # Only the later independent stable replay may upgrade this to poc_generated.
+        self.store.move_vh(vid, "poc_failed", reason="awaiting independently stable JVM crash replay")
+
+    def generate(self, previous=""):
+        prompt = (f"Inspect /src/{self.task.project}. Select a public input-processing API and submit_jvm_build. "
+            "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
+            "Catch only documented expected input-validation exceptions. Do not swallow unexpected exceptions. "
+            "Use genuine APIs and API preconditions. Keep the target source unchanged. The build receives "
+            "SRC=/work/project (writable copy), HARNESS=/harness (your separate harness tree), OUT=/out, "
+            "and JAZZER_HOME=/opt/jazzer. Its working directory is $SRC. "
+            "Compile project classes from this checkout with debug line information. Put every runtime dependency "
+            "in $OUT; class_path and project_classes must list exact relative paths there, without wildcards. "
+            "Use authentic project dependencies. Never replace missing dependencies with handwritten stubs, "
+            "mock classes, or edited library sources. If a dependency is unavailable, report that build failure. "
+            "project_classes must contain only the upstream project's compiled classes/jars. "
+            "Compile the harness into a separate output directory or jar; it must not appear in project_classes. "
+            "Use explicit instrumentation_includes for the project package. "
+            "The image has JDK 21, javac, Maven and /opt/jazzer/jazzer_standalone.jar. "
+            f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
+            f"Requested entries: {[t.function for t in self.task.targets]}. "
+            "Source analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
+        return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
+
+    def build(self, recipe, number):
+        directory = self.root / "builds" / str(number)
+        if self.task.jvm.initial_runtime:
+            old = Path(self.task.jvm.initial_runtime)
+            saved = json.loads((old / "jvm-runtime.json").read_text())
+            if (saved["recipe"] != recipe or saved["image"] != self.image or
+                    saved["source_sha256"] != source_fingerprint(self.source, deadline=self.deadline) or
+                    saved["files"] != bundle_manifest(old / "out/address")):
+                raise ConfigError("saved JVM runtime does not match its recipe, source, image, or hashes")
+            directory.mkdir(parents=True)
+            shutil.copytree(old / "out/address", directory / "out")
+            shutil.copytree(old / "harness", directory / "harness")
+            shutil.copy2(old / "build.sh", directory / "build.sh")
+            save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": saved["files"]})
+            return directory
+        work, out, harness = directory / "work", directory / "out", directory / "harness"
+        work.mkdir(parents=True)
+        out.mkdir()
+        harness.mkdir()
+        snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
+        hp = harness / recipe["harness_path"]
+        hp.parent.mkdir(parents=True, exist_ok=True)
+        hp.write_text(recipe["harness_code"], encoding="utf-8")
+        script = directory / "build.sh"
+        script.write_text("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\ncd \"$SRC\"\n" + recipe["build_sh"] + "\n")
+        # Hash original Java sources independently; build products may be added,
+        # but the recipe must not patch the code being evaluated.
+        originals = {p.relative_to(self.source).as_posix(): digest(p) for p in self.source.rglob("*")
+                     if p.is_file() and ".git" not in p.parts}
+        result = self.container(["bash", "/build.sh"], [(work, "/work", ""), (out, "/out", ""),
+            (harness, "/harness", "ro"), (script, "/build.sh", "ro")], timeout=self.task.integrate.build_timeout_s,
+            network=self.task.integrate.allow_network, memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+        (directory / "build.log").write_bytes(result.stdout + result.stderr)
+        if result.returncode:
+            raise RuntimeError("JVM build failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-10000:])
+        for relative, expected in originals.items():
+            p = work / "project" / relative
+            if not p.is_file() or digest(p) != expected:
+                raise RuntimeError("build modified upstream source: " + relative)
+        for value in [*recipe["class_path"], *recipe["project_classes"]]:
+            path = out / value
+            if not path.exists() or not path.resolve().is_relative_to(out.resolve()):
+                raise RuntimeError("missing or escaping JVM build output: " + value)
+        if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
+            raise RuntimeError("project_classes must exclude the generated harness; compile it separately")
+        if not any(contains_class(out / p, recipe["target_class"]) for p in recipe["class_path"]):
+            raise RuntimeError("the submitted target_class was not compiled")
+        launcher = out / "fbv3-jvm"
+        if launcher.exists():
+            raise RuntimeError("build output reserves the name fbv3-jvm")
+        cp = ":".join('"$here"/' + shlex.quote(p) for p in recipe["class_path"])
+        # Relative classpaths keep the same runtime usable at /out and /ws/out/address.
+        launcher.write_text('#!/bin/bash\nset -euo pipefail\nhere="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
+            'classpath=' + cp + '\nexec /opt/jazzer/jazzer --cp="$classpath" ' + shlex.join([
+                "--target_class=" + recipe["target_class"],
+                "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
+                "--jvm_args=-Xmx" + str(max(128, int(self.task.directed.rss_limit_mb * .65))) + "m:-XX:-OmitStackTraceInFastThrow"])
+            + ' "$@"\n')
+        launcher.chmod(0o755)
+        save(out / "fbv3-jvm.runtime.json", {"format": "fbv3-runtime-v1", "files": list(dict.fromkeys(recipe["class_path"]))})
+        manifest = bundle_manifest(out)
+        if not manifest:
+            raise RuntimeError("JVM build produced no runtime files")
+        save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": manifest})
+        return directory
+
+    def jazzer(self, recipe):
+        heap = max(128, int(self.task.directed.rss_limit_mb * .65))
+        return ["/opt/jazzer/jazzer", "--cp=" + ":".join("/out/" + p for p in recipe["class_path"]),
+                "--target_class=" + recipe["target_class"],
+                "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
+                f"--jvm_args=-Xmx{heap}m:-XX:-OmitStackTraceInFastThrow", "-use_value_profile=1"]
+
+    def execute(self, recipe, build, campaign, args, logname, timeout):
+        result = self.container([*self.jazzer(recipe), *args], [(build / "out", "/out", "ro"),
+            (campaign, "/campaign", "")], timeout=timeout, workdir="/campaign")
+        (campaign / logname).write_bytes(result.stdout + result.stderr)
+        return result
+
+    def coverage(self, recipe, build, campaign, label):
+        result = self.execute(recipe, build, campaign,
+            ["--coverage_dump=/campaign/" + label + ".exec", "--keep_going=0", "-runs=0",
+             "--reproducer_path=/campaign/reproducers", "-artifact_prefix=/campaign/crashes/",
+             "/campaign/corpus"], label + ".log", 180)
+        if result.returncode or not (campaign / (label + ".exec")).is_file():
+            raise RuntimeError("Jazzer coverage replay failed: " + (result.stdout + result.stderr).decode(errors="replace")[-2000:])
+        args = ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", "/campaign/" + label + ".exec"]
+        for p in recipe["project_classes"]:
+            args += ["--classfiles", "/out/" + p]
+        args += ["--xml", "/campaign/" + label + ".xml"]
+        result = self.container(args, [(build / "out", "/out", "ro"), (campaign, "/campaign", "")], timeout=120)
+        (campaign / (label + "-jacoco.log")).write_bytes(result.stdout + result.stderr)
+        if result.returncode:
+            raise RuntimeError("JaCoCo report failed")
+        value = coverage_xml(campaign / (label + ".xml"), self.source)
+        save(campaign / (label + ".json"), value)
+        if value["counters"]["METHOD"]["covered"] == 0:
+            raise RuntimeError("Jazzer did not demonstrate coverage of upstream project methods")
+        return value
+
+    def review(self, recipe, build):
+        visible = self.ws.path("jvm-review.json")
+        save(visible, {"recipe": recipe, "build": str(build), "source": "/src/" + self.task.project})
+        path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
+            ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
+            "of documented exceptions, and whether failures would represent project defects. "
+            "Submit_jvm_review with file:line citations. Reject invalid harnesses.", ("exec", "submit_jvm_review"), "harness-review") / "jvm-review.json"
+        value = json.loads(path.read_text())
+        save(build / "review.json", value)
+        if value.get("approved") is not True:
+            raise RuntimeError("JVM harness review rejected: " + value.get("evidence", ""))
+
+    def explore(self, recipe, build, campaign, before, deadline):
+        """Use measured JVM methods to drive source analysis, verification, and inputs."""
+        runtime = json.loads((self.root / "lg/jvm/jvm-runtime.json").read_text())
+        runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+        self.jvm_ctx = {"seed_corpus": str(campaign / "corpus"), "jvm": {
+            "recipe": recipe, "image": self.image, "build_out": str(build / "out"), "campaign": str(campaign),
+            "source": str(self.source), "runtime_sha256": runtime_hash,
+            "heap_mb": max(128, int(self.task.directed.rss_limit_mb * .65)),
+            "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
+        methods = sorted(before["methods"], key=lambda m: (m["covered"], m["file"], m["line"], m["name"]))
+        limit = self.task.directed.max_functions or len(methods)
+        pending = self.continue_analysis(runtime_hash)
+        completed = {x["function"]["name"] for x in self.exploration["assessments"]}
+        self.exploration.update(status="running", queued=len(methods), runtime_sha256=runtime_hash)
+        state = self.root / "results/jvm-analysis.json"
+        save(state, self.exploration)
+        def available():
+            return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
+        try:
+            for vh in pending:
+                if not available():
+                    break
+                self.exploration["hypotheses"].append(vh["id"])
+                self.verify_hypothesis(vh["id"], vh, {"name": vh["function_name"], "file": vh["function_file"]}, deadline)
+            if available():
+                self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
+                    ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
+                    "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
+                    "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
+                    ("exec", "create_seed", "jvm_probe", "submit_report"), "seeds", deadline=deadline)
+                self.exploration["seed_session_completed"] = True
+            selected = [m for m in methods if m["name"] not in completed][:limit]
+            for method in selected:
+                if not available():
+                    break
+                function = {**method, "file": self.task.project + "/" + method["file"],
+                            "start_line": method["line"], "end_line": method["line"]}
+                prompt = ("Analyze this measured JVM method for security-relevant defects: " + json.dumps(function) +
+                    ". Read its full implementation and callers under /src/" + self.task.project +
+                    ". Distinguish documented parse rejection from a defect. Examine relevant security sinks, "
+                    "resource limits, properties, and actual public reachability. Use jvm_probe for real execution "
+                    "and coverage evidence. Submit_vh for concrete hypotheses, then submit_jvm_assessment with "
+                    "source citations and an honest completion status. Harness:\n" + recipe["harness_code"])
+                out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment"),
+                                   method["name"], ctx={"function": function}, deadline=deadline)
+                assessment = json.loads((out / "finder_assessment.json").read_text())
+                self.exploration["assessments"].append({"function": function, **assessment})
+                vhs = out / "vhs.jsonl"
+                for line in vhs.read_text().splitlines() if vhs.exists() else []:
+                    vh = json.loads(line)
+                    if vh["function_name"] != method["name"]:
+                        vh["function_name"] = method["name"]
+                    vid = self.store.create_vh("jvm", **vh)
+                    self.exploration["hypotheses"].append(vid)
+                    save(state, self.exploration)
+                    self.verify_hypothesis(vid, vh, function, deadline)
+                save(state, self.exploration)
+            done = {x["function"]["name"] for x in self.exploration["assessments"] if x["status"] == "complete"}
+            self.exploration["status"] = "completed" if all(m["name"] in done for m in methods) else "budget_exhausted"
+        except (RuntimeError, FileNotFoundError) as exc:
+            self.exploration.update(status="incomplete", reason=str(exc))
+        finally:
+            save(state, self.exploration)
+
+    def replay(self, recipe, build, campaign):
+        records = []
+        witnesses = {}
+        for p in (campaign / "probes").glob("*/witness.json"):
+            witness = json.loads(p.read_text())
+            if witness.get("vh_id") and witness.get("fault"):
+                witnesses.setdefault(witness["input_sha256"], []).append(witness)
+        for art in sorted((campaign / "crashes").glob("crash-*"))[:self.task.jvm.max_crashes]:
+            identity = digest(art)
+            logs, faults = [], []
+            for index in range(self.task.triage.replay_attempts):
+                name = f"replay-{identity[:16]}-{index}.log"
+                result = self.execute(recipe, build, campaign, ["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name, self.task.triage.reproduce_timeout_s)
+                logs.append({"path": name, "sha256": digest(campaign / name), "exit_code": result.returncode})
+                faults.append(fault((result.stdout + result.stderr).decode(errors="replace"), recipe["target_class"]))
+            stable = bool(faults[0]) and all(f and f["signature"] == faults[0]["signature"] for f in faults)
+            item = {"input": str(art.relative_to(self.root)), "input_sha256": identity,
+                    "stable_replay": stable, "replays": logs, "fault": faults[0],
+                    "status": "needs_review" if stable else "not_reproduced", "reportable": False,
+                    "blockers": ["independent production reproduction", "security impact", "upstream status"]}
+            records.append(item)
+            if stable:
+                f = faults[0]
+                matched = [w for w in witnesses.get(identity, []) if w["fault"]["signature"] == f["signature"]]
+                crash_id, _ = self.store.add_crash("jvm", f["signature"], f["signature_short"], crash_class=f["class"],
+                    source="jazzer", artifact=str(art), top_frames=f["frames"],
+                    vh_id=matched[0]["vh_id"] if matched else "",
+                    output_tail=(campaign / logs[0]["path"]).read_text(errors="replace"))
+                for w in matched:
+                    self.store.update_vh(w["vh_id"], crash_id=crash_id, poc_status="crash")
+                    self.store.move_vh(w["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
+        save(campaign / "findings.json", records)
+        return records
+
+    def run(self):
+        start = time.monotonic()
+        stages, reason, status = [], "", "incomplete"
+        def stage(name):
+            if name not in stages:
+                stages.append(name)
+                self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                              (json.dumps({"stages": stages, "logic_groups": self.groups}),))
+                self.store.emit("stage_started", stage=name)
+        from fbv3.files import RunStorageGuard
+        from fbv3.progress import Publisher
+        from fbv3.runtime.process import identity
+        import os
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('orchestrator_process',?)",
+                      (json.dumps(identity(os.getpid())),))
+        if self.task.parent_run_id:
+            self.store.emit("continued_from", parent_run_id=self.task.parent_run_id)
+        if self.deadline is not None:
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('deadline_at',?)",
+                          (str(time.time() + max(0, self.deadline - time.monotonic())),))
+        def stop(reason):
+            self.stop_reason = self.stop_reason or reason
+            self.pool.stopped.set()
+        handlers = {}
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                handlers[sig] = signal.signal(sig, lambda signum, frame: stop("interrupted"))
+            except ValueError:
+                pass
+        storage = RunStorageGuard(self.root, stop)
+        progress = Publisher(self.root).start()
+        try:
+            storage.start()
+            if storage.reason:
+                raise RuntimeError(storage.reason)
+            save(self.root / "task.json", self.task.to_dict())
+            save(self.root / "results/tool.json", runtime_info())
+            from fbv3.triage import _image_ref
+            pinned = _image_ref(self.image, deadline=self.deadline)
+            save(self.root / "results/runtime-environment.json", {"format": "fbv3-runtime-environment-v1",
+                "complete": bool(pinned.get("id")), "toolchain": pinned, "runner": pinned})
+            if self.task.repository_url and not self.task.source_dir:
+                checkout_repository(self.task.repository_url, self.task.revision, self.source,
+                    submodules=self.task.repository_submodules, deadline=self.deadline, stopped=self.pool.stopped)
+            else:
+                snapshot_source(Path(self.task.source_dir), self.source, exclude=(self.root,), deadline=self.deadline, stopped=self.pool.stopped)
+            record_source(self.root, self.source, requested_revision=self.task.revision, deadline=self.deadline)
+            source_hash = source_fingerprint(self.source, deadline=self.deadline)
+            self.ws.copy_source(self.source, self.task.project)
+            self.ws.start(self.image, memory_mb=self.task.limits.ws_memory_mb,
+                          cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
+            if self.task.directed.mode != "baseline":
+                stage("analysis")
+                self.analyze()
+                save(self.root / "task.json", self.task.to_dict())
+                self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(self.task.to_dict()), self.run_id))
+            initial = self.task.jvm.initial_build or self.task.integrate.initial_build
+            stage("integrate")
+            recipe = validate_recipe(json.loads(Path(initial).read_text())) if initial else None
+            feedback = ""
+            for number in range(1, self.task.integrate.max_rounds + 1):
+                if recipe is None:
+                    recipe = self.generate(feedback)
+                save(self.root / "recipes" / f"{number}.json", recipe)
+                try:
+                    build = self.build(recipe, number)
+                    campaign = self.ws.path("fuzz/jvm/" + str(number))
+                    for part in ("corpus", "crashes", "reproducers"):
+                        (campaign / part).mkdir(parents=True, exist_ok=True)
+                    for directory in self.task.directed.corpus_dirs:
+                        for p in Path(directory).rglob("*"):
+                            if p.is_file() and not p.is_symlink():
+                                shutil.copyfile(p, campaign / "corpus" / digest(p))
+                    if not any((campaign / "corpus").iterdir()):
+                        (campaign / "corpus" / "empty").write_bytes(b"")
+                        (campaign / "corpus" / "ascii").write_bytes(b"{}")
+                    before = self.coverage(recipe, build, campaign, "coverage-before")
+                    stage("harness")
+                    if self.task.harness.review:
+                        self.review(recipe, build)
+                    break
+                except (RuntimeError, ConfigError) as exc:
+                    feedback = "Previous recipe and measured failure:\n" + json.dumps(recipe) + "\n" + str(exc)
+                    self.store.emit("jvm_build_rejected", round=number, reason=str(exc)[-3000:])
+                    if number == self.task.integrate.max_rounds or initial:
+                        raise
+                    recipe = None
+            from fbv3.sandbox.workspace import copy_runtime_bundle
+            from fbv3.directed.loop import LogicGroup
+            group_root = self.root / "lg/jvm"
+            copy_runtime_bundle(build / "out", group_root / "out/address", "fbv3-jvm")
+            shutil.copytree(build / "harness", group_root / "harness", dirs_exist_ok=True)
+            shutil.copy2(build / "build.sh", group_root / "build.sh")
+            save(group_root / "jvm-build.json", recipe)
+            save(group_root / "jvm-runtime.json", {"image": self.image, "recipe": recipe,
+                "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")})
+            lg = LogicGroup("jvm", "fbv3-jvm", group_root / "out/address",
+                harness_sources=[group_root / "harness" / recipe["harness_path"]],
+                harness_root=group_root / "harness", build_recipe=group_root / "build.sh",
+                entries=tuple(t.function for t in self.task.targets))
+            self.store.set_harness("jvm", "accepted", binary=lg.binary, source_path=str(lg.harness_sources[0]),
+                builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
+            stage("directed")
+            remaining = self.timeout(self.task.directed.duration_seconds + self.task.triage.reserve_seconds + 180)
+            reserve = min(self.task.triage.reserve_seconds, int(remaining * .35)) if self.task.triage.enabled else 0
+            duration = min(self.task.directed.duration_seconds, max(1, int(remaining) - reserve - 120))
+            log.info("Jazzer: fuzzing %s for up to %ds", recipe["target_class"], duration)
+            fuzz_args = ["--keep_going=" + str(self.task.jvm.max_crashes),
+                "--reproducer_path=/campaign/reproducers", f"-max_total_time={duration}", "-reload=1",
+                f"-timeout={self.task.directed.per_input_timeout_s}", f"-rss_limit_mb={self.task.directed.rss_limit_mb}",
+                "-artifact_prefix=/campaign/crashes/", "/campaign/corpus"]
+            if self.task.directed.mode == "baseline":
+                fuzz = self.execute(recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
+            else:
+                stage_deadline = time.monotonic() + duration
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    running = executor.submit(self.execute, recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
+                    self.explore(recipe, build, campaign, before, stage_deadline)
+                    fuzz = running.result()
+            if fuzz.returncode and not any((campaign / "crashes").glob("crash-*")):
+                raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])
+            after = self.coverage(recipe, build, campaign, "coverage-after")
+            findings = self.replay(recipe, build, campaign)
+            if self.task.triage.enabled and self.store.crashes("jvm"):
+                stage("triage")
+                from fbv3.triage import TriageStage
+                triager = TriageStage(self.task, self.store, self.pool, run_id=self.run_id,
+                    run_dir=self.root, source=self.source, deadline=self.deadline)
+                triager.run(lg)
+            if source_fingerprint(self.source, deadline=self.deadline) != source_hash:
+                raise RuntimeError("frozen upstream source changed during the campaign")
+            manifest = json.loads((build / "runtime.json").read_text())
+            if bundle_manifest(build / "out") != manifest["files"]:
+                raise RuntimeError("compiled JVM runtime changed during the campaign")
+            measured = {"image": self.image, "source_sha256": source_hash, "runtime": manifest,
+                "before": before, "after": after, "findings": findings, "fuzzer_exit_code": fuzz.returncode,
+                "fuzzer_log_sha256": digest(campaign / "fuzzer.log")}
+            save(self.root / "results/jvm.json", measured)
+            def metrics(value):
+                return {"functions_covered": value["counters"]["METHOD"]["covered"],
+                        "functions_total": value["counters"]["METHOD"]["total"],
+                        "branches_covered": value["counters"]["BRANCH"]["covered"],
+                        "branches_total": value["counters"]["BRANCH"]["total"]}
+            self.groups.append({"lg": "jvm", "binary": lg.binary, "jvm_target_class": recipe["target_class"], "status": "completed",
+                "coverage_initial": metrics(before), "coverage_final": metrics(after),
+                "functions_queued": self.exploration.get("queued", 0),
+                "functions_analysed": sum(x["status"] == "complete" for x in self.exploration["assessments"]),
+                "exploration": self.exploration,
+                "corpus_inputs": sum(p.is_file() for p in (campaign / "corpus").iterdir()),
+                "crashes": len(self.store.crashes("jvm"))})
+            status = "completed"
+        except KeyboardInterrupt:
+            reason = "interrupted"
+            self.pool.stopped.set()
+        except Exception as exc:
+            reason = self.stop_reason or f"{type(exc).__name__}: {exc}"
+            log.exception("JVM campaign incomplete")
+        finally:
+            storage.close()
+            self.ws.stop()
+            docker.kill_run_containers(self.run_id)
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                          (json.dumps({"stages": stages, "logic_groups": self.groups}),))
+            try:
+                from fbv3.triage import package_pending, reconcile_duplicates
+                package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
+                reconcile_duplicates(self.store, self.root)
+            except Exception as exc:
+                status = "incomplete"
+                reason = (reason + "; " if reason else "") + "crash evidence packaging failed: " + str(exc)
+                log.exception("JVM evidence packaging incomplete")
+            self.store.end_run(status, reason)
+            summary = report.summarize(self.store, status=status, end_reason=reason, stages=stages,
+                                       logic_groups=self.groups, elapsed_s=time.monotonic() - start)
+            report.package(self.store, self.root)
+            report.write_result(summary, self.root)
+            report.write_markdown(self.store, summary, self.root)
+            progress.close()
+            for sig, previous in handlers.items():
+                signal.signal(sig, previous)
+            self.store.close()
+        return summary
+
+
+def run(task: Task, *, deadline=None):
+    image = check(task, deadline=deadline)
+    task.builder_image = task.runner_image = task.integrate.base_image = image
+    root = Path(task.output or ("runs/" + task.name + "-" + time.strftime("%Y%m%d-%H%M%S"))).resolve()
+    if (root / "fbv3.sqlite").exists() or (root.exists() and any(root.iterdir())):
+        raise ConfigError("JVM run directory must be empty: " + str(root))
+    output_space(root)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / ".fbv3-run").touch()
+    from fbv3.locks import file_lock
+    from fbv3.resources import environment, selected
+    with environment("small" if selected() == "small" else task.resource_profile):
+        with file_lock(root / ".fbv3-edit.lock", "JVM scan"):
+            return Campaign(task, root, image, deadline).run()

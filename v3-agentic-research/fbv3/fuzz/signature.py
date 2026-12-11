@@ -216,6 +216,12 @@ def source_frames(output: str, harness_names: Sequence[str] = ()) -> list[list]:
         if frame not in seen:
             seen.add(frame)
             frames.append(list(frame))
+    if not frames and ("Java Exception:" in output or "Exception in thread" in output):
+        from fbv3.jvm.evidence import fault
+        java = fault(output)
+        if java:
+            return [f for f in java["source_frames"] if not any(f[0].startswith(name + ".") or
+                    f[1] == name or f[1] == name + ".java" for name in harness_names)]
     return frames
 
 
@@ -321,6 +327,11 @@ def extract_class(output: str, exit_code: Optional[int] = None) -> str:
         return ""
     if _LIBFUZZER_DEADLY.search(output):
         return "segv"
+    if "Java Exception:" in output or "Exception in thread" in output:
+        from fbv3.jvm.evidence import fault
+        java = fault(output)
+        if java:
+            return java["class"]
     return signal_class(exit_code)
 
 
@@ -344,6 +355,13 @@ def compute_signature(
             the record still says which hypothesis it came from.
     """
     harness_names = list(harness_names or [])
+    if "Java Exception:" in output or "Exception in thread" in output:
+        from fbv3.jvm.evidence import fault
+        java = fault(output)
+        if java:
+            frames = [tuple(f) for f in java["frames"] if not any(
+                f[0].startswith(name + ".") or f[1] == name or f[1] == name + ".java" for name in harness_names)]
+            return CrashSignature(java["class"], tuple(frames[:max(1, frame_depth)]))
     frames: List[tuple] = []
     for func, path, line in _frames(output):
         if _is_runtime_frame(func, path, harness_names):

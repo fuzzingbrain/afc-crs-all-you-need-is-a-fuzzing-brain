@@ -90,7 +90,8 @@ def _citation(source: Path, value: str) -> tuple[str, str]:
     return f"{relative}:{start}" + (f"-{end}" if end != start else ""), ''.join(lines)
 
 
-def validate(value: dict, source: Path, max_candidates: int, *, require_public_contract: bool = False) -> dict:
+def validate(value: dict, source: Path, max_candidates: int, *, require_public_contract: bool = False,
+             language: str = "c") -> dict:
     """Reject invented locations and require evidence for each selected API."""
     if not isinstance(value, dict):
         raise ValueError("analysis must be an object")
@@ -145,7 +146,9 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
     seen = set()
     for rank, item in enumerate(candidates, 1):
         function = description(item, "function")
-        if not re.fullmatch(r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))", function):
+        symbol_pattern = (r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+" if language in ("java", "jvm") else
+                          r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))")
+        if not re.fullmatch(symbol_pattern, function):
             raise ValueError(f"{function}: function must be the exact source symbol; put filenames and explanations in citations or description")
         if function in seen:
             raise ValueError(f"duplicate candidate: {function}")
@@ -156,7 +159,7 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
             item["call_path"] = " -> ".join(step.strip() for step in call_path)
         for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
             description(item, key)
-        symbol = function.rsplit("::", 1)[-1]
+        symbol = function.rsplit("." if language in ("java", "jvm") else "::", 1)[-1]
         spelling = (r"operator\s*" + re.escape(symbol[len("operator"):])
                     if symbol.startswith("operator") else re.escape(symbol))
         pattern = re.compile(r"(?<!\w)" + spelling + r"\s*\(")
@@ -173,8 +176,9 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
             item["public_contract"] = contract
         if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):
             raise ValueError(f"{function}: entries must be function names")
-        if "language" in item and item["language"] not in ("c", "c++"):
-            raise ValueError(f"{function}: language must be c or c++")
+        allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
+        if "language" in item and item["language"] not in allowed_languages:
+            raise ValueError(f"{function}: language must be one of {allowed_languages}")
         constraints = cited(item.get("api_constraints", []), "API constraints")
         if len(constraints) > 12:
             raise ValueError(f"{function}: keep at most 12 decisive API constraints")
@@ -182,8 +186,9 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
             description(constraint, "constraint")
         item["api_constraints"] = constraints
         item["rank"] = rank
-    if "language" in value and value["language"] not in ("c", "c++"):
-        raise ValueError("language must be c or c++")
+    allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
+    if "language" in value and value["language"] not in allowed_languages:
+        raise ValueError(f"language must be one of {allowed_languages}")
     return {"overview": overview, "components": components, "input_surfaces": surfaces,
             "build_notes": description(value, "build_notes"),
             "existing_fuzzers": cited(value.get("existing_fuzzers", []), "existing_fuzzers"),
