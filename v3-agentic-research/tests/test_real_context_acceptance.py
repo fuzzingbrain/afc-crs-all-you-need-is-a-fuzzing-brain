@@ -11,7 +11,7 @@ import pytest
 from business_helpers import assert_git_source
 from fbv3.config import Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
-from fbv3.fuzz.fuzzer import CrashMonitor
+from fbv3.fuzz.fuzzer import CrashMonitor, is_afl_target
 from fbv3.provenance import source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox.image import ensure_image
@@ -37,27 +37,33 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
     group = next(group for group in saved["logic_groups"] if group["lg"] == case["logic_group"])
     lgpath = previous / "lg" / group["lg"]
     binary = group["binary"]
+    sanitizer = group.get("sanitizer", "address")
+    engine = "afl" if is_afl_target(lgpath / "out/address", binary) else "libfuzzer"
     environment = json.loads((previous / "results/runtime-environment.json").read_text())
     image = resolve_image(environment["runner"], "", allow_change=False)["reference"]
     root = Path(os.environ.get("FBV3_TEST_CONTEXT_OUTPUT", "runs/context-tests")).resolve()
     run_id = "context-" + uuid.uuid4().hex[:12]
     output = root / run_id
     task = Task.from_dict({"name":"context-acceptance", "project":saved["project"], "stages":["directed"],
-        "runner_image":image, "prebuilt":[{"name":group["lg"], "binary":binary,
-            "asan_out":str(lgpath / "out/address"), "coverage_out":str(lgpath / "out/coverage")}],
-        "directed":{"context_guidance":True, "duration_seconds":300},
+        "runner_image":image, "engine":engine, "prebuilt":[{"name":group["lg"], "binary":binary,
+            "asan_out":str(lgpath / "out/address"), "coverage_out":str(lgpath / "out/coverage"),
+            "sanitizer":sanitizer, "engine":engine}],
+        "directed":{"context_guidance":True, "duration_seconds":300, "sanitizer":sanitizer},
         "limits":{"ws_memory_mb":2048, "ws_cpus":1, "ws_pids":256}})
     store = Store(output)
     (output / "results").mkdir()
     shutil.copyfile(previous / "results/source.json", output / "results/source.json")
+    harness = lgpath / "harness"
     lg = LogicGroup(group["lg"], binary, lgpath / "out/address", lgpath / "out/coverage",
-                    list((lgpath / "harness").iterdir()))
+                    [path for path in harness.rglob("*") if path.is_file()],
+                    sanitizer=sanitizer, harness_root=harness)
     run = DirectedRun(task, lg, store, AgentPool(task.agents, store), run_id=run_id,
         lg_root=output / "lg" / lg.name, ws_image=ensure_image(), runner_image=image,
         src_dir=previous / "shared/src", llvm_dir=lgpath / "out/llvm")
     try:
         run._prepare()
         guidance = run._context_guidance
+        assert guidance.manifest["sanitizer"] == sanitizer
         measured = guidance.measure(bytes.fromhex(case["seed_hex"]))
         session = run.ws.path("sessions/targeted-acceptance")
         session.mkdir(parents=True)
@@ -66,7 +72,8 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
         context = context_guidance.submit_context(server, seed_sha256=measured["hash"], **case["context"])
         mutator = context_guidance.submit_mutator(server, context["context_id"], **case["mutator"])
         run._monitor = CrashMonitor(lg=lg.name, store=store, image=image, build_out=run.ws.path("out/address"),
-            binary=binary, harness_names=lg.names(), save_dir=run.ws.path("crashes"), run_id=run.run_id)
+            binary=binary, harness_names=lg.names(), save_dir=run.ws.path("crashes"), run_id=run.run_id,
+            afl=guidance.afl_target)
         guidance.tick()
         result = {"kind":"targeted_known_defect", "source":source, "context":context, "mutator":mutator,
                   "guidance":guidance.finish(), "crashes":store.crashes()}

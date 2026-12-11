@@ -83,6 +83,18 @@ macro-expanded branch records at 63 source locations. These are targeted
 evidence regressions, not additional discoveries; their inputs and results are
 included in the continuation data.
 
+A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
+at the parent and fixing commits of
+[OSS-Fuzz 498706935](https://github.com/ibireme/yyjson/commit/1e4b0d830506d99fd94d364613538fbcb72bde35).
+The upstream JSON5 input `0.e42` reproduced an uninitialized read three times
+before the fix and exited cleanly three times after it. An agentless FBv3 scan
+preserved one distinct crash and exported a verified report bundle. A targeted
+context mutator independently reproduced the same fault from `0.e12`.
+This validates MSan execution and evidence delivery; strict triage remains
+pending, and it is not a blind discovery. The
+[regression data](data/yyjson-msan-regression-20261211.json) also retain the
+earlier nonreproducing input and acceptance-check failures.
+
 ## Native scheduling cost
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18

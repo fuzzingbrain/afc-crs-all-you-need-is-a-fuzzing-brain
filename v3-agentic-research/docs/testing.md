@@ -70,6 +70,9 @@ continue the hunt, and deliver an archive to an offline recipient. A separate
 standard-library reader recomputes every archive digest. Transit corruption
 must be rejected, and unpublished session data must stay out of the export.
 It also checks real UBSan, MSan, and AFL builds through scan and continuation.
+The external context-acceptance case preserves the saved sanitizer, engine,
+and multi-file harness layout. The retained [yyjson MSan regression](context-evaluation.md)
+exercises that worker against a genuine upstream-fixed defect.
 The required-build acceptance gives the harness stage a recorded provider
 response with a coverage-only compiler-option error. The real zlib compiler
 must reject it, its diagnostic must reach the next repair round, and the
