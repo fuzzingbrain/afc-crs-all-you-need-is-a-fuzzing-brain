@@ -1,0 +1,43 @@
+{
+  "format": "fbv3-jvm-deployment-acceptance-v1",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "7ad802312c8ebbc0ab1f0fdbbe56ae2d29515e348db2e3d2e1d4fa99fa154890",
+    "code_revision": "2d30a35d96248e6e851c2d66203c0428ae4a77cd",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "toolbox_image": "sha256:68d83c34a7705694ddddc4a25d1dd4fd6450a6eaa898a9cfb4e6b0c199203876",
+  "toolbox_tag": "fbv3-toolbox:local",
+  "jazzer_image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "installed_package": {
+    "code_sha256": "7ad802312c8ebbc0ab1f0fdbbe56ae2d29515e348db2e3d2e1d4fa99fa154890",
+    "source_files_verified": 122,
+    "bundled_jazzer_recipe": true
+  },
+  "non_docker_tests": {
+    "passed": 1664,
+    "skipped": 27,
+    "deselected": 63,
+    "seconds": 200.13
+  },
+  "real_docker_tests": {
+    "passed": 1,
+    "seconds": 119.04,
+    "evidence": "jvm-acceptance-20261211.json",
+    "followup_archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-addd56ef5529.tar.gz"
+  },
+  "installed_toolbox_smoke": {
+    "passed": true,
+    "detail": "compiled and ran a Jazzer target with measured JaCoCo method coverage",
+    "engine": "selected host Docker socket"
+  },
+  "model_management": "connects to an existing model service; no model weights downloaded or hosted by FBv3"
+}
