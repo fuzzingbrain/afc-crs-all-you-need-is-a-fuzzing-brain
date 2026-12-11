@@ -1,0 +1,755 @@
+{
+  "format": "fbv3-yyjson-writer-evaluation-v1",
+  "date": "2026-12-11",
+  "classification": "fresh public writer API evaluation plus independently checked repair and negative controls",
+  "run_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+  "evaluation": {
+    "code_revision": "ce14093e7133ec7e8498c6cfbca1ca35a8d142d2",
+    "exit_code": 0,
+    "elapsed_seconds": 2116.7911885829963,
+    "classification": "targeted public API evaluation",
+    "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-mutable-writer-v1",
+    "status": "completed",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "e56e0da358c84958f949456ac3b3026f857e80dbb37e8f3fe0276867f58b92b9",
+      "code_revision": "ce14093e7133ec7e8498c6cfbca1ca35a8d142d2",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "sessions": {
+      "total": 12,
+      "by_backend": {
+        "local": 12
+      },
+      "by_role": {
+        "breaker": 1,
+        "finder": 4,
+        "harness": 1,
+        "integrator": 1,
+        "mapper": 1,
+        "program_analyst": 1,
+        "reviewer": 2,
+        "seed": 1
+      },
+      "by_status": {
+        "completed": 12
+      },
+      "agent_minutes": 25.0,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 211,
+          "request_seconds": 1139.449,
+          "first_token_requests": 211,
+          "first_token_seconds": 58.469,
+          "measured_output_tokens": 182817,
+          "output_seconds": 1139.449,
+          "server_generation_tokens": 182817,
+          "server_generation_seconds": 1081.344,
+          "server_prompt_tokens": 275418,
+          "server_prompt_seconds": 51.197,
+          "tool_results_shortened": 2,
+          "tool_result_original_chars": 63262,
+          "tool_result_context_chars": 11191,
+          "truncated_responses": 1,
+          "truncated_response_repairs": 1,
+          "end_to_end_tokens_per_second": 160.443,
+          "server_generation_tokens_per_second": 169.065,
+          "server_prompt_tokens_per_second": 5379.533,
+          "mean_first_token_seconds": 0.277
+        }
+      ],
+      "active": []
+    },
+    "logic_groups": [
+      {
+        "lg": "yyjson_mut_write_opts",
+        "binary": "mut_write_fuzzer",
+        "mode": "directed",
+        "entries": [
+          "yyjson_mut_write_opts"
+        ],
+        "description": "Exercise the public mutable-document construction and serialization APIs with varied valid documents derived from the input.",
+        "sanitizer": "address",
+        "root": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-mutable-writer-v1/lg/yyjson_mut_write_opts",
+        "function_index": {
+          "source": "coverage",
+          "functions": 579,
+          "error": ""
+        },
+        "coverage_initial": {
+          "functions_total": 579,
+          "functions_covered": 169,
+          "regions_total": 5342,
+          "regions_covered": 1780,
+          "branches_total": 3080,
+          "branches_covered": 791,
+          "expanded_functions_measured": 579,
+          "expanded_regions_total": 7417,
+          "expanded_regions_covered": 2743,
+          "expanded_branches_total": 3346,
+          "expanded_branches_covered": 803
+        },
+        "coverage_finish_reserve_s": 38.2,
+        "functions_queued_initially": 169,
+        "runtime_identity": {
+          "format": "fbv3-target-runtime-v1",
+          "binary": "mut_write_fuzzer",
+          "builds": {
+            "address": {
+              "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+              "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+            },
+            "coverage": {
+              "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+              "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+            }
+          }
+        },
+        "build_evidence": {
+          "address": {
+            "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+            "builder_image_reference": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "sanitizer": "address",
+            "engine": "libfuzzer",
+            "language": "c",
+            "manifest": "/ws/out/address.fbv3-build/a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c/manifest.json",
+            "build_log": "/ws/out/address.fbv3-build/a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c/build.log",
+            "recipe": "/ws/out/address.fbv3-build/a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c/build.sh",
+            "report_evidence": "results/builds/yyjson_mut_write_opts/address/a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c"
+          },
+          "coverage": {
+            "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+            "builder_image_reference": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+            "sanitizer": "coverage",
+            "engine": "libfuzzer",
+            "language": "c",
+            "manifest": "/ws/out/coverage.fbv3-build/e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f/manifest.json",
+            "build_log": "/ws/out/coverage.fbv3-build/e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f/build.log",
+            "recipe": "/ws/out/coverage.fbv3-build/e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f/build.sh",
+            "report_evidence": "results/builds/yyjson_mut_write_opts/coverage/e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f"
+          }
+        },
+        "functions_analysed": 4,
+        "functions_reused": 0,
+        "functions_queued": 183,
+        "vhs": 2,
+        "vhs_by_status": {
+          "rejected": 2
+        },
+        "pocs": 0,
+        "crashes": 0,
+        "crash_signatures": [],
+        "artifacts_skipped": {},
+        "seeds": 47,
+        "corpus_inputs": 8214,
+        "coverage_final": {
+          "functions_total": 579,
+          "functions_covered": 183,
+          "regions_total": 5342,
+          "regions_covered": 2526,
+          "branches_total": 3080,
+          "branches_covered": 1212,
+          "expanded_functions_measured": 579,
+          "expanded_regions_total": 7417,
+          "expanded_regions_covered": 4364,
+          "expanded_branches_total": 3346,
+          "expanded_branches_covered": 1380
+        },
+        "coverage_final_error": "",
+        "coverage_pushes": 1,
+        "coverage_pushes_without_gain": 0,
+        "fuzzer_errors": [],
+        "elapsed_s": 999.2,
+        "available_seconds": 983.4,
+        "context_guidance": {
+          "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+          "seeds": 32,
+          "contexts": 1,
+          "mutators": 1,
+          "attempts": 3,
+          "features": 5614,
+          "exploration_attempts": 3,
+          "mutator_states": {
+            "paused": 1
+          },
+          "gains": 0,
+          "infrastructure_errors": 0,
+          "retry_exhausted": 0,
+          "feature_summary_version": 2,
+          "included_inputs": 12,
+          "included_exports": 12,
+          "included_reach_witnesses": 2,
+          "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+          "evidence": "results/context/yyjson_mut_write_opts",
+          "worker_seconds": 189.82,
+          "error": "",
+          "worker_wall_share": 0.2,
+          "measurement_errors": 0,
+          "measurement_retry_exhausted": 0,
+          "worker_stopped": true,
+          "engine_scheduling": "native_active"
+        },
+        "exploration": {
+          "mode": "directed",
+          "coverage_agent": "completed",
+          "baseline_reason": "remaining_time",
+          "coverage_pushes": 1,
+          "stagnant_rounds": 0,
+          "seconds_since_coverage_gain": 34.6,
+          "corpus_replay": {
+            "available": 8214,
+            "selected": 368,
+            "max_size": 8181,
+            "generation": 3,
+            "selection": "new_then_least_recently_replayed",
+            "reservation": "e2545a00f64840c7b82d38c9da87422d",
+            "replayed": 368,
+            "replay_complete": true,
+            "selection_seconds": 12,
+            "batch_replay": {
+              "status": "completed",
+              "elapsed_seconds": 4,
+              "exit_code": 0
+            },
+            "individual_replay": {
+              "attempted": 0,
+              "clean_exits": 0,
+              "timeouts": 0,
+              "nonzero_exits": 0
+            },
+            "cumulative": true,
+            "cache_reused": true,
+            "cache_saved": true,
+            "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+            "measured_at": 1796983064.1793265,
+            "binary": "/ws/out/coverage/mut_write_fuzzer",
+            "corpus": "/ws/fuzz/global/corpus"
+          }
+        }
+      }
+    ],
+    "distinct_bugs": 0,
+    "reportable_bugs": 0
+  },
+  "harness_repair": {
+    "classification": "targeted validation of an actual model-generated harness repair, not a library vulnerability",
+    "code_revision": "00bfa8a64423d7b6c6c7f513de65bf5ab4a87140",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runner_image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+    "input_sha256": "28b5f260678662801e81260c7f195283f28b8111c82a83d2e552115832d5bb3b",
+    "runs": [
+      {
+        "arm": "before",
+        "binary_sha256": "af1975248d6a118d4c6327c0d8e0cbd287c8b3790eade58716b511b8d2988108",
+        "harness_sha256": "8fb95fc9a921e46d9824c46cb40f6de59871fff001b2ed7accec3811aaaba60a",
+        "export_sha256": "5f09c7b5c1dcbb43326a552b6951b4583ce52ae3fe1bc37050d461e0b3ea9789",
+        "functions": [
+          {
+            "name": "yyjson_mut_write_opts",
+            "count": 1,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f64_raw",
+            "count": 3,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f64_raw_fixed",
+            "count": 0,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f32_raw",
+            "count": 0,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          }
+        ],
+        "fixed_formatter_executions": 0
+      },
+      {
+        "arm": "after",
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "harness_sha256": "638e7b53bbd5ad2de3bb968a148ee46fab37e83e4520edf79efb6689efb3ea71",
+        "export_sha256": "6981e338e694682c893e0ed0876e4976ff127b39f85dc05abaeb8ed6e97a3834",
+        "functions": [
+          {
+            "name": "yyjson_mut_write_opts",
+            "count": 1,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f64_raw",
+            "count": 0,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f64_raw_fixed",
+            "count": 3,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          },
+          {
+            "name": "yyjson.c:write_f32_raw",
+            "count": 0,
+            "filenames": [
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.c",
+              "/src/src/yyjson.h",
+              "/src/src/yyjson.h"
+            ]
+          }
+        ],
+        "fixed_formatter_executions": 3
+      }
+    ],
+    "confirmed": true,
+    "archive_sha256": "d6dc14e2c9eb2a35d551ef306f3327927c591609e753dd1f872d38e49ff2c53d",
+    "archive_bytes": 7285572
+  },
+  "mutator_repair": {
+    "classification": "targeted repair validation of a real model-generated mutator, not a new defect",
+    "code_revision": "be53de27fa91cd2882f5fa024aa74e084d36f58e",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+    "runtime": {
+      "format": "fbv3-target-runtime-v1",
+      "binary": "mut_write_fuzzer",
+      "builds": {
+        "address": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "coverage": {
+          "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+          "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+        }
+      }
+    },
+    "original_context": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+    "original_mutator": "4e3ebe9640b2ff51d468a3e024bfac9a182d75774e9ab620ef96eabdfff4a01a",
+    "original_code_sha256": "e1f322c79291fd8c21e9c4cdd201c990c51ac92a4b4c00fd97c78d99e225c05b",
+    "fixed_code_sha256": "b1c8683391fd6543c88e1e5a33b4c772ae08c96bad493477d476c7b7ba5c79c5",
+    "rejected": "mutator failed on its measured evidence input: TypeError: 'bytes' object does not support item assignment",
+    "accepted": {
+      "ok": true,
+      "mutator_id": "8e3f022d59334ef1667c675d15a355411c73384c0694aa87cb3a36ce7d97fbdd",
+      "status": "pending",
+      "preflight": {
+        "input_sha256": "69ddb5442601c2956ee226e7d638d3ff092e38d5c7e073bc7cd3abe84f7d0bbb",
+        "output_sha256": "2b5fb1731fc70537106e0453130a111f6a98b5ffe29835482146087decebe5f2",
+        "size": 53,
+        "unchanged": false,
+        "runner": {
+          "ok": true,
+          "size": 53,
+          "python": "3.12.3",
+          "hash_randomization": 0
+        }
+      },
+      "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."
+    },
+    "result": {
+      "context_id": "113db236202a89e04ec9b02242b7ad8c2c0625fb6a942d3fcb99ec759f470384",
+      "vh_id": "",
+      "runner": {
+        "ok": true,
+        "size": 53,
+        "python": "3.12.3",
+        "hash_randomization": 0
+      },
+      "child_sha256": "2b5fb1731fc70537106e0453130a111f6a98b5ffe29835482146087decebe5f2",
+      "sanitizer_runtime": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "exit_code": 0,
+      "crash_class": "",
+      "new_features": 1,
+      "target_line_newly_reached": false
+    },
+    "published": {
+      "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+      "seeds": 33,
+      "contexts": 1,
+      "mutators": 2,
+      "attempts": 4,
+      "features": 5615,
+      "exploration_attempts": 3,
+      "mutator_states": {
+        "active": 1,
+        "paused": 1
+      },
+      "gains": 1,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2,
+      "included_inputs": 5,
+      "included_exports": 5,
+      "included_reach_witnesses": 2,
+      "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+      "evidence": "results/context/yyjson_mut_write_opts",
+      "worker_seconds": 0.0,
+      "error": "",
+      "worker_wall_share": 0.1,
+      "measurement_errors": 0,
+      "measurement_retry_exhausted": 0,
+      "worker_stopped": true,
+      "engine_scheduling": "native_available",
+      "engine_selected_seeds": []
+    },
+    "crashes": [],
+    "archive_sha256": "ac6bfb2745d8fd8a679cd5bebcb052700afff0118ba6c6710fb34ac053001c25",
+    "archive_bytes": 24399951
+  },
+  "precision_negative_control": {
+    "classification": "bounded sanitizer negative control of a rejected model hypothesis; not a proof or blind discovery",
+    "code_revision": "be53de27fa91cd2882f5fa024aa74e084d36f58e",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+    "model_session": "75bed3d6bc97477ba0ea602d8aee22a0",
+    "source_body_sha256": "1b68d96567943ad7bc17c9cf21b57fb8db729ebc8e517b01ce0b2e510e26d6bc",
+    "finite_values": 3988,
+    "model_executed_precisions": [
+      1,
+      2,
+      5,
+      8,
+      12,
+      15
+    ],
+    "control_precisions": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7",
+    "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+    "runner_image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "fixed_formatter_calls_at_precision_8": 3989,
+    "runs": [
+      {
+        "precision": 1,
+        "input_sha256": "e3be79c841b7b85381b11b30b198407eae533c7cba6d11fb69b0da7d23cc7c96",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8317846290010493,
+        "log_sha256": "01eedf6994a8760a9c184e7106aac009f1fcad86e674abf1220f82690b9d0da5",
+        "original_model_executed": true,
+        "finding": null
+      },
+      {
+        "precision": 2,
+        "input_sha256": "1889ceba5e2d978315bf003de4102f36fbd34f415067f30044b064c3b09fb0f4",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8406853229971603,
+        "log_sha256": "47f9ef78ce126883a2aca7b43d1b17b0b5568ca194e2f5414f7621648c9c36dc",
+        "original_model_executed": true,
+        "finding": null
+      },
+      {
+        "precision": 3,
+        "input_sha256": "1b3ce8ffc25c4a2f7bf401a324f37ee3719f03725f81a2dec49c18f3ed273d7f",
+        "exit_code": 0,
+        "elapsed_seconds": 1.0773020519991405,
+        "log_sha256": "5eefecc09373108e5b9649e7d8af110fc30c4b952bc3feeb9a19fc0850098cbb",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 4,
+        "input_sha256": "2934a65d1d78f94d8d287a2f535f81734e12578a22b1927b2c600f877e034682",
+        "exit_code": 0,
+        "elapsed_seconds": 0.9437452010024572,
+        "log_sha256": "0305c39a38dd13e6cde81dee0afb62afafca85f5b33c4e1a05abe06871209928",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 5,
+        "input_sha256": "6911c99bfd46b57d4be3f74207ed24e85d8bc6c32df4e45ea02f8a1c54c0f3d1",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8743796939961612,
+        "log_sha256": "67e39ee90e1361b5e53805198f7427440c691a38a2f296076c05e75d31cd92d4",
+        "original_model_executed": true,
+        "finding": null
+      },
+      {
+        "precision": 6,
+        "input_sha256": "32c55a36e9c61cbd06737007f5991388874849982597f8198f1f7e369dd35c19",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8221172189951176,
+        "log_sha256": "10a3e5a639333adc363efe5c7214848cfbe35150ade00769aaf13202e1365b95",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 7,
+        "input_sha256": "8dbfcdc21550dfefa78ee93a8d12963cf3edf1f2d8b3af234ac5e0e7581d25c5",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8425103070039768,
+        "log_sha256": "22b236c56e4c085307bbf71fe5c3ede86acaacb4da56720b07e476965fed4733",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 8,
+        "input_sha256": "dbc61f0fc2a24e4e79bfa61778af65d993edc5ff3199970809a3f97e4f842c14",
+        "exit_code": 0,
+        "elapsed_seconds": 0.9276240360049997,
+        "log_sha256": "de635b3d723dc8091ed7b6d62e373783ae5a559e9b4eec18268de1b2b52bc158",
+        "original_model_executed": true,
+        "finding": null
+      },
+      {
+        "precision": 9,
+        "input_sha256": "1f791fd1f4ec201ec430b2ca930caa23d81c594bd5fd4d686726188144d2e238",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8220183600060409,
+        "log_sha256": "285ccc6f1b8b3443bf9b3e668b4333bb2616ceecdef5270e6b2a4571b072bdc4",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 10,
+        "input_sha256": "03ae31191897b5c557f8549eb74d3632d7d66b64b7bed2958fc14af4d34efdd8",
+        "exit_code": 0,
+        "elapsed_seconds": 0.7699805179872783,
+        "log_sha256": "98bed1ccc7b07395355bc9a1ea702da46fd4d2af2bad476570cac305aad3c595",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 11,
+        "input_sha256": "ffbefdefe8f5a17d6c8c803a9ebe1c0ab51752d3c56a366fe6b735eaf89d352c",
+        "exit_code": 0,
+        "elapsed_seconds": 0.7348308119981084,
+        "log_sha256": "63735412361d70125c3a856df31977c172c757c6ec2982d1fec86739d93f08b7",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 12,
+        "input_sha256": "de76db12d498676c8819a5b34844b4a03e9718119eb41fb96ac83b320f3dfb47",
+        "exit_code": 0,
+        "elapsed_seconds": 0.7494734030042309,
+        "log_sha256": "bfe3a2cf3754c656b7d3863b96da2d6f53d127825562aee14d31b20a1a5b4751",
+        "original_model_executed": true,
+        "finding": null
+      },
+      {
+        "precision": 13,
+        "input_sha256": "4635d0977a97e0cef9e0030546299665375d6b5fd0aee513f26407b83132ca83",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8331062119978014,
+        "log_sha256": "d96f3e893c761f464f7ce56fc9ea1dc4e6f6ee20676d54a22ca5e24175103f51",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 14,
+        "input_sha256": "351eee7c597bd84fefe3a68d7ca4bbdb8cff8fae72da395bfa2ce73e32e10985",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8822527579905,
+        "log_sha256": "25574ec59cf49e4df7bcbca8fc74da7e0e67005c6ce046fba2573cf2e5ae7880",
+        "original_model_executed": false,
+        "finding": null
+      },
+      {
+        "precision": 15,
+        "input_sha256": "bab1b53996e7414ab5c2a15c425536eab890612b4c6e32b383dff369b3370f93",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8224288759956835,
+        "log_sha256": "30f4ac12fbc6290e1cd938d62315c83bd7748f1c063611b1413cdec9eb421832",
+        "original_model_executed": true,
+        "finding": null
+      }
+    ],
+    "crashes": [],
+    "archive_sha256": "5cae5fb758c4e2c1e05d51c7be0f6fd71bacfeef487a89bb7ac8ba07de60d31c",
+    "archive_bytes": 6247481
+  }
+}

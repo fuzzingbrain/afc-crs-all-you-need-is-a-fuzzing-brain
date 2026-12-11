@@ -203,6 +203,26 @@ confirmed all three calls reached `read_num_hex`; all exited cleanly. The public
 reader clears the padding before entering that helper. The continuation data
 retain the probe source, input, build command, coverage and archive identity.
 
+A [fresh mutable-writer evaluation](data/yyjson-writer-evaluation-20261211.json)
+used the same unchanged yyjson revision and fixed Qwen4 model at FBv3 `ce14093`.
+The independent reviewer rejected an incorrect floating-point flag shift and
+accepted the repaired harness. Replaying one identical input against the two
+retained coverage binaries changed `write_f64_raw_fixed` from zero to three
+executions. The finished scan covered 183/579 functions and 1,212/3,080
+branches, up from 169 and 791. It completed four function analyses and found
+no crash. Its one submitted runtime mutator failed three times on an attempted
+assignment to immutable `bytes`; it contributed no measured gain.
+The new submission preflight rejects that exact script immediately. Changing
+only the header to `bytearray` passed preflight and the actual sanitizer/LLVM
+worker, adding one measured feature without a crash.
+
+The same writer trajectory overstated a negative test's precision range.
+It had executed 3,988 random finite doubles at six precisions. An independent
+control retained that exact JSON body and ran all 15 precisions on the accepted
+binary. Every run exited cleanly; LLVM also confirmed the fixed formatter was
+executed. This bounds the reported experiment and does not establish safety
+for all floating-point inputs.
+
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of
 [OSS-Fuzz 498706935](https://github.com/ibireme/yyjson/commit/1e4b0d830506d99fd94d364613538fbcb72bde35).
