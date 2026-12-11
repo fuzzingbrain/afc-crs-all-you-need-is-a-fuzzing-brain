@@ -357,6 +357,9 @@ class Session:
                             if isinstance(v, (int, float)):
                                 res.usage[k] = res.usage.get(k, 0) + v
                         local_response_usage = local_response_usage or bool(u)
+                    elif self.backend == "local" and kind in ("local.context", "local.tool_result"):
+                        from fbv3.runtime.inference_metrics import observe
+                        observe(res.usage, ev)
                     elif self.backend == "local" and kind == "local.submission":
                         res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
                     elif kind == "turn.completed":

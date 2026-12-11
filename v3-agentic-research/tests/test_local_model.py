@@ -304,6 +304,9 @@ def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tool
     assert len(requests) == 4 and 2048 <= requests[2]["max_tokens"] < 4096
     assert requests[3]["max_tokens"] == 4096
     assert result.usage["local_completed_requests"] == 4
+    assert result.usage["local_output_budget_reductions"] == 1
+    assert result.usage["local_history_exchanges_dropped"] == 1
+    assert result.usage["local_truncated_response_retries"] == 1
 
 
 def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_path, model_server):
@@ -322,6 +325,8 @@ def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_pat
     assert [message["role"] for message in kept] == ["assistant", "tool"]
     assert kept[0]["tool_calls"][0]["id"] == kept[1]["tool_call_id"]
     assert json.loads(kept[1]["content"])["accepted"][0]["name"] == "parse2"
+    assert result.usage["local_history_exchanges_dropped"] == 1
+    assert result.usage["local_context_overflow_retries"] == 1
 
 
 def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp_path, model_server):
@@ -335,6 +340,7 @@ def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp
     records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
     assert [item["name"] for item in records] == ["parse"]
     assert len(requests) == 3
+    assert result.usage["local_truncated_response_repairs"] == 1
     assert any("No tools from that response were executed" in item.get("content", "")
                for item in requests[1]["messages"])
 

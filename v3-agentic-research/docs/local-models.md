@@ -117,6 +117,9 @@ defaults so quality results can be traced to the actual inference setup.
 Saved summaries also report measured request throughput and first-token latency.
 When the server supplies generation timings, its token rate is reported separately;
 rates are calculated from total tokens and time for each model and endpoint.
+They also count discarded history exchanges, output-budget reductions, truncated
+reply repairs, and shortened tool results. Use these alongside completed analyses
+when assessing a small context window; high token throughput alone is insufficient.
 Long tool responses are saved in the agent's session directory. The model receives
 an excerpt and a path it can read, so large compiler logs and upstream discussions
 remain available without filling the next request.

@@ -15,7 +15,7 @@ def test_reports_weighted_model_throughput_from_recorded_sessions(tmp_path):
                      "local_request_seconds":seconds + 1, "local_measured_output_tokens":tokens,
                      "local_output_seconds":seconds + 1, "local_server_generation_tokens":tokens,
                      "local_server_generation_seconds":seconds, "local_first_token_requests":1,
-                     "local_first_token_seconds":0.5}
+                     "local_first_token_seconds":0.5, "local_history_exchanges_dropped":index+1}
             store.record_session(SessionResult(str(index), "finder", "local", "completed", usage=usage), "directed")
         store.end_run("completed")
         summary = report.summarize(store)
@@ -24,12 +24,14 @@ def test_reports_weighted_model_throughput_from_recorded_sessions(tmp_path):
         assert measured["server_generation_tokens_per_second"] == 250
         assert measured["end_to_end_tokens_per_second"] == 166.667
         assert measured["mean_first_token_seconds"] == 0.5
+        assert measured["history_exchanges_dropped"] == 3
         assert terminal_summary.data(summary)["sessions"]["local_inference"] == [measured]
         for rendered in (report.render(summary), report.markdown(store, summary, store.run_dir),
                          terminal_summary.render(summary), summary_ui.hunt_summary(summary)):
             rendered = " ".join(rendered.split())
             assert "250.0 tokens/s server generation" in rendered
             assert "166.7 tokens/s end to end" in rendered
+            assert "3 history exchanges dropped" in rendered
     finally:
         store.close()
 
@@ -43,3 +45,20 @@ def test_unknown_server_timing_is_not_presented_as_generation_speed():
     assert measured["end_to_end_tokens_per_second"] == 50
     assert "server_generation_tokens_per_second" not in measured
     assert "server generation" not in inference_metrics.describe(measured)
+
+
+def test_context_pressure_is_counted_from_events_and_does_not_duplicate_request_usage():
+    usage = {'model':'qwen-test','local_completed_requests':2,'local_context_overflow_retries':1}
+    for action in ('reduce_output_budget','drop_oldest_exchange','retry_server_context_overflow',
+                   'retry_truncated_output','repair_truncated_response','repair_missing_submission','unknown'):
+        inference_metrics.observe(usage, {'type':'local.context','action':action})
+    inference_metrics.observe(usage, {'type':'local.tool_result','original_chars':9000,'context_chars':1200})
+    measured, = inference_metrics.summarize([{'backend':'local','usage':usage}])
+    assert measured['history_exchanges_dropped'] == 2
+    assert measured['context_overflow_retries'] == 1
+    assert measured['output_budget_reductions'] == measured['truncated_response_retries'] == 1
+    assert measured['truncated_response_repairs'] == measured['missing_submission_repairs'] == 1
+    assert measured['tool_result_original_chars'] == 9000 and measured['tool_result_context_chars'] == 1200
+    assert '2 history exchanges dropped' in inference_metrics.describe(measured)
+    assert '1 server context retries' in inference_metrics.describe(measured)
+    assert '1 tool results shortened' in inference_metrics.describe(measured)
