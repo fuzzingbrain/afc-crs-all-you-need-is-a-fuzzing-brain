@@ -50,7 +50,30 @@ A first blind yyjson run at
 [`6447536`](https://github.com/ibireme/yyjson/commit/6447536015f3d600f3d65323b10976103b337ca7)
 increased measured coverage from 112 to 115 of 579 functions and from 657 to
 839 of 3,068 branches. It found no crash and produced no runtime mutator.
-Longer continuation runs are needed to assess this larger target.
+
+At FBv3 `eed6b33`, two continuations reused that exact source, harness, runtime,
+coverage binary, and retained corpus. Both had a 45-minute whole-run budget and
+a 1,800-second directed stage. The Qwen4 run used 128K context, 8,192 maximum
+output tokens, high reasoning effort, and no provider fallback.
+
+| Backend | Outcome | New functions analysed | Functions covered | Branches covered | Crashes |
+| --- | --- | ---: | --- | --- | ---: |
+| Codex | Incomplete: provider refusal | 0 | 119 initially | 910 initially | 0 |
+| Qwen4 | Completed | 6 | 119 → 121 / 579 | 915 → 1160 / 3068 | 0 |
+
+Qwen4 completed 144 model requests at 174.95 server-generation tokens/s and
+168.16 end-to-end tokens/s. It measured 31 context seeds but submitted no context
+or mutator. The Codex interruption prevents a quality comparison, and the
+Qwen coverage gain cannot be attributed to runtime context mutation.
+
+The retained Qwen trajectory exposed a separate measurement bottleneck: its
+real `read_num_hex` input waited behind corpus coverage export. After the
+isolated exact-input replay fix, that unchanged input reached the same function
+in 0.887 seconds while the corpus-export lock was held. A separate source-call
+profile over all 579 library functions took a median 0.108 seconds, with no
+truncation. The [continuation data](data/yyjson-continuation-20261211.json) retain
+the unsuccessful provider run, per-run measurements, shared binary hashes, and
+both targeted diagnostics.
 
 ## Native scheduling cost
 

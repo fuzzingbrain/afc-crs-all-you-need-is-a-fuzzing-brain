@@ -1,0 +1,388 @@
+{
+  "format": "fbv3-context-continuation-evaluation-v1",
+  "code_revision": "eed6b33",
+  "date": "2026-12-11",
+  "parent_run": "yyjson-blind-v1",
+  "duration_seconds": 1800,
+  "whole_run_budget_minutes": 45,
+  "local_model": "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M",
+  "local_context_tokens": 131072,
+  "local_max_output_tokens": 8192,
+  "reasoning_effort": "high",
+  "fallback": false,
+  "context_wall_share": 0.25,
+  "binary_sha256": {
+    "address": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+    "coverage": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+  },
+  "harness_sha256": {
+    "read_fuzzer.c": "37e52f535d01e432e0abb3010cfd8f9e76e0a898119cc919b7d9405bfe792660"
+  },
+  "runs": [
+    {
+      "backend": "codex",
+      "run_name": "yyjson-codex-continue-v2",
+      "status": "incomplete",
+      "end_reason": "provider security refusal: codex / finder",
+      "provider_refusal": {
+        "backend": "codex",
+        "role": "finder",
+        "session_id": "64a9075a640c41d3bc3c6aeaf57fd7b9",
+        "message": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. Otherwise, confirm that the access_programs.cyber parameter is set to the appropriate tier, and note that some cybersecurity requests are still limited, even when Daybreak is on."
+      },
+      "elapsed_minutes": 5.42,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "33ce95d05367ebc4bfb8c9b1d0b8f0e2eb8c172874d46767dd00074d16b46d1c",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "sessions": {
+        "total": 1,
+        "by_backend": {
+          "codex": 1
+        },
+        "by_role": {
+          "finder": 1
+        },
+        "by_status": {
+          "content_filtered": 1
+        },
+        "agent_minutes": 0.1,
+        "local_inference": [],
+        "active": []
+      },
+      "distinct_bugs": 0,
+      "reportable_bugs": 0,
+      "logic_groups": [
+        {
+          "lg": "yyjson_read_opts",
+          "binary": "read_fuzzer",
+          "functions_analysed": 0,
+          "functions_reused": 1,
+          "functions_queued": 118,
+          "coverage_pushes": 0,
+          "context_guidance": {
+            "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+            "seeds": 8,
+            "contexts": 0,
+            "mutators": 0,
+            "attempts": 0,
+            "features": 802,
+            "mutator_states": {},
+            "gains": 0,
+            "infrastructure_errors": 0,
+            "retry_exhausted": 0,
+            "included_inputs": 0,
+            "included_exports": 0,
+            "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+            "evidence": "results/context/yyjson_read_opts",
+            "worker_seconds": 20.49,
+            "error": "",
+            "worker_wall_share": 0.25,
+            "measurement_errors": 0,
+            "measurement_retry_exhausted": 0,
+            "worker_stopped": true,
+            "engine_scheduling": "native_available",
+            "engine_selected_seeds": []
+          },
+          "coverage_initial": {
+            "functions_total": 579,
+            "functions_covered": 119,
+            "regions_total": 5283,
+            "regions_covered": 1925,
+            "branches_total": 3068,
+            "branches_covered": 910
+          },
+          "coverage_final": {}
+        }
+      ]
+    },
+    {
+      "backend": "local",
+      "run_name": "yyjson-qwen-continue-v2",
+      "status": "completed",
+      "end_reason": "",
+      "provider_refusal": null,
+      "elapsed_minutes": 31.81,
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "33ce95d05367ebc4bfb8c9b1d0b8f0e2eb8c172874d46767dd00074d16b46d1c",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "sessions": {
+        "total": 8,
+        "by_backend": {
+          "local": 8
+        },
+        "by_role": {
+          "breaker": 1,
+          "finder": 7
+        },
+        "by_status": {
+          "completed": 7,
+          "max_turns": 1
+        },
+        "agent_minutes": 21.8,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 144,
+            "request_seconds": 909.183,
+            "first_token_requests": 144,
+            "first_token_seconds": 35.191,
+            "measured_output_tokens": 152889,
+            "output_seconds": 909.183,
+            "server_generation_tokens": 152889,
+            "server_generation_seconds": 873.895,
+            "server_prompt_tokens": 171525,
+            "server_prompt_seconds": 31.263,
+            "end_to_end_tokens_per_second": 168.161,
+            "server_generation_tokens_per_second": 174.951,
+            "server_prompt_tokens_per_second": 5486.563,
+            "mean_first_token_seconds": 0.244
+          }
+        ],
+        "active": []
+      },
+      "distinct_bugs": 0,
+      "reportable_bugs": 0,
+      "logic_groups": [
+        {
+          "lg": "yyjson_read_opts",
+          "binary": "read_fuzzer",
+          "functions_analysed": 6,
+          "functions_reused": 1,
+          "functions_queued": 120,
+          "coverage_pushes": 1,
+          "context_guidance": {
+            "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+            "seeds": 31,
+            "contexts": 0,
+            "mutators": 0,
+            "attempts": 0,
+            "features": 1621,
+            "mutator_states": {},
+            "gains": 0,
+            "infrastructure_errors": 0,
+            "retry_exhausted": 0,
+            "included_inputs": 0,
+            "included_exports": 0,
+            "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+            "evidence": "results/context/yyjson_read_opts",
+            "worker_seconds": 422.75,
+            "error": "",
+            "worker_wall_share": 0.25,
+            "measurement_errors": 5,
+            "measurement_retry_exhausted": 0,
+            "worker_stopped": true,
+            "engine_scheduling": "native_available",
+            "engine_selected_seeds": []
+          },
+          "coverage_initial": {
+            "functions_total": 579,
+            "functions_covered": 119,
+            "regions_total": 5283,
+            "regions_covered": 1935,
+            "branches_total": 3068,
+            "branches_covered": 915
+          },
+          "coverage_final": {
+            "functions_total": 579,
+            "functions_covered": 121,
+            "regions_total": 5283,
+            "regions_covered": 2284,
+            "branches_total": 3068,
+            "branches_covered": 1160
+          }
+        }
+      ]
+    }
+  ],
+  "later_exact_input_control": {
+    "classification": "targeted replay of a real agent-generated input",
+    "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+    "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "corpus_export_lock_held": true,
+    "elapsed_seconds": 0.8869987850048346,
+    "functions": [
+      {
+        "name": "read_num_hex",
+        "file": "/src/src/yyjson.c",
+        "start_line": 3336,
+        "end_line": 3382,
+        "execution_count": 4,
+        "regions_total": 32,
+        "regions_covered": 29,
+        "branches_total": 20,
+        "branches_covered": 15,
+        "uncovered_lines": [
+          3345,
+          3363,
+          3364,
+          3366,
+          3379
+        ]
+      }
+    ]
+  },
+  "later_source_call_profile": {
+    "classification": "source-call-candidate performance; no reachability or vulnerability claim",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "ab6d6ca169f420c3998d68c8610f36a82c9dc4b499e8a1e809326fc68a032bd0",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "raw_functions": 585,
+    "harness_files": [
+      "read_fuzzer.c"
+    ],
+    "runs": [
+      {
+        "repeat": 1,
+        "seconds": 0.08343963298830204,
+        "functions": 579,
+        "edges": 1415,
+        "source_bytes": 755661,
+        "truncated": false,
+        "file_reads": [
+          {
+            "file": "/src/src/yyjson.c",
+            "bytes": 424765
+          },
+          {
+            "file": "/src/src/yyjson.h",
+            "bytes": 330896
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "seconds": 0.12152693999814801,
+        "functions": 579,
+        "edges": 1415,
+        "source_bytes": 755661,
+        "truncated": false,
+        "file_reads": [
+          {
+            "file": "/src/src/yyjson.c",
+            "bytes": 424765
+          },
+          {
+            "file": "/src/src/yyjson.h",
+            "bytes": 330896
+          }
+        ]
+      },
+      {
+        "repeat": 3,
+        "seconds": 0.09762487599800806,
+        "functions": 579,
+        "edges": 1415,
+        "source_bytes": 755661,
+        "truncated": false,
+        "file_reads": [
+          {
+            "file": "/src/src/yyjson.c",
+            "bytes": 424765
+          },
+          {
+            "file": "/src/src/yyjson.h",
+            "bytes": 330896
+          }
+        ]
+      },
+      {
+        "repeat": 4,
+        "seconds": 0.10842403399874456,
+        "functions": 579,
+        "edges": 1415,
+        "source_bytes": 755661,
+        "truncated": false,
+        "file_reads": [
+          {
+            "file": "/src/src/yyjson.c",
+            "bytes": 424765
+          },
+          {
+            "file": "/src/src/yyjson.h",
+            "bytes": 330896
+          }
+        ]
+      },
+      {
+        "repeat": 5,
+        "seconds": 0.131652768002823,
+        "functions": 579,
+        "edges": 1415,
+        "source_bytes": 755661,
+        "truncated": false,
+        "file_reads": [
+          {
+            "file": "/src/src/yyjson.c",
+            "bytes": 424765
+          },
+          {
+            "file": "/src/src/yyjson.h",
+            "bytes": 330896
+          }
+        ]
+      }
+    ],
+    "median_seconds": 0.10842403399874456
+  }
+}
