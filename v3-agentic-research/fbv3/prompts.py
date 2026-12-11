@@ -232,7 +232,8 @@ Find out, from the source (headers, implementation, docs, tests, examples,
 existing fuzzers):
 1. Signature and contract of the target function: every parameter, ownership,
    sizes, NUL-termination vs explicit length, flags and incompatible flag
-   combinations, return values and error codes.
+   combinations, return values and error codes. For packed option fields,
+   cite the public masks, shifts, helper macros, and allowed value ranges.
 2. The call protocol: what must be initialised before, in what order; what must
    be cleaned up after and how; what state persists between calls.
 3. The input format the target consumes (magic bytes, headers, framing), and
@@ -287,6 +288,9 @@ only the include paths and libraries that line already has.
    the library is given: no size cap, no depth or nesting estimate, no
    screening of inputs that look like they might make it fault (P6). Those
    inputs are the ones worth running.
+   Encode packed options using the public helper macros or the documented
+   mask and shift. A field-width constant is not necessarily its bit position.
+   Check a representative input's decoded option value against the header.
    If the target logic only runs against a peer or a file -- a protocol client
    or server, a TLS stack, a reader over a stream -- give it a HOSTILE one the
    input controls: an in-process transport (a BIO pair, a memory stream, the
@@ -355,6 +359,9 @@ input; `reach_probe` tells you whether an input reaches a function (gdb).
    `reach_probe`). Probe P4 dynamically: does a realistic input reach the
    target logic, past the first checks? Are the parameters derived from the
    input or fixed so that most of the logic is unreachable?
+   For packed options, decode at least one representative harness input and
+   check the resulting value against the public mask/shift or helper macro.
+   Probe the option-dependent logic when its reachability is in question.
 3. A violation is BLOCKING when it causes false crashes, harness-own bugs,
    misuse of the API, use of internal API, leaves the target logic unreached,
    or screens out inputs to keep the library from faulting (P6) -- an input
