@@ -164,11 +164,14 @@ def _snapshot_tree(source: Path, destination: Path, *, exclude=(), deadline=None
         skipped = set()
         for name in names:
             path = Path(directory) / name
-            if (path == destination or any(path == item or path.is_relative_to(item) for item in excluded)
-                    or (not path.is_symlink() and path.is_dir() and (path / ".fbv3-run").is_file())):
+            if path == destination or any(path == item or path.is_relative_to(item) for item in excluded):
                 skipped.add(name)
                 continue
-            if path.is_symlink():
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode) and (path / ".fbv3-run").is_file():
+                skipped.add(name)
+                continue
+            if stat.S_ISLNK(mode):
                 try:
                     target = path.resolve()
                 except (OSError, RuntimeError) as exc:
