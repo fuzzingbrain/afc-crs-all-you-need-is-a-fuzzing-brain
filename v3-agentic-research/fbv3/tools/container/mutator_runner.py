@@ -21,8 +21,12 @@ def validate_code(code):
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr.startswith(INTROSPECTION_PREFIXES)):
             raise ValueError("private or interpreter attribute access is unavailable")
+        if isinstance(node, ast.Attribute) and node.attr in ("format", "format_map"):
+            raise ValueError("dynamic format fields are unavailable; use f-strings, percent formatting or struct.pack")
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise ValueError("private names are unavailable")
+        if isinstance(node, ast.alias) and node.asname and node.asname.startswith("__"):
+            raise ValueError("private import aliases are unavailable")
         if isinstance(node, ast.Import) and any(n.name not in MODULES for n in node.names):
             raise ValueError("mutator imports are limited to " + ", ".join(sorted(MODULES)))
         if isinstance(node, ast.ImportFrom) and (node.level or node.module not in MODULES or

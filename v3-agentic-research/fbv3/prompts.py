@@ -683,6 +683,8 @@ target. Distinguish reaching a line from satisfying the vulnerability condition.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
+Use explicit imports from struct, binascii, zlib, hashlib or math when needed;
+use f-strings, percent formatting or struct.pack instead of dynamic .format fields.
 Each dataflow step needs function, variable, source, and a real source citation.
 Generated harness steps may cite /ws/harness/<file>:<line>.
 Use guidance_status to inspect measured trials and gains, then revise a failed

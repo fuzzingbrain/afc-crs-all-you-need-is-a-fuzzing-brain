@@ -356,6 +356,7 @@ def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
     'from hashlib import __builtins__ as exposed\ndef mutate(seed): return exposed["open"]({probe},"rb").read()',
     'def mutate(seed):\n    def inspect():\n        yield stream.gi_frame.f_back.f_back.f_builtins\n'
     '    stream=inspect()\n    for exposed in stream:\n        return exposed["open"]({probe},"rb").read()',
+    'def mutate(seed): return "{{0.__globals__[__builtins__][__import__].__globals__[sys].version}}".format(mutate).encode()',
 ])
 def test_mutator_process_rejects_private_imports_and_interpreter_frames(tmp_path, program):
     source, seed, probe, output = (tmp_path / name for name in ("mutate.py", "seed", "probe", "result"))
