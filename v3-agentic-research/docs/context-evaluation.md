@@ -5,6 +5,12 @@ from the results reported by the CtxFuzz paper. Raw runs retain the original
 inputs, model trajectories, source and binary identities, coverage exports,
 failures, and report evidence.
 
+The [2026-12-11 release acceptance](data/ctxfuzz-release-acceptance-20261211.json)
+binds the local deployment at `09681bc` to its installed-package tests, real
+recipient reproduction, original comparison runs, report hashes, and live
+Qwen4 service. Context guidance remains opt-in while effectiveness comparisons
+continue.
+
 | Check | Current result | Limit |
 | --- | --- | --- |
 | jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |

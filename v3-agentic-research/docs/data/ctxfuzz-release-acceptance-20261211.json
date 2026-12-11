@@ -1,0 +1,202 @@
+{
+  "classification": "requirement-by-requirement final acceptance of the authorized eight-hour local integration work",
+  "observed_utc": "2026-12-11T12:45:09.171032+00:00",
+  "authorized_window_utc": [
+    "2026-12-11T04:50:24Z",
+    "2026-12-11T12:50:24Z"
+  ],
+  "audited_head": "4fdbad544b35f4447d288f7ec366bbf2f721cfa3",
+  "source_code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+  "deployed_image": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
+  "existing_model_service": {
+    "model_alias": "qwen4-35b-a3b-q4_k_m",
+    "quantization": "Q4_K - Medium",
+    "slots": 1,
+    "context_tokens": 131072,
+    "server_default_n_predict": -1,
+    "build_info": "b13112-0a59041a3",
+    "evaluated_max_output_tokens": 8192
+  },
+  "installed_package_tests": {
+    "passed": 1630,
+    "skipped": 35,
+    "code_revision": "09681bca81d7ffcff3862874cd0482e84b4f88a4"
+  },
+  "native_doctor_checks": 11,
+  "real_container_tests": {
+    "passed": 47,
+    "skipped": 5,
+    "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+    "log_sha256": "63e0e459e06e3b0ec5f48ce6ed33c324931414aaf78846ed27386b648d8fdefa"
+  },
+  "jsmn_comparisons": [
+    {
+      "evidence": "context-ablation-20261211.json",
+      "code_revision": "e8239b67140f66634813d738897f1c7f210928fd",
+      "runs": 9,
+      "retained_runs": [
+        {
+          "run": "baseline-1",
+          "result_sha256": "79f2510858e5ea6b015e81c6ccec309dc3f91f5b041d6501c8991348311bee17"
+        },
+        {
+          "run": "agent-1",
+          "result_sha256": "8f49363873ba504f6ac618ff1d20fe2cb6a0fc9c4e35840c4d52e7c3a2aeb16e"
+        },
+        {
+          "run": "context-1",
+          "result_sha256": "64dfd6fee84cd640b1f85d6f0c6c085fdc4b50592ade824ca0d983fc7e0f5af0"
+        },
+        {
+          "run": "agent-2",
+          "result_sha256": "8911df1072efcaadb0dc922f845b79fedf9d9d41bc5cad304251a4b9438fff7e"
+        },
+        {
+          "run": "context-2",
+          "result_sha256": "63918c6ce5f8e710c7a207c447580d6c2016208d059d84f6d3414b39cb5cab97"
+        },
+        {
+          "run": "baseline-2",
+          "result_sha256": "90fdf11f0e0166f8cafdd42f0036205fd76d0fef0cbd7fd455c167a73add22ce"
+        },
+        {
+          "run": "context-3",
+          "result_sha256": "db7ef73a670c982fc0ba8d148614e2e31d15cae3d8f6b8204b7e808acbecadeb"
+        },
+        {
+          "run": "baseline-3",
+          "result_sha256": "072a47176f9b836b6f5e716296c63aab677a2f26c83a03f3d341626c19e22fad"
+        },
+        {
+          "run": "agent-3",
+          "result_sha256": "f88276bc81ee5ef36178ac22ffa7f5456bf7d3b50e12ffdacca0d31e4d366d6c"
+        }
+      ],
+      "coverage_advantage_demonstrated": false,
+      "discovery_advantage_demonstrated": false
+    },
+    {
+      "evidence": "context-scheduler-ablation-20261211.json",
+      "code_revision": "922febae5f62fb1048bca9c93139a94c2e673470",
+      "runs": 9,
+      "retained_runs": [
+        {
+          "run": "context-1",
+          "result_sha256": "f179a44f4c9fad1a5b552a81c8d018b95d039876a95df06455f33c5fcc90e37c"
+        },
+        {
+          "run": "baseline-1",
+          "result_sha256": "476b8bac1600c4e6f1f5469fba6ccbd7416607fa422b7f2a59b8bf7fd0c26525"
+        },
+        {
+          "run": "agent-1",
+          "result_sha256": "bc7109543f2692efaf0ed916c67423523cc52120a447caa435d23f4b37d81cc7"
+        },
+        {
+          "run": "agent-2",
+          "result_sha256": "444e37f18e4423d001d43f27602e1697b2a94d008a37ffe048ffcb04f3fc1ec8"
+        },
+        {
+          "run": "context-2",
+          "result_sha256": "2933de49cd1e58f74991392b6a571f772d0d4057723e23c64e7f9d23a0002ffb"
+        },
+        {
+          "run": "baseline-2",
+          "result_sha256": "28bef0836ee3020a4eea7aa136b7aa2de8e273f00ad2fb14b71ac4a2b1a7ce1c"
+        },
+        {
+          "run": "baseline-3",
+          "result_sha256": "a13e302073681348df1daed470938c8618f00104bfd43ebd34a168991b372568"
+        },
+        {
+          "run": "agent-3",
+          "result_sha256": "58a27ba2c07a2c2a9d8c58d7f0011a1b5fa3a30ff5e2a1d573f48943d38a9086"
+        },
+        {
+          "run": "context-3",
+          "result_sha256": "f38fcb6ecdbedfed818968a9869e064fc49a840731bd851d8e31d33baa457e0b"
+        }
+      ],
+      "coverage_advantage_demonstrated": false,
+      "discovery_advantage_demonstrated": false
+    }
+  ],
+  "inih_recovery": {
+    "raw_crashes": {
+      "total": 4531,
+      "pending": 0
+    },
+    "distinct_bugs": 1,
+    "reportable_bugs": 0
+  },
+  "installed_recipient": {
+    "production_matched": true,
+    "upstream_fix_clean_runs": 3,
+    "known_issue_submission_held": true,
+    "nonroot_host_owned_files": 8195,
+    "evidence_archive_sha256": "fe948beaf24b778f37c2c29cc9a681a01d6f489cc6d3437da9f00a2337564e14"
+  },
+  "yyjson_campaigns": [
+    {
+      "evidence": "yyjson-reader-followup-20261211.json",
+      "archive_sha256": "3b7ca6eebe82b7ab905dc75c51443a77a4ca849b73e8a3b9ae49e812eeb0dff0",
+      "distinct_bugs": 0,
+      "reportable_bugs": 0
+    },
+    {
+      "evidence": "yyjson-writer-followup-20261211.json",
+      "archive_sha256": "d1bf234288b72d3a8e75916fb45d8c844de246e228659d4c3e32b1da76d0410a",
+      "distinct_bugs": 0,
+      "reportable_bugs": 0
+    },
+    {
+      "evidence": "yyjson-json-patch-evaluation-20261211.json",
+      "archive_sha256": "f98518463b66bf6b9e19e38ecf0d39a59a2539be2ca38425f934f8f482e28026",
+      "distinct_bugs": 0,
+      "reportable_bugs": 0
+    },
+    {
+      "evidence": "yyjson-json-patch-followup-20261211.json",
+      "archive_sha256": "feb1c379f4d1003d8beb7a8cfc47927f57986295fd2c4a88e17e5d12934b09c1",
+      "distinct_bugs": 0,
+      "reportable_bugs": 0
+    }
+  ],
+  "report_extraction_median_seconds": {
+    "before": 144.90647158998763,
+    "after": 84.85038749899832
+  },
+  "completed_run_cleanup": [
+    {
+      "run": "yyjson-writer-followup-v1",
+      "run_id": "5a98465e2b564126a6e06f9ffd45a841",
+      "remaining_owned_containers": 0
+    },
+    {
+      "run": "yyjson-json-patch-v1",
+      "run_id": "49837ff5118b481995b0266127098c63",
+      "remaining_owned_containers": 0
+    },
+    {
+      "run": "yyjson-json-patch-followup-v1",
+      "run_id": "9f9f14258c654395bd4a02dd08e9298e",
+      "remaining_owned_containers": 0
+    },
+    {
+      "run": "inih-crash-recovery-v1",
+      "run_id": "08f2a103b0a345ffa4e9e5e6855d11e4",
+      "remaining_owned_containers": 0
+    }
+  ],
+  "validated_evidence_documents": 58,
+  "audited_commits": 197,
+  "author": "OwenSanzas <zesheng@tamu.edu>",
+  "remaining_limits": [
+    "Full automatic recursive CtxFuzz orchestration is not implemented.",
+    "Java/Jazzer and LibAFL are not implemented.",
+    "Kimi and MiniMax need acceptance against actual user-provided endpoints.",
+    "The comparisons do not establish a discovery advantage or model-quality parity.",
+    "Fuzzing and targeted branch witnesses are not formal verification."
+  ],
+  "audit_procedure_sha256": "bd72e74781fe98b0eb438fb2a6cf2b58a51a6b69707b842f152d22a9a86385ad"
+}
