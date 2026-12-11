@@ -36,6 +36,17 @@ why those sides are unavailable under this run's state and input assumptions.
 The exact LLVM counts, source expressions, and hashes are retained. Coverage
 still reports 172/178; this bounded source argument is not a formal proof.
 
+A [second nine-run comparison](data/context-scheduler-ablation-20261211.json)
+at `922feba` tested the bounded context-session scheduler with the same fixed
+source, harness, binaries, inputs, model limits, and per-run budgets. All nine
+runs covered 172/178 branches and found no crash. Ordinary agent runs completed
+3, 0, and 0 function analyses; context runs completed 0, 1, and 1. One context
+run submitted one context and one mutator, which received two real trials and
+no measured gain. This records successful delivery in one short run, with no
+demonstrated discovery or coverage benefit. The later compiler-evidence,
+harness-citation, and exact-expression improvements are outside this frozen
+comparison.
+
 ## Real-defect check
 
 A separate blind run at FBv3 `dac25e0` found the actual
