@@ -111,9 +111,11 @@ def copy(source: Path, destination: Path, identity: str, *, input_path: Path, ma
     return value
 
 
-def stage_input(workspace: Path, source: Path, *, deadline=None) -> tuple[Path, str, int]:
+def stage_input(workspace: Path, source: Path, *, deadline=None, category="reach-probes") -> tuple[Path, str, int]:
+    if category not in ("reach-probes", "target-runs"):
+        raise ValueError("invalid execution evidence category")
     root = workspace.resolve()
-    directory = root / "state/reach-probes/inputs"
+    directory = root / "state" / category / "inputs"
     if (not source.resolve().is_relative_to(root) or source.is_symlink()
             or any(path.is_symlink() for path in (root / "state", directory.parent, directory))):
         raise ValueError("debugger input leaves its protected workspace")

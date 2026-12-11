@@ -31,6 +31,7 @@ flowchart LR
 | --- | --- |
 | `read_seed_cov` | Returns measured input hashes, compact coverage, and the LLVM export path. Query `target="file:line"` for branch counts and source expressions; add a source `call_path` to rank recent inputs toward an uncovered target. |
 | `query_call_graph` | Returns indexed function ranges and bounded, source-cited candidate edges. Use `direction="callers"` to trace prerequisites; runtime probes establish actual reachability. |
+| `run_target` | Preserves an exact read-only input, full output log, complete runtime identity, and a hashed execution witness. A timeout, changed runtime, or failed launch remains incomplete. |
 | `reach_probe` | Runs the debugger and sanitizer on the same retained read-only input. Returns input, complete runtime, executable, log, and witness hashes; an incomplete debugger run remains inconclusive. |
 | `submit_context` | Requires a measured seed and real source `file:line` locations. Optional `branch_goal` identifies one measured LLVM expression and its desired true/false side. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. Executes it on the context's measured input first, returning script errors for immediate repair. |

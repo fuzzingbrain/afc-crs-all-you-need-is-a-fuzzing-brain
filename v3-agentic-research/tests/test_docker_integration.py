@@ -630,6 +630,15 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
         assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", probe["input"]], timeout=10).returncode == 0
         for retained in (probe["witness"], probe["gdb_log"]):
             assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", retained], timeout=10).returncode == 0
+        execution = server.run_target(input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        assert execution["ok"] and execution["execution_complete"] and not execution["crashed"], execution
+        assert execution["input_sha256"] == probe["input_sha256"]
+        assert execution["runtime_sha256"] == witness["runtime_sha256"]
+        for key in ("input", "witness", "output_log"):
+            path = server._to_host(execution[key])
+            digest_key = "input_sha256" if key == "input" else key + "_sha256"
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == execution[digest_key]
+            assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "execution", execution[key]], timeout=10).returncode == 0
         (session / "work/short.bin").write_bytes(b"x")
         missed = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/short.bin")
         assert missed["reachability"] == "not_reached" and not missed["inconclusive"], missed

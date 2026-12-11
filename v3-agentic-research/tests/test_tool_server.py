@@ -321,6 +321,70 @@ def test_run_target_reports_a_clean_run(ctx):
     assert res["ok"] and res["crashed"] is False
 
 
+def test_run_target_retains_exact_input_and_full_negative_evidence(ctx, monkeypatch):
+    import hashlib
+    source = ctx["session"] / "work/input.bin"
+    source.write_bytes(b"original input")
+    text = "beginning of actual output\n" + "x" * 7000
+    def execute(argv, **kwargs):
+        source.write_bytes(b"subsequent edit")
+        assert server._to_host(argv[-1]).read_bytes() == b"original input"
+        return {"exit_code":0,"timed_out":False,"stdout":text,"stderr":""}
+    monkeypatch.setattr(server,"_dexec",execute)
+    result = server.run_target(input_path=server._to_container(source))
+    assert result["ok"] and result["execution_complete"] and result["identity_unchanged"]
+    assert result["input"].startswith("/ws/state/target-runs/inputs/")
+    assert result["input_sha256"] == hashlib.sha256(b"original input").hexdigest()
+    assert server._to_host(result["output_log"]).read_text() == text
+    assert result["output_log_sha256"] == hashlib.sha256(text.encode()).hexdigest()
+    record = server._to_host(result["witness"]).read_bytes()
+    assert hashlib.sha256(record).hexdigest() == result["witness_sha256"]
+    assert json.loads(record)["format"] == "fbv3-target-witness-v1"
+
+
+def test_run_target_declines_changed_runtime_and_does_not_promote_its_crash(ctx, monkeypatch):
+    source = ctx["session"] / "work/input.bin"
+    source.write_bytes(b"input")
+    dependency = ctx["ws"] / "out/address/libparser.so"
+    dependency.write_bytes(b"before")
+    def execute(argv, **kwargs):
+        dependency.write_bytes(b"after")
+        return {"exit_code":1,"timed_out":False,"stdout":"","stderr":ASAN_REPORT}
+    monkeypatch.setattr(server,"_dexec",execute)
+    result = server.run_target(input_path=server._to_container(source))
+    assert not result["ok"] and not result["execution_complete"] and not result["crashed"]
+    assert not result["identity_unchanged"] and "runtime changed" in result["incomplete_reason"]
+    assert "signature" not in result and not (ctx["session"] / "out/crashing").exists()
+    assert server._to_host(result["output_log"]).read_text() == ASAN_REPORT
+
+
+def test_run_target_keeps_an_incomplete_execution_distinct_from_a_clean_result(ctx):
+    ctx["state"].update(run_code=127,run_output="error while loading shared libraries: missing.so")
+    result = server.run_target(generator_code="def generate(n): return b'A'")
+    assert not result["ok"] and not result["execution_complete"] and not result["crashed"]
+    assert result["identity_unchanged"] and result["incomplete_reason"]
+    assert server._to_host(result["witness"]).is_file()
+
+
+def test_run_target_preserves_an_unverified_result_when_its_budget_expires(ctx, monkeypatch):
+    from fbv3.budget import BudgetExpired
+    from fbv3.fuzz import target_witness
+    original = target_witness.bundle_fingerprint
+    calls = 0
+    def checked(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise BudgetExpired("deadline")
+        return original(*args, **kwargs)
+    monkeypatch.setattr(target_witness,"bundle_fingerprint",checked)
+    ctx["state"].update(run_code=1,run_output=ASAN_REPORT)
+    result = server.run_target(generator_code="def generate(n): return b'A'")
+    assert not result["ok"] and not result["crashed"] and "budget expired" in result["incomplete_reason"]
+    assert server._to_host(result["output_log"]).read_text() == ASAN_REPORT
+    assert not (ctx["session"] / "out/crashing").exists()
+
+
 def test_run_target_signs_a_crash(ctx):
     ctx["state"].update(run_code=1, run_output=ASAN_REPORT)
     res = server.run_target(generator_code="def generate(n):\n    return b'A' * 100\n")

@@ -322,7 +322,8 @@ def _single_input_argv(binary: str, cinput: str, timeout: int = 0) -> list[str]:
     return [binary, "-runs=1", *([f"-timeout={max(5, timeout - 10)}"] if timeout else []), cinput]
 
 
-def _run_input(cinput: str, binary: str | None = None, timeout: int = 0) -> dict:
+def _run_input(cinput: str, binary: str | None = None, timeout: int = 0, *,
+               keep_crash: bool = True, retain_output: bool = False) -> dict:
     timeout = timeout or int(CTX.get("run_timeout_s", 60))
     res = _dexec(_single_input_argv(binary or _target_bin(), cinput, timeout),
                  timeout=timeout, env=_env_run())
@@ -344,7 +345,10 @@ def _run_input(cinput: str, binary: str | None = None, timeout: int = 0) -> dict
                                        exit_code=res["exit_code"])
         out.update(crash_class=sig.crash_class, signature=sig.short, where=sig.describe(),
                    top_frames=[list(f) for f in sig.frames[:5]])
-        _keep_crashing_input(cinput, sig.short)
+        if keep_crash:
+            _keep_crashing_input(cinput, sig.short)
+    if retain_output:
+        out["output"] = output
     return out
 
 
@@ -403,12 +407,15 @@ def run_target(input_path: str = "", generator_code: str = "") -> dict:
     """Run the fuzz target once on one input and report whether a sanitizer fired.
 
     Give input_path (a file under /ws, e.g. one you wrote in your work dir) or generator_code
-    defining `def generate(n: int) -> bytes` (called with n=1).
+    defining `def generate(n: int) -> bytes` (called with n=1). The result binds
+    the retained read-only input, full output log and target runtime by SHA-256.
+    An incomplete execution cannot establish a clean negative result.
     """
     path, err = _resolve_input(input_path, generator_code, "run")
     if err:
         return {"ok": False, "error": err}
-    return {"ok": True, "input": path, **_run_input(path)}
+    from fbv3.fuzz.target_witness import run
+    return run(sys.modules[__name__], path)
 
 
 def _debugger_fallback(argv: list[str], *, timeout: int) -> dict:

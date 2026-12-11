@@ -1,0 +1,62 @@
+"""Retain independently checkable evidence for one ordinary target execution."""
+
+from __future__ import annotations
+
+import json
+
+from fbv3.budget import BudgetExpired
+from fbv3.fuzz.reach_witness import retain_text, stage_input
+from fbv3.fuzz.replay_status import failure_reason
+from fbv3.triage import bundle_fingerprint, sha256
+
+FORMAT = "fbv3-target-witness-v1"
+
+
+def run(server, original_path: str) -> dict:
+    root = server._ws_root()
+    deadline = server.CTX.get("session_deadline")
+    saved, input_sha, input_size = stage_input(root, server._to_host(original_path),
+                                               deadline=deadline, category="target-runs")
+    path = server._to_container(saved)
+    binary = server._target_bin()
+    executable = server._to_host(binary)
+    runtime = executable.parent
+    files = {}
+    runtime_sha = bundle_fingerprint(runtime, deadline=deadline, file_digests=files)
+    binary_sha = files.get(executable.name) or sha256(executable, deadline=deadline)
+    result = server._run_input(path, binary=binary, keep_crash=False, retain_output=True)
+    output = result.pop("output")
+    identity_error = ""
+    try:
+        after = {}
+        unchanged = (not saved.is_symlink() and sha256(saved, deadline=deadline) == input_sha
+                     and bundle_fingerprint(runtime, deadline=deadline, file_digests=after) == runtime_sha
+                     and (after.get(executable.name) or sha256(executable, deadline=deadline)) == binary_sha)
+    except BudgetExpired:
+        unchanged = False
+        identity_error = "The session budget expired before the execution identity could be verified."
+    except (OSError, ValueError):
+        unchanged = False
+    incomplete = ((identity_error or "The retained input or target runtime changed during execution.") if not unchanged else
+                  "replay timed out" if result["timed_out"] else
+                  "" if result["crashed"] else failure_reason(output, result["exit_code"]))
+    if not unchanged:
+        result.update(crashed=False)
+        for key in ("crash_class", "signature", "where", "top_frames"):
+            result.pop(key, None)
+    elif result["crashed"]:
+        server._keep_crashing_input(path, result["signature"])
+    protected = root / "state/target-runs"
+    log, log_sha = retain_text(protected, "logs", output)
+    out = {"ok": not bool(incomplete), "input":path, "original_input":original_path,
+           "input_sha256":input_sha, "input_size":input_size,
+           "binary":binary, "binary_sha256":binary_sha,
+           "runtime_directory":server._to_container(runtime), "runtime_sha256":runtime_sha,
+           "identity_unchanged":unchanged, "execution_complete":not bool(incomplete),
+           "incomplete_reason":incomplete, "output_log":server._to_container(log),
+           "output_log_sha256":log_sha, **result}
+    witness = {"format":FORMAT, "timestamp":server._now(),
+               "run_id":server.CTX.get("run_id", ""), "session_id":server.CTX.get("session_id", ""),
+               "source":server.CTX.get("source_identity") or {}, **out}
+    record, record_sha = retain_text(protected, "records", json.dumps(witness, indent=2, ensure_ascii=False) + "\n")
+    return {**out, "witness":server._to_container(record), "witness_sha256":record_sha}
