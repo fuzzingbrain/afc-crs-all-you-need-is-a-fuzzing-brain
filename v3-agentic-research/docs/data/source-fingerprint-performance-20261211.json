@@ -1,0 +1,109 @@
+{
+  "classification": "source-provenance metadata cost on retained real yyjson source copies",
+  "before_revision": "363ca5c835e0a954f9da19973d8d13ea3e8fe81e",
+  "after_revision": "84cd81ab6e6c0bd470df032fc8aff7b6d6d87bac",
+  "before_module_sha256": "b0e6e49b9748b00d9041f940492b9727ce3ce637a209fd80340e0e3e2b93ce94",
+  "paths": {
+    "linux": "/tmp/fbv3-yyjson-msan-product-acceptance/run/shared/src",
+    "windows_mount": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-baseline-discovery/run/shared/src"
+  },
+  "identities": {
+    "linux": {
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "source_portable_content_sha256": "a2e529662eb858adcd7716e66ae6407348c7b92b68c7ca35d26a26d86236915d",
+      "source_portable_content_format": "fbv3-source-bytes-v1"
+    },
+    "windows_mount": {
+      "source_content_sha256": "64faecfbe534c75b352b24798bda9a738b6f45505ee90c0bb45f46b701d47935",
+      "source_portable_content_sha256": "a2e529662eb858adcd7716e66ae6407348c7b92b68c7ca35d26a26d86236915d",
+      "source_portable_content_format": "fbv3-source-bytes-v1"
+    }
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "filesystem": "linux",
+      "arm": "before",
+      "seconds": 0.06568069799686782
+    },
+    {
+      "repeat": 1,
+      "filesystem": "linux",
+      "arm": "after",
+      "seconds": 0.059141199992154725
+    },
+    {
+      "repeat": 1,
+      "filesystem": "windows_mount",
+      "arm": "before",
+      "seconds": 21.908750400994904
+    },
+    {
+      "repeat": 1,
+      "filesystem": "windows_mount",
+      "arm": "after",
+      "seconds": 11.406538490002276
+    },
+    {
+      "repeat": 2,
+      "filesystem": "windows_mount",
+      "arm": "after",
+      "seconds": 9.918580347992247
+    },
+    {
+      "repeat": 2,
+      "filesystem": "windows_mount",
+      "arm": "before",
+      "seconds": 19.79289821999555
+    },
+    {
+      "repeat": 2,
+      "filesystem": "linux",
+      "arm": "after",
+      "seconds": 0.052937129003112204
+    },
+    {
+      "repeat": 2,
+      "filesystem": "linux",
+      "arm": "before",
+      "seconds": 0.06003484000393655
+    },
+    {
+      "repeat": 3,
+      "filesystem": "linux",
+      "arm": "before",
+      "seconds": 0.05984532400907483
+    },
+    {
+      "repeat": 3,
+      "filesystem": "linux",
+      "arm": "after",
+      "seconds": 0.053805791001650505
+    },
+    {
+      "repeat": 3,
+      "filesystem": "windows_mount",
+      "arm": "before",
+      "seconds": 18.99254201698932
+    },
+    {
+      "repeat": 3,
+      "filesystem": "windows_mount",
+      "arm": "after",
+      "seconds": 10.597498749004444
+    }
+  ],
+  "medians": {
+    "linux": {
+      "before": 0.06003484000393655,
+      "after": 0.053805791001650505
+    },
+    "windows_mount": {
+      "before": 19.79289821999555,
+      "after": 10.597498749004444
+    }
+  },
+  "format": "fbv3-source-fingerprint-performance-v1",
+  "date": "2026-12-11",
+  "experiment_sha256": "0171afa9a168e7b113f75d9f77ccbe319024016ac1aeaa2dcd8b771cd968673b"
+}

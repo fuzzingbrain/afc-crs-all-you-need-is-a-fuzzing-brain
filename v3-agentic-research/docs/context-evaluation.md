@@ -270,6 +270,13 @@ retained. Strict triage is queued against this independently discovered input.
 The same data also retain a real MSan worker pass after input/script integrity
 checks were added.
 
+A [source-identity performance control](data/source-fingerprint-performance-20261211.json)
+compared three alternating pairs on the unchanged Linux and Windows-mounted
+yyjson copies. Using one metadata lookup per tree entry preserved both exact
+and portable hashes. Median Windows-mounted fingerprint time fell from
+19.79 to 10.60 seconds (46.5%); the Linux copy changed from 60.0 to 53.8 ms.
+This measures source-provenance work, not fuzzing throughput.
+
 The [mutation-witness acceptance](data/mutation-execution-witness-20261211.json)
 at `e655e8a` then passed both a real clean zlib/AFL replay and the unchanged
 yyjson/MSan crashing replay. Both paths retained full sanitizer execution
