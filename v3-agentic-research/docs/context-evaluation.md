@@ -75,6 +75,14 @@ truncation. The [continuation data](data/yyjson-continuation-20261211.json) reta
 the unsuccessful provider run, per-run measurements, shared binary hashes, and
 both targeted diagnostics.
 
+The same retained input also checks evidence precision. At `yyjson.c:3345`,
+the source line executes while one expression's true side remains untaken
+(LLVM counts `0 / 3`). Attempt ranking selects the later unexecuted location
+at line 3366 from its measured candidate path. A further control checked 1,462
+macro-expanded branch records at 63 source locations. These are targeted
+evidence regressions, not additional discoveries; their inputs and results are
+included in the continuation data.
+
 ## Native scheduling cost
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18

@@ -67,6 +67,8 @@ must recheck the current corpus before treating an earlier blocker as unresolved
 Coverage frontiers include bounded untaken-branch coordinates and true/false
 sides. The older `uncovered_lines` field names region or branch starts; it does
 not mean every expression on that source line was unexecuted.
+Exact-input branch queries resolve LLVM macro file IDs, retain separate
+expansions, and prioritize executed instances when the response is bounded.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.

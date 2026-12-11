@@ -384,5 +384,601 @@
       }
     ],
     "median_seconds": 0.10842403399874456
+  },
+  "later_evidence_controls": {
+    "branch_counts": {
+      "classification": "targeted exact-input LLVM branch-count validation",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "d8cbc742e924897ea485605c23b17fb820c8b80ad7c23c7f8856a128f0828c1d",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "target_branches": {
+        "file": "src/yyjson.c",
+        "line": 3345,
+        "complete": true,
+        "records": [
+          {
+            "function": "yyjson.c:read_num_hex",
+            "start": [
+              3345,
+              13
+            ],
+            "end": [
+              3345,
+              24
+            ],
+            "true_count": 1,
+            "false_count": 3
+          },
+          {
+            "function": "yyjson.c:read_num_hex",
+            "start": [
+              3345,
+              28
+            ],
+            "end": [
+              3345,
+              39
+            ],
+            "true_count": 0,
+            "false_count": 3
+          }
+        ]
+      }
+    },
+    "branch_frontier": {
+      "classification": "real LLVM branch-side control; an executed source line has an untaken expression side",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f2bb2c7b714db37ef32ccce3497bfc88ba41ba0a4f7bf868a8f8ef5b41254485",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "compiler_branch_records": [
+        [
+          3345,
+          28,
+          3345,
+          39,
+          0,
+          3,
+          0,
+          0,
+          4
+        ]
+      ],
+      "target_line_reached": true,
+      "function": "read_num_hex",
+      "coverage": {
+        "execution_count": 4,
+        "regions_covered": 29,
+        "regions_total": 32,
+        "branches_covered": 15,
+        "branches_total": 20,
+        "uncovered_lines": [
+          3345,
+          3363,
+          3364,
+          3366,
+          3379
+        ],
+        "uncovered_lines_kind": "uncovered_region_or_branch_start",
+        "uncovered_branches": [
+          {
+            "start": [
+              3345,
+              28
+            ],
+            "end": [
+              3345,
+              39
+            ],
+            "side": "true"
+          },
+          {
+            "start": [
+              3363,
+              38
+            ],
+            "end": [
+              3363,
+              42
+            ],
+            "side": "false"
+          },
+          {
+            "start": [
+              3363,
+              46
+            ],
+            "end": [
+              3363,
+              66
+            ],
+            "side": "false"
+          },
+          {
+            "start": [
+              3364,
+              17
+            ],
+            "end": [
+              3364,
+              25
+            ],
+            "side": "true"
+          },
+          {
+            "start": [
+              3379,
+              26
+            ],
+            "end": [
+              3379,
+              30
+            ],
+            "side": "true"
+          }
+        ],
+        "uncovered_branches_complete": true
+      }
+    },
+    "attempt_frontier": {
+      "classification": "targeted path-selection control using an unchanged real agent input",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "b388b64c80b710882c6955ce57c160bf9fec071d314aa31d7b2778374b375492",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "frontier": {
+        "selection_scope": "most_recent_256",
+        "attempts": [
+          {
+            "attempt_id": "42da1ac40c764d8401c31a679390151d80561d12b8864f3f32a99be7727d4dd8",
+            "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+            "target": {
+              "file": "src/yyjson.c",
+              "line": 3366
+            },
+            "context_id": "",
+            "target_line_reached": false,
+            "candidate_location": {
+              "file": "src/yyjson.c",
+              "line": 3366
+            },
+            "candidate_line_reached_by_seed": false,
+            "candidate_kind": "uncovered_path_location",
+            "covered_prefix": 4,
+            "distinct_covered_prefix": 4,
+            "path_locations": 5,
+            "observation": "This exact input reaches the hexadecimal parser but not this source location; investigate its real branch condition.",
+            "condition_status": "unproven",
+            "path_order": "unproven"
+          },
+          {
+            "attempt_id": "88dbef63c54578069aa2f9321be4f53e8e1913d9ba4d56d011cb5276dad2d11f",
+            "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+            "target": {
+              "file": "src/yyjson.c",
+              "line": 3366
+            },
+            "context_id": "",
+            "target_line_reached": false,
+            "candidate_location": {
+              "file": "src/yyjson.c",
+              "line": 3366
+            },
+            "candidate_line_reached_by_seed": false,
+            "candidate_kind": "uncovered_path_location",
+            "covered_prefix": 1,
+            "distinct_covered_prefix": 1,
+            "path_locations": 2,
+            "observation": "A shorter source candidate reaches the public reader only.",
+            "condition_status": "unproven",
+            "path_order": "unproven"
+          }
+        ]
+      },
+      "published": {
+        "identity": "7c7c04c6812633bd1c71494fc0a7c25cb91d2f618a2b2900c1f821d82dc5cc9a",
+        "seeds": 1,
+        "contexts": 0,
+        "mutators": 0,
+        "attempts": 0,
+        "features": 322,
+        "exploration_attempts": 2,
+        "mutator_states": {},
+        "gains": 0,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "included_inputs": 1,
+        "included_exports": 1,
+        "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"
+      }
+    },
+    "assessment_contract": {
+      "classification": "targeted validation of a retained incomplete model submission; original scan unchanged",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "4ea5ffc274ea5d7b5e46ce7bf048c75784bb43fde5a3bc1abcb86c4f4d866ca6",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "session": "finder-439188b1a257",
+      "original_rejection": "remaining must be \"\" for complete; use incomplete if assigned-function work remains, or put optional follow-up observations in evidence",
+      "citation_normalization": "split ranges to at most 100 lines and give the saved harness its explicit workspace path",
+      "normalized_incomplete_assessment": {
+        "version": 1,
+        "status": "incomplete",
+        "function": "read_root_minify",
+        "file": "/src/src/yyjson.c",
+        "evidence": "Analyzed read_root_minify (src/yyjson.c:5353-5777), the minify-specialized root parser of yyjson_read_opts (dispatch at src/yyjson.c:6316-6325), reachable from the harness with any of the masked read flags. All memory operations were traced:\n\nSAFE (proof/guards):\n1. Value-array allocation/growth: alc_len clamped to alc_max = USIZE_MAX/sizeof(yyjson_val) (5415-5417); malloc/realloc failure -> fail_alloc frees val_hdr (5367, 5420). val_incr (5371-5388) recomputes val/ctn/val_end from offsets across realloc; 64-bit build skips the alc_max growth check but growth is bounded by parse progress and the 512MB fuzz allocator cap.\n2. Unchecked `val++` in obj_val_begin (5638-5690) is covered by the 2-slot slack: val_end = val_hdr + alc_len - 2 (5421) and the invariant \"at most one unchecked increment between checked val_incr() calls\" (every obj value follows a key val_incr in obj_key_begin). Max write index alc_len-2 < alc_len. Verified with a 501-pair INSITU object (many reallocs): no ASan report.\n3. Container tag/ofs bookkeeping: TAG_BIT=8, TYPE_MASK=0x07 (yyjson.h:638-652); arrays store elem<<8, objects store (keys+values)<<7 == pairs<<8 (5556 vs 5730), consistent with consumers (yyjson_obj_size/arr_size = tag>>8, yyjson.h:5196; pop-restore at 5561/5731) and with child push increments (5444, 5578-5580, 5600... obj_begin). No overflow at feasible sizes. ctn_parent = ctn - uni.ofs (5552, 5725) with ofs set positive at push (5450, 5581) and untouched until pop.\n4. Initial `*cur++ == '{'` (5426): caller guarantees cur < eof (EMPTY_CONTENT check, 6301-6314) and char_is_ctn before dispatch.\n5. Reads past eof rely on the 4-byte padding (yyjson.h:655); all fast loops evaluate bytes sequentially and stop at the first non-match (repeat16 macros, 358-365). With the harness padding ('A' x4 + NUL): whitespace skip stops at eof ('A' not space), string scans stop at eof (char_is_ascii_skip excludes 'A', 895), number scans stop at eof.\n6. `**pre = '\\\\0'` at doc_end (5757) writes either the 1-byte stack array raw_end[1] or the raw-pool end inside the buffer at <= last allocated index.\n7. Trailing-comma backward scans (5503, 5606): FSM invariant guarantees a preceding comma whenever ctn_len != 0.\n8. No stack recursion: parser is an iterative goto state machine; YYJSON_READER_DEPTH_LIMIT defaults to 0 (yyjson.h:115-116).\n\nSUBMITTED VHs (all 0.25, pattern-level, currently proven in-bounds): the unchecked obj_val_begin val++ (VH e3dd8b7b), the unbounded backward comma scan (VH 001e7e9a), and the hex-number scan that reaches exactly the last allocated byte because 'A' is a hex digit and the harness's extra NUL byte stops it (VH 8a39f042; read_num_hex 3330-3360 via read_num 4574, write at doc_end 5757).\n\nEMPIRICAL: targeted probes (501-pair object INSITU, 2000-element array, NUMBER_AS_RAW/BIGNUM_AS_RAW chains, 32-hex-digit number ending exactly at eof, unterminated string at eof, `[1,]`/`{\"a\":1,}`/`[1 2]`, 2000-deep nesting) all ran clean under ASan; an 81s libFuzzer session (232k runs) seeded with these inputs found no crash. No sanitizer-detectable bug was reproduced; the function appears memory-safe under this harness, with the three boundary/invariant-dependent patterns flagged for the verifier.",
+        "citations": [
+          "src/yyjson.c:5353",
+          "src/yyjson.c:5371-5388",
+          "src/yyjson.c:5412-5424",
+          "src/yyjson.c:5426-5434",
+          "src/yyjson.c:5444-5454",
+          "src/yyjson.c:5499-5505",
+          "src/yyjson.c:5552-5563",
+          "src/yyjson.c:5578-5581",
+          "src/yyjson.c:5602-5608",
+          "src/yyjson.c:5636-5697",
+          "src/yyjson.c:5725-5733",
+          "src/yyjson.c:5745-5765",
+          "src/yyjson.c:3330-3360",
+          "src/yyjson.c:4490-4577",
+          "src/yyjson.c:5081-5180",
+          "src/yyjson.c:5181-5250",
+          "src/yyjson.c:6300-6325",
+          "src/yyjson.h:115-116",
+          "src/yyjson.h:638-655",
+          "src/yyjson.h:5150-5196",
+          "/ws/harness/read_fuzzer.c:36-46"
+        ],
+        "remaining": "The three VHs are invariant-dependent patterns that I proved in-bounds for the current harness; a verifier may confirm or reject them. The hex-padding edge (VH 8a39f042) could only be turned into a demonstrated crash by changing the harness padding/allocation, which is out of scope. A longer fuzzing campaign with flag-aware mutation (especially UNQUOTED_KEY + EXT_NUMBER + TRIVIA combinations near eof) could further exercise the uncovered branches (5510-5524, 5600-5617) listed in the coverage hints."
+      }
+    },
+    "macro_branches": {
+      "code_revision": "608b868",
+      "classification": "expanded-branch attribution checked against retained real LLVM export",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "unique_source_lines": 63,
+      "expanded_branch_records_checked": 1462,
+      "example": {
+        "file": "src/yyjson.h",
+        "line": 297,
+        "complete": false,
+        "records": [
+          {
+            "function": "yyjson.c:is_truncated_end",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 1,
+            "false_count": 0,
+            "file_id": 9,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:is_truncated_end",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 1,
+            "file_id": 11,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_inf",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 2,
+            "file_id": 10,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_nan",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 2,
+            "file_id": 10,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 2,
+            "false_count": 4,
+            "file_id": 96,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 6,
+            "false_count": 0,
+            "file_id": 114,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 6,
+            "file_id": 266,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 2,
+            "false_count": 0,
+            "file_id": 267,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 2,
+            "false_count": 0,
+            "file_id": 268,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 4,
+            "false_count": 0,
+            "file_id": 269,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num_hex",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 1,
+            "false_count": 3,
+            "file_id": 7,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_num_hex",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 2,
+            "false_count": 1,
+            "file_id": 8,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 1,
+            "file_id": 95,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 1,
+            "file_id": 166,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 6,
+            "file_id": 168,
+            "expanded_file_id": 0
+          },
+          {
+            "function": "yyjson.c:read_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 2,
+            "false_count": 0,
+            "file_id": 175,
+            "expanded_file_id": 0
+          }
+        ]
+      }
+    }
   }
 }
