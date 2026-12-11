@@ -72,6 +72,9 @@ def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> Non
 
 def verify_ledger(db) -> None:
     """Validate content-addressed definitions before they can be restored or cited."""
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"seeds", "contexts", "mutators", "attempts"}.issubset(tables):
+        raise ValueError("saved context evidence is missing required tables")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("saved context evidence has broken references")
     contexts = {key: json.loads(body) for key, body in db.execute("SELECT id,body FROM contexts")}
@@ -118,7 +121,11 @@ class ContextStore:
             (self.root / name).mkdir(exist_ok=True)
         atomic_text(self.root / "manifest.json", canonical(manifest) + "\n")
         with self.connect() as db:
-            db.executescript("""
+            self._initialize_schema(db)
+
+    @staticmethod
+    def _initialize_schema(db) -> None:
+        db.executescript("""
                 CREATE TABLE IF NOT EXISTS seeds(hash TEXT PRIMARY KEY, size INTEGER NOT NULL,
                     evidence TEXT NOT NULL, measured REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS seeds_by_measurement ON seeds(measured DESC);
@@ -135,12 +142,12 @@ class ContextStore:
                     mutator TEXT NOT NULL REFERENCES mutators(id), parent TEXT NOT NULL REFERENCES seeds(hash),
                     result TEXT NOT NULL, created REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS attempt_errors_by_parent ON attempt_errors(mutator,parent,created);
-            """)
-            if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
-                for row in db.execute("SELECT evidence FROM seeds").fetchall():
-                    db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
-                                   ((feature,) for feature in json.loads(row[0])["features"]))
-                db.execute("INSERT INTO metadata VALUES ('feature_index_v1','complete')")
+        """)
+        if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
+            for row in db.execute("SELECT evidence FROM seeds"):
+                db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
+                               ((feature,) for feature in json.loads(row[0])["features"]))
+            db.execute("INSERT INTO metadata VALUES ('feature_index_v1','complete')")
 
     def restore_from(self, workspace: Path) -> bool:
         """Copy only independently hash-checked evidence for this exact identity."""
@@ -372,18 +379,25 @@ class ContextStore:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
                 verify_ledger(target)
+                with target:
+                    self._initialize_schema(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
                 attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
-                evidence_by_sha = {sha: json.loads(evidence) for sha, evidence in
-                                   target.execute("SELECT hash,evidence FROM seeds")}
+                selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
+                selected.update(extra_inputs)
+                for parent, result in attempts:
+                    selected.add(parent)
+                    selected.add(json.loads(result).get("child_sha256", ""))
+                selected.discard("")
+                evidence_by_sha = {}
+                for sha in selected:
+                    self.input_path(sha)
+                    row = target.execute("SELECT evidence FROM seeds WHERE hash=?", (sha,)).fetchone()
+                    if row is not None:
+                        evidence_by_sha[sha] = json.loads(row[0])
                 summary = self._summary_from(target)
-        selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
-        selected.update(extra_inputs)
-        for parent, result in attempts:
-            selected.add(parent)
-            selected.add(json.loads(result).get("child_sha256", ""))
         copied, exports = 0, 0
-        for sha in sorted(selected - {""}):
+        for sha in sorted(selected):
             source = self.input_path(sha)
             (destination / "inputs").mkdir(exist_ok=True)
             copied_input = destination / "inputs" / sha

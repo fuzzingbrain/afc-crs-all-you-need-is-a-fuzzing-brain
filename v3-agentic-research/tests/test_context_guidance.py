@@ -120,6 +120,32 @@ def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_
     assert store.add_seed_with_delta(b"third", measurement(0))[1] == 0
 
 
+def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_path):
+    import sqlite3
+    from fbv3.directed.context import file_digest
+    manifest = {"binary":"original-ledger"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    seed = store.add_seed(b"first", measurement())
+    context = store.add_context({"condition":"source condition", "seed_sha256":seed})
+    mutator = store.add_mutator(context, {"code":"def mutate(seed): return seed"})
+    store.record_attempt(mutator, seed, {"unchanged":True})
+    with store.connect() as db:
+        for table in ("attempt_errors", "features", "metadata"):
+            db.execute("DROP TABLE " + table)
+    original = file_digest(store.path)
+    output = tmp_path / "published"
+    result = store.publish(output)
+    assert file_digest(store.path) == original
+    assert result["attempts"] == 1 and result["infrastructure_errors"] == 0
+    assert result["included_inputs"] == result["included_exports"] == 1
+    assert result["features"] == len(measurement()["evidence"]["features"])
+    with sqlite3.connect(output / "evidence.sqlite3") as db:
+        assert db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM features").fetchone()[0] == result["features"]
+    assert (output / "inputs" / seed).read_bytes() == b"first"
+
+
 def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path):
     manifest = {"binary":"verified-history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

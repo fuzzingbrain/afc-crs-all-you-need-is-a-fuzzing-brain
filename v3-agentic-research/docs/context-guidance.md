@@ -42,7 +42,8 @@ and both binary hashes. State lives in `lg/<target>/state/context/<identity>/`.
 Resume verifies saved input and coverage hashes before restoring it. Full
 report exports include the ledger, source-cited contexts, scripts, attempted
 inputs, witnessed native selections, and their available LLVM exports under
-`results/context/<target>/`.
+`results/context/<target>/`. Exporting an older ledger upgrades the report copy
+while preserving the original evidence database.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
 the directed stage's wall time (default `0.1`). Temporary measurement/replay failures retain their inputs
