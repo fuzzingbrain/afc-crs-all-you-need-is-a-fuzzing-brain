@@ -1560,6 +1560,155 @@
           "uncovered_branches_complete": true
         }
       }
+    },
+    "seed_selection_memory": {
+      "classification": "selection-memory control on a real retained yyjson ledger",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "d07340bf1cfabe7688f4bbaac3b02750aa9877fdccd096fb1dbe9a146466afc6",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "context_identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+      "database_sha256": "c2d7f034b8e441399652203fa48e9812b2cea8356c1dc8413ed91019ad6a50ac",
+      "seed_count": 32,
+      "line_selection_unchanged": true,
+      "measurements": [
+        {
+          "repetition": 1,
+          "lines_only": false,
+          "seeds": 32,
+          "seconds": 0.02489770800457336,
+          "selection_seconds": 0.0010163550032302737,
+          "total_seconds": 0.025914063007803634,
+          "retained_python_bytes": 2642839,
+          "peak_python_bytes": 2656827
+        },
+        {
+          "repetition": 1,
+          "lines_only": true,
+          "seeds": 32,
+          "seconds": 0.03391402700799517,
+          "selection_seconds": 0.0005193959950702265,
+          "total_seconds": 0.0344334230030654,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646971
+        },
+        {
+          "repetition": 2,
+          "lines_only": true,
+          "seeds": 32,
+          "seconds": 0.03317152601084672,
+          "selection_seconds": 0.0004620160034392029,
+          "total_seconds": 0.03363354201428592,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646963
+        },
+        {
+          "repetition": 2,
+          "lines_only": false,
+          "seeds": 32,
+          "seconds": 0.023453137997421436,
+          "selection_seconds": 0.0009900629956973717,
+          "total_seconds": 0.024443200993118808,
+          "retained_python_bytes": 2642679,
+          "peak_python_bytes": 2656667
+        },
+        {
+          "repetition": 3,
+          "lines_only": false,
+          "seeds": 32,
+          "seconds": 0.02279745200939942,
+          "selection_seconds": 0.0009894249960780144,
+          "total_seconds": 0.023786877005477436,
+          "retained_python_bytes": 2642679,
+          "peak_python_bytes": 2656659
+        },
+        {
+          "repetition": 3,
+          "lines_only": true,
+          "seeds": 32,
+          "seconds": 0.03285886801313609,
+          "selection_seconds": 0.0003934639971703291,
+          "total_seconds": 0.03325233201030642,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646939
+        },
+        {
+          "repetition": 4,
+          "lines_only": true,
+          "seeds": 32,
+          "seconds": 0.03320993199304212,
+          "selection_seconds": 0.0004038299957755953,
+          "total_seconds": 0.033613761988817714,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646931
+        },
+        {
+          "repetition": 4,
+          "lines_only": false,
+          "seeds": 32,
+          "seconds": 0.02268786300555803,
+          "selection_seconds": 0.000995021007838659,
+          "total_seconds": 0.023682884013396688,
+          "retained_python_bytes": 2644199,
+          "peak_python_bytes": 2656627
+        },
+        {
+          "repetition": 5,
+          "lines_only": false,
+          "seeds": 32,
+          "seconds": 0.022341499992762692,
+          "selection_seconds": 0.0009334280039183795,
+          "total_seconds": 0.023274927996681072,
+          "retained_python_bytes": 2642679,
+          "peak_python_bytes": 2656619
+        },
+        {
+          "repetition": 5,
+          "lines_only": true,
+          "seeds": 32,
+          "seconds": 0.03315129400289152,
+          "selection_seconds": 0.00037903299380559474,
+          "total_seconds": 0.03353032699669711,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646899
+        }
+      ],
+      "medians": {
+        "false": {
+          "seconds": 0.02279745200939942,
+          "selection_seconds": 0.0009900629956973717,
+          "total_seconds": 0.023786877005477436,
+          "retained_python_bytes": 2642679,
+          "peak_python_bytes": 2656659
+        },
+        "true": {
+          "seconds": 0.03317152601084672,
+          "selection_seconds": 0.0004038299957755953,
+          "total_seconds": 0.033613761988817714,
+          "retained_python_bytes": 582388,
+          "peak_python_bytes": 646939
+        }
+      }
     }
   }
 }

@@ -102,6 +102,11 @@ with their actual source files and compiled expansion identities. A check over
 all 585 exported functions preserved every prior function-body metric and
 took 23 milliseconds. Macro totals are reported separately so earlier coverage
 comparisons remain valid.
+On the same 32 measured inputs, compact selection evidence reduced retained
+Python allocations from 2.52 MiB to 0.56 MiB while preserving every covered
+source line. With allocation tracing enabled, median loading and selection
+took 34 ms instead of 24 ms. Complete evidence remains available for selected
+inputs and exported reports.
 
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of
