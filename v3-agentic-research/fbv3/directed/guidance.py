@@ -23,6 +23,7 @@ from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES, CON
 from fbv3.fuzz.replay_status import failure_reason
 
 logger = logging.getLogger(__name__)
+MAX_SAMPLE_CANDIDATES = 16384
 
 
 def _corpus_bytes(path: Path) -> bytes:
@@ -215,6 +216,11 @@ class RuntimeGuidance:
         scanned = 0
         try:
             while True:
+                # A large live corpus must not turn the replay lane into an
+                # unbounded in-memory directory index. Resume this iterator
+                # after measurements have made room in the pending window.
+                if len(candidates) >= MAX_SAMPLE_CANDIDATES:
+                    break
                 # Resume this same iterator next slice so a slow mounted
                 # filesystem cannot exhaust the whole stage, and later
                 # directory entries still advance instead of starving.

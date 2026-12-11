@@ -76,7 +76,9 @@ target-line transitions from both measured inputs.
 The worker uses bounded slices and aims for `directed.context_wall_share` of
 the directed stage's wall time (default `0.1`). Corpus enumeration pauses near
 a slice's deadline and resumes the same directory iterator on the next pass,
-preserving progress on slow mounted filesystems. Exact-input LLVM replay uses
+preserving progress on slow mounted filesystems. Its pending window is capped
+at 16,384 inputs; later directory entries advance as measurements make room.
+Exact-input LLVM replay uses
 one separately capped container per target, pinned to the running workspace image,
 so a long corpus export cannot consume the agent's measurement deadline. Its
 source and runtime mounts are read-only. Temporary measurement/replay failures retain their inputs

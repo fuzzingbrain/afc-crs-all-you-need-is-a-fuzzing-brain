@@ -1494,6 +1494,28 @@ def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_p
     assert not worker._sample_candidates and worker._measurement_errors==0
 
 
+def test_context_sampling_bounds_pending_inputs_and_eventually_visits_the_tail(tmp_path, monkeypatch):
+    from fbv3.directed import guidance
+    corpus = tmp_path / "fuzz/global/corpus"
+    corpus.mkdir(parents=True)
+    for number in range(15):
+        (corpus / str(number)).write_bytes(str(number).encode())
+    monkeypatch.setattr(guidance, "MAX_SAMPLE_CANDIDATES", 4)
+    worker = guidance.RuntimeGuidance.__new__(guidance.RuntimeGuidance)
+    worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
+    worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
+    worker._left = lambda:100
+    measured = []
+    worker.measure = measured.append
+    for _ in range(8):
+        worker._sample()
+        assert len(worker._sample_candidates) <= 4
+    assert len(measured) == len(set(measured)) == 15
+    assert set(measured) == {str(number).encode() for number in range(15)}
+    assert worker._sample_scan is None and not worker._sample_candidates
+
+
 def test_stopping_context_worker_closes_a_partial_directory_scan(tmp_path):
     import threading
     from fbv3.directed.guidance import RuntimeGuidance
