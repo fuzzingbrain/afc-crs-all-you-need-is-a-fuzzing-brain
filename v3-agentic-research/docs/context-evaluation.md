@@ -241,6 +241,20 @@ pending, and it is not a blind discovery. The
 [regression data](data/yyjson-msan-regression-20261211.json) also retain the
 earlier nonreproducing input and acceptance-check failures.
 
+A subsequent [ordinary-seed discovery control](data/yyjson-msan-discovery-20261211.json)
+at `eaabff4` started the same vulnerable MSan binary from six ordinary valid
+JSON inputs. Without agent sessions or context mutation, it independently
+found `0.E44` and preserved the same `read_num` uninitialized-read signature.
+The actual discovered input reproduced 3/3 times on the retained vulnerable
+binary and exited cleanly 3/3 times on the fixing revision. The scan completed
+in 123.6 seconds and exported a verified bundle. Its comparison wrapper first
+failed because copying the source to a Windows-mounted filesystem changed
+executable permission bits. An independent comparison found identical bytes,
+paths, and links across all 934 entries; both exact hashes and the failure are
+retained. Strict triage is queued against this independently discovered input.
+The same data also retain a real MSan worker pass after input/script integrity
+checks were added.
+
 A [full real-container regression](data/container-compatibility-20261211.json)
 at `78498b9` completed with 46 tests passed and five skipped in 21.6 minutes.
 The frozen run covers the available Docker acceptance suite, including actual

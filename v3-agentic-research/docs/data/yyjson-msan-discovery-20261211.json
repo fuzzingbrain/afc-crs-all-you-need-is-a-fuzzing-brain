@@ -1,0 +1,507 @@
+{
+  "format": "fbv3-yyjson-msan-discovery-v1",
+  "date": "2026-12-11",
+  "classification": "ordinary-seed discovery on an upstream-known revision, with independent before/after replay and separate runtime-integrity acceptance",
+  "baseline_discovery": {
+    "classification": "ordinary-seed baseline discovery on an upstream-known MSan regression; no model or context mutator",
+    "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+    "elapsed_seconds": 123.60000000000001,
+    "scan_exit_code": null,
+    "wrapper_exit_code": 1,
+    "wrapper_failure": "The completed scan was followed by an assertion comparing mode-sensitive source hashes across Linux and a Windows-mounted filesystem.",
+    "source_comparison": {
+      "code_revision": "b99735732f65d6d688894140b3b7086fa908b3e1",
+      "identities": [
+        {
+          "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+          "source_portable_content_sha256": "a2e529662eb858adcd7716e66ae6407348c7b92b68c7ca35d26a26d86236915d",
+          "source_portable_content_format": "fbv3-source-bytes-v1"
+        },
+        {
+          "source_content_sha256": "64faecfbe534c75b352b24798bda9a738b6f45505ee90c0bb45f46b701d47935",
+          "source_portable_content_sha256": "a2e529662eb858adcd7716e66ae6407348c7b92b68c7ca35d26a26d86236915d",
+          "source_portable_content_format": "fbv3-source-bytes-v1"
+        }
+      ],
+      "separate_tree_comparison": {
+        "entries": 934,
+        "missing_paths": 0,
+        "byte_or_link_differences": 0,
+        "mode_differences": 934
+      }
+    },
+    "initial_inputs": {
+      "array": {
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "hex": "5b5d"
+      },
+      "boolean": {
+        "sha256": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "hex": "74727565"
+      },
+      "null": {
+        "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "hex": "6e756c6c"
+      },
+      "number": {
+        "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "hex": "30"
+      },
+      "object": {
+        "sha256": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+        "hex": "7b2261223a317d"
+      },
+      "string": {
+        "sha256": "1e1d0f251d3a76fa2b1bfc81164078572623403887db02988b504b0492e9f076",
+        "hex": "227465787422"
+      }
+    },
+    "original_result_sha256": "3c166f299ef90ce0f16aa105c61177b65f183d34d88f8ee7bdd5338a9c6ac243",
+    "run_result_sha256": "2dcf7658a80abd8619157bd53ab17a80c4e19e3d89876d74d7d60f748e7bb327",
+    "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-baseline-discovery/run",
+    "status": "completed",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "9693dff5f93a60a724e0df080350add1a509702ee91e689ebda6136647fcf660",
+      "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "64faecfbe534c75b352b24798bda9a738b6f45505ee90c0bb45f46b701d47935",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "sessions": {
+      "total": 0,
+      "by_backend": {},
+      "by_role": {},
+      "by_status": {},
+      "agent_minutes": 0.0,
+      "local_inference": [],
+      "active": []
+    },
+    "logic_groups": [
+      {
+        "lg": "yyjson_msan",
+        "binary": "yyjson_msan",
+        "mode": "baseline",
+        "entries": [
+          "yyjson_read_opts"
+        ],
+        "description": "",
+        "sanitizer": "memory",
+        "root": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-baseline-discovery/run/lg/yyjson_msan",
+        "function_index": {
+          "source": "coverage",
+          "functions": 577,
+          "error": ""
+        },
+        "coverage_initial": {
+          "functions_total": 577,
+          "functions_covered": 71,
+          "covered_names": [
+            "byte_copy_2",
+            "byte_copy_4",
+            "byte_copy_8",
+            "byte_match_4",
+            "char_is_ascii_skip",
+            "char_is_ctn",
+            "char_is_digit_or_fp",
+            "char_is_fp",
+            "char_is_nonzero",
+            "char_is_num",
+            "char_is_space",
+            "char_is_trivia",
+            "char_to_lower",
+            "default_free",
+            "default_malloc",
+            "get_enc_table_with_flag",
+            "has_rflag",
+            "has_wflag",
+            "mut_write_root",
+            "mut_write_root_minify",
+            "mut_write_root_pretty",
+            "mut_write_root_single",
+            "read_null",
+            "read_num",
+            "read_root_minify",
+            "read_root_single",
+            "read_str",
+            "read_str_opt",
+            "read_true",
+            "size_align_up",
+            "size_is_pow2",
+            "unsafe_yyjson_get_bool",
+            "unsafe_yyjson_get_len",
+            "unsafe_yyjson_get_next",
+            "unsafe_yyjson_get_str",
+            "unsafe_yyjson_get_subtype",
+            "unsafe_yyjson_get_tag",
+            "unsafe_yyjson_get_type",
+            "unsafe_yyjson_is_ctn",
+            "unsafe_yyjson_mut_str_alc",
+            "unsafe_yyjson_mut_strncpy",
+            "unsafe_yyjson_mut_val",
+            "unsafe_yyjson_str_pool_grow",
+            "unsafe_yyjson_str_pool_release",
+            "unsafe_yyjson_val_pool_grow",
+            "unsafe_yyjson_val_pool_release",
+            "write_bool",
+            "write_indent",
+            "write_null",
+            "write_num",
+            "write_root",
+            "write_root_minify",
+            "write_root_pretty",
+            "write_root_single",
+            "write_str",
+            "write_str_noesc",
+            "write_u32_len_1_to_8",
+            "write_u64",
+            "yyjson_doc_free",
+            "yyjson_doc_mut_copy",
+            "yyjson_mut_doc_estimated_val_num",
+            "yyjson_mut_doc_free",
+            "yyjson_mut_doc_new",
+            "yyjson_mut_doc_set_root",
+            "yyjson_mut_write",
+            "yyjson_mut_write_opts",
+            "yyjson_read",
+            "yyjson_read_opts",
+            "yyjson_val_mut_copy",
+            "yyjson_write",
+            "yyjson_write_opts"
+          ],
+          "regions_total": 5256,
+          "regions_covered": 555,
+          "branches_total": 3046,
+          "branches_covered": 183,
+          "expanded_functions_measured": 577,
+          "expanded_regions_total": 6701,
+          "expanded_regions_covered": 481,
+          "expanded_branches_total": 2846,
+          "expanded_branches_covered": 143
+        },
+        "coverage_finish_reserve_s": 21.9,
+        "runtime_identity": {
+          "format": "fbv3-target-runtime-v1",
+          "binary": "yyjson_msan",
+          "builds": {
+            "address": {
+              "binary_sha256": "5f9627d9927b3dbea080e529ee9da073bf68475970aa0aacc6716941a43e4ec6",
+              "runtime_sha256": "37750bde846fe5cc435667687102900abd698a9e822f2bac982cdb1d978a694f"
+            },
+            "coverage": {
+              "binary_sha256": "19cf0061782eec8194579aef850519df23d1f70be3fc76ab3b0d44bee72ad40f",
+              "runtime_sha256": "6497d8075ce6602280d3d690cbd607a522dbf47433be5fcb81b200f3294a13db"
+            }
+          }
+        },
+        "build_evidence": {},
+        "functions_analysed": 0,
+        "functions_reused": 0,
+        "functions_queued": 0,
+        "vhs": 0,
+        "vhs_by_status": {},
+        "pocs": 0,
+        "crashes": 1,
+        "crash_signatures": [
+          "83e6aa02c47ea2f3"
+        ],
+        "artifacts_skipped": {},
+        "seeds": 0,
+        "corpus_inputs": 4281,
+        "coverage_final": {},
+        "coverage_final_error": "stage deadline exhausted",
+        "coverage_pushes": 0,
+        "coverage_pushes_without_gain": 0,
+        "fuzzer_errors": [],
+        "elapsed_s": 63.2,
+        "available_seconds": 600.0,
+        "exploration": {
+          "mode": "baseline",
+          "coverage_agent": "completed",
+          "baseline_reason": "",
+          "coverage_pushes": 0,
+          "stagnant_rounds": 0,
+          "seconds_since_coverage_gain": 52.2,
+          "corpus_replay": {
+            "available": 6,
+            "selected": 6,
+            "max_size": 7,
+            "generation": 1,
+            "selection": "new_then_least_recently_replayed",
+            "reservation": "99e6a38e66374d9d9689dc6489b2f69b",
+            "replayed": 6,
+            "replay_complete": true,
+            "selection_seconds": 0,
+            "batch_replay": {
+              "status": "completed",
+              "elapsed_seconds": 0,
+              "exit_code": 0
+            },
+            "individual_replay": {
+              "attempted": 0,
+              "clean_exits": 0,
+              "timeouts": 0,
+              "nonzero_exits": 0
+            },
+            "cumulative": true,
+            "cache_reused": false,
+            "cache_saved": true,
+            "binary_sha256": "19cf0061782eec8194579aef850519df23d1f70be3fc76ab3b0d44bee72ad40f",
+            "measured_at": 1796983819.3761451,
+            "binary": "/ws/out/coverage/yyjson_msan",
+            "corpus": "/ws/fuzz/global/corpus"
+          }
+        }
+      }
+    ],
+    "distinct_bugs": 1,
+    "reportable_bugs": 0,
+    "crashes": [
+      {
+        "lg": "yyjson_msan",
+        "signature": "83e6aa02c47ea2f3",
+        "class": "use-of-uninitialized-value",
+        "source": "global",
+        "vh_id": null,
+        "where": "read_num <- read_root_single <- yyjson_read_opts",
+        "artifact": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-baseline-discovery/run/lg/yyjson_msan/crashes/83e6aa02c47ea2f3-43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416.bin",
+        "input_sha256": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416",
+        "input_hex": "302e453434"
+      }
+    ],
+    "report_sha256": "eda548019b1b09924f28d19e9b552f241f51636f946e42cf9a0deb167c01f559",
+    "report_bytes": 9406054,
+    "raw_archive_sha256": "66ff77d36fd0c6dba4f4ef252a55834dc63b040547ee2e74f0d5f81eaf4b0874",
+    "raw_archive_bytes": 36074970
+  },
+  "upstream_fix_control": {
+    "classification": "upstream fix control for the independently discovered baseline input",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "086b908c0eeeaeb7126d4571e908be2dcdb086504d87b76c0bacfeb2ae9f593f",
+      "code_revision": "b99735732f65d6d688894140b3b7086fa908b3e1",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+    "issue": "https://issues.oss-fuzz.com/issues/498706935",
+    "fix": "https://github.com/ibireme/yyjson/commit/1e4b0d830506d99fd94d364613538fbcb72bde35",
+    "discovery_result_sha256": "2dcf7658a80abd8619157bd53ab17a80c4e19e3d89876d74d7d60f748e7bb327",
+    "input_sha256": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416",
+    "input_hex": "302e453434",
+    "harness": "unchanged upstream fuzz/fuzzer.c",
+    "runs": [
+      {
+        "arm": "before",
+        "revision": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+        "source_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+        "binary_sha256": "5f9627d9927b3dbea080e529ee9da073bf68475970aa0aacc6716941a43e4ec6",
+        "trials": [
+          {
+            "repeat": 1,
+            "exit_code": 1,
+            "crash_class": "use-of-uninitialized-value",
+            "seconds": 0.931,
+            "log_sha256": "e5df09813235027337f6ad5ba0cfed79737344a41e8a321bac4fef274c8720fb"
+          },
+          {
+            "repeat": 2,
+            "exit_code": 1,
+            "crash_class": "use-of-uninitialized-value",
+            "seconds": 0.752,
+            "log_sha256": "9ad6eea56e3f86d81599be47503b3c8e23336450d816e6d587336da2bb2fcbea"
+          },
+          {
+            "repeat": 3,
+            "exit_code": 1,
+            "crash_class": "use-of-uninitialized-value",
+            "seconds": 0.755,
+            "log_sha256": "e20e93479da27ba7daa588256769fe0117bc903e5e437193812cc6053ac3d118"
+          }
+        ]
+      },
+      {
+        "arm": "after",
+        "revision": "1e4b0d830506d99fd94d364613538fbcb72bde35",
+        "source_sha256": "e186b53f1cd630790500f574e05530e9d719260c2df90848ba904643577f065d",
+        "binary_sha256": "bbf4e926e501e17d1be227a8b29fd94776facee5b0134ed88519cbf9007ac868",
+        "trials": [
+          {
+            "repeat": 1,
+            "exit_code": 0,
+            "crash_class": "",
+            "seconds": 0.724,
+            "log_sha256": "be1b95aae37fb98e97ce0c142f74c8c0df7c9340714a43b4616b3813723d3d3e"
+          },
+          {
+            "repeat": 2,
+            "exit_code": 0,
+            "crash_class": "",
+            "seconds": 0.673,
+            "log_sha256": "f4b810ab0151998f297a757d34f3312e3dc77c8411163df770cc52e54e944c91"
+          },
+          {
+            "repeat": 3,
+            "exit_code": 0,
+            "crash_class": "",
+            "seconds": 0.698,
+            "log_sha256": "a78de1bb60dbf144e24292ed19ac945c320e1efd4826ddbed293804f991195c1"
+          }
+        ]
+      }
+    ],
+    "archive_sha256": "0319591435df3e18cc6cb7ddaa1d950d71f5534aafd35cc8fecc4e262a07a043",
+    "archive_bytes": 4819
+  },
+  "mutator_input_integrity_acceptance": {
+    "implementation_revision": "eaabff4",
+    "acceptance_sha256": "96ddcd4396d194cf829c0dfc4e439409b449f9bd38bb942e67a4e8df057af1c1",
+    "result": {
+      "kind": "targeted_known_defect",
+      "source": {
+        "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "context": {
+        "ok": true,
+        "context_id": "49ea0c021e377f6dc3f4a412f5628d1d3e96b71d8525e3d8c921ed7fdf0b8bc2",
+        "target_line_reached": false,
+        "condition_status": "unproven"
+      },
+      "mutator": {
+        "ok": true,
+        "mutator_id": "88b7c0314452cab9d29c6920ac9ee4b08e6b2be3f5751910838b0549bfb249de",
+        "status": "pending",
+        "preflight": {
+          "input_sha256": "56820cec2ab596793627446ab47acb93f42a8cc22c89afce8f171c2c6f20831c",
+          "output_sha256": "519f485aa3fd90bdc3ccb426a6effaab8209eadbabaee5ddf5cd7f53cb9f09f3",
+          "size": 5,
+          "unchanged": false,
+          "runner": {
+            "ok": true,
+            "size": 5,
+            "python": "3.12.3",
+            "hash_randomization": 0
+          }
+        },
+        "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."
+      },
+      "guidance": {
+        "identity": "c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22",
+        "seeds": 1,
+        "contexts": 1,
+        "mutators": 1,
+        "attempts": 1,
+        "features": 612,
+        "exploration_attempts": 0,
+        "mutator_states": {
+          "active": 1
+        },
+        "gains": 1,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "feature_summary_version": 2,
+        "included_inputs": 2,
+        "included_exports": 1,
+        "included_reach_witnesses": 0,
+        "included_execution_witnesses": 0,
+        "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+        "evidence": "results/context/yyjson_msan",
+        "worker_seconds": 0.0,
+        "error": "",
+        "worker_wall_share": 0.1,
+        "measurement_errors": 0,
+        "measurement_retry_exhausted": 0,
+        "worker_stopped": true,
+        "engine_scheduling": "corpus_worker",
+        "engine_selected_seeds": []
+      },
+      "crashes": [
+        {
+          "id": "418693b34155",
+          "lg": "yyjson_msan",
+          "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+          "signature_short": "83e6aa02c47ea2f3",
+          "crash_class": "use-of-uninitialized-value",
+          "source": "context_mutator",
+          "vh_id": null,
+          "artifact": "/mnt/d/fbv3-research/ctxfuzz-20261210/mutator-input-integrity-msan/context-1653242573ab/lg/yyjson_msan/crashes/83e6aa02c47ea2f3-519f485aa3fd90bdc3ccb426a6effaab8209eadbabaee5ddf5cd7f53cb9f09f3.bin",
+          "top_frames": [
+            [
+              "read_num",
+              "yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "yyjson.c",
+              6290
+            ]
+          ],
+          "cycle": [],
+          "output_tail": "INFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 3647454731\nINFO: Loaded 1 modules   (9202 inline 8-bit counters): 9202 [0x5597f472b0f8, 0x5597f472d4ea), \nINFO: Loaded 1 PC tables (9202 PCs): 9202 [0x5597f472d4f0,0x5597f4751410), \n/out/yyjson_msan: Running 1 inputs 1 time(s) each.\nRunning: /input\n==1==WARNING: MemorySanitizer: use-of-uninitialized-value\n    #0 0x5597f4608b80 in read_num /src/src/yyjson.c:4270:25\n    #1 0x5597f4608b80 in read_root_single /src/src/yyjson.c:5253:13\n    #2 0x5597f4596046 in yyjson_read_opts /src/src/yyjson.c:6290:15\n    #3 0x5597f458ad0a in yyjson_read /src/src/yyjson.h:1001:12\n    #4 0x5597f458ad0a in test_with_flags /src/fuzz/fuzzer.c:5:24\n    #5 0x5597f458acb3 in LLVMFuzzerTestOneInput /src/fuzz/fuzzer.c:19:5\n    #6 0x5597f4474c1d in fuzzer::Fuzzer::ExecuteCallback(unsigned char const*, unsigned long) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerLoop.cpp:619:13\n    #7 0x5597f445f9a2 in fuzzer::RunOneTest(fuzzer::Fuzzer*, char const*, unsigned long) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:329:6\n    #8 0x5597f4465870 in fuzzer::FuzzerDriver(int*, char***, int (*)(unsigned char const*, unsigned long)) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:865:9\n    #9 0x5597f4491392 in main /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerMain.cpp:20:10\n    #10 0x7fa2c378a1c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #11 0x7fa2c378a28a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #12 0x5597f4458a84 in _start (/out/yyjson_msan+0x78a84)\n\nSUMMARY: MemorySanitizer: use-of-uninitialized-value /src/src/yyjson.c:4270:25 in read_num\n  ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking.\n    This could still be a bug in your code, too!\nExiting\n",
+          "created_at": 1796983604.6975782,
+          "recursion_locations": [],
+          "source_frames": [
+            [
+              "read_num",
+              "/src/src/yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "/src/src/yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "/src/src/yyjson.c",
+              6290
+            ],
+            [
+              "yyjson_read",
+              "/src/src/yyjson.h",
+              1001
+            ]
+          ]
+        }
+      ]
+    }
+  }
+}
