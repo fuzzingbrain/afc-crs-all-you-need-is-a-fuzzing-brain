@@ -1,0 +1,52 @@
+{
+  "classification": "final bounded observation through the authorized eight-hour deadline",
+  "deadline_utc": "2026-12-11T12:50:24+00:00",
+  "completed_utc": "2026-12-11T12:50:24.353357+00:00",
+  "head": "28c8731264ea61358ba4c2f030f387293f5bcdd7",
+  "worktree_clean": true,
+  "image_id": "sha256:8bbb54a2c07e8caa09de99f33d9f347dcc0529a9fb05aa0ccd0d9fdd5494178c",
+  "source_code_sha256": "109a222b99ffb934e1c0ded6e93a84be11fd81fd6adae026a8ff79d65118386b",
+  "observations": [
+    {
+      "observed_utc": "2026-12-11T12:48:22.631011+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:48:37.631772+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:48:52.632425+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:49:07.633160+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:49:22.633843+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:49:37.634603+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:49:52.635432+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:50:07.636062+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:50:22.636734+00:00",
+      "model_available": true
+    },
+    {
+      "observed_utc": "2026-12-11T12:50:24.000650+00:00",
+      "model_available": true
+    }
+  ],
+  "procedure_sha256": "1e2782428a6302ab7c1c80492965de95d2b03d57277037d90b3c1bd38c1e1d1a"
+}

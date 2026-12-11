@@ -10,6 +10,9 @@ binds the local deployment at `09681bc` to its installed-package tests, real
 recipient reproduction, original comparison runs, report hashes, and live
 Qwen4 service. Context guidance remains opt-in while effectiveness comparisons
 continue.
+The [closing observation](data/ctxfuzz-closure-20261211.json) retained the clean
+worktree, deployed image identity, and available model service through the
+authorized eight-hour deadline.
 
 | Check | Current result | Limit |
 | --- | --- | --- |
