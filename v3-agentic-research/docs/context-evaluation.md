@@ -37,6 +37,10 @@ security-impact review, and upstream triage agreed on an invalid read in
 new reportable bugs. Context guidance recorded 37 measured seeds, one context,
 one mutator, 11 attempts, and four gains. Those gains do not establish that the
 mutator caused the original discovery.
+A later [restoration control](data/context-resume-controls-20261211.json)
+reopened the original context, complete mutation script, dataflow citations,
+and all 11 attempts from a verified copy of its ledger. The same controls also
+retain a successful real yyjson MSan replay after script-identity validation.
 
 The identical discovered input and reviewed production reproducer were then
 run three times against r62 and three times against the actual fixing commit
