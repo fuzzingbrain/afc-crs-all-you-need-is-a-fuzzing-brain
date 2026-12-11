@@ -1171,9 +1171,11 @@ def test_context_pass_records_zero_result_and_requests_reusable_output(tmp_path)
     from types import SimpleNamespace
     run, pool, store = make(tmp_path)
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(
-        identity="test-context", summary=lambda: {"contexts": 0, "mutators": 0}))
+        identity="test-context", summary=lambda: {"contexts": 0, "mutators": 0},
+        exploration_frontier=lambda limit:{"attempts":[{"attempt_id":"retained-attempt"}]}))
     run._breaker(session_budget=60)
     assert "submit_mutator" in pool.prompts[-1][2] and "missing evidence" in pool.prompts[-1][2]
+    assert "retained-attempt" in pool.prompts[-1][2] and "Recheck the live corpus" in pool.prompts[-1][2]
     event = next(json.loads(line) for line in store.events.read_text().splitlines()
                  if json.loads(line)["event"] == "context_generation")
     assert event["contexts_added"] == event["mutators_added"] == 0

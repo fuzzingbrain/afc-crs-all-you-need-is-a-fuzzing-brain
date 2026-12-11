@@ -690,7 +690,9 @@ CONTEXT_GUIDANCE = """\
 
 Runtime context guidance is enabled. A background worker continuously tests
 submitted mutators against the measured live corpus. Read guidance_status for
-earlier attempts; pass an attempt_id to inspect one in full. Start with read_seed_cov
+earlier attempts; its exploration_frontier ranks measured candidate blockers.
+Pass an attempt_id to inspect one in full. Recheck the current corpus before
+reusing a previous blocker. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
 Query target="file:line" for exact nearby branch evidence; each seed also gives
 the path to its complete compressed LLVM export.

@@ -606,7 +606,13 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
                 **coverage.exploration_evidence(row)} for row in sorted(covered, key=coverage.exploration_order)
                if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
+    context_frontier = {}
+    if CTX.get("context_identity"):
+        from fbv3.tools import context_guidance
+        context_frontier["exploration_frontier"] = context_guidance.store_for(
+            sys.modules[__name__]).exploration_frontier(min(5,max(1,int(max_targets))))
     return {"ok": True, "measurement": measurement, "covered_functions": len(covered), "uncovered_linked": len(uncovered),
+            **context_frontier,
             "candidate_analysis": {"source": "source_call_candidates", "scanned_functions": len(graph.scanned),
                 "source_bytes": graph.bytes_read, "truncated": graph.truncated,
                 "unavailable_files": sorted(graph.unavailable_files)[:16]},

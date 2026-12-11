@@ -1073,6 +1073,11 @@ class DirectedRun:
         context_before = self._context_guidance.store.summary() if self._context_guidance else None
         if context_before is not None:
             task += prompts.CONTEXT_BREAKER_TASK
+            previous = self._context_guidance.store.exploration_frontier(limit=3)
+            if previous["attempts"]:
+                task += ("\nRetained candidate blockers, ranked by measured input coverage. Recheck the live corpus; "
+                         "these line facts do not prove execution order or the target condition:\n" +
+                         json.dumps(previous, ensure_ascii=False))
         if session_budget is not None:
             task += f"\nThis coverage pass has at most {int(session_budget)} seconds. Choose one reachable frontier and submit useful seeds promptly."
         res = self._session("breaker", system=system, task=task, subject="breaker", session_budget=session_budget)

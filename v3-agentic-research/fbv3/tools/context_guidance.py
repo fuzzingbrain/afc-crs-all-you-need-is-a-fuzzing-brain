@@ -187,7 +187,8 @@ def guidance_status(server, attempt_id=""):
         "observation": row["observation"][:800]} for row in store.recent_exploration_attempts()]
     return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(), "mutators": [
         {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
-        for row in store.mutators(include_paused=True)[:20]], "recent_exploration_attempts": exploration}
+        for row in store.mutators(include_paused=True)[:20]], "recent_exploration_attempts": exploration,
+        "exploration_frontier":store.exploration_frontier()}
 
 
 def query_call_graph(server, function, source_file="", depth=2, direction="callees"):

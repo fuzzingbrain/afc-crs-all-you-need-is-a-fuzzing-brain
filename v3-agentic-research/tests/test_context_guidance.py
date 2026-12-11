@@ -120,6 +120,37 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
     assert digest(gzip.decompress(Path(brief["coverage_export"]).read_bytes())) == brief["evidence"]["export_sha256"]
 
 
+def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
+    from fbv3.tools import context_guidance as api, server as real_server
+    from fbv3.fuzz.coverage import FunctionRow, write_index
+    manifest = {"binary":"attempt-frontier"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* source */\n'*8)
+    seed = store.add_seed(b'input', measurement())
+    session = SimpleNamespace(CTX={'context_identity':store.identity}, _ws_root=lambda:tmp_path)
+    def attempt(target, path, observation):
+        return api.report_attempt(session, target=target, seed_sha256=seed, observation=observation,
+            call_path=path, citations=['a.c:1-6'])['attempt_id']
+    deep = attempt('a.c:4', ['a.c:1','a.c:5','a.c:4'], 'A deeper candidate path.')
+    repeated = attempt('a.c:4', ['a.c:1']*8+['a.c:4'], 'Repeated locations do not prove deeper execution.')
+    status = api.guidance_status(session)['exploration_frontier']
+    assert status['selection_scope'] == 'most_recent_256'
+    assert [row['attempt_id'] for row in status['attempts']] == [deep,repeated]
+    first = status['attempts'][0]
+    assert first['candidate_location'] == {'file':'a.c','line':4}
+    assert first['distinct_covered_prefix'] == 2 and not first['candidate_line_reached_by_seed']
+    assert first['condition_status'] == first['path_order'] == 'unproven'
+    reached = attempt('a.c:5', ['a.c:1','a.c:5'], 'The target line ran; its semantic condition is unknown.')
+    assert store.exploration_frontier(1)['attempts'][0]['attempt_id'] == reached
+    index = tmp_path/'functions/index.json'
+    write_index([FunctionRow('parse','/src/a.c',1,8,1)],index)
+    monkeypatch.setattr(real_server,'CTX',{'context_identity':store.identity,'ws_root':str(tmp_path),
+        'function_index':str(index),'function_index_source':'coverage'})
+    assert real_server.coverage_frontier.__wrapped__(max_targets=1)['exploration_frontier'] == store.exploration_frontier(1)
+
+
 def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports(tmp_path):
     from fbv3.tools import context_guidance as api
     manifest = {"binary":"exploration-reports"}

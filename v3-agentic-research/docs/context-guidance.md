@@ -60,6 +60,10 @@ After one completed code analysis, the first context pass may use a shortened
 session while leaving time for worker replay. Pending verification and PoC
 work retain priority. Its event records how many contexts and mutators were
 actually submitted, including zero-result passes.
+The next context pass receives the strongest measured attempt reports from a
+bounded recent window. `guidance_status` and `coverage_frontier` expose the
+same candidate blockers. Their line facts belong to the cited input; the agent
+must recheck the current corpus before treating an earlier blocker as unresolved.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.

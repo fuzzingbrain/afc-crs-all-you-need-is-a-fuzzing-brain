@@ -383,6 +383,30 @@ class ContextStore:
                               (max(1, min(20, limit)),)).fetchall()
         return [{"id": key, **json.loads(body)} for key, body in rows]
 
+    def exploration_frontier(self, limit: int = 5) -> dict:
+        """Rank a bounded recent window using independently measured line facts."""
+        with self.connect() as db:
+            rows = db.execute("SELECT id,body,created FROM exploration_attempts ORDER BY created DESC LIMIT 256").fetchall()
+        ranked = []
+        for key, text, created in rows:
+            body = json.loads(text)
+            path = body["call_path"]
+            prefix = {(step["file"], step["line"]) for step in path[:body["covered_prefix"]]}
+            covered = {(step["file"], step["line"]) for step in path if step["line_reached"]}
+            missing = next((step for step in path if not step["line_reached"]), None)
+            candidate = missing or body["target"]
+            item = {"attempt_id":key, "seed_sha256":body["seed_sha256"], "target":body["target"],
+                "context_id":body.get("context_id", ""), "target_line_reached":body["target_line_reached"],
+                "candidate_location":{"file":candidate["file"], "line":candidate["line"]},
+                "candidate_line_reached_by_seed":False if missing else body["target_line_reached"],
+                "candidate_kind":"uncovered_path_location" if missing else "target_condition",
+                "covered_prefix":body["covered_prefix"], "distinct_covered_prefix":len(prefix),
+                "path_locations":len(path), "observation":body["observation"][:400],
+                "condition_status":"unproven", "path_order":"unproven"}
+            ranked.append(((body["target_line_reached"], len(prefix), len(covered), created), item))
+        ranked.sort(key=lambda item:item[0], reverse=True)
+        return {"selection_scope":"most_recent_256", "attempts":[item for _, item in ranked[:max(1,min(20,limit))]]}
+
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
         gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
         failed = bool(result.get("error"))
