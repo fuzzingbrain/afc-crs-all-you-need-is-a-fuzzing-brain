@@ -1220,7 +1220,8 @@ def test_context_pass_prioritizes_a_saved_code_repair_once(tmp_path):
     assert "broken-mutator" not in pool.prompts[-1][2]
 
 
-def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_path, monkeypatch):
+@pytest.mark.parametrize("continued", [False, True])
+def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_path, monkeypatch, continued):
     from types import SimpleNamespace
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
@@ -1228,7 +1229,7 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(
         repair_candidates=lambda excluded,limit:[] if "broken" in excluded else [candidate]))
     run._context_bootstrapped = True
-    run._analysed_fns.add("finished")
+    (run._previously_analysed_fns if continued else run._analysed_fns).add("finished")
     run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
     run._deadline = time.monotonic() + 600
     run._exploration_started = True
@@ -1255,6 +1256,27 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
     run._enqueue(2,run._finder,{"name":"waiting"})
     run._schedule()
     assert order == ["verify","poc",("repair",60),"finder"]
+
+
+def test_short_continuation_can_bootstrap_from_verified_prior_analysis(tmp_path, monkeypatch):
+    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
+    run._context_guidance = object()
+    run._stage_budget = 300
+    run._deadline = time.monotonic() + 90
+    run._previously_analysed_fns.add("previously-completed")
+    assert not run._analysed_fns
+    assert run._periodic_frontier_ready()
+    assert run._dispatch_bar() == 70
+    order = []
+    monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
+    def breaker(seconds):
+        order.append(seconds)
+        run.stop_flag.set()
+    monkeypatch.setattr(run, "_breaker", breaker)
+    run._enqueue(2, run._finder, {"name":"waiting"})
+    run._schedule()
+    assert len(order) == 1 and 55 < order[0] <= 60
 
 
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):

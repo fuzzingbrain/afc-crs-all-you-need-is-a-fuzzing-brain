@@ -98,6 +98,7 @@ must recheck the current corpus before treating an earlier blocker as unresolved
 When a mutator pauses after three code failures, the next coverage pass gives
 its saved definition and actual errors priority. With periodic exploration
 enabled, this repair can resume a stalled frontier after one completed analysis.
+Compatible resumed runs can use their verified prior analyses for this turn.
 Each failed mutator gets at most one automatic repair pass per directed run;
 verification and PoC work keep priority, and the worker must test any replacement.
 Corrected scripts record `replaces_mutator_id`. A submitted replacement stops

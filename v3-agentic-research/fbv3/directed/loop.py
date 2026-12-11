@@ -309,7 +309,7 @@ class DirectedRun:
         """The work loop keeps dispatching while *some* role can still start."""
         normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
         if ((self._context_first_pass_pending() or self.cfg.breaker_finder_interval and self._context_repair_pending())
-                and self._analysed_fns
+                and (self._analysed_fns or self._previously_analysed_fns)
                 and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return min(normal, BAR_FLOOR + self._context_replay_reserve())
         return normal
@@ -1229,11 +1229,12 @@ class DirectedRun:
         allowance = self._frontier_allowance()
         with self._lock:
             analysed = len(self._analysed_fns) - self._last_breaker_analysed
+            has_analysis = bool(self._analysed_fns or self._previously_analysed_fns)
             plateau = time.monotonic() - self._last_coverage_gain
-        if (self._context_first_pass_pending() and analysed >= 1
+        if (self._context_first_pass_pending() and has_analysis
                 and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return True
-        if (interval and self._context_repair_pending() and self._analysed_fns
+        if (interval and self._context_repair_pending() and has_analysis
                 and allowance >= BAR_FLOOR and self._left() >= allowance + self._context_replay_reserve()
                 and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return True
