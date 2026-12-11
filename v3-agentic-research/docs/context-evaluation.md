@@ -372,6 +372,16 @@ passed on `f83815c` and `b3ab61d`, including the native selection path and actua
 exact-input worker. The latter run uses the implementation after replacement
 provenance, bounded mutator output, and resumable corpus enumeration were added.
 
+A [real debugger publication control](data/yyjson-reach-publication-20261211.json)
+replayed the saved 77-byte yyjson input, reached `read_num_hex`, and preserved
+the debugger record through a cited exploration attempt, export, and context
+restore. The original evidence database was unchanged. The record establishes
+function reachability; the complete vulnerability condition remains unproven.
+A subsequent [source-build and MSan acceptance](data/post-context-acceptance-20261211.json)
+on `dd2ff51` passed both real-container tests in 57.2 seconds. The unchanged
+known-defect yyjson target produced its expected MSan signature through an
+independently replayed context mutation and retained the execution witness.
+
 ## Native scheduling cost
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18

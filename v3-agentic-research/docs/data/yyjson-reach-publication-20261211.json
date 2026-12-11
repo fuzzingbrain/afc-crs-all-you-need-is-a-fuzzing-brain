@@ -1,0 +1,101 @@
+{
+  "classification": "real debugger witness citation, export and context resume",
+  "code_revision": "2ec5485ee77aeeb5f00a2bc83b70c96fe5def061",
+  "image": "sha256:aea829d22d0010cfc12d1ebdc876da62e63bf03e8bcd15a76837474c84dbbf54",
+  "elapsed_seconds": 4.6960811510216445,
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "manifest": {
+    "binary": "read_fuzzer",
+    "coverage_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+    "format": "fbv3-context-v2",
+    "harness_sha256": "4899709ef457c6f9cf5038c1ebf2128252dfde93015bde05b51f121416361aef",
+    "sanitizer": "address",
+    "sanitizer_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+    "source": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "sanitizer_runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107",
+    "coverage_runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+  },
+  "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+  "original_database_sha256": "4894ab24770fe0809255967a30c275544bb3f369bf7943063dd6ef9ca1c2e4f9",
+  "probe": {
+    "ok": true,
+    "input": "/ws/state/reach-probes/inputs/4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "original_input": "/ws/state/context/154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569/inputs/4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+    "input_size": 77,
+    "binary": "/ws/out/address/read_fuzzer",
+    "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+    "runtime_directory": "/ws/out/address",
+    "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107",
+    "target": "read_num_hex",
+    "reached": true,
+    "reachability": "reached",
+    "inconclusive": false,
+    "breakpoint_set": true,
+    "debugger": "workspace",
+    "debugger_exit_code": 0,
+    "hit": "Breakpoint 1, read_num_hex () at src/yyjson.c:3336\n3336\t                                  yyjson_val *val, const char **msg) {\n#0  read_num_hex () at src/yyjson.c:3336\n#1  0x0000555555769ff9 in read_num () at src/yyjson.c:3946\n#2  read_root_minify () at src/yyjson.c:5468\n#3  yyjson_read_opts () at src/yyjson.c:6320\n#4  0x000055555582c356 in LLVMFuzzerTestOneInput () at fuzz/read_fuzzer.c:61\n#5  0x00005555555e5dee in ExecuteCallback () at /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerLoop.cpp:619\n#6  0x00005555555d0b73 in RunOneTest () at /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:329\n#7  0x00005555555d6a41 in FuzzerDriver () at /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:865\n#8  0x0000555555602563 in main () at /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerMain.cpp:20\nNo arguments.\nINFO: found LLVMFuzzerCustomMutator (0x55555582c5e0). Disabling -len_control by default.\nINFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 2998710038\nINFO: Loaded 1 modules   (9291 inline 8-bit counters): 9291 [0x55555589e548, 0x5555558a0993), \nINFO: Loaded 1 PC tables (9291 PCs): 9291 [0x5555558a0998,0x5555558c4e48), \n/ws/out/address/read_fuzzer: Running 1 inputs 1 time(s) each.\nRunning: /ws/state/reach-probes/inputs/4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5\n",
+    "gdb_log": "/ws/state/reach-probes/logs/5e66cabad94158a025df2a1df1405668e948e049c50ee9d527b69d579099cfd9.log",
+    "gdb_tail": "",
+    "run_crashed": false,
+    "run_exit_code": 0,
+    "run_timed_out": false,
+    "run_output_tail": "INFO: found LLVMFuzzerCustomMutator (0x560334d485e0). Disabling -len_control by default.\nINFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 2999173301\nINFO: Loaded 1 modules   (9291 inline 8-bit counters): 9291 [0x560334dba548, 0x560334dbc993), \nINFO: Loaded 1 PC tables (9291 PCs): 9291 [0x560334dbc998,0x560334de0e48), \n/ws/out/address/read_fuzzer: Running 1 inputs 1 time(s) each.\nRunning: /ws/state/reach-probes/inputs/4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5\nExecuted /ws/state/reach-probes/inputs/4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5 in 0 ms\n***\n*** NOTE: fuzzing was not performed, you have only\n***       executed the target code on a fixed set of inputs.\n***\n",
+    "identity_unchanged": true,
+    "gdb_log_sha256": "5e66cabad94158a025df2a1df1405668e948e049c50ee9d527b69d579099cfd9",
+    "witness": "/ws/state/reach-probes/records/633f68a0ca7112cf83e1d9eae3ed8fb607e43ceedf8a09f9ba96561206a9a814.json",
+    "witness_sha256": "633f68a0ca7112cf83e1d9eae3ed8fb607e43ceedf8a09f9ba96561206a9a814"
+  },
+  "attempt": {
+    "ok": true,
+    "attempt_id": "d85ce3c2398c00b4148bcb554e0c9b14987e57d78288e7d9752728952a47e44d",
+    "target_line_reached": true,
+    "call_path": [
+      {
+        "file": "src/yyjson.c",
+        "line": 3336,
+        "line_reached": true
+      },
+      {
+        "file": "src/yyjson.c",
+        "line": 3366,
+        "line_reached": false
+      }
+    ],
+    "covered_prefix": 1,
+    "condition_status": "unproven",
+    "path_order": "unproven"
+  },
+  "publication": {
+    "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+    "seeds": 32,
+    "contexts": 0,
+    "mutators": 0,
+    "attempts": 0,
+    "features": 4591,
+    "exploration_attempts": 1,
+    "mutator_states": {},
+    "gains": 0,
+    "infrastructure_errors": 0,
+    "retry_exhausted": 0,
+    "feature_summary_version": 2,
+    "included_inputs": 1,
+    "included_exports": 1,
+    "included_reach_witnesses": 1,
+    "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"
+  },
+  "archive": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-reach-publication.tar.gz",
+  "archive_sha256": "3af91a712be9bb03ff5edd2e003ea5e4c217453bbcf811ac7e3f495620f7a417",
+  "archive_bytes": 3029026
+}

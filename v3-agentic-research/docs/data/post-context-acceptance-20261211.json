@@ -1,0 +1,136 @@
+{
+  "classification": "real repaired source builds and unchanged known-defect MSan context replay",
+  "code_revision": "dd2ff5188e13e8b86dc2b310c15a16e711aecf99",
+  "builder_image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+  "exit_code": 0,
+  "timed_out": false,
+  "elapsed_seconds": 57.1551051090064,
+  "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/post-context-acceptance.commands.log",
+  "context_results": [
+    {
+      "kind": "targeted_known_defect",
+      "source": {
+        "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "context": {
+        "ok": true,
+        "context_id": "de95be3ad09d859fc6b69accc2f02e221099e7c71e466c253a8ae88ef5ef4353",
+        "target_line_reached": false,
+        "condition_status": "unproven"
+      },
+      "mutator": {
+        "ok": true,
+        "mutator_id": "16a8924063d562e4b39d7f1ee0c1ea40407b129f54a130c7b35febe8e240b2af",
+        "status": "pending",
+        "preflight": {
+          "input_sha256": "56820cec2ab596793627446ab47acb93f42a8cc22c89afce8f171c2c6f20831c",
+          "output_sha256": "519f485aa3fd90bdc3ccb426a6effaab8209eadbabaee5ddf5cd7f53cb9f09f3",
+          "size": 5,
+          "unchanged": false,
+          "runner": {
+            "ok": true,
+            "size": 5,
+            "python": "3.12.3",
+            "hash_randomization": 0
+          }
+        },
+        "note": "The script ran on its measured evidence input. The runtime worker will independently replay and measure its mutations."
+      },
+      "guidance": {
+        "identity": "c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22",
+        "seeds": 2,
+        "contexts": 1,
+        "mutators": 1,
+        "attempts": 1,
+        "features": 677,
+        "exploration_attempts": 0,
+        "mutator_states": {
+          "active": 1
+        },
+        "gains": 1,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "feature_summary_version": 2,
+        "included_inputs": 2,
+        "included_exports": 2,
+        "included_reach_witnesses": 0,
+        "included_execution_witnesses": 1,
+        "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+        "evidence": "results/context/yyjson_msan",
+        "worker_seconds": 0.0,
+        "error": "",
+        "worker_wall_share": 0.1,
+        "measurement_errors": 0,
+        "measurement_retry_exhausted": 0,
+        "worker_stopped": true,
+        "engine_scheduling": "corpus_worker",
+        "engine_selected_seeds": []
+      },
+      "crashes": [
+        {
+          "id": "2e661db7e14c",
+          "lg": "yyjson_msan",
+          "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+          "signature_short": "83e6aa02c47ea2f3",
+          "crash_class": "use-of-uninitialized-value",
+          "source": "context_mutator",
+          "vh_id": null,
+          "artifact": "/tmp/fbv3-post-msan-output/context-d7b3f7fd6fd7/lg/yyjson_msan/crashes/83e6aa02c47ea2f3-519f485aa3fd90bdc3ccb426a6effaab8209eadbabaee5ddf5cd7f53cb9f09f3.bin",
+          "top_frames": [
+            [
+              "read_num",
+              "yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "yyjson.c",
+              6290
+            ]
+          ],
+          "cycle": [],
+          "output_tail": "INFO: Running with entropic power schedule (0xFF, 100).\nINFO: Seed: 3059929567\nINFO: Loaded 1 modules   (9202 inline 8-bit counters): 9202 [0x55baa3afd0f8, 0x55baa3aff4ea), \nINFO: Loaded 1 PC tables (9202 PCs): 9202 [0x55baa3aff4f0,0x55baa3b23410), \n/out/yyjson_msan: Running 1 inputs 1 time(s) each.\nRunning: /input\n==1==WARNING: MemorySanitizer: use-of-uninitialized-value\n    #0 0x55baa39dab80 in read_num /src/src/yyjson.c:4270:25\n    #1 0x55baa39dab80 in read_root_single /src/src/yyjson.c:5253:13\n    #2 0x55baa3968046 in yyjson_read_opts /src/src/yyjson.c:6290:15\n    #3 0x55baa395cd0a in yyjson_read /src/src/yyjson.h:1001:12\n    #4 0x55baa395cd0a in test_with_flags /src/fuzz/fuzzer.c:5:24\n    #5 0x55baa395ccb3 in LLVMFuzzerTestOneInput /src/fuzz/fuzzer.c:19:5\n    #6 0x55baa3846c1d in fuzzer::Fuzzer::ExecuteCallback(unsigned char const*, unsigned long) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerLoop.cpp:619:13\n    #7 0x55baa38319a2 in fuzzer::RunOneTest(fuzzer::Fuzzer*, char const*, unsigned long) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:329:6\n    #8 0x55baa3837870 in fuzzer::FuzzerDriver(int*, char***, int (*)(unsigned char const*, unsigned long)) /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerDriver.cpp:865:9\n    #9 0x55baa3863392 in main /src/llvm-project/compiler-rt/lib/fuzzer/FuzzerMain.cpp:20:10\n    #10 0x7f14ca5281c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #11 0x7f14ca52828a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #12 0x55baa382aa84 in _start (/out/yyjson_msan+0x78a84)\n\nSUMMARY: MemorySanitizer: use-of-uninitialized-value /src/src/yyjson.c:4270:25 in read_num\n  ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking.\n    This could still be a bug in your code, too!\nExiting\n",
+          "created_at": 1796987312.0019307,
+          "recursion_locations": [],
+          "source_frames": [
+            [
+              "read_num",
+              "/src/src/yyjson.c",
+              4270
+            ],
+            [
+              "read_root_single",
+              "/src/src/yyjson.c",
+              5253
+            ],
+            [
+              "yyjson_read_opts",
+              "/src/src/yyjson.c",
+              6290
+            ],
+            [
+              "yyjson_read",
+              "/src/src/yyjson.h",
+              1001
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "archive_sha256": "f03e7c7e766145a061da3b195459e0918cc6b978acd3f025a1aa0e4c59edca1f",
+  "archive_bytes": 125651227
+}
