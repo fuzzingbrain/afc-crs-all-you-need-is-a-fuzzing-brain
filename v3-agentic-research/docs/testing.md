@@ -12,6 +12,9 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
+Unit tests isolate inherited FBv3 resource overrides and set any limits they
+exercise explicitly. Real Docker and model tests retain the selected limits.
+
 CI also downloads the immutable OASIS SARIF 2.1.0 errata schema and verifies
 its SHA-256 before validating exported reports. To run that independent
 consumer locally, download it with `python tests/sarif_contract.py /tmp/sarif-schema.json`

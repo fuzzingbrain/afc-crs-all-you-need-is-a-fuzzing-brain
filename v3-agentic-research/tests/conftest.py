@@ -5,6 +5,14 @@ import pytest
 from business_helpers import retain_acceptance_evidence
 
 
+@pytest.fixture(autouse=True)
+def isolate_unit_resource_defaults(request, monkeypatch):
+    """Unit cases set their own limits; real workloads keep the user's caps."""
+    if not any(request.node.get_closest_marker(marker) for marker in ("docker", "agent", "browser")):
+        for name in ("FBV3_RESOURCE_PROFILE", "FBV3_DOCKER_MEMORY_MB", "FBV3_DOCKER_CPUS"):
+            monkeypatch.delenv(name, raising=False)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
