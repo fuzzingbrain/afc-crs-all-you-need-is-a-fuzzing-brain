@@ -18,6 +18,7 @@ from fbv3.directed.context import (ContextStore, MAX_INPUT, INFRASTRUCTURE_RETRI
 from fbv3.files import atomic_text
 from fbv3.fuzz import seed_coverage, signature
 from fbv3.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, NOT_A_BUG_CLASSES, CONTEXT_EVENT
+from fbv3.fuzz.replay_status import failure_reason
 
 logger = logging.getLogger(__name__)
 
@@ -259,12 +260,19 @@ class RuntimeGuidance:
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)
-            if fault and fault not in NOT_A_BUG_CLASSES and self.run._monitor is not None:
+            if fault and fault not in NOT_A_BUG_CLASSES:
+                phase = "independent_replay"
+                if self.run._monitor is None:
+                    raise ValueError("independent crash monitor is unavailable")
                 crash = self.run._monitor.handle("context_mutator", self.store.input_path(child),
                     vh_id=context.get("vh_id") or None, replay_deadline=time.monotonic() + self._left())
                 result["crashed"] = crash is not None
                 if crash:
                     result["crash"] = crash
+                else:
+                    raise ValueError("independent replay did not confirm the generated fault")
+            elif incomplete := failure_reason(text, proc.returncode):
+                raise ValueError(incomplete)
             if not proc.returncode:
                 phase = "coverage_measurement"
                 if self._left() < 5:

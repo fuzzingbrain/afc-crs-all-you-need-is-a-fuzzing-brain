@@ -404,6 +404,45 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
 
 
+@pytest.mark.parametrize("code,stderr,phase", [
+    (124, b"[timeout]", "sanitizer_replay"),
+    (127, b"command not found", "sanitizer_replay"),
+    (1, b"error while loading shared libraries", "sanitizer_replay"),
+    (1, b"ERROR: AddressSanitizer: heap-buffer-overflow", "independent_replay"),
+])
+def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, code, stderr, phase):
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary":"retry-replay"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"original", measurement())
+    context_id = store.add_context({"location":{"file":"a.c","line":2}})
+    mutator_id = store.add_mutator(context_id, {"code":"def mutate(seed): return seed + b'!'"})
+    binary = tmp_path / "out/address/test"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"unchanged sanitizer identity")
+    (tmp_path / "coverage").mkdir()
+    def execute(argv, **kwargs):
+        if argv[0] == "python3":
+            Path(argv[-1]).write_bytes(Path(argv[-2]).read_bytes() + b"!")
+            return subprocess.CompletedProcess(argv, 0, b'{"ok":true}', b'')
+        return subprocess.CompletedProcess(argv, code, b'', stderr)
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store = store
+    worker.ws = SimpleNamespace(path=lambda value:tmp_path / value, to_container=str,
+        to_host=lambda value:tmp_path / value.removeprefix("/ws/"), exec=execute)
+    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="test"),
+        cfg=SimpleNamespace(per_input_timeout_s=5), _monitor=SimpleNamespace(handle=lambda *a, **kw:None))
+    worker.afl_target = False
+    worker.manifest = {"sanitizer_sha256":digest(binary.read_bytes())}
+    worker._left = lambda:100
+    result = worker._execute(store.mutators()[0], store.context(context_id), store.seed(parent))
+    assert result["error_kind"] == "infrastructure" and result["phase"] == phase
+    assert result["child_sha256"] == digest(b"original!")
+    store.record_attempt(mutator_id, parent, result)
+    assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
+
+
 def test_mutator_runner_transforms_bytes_and_rejects_host_access(tmp_path):
     source, seed, result = (tmp_path / name for name in ("mutate.py", "seed", "result"))
     seed.write_bytes(b"abcd")
