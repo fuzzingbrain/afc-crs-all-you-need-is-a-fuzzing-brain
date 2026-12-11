@@ -78,8 +78,11 @@ FBV3_CONTEXT_NOCOV void *afl_custom_init(void *afl, unsigned seed) {
 }
 FBV3_CONTEXT_NOCOV unsigned afl_custom_fuzz_count(void *data, const unsigned char *buf, size_t size) {
     Context *c=data; refresh(c);
+    unsigned first=0;
+    while(first<c->energy_count && c->energy_sizes[first]!=size) first++;
+    if(first==c->energy_count) return 1;
     uint64_t hash=hash_bytes(buf,size);
-    for(unsigned i=0;i<c->energy_count;i++)
+    for(unsigned i=first;i<c->energy_count;i++)
         if(c->energy_sizes[i]==size && c->energy_hashes[i]==hash)
             return c->energy_weights[i]>16 ? 16 : c->energy_weights[i];
     return 1;
