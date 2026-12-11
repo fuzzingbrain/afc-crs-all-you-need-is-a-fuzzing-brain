@@ -699,6 +699,9 @@ earlier attempts; its exploration_frontier ranks measured candidate blockers.
 Pass an attempt_id to inspect one in full. Recheck the current corpus before
 reusing a previous blocker. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
+For a newly generated input, call read_seed_cov(input_path="/ws/...") and use
+the returned sha256. Context targets and call_path steps require actual source
+file:line locations, not function names; query_call_graph gives checked locations.
 Query target="file:line" for exact branch counts, including unexecuted true/false
 sides in target_branches; each seed also gives
 the path to its complete compressed LLVM export.
@@ -714,7 +717,8 @@ def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.
 Use explicit imports from struct, binascii, zlib, hashlib or math when needed;
 use f-strings, percent formatting or struct.pack instead of dynamic .format fields.
 Each dataflow step needs function, variable, source, and a real source citation.
-Generated harness steps may cite /ws/harness/<file>:<line>.
+Generated harness steps and input-contract citations may use
+/ws/harness/<file>:<line>, alongside the actual target source citations.
 Use guidance_status to inspect measured trials and gains, then revise a failed
 condition or choose another call path. If an earlier branch blocks this
 condition, submit that smaller prerequisite with parent_context_id set to the

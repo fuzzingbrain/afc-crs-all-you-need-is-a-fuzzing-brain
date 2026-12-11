@@ -244,6 +244,37 @@ def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports
         store.publish(tmp_path / "invalid-export")
 
 
+def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {"binary":"context-citations"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* actual source */\n'*8)
+    (tmp_path/'harness').mkdir()
+    (tmp_path/'harness/fuzzer.c').write_text('/* input contract */\n'*3)
+    sha = store.add_seed(b'input', measurement())
+    session = SimpleNamespace(CTX={'context_identity':store.identity}, _ws_root=lambda:tmp_path)
+    citations = ['a.c:2', '/ws/harness/fuzzer.c:1-3']
+    context = dict(target='a.c:2', condition='a source condition', description='input contract',
+                   seed_sha256=sha, call_path=['a.c:1'], citations=citations, kind='key_condition')
+    key = api.submit_context(session, **context)['context_id']
+    assert store.context(key)['citations'] == citations
+    attempt = dict(target='a.c:4', seed_sha256=sha, observation='blocked by the input contract',
+                   call_path=['a.c:1','a.c:4'], citations=citations, context_id=key)
+    saved = store.exploration_attempt(api.report_attempt(session, **attempt)['attempt_id'])
+    assert saved['citations'] == citations and not saved['target_line_reached']
+    for operation, arguments in ((api.submit_context, context), (api.report_attempt, attempt)):
+        with pytest.raises(ValueError, match='target source location'):
+            operation(session, **{**arguments, 'citations':citations[1:]})
+        for invalid in ('/ws/harness/fuzzer.c:4', '/ws/harness/../src/a.c:2'):
+            with pytest.raises(ValueError, match='citation'):
+                operation(session, **{**arguments, 'citations':[citations[0],invalid]})
+        with pytest.raises(ValueError, match='Resolve function names with query_call_graph'):
+            operation(session, **{**arguments, 'target':'parse'})
+    assert store.summary()['contexts'] == store.summary()['exploration_attempts'] == 1
+
+
 def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
     manifest = {"binary": "history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

@@ -24,9 +24,29 @@ def store_for(server):
 
 
 def location(server, value: str) -> dict:
-    citation, _ = _citation(server._ws_root() / "src", value)
+    try:
+        citation, _ = _citation(server._ws_root() / "src", value)
+    except ValueError as exc:
+        raise ValueError(f"{exc}; context targets and path steps must use source file:line, "
+                         "for example src/parser.c:42. Resolve function names with query_call_graph.") from exc
     filename, lines = citation.rsplit(":", 1)
     return {"file": seed_coverage.source_name(filename), "line": int(lines.split("-")[0])}
+
+
+def source_citations(server, citations: list[str]) -> list[str]:
+    """Allow a checked harness contract alongside actual target source."""
+    checked = []
+    for value in citations:
+        if value.startswith("/ws/harness/"):
+            cited = "/ws/harness/" + _citation(server._ws_root() / "harness",
+                                               value.removeprefix("/ws/harness/"))[0]
+        else:
+            cited = _citation(server._ws_root() / "src", value)[0]
+        if cited not in checked:
+            checked.append(cited)
+    if not any(not item.startswith("/ws/harness/") for item in checked):
+        raise ValueError("cite at least one target source location behind the condition or attempted path")
+    return checked
 
 
 def origin(server) -> dict:
@@ -128,10 +148,9 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
         store.context(parent_context_id)
     seed = store.seed(seed_sha256)
     if seed is None:
-        raise ValueError("read_seed_cov must first measure the evidence input")
-    cited = list(dict.fromkeys(_citation(server._ws_root() / "src", item)[0] for item in citations))
-    if not cited:
-        raise ValueError("cite the source behind the condition")
+        raise ValueError('read_seed_cov must first measure the evidence input; call it with '
+                         'input_path="/ws/..." and use its returned sha256')
+    cited = source_citations(server, citations)
     body = {"location": location(server, target), "condition": condition.strip(), "description": description.strip(),
         "seed_sha256": seed_sha256, "call_path": [location(server, item) for item in call_path],
         "citations": cited, "kind": kind, "vh_id": server.CTX.get("vh_id", ""),
@@ -165,9 +184,7 @@ def report_attempt(server, target, seed_sha256, observation, call_path, citation
     store = store_for(server)
     if not observation.strip() or len(observation) > 4096 or len(call_path) > 32 or len(citations) > 16:
         raise ValueError("give a bounded explanation of the attempted path and its remaining blocker")
-    cited = list(dict.fromkeys(_citation(server._ws_root() / "src", item)[0] for item in citations))
-    if not cited:
-        raise ValueError("cite the source behind the attempted path")
+    cited = source_citations(server, citations)
     key = store.add_exploration_attempt({"target": location(server, target), "seed_sha256": seed_sha256,
         "observation": observation.strip(), "call_path": [location(server, item) for item in call_path],
         "citations": cited, "context_id": context_id, "vh_id": server.CTX.get("vh_id", ""),

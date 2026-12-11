@@ -483,7 +483,7 @@ def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5, in
 def submit_context(target: str, condition: str, description: str, seed_sha256: str,
                    call_path: list[str], citations: list[str], kind: str = "key_condition",
                    parent_context_id: str = "") -> dict:
-    """Record a source-cited blocker/target using a measured seed. Paths use file:line; conditions remain unproven."""
+    """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line, not function names. Citations may also include checked /ws/harness/file:line. Conditions remain unproven."""
     from fbv3.tools import context_guidance
     return context_guidance.submit_context(sys.modules[__name__], target, condition, description,
                                            seed_sha256, call_path, citations, kind, parent_context_id)
