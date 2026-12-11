@@ -310,6 +310,12 @@ it as `out_of_scope`: the retained plain GCC/Clang builds returned the correct
 value, so the evidence establishes a real undefined-behavior defect without
 a demonstrated production security consequence. The verified report keeps
 the reproducer and review evidence; reportable new vulnerabilities remain zero.
+A separate [plain-production control](data/yyjson-msan-plain-production-control-20261211.json)
+rebuilt the unchanged delivered application with five GCC optimization levels
+and three Clang levels. All 40 executions, including the discovered input,
+exponent variants, malformed input, and an ordinary number, returned their
+expected values and exit codes. This independently checks the review's concrete
+observations; it does not prove that every compiler or application is safe.
 
 A [source-identity performance control](data/source-fingerprint-performance-20261211.json)
 compared three alternating pairs on the unchanged Linux and Windows-mounted
@@ -351,6 +357,10 @@ at `78498b9` completed with 46 tests passed and five skipped in 21.6 minutes.
 The frozen run covers the available Docker acceptance suite, including actual
 public-project builds and retained runtime evidence. Later changes have their
 own targeted checks; this result does not claim they were included in that run.
+The later [AFL++ context regressions](data/afl-context-compatibility-20261211.json)
+passed on `f83815c` and `b3ab61d`, including the native selection path and actual
+exact-input worker. The latter run uses the implementation after replacement
+provenance, bounded mutator output, and resumable corpus enumeration were added.
 
 ## Native scheduling cost
 

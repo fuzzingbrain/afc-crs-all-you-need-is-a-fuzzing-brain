@@ -1,0 +1,25 @@
+{
+  "classification": "actual AFL++ context adapter and worker regressions",
+  "runs": [
+    {
+      "classification": "real AFL++ compatibility of native selection and exact-input context worker",
+      "code_revision": "f83815c147a348a96e2aa9f09a212a776c45a358",
+      "image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+      "exit_code": 0,
+      "elapsed_seconds": 27.13103184000647,
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/afl-context-regression-v2.commands.log",
+      "log_sha256": "38bc41d66a15d79c3f7d7bfd358a3d432a69c079a8711d87640b21b8eac6bbef",
+      "pytest_summary": "2 passed, 2 deselected in 26.86s"
+    },
+    {
+      "classification": "real AFL++ compatibility of native selection and exact-input context worker",
+      "code_revision": "b3ab61d4ce73f78c0ae4623c268b85c380a8f54b",
+      "image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+      "exit_code": 0,
+      "elapsed_seconds": 31.69149310499779,
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/afl-context-regression-v3.commands.log",
+      "log_sha256": "6080ab6bb9c5861cbe1aa45927723f740ed617cfa2357da203981b1445ab77f5",
+      "pytest_summary": "2 passed, 2 deselected in 31.37s"
+    }
+  ]
+}

@@ -1,0 +1,327 @@
+{
+  "classification": "plain production-build control of a genuine UB report; bounded observations are not a safety proof",
+  "source_commit": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+  "image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+  "app_sha256": "7886a8876d6f2925c5d78af0c45179046eb1fe0a3c217d24ef24e16f7b7fd0e8",
+  "input_sha256": {
+    "discovered": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416",
+    "large_exp": "14b7d9006a849000063a3970174452534963c41d8b675aece7f94a5618d3f001",
+    "negative_exp": "bf2d57beb0dd8460c2b28e27255cd5272a501f726d22cf2ccc3f3e6d4fb220f7",
+    "invalid": "5164afb9b052fcc70b7241eba11911d52d5dfce63c165c4285d083f0f076d88d",
+    "normal": "9f4a5cf0339ab58fe9ad1212d86ae11fa2e4daf8410291c5c6a97391c8252f0d"
+  },
+  "container_exit_code": 0,
+  "elapsed_seconds": 44.611693535000086,
+  "compilers": {
+    "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "clang": "clang version 22.0.0git (https://github.com/llvm/llvm-project.git cb2f0d0a5f14c183e7182aba0f0e54a518de9e3f)"
+  },
+  "builds": [
+    {
+      "compiler": "gcc",
+      "optimization": "-O0",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "91c10fed72ca3cee28101addeff92224180135e85e4af58738044f15e35354a5"
+    },
+    {
+      "compiler": "gcc",
+      "optimization": "-O1",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "83a4b57bb008c72a2ece0f48239e3022180b0d554b7224fbe43374605ffebc53"
+    },
+    {
+      "compiler": "gcc",
+      "optimization": "-O2",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "c1a013af7ea0b75f405467b5eab171d0e6ba2733be76f17daa8bbe0def24f356"
+    },
+    {
+      "compiler": "gcc",
+      "optimization": "-O3",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "c1aa17d9b6a36f171e46de55334ad8f774acf856cc8a0fcf44152c94d69ea4ca"
+    },
+    {
+      "compiler": "gcc",
+      "optimization": "-Os",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "4cc5b3f03094122d4ba03eecf814e97c32a8db32f69ed7d7e1f416b1d8d2ee5c"
+    },
+    {
+      "compiler": "clang",
+      "optimization": "-O0",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "7a6dea1fa506eb5fac565700c4fb25350680410bcf53fa12d9271aea170ae320"
+    },
+    {
+      "compiler": "clang",
+      "optimization": "-O2",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "dbbdeee4a0617ca516f139477136e1978b4661cf73f8a2abc49657e0902bada6"
+    },
+    {
+      "compiler": "clang",
+      "optimization": "-O3",
+      "build_exit": 0,
+      "runs": [
+        {
+          "case": "discovered",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "large_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "negative_exp",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 0.0\n",
+          "stderr": ""
+        },
+        {
+          "case": "invalid",
+          "exit_code": 0,
+          "stdout": "parse failed\n",
+          "stderr": ""
+        },
+        {
+          "case": "normal",
+          "exit_code": 0,
+          "stdout": "parsed ok, re-serialized: 12300.0\n",
+          "stderr": ""
+        }
+      ],
+      "binary_sha256": "f5f8acc21d508409a108cbc70898373033b30d12b024c35bd701ce9551ea345a"
+    }
+  ],
+  "all_expected": true,
+  "archive_sha256": "306eb8934ba57356d2626d5fc0d4d35a4fd2135147bcea5ceb55660f3b33b169"
+}
