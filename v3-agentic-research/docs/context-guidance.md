@@ -70,7 +70,8 @@ not mean every expression on that source line was unexecuted.
 Exact-input branch queries resolve LLVM macro file IDs, retain separate
 expansions, and prioritize executed instances when the response is bounded.
 Sink, key-condition, and path locations receive weights
-8, 4, and 1. Native libFuzzer retains ordinary mutation for three quarters of
+8, 4, and 1. Repeated locations use their highest weight, and cited evidence
+inputs remain eligible after leaving the recent-seed window. Native libFuzzer retains ordinary mutation for three quarters of
 its selections; the remaining quarter may select a measured weighted seed.
 The native adapters cache up to 128 immutable seeds within 8 MiB per process.
 Their scheduling code does not add libFuzzer coverage feedback.

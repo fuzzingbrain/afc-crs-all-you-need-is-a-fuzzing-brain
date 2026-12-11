@@ -23,6 +23,18 @@ from fbv3.fuzz.replay_status import failure_reason
 logger = logging.getLogger(__name__)
 
 
+def weighted_locations(contexts):
+    """Repeated descriptions of a measured location do not increase its weight."""
+    selected = {}
+    for context in contexts:
+        locations = [(context["location"], {"sink":8, "key_condition":4, "path":1}[context["kind"]])]
+        locations.extend((location, 1) for location in context.get("call_path", []))
+        for location, weight in locations:
+            key = (seed_coverage.source_name(location["file"]), int(location["line"]))
+            selected[key] = max(weight, selected.get(key, 0))
+    return [({"file":name, "line":line}, weight) for (name, line), weight in sorted(selected.items())]
+
+
 class RuntimeGuidance:
     def __init__(self, run):
         self.run, self.ws = run, run.ws
@@ -122,13 +134,15 @@ class RuntimeGuidance:
     def _publish_schedule(self):
         contexts = self.store.contexts()
         ranked = []
-        seeds = self.store.seeds(limit=4000) if contexts else ()
-        for seed in seeds:
-            weight = 1
-            for context in contexts:
-                locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]
-                locations.extend((loc, 1) for loc in context.get("call_path", []))
-                weight += sum(w for loc, w in locations if seed_coverage.location_hit(seed["evidence"], loc))
+        seeds = {seed["hash"]:seed for seed in self.store.seeds(limit=4000)} if contexts else {}
+        # A useful context may cite an input older than the recent corpus window.
+        for context in contexts:
+            if (sha := context.get("seed_sha256")) and sha not in seeds:
+                if (seed := self.store.seed(sha)) is not None:
+                    seeds[sha] = seed
+        locations = weighted_locations(contexts)
+        for seed in seeds.values():
+            weight = 1 + sum(w for loc, w in locations if seed_coverage.location_hit(seed["evidence"], loc))
             if weight > 1:
                 ranked.append((min(weight, 65536), seed["hash"]))
         selected = sorted(ranked, reverse=True)[:128]
@@ -207,8 +221,7 @@ class RuntimeGuidance:
         available = [s for s in seeds if s["hash"] not in attempted]
         if not available:
             return None
-        locations = [(context["location"], {"sink": 8, "key_condition": 4, "path": 1}[context["kind"]])]
-        locations.extend((loc, 1) for loc in context.get("call_path", []))
+        locations = weighted_locations([context])
         scored = [(seed, 1 + sum(weight for loc, weight in locations
                                 if seed_coverage.location_hit(seed["evidence"], loc))) for seed in available]
         interesting = [(seed, score) for seed, score in scored if score > 1]

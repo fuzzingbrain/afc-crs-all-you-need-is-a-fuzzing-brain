@@ -501,6 +501,33 @@ def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_pat
     assert (store.root / "energy.tsv").read_text() == ""
 
 
+def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(tmp_path, monkeypatch):
+    from fbv3.directed.guidance import RuntimeGuidance, weighted_locations
+    from fbv3.build.afl_context import selection_hash
+    manifest = {"binary":"old-scheduling-witness"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    old = store.add_seed(b'witness', measurement())
+    recent = store.add_seed(b'recent', measurement())
+    context = {'location':{'file':'a.c','line':2}, 'kind':'sink', 'seed_sha256':old,
+               'call_path':[{'file':'a.c','line':1}, {'file':'/src/a.c','line':2},
+                            {'file':'a.c','line':1}]}
+    store.add_context(context)
+    store.add_context({**context, 'kind':'key_condition', 'description':'same location, another session'})
+    assert weighted_locations(store.contexts()) == [({'file':'a.c','line':1},1),
+                                                   ({'file':'a.c','line':2},8)]
+    # Keep the actual evidence rows, but reproduce the bounded query's omission.
+    monkeypatch.setattr(store, 'seeds', lambda limit: [store.seed(recent)])
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store, worker.afl_available = store, True
+    worker._publish_schedule()
+    expected = sorted(((10,old),(10,recent)), reverse=True)
+    assert (store.root/'seeds.tsv').read_text() == ''.join(f'{weight} {sha}\n' for weight,sha in expected)
+    assert (store.root/'energy.tsv').read_text() == ''.join(
+        f'{weight} {selection_hash(store.input_path(sha).read_bytes()):x} {store.seed(sha)["size"]}\n'
+        for weight,sha in expected)
+
+
 def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):
     from fbv3.tools import context_guidance as api
     manifest = {"binary": "retries"}
