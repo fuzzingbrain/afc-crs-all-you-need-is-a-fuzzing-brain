@@ -1,0 +1,151 @@
+{
+  "classification": "unchanged production reproducer before and after the actual upstream fix",
+  "code_revision": "eaabff47660f56f31ae0e7c494b9578fbe3443db",
+  "finding": "yyjson_msan-83e6aa02c47ea2f3",
+  "image": "fbv3-test-zlib@sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+  "source_result_sha256": "2a4532f2403799d7164d67ef503487c4e59b97c1847fa0c9b0ed61b9bd5d42a8",
+  "input_sha256": "43f7fee86d43dc965f9e483037d0cc6d6cce0853a855279653359002455c8416",
+  "reproducer_sha256": "a415a57bd5d4f1c0e5e957415f8d784692848948c4922157b6065504b3c2ae49",
+  "runs": [
+    {
+      "arm": "before",
+      "revision": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "repeat": 1,
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "use-of-uninitialized-value",
+      "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+      "top_frames": [
+        [
+          "read_num",
+          "yyjson.c",
+          4270
+        ],
+        [
+          "read_root_single",
+          "yyjson.c",
+          5253
+        ],
+        [
+          "yyjson_read_opts",
+          "yyjson.c",
+          6290
+        ]
+      ],
+      "output_tail": "==14==WARNING: MemorySanitizer: use-of-uninitialized-value\n    #0 0x55b59c15b851 in read_num /source/src/yyjson.c:4270:25\n    #1 0x55b59c15b851 in read_root_single /source/src/yyjson.c:5253:13\n    #2 0x55b59c10e69c in yyjson_read_opts /source/src/yyjson.c:6290:15\n    #3 0x55b59c10427f in yyjson_read /source/src/yyjson.h:1001:12\n    #4 0x55b59c10427f in main /reproducer/app.c:24:23\n    #5 0x7f8b878441c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #6 0x7f8b8784428a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #7 0x55b59c069314 in _start (/work/repro+0x33314)\n\nSUMMARY: MemorySanitizer: use-of-uninitialized-value /source/src/yyjson.c:4270:25 in read_num\n  ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking.\n    This could still be a bug in your code, too!\nExiting\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/before-1"
+    },
+    {
+      "arm": "before",
+      "revision": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "repeat": 2,
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "use-of-uninitialized-value",
+      "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+      "top_frames": [
+        [
+          "read_num",
+          "yyjson.c",
+          4270
+        ],
+        [
+          "read_root_single",
+          "yyjson.c",
+          5253
+        ],
+        [
+          "yyjson_read_opts",
+          "yyjson.c",
+          6290
+        ]
+      ],
+      "output_tail": "==14==WARNING: MemorySanitizer: use-of-uninitialized-value\n    #0 0x562a590fa851 in read_num /source/src/yyjson.c:4270:25\n    #1 0x562a590fa851 in read_root_single /source/src/yyjson.c:5253:13\n    #2 0x562a590ad69c in yyjson_read_opts /source/src/yyjson.c:6290:15\n    #3 0x562a590a327f in yyjson_read /source/src/yyjson.h:1001:12\n    #4 0x562a590a327f in main /reproducer/app.c:24:23\n    #5 0x7f35664c31c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #6 0x7f35664c328a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #7 0x562a59008314 in _start (/work/repro+0x33314)\n\nSUMMARY: MemorySanitizer: use-of-uninitialized-value /source/src/yyjson.c:4270:25 in read_num\n  ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking.\n    This could still be a bug in your code, too!\nExiting\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/before-2"
+    },
+    {
+      "arm": "before",
+      "revision": "ad58f21bee1213a8fdd614c2a11b4453815a73e9",
+      "source_content_sha256": "6f1de8a2189d97cb2302798caeadf284511df74e16bf3a604c4c023c668c0071",
+      "repeat": 3,
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "use-of-uninitialized-value",
+      "signature": "use-of-uninitialized-value|read_num@yyjson.c:4270|read_root_single@yyjson.c|yyjson_read_opts@yyjson.c",
+      "top_frames": [
+        [
+          "read_num",
+          "yyjson.c",
+          4270
+        ],
+        [
+          "read_root_single",
+          "yyjson.c",
+          5253
+        ],
+        [
+          "yyjson_read_opts",
+          "yyjson.c",
+          6290
+        ]
+      ],
+      "output_tail": "==14==WARNING: MemorySanitizer: use-of-uninitialized-value\n    #0 0x55f060f94851 in read_num /source/src/yyjson.c:4270:25\n    #1 0x55f060f94851 in read_root_single /source/src/yyjson.c:5253:13\n    #2 0x55f060f4769c in yyjson_read_opts /source/src/yyjson.c:6290:15\n    #3 0x55f060f3d27f in yyjson_read /source/src/yyjson.h:1001:12\n    #4 0x55f060f3d27f in main /reproducer/app.c:24:23\n    #5 0x7fa4809101c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #6 0x7fa48091028a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: 328820b908de8ea1ef79afa8995e302e819163d7)\n    #7 0x55f060ea2314 in _start (/work/repro+0x33314)\n\nSUMMARY: MemorySanitizer: use-of-uninitialized-value /source/src/yyjson.c:4270:25 in read_num\n  ORIGIN: invalid (0). Might be a bug in MemorySanitizer origin tracking.\n    This could still be a bug in your code, too!\nExiting\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/before-3"
+    },
+    {
+      "arm": "after",
+      "revision": "1e4b0d830506d99fd94d364613538fbcb72bde35",
+      "source_content_sha256": "e186b53f1cd630790500f574e05530e9d719260c2df90848ba904643577f065d",
+      "repeat": 1,
+      "matched": false,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "parsed ok, re-serialized: 0.0\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/after-1"
+    },
+    {
+      "arm": "after",
+      "revision": "1e4b0d830506d99fd94d364613538fbcb72bde35",
+      "source_content_sha256": "e186b53f1cd630790500f574e05530e9d719260c2df90848ba904643577f065d",
+      "repeat": 2,
+      "matched": false,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "parsed ok, re-serialized: 0.0\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/after-2"
+    },
+    {
+      "arm": "after",
+      "revision": "1e4b0d830506d99fd94d364613538fbcb72bde35",
+      "source_content_sha256": "e186b53f1cd630790500f574e05530e9d719260c2df90848ba904643577f065d",
+      "repeat": 3,
+      "matched": false,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "parsed ok, re-serialized: 0.0\n",
+      "directory": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-msan-production-fix-control/after-3"
+    }
+  ],
+  "archive_sha256": "c9ae865f5065d1e01defa0c7c2f8143b410288e3ce78594117fbde1b76c84bab",
+  "archive_bytes": 11306812
+}

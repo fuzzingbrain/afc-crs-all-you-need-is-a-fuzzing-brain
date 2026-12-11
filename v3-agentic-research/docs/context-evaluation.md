@@ -316,6 +316,11 @@ and three Clang levels. All 40 executions, including the discovered input,
 exponent variants, malformed input, and an ordinary number, returned their
 expected values and exit codes. This independently checks the review's concrete
 observations; it does not prove that every compiler or application is safe.
+The unchanged delivered reproducer also passed a separate
+[production fix control](data/yyjson-msan-production-fix-control-20261211.json):
+the discovered `0.E44` input reproduced the same defect in all three builds of
+the vulnerable revision and exited cleanly in all three builds of the actual
+upstream fix. The original report, input, and reproducer hashes remained intact.
 
 A [source-identity performance control](data/source-fingerprint-performance-20261211.json)
 compared three alternating pairs on the unchanged Linux and Windows-mounted
