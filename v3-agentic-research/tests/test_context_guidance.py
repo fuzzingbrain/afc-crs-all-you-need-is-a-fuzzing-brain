@@ -1221,6 +1221,11 @@ def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(t
     assert (store.root/'energy.tsv').read_text() == ''.join(
         f'{weight} {selection_hash(store.input_path(sha).read_bytes()):x} {store.seed(sha)["size"]}\n'
         for weight,sha in expected)
+    saved = {name:(store.root/name).read_bytes() for name in ('seeds.tsv','energy.tsv')}
+    store.input_path(old).write_bytes(b'changed witness')
+    with pytest.raises(ValueError,match='scheduling input no longer matches'):
+        worker._publish_schedule()
+    assert {name:(store.root/name).read_bytes() for name in saved} == saved
 
 
 def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):

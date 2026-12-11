@@ -175,7 +175,9 @@ class RuntimeGuidance:
             from fbv3.build.afl_context import selection_hash
             rows = []
             for weight, sha in selected:
-                data = self.store.input_path(sha).read_bytes()
+                data = _corpus_bytes(self.store.input_path(sha))
+                if digest(data) != sha:
+                    raise ValueError("context scheduling input no longer matches its recorded identity")
                 rows.append(f"{weight} {selection_hash(data):x} {len(data)}\n")
             atomic_text(self.store.root / "energy.tsv", "".join(rows))
         atomic_text(self.store.root / "seeds.tsv", "".join(f"{weight} {sha}\n" for weight, sha in selected))
