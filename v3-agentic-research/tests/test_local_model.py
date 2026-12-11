@@ -165,6 +165,7 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     result = session.run()
     assert result.status == "completed", result.error
     assert result.turns == 1
+    assert result.usage["local_completed_requests"] == 1
     assert result.auth_source == "local" and result.usage["model"] == "test-local-model"
     assert (result.out_dir / "report.md").read_text() == RESEARCH
     exchanges = [r for r in requests if r.get("stream") and r["tools"][0]["function"]["name"] != "fbv3_ready"]
@@ -258,6 +259,7 @@ def test_terminal_role_repairs_a_missing_submission_with_a_finite_limit(
     result = session.run()
     assert result.status == expected, result.error
     assert len([request for request in requests if request.get("stream")]) == requests_expected
+    assert result.usage["local_completed_requests"] == requests_expected
     if expected == "completed":
         assert (result.out_dir / "report.md").read_text() == RESEARCH
     else:
@@ -301,6 +303,7 @@ def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tool
     assert [item["name"] for item in records] == ["parse", "parse2"]
     assert len(requests) == 4 and 2048 <= requests[2]["max_tokens"] < 4096
     assert requests[3]["max_tokens"] == 4096
+    assert result.usage["local_completed_requests"] == 4
 
 
 def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_path, model_server):
@@ -373,6 +376,7 @@ def test_local_provider_refusal_is_preserved_and_stops_the_session(tmp_path, mod
                       tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
                       local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
     result = session.run()
+    assert result.usage["local_completed_requests"] == 1
     assert result.status == "content_filtered"
     assert len(requests) == 1
     assert not (result.out_dir / "report.md").exists()

@@ -309,6 +309,7 @@ class Session:
         errors: list[str] = []
         auth_error = ""
         hit_max_turns = False
+        local_response_usage = False
         with (self.dir / "trajectory.jsonl").open("w", encoding="utf-8") as log:
             assert proc.stdout is not None
             for line in proc.stdout:
@@ -348,14 +349,26 @@ class Session:
                         res.auth_source = "local"
                         res.usage["model"] = str(ev.get("model") or "")
                         res.usage["base_url"] = str(ev.get("base_url") or "")
-                    elif self.backend == "local" and kind == "local.submission":
-                        res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
-                    elif kind == "turn.completed":
-                        res.turns += 1
+                    elif self.backend == "local" and kind == "local.response":
+                        # A completed inference costs time/tokens even when its
+                        # tool handling or terminal submission later fails.
                         u = ev.get("usage") or {}
                         for k, v in u.items():
                             if isinstance(v, (int, float)):
                                 res.usage[k] = res.usage.get(k, 0) + v
+                        local_response_usage = local_response_usage or bool(u)
+                    elif self.backend == "local" and kind == "local.submission":
+                        res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
+                    elif kind == "turn.completed":
+                        res.turns += 1
+                        # Older local workers only reported at turn completion.
+                        # Current workers report every response, including a
+                        # discarded truncated response followed by a retry.
+                        u = {} if self.backend == "local" and local_response_usage else ev.get("usage") or {}
+                        for k, v in u.items():
+                            if isinstance(v, (int, float)):
+                                res.usage[k] = res.usage.get(k, 0) + v
+                        local_response_usage = False
                         if res.turns >= self.max_turns and not (self.backend == "local" and ev.get("final")):
                             hit_max_turns = True
                             stop("max_turns")
