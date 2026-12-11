@@ -1,0 +1,84 @@
+"""Independent, single-input LLVM measurements for runtime guidance."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shlex
+import time
+
+from fbv3.fuzz.coverage import NON_PROJECT, _plain_name
+
+
+def source_name(value: str) -> str:
+    return value.replace("\\", "/").removeprefix("/src/").removeprefix("./")
+
+
+def summarize(data: dict) -> dict:
+    features: set[str] = set()
+    spans: dict[str, set[tuple[int, int]]] = {}
+    for unit in data.get("data", []):
+        for item in unit.get("files", []):
+            filename = item.get("filename", "")
+            if not filename or any(part in filename for part in NON_PROJECT):
+                continue
+            name = source_name(filename)
+            segments = item.get("segments", [])
+            for segment, following in zip(segments, segments[1:]):
+                if len(segment) < 6 or not segment[3] or segment[2] <= 0 or segment[5]:
+                    continue
+                start = int(segment[0])
+                end = int(following[0]) - (int(following[1]) == 1)
+                if end >= start:
+                    spans.setdefault(name, set()).add((start, end))
+        for fn in unit.get("functions", []):
+            files = fn.get("filenames") or []
+            if not files or any(part in files[0] for part in NON_PROJECT):
+                continue
+            name = source_name(files[0])
+            symbol = _plain_name(fn.get("name", ""), files[0])
+            if fn.get("count", 0) > 0:
+                features.add(json.dumps(["function", name, symbol], separators=(",", ":")))
+            for region in fn.get("regions", []):
+                if len(region) >= 8 and region[7] == 0 and region[5] == 0 and region[4] > 0:
+                    features.add(json.dumps(["region", name, *region[:4]], separators=(",", ":")))
+            for branch in fn.get("branches", []):
+                if len(branch) >= 9 and branch[6] == 0:
+                    for direction in (4, 5):
+                        if branch[direction] > 0:
+                            features.add(json.dumps(["branch", name, *branch[:4], direction - 4], separators=(",", ":")))
+    return {"features": sorted(features), "lines": {k: [list(span) for span in sorted(v)] for k, v in sorted(spans.items())}}
+
+
+def location_hit(evidence: dict, location: dict) -> bool:
+    name, line = source_name(location.get("file", "")), int(location.get("line", 0))
+    return bool(line and any(start <= line <= end for start, end in evidence.get("lines", {}).get(name, [])))
+
+
+def measure(ws, *, binary: str, input_path: str, timeout_s: int = 30) -> tuple[dict, str]:
+    """One process, one input, fresh profile. Never mix in the empty corpus."""
+    timeout_s = max(5, int(timeout_s))
+    q = shlex.quote
+    script = f"""set -eu
+export PATH=/ws/out/llvm:$PATH
+p=$(mktemp -d /tmp/fbv3-seed-cov.XXXXXXXX)
+trap 'rm -rf "$p"' EXIT
+export LLVM_PROFILE_FILE="$p/%p.profraw"
+timeout -k 1 {max(1, timeout_s // 3)} {q(binary)} -runs=1 {q(input_path)} >"$p/run.log" 2>&1 || {{ cat "$p/run.log" >&2; exit 1; }}
+llvm-profdata merge -num-threads=1 -sparse "$p"/*.profraw -o "$p/merged.profdata"
+llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profile="$p/merged.profdata" {q(binary)}
+"""
+    started = time.monotonic()
+    result = ws.exec(["bash", "-lc", script], timeout=timeout_s)
+    if result.returncode:
+        return {}, f"single-input coverage failed ({result.returncode}): {result.stderr.decode(errors='replace')[-1500:]}"
+    try:
+        data = json.loads(result.stdout)
+        if data.get("type") != "llvm.coverage.json.export":
+            raise ValueError("unexpected LLVM export type")
+        evidence = summarize(data)
+    except (ValueError, TypeError, AttributeError) as exc:
+        return {}, f"invalid single-input coverage: {exc}"
+    evidence.update(measured_at=time.time(), duration_s=round(time.monotonic() - started, 3),
+                    export_sha256=hashlib.sha256(result.stdout).hexdigest())
+    return {"evidence": evidence, "export": result.stdout}, ""
