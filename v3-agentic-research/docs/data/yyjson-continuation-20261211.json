@@ -1709,6 +1709,55 @@
           "peak_python_bytes": 646939
         }
       }
+    },
+    "padding_negative": {
+      "classification": "targeted negative control for a genuine low-score model hypothesis",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "20b2b0a746e15bde9401b5d57c21a71f71a3a805495accb95a66f6607389ac71",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "hypothesis": "64a2b789390f",
+      "hypothesis_run": "yyjson-qwen-continue-v2",
+      "input_sha256": "6e3211e85bb2102b839f2254fcc174aefc82fe7dd1bcae9527d7d7aba75dd689",
+      "probe_source_sha256": "1671bf77369ebf00b4baa9d08d951755dbd95c83cae895025b4163ec758d2731",
+      "binary_sha256": "9fad9d9e946ef196beb74fa00ecbf0909c24e42809762ef79e30de8bf6556782",
+      "compiler_image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+      "compile_and_run_script": "set -e\nclang --version\nclang -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -fprofile-instr-generate -fcoverage-mapping -I/src/src /src/src/yyjson.c /out/probe.c -lm -o /out/probe\nfor n in 1 2 3; do LLVM_PROFILE_FILE=/out/probe-$n.profraw /out/probe /out/input.bin; done\nllvm-profdata merge -num-threads=1 -sparse /out/probe-*.profraw -o /out/probe.profdata\nllvm-cov export -num-threads=1 -skip-expansions -instr-profile=/out/probe.profdata /out/probe > /out/coverage.json\n",
+      "elapsed_seconds": 40.18758119401173,
+      "runs": 3,
+      "exit_code": 0,
+      "public_api_count": 3,
+      "hex_reader_count": 3,
+      "result_lines": [
+        "payload=35 allocated=39 flags=641 document=0 padding_zero=1 error=5",
+        "payload=35 allocated=39 flags=641 document=0 padding_zero=1 error=5",
+        "payload=35 allocated=39 flags=641 document=0 padding_zero=1 error=5"
+      ],
+      "conclusion": "The public reader clears the documented four-byte padding before dispatching to the hex reader; the exact original model input does not reproduce with the minimum allocation.",
+      "input_hex": "81025b30783132333435363738393061626364656631323334353637383930616263646566",
+      "probe_source": "#include \"yyjson.h\"\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(int argc, char **argv) {\n    if (argc != 2) return 2;\n    FILE *input = fopen(argv[1], \"rb\");\n    if (!input || fseek(input, 0, SEEK_END)) return 3;\n    long length = ftell(input);\n    if (length < 2 || length > 1048576 || fseek(input, 0, SEEK_SET)) return 4;\n    size_t total = (size_t)length;\n    unsigned char *bytes = malloc(total);\n    if (!bytes || fread(bytes, 1, total, input) != total) return 5;\n    fclose(input);\n    yyjson_read_flag flags = (yyjson_read_flag)(bytes[0] | ((uint32_t)bytes[1] << 8));\n    size_t size = total - 2;\n    char *data = malloc(size + YYJSON_PADDING_SIZE);\n    if (!data) return 6;\n    memcpy(data, bytes + 2, size);\n    memset(data + size, 'A', YYJSON_PADDING_SIZE);\n    yyjson_read_err error;\n    yyjson_doc *doc = yyjson_read_opts(data, size, flags, NULL, &error);\n    int zero_padding = 1;\n    for (size_t i = 0; i < YYJSON_PADDING_SIZE; i++)\n        if (data[size + i] != 0) zero_padding = 0;\n    printf(\"payload=%zu allocated=%zu flags=%u document=%d padding_zero=%d error=%u\\n\",\n        size, size + YYJSON_PADDING_SIZE, (unsigned)flags, doc != NULL,\n        zero_padding, (unsigned)error.code);\n    yyjson_doc_free(doc);\n    free(data);\n    free(bytes);\n    return zero_padding ? 0 : 7;\n}\n",
+      "archive": "yyjson-padding-negative-control.tar.gz",
+      "archive_sha256": "d96abc1a112f2f077ae48f85e5319e25663959085a5326cf4b13f026f6348908",
+      "archive_bytes": 2503435
     }
   }
 }

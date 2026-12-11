@@ -113,6 +113,14 @@ source line. With allocation tracing enabled, median loading and selection
 took 34 ms instead of 24 ms. Complete evidence remains available for selected
 inputs and exported reports.
 
+One of Qwen's rejected low-score hypotheses claimed that a hex reader needed
+an extra byte beyond the documented four-byte input padding. A separate public
+API probe reused the exact model-generated input, allocated only the documented
+minimum, and ran unchanged yyjson under ASan/UBSan three times. LLVM coverage
+confirmed all three calls reached `read_num_hex`; all exited cleanly. The public
+reader clears the padding before entering that helper. The continuation data
+retain the probe source, input, build command, coverage and archive identity.
+
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of
 [OSS-Fuzz 498706935](https://github.com/ibireme/yyjson/commit/1e4b0d830506d99fd94d364613538fbcb72bde35).

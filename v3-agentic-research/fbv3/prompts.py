@@ -552,7 +552,9 @@ Steps:
    do not infer a field's type from a nearby variable or assume a caller invariant.
    Trace complete caller/callee state transitions, including loop conditions,
    helper updates, the caller's increment and exit. Establish buffer/index
-   conventions from the public contract, upstream examples or tests. When a
+   conventions from the public contract, upstream examples or tests. Follow
+   public-entry initialization such as padding zeroing or terminator insertion
+   before inferring an internal helper's starting state. When a
    small execution can settle a claimed path or loop, use the existing target
    or a focused public-API probe against unchanged source and record the result.
    The global fuzzer is already running. Use `run_target` or `reach_probe` for
@@ -611,7 +613,8 @@ Steps:
    the finder's type or range assumptions. Defined unsigned wrapping matters
    when it leads to an evidenced bad size, index or other concrete consequence.
    Trace the complete caller/callee control flow, including loop increments and
-   exits, and check claimed index conventions against the upstream API. Use a
+   exits, and check claimed index conventions and entry-point initialization
+   against the upstream API. Use a
    focused execution when it can resolve the disputed condition cheaply.
 3. Make ONE `submit_verdict` call with everything: score, evidence (facts for
    and against, each with file:line or a probe result), verification_notes and
