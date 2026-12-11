@@ -1,0 +1,27 @@
+{
+  "classification": "production recovery of the genuine inih backlog",
+  "code_revision": "58ae9320531d9b3789f99ad784d0aa010ee6d24e",
+  "workers": 4,
+  "selection": "smallest worker count within 5% of best measured median throughput",
+  "budget_minutes": 40,
+  "elapsed_seconds": 210.46601283500786,
+  "exit_code": 0,
+  "original_result_sha256": "8c93f0e0ac4b4340b15125fc00eb6a8e91bc335c414d40eef20fd80e25fd8ba7",
+  "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-crash-recovery-v1",
+  "before": {
+    "raw_crashes": {
+      "total": 4531,
+      "pending": 427
+    },
+    "distinct_bugs": 1,
+    "reportable_bugs": 0
+  },
+  "after": {
+    "raw_crashes": {
+      "total": 4531,
+      "pending": 0
+    },
+    "distinct_bugs": 1,
+    "reportable_bugs": 0
+  }
+}

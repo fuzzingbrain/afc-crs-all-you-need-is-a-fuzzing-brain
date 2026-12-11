@@ -86,6 +86,11 @@ replayed the same 128 retained crashes in nine rotating runs. All 1,152 replays
 preserved their expected exit status and signature. Median time was 75.4 seconds
 with one worker, 40.0 with two, and 25.0 with four. The recovery continuation
 uses the smallest tested worker count within 5% of the best measured throughput.
+The resulting [production recovery](data/inih-crash-recovery-20261211.json)
+used four workers and completed the remaining 427 inputs in 210.5 seconds,
+including final report regeneration. All 4,531 retained inputs are now replayed;
+the result still contains one known defect and zero reportable new findings.
+The original blind-scan report remains byte-identical.
 A later [restoration control](data/context-resume-controls-20261211.json)
 reopened the original context, complete mutation script, dataflow citations,
 and all 11 attempts from a verified copy of its ledger. The same controls also
