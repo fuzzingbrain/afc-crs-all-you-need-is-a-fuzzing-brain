@@ -37,6 +37,13 @@ def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+def checked_definition(text: str, key: str, kind: str, prefix: str = "") -> dict:
+    body = json.loads(text)
+    if not isinstance(body, dict) or digest((prefix + canonical(body)).encode()) != key:
+        raise ValueError(f"saved {kind} was modified")
+    return body
+
+
 def observed_path(evidence: dict, locations: list[dict]) -> dict:
     """Coverage of candidate locations does not establish their execution order."""
     path = [{"file": loc["file"], "line": loc["line"], "line_reached": location_hit(evidence, loc)}
@@ -91,23 +98,19 @@ def verify_ledger(db) -> None:
         raise ValueError("saved context evidence is missing required tables")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("saved context evidence has broken references")
-    contexts = {key: json.loads(body) for key, body in db.execute("SELECT id,body FROM contexts")}
+    contexts = {key: checked_definition(body,key,"context definition")
+                for key, body in db.execute("SELECT id,body FROM contexts")}
     for key, body in contexts.items():
-        if not isinstance(body, dict) or digest(canonical(body).encode()) != key:
-            raise ValueError("saved context definition was modified")
         if body.get("parent_context_id") and body["parent_context_id"] not in contexts:
             raise ValueError("saved context prerequisite is missing")
         if body.get("seed_sha256") and db.execute("SELECT 1 FROM seeds WHERE hash=?", (body["seed_sha256"],)).fetchone() is None:
             raise ValueError("saved context evidence seed is missing")
     for key, context, body in db.execute("SELECT id,context_id,body FROM mutators"):
-        decoded = json.loads(body)
-        if not isinstance(decoded, dict) or digest((context + "\0" + canonical(decoded)).encode()) != key:
-            raise ValueError("saved context mutator was modified")
+        checked_definition(body,key,"context mutator",context + "\0")
     if "exploration_attempts" in tables:
         for key, seed, body in db.execute("SELECT id,seed,body FROM exploration_attempts"):
-            decoded = json.loads(body)
-            if (not isinstance(decoded, dict) or decoded.get("seed_sha256") != seed
-                    or digest(canonical(decoded).encode()) != key):
+            decoded = checked_definition(body,key,"exploration attempt")
+            if decoded.get("seed_sha256") != seed:
                 raise ValueError("saved exploration attempt was modified")
             row = db.execute("SELECT evidence FROM seeds WHERE hash=?", (seed,)).fetchone()
             if row is None or decoded.get("context_id") and decoded["context_id"] not in contexts:
@@ -347,15 +350,13 @@ class ContextStore:
             row = db.execute("SELECT body FROM contexts WHERE id=?", (key,)).fetchone()
         if row is None:
             raise ValueError("unknown context")
-        body = json.loads(row[0])
-        if digest(canonical(body).encode()) != key:
-            raise ValueError("saved context definition was modified")
-        return body
+        return checked_definition(row[0],key,"context definition")
 
     def contexts(self) -> list[dict]:
         with self.connect() as db:
             rows = db.execute("SELECT id,body FROM contexts ORDER BY created").fetchall()
-        return [{"id": row["id"], **json.loads(row["body"])} for row in rows]
+        return [{**checked_definition(row["body"],row["id"],"context definition"), "id":row["id"]}
+                for row in rows]
 
     def add_mutator(self, context: str, body: dict) -> str:
         self.context(context)
@@ -370,7 +371,8 @@ class ContextStore:
         with self.connect() as db:
             rows = db.execute("SELECT * FROM mutators" + ("" if include_paused else " WHERE status IN ('pending','active')")
                               + " ORDER BY trials,gains DESC,created").fetchall()
-        return [{**dict(row), "body": json.loads(row["body"])} for row in rows]
+        return [{**dict(row), "body":checked_definition(row["body"],row["id"],"context mutator",row["context_id"] + "\0")}
+                for row in rows]
 
     def mutator(self, key: str) -> dict:
         if not re.fullmatch(r"[0-9a-f]{64}", key):
@@ -379,9 +381,7 @@ class ContextStore:
             row = db.execute("SELECT * FROM mutators WHERE id=?", (key,)).fetchone()
         if row is None:
             raise ValueError("unknown mutator")
-        body = json.loads(row["body"])
-        if digest((row["context_id"] + "\0" + canonical(body)).encode()) != key:
-            raise ValueError("saved context mutator was modified")
+        body = checked_definition(row["body"],key,"context mutator",row["context_id"] + "\0")
         return {**dict(row), "body":body}
 
     def mutator_script(self, key: str) -> Path:
@@ -453,13 +453,13 @@ class ContextStore:
             row = db.execute("SELECT body FROM exploration_attempts WHERE id=?", (key,)).fetchone()
         if row is None:
             raise ValueError("unknown exploration attempt")
-        return {"id": key, **json.loads(row[0])}
+        return {**checked_definition(row[0],key,"exploration attempt"), "id":key}
 
     def recent_exploration_attempts(self, limit: int = 5) -> list[dict]:
         with self.connect() as db:
             rows = db.execute("SELECT id,body FROM exploration_attempts ORDER BY created DESC LIMIT ?",
                               (max(1, min(20, limit)),)).fetchall()
-        return [{"id": key, **json.loads(body)} for key, body in rows]
+        return [{**checked_definition(body,key,"exploration attempt"), "id":key} for key, body in rows]
 
     def exploration_frontier(self, limit: int = 5) -> dict:
         """Rank a bounded recent window using independently measured line facts."""
@@ -467,7 +467,7 @@ class ContextStore:
             rows = db.execute("SELECT id,body,created FROM exploration_attempts ORDER BY created DESC LIMIT 256").fetchall()
         ranked = []
         for key, text, created in rows:
-            body = json.loads(text)
+            body = checked_definition(text,key,"exploration attempt")
             path = body["call_path"]
             prefix = {(step["file"], step["line"]) for step in path[:body["covered_prefix"]]}
             covered = {(step["file"], step["line"]) for step in path if step["line_reached"]}

@@ -536,6 +536,27 @@ def test_saved_context_rejects_modified_content_addressed_definitions(tmp_path, 
     assert not (tmp_path / "published").exists()
 
 
+@pytest.mark.parametrize('table',['contexts','mutators','exploration_attempts'])
+def test_live_context_lists_reject_modified_definitions_before_ranking(tmp_path,table):
+    manifest={'binary':'live-definition-integrity'}
+    store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    sha=store.add_seed(b'input',measurement())
+    context=store.add_context({'location':{'file':'a.c','line':2},'seed_sha256':sha,'kind':'sink'})
+    mutator=store.add_mutator(context,{'code':'def mutate(seed): return seed'})
+    attempt=store.add_exploration_attempt({'target':{'file':'a.c','line':4},'seed_sha256':sha,
+        'call_path':[{'file':'a.c','line':1}],'observation':'The target is still uncovered.'})
+    with store.connect() as db:
+        db.execute('UPDATE '+table+' SET body=?',(canonical({'changed':True}),))
+    readers={'contexts':[store.contexts,lambda:store.context(context)],
+        'mutators':[store.mutators,lambda:store.mutator(mutator)],
+        'exploration_attempts':[store.exploration_frontier,store.recent_exploration_attempts,
+                                lambda:store.exploration_attempt(attempt)]}
+    for read in readers[table]:
+        with pytest.raises(ValueError,match='was modified'):
+            read()
+
+
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
