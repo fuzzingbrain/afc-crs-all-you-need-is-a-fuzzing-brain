@@ -21,6 +21,7 @@ def context_summary(context: dict) -> str:
              f"{context.get('gains', 0)} useful attempts; "
              f"engine: {context.get('engine_scheduling', 'corpus_worker')}")
     for key, label in (("infrastructure_errors", "execution failures"), ("measurement_errors", "measurement failures"),
+                       ("exploration_attempts", "retained exploration reports"),
                        ("retry_exhausted", "exhausted mutation retries"),
                        ("measurement_retry_exhausted", "exhausted measurement retries")):
         if context.get(key):

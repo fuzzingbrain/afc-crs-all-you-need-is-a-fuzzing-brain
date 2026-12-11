@@ -497,10 +497,19 @@ def submit_mutator(context_id: str, code: str, dataflow_trace: list[dict]) -> di
 
 
 @recorded
-def guidance_status() -> dict:
-    """Read the measured trials and gains of submitted runtime mutators."""
+def report_attempt(target: str, seed_sha256: str, observation: str, call_path: list[str],
+                   citations: list[str], context_id: str = "") -> dict:
+    """Retain a source-cited exploration attempt against a measured seed. Locations use file:line; coverage is computed independently and does not prove a condition or call order."""
     from fbv3.tools import context_guidance
-    return context_guidance.guidance_status(sys.modules[__name__])
+    return context_guidance.report_attempt(sys.modules[__name__], target, seed_sha256, observation,
+                                           call_path, citations, context_id)
+
+
+@recorded
+def guidance_status(attempt_id: str = "") -> dict:
+    """Read measured mutation gains and recent exploration attempts. Give attempt_id to read one complete retained attempt."""
+    from fbv3.tools import context_guidance
+    return context_guidance.guidance_status(sys.modules[__name__], attempt_id)
 
 
 @recorded
@@ -1330,7 +1339,7 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 
 
 TOOLS = {f.__name__: f for f in (
-    exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator,
+    exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,

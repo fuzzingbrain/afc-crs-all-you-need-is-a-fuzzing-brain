@@ -673,7 +673,7 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 
 # =============================================================================================
 
-CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status")
+CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "report_attempt", "guidance_status")
 
 CONTEXT_BREAKER_TASK = """\
 
@@ -689,13 +689,17 @@ specific missing evidence in your final response; do not invent a condition.
 CONTEXT_GUIDANCE = """\
 
 Runtime context guidance is enabled. A background worker continuously tests
-submitted mutators against the measured live corpus. Start with read_seed_cov
+submitted mutators against the measured live corpus. Read guidance_status for
+earlier attempts; pass an attempt_id to inspect one in full. Start with read_seed_cov
 to obtain a real seed and its coverage (or measure an existing /ws input).
 Query target="file:line" for exact nearby branch evidence; each seed also gives
 the path to its complete compressed LLVM export.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Use direction="callers" to trace a deep target back toward a reached entry.
+After a useful attempt, call report_attempt with its measured seed, candidate
+source path, observations, and remaining blocker. The next session can reuse
+these facts even when this attempt produced no context or mutator.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.

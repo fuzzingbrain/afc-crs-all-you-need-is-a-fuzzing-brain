@@ -160,11 +160,34 @@ def submit_mutator(server, context_id, code, dataflow_trace):
     return {"ok": True, "mutator_id": key, "status": "pending", "note": "The runtime worker will execute and assess it against real seeds."}
 
 
-def guidance_status(server):
+def report_attempt(server, target, seed_sha256, observation, call_path, citations, context_id=""):
     store = store_for(server)
+    if not observation.strip() or len(observation) > 4096 or len(call_path) > 32 or len(citations) > 16:
+        raise ValueError("give a bounded explanation of the attempted path and its remaining blocker")
+    cited = list(dict.fromkeys(_citation(server._ws_root() / "src", item)[0] for item in citations))
+    if not cited:
+        raise ValueError("cite the source behind the attempted path")
+    key = store.add_exploration_attempt({"target": location(server, target), "seed_sha256": seed_sha256,
+        "observation": observation.strip(), "call_path": [location(server, item) for item in call_path],
+        "citations": cited, "context_id": context_id, "vh_id": server.CTX.get("vh_id", ""),
+        "origin": origin(server)})
+    attempt = store.exploration_attempt(key)
+    return {"ok": True, "attempt_id": key, **{field: attempt[field] for field in
+        ("target_line_reached", "call_path", "covered_prefix", "condition_status", "path_order")}}
+
+
+def guidance_status(server, attempt_id=""):
+    store = store_for(server)
+    if attempt_id:
+        return {"ok": True, "identity": store.identity, "exploration_attempt": store.exploration_attempt(attempt_id)}
+    exploration = [{"id": row["id"], "target": row["target"], "seed_sha256": row["seed_sha256"],
+        "context_id": row.get("context_id", ""), "target_line_reached": row["target_line_reached"],
+        "covered_prefix": row["covered_prefix"], "path_locations": len(row["call_path"]),
+        "condition_status": row["condition_status"], "path_order": row["path_order"],
+        "observation": row["observation"][:800]} for row in store.recent_exploration_attempts()]
     return {"ok": True, **store.summary(), "recent_attempts": store.recent_attempts(), "mutators": [
         {k: row[k] for k in ("id", "context_id", "status", "trials", "gains", "failures")}
-        for row in store.mutators(include_paused=True)[:20]]}
+        for row in store.mutators(include_paused=True)[:20]], "recent_exploration_attempts": exploration}
 
 
 def query_call_graph(server, function, source_file="", depth=2, direction="callees"):

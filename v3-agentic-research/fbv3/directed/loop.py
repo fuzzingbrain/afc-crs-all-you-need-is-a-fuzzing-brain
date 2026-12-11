@@ -1072,11 +1072,12 @@ class DirectedRun:
         self._harvest_crashes(res)
         if context_before is not None:
             after = self._context_guidance.store.summary()
-            changes = {key + "_added": max(0, after[key] - context_before[key]) for key in ("contexts", "mutators")}
+            changes = {key + "_added": max(0, after.get(key, 0) - context_before.get(key, 0))
+                       for key in ("contexts", "mutators", "exploration_attempts")}
             self.store.emit("context_generation", lg=self.lg.name, session=res.session_id,
                             status=res.status, **changes)
-            logger.info("%s: context pass added %d context(s), %d mutator(s)", self.lg.name,
-                        changes["contexts_added"], changes["mutators_added"])
+            logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.lg.name,
+                        changes["contexts_added"], changes["mutators_added"], changes["exploration_attempts_added"])
         self._breaker_runs += 1
         if session_budget is not None:
             with self._lock:

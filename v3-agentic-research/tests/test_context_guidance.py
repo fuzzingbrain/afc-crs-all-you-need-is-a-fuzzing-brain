@@ -120,6 +120,51 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
     assert digest(gzip.decompress(Path(brief["coverage_export"]).read_bytes())) == brief["evidence"]["export_sha256"]
 
 
+def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports(tmp_path):
+    from fbv3.tools import context_guidance as api
+    manifest = {"binary":"exploration-reports"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.c").write_text("/* source line */\n" * 8)
+    seed = store.add_seed(b"actual input", measurement())
+    server = SimpleNamespace(CTX={"context_identity":store.identity, "session_id":"first"},
+                             _ws_root=lambda:tmp_path)
+    args = {"target":"a.c:4", "seed_sha256":seed, "observation":"The branch remains unexplained.",
+            "call_path":["a.c:1", "a.c:4", "a.c:5"], "citations":["a.c:1-5"]}
+    report = api.report_attempt(server, **args)
+    assert not report["target_line_reached"] and report["covered_prefix"] == 1
+    assert [step["line_reached"] for step in report["call_path"]] == [True, False, True]
+    assert report["path_order"] == report["condition_status"] == "unproven"
+    assert api.report_attempt(server, **args)["attempt_id"] == report["attempt_id"]
+    server.CTX["session_id"] = "next"
+    status = api.guidance_status(server)
+    assert status["exploration_attempts"] == 1
+    assert status["recent_exploration_attempts"][0]["id"] == report["attempt_id"]
+    full = api.guidance_status(server, report["attempt_id"])["exploration_attempt"]
+    assert full["origin"]["session_id"] == "first" and full["citations"] == ["a.c:1-5"]
+    published = tmp_path / "published"
+    evidence = store.publish(published)
+    assert evidence["included_inputs"] == evidence["included_exports"] == evidence["exploration_attempts"] == 1
+    assert (published / "inputs" / seed).read_bytes() == b"actual input"
+    restored = ContextStore(tmp_path / "continued", store.identity)
+    assert restored.restore_from(tmp_path)
+    restored.initialize(manifest)
+    assert restored.exploration_attempt(report["attempt_id"]) == full
+
+    # A recomputed record ID cannot turn a missing covered line into a hit.
+    changed = {key:value for key,value in full.items() if key != "id"}
+    changed["target_line_reached"] = True
+    text = canonical(changed)
+    with store.connect() as db:
+        db.execute("UPDATE exploration_attempts SET id=?,body=? WHERE id=?",
+                   (digest(text.encode()), text, report["attempt_id"]))
+    with pytest.raises(ValueError, match="does not match its measured seed"):
+        ContextStore(tmp_path / "invalid", store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError, match="does not match its measured seed"):
+        store.publish(tmp_path / "invalid-export")
+
+
 def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
     manifest = {"binary": "history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))

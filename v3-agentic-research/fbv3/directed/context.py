@@ -37,6 +37,14 @@ def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+def observed_path(evidence: dict, locations: list[dict]) -> dict:
+    """Coverage of candidate locations does not establish their execution order."""
+    path = [{"file": loc["file"], "line": loc["line"], "line_reached": location_hit(evidence, loc)}
+            for loc in locations]
+    prefix = next((i for i, loc in enumerate(path) if not loc["line_reached"]), len(path))
+    return {"call_path": path, "covered_prefix": prefix, "path_order": "unproven"}
+
+
 def copy_regular(source: Path, destination: Path, *, maximum: int | None = None) -> None:
     """Copy the opened regular file, not a path that can change during export."""
     if source.is_symlink():
@@ -89,6 +97,21 @@ def verify_ledger(db) -> None:
         decoded = json.loads(body)
         if not isinstance(decoded, dict) or digest((context + "\0" + canonical(decoded)).encode()) != key:
             raise ValueError("saved context mutator was modified")
+    if "exploration_attempts" in tables:
+        for key, seed, body in db.execute("SELECT id,seed,body FROM exploration_attempts"):
+            decoded = json.loads(body)
+            if (not isinstance(decoded, dict) or decoded.get("seed_sha256") != seed
+                    or digest(canonical(decoded).encode()) != key):
+                raise ValueError("saved exploration attempt was modified")
+            row = db.execute("SELECT evidence FROM seeds WHERE hash=?", (seed,)).fetchone()
+            if row is None or decoded.get("context_id") and decoded["context_id"] not in contexts:
+                raise ValueError("saved exploration attempt has missing evidence")
+            evidence = json.loads(row[0])
+            expected = observed_path(evidence, decoded["call_path"])
+            if (any(decoded.get(k) != value for k, value in expected.items())
+                    or decoded.get("target_line_reached") is not location_hit(evidence, decoded["target"])
+                    or decoded.get("condition_status") != "unproven"):
+                raise ValueError("saved exploration coverage does not match its measured seed")
 
 
 class ContextStore:
@@ -142,6 +165,9 @@ class ContextStore:
                     mutator TEXT NOT NULL REFERENCES mutators(id), parent TEXT NOT NULL REFERENCES seeds(hash),
                     result TEXT NOT NULL, created REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS attempt_errors_by_parent ON attempt_errors(mutator,parent,created);
+                CREATE TABLE IF NOT EXISTS exploration_attempts(id TEXT PRIMARY KEY,
+                    seed TEXT NOT NULL REFERENCES seeds(hash), body TEXT NOT NULL, created REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS exploration_attempts_by_time ON exploration_attempts(created DESC);
         """)
         if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
             for row in db.execute("SELECT evidence FROM seeds"):
@@ -328,6 +354,35 @@ class ContextStore:
                 ORDER BY created DESC LIMIT ?""", (max(1, min(100, limit)),)).fetchall()
         return [{**dict(row), "result": json.loads(row["result"])} for row in rows]
 
+    def add_exploration_attempt(self, body: dict) -> str:
+        seed = self.seed(body["seed_sha256"])
+        if seed is None:
+            raise ValueError("exploration attempts require a measured input")
+        if body.get("context_id"):
+            self.context(body["context_id"])
+        body = {**body, **observed_path(seed["evidence"], body["call_path"]),
+                "target_line_reached": location_hit(seed["evidence"], body["target"]),
+                "condition_status": "unproven"}
+        text = canonical(body)
+        key = digest(text.encode())
+        with self.connect() as db:
+            db.execute("INSERT OR IGNORE INTO exploration_attempts VALUES (?,?,?,?)",
+                       (key, body["seed_sha256"], text, time.time()))
+        return key
+
+    def exploration_attempt(self, key: str) -> dict:
+        with self.connect() as db:
+            row = db.execute("SELECT body FROM exploration_attempts WHERE id=?", (key,)).fetchone()
+        if row is None:
+            raise ValueError("unknown exploration attempt")
+        return {"id": key, **json.loads(row[0])}
+
+    def recent_exploration_attempts(self, limit: int = 5) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT id,body FROM exploration_attempts ORDER BY created DESC LIMIT ?",
+                              (max(1, min(20, limit)),)).fetchall()
+        return [{"id": key, **json.loads(body)} for key, body in rows]
+
     def record_attempt(self, mutator: str, parent: str, result: dict) -> None:
         gained = bool(result.get("new_features") or result.get("target_line_newly_reached") or result.get("crashed"))
         failed = bool(result.get("error"))
@@ -384,6 +439,7 @@ class ContextStore:
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
                 attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
                 selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
+                selected.update(seed for seed, in target.execute("SELECT DISTINCT seed FROM exploration_attempts"))
                 selected.update(extra_inputs)
                 for parent, result in attempts:
                     selected.add(parent)
@@ -418,7 +474,7 @@ class ContextStore:
             raise ValueError("context report manifest was modified")
         atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
-                  "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections"}
+                  "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")
         return result
 
@@ -428,7 +484,7 @@ class ContextStore:
 
     def _summary_from(self, db) -> dict:
         counts = {name: db.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-                  for name in ("seeds", "contexts", "mutators", "attempts", "features")}
+                  for name in ("seeds", "contexts", "mutators", "attempts", "features", "exploration_attempts")}
         counts["mutator_states"] = {r[0]: r[1] for r in db.execute("SELECT status,COUNT(*) FROM mutators GROUP BY status")}
         counts["gains"] = db.execute("SELECT COALESCE(SUM(gains),0) FROM mutators").fetchone()[0]
         counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
