@@ -83,6 +83,14 @@ macro-expanded branch records at 63 source locations. These are targeted
 evidence regressions, not additional discoveries; their inputs and results are
 included in the continuation data.
 
+The retained context submission now passes with checked harness citations and
+source locations. Its measured input also remains eligible for native engine
+scheduling when deliberately omitted from the recent-seed window. A separate
+real-ledger migration increased the historical feature index from 1,621 to
+4,369 by including macro expansions. It then reported exactly the 222 new
+features independently calculated for the additional measured input. The
+index upgrade itself is not counted as a coverage gain.
+
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of
 [OSS-Fuzz 498706935](https://github.com/ibireme/yyjson/commit/1e4b0d830506d99fd94d364613538fbcb72bde35).

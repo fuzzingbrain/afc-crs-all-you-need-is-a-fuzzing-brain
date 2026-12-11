@@ -979,6 +979,250 @@
           }
         ]
       }
+    },
+    "context_contract": {
+      "classification": "targeted replay of a real rejected model submission; function names resolved from the retained LLVM export",
+      "normalization_note": "The generated LLVMFuzzerTestOneInput step is retained as a checked harness citation, outside the target source path.",
+      "runtime": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "1d09b3dd4c606993c4dbb6fee308b56ace0f79c4f513041ea3a973ccec646eb3",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "original_error": "ValueError: read_seed_cov must first measure the evidence input",
+      "original_arguments": {
+        "target": "read_num_hex",
+        "condition": "Input flag mask bits YYJSON_READ_ALLOW_EXT_NUMBER (1<<9) plus payload token starting with '0x'/'-0x'; optionally BIGNUM_AS_RAW (1<<7) to take the hex-overflow-as-RAW branch instead of the error branch.",
+        "description": "yyjson_read_opts gates read_num_hex behind the runtime ALLOW_EXT_NUMBER flag; the harness reads the flag mask from bytes[0..1] little-endian. A payload with 0x-prefixed hex tokens plus those flag bits reaches read_num_hex, including the 16-digit overflow branch (RAW when BIGNUM_AS_RAW, error otherwise) and the invalid-hex error, which the fuzzer had barely covered (5 executions, uncovered lines 3345, 3363-3366, 3379). Related under-covered read_inf (INF_AND_NAN bit) and single-quoted/unquoted-key string paths are unlocked the same way via flag bits 1<<4, 1<<12, 1<<13.",
+        "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "call_path": [
+          "LLVMFuzzerTestOneInput",
+          "yyjson_read_opts",
+          "read_root_minify",
+          "read_num",
+          "read_num_hex"
+        ],
+        "citations": [
+          "src/yyjson.c:3336",
+          "src/yyjson.c:3946",
+          "src/yyjson.c:3363",
+          "src/yyjson.c:3345",
+          "src/yyjson.h:869",
+          "src/yyjson.h:860",
+          "/ws/harness/read_fuzzer.c:50"
+        ],
+        "kind": "key_condition",
+        "parent_context_id": ""
+      },
+      "normalized_arguments": {
+        "target": "src/yyjson.c:3336",
+        "condition": "Input flag mask bits YYJSON_READ_ALLOW_EXT_NUMBER (1<<9) plus payload token starting with '0x'/'-0x'; optionally BIGNUM_AS_RAW (1<<7) to take the hex-overflow-as-RAW branch instead of the error branch.",
+        "description": "yyjson_read_opts gates read_num_hex behind the runtime ALLOW_EXT_NUMBER flag; the harness reads the flag mask from bytes[0..1] little-endian. A payload with 0x-prefixed hex tokens plus those flag bits reaches read_num_hex, including the 16-digit overflow branch (RAW when BIGNUM_AS_RAW, error otherwise) and the invalid-hex error, which the fuzzer had barely covered (5 executions, uncovered lines 3345, 3363-3366, 3379). Related under-covered read_inf (INF_AND_NAN bit) and single-quoted/unquoted-key string paths are unlocked the same way via flag bits 1<<4, 1<<12, 1<<13.",
+        "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "call_path": [
+          "src/yyjson.c:6258",
+          "src/yyjson.c:5356",
+          "src/yyjson.c:3856",
+          "src/yyjson.c:3336"
+        ],
+        "citations": [
+          "src/yyjson.c:3336",
+          "src/yyjson.c:3946",
+          "src/yyjson.c:3363",
+          "src/yyjson.c:3345",
+          "src/yyjson.h:869",
+          "src/yyjson.h:860",
+          "/ws/harness/read_fuzzer.c:50"
+        ],
+        "kind": "key_condition",
+        "parent_context_id": ""
+      },
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "result": {
+        "ok": true,
+        "context_id": "c9268dbb7252b1eb282261ac4f9bb335555324637c707ceb6cc7eba80abba59c",
+        "target_line_reached": true,
+        "condition_status": "unproven"
+      },
+      "context": {
+        "call_path": [
+          {
+            "file": "src/yyjson.c",
+            "line": 6258
+          },
+          {
+            "file": "src/yyjson.c",
+            "line": 5356
+          },
+          {
+            "file": "src/yyjson.c",
+            "line": 3856
+          },
+          {
+            "file": "src/yyjson.c",
+            "line": 3336
+          }
+        ],
+        "citations": [
+          "src/yyjson.c:3336",
+          "src/yyjson.c:3946",
+          "src/yyjson.c:3363",
+          "src/yyjson.c:3345",
+          "src/yyjson.h:869",
+          "src/yyjson.h:860",
+          "/ws/harness/read_fuzzer.c:50"
+        ],
+        "condition": "Input flag mask bits YYJSON_READ_ALLOW_EXT_NUMBER (1<<9) plus payload token starting with '0x'/'-0x'; optionally BIGNUM_AS_RAW (1<<7) to take the hex-overflow-as-RAW branch instead of the error branch.",
+        "condition_status": "unproven",
+        "description": "yyjson_read_opts gates read_num_hex behind the runtime ALLOW_EXT_NUMBER flag; the harness reads the flag mask from bytes[0..1] little-endian. A payload with 0x-prefixed hex tokens plus those flag bits reaches read_num_hex, including the 16-digit overflow branch (RAW when BIGNUM_AS_RAW, error otherwise) and the invalid-hex error, which the fuzzer had barely covered (5 executions, uncovered lines 3345, 3363-3366, 3379). Related under-covered read_inf (INF_AND_NAN bit) and single-quoted/unquoted-key string paths are unlocked the same way via flag bits 1<<4, 1<<12, 1<<13.",
+        "kind": "key_condition",
+        "location": {
+          "file": "src/yyjson.c",
+          "line": 3336
+        },
+        "origin": {
+          "model_identity": {
+            "backend": "targeted-replay",
+            "requested_model": "none"
+          },
+          "run_id": "yyjson-context-contract-control",
+          "session_id": ""
+        },
+        "parent_context_id": "",
+        "seed_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+        "vh_id": ""
+      }
+    },
+    "weighted_schedule": {
+      "classification": "targeted scheduling control; duplicate context and empty recent window are deliberate test conditions",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "10b774b691e7ea2fd80d614b0e2d93d293643f0dd8376e6dde4ab2e18e4898d7",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "distinct_weighted_locations": [
+        [
+          {
+            "file": "src/yyjson.c",
+            "line": 3336
+          },
+          4
+        ],
+        [
+          {
+            "file": "src/yyjson.c",
+            "line": 3856
+          },
+          1
+        ],
+        [
+          {
+            "file": "src/yyjson.c",
+            "line": 5356
+          },
+          1
+        ],
+        [
+          {
+            "file": "src/yyjson.c",
+            "line": 6258
+          },
+          1
+        ]
+      ],
+      "weight": 8,
+      "native_schedule": [
+        "8 4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5"
+      ],
+      "afl_energy": [
+        "8 29e68a05 77"
+      ]
+    },
+    "macro_feature_migration": {
+      "classification": "targeted feature-index migration using a real saved yyjson run and separately measured agent input",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "input_sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "b9b07cc4b526dc76d001540014061be3b028903bb935c2e28ce815c5efdfe9a6",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "original_database_sha256": "01b2b84b7af1a154e03e35d972f0aed08a391e8e4da798311752a3493b8ec13b",
+      "legacy_feature_count": 1621,
+      "upgraded_historical_feature_count": 4369,
+      "expected_new_features": 222,
+      "reported_new_features": 222,
+      "result": {
+        "identity": "e10ff0598f65bc9235003598897b16f45ba115451d1e56618e64adc1fcb0bda2",
+        "seeds": 32,
+        "contexts": 0,
+        "mutators": 0,
+        "attempts": 0,
+        "features": 4591,
+        "exploration_attempts": 0,
+        "mutator_states": {},
+        "gains": 0,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "feature_summary_version": 2
+      },
+      "elapsed_seconds": 3.064109639992239
     }
   }
 }
