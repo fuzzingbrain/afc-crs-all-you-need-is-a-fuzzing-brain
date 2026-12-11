@@ -466,20 +466,31 @@ def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_pa
     assert (output / "inputs" / seed).read_bytes() == b"first"
 
 
-def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path):
+def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,monkeypatch):
+    from fbv3.directed import context as module
     manifest = {"binary":"verified-history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     first = store.add_seed(b"first", measurement(0))
-    store.add_seed(b"second", measurement(1))
+    second=store.add_seed(b"second", measurement(1))
     with store.connect() as db:
         db.execute("INSERT INTO features VALUES (?)", ('["invented"]',))
     restored = ContextStore(tmp_path / "valid", store.identity)
+    checked=[]
+    original=module.verify_coverage_export
+    def verify(path,evidence,sha):
+        checked.append(sha)
+        return original(path,evidence,sha)
+    monkeypatch.setattr(module,'verify_coverage_export',verify)
     assert restored.restore_from(tmp_path)
     restored.initialize(manifest)
     expected = set(measurement(0)["evidence"]["features"]) | set(measurement(1)["evidence"]["features"])
     assert restored.summary()["features"] == len(expected)
-    assert len(list((restored.root / "exports").iterdir())) == 2
+    assert restored.summary()['feature_summary_version']==2
+    assert sorted(checked)==sorted([first,second])
+    assert restored.add_seed_with_delta(b'third',measurement(0))[1]==0
+    assert sorted(checked)==sorted([first,second])
+    assert len(list((restored.root / "exports").iterdir())) == 3
     published = tmp_path / "published-report"
     store.publish(published, [first])
     previous_summary = (published / "summary.json").read_bytes()

@@ -156,7 +156,7 @@ class ContextStore:
             self._initialize_schema(db)
 
     @staticmethod
-    def _initialize_schema(db) -> None:
+    def _initialize_schema(db, *, rebuild_features: bool = True) -> None:
         db.executescript("""
                 CREATE TABLE IF NOT EXISTS seeds(hash TEXT PRIMARY KEY, size INTEGER NOT NULL,
                     evidence TEXT NOT NULL, measured REAL NOT NULL);
@@ -178,7 +178,7 @@ class ContextStore:
                     seed TEXT NOT NULL REFERENCES seeds(hash), body TEXT NOT NULL, created REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS exploration_attempts_by_time ON exploration_attempts(created DESC);
         """)
-        if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
+        if rebuild_features and db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
             db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
             for row in db.execute("SELECT evidence FROM seeds"):
                 db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
@@ -213,30 +213,33 @@ class ContextStore:
                 with closing(sqlite3.connect(staging / "evidence.sqlite3")) as dst:
                     src.backup(dst)
                     verify_ledger(dst)
-                    rows = dst.execute("SELECT hash,evidence FROM seeds").fetchall()
+                    self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
-                    if dst.execute("SELECT 1 FROM sqlite_master WHERE name='attempt_errors'").fetchone():
-                        children.update(json.loads(row[0]).get("child_sha256", "") for row in
-                                        dst.execute("SELECT result FROM attempt_errors"))
-            for sha, evidence in rows:
-                source = previous.input_path(sha)
-                export = previous.root / "exports" / (sha + ".json.gz")
-                copied_input = staging / "inputs" / sha
-                copied_export = staging / "exports" / export.name
-                copy_regular(source, copied_input, maximum=MAX_INPUT)
-                if file_digest(copied_input) != sha:
-                    raise ValueError("saved context input was modified")
-                copy_regular(export, copied_export)
-                verify_coverage_export(copied_export, json.loads(evidence), sha)
-            # The derived feature index must come from the verified exports,
-            # never from unchecked cached rows in a copied database.
-            with closing(sqlite3.connect(staging / "evidence.sqlite3")) as restored:
-                with restored:
-                    for table in ("features", "metadata"):
-                        if restored.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
-                            restored.execute("DELETE FROM " + table + (" WHERE key IN ('feature_index_v1','feature_index_v2')" if table == "metadata" else ""))
-            for sha in children - {""} - {row[0] for row in rows}:
+                    children.update(json.loads(row[0]).get("child_sha256", "") for row in
+                                    dst.execute("SELECT result FROM attempt_errors"))
+                    restored_seeds = set()
+                    # Rebuild the derived index while checking the exports we
+                    # must already read. A resumed worker must not repeat this
+                    # whole pass during its first new seed measurement.
+                    with dst:
+                        dst.execute("DELETE FROM features")
+                        dst.execute("DELETE FROM metadata WHERE key IN ('feature_index_v1','feature_index_v2')")
+                        for sha, evidence in dst.execute("SELECT hash,evidence FROM seeds"):
+                            source = previous.input_path(sha)
+                            export = previous.root / "exports" / (sha + ".json.gz")
+                            copied_input = staging / "inputs" / sha
+                            copied_export = staging / "exports" / export.name
+                            copy_regular(source, copied_input, maximum=MAX_INPUT)
+                            if file_digest(copied_input) != sha:
+                                raise ValueError("saved context input was modified")
+                            copy_regular(export, copied_export)
+                            features = verify_coverage_export(copied_export, json.loads(evidence), sha)
+                            dst.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
+                            restored_seeds.add(sha)
+                        dst.executemany("INSERT INTO metadata VALUES (?, 'complete')",
+                                        ((key,) for key in ('feature_index_v1','feature_index_v2')))
+            for sha in children - {""} - restored_seeds:
                 source = previous.input_path(sha)
                 copied_input = staging / "inputs" / sha
                 copy_regular(source, copied_input, maximum=MAX_INPUT)
