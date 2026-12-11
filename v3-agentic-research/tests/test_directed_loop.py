@@ -1119,6 +1119,22 @@ def test_context_bootstrap_keeps_verification_priority(tmp_path):
     assert not run._periodic_frontier_ready()
 
 
+def test_context_bootstrap_fits_remaining_time_and_reserves_followup(tmp_path):
+    from types import SimpleNamespace
+    run, pool, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=120)
+    run._context_guidance = SimpleNamespace(store=SimpleNamespace(identity="test-context"))
+    run._stage_budget = 300
+    run._analysed_fns.add("parse")
+    run._deadline = time.monotonic() + 180
+    allowance = run._frontier_allowance()
+    assert 70 < allowance <= 75
+    assert run._periodic_frontier_ready()
+    run._session("breaker", system="coverage", task="inspect one blocker", session_budget=allowance)
+    assert pool.budgets[-1] == ("breaker", allowance)
+    run._deadline = time.monotonic() + 130
+    assert not run._periodic_frontier_ready()
+
+
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
     from dataclasses import replace
     from fbv3 import progress

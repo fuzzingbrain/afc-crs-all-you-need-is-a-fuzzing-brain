@@ -1092,7 +1092,7 @@ class DirectedRun:
     def _periodic_frontier_ready(self) -> bool:
         """Give stalled coverage a bounded turn after useful code analysis."""
         interval = self.cfg.breaker_finder_interval
-        allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
+        allowance = self._frontier_allowance()
         with self._lock:
             analysed = len(self._analysed_fns) - self._last_breaker_analysed
             plateau = time.monotonic() - self._last_coverage_gain
@@ -1104,6 +1104,15 @@ class DirectedRun:
                     and plateau >= max(60, self.cfg.coverage_interval_s)
                     and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
                     and self._left() >= allowance + self._bar("finder"))
+
+    def _frontier_allowance(self) -> float:
+        allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
+        if self._context_guidance and not self._context_bootstrapped:
+            # A large project's initial coverage/review can leave less than a
+            # full 120-second slice. Fit its first context pass while still
+            # reserving one useful finder session and a small dispatch margin.
+            allowance = min(allowance, max(0.0, self._left() - self._bar("finder") - 5.0))
+        return allowance
 
     @staticmethod
     def _run_slot(fn, args, release):
@@ -1153,8 +1162,9 @@ class DirectedRun:
                 if breaker_slots and self._frontier_ready() and (bug_lane_idle or periodic) and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
-                        if periodic or self._enough_time("breaker"):
-                            args = (min(self.cfg.breaker_slice_s, self._budget("breaker")),) if periodic else ()
+                        allowance = self._frontier_allowance() if periodic else 0
+                        if (periodic and allowance >= BAR_FLOOR) or (not periodic and self._enough_time("breaker")):
+                            args = (allowance,) if periodic else ()
                             with self._lock:
                                 self._last_breaker_analysed = len(self._analysed_fns)
                                 self._context_bootstrapped = True
