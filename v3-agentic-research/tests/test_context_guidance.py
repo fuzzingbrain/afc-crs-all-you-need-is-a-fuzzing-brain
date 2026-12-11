@@ -107,6 +107,34 @@ def test_line_only_seed_selection_preserves_real_coverage_and_full_evidence(tmp_
     assert not store.seeds({'file':'a.c','line':99},lines_only=True)
 
 
+def test_line_selection_supports_sqlite_without_json_functions(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+    manifest = {"binary":"sqlite-selection"}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    for data in (b"first",b"second"):
+        store.add_seed(data,measurement())
+    expected = store.seeds(limit=1,lines_only=True)
+    original = store.connect
+    error = "no such function: json_extract"
+    @contextmanager
+    def limited():
+        with original() as db:
+            class Connection:
+                def execute(self, query, parameters=()):
+                    if "json_extract" in query:
+                        raise sqlite3.OperationalError(error)
+                    return db.execute(query,parameters)
+            yield Connection()
+    monkeypatch.setattr(store,"connect",limited)
+    assert store.seeds(limit=1,lines_only=True) == expected
+    assert store.seeds({"file":"a.c","line":1},limit=1,lines_only=True) == expected
+    error = "database is locked"
+    with pytest.raises(sqlite3.OperationalError,match="locked"):
+        store.seeds(lines_only=True)
+
+
 def test_compact_covered_lines_do_not_bridge_missing_lines():
     from fbv3.fuzz.seed_coverage import merge_line_spans
     spans=[[9,12],[1,3],[2,4],[5,6],[9,10],[14,14]]

@@ -368,10 +368,25 @@ class ContextStore:
         limit = max(1, int(limit))
         values = []
         with self.connect() as db:
-            rows = db.execute("SELECT * FROM seeds ORDER BY measured DESC" + (" LIMIT ?" if location is None else ""),
-                              (limit,) if location is None else ())
+            suffix = " FROM seeds ORDER BY measured DESC" + (" LIMIT ?" if location is None else "")
+            parameters = (limit,) if location is None else ()
+            compact_query = lines_only
+            try:
+                rows = db.execute("SELECT " + ("hash,size,measured,json_extract(evidence,'$.lines') AS lines"
+                                  if compact_query else "*") + suffix, parameters)
+            except sqlite3.OperationalError as exc:
+                if not compact_query or "no such function: json_extract" not in str(exc).lower():
+                    raise
+                # Python installations linked against older SQLite builds may
+                # lack JSON1. They retain the same selection facts and order.
+                compact_query = False
+                rows = db.execute("SELECT *" + suffix, parameters)
             for row in rows:
-                value = {**dict(row), "evidence": json.loads(row["evidence"])}
+                if compact_query:
+                    value = {key:row[key] for key in ("hash", "size", "measured")}
+                    value["evidence"] = {"lines":json.loads(row["lines"] or "{}")}
+                else:
+                    value = {**dict(row), "evidence": json.loads(row["evidence"])}
                 if location is None or location_hit(value["evidence"], location):
                     if lines_only:
                         value["evidence"] = {"lines":{name:merge_line_spans(spans)
