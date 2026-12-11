@@ -76,7 +76,9 @@ bounded recent window. `guidance_status` and `coverage_frontier` expose the
 same candidate blockers. Their line facts belong to the cited input; the agent
 must recheck the current corpus before treating an earlier blocker as unresolved.
 Coverage frontiers include bounded untaken-branch coordinates and true/false
-sides. The older `uncovered_lines` field names region or branch starts; it does
+sides. Available `source_expression` fields quote the corresponding LLVM byte
+range, including individual short-circuit conditions. Long excerpts are marked
+incomplete. The older `uncovered_lines` field names region or branch starts; it does
 not mean every expression on that source line was unexecuted.
 `expanded_coverage` reports macro branches with their actual source files and
 compiled expansion IDs, separately from the original function-body totals.

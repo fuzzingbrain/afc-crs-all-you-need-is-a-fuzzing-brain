@@ -921,7 +921,9 @@ class DirectedRun:
             end=fn.get("end_line", 0), call_path=fn.get("call_path") or "(from coverage)",
             reason=fn.get("reason") or "(covered)")
         if fn.get("coverage"):
-            task += "\nMeasured function-body coverage (missing branches are exploration hints, not proof of a bug):\n" + json.dumps(fn["coverage"], sort_keys=True)
+            from fbv3.fuzz.coverage_source import SourceExpressions
+            measured = SourceExpressions(self.src_dir).annotate(fn["coverage"], fn.get("file", ""))
+            task += "\nMeasured function-body coverage (missing branches are exploration hints, not proof of a bug):\n" + json.dumps(measured, sort_keys=True)
         with self._lock:
             function_key = self._function_key(fn["name"], fn.get("file", ""))
         res = self._session("finder", system=system, task=task, subject=function_key or fn["name"], function=fn)

@@ -591,6 +591,7 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     parsing / copying / length arithmetic first. Also returns partial_functions with measured
     untaken branch sides and uncovered region/branch start locations inside reached functions.
     expanded_coverage identifies macro branches by their actual files and compiled expansion IDs.
+    Available source_expression fields quote the precise LLVM byte range.
     A listed start line may also contain other code that already executed."""
     from fbv3.fuzz import coverage
 
@@ -645,9 +646,13 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
                              "hint": "parsing/copy/length ops" if interesting else "",
                              "_rank": (int(interesting), caller.execution_count)})
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
+    from fbv3.fuzz.coverage_source import SourceExpressions
+    expressions = SourceExpressions(_ws_root() / "src")
+    partial_rows = [row for row in sorted(covered, key=coverage.exploration_order)
+                    if coverage.has_uncovered(row)][:max(1, int(max_targets))]
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
-                **coverage.exploration_evidence(row, max_branches=4)} for row in sorted(covered, key=coverage.exploration_order)
-               if coverage.has_uncovered(row)]
+                **expressions.annotate(coverage.exploration_evidence(row, max_branches=4), row.file)}
+               for row in partial_rows]
     context_frontier = {}
     if CTX.get("context_identity"):
         from fbv3.tools import context_guidance

@@ -153,6 +153,20 @@ VH_ROW = {"function_name": "deflate", "description": "oob", "finder_score": 0.75
           "important_controlflow": "c", "sink_code": "memcpy()", "sink_line": 42}
 
 
+def test_finder_receives_the_exact_measured_short_circuit_expression(tmp_path):
+    from fbv3.fuzz.coverage import exploration_evidence
+    run, pool, _ = make(tmp_path)
+    run.src_dir.mkdir()
+    (run.src_dir / 'a.c').write_text('if (token->start != -1 && token->end == -1) {}\n')
+    row = FunctionRow('parse','/src/a.c',1,1,10,branches_total=4,branches_covered=3,
+                      uncovered_branches=((1,5,1,23,1),))
+    run._finder({'name':'parse','file':row.file,'start_line':1,'end_line':1,
+                 'coverage':exploration_evidence(row)})
+    task = next(task for role, _, task in pool.prompts if role == 'finder')
+    assert '"source_expression": "token->start != -1"' in task
+    assert '"side": "false"' in task and '"branches_covered": 3' in task
+
+
 def test_directed_session_receives_the_recorded_source_identity(tmp_path):
     results = tmp_path / "run/results"
     results.mkdir(parents=True)
