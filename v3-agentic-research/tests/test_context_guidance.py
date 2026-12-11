@@ -345,6 +345,88 @@ def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports
         store.publish(tmp_path / "invalid-export")
 
 
+def test_debugger_witnesses_are_bound_to_the_measured_input_and_survive_resume(tmp_path):
+    from fbv3.fuzz import reach_witness
+    from fbv3.tools import context_guidance as api
+    manifest = {"format":"fbv3-context-v2", "source":digest(b"source"),
+                "sanitizer_sha256":digest(b"executable"), "sanitizer_runtime_sha256":digest(b"runtime")}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.c").write_text("/* source line */\n" * 8)
+    seed = store.add_seed(b"actual input", measurement())
+    other = store.add_seed(b"different input", measurement())
+    protected = tmp_path / "state/reach-probes"
+    _, log_sha = reach_witness.retain_text(protected, "logs", "Breakpoint 1, parse ()\n#0 parse\n")
+    witness = {"format":reach_witness.FORMAT, "input_sha256":seed,
+        "source":{"source_content_sha256":manifest["source"]}, "binary_sha256":manifest["sanitizer_sha256"],
+        "runtime_sha256":manifest["sanitizer_runtime_sha256"], "gdb_log_sha256":log_sha,
+        "identity_unchanged":True, "target":"parse", "reachability":"reached"}
+    _, witness_sha = reach_witness.retain_text(protected, "records", json.dumps(witness,indent=2)+"\n")
+    session = SimpleNamespace(CTX={"context_identity":store.identity}, _ws_root=lambda:tmp_path, _to_container=str)
+    args = {"target":"a.c:4", "seed_sha256":seed, "observation":"Debugger reached the function.",
+            "call_path":["a.c:1","a.c:4"], "citations":["a.c:1-5"], "reach_witnesses":[witness_sha]}
+    with pytest.raises(ValueError, match="different evidence"):
+        api.report_attempt(session, **{**args,"seed_sha256":other})
+    for changed in ({"source":{"source_content_sha256":digest(b"other source")}},
+                    {"binary_sha256":digest(b"other binary")}, {"runtime_sha256":digest(b"other runtime")}):
+        _, bad = reach_witness.retain_text(protected,"records",json.dumps({**witness,**changed})+"\n")
+        with pytest.raises(ValueError, match="different evidence"):
+            api.report_attempt(session, **{**args,"reach_witnesses":[bad]})
+    attempt = api.report_attempt(session, **args)["attempt_id"]
+    read = api.guidance_status(session, attempt_id=attempt)
+    assert read["exploration_attempt"]["reach_witnesses"] == [witness_sha]
+    assert read["reach_witnesses"][0]["reachability"] == "reached"
+    assert Path(read["reach_witnesses"][0]["gdb_log"]).read_text().startswith("Breakpoint 1")
+    assert not read["exploration_attempt"]["target_line_reached"]
+    assert read["exploration_attempt"]["condition_status"] == "unproven"
+    published = tmp_path / "published"
+    assert store.publish(published)["included_reach_witnesses"] == 1
+    assert reach_witness.read(published / "reach-witnesses", witness_sha,
+        input_path=published / "inputs" / seed, manifest=manifest) == witness
+    shutil.rmtree(protected)
+    resumed = ContextStore(tmp_path / "resumed",store.identity)
+    assert resumed.restore_from(tmp_path)
+    assert resumed.reach_witness(witness_sha,seed) == witness
+    assert resumed.exploration_attempt(attempt)["reach_witnesses"] == [witness_sha]
+    (store.root / "reach-witnesses/logs" / (log_sha + ".log")).write_text("changed")
+    with pytest.raises(ValueError, match="log was modified"):
+        ContextStore(tmp_path / "corrupt",store.identity).restore_from(tmp_path)
+    with pytest.raises(ValueError, match="log was modified"):
+        store.publish(published)
+    assert reach_witness.read(published / "reach-witnesses", witness_sha,
+        input_path=published / "inputs" / seed, manifest=manifest) == witness
+
+
+def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch):
+    import threading
+    from fbv3.budget import BudgetExpired
+    from fbv3.directed import context
+    from fbv3.fuzz import reach_witness
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    data = b"input"
+    seed = tmp_path / digest(data)
+    seed.write_bytes(data)
+    manifest = {"source":"source", "sanitizer_sha256":"binary", "sanitizer_runtime_sha256":"runtime"}
+    _, log_sha = reach_witness.retain_text(source, "logs", "complete debugger log\n")
+    value = {"format":reach_witness.FORMAT, "input_sha256":seed.name, "source":{"source_content_sha256":"source"},
+             "binary_sha256":"binary", "runtime_sha256":"runtime", "gdb_log_sha256":log_sha}
+    _, key = reach_witness.retain_text(source,"records",json.dumps(value)+"\n")
+    original = context.copy_regular
+    stopped = threading.Event()
+    def interrupted(src,dst,**kw):
+        original(src,dst,**kw)
+        if src.suffix == ".json":
+            stopped.set()
+            raise BudgetExpired("stop after copying the first file")
+    with monkeypatch.context() as scoped:
+        scoped.setattr(context,"copy_regular",interrupted)
+        with pytest.raises(BudgetExpired):
+            reach_witness.copy(source,destination,key,input_path=seed,manifest=manifest,stopped=stopped)
+    assert not list(destination.rglob("*.json")) and not list(destination.rglob(".copy-*"))
+    assert reach_witness.copy(source,destination,key,input_path=seed,manifest=manifest) == value
+
+
 def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path):
     from fbv3.tools import context_guidance as api
     manifest = {"binary":"context-citations"}

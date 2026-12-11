@@ -334,6 +334,8 @@ def test_reach_probe_reports_a_hit_and_the_backtrace(ctx):
     assert res["input_sha256"] == hashlib.sha256(b"A").hexdigest()
     assert res["input"].startswith("/ws/state/reach-probes/inputs/")
     witness = server._to_host(res["witness"])
+    assert res["witness"].startswith("/ws/state/reach-probes/records/")
+    assert res["gdb_log"].startswith("/ws/state/reach-probes/logs/")
     saved = json.loads(witness.read_text())
     assert hashlib.sha256(witness.read_bytes()).hexdigest() == res["witness_sha256"]
     assert saved["identity_unchanged"] and saved["input_sha256"] == res["input_sha256"]

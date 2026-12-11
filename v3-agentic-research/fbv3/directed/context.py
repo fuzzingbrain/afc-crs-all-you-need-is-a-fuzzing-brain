@@ -93,6 +93,26 @@ def verify_coverage_export(path: Path, evidence: dict, input_sha256: str) -> lis
         return coverage_features(stream.read(), evidence, input_sha256)
 
 
+def witness_ids(body: dict) -> list[str]:
+    values = body.get("reach_witnesses", [])
+    if (not isinstance(values, list) or len(values) > 8 or any(
+            not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key) for key in values)):
+        raise ValueError("invalid exploration debugger references")
+    return values
+
+
+def witness_references(db) -> dict[str, str]:
+    references = {}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exploration_attempts'").fetchone() is None:
+        return references
+    for seed, text in db.execute("SELECT seed,body FROM exploration_attempts"):
+        for key in witness_ids(json.loads(text)):
+            if key in references and references[key] != seed:
+                raise ValueError("debugger witness references different inputs")
+            references[key] = seed
+    return references
+
+
 def verify_ledger(db) -> None:
     """Validate content-addressed definitions before they can be restored or cited."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -100,6 +120,7 @@ def verify_ledger(db) -> None:
         raise ValueError("saved context evidence is missing required tables")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("saved context evidence has broken references")
+    witness_references(db)
     contexts = {key: checked_definition(body,key,"context definition")
                 for key, body in db.execute("SELECT id,body FROM contexts")}
     for key, body in contexts.items():
@@ -240,6 +261,7 @@ class ContextStore:
                     src.backup(dst, pages=128, progress=lambda *args: remaining_timeout(1, deadline, stopped))
                     remaining_timeout(1, deadline, stopped)
                     verify_ledger(dst)
+                    witnesses = witness_references(dst)
                     self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
@@ -274,6 +296,10 @@ class ContextStore:
                 copy_regular(source, copied_input, maximum=MAX_INPUT, deadline=deadline, stopped=stopped)
                 if file_digest(copied_input) != sha:
                     raise ValueError("saved context mutation was modified")
+            from fbv3.fuzz.reach_witness import copy as copy_witness
+            for key, seed in witnesses.items():
+                copy_witness(previous.root / "reach-witnesses", staging / "reach-witnesses", key,
+                    input_path=staging / "inputs" / seed, manifest=original_manifest, deadline=deadline, stopped=stopped)
             atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
                 "identity": previous.identity, "restored_identity": self.identity}) + "\n")
@@ -472,6 +498,8 @@ class ContextStore:
             raise ValueError("exploration attempts require a measured input")
         if body.get("context_id"):
             self.context(body["context_id"])
+        for witness in witness_ids(body):
+            self.reach_witness(witness, body["seed_sha256"])
         body = {**body, **observed_path(seed["evidence"], body["call_path"]),
                 "target_line_reached": location_hit(seed["evidence"], body["target"]),
                 "condition_status": "unproven"}
@@ -481,6 +509,23 @@ class ContextStore:
             db.execute("INSERT OR IGNORE INTO exploration_attempts VALUES (?,?,?,?)",
                        (key, body["seed_sha256"], text, time.time()))
         return key
+
+    def retain_reach_witness(self, key: str, seed: str) -> dict:
+        from fbv3.fuzz.reach_witness import copy as copy_witness
+        if self.seed(seed) is None:
+            raise ValueError("debugger witness requires a measured input")
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        if digest(canonical(manifest).encode()) != self.identity:
+            raise ValueError("saved context manifest was modified")
+        return copy_witness(self.root.parents[2] / "state/reach-probes", self.root / "reach-witnesses", key,
+                            input_path=self.input_path(seed), manifest=manifest)
+
+    def reach_witness(self, key: str, seed: str) -> dict:
+        from fbv3.fuzz.reach_witness import read
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        if digest(canonical(manifest).encode()) != self.identity:
+            raise ValueError("saved context manifest was modified")
+        return read(self.root / "reach-witnesses", key, input_path=self.input_path(seed), manifest=manifest)
 
     def exploration_attempt(self, key: str) -> dict:
         with self.connect() as db:
@@ -570,6 +615,7 @@ class ContextStore:
             with closing(sqlite3.connect(destination / "evidence.sqlite3")) as target:
                 source.backup(target)
                 verify_ledger(target)
+                witnesses = witness_references(target)
                 with target:
                     self._initialize_schema(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
@@ -608,6 +654,10 @@ class ContextStore:
         manifest = json.loads((self.root / "manifest.json").read_text())
         if digest(canonical(manifest).encode()) != self.identity:
             raise ValueError("context report manifest was modified")
+        from fbv3.fuzz.reach_witness import copy as copy_witness
+        for key, seed in witnesses.items():
+            copy_witness(self.root / "reach-witnesses", destination / "reach-witnesses", key,
+                         input_path=destination / "inputs" / seed, manifest=manifest)
         atomic_text(destination / "manifest.json", canonical(manifest) + "\n")
         provenance_path = self.root / "restored_from.json"
         if provenance_path.is_file():
@@ -617,6 +667,7 @@ class ContextStore:
                 raise ValueError("context restoration provenance has a different identity")
             atomic_text(destination / "restored_from.json", canonical(provenance) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
+                  "included_reach_witnesses":len(witnesses),
                   "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections"}
         atomic_text(destination / "summary.json", canonical(result) + "\n")
         return result

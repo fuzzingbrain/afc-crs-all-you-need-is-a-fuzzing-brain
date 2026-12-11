@@ -719,7 +719,9 @@ call_path to read_seed_cov; it ranks measured inputs by their distinct covered
 path prefix. Inspect path_evidence for the first missing location. These line
 facts do not establish actual call order.
 After a useful attempt, call report_attempt with its measured seed, candidate
-source path, observations, and remaining blocker. The next session can reuse
+source path, observations, and remaining blocker. Include reach_witnesses with
+the exact witness_sha256 values returned by reach_probe for this same input.
+The complete checked debugger logs then survive resume and report export. The next session can reuse
 these facts even when this attempt produced no context or mutator.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with

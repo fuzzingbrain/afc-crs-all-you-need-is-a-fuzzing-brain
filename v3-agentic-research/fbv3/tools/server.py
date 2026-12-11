@@ -423,7 +423,7 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     if err:
         return {"ok": False, "error": err}
     binary = _target_bin()
-    from fbv3.fuzz.reach_witness import stage_input
+    from fbv3.fuzz.reach_witness import FORMAT as WITNESS_FORMAT, retain_text, stage_input
     from fbv3.triage import bundle_fingerprint, sha256
     original_path = path
     saved, input_sha, input_size = stage_input(_ws_root(), _to_host(path), deadline=CTX.get("session_deadline"))
@@ -495,13 +495,17 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
         out.update(ok=False, reached=False, reachability="inconclusive", inconclusive=True,
                    error="The retained input or target runtime changed during the debugger probe.")
     out["gdb_log_sha256"] = sha256(log_path)
-    witness = {"format":"fbv3-reach-witness-v1", "timestamp":_now(),
+    protected = _ws_root() / "state/reach-probes"
+    protected_log, log_sha = retain_text(protected, "logs", log_path.read_text(encoding="utf-8"))
+    out.update(gdb_log=_to_container(protected_log), gdb_log_sha256=log_sha)
+    witness = {"format":WITNESS_FORMAT, "timestamp":_now(),
                "run_id":CTX.get("run_id", ""), "session_id":CTX.get("session_id", ""),
                "source":CTX.get("source_identity") or {}, "identity_unchanged":unchanged,
                **out}
-    witness_path = log_path.with_suffix(".json")
-    atomic_create_text(witness_path, json.dumps(witness, indent=2, ensure_ascii=False) + "\n")
-    out.update(witness=_to_container(witness_path), witness_sha256=sha256(witness_path))
+    witness_text = json.dumps(witness, indent=2, ensure_ascii=False) + "\n"
+    witness_path, witness_sha = retain_text(protected, "records", witness_text)
+    atomic_create_text(log_path.with_suffix(".json"), witness_text)
+    out.update(witness=_to_container(witness_path), witness_sha256=witness_sha)
     return out
 
 
@@ -534,11 +538,11 @@ def submit_mutator(context_id: str, code: str, dataflow_trace: list[dict]) -> di
 
 @recorded
 def report_attempt(target: str, seed_sha256: str, observation: str, call_path: list[str],
-                   citations: list[str], context_id: str = "") -> dict:
-    """Retain a source-cited exploration attempt against a measured seed. Locations use file:line; coverage is computed independently and does not prove a condition or call order."""
+                   citations: list[str], context_id: str = "", reach_witnesses: list[str] | None = None) -> dict:
+    """Retain a source-cited exploration attempt against a measured seed. Optional reach_witnesses are exact hashes returned by reach_probe. Coverage does not prove a condition or call order."""
     from fbv3.tools import context_guidance
     return context_guidance.report_attempt(sys.modules[__name__], target, seed_sha256, observation,
-                                           call_path, citations, context_id)
+                                           call_path, citations, context_id, reach_witnesses)
 
 
 @recorded

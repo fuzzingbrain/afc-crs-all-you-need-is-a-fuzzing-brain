@@ -568,6 +568,8 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
         assert witness["runtime_sha256"] == bundle_fingerprint(ws.path("out/address"))
         assert probe["input"].startswith("/ws/state/reach-probes/inputs/")
         assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", probe["input"]], timeout=10).returncode == 0
+        for retained in (probe["witness"], probe["gdb_log"]):
+            assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", retained], timeout=10).returncode == 0
         (session / "work/short.bin").write_bytes(b"x")
         missed = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/short.bin")
         assert missed["reachability"] == "not_reached" and not missed["inconclusive"], missed
