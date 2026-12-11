@@ -102,6 +102,22 @@ def test_incomplete_replay_is_deferred_without_discarding_the_input(tmp_path, ou
     assert "artifact_deferred" in events and "artifact_skipped" not in events
 
 
+def test_caller_replay_deadline_can_only_shorten_monitor_budget(tmp_path, monkeypatch):
+    import time
+    from fbv3.fuzz import fuzzer
+    calls = []
+    monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: calls.append(kw["timeout_s"]) or (ASAN, 1))
+    m, _ = monitor(tmp_path, deadline=time.monotonic() + 60)
+    assert m.handle("context_mutator", artifact(tmp_path), replay_deadline=time.monotonic() + 12)
+    assert 1 <= calls[-1] <= 12
+    assert m.handle("context_mutator", artifact(tmp_path, "second"), replay_deadline=time.monotonic() + 120)
+    assert 1 <= calls[-1] <= 60
+    original = artifact(tmp_path, "deferred")
+    assert m.handle("context_mutator", original, replay_deadline=time.monotonic() - 1) is None
+    assert len(calls) == 2 and original.is_file()
+    assert "artifact_deferred" in (tmp_path / "run/events.jsonl").read_text()
+
+
 def test_an_undefined_behaviour_report_is_a_crash(tmp_path):
     """dav1d's CWE-190 is a UBSan integer overflow, not an ASan fault."""
     m, store = monitor(tmp_path)

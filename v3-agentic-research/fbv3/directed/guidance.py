@@ -247,7 +247,7 @@ class RuntimeGuidance:
             result.update(exit_code=proc.returncode, crash_class=fault)
             if fault and fault not in NOT_A_BUG_CLASSES and self.run._monitor is not None:
                 crash = self.run._monitor.handle("context_mutator", self.store.input_path(child),
-                                                 vh_id=context.get("vh_id") or None)
+                    vh_id=context.get("vh_id") or None, replay_deadline=time.monotonic() + self._left())
                 result["crashed"] = crash is not None
                 if crash:
                     result["crash"] = crash

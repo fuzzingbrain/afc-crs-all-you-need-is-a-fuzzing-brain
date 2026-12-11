@@ -507,7 +507,7 @@ class CrashMonitor:
                     logger.warning("crash handling failed for %s: %s", art, exc)
 
     def handle(self, source: str, art: Path, vh_id: str | None = None, output: str | None = None,
-               exit_code: int | None = None) -> dict | None:
+               exit_code: int | None = None, replay_deadline: float | None = None) -> dict | None:
         raw = None
         if self.raw_dir is not None:
             from fbv3 import crash_inputs
@@ -522,7 +522,8 @@ class CrashMonitor:
             art = raw
         if output is None:
             try:
-                timeout = remaining_timeout(120, self.deadline, self.stopped)
+                deadline = min((value for value in (self.deadline, replay_deadline) if value is not None), default=None)
+                timeout = remaining_timeout(120, deadline, self.stopped)
             except BudgetExpired:
                 self.store.emit("artifact_deferred", lg=self.lg, source=source, artifact=str(art), vh_id=vh_id)
                 return None
