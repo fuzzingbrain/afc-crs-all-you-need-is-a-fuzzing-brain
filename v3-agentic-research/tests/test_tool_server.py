@@ -77,6 +77,33 @@ def out(ctx, name: str):
 # -- the call log -----------------------------------------------------------------------------
 
 
+def test_context_tool_schemas_explain_checked_locations_and_measured_inputs():
+    import asyncio
+    from fastmcp import Client, FastMCP
+    from jsonschema import validate
+    api = FastMCP('context-schema-test')
+    for function in (server.read_seed_cov, server.submit_context, server.submit_mutator, server.report_attempt):
+        api.tool(function)
+    async def schemas():
+        async with Client(api) as client:
+            return {tool.name:tool.input_schema for tool in await client.list_tools()}
+    values = asyncio.run(schemas())
+    for name in ('submit_context','report_attempt'):
+        properties = values[name]['properties']
+        assert properties['target']['examples'] == ['src/parser.c:42']
+        assert 'file:line' in properties['call_path']['items']['description']
+        assert 'read_seed_cov' in properties['seed_sha256']['description']
+        assert '/ws/harness/' in properties['citations']['examples'][0][1]
+    assert set(values['submit_context']['properties']['kind']['enum']) == {'sink','path','key_condition'}
+    trace = values['submit_mutator']['properties']['dataflow_trace']['examples'][0]
+    assert set(trace[0]) == {'function','variable','source','citation'}
+    validate({'context_id':'a'*64,'code':'def mutate(seed): return seed','dataflow_trace':trace},
+             values['submit_mutator'])
+    validate({'target':'src/parser.c:42','condition':'length exceeds capacity','description':'source guard',
+              'seed_sha256':'b'*64,'call_path':['src/parser.c:40'],'citations':['src/parser.c:40-48']},
+             values['submit_context'])
+
+
 def test_mcp_review_schemas_expose_every_required_evidence_check():
     import asyncio
     from fastmcp import Client, FastMCP

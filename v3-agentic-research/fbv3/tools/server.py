@@ -24,7 +24,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,6 +41,15 @@ RUN_ASAN = "detect_leaks=0:symbolize=1:abort_on_error=0:handle_abort=1:allocator
 GDB_ASAN = "abort_on_error=1:detect_leaks=0:symbolize=1"
 
 CTX: dict[str, Any] = {}
+
+ContextLocation = Annotated[str, Field(
+    description="Exact target-source file:line only; put function names and explanatory prose in the description. Use query_call_graph to resolve a function.",
+    examples=["src/parser.c:42"])]
+ContextSeedHash = Annotated[str, Field(
+    description="The full SHA-256 returned by read_seed_cov for this measured input.")]
+ContextCitations = Annotated[list[str], Field(
+    description="Checked source file:line or file:start-end citations. Generated input contracts may also cite /ws/harness/file:line.",
+    examples=[["src/parser.c:40-48", "/ws/harness/driver.c:21"]])]
 
 
 class RuleAssessment(BaseModel):
@@ -512,16 +521,17 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
 # -- seeds -------------------------------------------------------------------------------
 
 @recorded
-def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5, include_features: bool = False,
-                  call_path: list[str] | None = None) -> dict:
+def read_seed_cov(target: ContextLocation = "", input_path: str = "", max_seeds: int = 5, include_features: bool = False,
+                  call_path: list[ContextLocation] | None = None) -> dict:
     """Read measured seed coverage and its LLVM export. Query source file:line or measure a /ws input. Supply target and a candidate source file:line call_path to rank recent inputs by measured progress toward an uncovered target. Call order and conditions remain unproven."""
     from fbv3.tools import context_guidance
     return context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds, include_features, call_path)
 
 
 @recorded
-def submit_context(target: str, condition: str, description: str, seed_sha256: str,
-                   call_path: list[str], citations: list[str], kind: str = "key_condition",
+def submit_context(target: ContextLocation, condition: str, description: str, seed_sha256: ContextSeedHash,
+                   call_path: list[ContextLocation], citations: ContextCitations,
+                   kind: Literal["sink", "path", "key_condition"] = "key_condition",
                    parent_context_id: str = "") -> dict:
     """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line, not function names. Citations may also include checked /ws/harness/file:line. Conditions remain unproven."""
     from fbv3.tools import context_guidance
@@ -530,15 +540,19 @@ def submit_context(target: str, condition: str, description: str, seed_sha256: s
 
 
 @recorded
-def submit_mutator(context_id: str, code: str, dataflow_trace: list[dict]) -> dict:
+def submit_mutator(context_id: str, code: str, dataflow_trace: Annotated[list[dict], Field(
+        description="Each step must contain function, variable, source, and citation strings. Trace controlling bytes from the reviewed harness into the target condition.",
+        examples=[[{"function":"LLVMFuzzerTestOneInput", "variable":"data", "source":"JSON bytes after the four-byte control header",
+                    "citation":"/ws/harness/driver.c:21"}]])]) -> dict:
     """Submit mutate(seed: bytes) -> bytes. Trace steps need function, variable, source, citation (source file:line or /ws/harness/file:line)."""
     from fbv3.tools import context_guidance
     return context_guidance.submit_mutator(sys.modules[__name__], context_id, code, dataflow_trace)
 
 
 @recorded
-def report_attempt(target: str, seed_sha256: str, observation: str, call_path: list[str],
-                   citations: list[str], context_id: str = "", reach_witnesses: list[str] | None = None) -> dict:
+def report_attempt(target: ContextLocation, seed_sha256: ContextSeedHash, observation: str,
+                   call_path: list[ContextLocation], citations: ContextCitations,
+                   context_id: str = "", reach_witnesses: list[str] | None = None) -> dict:
     """Retain a source-cited exploration attempt against a measured seed. Optional reach_witnesses are exact hashes returned by reach_probe. Coverage does not prove a condition or call order."""
     from fbv3.tools import context_guidance
     return context_guidance.report_attempt(sys.modules[__name__], target, seed_sha256, observation,
