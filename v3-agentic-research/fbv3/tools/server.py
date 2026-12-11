@@ -551,6 +551,7 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     The result includes its measurement source and age. Ranked with callees that do
     parsing / copying / length arithmetic first. Also returns partial_functions with measured
     untaken branch sides and uncovered region/branch start locations inside reached functions.
+    expanded_coverage identifies macro branches by their actual files and compiled expansion IDs.
     A listed start line may also contain other code that already executed."""
     from fbv3.fuzz import coverage
 
@@ -607,7 +608,7 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
     frontier.sort(key=lambda d: d.pop("_rank"), reverse=True)
     partial = [{"target": row.name, "file": row.file, "lines": [row.start_line, row.end_line],
                 **coverage.exploration_evidence(row, max_branches=4)} for row in sorted(covered, key=coverage.exploration_order)
-               if row.branches_covered < row.branches_total or row.regions_covered < row.regions_total]
+               if coverage.has_uncovered(row)]
     context_frontier = {}
     if CTX.get("context_identity"):
         from fbv3.tools import context_guidance

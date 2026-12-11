@@ -101,6 +101,47 @@ def test_function_body_branch_feedback_merges_instantiations_and_excludes_macro_
     assert row.uncovered_lines == (20,)
 
 
+def test_expanded_branches_keep_locations_and_distinct_compiled_instances(tmp_path):
+    first = {"name":"one.c:parse", "count":7,
+        "filenames":["/src/parser.c", "/src/macros.h", "/src/macros.h", "/usr/include/system.h"],
+        "regions":[[100,1,110,2,7,0,0,0], [5,1,6,2,7,1,0,0], [5,1,6,2,0,2,0,0]],
+        "branches":[[5,2,5,9,0,0,1,0,4], [5,2,5,9,7,0,2,0,4], [1,1,1,2,0,0,3,0,4]]}
+    second = {**first, "name":"two.c:parse", "count":3,
+        "regions":[[100,1,110,2,3,0,0,0]], "branches":[[5,2,5,9,0,3,2,0,4]]}
+    row, = coverage.parse_export({"data":[{"functions":[first, second]}]})
+    assert (row.start_line, row.end_line) == (100,110)
+    assert (row.branches_total,row.branches_covered) == (0,0)
+    assert (row.expanded_regions_total,row.expanded_regions_covered) == (2,1)
+    assert (row.expanded_branches_total,row.expanded_branches_covered) == (6,2)
+    assert coverage.has_uncovered(row)
+    evidence = coverage.exploration_evidence(row, max_branches=2)['expanded_coverage']
+    assert evidence['measured'] and not evidence['uncovered_branches_complete']
+    assert {(b['function'],b['side'],b['file_id']) for b in evidence['uncovered_branches']} == {
+        ('one.c:parse','false',2), ('two.c:parse','true',2)}
+    assert all(b['file']=='/src/macros.h' and b['start']==[5,2] for b in evidence['uncovered_branches'])
+    path=tmp_path/'index.json'
+    coverage.write_index([row],path)
+    restored,=coverage.load_index(path)
+    assert coverage.exploration_evidence(restored)==coverage.exploration_evidence(row)
+
+
+def test_expanded_coverage_baseline_upgrade_is_not_a_gain():
+    from dataclasses import replace
+    old=coverage.FunctionRow('parse','/src/a.c',10,20,3,regions_total=1,regions_covered=1)
+    measured=replace(old,expansions_measured=True,expanded_regions_total=3,expanded_regions_covered=2,
+        expanded_branches_total=4,expanded_branches_covered=2)
+    before, baseline=coverage.exploration_state([old]),coverage.exploration_state([measured])
+    assert not coverage.exploration_gained(before,baseline)
+    combined=coverage.exploration_union(before,baseline)
+    assert combined==baseline
+    assert not coverage.exploration_gained(combined,before)
+    assert coverage.exploration_union(combined,before)==baseline
+    assert coverage.exploration_gained(combined,coverage.exploration_state([
+        replace(measured,expanded_branches_covered=3)]))
+    assert coverage.exploration_order(measured)<coverage.exploration_order(old)
+    assert not coverage.exploration_evidence(old)['expanded_coverage']['uncovered_branches_complete']
+
+
 def test_harness_filter_uses_exact_files_and_entry_symbols():
     assert coverage.is_harness_function("LLVMFuzzerTestOneInput", "/src/project/entry.cc")
     assert coverage.is_harness_function("driver_helper(int)", "/src/fuzz driver.cc", ["fuzz driver.cc"])
@@ -660,3 +701,18 @@ def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monk
     os.utime(index, None)
     assert server.coverage_frontier.__wrapped__()["measurement"]["source"] == "fresh_export"
     assert len(calls) == 3
+
+
+def test_frontier_keeps_functions_with_only_macro_branches_left(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    row=coverage.FunctionRow('parse','/src/a.c',10,20,5,regions_total=1,regions_covered=1,
+        expansions_measured=True,expanded_branches_total=2,expanded_branches_covered=1,
+        uncovered_expanded_branches=(('/src/detail/macros.h',3,2,3,8,1,'parse',1,0),))
+    index=tmp_path/'index.json'
+    coverage.write_index([row],index)
+    monkeypatch.setattr(server,'CTX',{'ws_root':str(tmp_path),'coverage_bin':'bin','union_corpus':'corpus',
+        'function_index':str(index),'function_index_source':'coverage'})
+    partial,=server.coverage_frontier.__wrapped__()['partial_functions']
+    assert partial['target']=='parse' and partial['lines']==[10,20]
+    branch,=partial['expanded_coverage']['uncovered_branches']
+    assert branch['file']=='/src/detail/macros.h' and branch['side']=='false'
