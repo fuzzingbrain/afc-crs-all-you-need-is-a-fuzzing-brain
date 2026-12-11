@@ -708,6 +708,10 @@ the path to its complete compressed LLVM export.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Use direction="callers" to trace a deep target back toward a reached entry.
+When the target has no covering seed, pass its source location and the candidate
+call_path to read_seed_cov; it ranks measured inputs by their distinct covered
+path prefix. Inspect path_evidence for the first missing location. These line
+facts do not establish actual call order.
 After a useful attempt, call report_attempt with its measured seed, candidate
 source path, observations, and remaining blocker. The next session can reuse
 these facts even when this attempt produced no context or mutator.

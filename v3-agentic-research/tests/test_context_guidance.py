@@ -140,6 +140,41 @@ def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
         api.read_seed_cov(session,target='a.c:2')
 
 
+def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, monkeypatch):
+    from fbv3.tools import context_guidance as api
+    manifest = {'binary':'path-seed-selection'}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    (tmp_path/'src').mkdir()
+    (tmp_path/'src/a.c').write_text('/* source */\n'*8)
+    deep = store.add_seed(b'older deeper input',measurement())
+    raw = json.loads(measurement()['export'])
+    raw['data'][0]['files'][0]['segments'][2][2] = 0
+    encoded = json.dumps(raw).encode()
+    short = store.add_seed(b'newer shallow input',{'export':encoded,
+        'evidence':{**summarize(raw),'export_sha256':digest(encoded)}})
+    session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
+    assert api.read_seed_cov(session,target='a.c:4')['seeds'] == []
+    queries = []
+    original = ContextStore.seeds
+    def bounded(self, location=None, limit=1000):
+        queries.append((location,limit))
+        return original(self,location,limit)
+    monkeypatch.setattr(ContextStore,'seeds',bounded)
+    result = api.read_seed_cov(session,target='a.c:4',call_path=['a.c:1']*8+['a.c:5','a.c:4'])
+    assert queries == [(None,4000)]
+    assert result['selection'] == {'mode':'path_progress','scope':'most_recent_4000','candidates':2}
+    assert [row['sha256'] for row in result['seeds']] == [deep,short]
+    facts = result['seeds'][0]['path_evidence']
+    assert facts['covered_prefix'] == 9 and facts['distinct_covered_prefix'] == 2
+    assert facts['distinct_covered_locations'] == 2 and not facts['target_line_reached']
+    assert facts['path_order'] == facts['condition_status'] == 'unproven'
+    for arguments in ({'call_path':['a.c:1']}, {'target':'a.c:4','call_path':['a.c:1']*33},
+                      {'target':'a.c:4','call_path':{}}):
+        with pytest.raises(ValueError,match='path-based seed selection'):
+            api.read_seed_cov(session,**arguments)
+
+
 def test_branch_counts_remain_per_compiled_function_and_report_truncation():
     from fbv3.fuzz.seed_coverage import branches_at
     raw = json.loads(measurement()['export'])

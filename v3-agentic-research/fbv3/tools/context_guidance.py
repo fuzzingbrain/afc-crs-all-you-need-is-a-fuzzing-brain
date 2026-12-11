@@ -7,7 +7,7 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, file_digest
+from fbv3.directed.context import ContextStore, file_digest, observed_path
 from fbv3.fuzz import seed_coverage
 from fbv3.program_analysis import _citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -123,19 +123,46 @@ def coverage_summary(evidence, selected=None):
                if selected else {})}
 
 
-def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False):
+def path_progress(evidence, target, path):
+    observed = observed_path(evidence, path)
+    prefix = observed["call_path"][:observed["covered_prefix"]]
+    return {**observed, "target_line_reached":seed_coverage.location_hit(evidence, target),
+            "distinct_covered_prefix":len({(item["file"],item["line"]) for item in prefix}),
+            "distinct_covered_locations":len({(item["file"],item["line"])
+                for item in observed["call_path"] if item["line_reached"]}),
+            "condition_status":"unproven"}
+
+
+def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False, call_path=None):
     store = store_for(server)
     limit = max(1, min(20, int(max_seeds)))
     selected = location(server, target) if target else None
+    if (call_path is not None and (not isinstance(call_path, list) or len(call_path) > 32)
+            or call_path and selected is None):
+        raise ValueError("path-based seed selection needs a target and at most 32 source file:line steps")
+    path = [location(server, item) for item in call_path or []]
+    selection, progress = {}, {}
     if input_path:
         values = [ensure_seed(server, store, server._read_generated(server._to_host(input_path)))]
+    elif path:
+        values = store.seeds(limit=4000)
     else:
         values = store.seeds(selected, limit)
+    if path:
+        progress = {item["hash"]:path_progress(item["evidence"], selected, path) for item in values}
+        selection = {"mode":"path_progress", "scope":"explicit_input" if input_path else "most_recent_4000",
+                     "candidates":len(values)}
+        values.sort(key=lambda item:(progress[item["hash"]]["target_line_reached"],
+            progress[item["hash"]]["distinct_covered_prefix"], progress[item["hash"]]["distinct_covered_locations"],
+            item["measured"], item["hash"]), reverse=True)
+        values = values[:limit]
     return {"ok": True, "identity": store.identity, "seeds": [
         {"sha256": item["hash"], "size": item["size"], "input_path": server._to_container(store.input_path(item["hash"])),
          "coverage_export": server._to_container(store.root / "exports" / (item["hash"] + ".json.gz")),
          **({"target_branches":store.branch_evidence(item["hash"], selected)} if selected else {}),
+         **({"path_evidence":progress[item["hash"]]} if path else {}),
          "evidence": item["evidence"] if include_features else coverage_summary(item["evidence"], selected)} for item in values],
+        **({"selection":selection} if path else {}),
         "note": "Only independently measured inputs appear here. Line coverage does not establish a vulnerability condition."}
 
 

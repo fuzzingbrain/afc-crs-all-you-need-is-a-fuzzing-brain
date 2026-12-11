@@ -1223,6 +1223,238 @@
         "feature_summary_version": 2
       },
       "elapsed_seconds": 3.064109639992239
+    },
+    "path_seed_selection": {
+      "classification": "targeted path-seed selection using 32 genuine measured yyjson inputs",
+      "source": {
+        "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+        "source_dirty": false,
+        "source_repository": "ibireme/yyjson",
+        "source_repository_url": "https://github.com/ibireme/yyjson.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+        "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "b24d0924562a429719e2ef111bd20abf844b419a9dd227083b40c2ebb2d7b391",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "target": "src/yyjson.c:3366",
+      "candidate_path": [
+        "src/yyjson.c:6258",
+        "src/yyjson.c:5356",
+        "src/yyjson.c:3856",
+        "src/yyjson.c:3336",
+        "src/yyjson.c:3366"
+      ],
+      "selection": {
+        "mode": "path_progress",
+        "scope": "most_recent_4000",
+        "candidates": 32
+      },
+      "selected": [
+        {
+          "sha256": "4ff0658eadfedf5779554e753eee036cdb63208d5f9c26c474027fcc16963bc5",
+          "path_evidence": {
+            "call_path": [
+              {
+                "file": "src/yyjson.c",
+                "line": 6258,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 5356,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3856,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3336,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3366,
+                "line_reached": false
+              }
+            ],
+            "covered_prefix": 4,
+            "path_order": "unproven",
+            "target_line_reached": false,
+            "distinct_covered_prefix": 4,
+            "distinct_covered_locations": 4,
+            "condition_status": "unproven"
+          }
+        },
+        {
+          "sha256": "8c4a2b2e9dd1a4ad88041911eced1389b8921b7112297337c7412dc24d60fe4a",
+          "path_evidence": {
+            "call_path": [
+              {
+                "file": "src/yyjson.c",
+                "line": 6258,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 5356,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3856,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3336,
+                "line_reached": false
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3366,
+                "line_reached": false
+              }
+            ],
+            "covered_prefix": 3,
+            "path_order": "unproven",
+            "target_line_reached": false,
+            "distinct_covered_prefix": 3,
+            "distinct_covered_locations": 3,
+            "condition_status": "unproven"
+          }
+        },
+        {
+          "sha256": "307c551b1152ee7816746f4c3983590c2223518e8a992ded87e9a659f695501c",
+          "path_evidence": {
+            "call_path": [
+              {
+                "file": "src/yyjson.c",
+                "line": 6258,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 5356,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3856,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3336,
+                "line_reached": false
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3366,
+                "line_reached": false
+              }
+            ],
+            "covered_prefix": 3,
+            "path_order": "unproven",
+            "target_line_reached": false,
+            "distinct_covered_prefix": 3,
+            "distinct_covered_locations": 3,
+            "condition_status": "unproven"
+          }
+        },
+        {
+          "sha256": "ac6cfa52e55f807cd0ea53fea011f2f37f602d624a344627890de96b10b2c28a",
+          "path_evidence": {
+            "call_path": [
+              {
+                "file": "src/yyjson.c",
+                "line": 6258,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 5356,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3856,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3336,
+                "line_reached": false
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3366,
+                "line_reached": false
+              }
+            ],
+            "covered_prefix": 3,
+            "path_order": "unproven",
+            "target_line_reached": false,
+            "distinct_covered_prefix": 3,
+            "distinct_covered_locations": 3,
+            "condition_status": "unproven"
+          }
+        },
+        {
+          "sha256": "fcc92390840349c01a4f647896d2842361d29c81b63ef8407a476bc36985e894",
+          "path_evidence": {
+            "call_path": [
+              {
+                "file": "src/yyjson.c",
+                "line": 6258,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 5356,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3856,
+                "line_reached": true
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3336,
+                "line_reached": false
+              },
+              {
+                "file": "src/yyjson.c",
+                "line": 3366,
+                "line_reached": false
+              }
+            ],
+            "covered_prefix": 3,
+            "path_order": "unproven",
+            "target_line_reached": false,
+            "distinct_covered_prefix": 3,
+            "distinct_covered_locations": 3,
+            "condition_status": "unproven"
+          }
+        }
+      ]
     }
   }
 }

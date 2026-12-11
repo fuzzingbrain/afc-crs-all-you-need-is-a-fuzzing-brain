@@ -90,6 +90,9 @@ real-ledger migration increased the historical feature index from 1,621 to
 4,369 by including macro expansions. It then reported exactly the 222 new
 features independently calculated for the additional measured input. The
 index upgrade itself is not counted as a coverage gain.
+Among the resulting 32 genuinely measured inputs, path-based seed selection
+chooses the real `read_num_hex` input with four covered candidate locations
+before the still-uncovered line 3366.
 
 A separate MSan compatibility check used yyjson's unchanged upstream fuzzer
 at the parent and fixing commits of

@@ -473,10 +473,11 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
 # -- seeds -------------------------------------------------------------------------------
 
 @recorded
-def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5, include_features: bool = False) -> dict:
-    """Read compact measured seed coverage and its full export path. Optionally query source file:line, measure a /ws input, or include all features."""
+def read_seed_cov(target: str = "", input_path: str = "", max_seeds: int = 5, include_features: bool = False,
+                  call_path: list[str] | None = None) -> dict:
+    """Read measured seed coverage and its LLVM export. Query source file:line or measure a /ws input. Supply target and a candidate source file:line call_path to rank recent inputs by measured progress toward an uncovered target. Call order and conditions remain unproven."""
     from fbv3.tools import context_guidance
-    return context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds, include_features)
+    return context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds, include_features, call_path)
 
 
 @recorded
