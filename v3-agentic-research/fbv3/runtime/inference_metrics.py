@@ -14,13 +14,15 @@ CONTEXT_ACTION_FIELDS = {
 FIELDS = frozenset({"completed_requests", "request_seconds", "first_token_requests", "first_token_seconds",
     "measured_output_tokens", "output_seconds", "server_generation_tokens", "server_generation_seconds",
     "server_prompt_tokens", "server_prompt_seconds", "context_overflow_retries",
-    "tool_results_shortened", "tool_result_original_chars", "tool_result_context_chars",
+    "truncated_responses", "tool_results_shortened", "tool_result_original_chars", "tool_result_context_chars",
     *CONTEXT_ACTION_FIELDS.values()})
 
 
 def observe(usage: dict, event: dict) -> None:
     """Count emitted context actions; request usage remains the source of token costs."""
-    if event.get("type") == "local.context":
+    if event.get("type") == "local.response" and event.get("finish_reason") == "length":
+        usage["local_truncated_responses"] = usage.get("local_truncated_responses", 0) + 1
+    elif event.get("type") == "local.context":
         action = event.get("action")
         if isinstance(action, str) and (field := CONTEXT_ACTION_FIELDS.get(action)):
             key = "local_" + field
@@ -81,9 +83,10 @@ def describe(value):
     for key, label in (("history_exchanges_dropped", "history exchanges dropped"),
             ("output_budget_reductions", "output-budget reductions"),
             ("context_overflow_retries", "server context retries"),
-            ("truncated_response_retries", "truncated replies retried"),
-            ("truncated_response_repairs", "truncated replies repaired"),
-            ("missing_submission_repairs", "missing submissions retried"),
+            ("truncated_responses", "output-limit responses"),
+            ("truncated_response_retries", "truncated reply retry attempts"),
+            ("truncated_response_repairs", "truncated reply repair attempts"),
+            ("missing_submission_repairs", "missing submission repair attempts"),
             ("tool_results_shortened", "tool results shortened")):
         if value.get(key):
             text += f"; {value[key]} {label}"

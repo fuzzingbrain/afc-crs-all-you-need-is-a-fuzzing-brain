@@ -89,8 +89,9 @@ def model_server():
                     any("MISSING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
                     "required submission has not been accepted" in str(m.get("content", "")) for m in body["messages"])):
                 chunks = [{"delta": {"reasoning_content": "I still need to submit the result."}, "finish_reason": "stop"}]
-            elif any("TRUNCATED_CALL_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
-                    "last response exceeded" in str(m.get("content", "")) for m in body["messages"]):
+            elif any("REPEATED_TRUNCATION_TEST" in str(m.get("content", "")) for m in body["messages"]) or (
+                    any("TRUNCATED_CALL_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
+                    "last response exceeded" in str(m.get("content", "")) for m in body["messages"])):
                 tool = body["tools"][0]["function"]["name"]
                 chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "partial-call",
                     "function": {"name": tool, "arguments": '{"functions": [{"name": "discarded"'}}]},
@@ -307,6 +308,7 @@ def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tool
     assert result.usage["local_output_budget_reductions"] == 1
     assert result.usage["local_history_exchanges_dropped"] == 1
     assert result.usage["local_truncated_response_retries"] == 1
+    assert result.usage["local_truncated_responses"] == 1
 
 
 def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_path, model_server):
@@ -341,8 +343,23 @@ def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp
     assert [item["name"] for item in records] == ["parse"]
     assert len(requests) == 3
     assert result.usage["local_truncated_response_repairs"] == 1
+    assert result.usage["local_truncated_responses"] == 1
     assert any("No tools from that response were executed" in item.get("content", "")
                for item in requests[1]["messages"])
+
+
+def test_failed_truncation_repair_retains_actual_response_and_attempt_counts(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Map public parser functions.", task_prompt="REPEATED_TRUNCATION_TEST",
+                      tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+    result = session.run()
+    assert result.status == "error" and "repeatedly exceeded max_output_tokens" in result.error
+    assert len(requests) == result.usage["local_completed_requests"] == 3
+    assert result.usage["local_truncated_responses"] == 3
+    assert result.usage["local_truncated_response_repairs"] == 2
+    assert not (result.out_dir / "functions.jsonl").exists()
 
 
 @pytest.mark.parametrize("value", ['{"verdict":"fail","verdict":"pass"}',

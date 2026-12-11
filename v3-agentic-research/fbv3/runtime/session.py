@@ -352,6 +352,8 @@ class Session:
                     elif self.backend == "local" and kind == "local.response":
                         # A completed inference costs time/tokens even when its
                         # tool handling or terminal submission later fails.
+                        from fbv3.runtime.inference_metrics import observe
+                        observe(res.usage, ev)
                         u = ev.get("usage") or {}
                         for k, v in u.items():
                             if isinstance(v, (int, float)):
