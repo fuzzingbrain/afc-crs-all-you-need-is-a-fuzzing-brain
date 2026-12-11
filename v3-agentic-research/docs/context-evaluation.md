@@ -215,6 +215,12 @@ pending, and it is not a blind discovery. The
 [regression data](data/yyjson-msan-regression-20261211.json) also retain the
 earlier nonreproducing input and acceptance-check failures.
 
+A [full real-container regression](data/container-compatibility-20261211.json)
+at `78498b9` completed with 46 tests passed and five skipped in 21.6 minutes.
+The frozen run covers the available Docker acceptance suite, including actual
+public-project builds and retained runtime evidence. Later changes have their
+own targeted checks; this result does not claim they were included in that run.
+
 ## Native scheduling cost
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18
