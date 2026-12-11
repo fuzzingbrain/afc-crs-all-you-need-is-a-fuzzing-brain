@@ -1196,6 +1196,63 @@ def test_context_pass_records_zero_result_and_requests_reusable_output(tmp_path)
     assert event["status"] == "completed"
 
 
+def test_context_pass_prioritizes_a_saved_code_repair_once(tmp_path):
+    from types import SimpleNamespace
+    run, pool, store = make(tmp_path)
+    candidate = {"mutator_id":"broken-mutator", "context_id":"measured-context", "failures":3,
+                 "recent_errors":[{"error":"TypeError: bytes do not support assignment"}]}
+    run._context_guidance = SimpleNamespace(store=SimpleNamespace(
+        identity="test-context", summary=lambda:{"contexts":1,"mutators":1},
+        exploration_frontier=lambda limit:{"attempts":[]},
+        repair_candidates=lambda excluded,limit:[] if candidate["mutator_id"] in excluded else [candidate]))
+    run._breaker(session_budget=60)
+    task = pool.prompts[-1][2]
+    assert "broken-mutator" in task and "corrected replacement for the same context" in task
+    assert run._context_repair_pending() is None
+    event = next(json.loads(line) for line in store.events.read_text().splitlines()
+                 if json.loads(line)["event"] == "context_generation")
+    assert event["repair_mutator_id"] == "broken-mutator" and event["mutators_added"] == 0
+    run._breaker(session_budget=60)
+    assert "broken-mutator" not in pool.prompts[-1][2]
+
+
+def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
+    candidate = {"mutator_id":"broken", "context_id":"context", "failures":3}
+    run._context_guidance = SimpleNamespace(store=SimpleNamespace(
+        repair_candidates=lambda excluded,limit:[] if "broken" in excluded else [candidate]))
+    run._context_bootstrapped = True
+    run._analysed_fns.add("finished")
+    run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
+    run._deadline = time.monotonic() + 600
+    run._exploration_started = True
+    assert run._exploration_progress()["context_repair_pending"] == "broken"
+    assert run._exploration_progress()["coverage_agent"] == "ready"
+    order = []
+    monkeypatch.setattr(run,"_coverage_refresh",lambda:None)
+    def verify(identifier):
+        order.append("verify")
+        run._enqueue(0,run._poc,identifier,0)
+    def poc(identifier,attempt): order.append("poc")
+    def repair(seconds):
+        order.append(("repair",seconds))
+        run._context_repairs.add("broken")
+        run._context_repair_cache = (float("-inf"),None)
+    def finder(function):
+        order.append("finder")
+        run.stop_flag.set()
+    monkeypatch.setattr(run,"_verify",verify)
+    monkeypatch.setattr(run,"_poc",poc)
+    monkeypatch.setattr(run,"_breaker",repair)
+    monkeypatch.setattr(run,"_finder",finder)
+    run._enqueue(0,run._verify,"known-hypothesis")
+    run._enqueue(2,run._finder,{"name":"waiting"})
+    run._schedule()
+    assert order == ["verify","poc",("repair",60),"finder"]
+
+
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
     from dataclasses import replace
     from fbv3 import progress

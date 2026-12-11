@@ -611,6 +611,30 @@ class ContextStore:
         return [{**dict(row), "body":checked_definition(row["body"],row["id"],"context mutator",row["context_id"] + "\0")}
                 for row in rows]
 
+    def repair_candidates(self, excluded=(), limit: int = 3) -> list[dict]:
+        """Return bounded, checked code failures for a later coverage session."""
+        excluded = set(excluded)
+        selected = []
+        with self.connect() as db:
+            rows = db.execute("SELECT id,context_id,body,trials,gains,failures FROM mutators "
+                              "WHERE status='paused' AND failures>=3 ORDER BY created,id")
+            for key, context, body, trials, gains, failures in rows:
+                if key in excluded:
+                    continue
+                checked_definition(body,key,"context mutator",context + "\0")
+                errors = []
+                for parent, text in db.execute("SELECT parent,result FROM attempts WHERE mutator=? "
+                                               "ORDER BY created DESC LIMIT 4", (key,)):
+                    result = json.loads(text)
+                    if result.get("error"):
+                        errors.append({"parent_sha256":parent, "error":str(result["error"])[:600],
+                                       "error_kind":result.get("error_kind", ""), "phase":result.get("phase", "")})
+                selected.append({"mutator_id":key, "context_id":context,
+                    "trials":trials, "gains":gains, "failures":failures, "recent_errors":errors})
+                if len(selected) >= max(1,min(20,limit)):
+                    break
+        return selected
+
     def mutator(self, key: str) -> dict:
         if not re.fullmatch(r"[0-9a-f]{64}", key):
             raise ValueError("expected a full mutator identity")

@@ -231,6 +231,8 @@ class DirectedRun:
         self._grace_used = False
         self._context_guidance = None
         self._context_bootstrapped = False
+        self._context_repairs: set[str] = set()
+        self._context_repair_cache: tuple[float, dict | None] = (float("-inf"), None)
 
     # -- time and bookkeeping ----------------------------------------------------------
 
@@ -290,13 +292,31 @@ class DirectedRun:
     def _dispatch_bar(self) -> float:
         """The work loop keeps dispatching while *some* role can still start."""
         normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
-        if (self._context_first_pass_pending() and self._analysed_fns
+        if ((self._context_first_pass_pending() or self.cfg.breaker_finder_interval and self._context_repair_pending())
+                and self._analysed_fns
                 and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return min(normal, BAR_FLOOR + self._context_replay_reserve())
         return normal
 
     def _context_first_pass_pending(self) -> bool:
         return bool(self.cfg.breaker and self._context_guidance and not self._context_bootstrapped)
+
+    def _context_repair_pending(self) -> dict | None:
+        store = getattr(self._context_guidance, "store", None)
+        select = getattr(store, "repair_candidates", None)
+        if not self.cfg.breaker or select is None:
+            return None
+        now = time.monotonic()
+        with self._lock:
+            checked, cached = self._context_repair_cache
+            if now - checked < min(15, max(1, self.cfg.context_interval_s)):
+                return cached
+            excluded = set(self._context_repairs)
+        candidates = select(excluded=excluded, limit=1)
+        with self._lock:
+            candidate = next((row for row in candidates if row["mutator_id"] not in self._context_repairs), None)
+            self._context_repair_cache = (now, candidate)
+            return candidate
 
     def _context_replay_reserve(self) -> float:
         # Give the background worker time to notice and replay a late script.
@@ -737,6 +757,7 @@ class DirectedRun:
                       ("progress:lg:" + self.lg.name, json.dumps(value)))
 
     def _exploration_progress(self) -> dict:
+        repair = self._context_repair_pending()
         with self._lock:
             state = ("completed" if self._exploration_complete else
                      "preparing" if not self._exploration_started else
@@ -745,10 +766,12 @@ class DirectedRun:
                      "no_coverage" if self.index_source != "coverage" else
                      "measuring" if self._pending_coverage_push is not None else
                      "paused" if self.cfg.breaker_stagnant_rounds and
-                         self._breaker_no_progress >= self.cfg.breaker_stagnant_rounds else "ready")
+                         self._breaker_no_progress >= self.cfg.breaker_stagnant_rounds and repair is None else "ready")
             return {"mode": self.cfg.mode, "coverage_agent": state,
                     "baseline_reason": self._baseline_reason, "coverage_pushes": self._breaker_runs,
                     "stagnant_rounds": self._breaker_no_progress,
+                    **({"context_repairs_attempted":len(self._context_repairs),
+                        "context_repair_pending":repair["mutator_id"] if repair else ""} if self._context_guidance else {}),
                     "seconds_since_coverage_gain": round(max(0, time.monotonic() - self._last_coverage_gain), 1),
                     "corpus_replay": self._coverage_measurement}
 
@@ -1106,8 +1129,20 @@ class DirectedRun:
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)")
         context_before = self._context_guidance.store.summary() if self._context_guidance else None
+        repair = None
         if context_before is not None:
             task += prompts.CONTEXT_BREAKER_TASK
+            repair = self._context_repair_pending()
+            if repair is not None:
+                with self._lock:
+                    self._context_repairs.add(repair["mutator_id"])
+                    self._context_repair_cache = (float("-inf"), None)
+                task += ("\nFirst repair this saved mutator, which paused after repeated code failures. "
+                         "Read its complete definition with guidance_status(mutator_id=...), inspect the measured "
+                         "failure inputs and context, then submit a corrected replacement for the same context. "
+                         "The previous attempts remain evidence; a replacement needs its own worker replay. "
+                         "If the condition cannot be repaired from the available evidence, record the blocker "
+                         "with report_attempt and explain it.\n" + json.dumps(repair, ensure_ascii=False))
             previous = self._context_guidance.store.exploration_frontier(limit=3)
             if previous["attempts"]:
                 task += ("\nRetained candidate blockers, ranked by measured input coverage. Recheck the live corpus; "
@@ -1123,7 +1158,7 @@ class DirectedRun:
             changes = {key + "_added": max(0, after.get(key, 0) - context_before.get(key, 0))
                        for key in ("contexts", "mutators", "exploration_attempts")}
             self.store.emit("context_generation", lg=self.lg.name, session=res.session_id,
-                            status=res.status, **changes)
+                            status=res.status, **({"repair_mutator_id":repair["mutator_id"]} if repair else {}), **changes)
             logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.lg.name,
                         changes["contexts_added"], changes["mutators_added"], changes["exploration_attempts_added"])
         self._breaker_runs += 1
@@ -1166,9 +1201,10 @@ class DirectedRun:
     # -- the scheduler -------------------------------------------------------------------
 
     def _frontier_ready(self) -> bool:
+        repair = self._context_repair_pending()
         with self._lock:
             return self._pending_coverage_push is None and (not self.cfg.breaker_stagnant_rounds
-                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds)
+                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds or repair is not None)
 
     def _periodic_frontier_ready(self) -> bool:
         """Give stalled coverage a bounded turn after useful code analysis."""
@@ -1180,6 +1216,10 @@ class DirectedRun:
         if (self._context_first_pass_pending() and analysed >= 1
                 and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return True
+        if (interval and self._context_repair_pending() and self._analysed_fns
+                and allowance >= BAR_FLOOR and self._left() >= allowance + self._context_replay_reserve()
+                and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
+            return True
         return bool(interval and allowance >= BAR_FLOOR and analysed >= interval
                     and plateau >= max(60, self.cfg.coverage_interval_s)
                     and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
@@ -1187,10 +1227,10 @@ class DirectedRun:
 
     def _frontier_allowance(self) -> float:
         allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
-        if self._context_first_pass_pending():
-            # One finder has already finished before this pass is eligible.
-            # Reserving another complete finder starved context generation in
-            # the real five-minute jsmn run. Reserve worker replay time instead.
+        if self._context_first_pass_pending() or self._context_repair_pending():
+            # The first context pass follows completed analysis. Repair passes
+            # also need time for their replacement to reach the worker.
+            # Reserving another complete finder starved the real short jsmn run.
             allowance = min(allowance, max(0.0, self._left() - self._context_replay_reserve()))
         return allowance
 
@@ -1246,9 +1286,10 @@ class DirectedRun:
                 if breaker_slots and self._frontier_ready() and (bug_lane_idle or periodic) and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
-                        allowance = self._frontier_allowance() if periodic else 0
-                        if (periodic and allowance >= BAR_FLOOR) or (not periodic and self._enough_time("breaker")):
-                            args = (allowance,) if periodic else ()
+                        bounded = periodic or self._context_repair_pending() is not None
+                        allowance = self._frontier_allowance() if bounded else 0
+                        if (bounded and allowance >= BAR_FLOOR) or (not bounded and self._enough_time("breaker")):
+                            args = (allowance,) if bounded else ()
                             with self._lock:
                                 self._last_breaker_analysed = len(self._analysed_fns)
                                 self._context_bootstrapped = True

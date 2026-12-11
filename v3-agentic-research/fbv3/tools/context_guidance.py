@@ -382,6 +382,7 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
             "parent_context_id":row.get("parent_context_id", ""),
             **({"branch_goal":row["branch_goal"]} if "branch_goal" in row else {})} for row in contexts[-20:]],
         "mutators":[_mutator_summary(row) for row in store.mutators(include_paused=True)[:20]],
+        "repair_candidates":store.repair_candidates(),
         "recent_exploration_attempts": exploration,
         "exploration_frontier":store.exploration_frontier()}
 

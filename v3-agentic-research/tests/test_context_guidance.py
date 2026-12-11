@@ -1033,6 +1033,28 @@ def test_context_publication_rejects_mutator_counters_that_disagree_with_evidenc
     assert not restored.root.exists()
 
 
+def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastructure(tmp_path):
+    manifest = {"binary":"repair-queue"}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(3)]
+    context = store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":seeds[0]})
+    broken = store.add_mutator(context,{"code":"def mutate(seed): return seed[0]+b'x'"})
+    retrying = store.add_mutator(context,{"code":"def mutate(seed): return seed+b'x'"})
+    for seed in seeds:
+        store.record_attempt(broken,seed,{"error":"TypeError: bad input", "error_kind":"mutator"})
+        store.record_attempt(retrying,seed,{"error":"coverage timeout", "error_kind":"infrastructure"})
+    candidates = store.repair_candidates()
+    assert len(candidates) == 1 and candidates[0]["mutator_id"] == broken
+    assert candidates[0]["context_id"] == context and candidates[0]["failures"] == 3
+    assert {r["parent_sha256"] for r in candidates[0]["recent_errors"]} == set(seeds)
+    assert store.repair_candidates(excluded={broken}) == []
+    with store.connect() as db:
+        db.execute("UPDATE mutators SET body='{}' WHERE id=?",(broken,))
+    with pytest.raises(ValueError,match="mutator"):
+        store.repair_candidates()
+
+
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
     manifest = {"binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
