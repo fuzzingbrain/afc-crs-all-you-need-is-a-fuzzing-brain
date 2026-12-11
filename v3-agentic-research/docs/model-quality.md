@@ -11,6 +11,8 @@ profile, entry contracts, and non-provider task settings identical. Run each
 case with `--backend claude`, `--backend codex`, and `--backend local`, using
 `--sessions 1 --set agents.fallback=false`. Retain the complete run directories.
 Do not put private findings or reproducer inputs into the FBv3 repository.
+`fbv3 version --json` and saved reports also identify the source checkout's
+commit and whether its runtime code differs from that commit, when available.
 
 After reviewing the results, make a JSON manifest outside the checkout:
 

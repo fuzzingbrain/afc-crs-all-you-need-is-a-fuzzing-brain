@@ -99,6 +99,51 @@ def package_version(name: str) -> str:
         return "uninstalled"
 
 
+def code_repository(root: Path, contents: dict[str, bytes]) -> dict:
+    """Identify tracked FBv3 code without attributing an installed package to its caller's repository."""
+    import os
+    import subprocess
+    from fbv3.source import git_environment, source_git
+    environment = git_environment()
+    def run(argv):
+        return subprocess.run(argv,capture_output=True,timeout=5,check=False,env=environment)
+    try:
+        top = run(["git","-c","core.fsmonitor=false","-c","core.hooksPath="+os.devnull,
+                   "-C",str(root),"rev-parse","--show-toplevel"])
+        if top.returncode:
+            return {}
+        repository = Path(os.fsdecode(top.stdout.removesuffix(b"\n").removesuffix(b"\r"))).resolve()
+        relative = root.resolve().relative_to(repository).as_posix()
+        prefix = [*source_git(repository),"-C",str(repository)]
+        revision = run([*prefix,"rev-parse","--verify","HEAD"])
+        commit = revision.stdout.decode("ascii",errors="replace").strip()
+        if revision.returncode or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})",commit):
+            return {}
+        tree = run([*prefix,"--literal-pathspecs","ls-tree","-rz","--full-tree",commit,"--",relative])
+        if tree.returncode:
+            return {}
+        entries = {}
+        path_prefix = "" if relative=="." else relative+"/"
+        for entry in tree.stdout.split(b"\0"):
+            if not entry:
+                continue
+            metadata,name = entry.split(b"\t",1)
+            mode,kind,object_id = metadata.split(b" ")
+            path = os.fsdecode(name)
+            if kind == b"blob" and mode in (b"100644",b"100755") and path.startswith(path_prefix):
+                entries[path[len(path_prefix):]] = object_id.decode("ascii")
+        if "__init__.py" not in entries:
+            return {}
+        algorithm = "sha1" if len(commit)==40 else "sha256"
+        expected = {name:value for name,value in entries.items()
+                    if name.endswith(".py") or name=="sandbox/msan-seccomp.json"}
+        actual = {name:hashlib.new(algorithm,b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
+                  for name,data in contents.items()}
+        return {"code_revision":commit,"code_dirty":actual!=expected}
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {}
+
+
 def pin_runtime_images(task, run_dir: Path, *, deadline=None) -> dict:
     """Record selected Docker content before work starts, including clean runs."""
     import json
@@ -127,15 +172,18 @@ def pin_runtime_images(task, run_dir: Path, *, deadline=None) -> dict:
 def runtime_info() -> dict:
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
+    contents = {}
     paths = [*root.rglob("*.py"), root / "sandbox/msan-seccomp.json"]
     for path in sorted(paths):
         relative = path.relative_to(root).as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
         content = path.read_bytes()
+        contents[path.relative_to(root).as_posix()] = content
         digest.update(len(content).to_bytes(8, "big"))
         digest.update(content)
     return {"name": "FBv3", "version": package_version("fbv3"), "code_sha256": digest.hexdigest(),
+            **code_repository(root,contents),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "dependencies": {name: package_version(name) for name in ("fastmcp", "PyYAML")}}
 
@@ -143,6 +191,7 @@ def runtime_info() -> dict:
 def command(args) -> int:
     import json
     info = runtime_info()
+    revision = ("\nSource commit " + info["code_revision"] + (" (modified code)" if info["code_dirty"] else "")) if "code_revision" in info else ""
     print(json.dumps(info, indent=2) if args.json else
-          f"FBv3 {info['version']} ({info['code_sha256'][:12]})\nPython {info['python']} on {info['platform']}/{info['machine']}")
+          f"FBv3 {info['version']} ({info['code_sha256'][:12]}){revision}\nPython {info['python']} on {info['platform']}/{info['machine']}")
     return 0
