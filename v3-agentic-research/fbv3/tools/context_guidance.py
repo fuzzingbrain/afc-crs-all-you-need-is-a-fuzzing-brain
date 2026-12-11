@@ -357,8 +357,8 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
     if context_id:
         context = store.context(context_id)
         prerequisites = [row for row in store.contexts() if row.get("parent_context_id") == context_id]
-        mutators = [_mutator_summary(row) for row in store.mutators(include_paused=True)
-                    if row["context_id"] == context_id]
+        mutators = [_mutator_summary(row) for row in store.mutators(
+            include_paused=True, context_id=context_id, limit=21)]
         return {"ok":True, "identity":store.identity, "context":{"id":context_id, **context},
                 "seed":_seed_reference(server,store,context.get("seed_sha256", "")),
                 "prerequisites":[{"id":row["id"], "location":row.get("location"),
@@ -378,6 +378,7 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
                 "dataflow_trace":compact_trace, "dataflow_trace_complete":compact_trace == trace,
                 "origin":body.get("origin", {})}}
     contexts = store.contexts()
+    mutators = [_mutator_summary(row) for row in store.mutators(include_paused=True, limit=21)]
     exploration = [{"id": row["id"], "target": row["target"], "seed_sha256": row["seed_sha256"],
         "context_id": row.get("context_id", ""), "target_line_reached": row["target_line_reached"],
         "covered_prefix": row["covered_prefix"], "path_locations": len(row["call_path"]),
@@ -388,7 +389,7 @@ def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
             "condition":row.get("condition", "")[:400], "seed_sha256":row.get("seed_sha256", ""),
             "parent_context_id":row.get("parent_context_id", ""),
             **({"branch_goal":row["branch_goal"]} if "branch_goal" in row else {})} for row in contexts[-20:]],
-        "mutators":[_mutator_summary(row) for row in store.mutators(include_paused=True)[:20]],
+        "mutators":mutators[:20], "mutators_complete":len(mutators)<=20,
         "repair_candidates":store.repair_candidates(),
         "recent_exploration_attempts": exploration,
         "exploration_frontier":store.exploration_frontier()}

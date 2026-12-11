@@ -786,6 +786,32 @@ def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tm
         api.guidance_status(session,context_id=context)
 
 
+def test_mutator_status_limits_definitions_before_loading_them(tmp_path, monkeypatch):
+    from fbv3.directed import context as module
+    from fbv3.tools import context_guidance as api
+    manifest = {"binary":"bounded-mutator-status"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    first = store.add_context({"condition":"first"})
+    second = store.add_context({"condition":"second"})
+    keys = [store.add_mutator(first, {"code":f"def mutate(seed): return seed + bytes([{n}])"})
+            for n in range(24)]
+    other = store.add_mutator(second, {"code":"def mutate(seed): return seed"})
+    checked = []
+    original = module.checked_definition
+    def observe(text, key, kind, *args):
+        if kind == "context mutator":checked.append(key)
+        return original(text, key, kind, *args)
+    monkeypatch.setattr(module, "checked_definition", observe)
+    session = SimpleNamespace(CTX={"context_identity":store.identity}, _ws_root=lambda:tmp_path)
+    status = api.guidance_status(session)
+    assert [row["id"] for row in status["mutators"]] == keys[:20]
+    assert not status["mutators_complete"] and checked == keys[:21]
+    checked.clear()
+    assert [row["id"] for row in store.mutators(context_id=second, limit=2)] == [other]
+    assert checked == [other]
+
+
 def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
     manifest = {"binary": "history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
@@ -821,6 +847,7 @@ def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_pa
             db.execute("DROP TABLE " + table)
     original = file_digest(store.path)
     assert [row["id"] for row in store.mutators()] == [mutator]
+    assert [row["id"] for row in store.mutator_candidates()] == [mutator]
     assert file_digest(store.path) == original
     output = tmp_path / "published"
     result = store.publish(output)
@@ -951,6 +978,7 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
         store.record_attempt(eligible, sha, {"unchanged":True})
     selected = store.seed(hashes[2])
     monkeypatch.setattr(store, "seeds", lambda **kwargs: [selected])
+    monkeypatch.setattr(store, "mutators", lambda **kwargs: pytest.fail("dispatch loaded every script"))
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store, worker._random = store, random.Random(0)
     worker.run = SimpleNamespace(cfg=SimpleNamespace(context_mutator_batch=1))
@@ -961,6 +989,25 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
     worker.tick()
     assert executed == [eligible]
     assert store.attempted(eligible, hashes[2])
+
+
+def test_mutator_candidate_reloads_checked_definition_before_execution(tmp_path):
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {"binary":"candidate-integrity"}
+    store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b"input", measurement())
+    context = store.add_context({"location":{"file":"a.c","line":2}})
+    key = store.add_mutator(context, {"code":"def mutate(seed): return seed"})
+    candidate = store.mutator_candidates()[0]
+    assert candidate["id"] == key and "body" not in candidate
+    with store.connect() as db:
+        db.execute("UPDATE mutators SET body=? WHERE id=?", (canonical({"code":"changed"}), key))
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store = store
+    worker.ws = SimpleNamespace(exec=lambda *args,**kwargs:pytest.fail("changed definition executed"))
+    with pytest.raises(ValueError, match="was modified"):
+        worker._execute(candidate, store.context(context), store.seed(parent))
 
 
 def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp_path):

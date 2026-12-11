@@ -392,7 +392,7 @@ class RuntimeGuidance:
             shutil.rmtree(work, ignore_errors=True)
 
     def tick(self):
-        mutators = self.store.mutators()
+        mutators = self.store.mutator_candidates()
         seeds = self.store.seeds(limit=4000, lines_only=True) if mutators else []
         if mutators and not seeds:
             self._sample()

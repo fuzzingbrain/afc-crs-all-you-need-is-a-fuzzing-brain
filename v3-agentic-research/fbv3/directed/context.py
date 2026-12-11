@@ -627,20 +627,42 @@ class ContextStore:
                        (key, context, text, "pending", time.time()))
         return key
 
-    def mutators(self, *, include_paused: bool = False) -> list[dict]:
+    def _mutator_rows(self, fields: str, *, include_paused: bool = False,
+                      context_id: str = "", limit: int | None = None):
         with self.connect() as db:
             # Retryable infrastructure failures still consumed a worker slot.
             # Count them for fair dispatch without treating them as code faults.
-            query = "SELECT * FROM mutators" + ("" if include_paused else " WHERE status IN ('pending','active')")
+            conditions, parameters = ([] if include_paused else ["status IN ('pending','active')"]), []
+            if context_id:
+                conditions.append("context_id=?")
+                parameters.append(context_id)
+            query = "SELECT " + fields + " FROM mutators" + (" WHERE " + " AND ".join(conditions) if conditions else "")
+            suffix = ""
+            if limit is not None:
+                suffix = " LIMIT ?"
+                parameters.append(max(1, min(1000, int(limit))))
             try:
                 rows = db.execute(query + " ORDER BY trials + (SELECT COUNT(*) FROM attempt_errors e WHERE e.mutator=mutators.id),"
-                                  " gains DESC,created,id").fetchall()
+                                  " gains DESC,created,id" + suffix, parameters).fetchall()
             except sqlite3.OperationalError as exc:
                 if "no such table: attempt_errors" not in str(exc).lower():
                     raise
                 # A historical ledger can be read before resume/export adds
                 # the retry table. Reading it must not mutate that evidence.
-                rows = db.execute(query + " ORDER BY trials,gains DESC,created,id").fetchall()
+                rows = db.execute(query + " ORDER BY trials,gains DESC,created,id" + suffix, parameters).fetchall()
+        return rows
+
+    def mutator_candidates(self) -> list[dict]:
+        """Snapshot dispatch order without retaining every immutable script.
+
+        Selection uses these counters only. Execution reloads and checks the
+        selected definition before reading or running its code.
+        """
+        return [dict(row) for row in self._mutator_rows("id,context_id,status,trials,gains,failures")]
+
+    def mutators(self, *, include_paused: bool = False, context_id: str = "",
+                 limit: int | None = None) -> list[dict]:
+        rows = self._mutator_rows("*", include_paused=include_paused, context_id=context_id, limit=limit)
         return [{**dict(row), "body":checked_definition(row["body"],row["id"],"context mutator",row["context_id"] + "\0")}
                 for row in rows]
 

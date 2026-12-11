@@ -84,6 +84,8 @@ and retry up to three times; they do not count as broken mutator code.
 They still count toward dispatch fairness, so a repeatedly failing replay
 cannot keep newly submitted mutators from receiving a trial.
 `guidance_status` includes recent attempts and infrastructure failures.
+Dispatch reads compact mutator counters and reloads the selected, checked
+definition before execution. Status responses also bound the scripts they load.
 Mutator execution fixes Python's hash seed and records its interpreter version.
 Each mutator first tries its context's measured input, including older evidence
 outside the recent-seed window, before exploring other eligible seeds.
