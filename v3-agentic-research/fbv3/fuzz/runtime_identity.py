@@ -16,13 +16,18 @@ def verify(directory: Path, binary: str, *, binary_sha256: str, runtime_sha256: 
     """Check the actual runtime before accepting a new execution observation."""
     if not binary or Path(binary).name != binary or "\\" in binary:
         raise ValueError("runtime verification needs one executable name")
-    if sha256(directory / binary, deadline=deadline) != binary_sha256:
-        raise ValueError(label + " binary changed")
     result = {"binary_sha256":binary_sha256}
     if runtime_sha256:
-        if bundle_fingerprint(directory, deadline=deadline) != runtime_sha256:
+        files = {}
+        actual = bundle_fingerprint(directory,deadline=deadline,file_digests=files)
+        actual_binary = files.get(binary) or sha256(directory / binary,deadline=deadline)
+        if actual_binary != binary_sha256:
+            raise ValueError(label + " binary changed")
+        if actual != runtime_sha256:
             raise ValueError(label + " runtime changed")
         result["runtime_sha256"] = runtime_sha256
+    elif sha256(directory / binary, deadline=deadline) != binary_sha256:
+        raise ValueError(label + " binary changed")
     return result
 
 
@@ -31,8 +36,10 @@ def record(workspace: Path, binary: str, *, deadline=None) -> dict:
     for kind in ("address", "coverage"):
         directory = workspace / "out" / kind
         if (directory / binary).is_file():
-            value["builds"][kind] = {"binary_sha256": sha256(directory / binary, deadline=deadline),
-                "runtime_sha256": bundle_fingerprint(directory, deadline=deadline)}
+            files = {}
+            runtime = bundle_fingerprint(directory,deadline=deadline,file_digests=files)
+            value["builds"][kind] = {"binary_sha256":files.get(binary) or sha256(directory / binary,deadline=deadline),
+                "runtime_sha256":runtime}
     path = workspace / "state/runtime.json"
     if path.exists() and json.loads(path.read_text()) != value:
         raise ValueError("saved target runtime identity changed")

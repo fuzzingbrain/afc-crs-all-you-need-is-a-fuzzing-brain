@@ -231,7 +231,9 @@ def production_review_passed(review: dict) -> bool:
             and all(_review_item_passed(item) for item in checks.values()))
 
 
-def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str:
+def bundle_fingerprint(directory: Path, *, deadline: float | None = None,
+                       file_digests: dict[str, str] | None = None) -> str:
+    """Hash the complete tree, optionally retaining regular-file hashes from this pass."""
     manifest = []
     for p in sorted(directory.rglob("*")):
         remaining_timeout(1, deadline)
@@ -239,7 +241,10 @@ def bundle_fingerprint(directory: Path, *, deadline: float | None = None) -> str
         if p.is_symlink():
             manifest.append((name, "symlink", str(p.readlink())))
         elif p.is_file():
-            manifest.append((name, "file", sha256(p, deadline=deadline)))
+            value = sha256(p, deadline=deadline)
+            manifest.append((name, "file", value))
+            if file_digests is not None:
+                file_digests[name] = value
         elif p.is_dir():
             manifest.append((name, "directory"))
         else:
