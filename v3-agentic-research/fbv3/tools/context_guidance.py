@@ -330,7 +330,8 @@ def query_call_graph(server, function, source_file="", depth=2, direction="calle
              seed_coverage.source_name(key[1]) == seed_coverage.source_name(source_file)]
     if len(roots) != 1:
         return {"ok": False, "error": "select one indexed function using its full name and source_file",
-                "candidates": [{"name": r.name, "file": r.file, "line": r.start_line} for r in roots[:20]]}
+                "candidates": [{"name": r.name, "file": r.file, "line": r.start_line,
+                                "end_line":r.end_line} for r in roots[:20]]}
     maximum = max(0, min(4, int(depth)))
     if maximum and direction in ("callers", "both"):
         graph.scan_all()
@@ -342,7 +343,7 @@ def query_call_graph(server, function, source_file="", depth=2, direction="calle
             continue
         seen.add(key)
         row = graph.rows[key]
-        nodes.append({"name": row.name, "file": row.file, "line": row.start_line,
+        nodes.append({"name": row.name, "file": row.file, "line": row.start_line, "end_line":row.end_line,
                       "executed": row.execution_count > 0})
         if level >= maximum:
             continue

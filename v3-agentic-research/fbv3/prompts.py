@@ -728,6 +728,13 @@ A mutation that only repeats the already-covered side is not a solved blocker.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
 Use direction="callers" to trace a deep target back toward a reached entry.
+For a blocker that depends on another function, inspect one function at a time;
+query_call_graph gives indexed start/end lines and candidate callees. Classify
+each relevant path as a local sufficient condition, a callee prerequisite, or
+irrelevant to the condition. For a callee prerequisite, retain the necessary
+condition and source evidence in a child context. Limit a decomposition to
+five function boundaries; at that limit, report any unresolved condition
+instead of guessing how to satisfy it.
 When the target has no covering seed, pass its source location and the candidate
 call_path to read_seed_cov; it ranks measured inputs by their distinct covered
 path prefix. Inspect path_evidence for the first missing location. These line

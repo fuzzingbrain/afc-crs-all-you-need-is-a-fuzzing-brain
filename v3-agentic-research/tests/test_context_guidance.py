@@ -1478,6 +1478,7 @@ def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
     assert not api.query_call_graph(server, "parse")["ok"]
     value = api.query_call_graph(server, "parse", "a.c")
     assert value["ok"] and value["source"] == "source_call_candidates"
+    assert [(n["name"],n["line"],n["end_line"]) for n in value["nodes"]] == [("parse",1,3),("consume",5,6)]
     assert any(edge["callsite"] == "/src/a.c:2" and edge["callee"][0] == "consume" for edge in value["edges"])
     assert not api.query_call_graph(server, "parse", "a.c", depth=0)["edges"]
     reverse = api.query_call_graph(server, "consume", "a.c", direction="callers")

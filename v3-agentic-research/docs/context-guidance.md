@@ -30,7 +30,7 @@ flowchart LR
 | Part | Contract |
 | --- | --- |
 | `read_seed_cov` | Returns measured input hashes, compact coverage, and the LLVM export path. Query `target="file:line"` for branch counts and source expressions; add a source `call_path` to rank recent inputs toward an uncovered target. |
-| `query_call_graph` | Returns bounded, source-cited candidate edges. Use `direction="callers"` to trace prerequisites; runtime probes establish actual reachability. |
+| `query_call_graph` | Returns indexed function ranges and bounded, source-cited candidate edges. Use `direction="callers"` to trace prerequisites; runtime probes establish actual reachability. |
 | `reach_probe` | Runs the debugger and sanitizer on the same retained read-only input. Returns input, complete runtime, executable, log, and witness hashes; an incomplete debugger run remains inconclusive. |
 | `submit_context` | Requires a measured seed and real source `file:line` locations. Optional `branch_goal` identifies one measured LLVM expression and its desired true/false side. Checked harness citations may describe the input contract. `parent_context_id` links a blocking prerequisite. |
 | `submit_mutator` | Requires `mutate(seed: bytes) -> bytes` and a cited input-to-condition trace. |
@@ -108,6 +108,11 @@ The report distinguishes `native_active`, `afl_active`, an available adapter,
 and corpus-only cooperation.
 
 This implementation supports FBv3's current C/C++ libFuzzer and AFL++ targets.
+Condition decomposition currently runs inside the normal agent sessions;
+measured attempt reports and `parent_context_id` carry its evidence between
+sessions. The paper's full automatic recursive key-condition orchestrator
+is not implemented, and the measurements below do not establish the paper's
+reported effectiveness for FBv3.
 Java/Jazzer and a LibAFL backend are not implemented. It does not implement
 formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/research/formal-verification)
 establishes a different kind of result under explicit program and environment
