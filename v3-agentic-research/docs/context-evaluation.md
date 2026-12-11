@@ -445,6 +445,13 @@ settings. Repeating the complete suite at `b100d4e` with those overrides cleared
 passed 1,630 tests, with 27 skipped; all four real-browser checks also passed.
 Ordinary tests now isolate those inherited settings, while real Docker and
 model acceptance keeps the configured resource ceilings.
+The [installed-toolbox acceptance](data/toolbox-deployment-20261211.json)
+retains a first failure caused by a test using a removed checkout path. After
+fixing that test, the actual installed wheel passed all 1,630 ordinary tests
+on Python 3.11; 35 were skipped. The final image at `5b022dd` was then assigned
+to `fbv3-toolbox:local`, its code fingerprint matched the source, and it reached
+the existing Qwen4 service. The previous local image is retained as
+`fbv3-toolbox:pre-ctxfuzz-20261211`.
 The [saved-writer browser check](data/context-live-browser-20261211.json) also
 rendered the actual completed continuation in Chromium at desktop and phone
 widths, including the measured mutation counts and reused analyses.

@@ -1,0 +1,287 @@
+{
+  "classification": "installed toolbox regressions and local image deployment; previous image retained",
+  "runs": [
+    {
+      "code_revision": "32cdd6d530866477c47c13914a40186626e093ad",
+      "classification": "actual installed toolbox and unit-suite acceptance",
+      "previous_local_image": "sha256:1b7220b551fd6a2468e3989e30041c03fa28680267bc25b3fd46c9f91cb4f887",
+      "test_image": "sha256:75f06e95756dd6fade51f6ab28fb8b49af80dc2d1d8758eafa62f4769d6dccba",
+      "steps": [
+        {
+          "command": [
+            "docker",
+            "buildx",
+            "build",
+            "--load",
+            "--platform",
+            "linux/amd64",
+            "--progress",
+            "plain",
+            "--resource",
+            "memory=1024m",
+            "--resource",
+            "memory-swap=1024m",
+            "--resource",
+            "cpu-period=100000",
+            "--resource",
+            "cpu-quota=100000",
+            "--label",
+            "org.opencontainers.image.revision=32cdd6d530866477c47c13914a40186626e093ad",
+            "--target",
+            "test",
+            "-t",
+            "fbv3-toolbox:ctxfuzz-20261211-test",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 12.744917633011937
+        },
+        {
+          "command": [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--memory=2g",
+            "--memory-swap=2g",
+            "--cpus=1",
+            "--pids-limit=1024",
+            "--mount",
+            "type=bind,source=/tmp/sarif-schema.json,target=/opt/sarif-schema.json,readonly",
+            "-e",
+            "FBV3_TEST_SARIF_SCHEMA=/opt/sarif-schema.json",
+            "fbv3-toolbox:ctxfuzz-20261211-test"
+          ],
+          "exit_code": 1,
+          "seconds": 191.68235289302538
+        }
+      ],
+      "ok": false,
+      "log_sha256": "b41b33615bab87a272e924fff8aee69fb86dbf2e02e70a1c5c7f3534eb283f08",
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/toolbox-acceptance.commands.log",
+      "pytest_summaries": [
+        "1 failed, 1629 passed, 35 skipped, 61 deselected in 189.63s (0:03:09)"
+      ]
+    },
+    {
+      "code_revision": "33674f053faf416982e875525688f6788bea22e3",
+      "classification": "actual installed toolbox and unit-suite acceptance",
+      "previous_local_image": "sha256:1b7220b551fd6a2468e3989e30041c03fa28680267bc25b3fd46c9f91cb4f887",
+      "test_image": "sha256:2019ae7a5ffc30686bde0297aa8541c59a80c136bbe38bce9da50b262878bb93",
+      "runtime_image": "sha256:ea53bf2489a94fa79e54d0f9bc9442f4c34ed152e6b2d359ff18bc22b0bb4497",
+      "installed_version": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "2a8b64770bdfd73da10cc85002d072c4418a3ca169f0952f26777b508af6253b",
+        "python": "3.11.2",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.7",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "ok": true,
+      "steps": [
+        {
+          "command": [
+            "docker",
+            "buildx",
+            "build",
+            "--load",
+            "--platform",
+            "linux/amd64",
+            "--progress",
+            "plain",
+            "--resource",
+            "memory=1024m",
+            "--resource",
+            "memory-swap=1024m",
+            "--resource",
+            "cpu-period=100000",
+            "--resource",
+            "cpu-quota=100000",
+            "--label",
+            "org.opencontainers.image.revision=33674f053faf416982e875525688f6788bea22e3",
+            "--target",
+            "test",
+            "-t",
+            "fbv3-toolbox:ctxfuzz-20261211-test",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 11.094532589020673
+        },
+        {
+          "command": [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--memory=2g",
+            "--memory-swap=2g",
+            "--cpus=1",
+            "--pids-limit=1024",
+            "--mount",
+            "type=bind,source=/tmp/sarif-schema.json,target=/opt/sarif-schema.json,readonly",
+            "-e",
+            "FBV3_TEST_SARIF_SCHEMA=/opt/sarif-schema.json",
+            "fbv3-toolbox:ctxfuzz-20261211-test"
+          ],
+          "exit_code": 0,
+          "seconds": 216.33732310298365
+        },
+        {
+          "command": [
+            "docker",
+            "buildx",
+            "build",
+            "--load",
+            "--platform",
+            "linux/amd64",
+            "--progress",
+            "plain",
+            "--resource",
+            "memory=1024m",
+            "--resource",
+            "memory-swap=1024m",
+            "--resource",
+            "cpu-period=100000",
+            "--resource",
+            "cpu-quota=100000",
+            "--label",
+            "org.opencontainers.image.revision=33674f053faf416982e875525688f6788bea22e3",
+            "--target",
+            "runtime",
+            "-t",
+            "fbv3-toolbox:ctxfuzz-20261211",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 1.6182839960092679
+        }
+      ],
+      "log_sha256": "ca1d49f4a5879d287084509417f5eb01951d5161c76e66ba26c32fc2de344582",
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/toolbox-acceptance-v2.commands.log",
+      "pytest_summaries": [
+        "1630 passed, 35 skipped, 61 deselected in 214.03s (0:03:34)"
+      ]
+    },
+    {
+      "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+      "classification": "actual installed toolbox and unit-suite acceptance",
+      "previous_local_image": "sha256:1b7220b551fd6a2468e3989e30041c03fa28680267bc25b3fd46c9f91cb4f887",
+      "test_image": "sha256:35d54197fde00b9642bb1b9168e3d9b2f49512f79170183a2ec54d10de193bb0",
+      "runtime_image": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+      "installed_version": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+        "python": "3.11.2",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.7",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "ok": true,
+      "steps": [
+        {
+          "command": [
+            "docker",
+            "buildx",
+            "build",
+            "--load",
+            "--platform",
+            "linux/amd64",
+            "--progress",
+            "plain",
+            "--resource",
+            "memory=1024m",
+            "--resource",
+            "memory-swap=1024m",
+            "--resource",
+            "cpu-period=100000",
+            "--resource",
+            "cpu-quota=100000",
+            "--label",
+            "org.opencontainers.image.revision=5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+            "--target",
+            "test",
+            "-t",
+            "fbv3-toolbox:ctxfuzz-20261211-test",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 11.545288660010556
+        },
+        {
+          "command": [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--memory=2g",
+            "--memory-swap=2g",
+            "--cpus=1",
+            "--pids-limit=1024",
+            "--mount",
+            "type=bind,source=/tmp/sarif-schema.json,target=/opt/sarif-schema.json,readonly",
+            "-e",
+            "FBV3_TEST_SARIF_SCHEMA=/opt/sarif-schema.json",
+            "fbv3-toolbox:ctxfuzz-20261211-test"
+          ],
+          "exit_code": 0,
+          "seconds": 214.82774070499
+        },
+        {
+          "command": [
+            "docker",
+            "buildx",
+            "build",
+            "--load",
+            "--platform",
+            "linux/amd64",
+            "--progress",
+            "plain",
+            "--resource",
+            "memory=1024m",
+            "--resource",
+            "memory-swap=1024m",
+            "--resource",
+            "cpu-period=100000",
+            "--resource",
+            "cpu-quota=100000",
+            "--label",
+            "org.opencontainers.image.revision=5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+            "--target",
+            "runtime",
+            "-t",
+            "fbv3-toolbox:ctxfuzz-20261211",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 7.230388658994343
+        }
+      ],
+      "log_sha256": "807da075e2b2ed025d275527cf6c0ed60186c6cfbe399dba8a6ef1ca8fc21442",
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/toolbox-acceptance-v3.commands.log",
+      "pytest_summaries": [
+        "1630 passed, 35 skipped, 62 deselected in 212.75s (0:03:32)"
+      ]
+    }
+  ],
+  "deployment": {
+    "local_image": "sha256:d6aa7a5999db69a3a80a40e5c5427fb314ad2b44c816bc1ca9baf87fa4965aa5",
+    "previous_image": "sha256:1b7220b551fd6a2468e3989e30041c03fa28680267bc25b3fd46c9f91cb4f887",
+    "previous_tag": "fbv3-toolbox:pre-ctxfuzz-20261211",
+    "code_sha256": "5e0cbffcf9cbdd5cd70c09527f279a79839bad3b0281c1ade93834237d039639",
+    "existing_model_ids": [
+      "qwen4-35b-a3b-q4_k_m"
+    ]
+  }
+}
