@@ -1,0 +1,2308 @@
+{
+  "format": "fbv3-context-scheduler-diagnostics-v1",
+  "classification": "fixed-input model workflow evaluation",
+  "diagnostics_code_revision": "c6f584f9fd601eebdc3d9147a69defbbc08524fa",
+  "code_revision": "922febae5f62fb1048bca9c93139a94c2e673470",
+  "manifest": {
+    "format": "fbv3-context-ablation-v1",
+    "source_commit": "25647e692c7906b96ffd2b05ca54c097948e879c",
+    "source_content_sha256": "d83e3ee0a51c33a35e5b66214e5136b596036b1d62b43748bd75d2fb4328c954",
+    "harness_sha256": "0fa838023ed79de00f87db28482f6e5d5f8b90849f316689f74ed4a95fcfca23",
+    "binaries": {
+      "address": "e1e63d26a339a03ef83c96e00d951fdd5161d694703e949ea10a144716a4b921",
+      "coverage": "ded4406936aa2c1c1c6a54cc4a5f26efa441e83347d4087bee976870a3b72f97"
+    },
+    "initial_corpus": {
+      "array": "3918ee94a4ee6f13ef5763c05e9b67c3cf0c5584aaab77864199899dab690691",
+      "empty-object": "df5795fa87739e6371392c1419e05d0e936a7f16f5e60f5d0aa1c0de2dbed45d"
+    },
+    "duration_seconds": 300,
+    "whole_run_minutes": 8,
+    "repeats": 3,
+    "note": "All arms use the identical native-hook binary; absent context environment falls through to LLVMFuzzerMutate."
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "context",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 286.9,
+      "context": {
+        "identity": "0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e",
+        "seeds": 28,
+        "contexts": 0,
+        "mutators": 0,
+        "attempts": 0,
+        "features": 433,
+        "mutator_states": {},
+        "gains": 0,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "included_inputs": 0,
+        "included_exports": 0,
+        "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+        "evidence": "results/context/jsmn_parse",
+        "worker_seconds": 27.97,
+        "error": "",
+        "worker_wall_share": 0.1,
+        "measurement_errors": 0,
+        "measurement_retry_exhausted": 0,
+        "worker_stopped": true,
+        "engine_scheduling": "native_available",
+        "engine_selected_seeds": []
+      },
+      "session_summary": {
+        "total": 1,
+        "by_backend": {
+          "local": 1
+        },
+        "by_role": {
+          "finder": 1
+        },
+        "by_status": {
+          "max_turns": 1
+        },
+        "agent_minutes": 3.4,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 41,
+            "request_seconds": 182.737,
+            "first_token_requests": 41,
+            "first_token_seconds": 30.577,
+            "measured_output_tokens": 27317,
+            "output_seconds": 182.737,
+            "server_generation_tokens": 27317,
+            "server_generation_seconds": 152.149,
+            "server_prompt_tokens": 217267,
+            "server_prompt_seconds": 27.368,
+            "end_to_end_tokens_per_second": 149.488,
+            "server_generation_tokens_per_second": 179.541,
+            "server_prompt_tokens_per_second": 7938.799,
+            "mean_first_token_seconds": 0.746
+          }
+        ],
+        "active": []
+      },
+      "run": "context-1",
+      "result_sha256": "f179a44f4c9fad1a5b552a81c8d018b95d039876a95df06455f33c5fcc90e37c",
+      "sessions": [
+        {
+          "id": "cf642be6959f4c739d00fdedeb8f22d9",
+          "role": "finder",
+          "status": "max_turns",
+          "turns": 40,
+          "duration_s": 205.7,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 27317,
+            "prompt_tokens": 479711,
+            "total_tokens": 507028,
+            "local_completed_requests": 41,
+            "local_request_seconds": 182.7373027180438,
+            "local_first_token_requests": 41,
+            "local_first_token_seconds": 30.577061403993866,
+            "local_measured_output_tokens": 27317,
+            "local_output_seconds": 182.7373027180438,
+            "local_server_generation_tokens": 27317,
+            "local_server_generation_seconds": 152.148967,
+            "local_server_prompt_tokens": 217267,
+            "local_server_prompt_seconds": 27.367743
+          },
+          "context_actions": {
+            "reduce_output_budget": 34,
+            "drop_oldest_exchange": 29,
+            "retry_truncated_output": 1
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 41,
+              "request_seconds": 182.737,
+              "first_token_requests": 41,
+              "first_token_seconds": 30.577,
+              "measured_output_tokens": 27317,
+              "output_seconds": 182.737,
+              "server_generation_tokens": 27317,
+              "server_generation_seconds": 152.149,
+              "server_prompt_tokens": 217267,
+              "server_prompt_seconds": 27.368,
+              "tool_results_shortened": 10,
+              "tool_result_original_chars": 42405,
+              "tool_result_context_chars": 21129,
+              "output_budget_reductions": 34,
+              "history_exchanges_dropped": 29,
+              "truncated_responses": 1,
+              "truncated_response_retries": 1,
+              "end_to_end_tokens_per_second": 149.488,
+              "server_generation_tokens_per_second": 179.541,
+              "server_prompt_tokens_per_second": 7938.799,
+              "mean_first_token_seconds": 0.746
+            }
+          ],
+          "finder_assessment": {},
+          "completion_finish_reasons": {
+            "tool_calls": 40,
+            "length": 1
+          },
+          "tool_calls": {
+            "exec": 37,
+            "run_target": 1,
+            "reach_probe": 2
+          },
+          "tool_failures": [],
+          "accepted_submissions": [],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": [
+        {
+          "ts": 1796977432.045,
+          "event": "finder_incomplete",
+          "lg": "jsmn_parse",
+          "function": "jsmn_parse",
+          "session": "cf642be6959f4c739d00fdedeb8f22d9",
+          "status": "max_turns",
+          "hypotheses": 0,
+          "remaining": ""
+        }
+      ]
+    },
+    {
+      "repeat": 1,
+      "arm": "baseline",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 288.1,
+      "context": {},
+      "session_summary": {
+        "total": 0,
+        "by_backend": {},
+        "by_role": {},
+        "by_status": {},
+        "agent_minutes": 0.0,
+        "local_inference": [],
+        "active": []
+      },
+      "run": "baseline-1",
+      "result_sha256": "476b8bac1600c4e6f1f5469fba6ccbd7416607fa422b7f2a59b8bf7fd0c26525",
+      "sessions": [],
+      "scheduler_events": []
+    },
+    {
+      "repeat": 1,
+      "arm": "agent",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 3,
+      "crashes": 0,
+      "elapsed_s": 286.8,
+      "context": {},
+      "session_summary": {
+        "total": 3,
+        "by_backend": {
+          "local": 3
+        },
+        "by_role": {
+          "finder": 3
+        },
+        "by_status": {
+          "completed": 3
+        },
+        "agent_minutes": 3.2,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 42,
+            "request_seconds": 167.289,
+            "first_token_requests": 42,
+            "first_token_seconds": 20.012,
+            "measured_output_tokens": 26647,
+            "output_seconds": 167.289,
+            "server_generation_tokens": 26647,
+            "server_generation_seconds": 147.421,
+            "server_prompt_tokens": 130082,
+            "server_prompt_seconds": 17.722,
+            "end_to_end_tokens_per_second": 159.287,
+            "server_generation_tokens_per_second": 180.754,
+            "server_prompt_tokens_per_second": 7339.936,
+            "mean_first_token_seconds": 0.476
+          }
+        ],
+        "active": []
+      },
+      "run": "agent-1",
+      "result_sha256": "bc7109543f2692efaf0ed916c67423523cc52120a447caa435d23f4b37d81cc7",
+      "sessions": [
+        {
+          "id": "946eb71b1f0d4e8885a5476103fb4938",
+          "role": "finder",
+          "status": "completed",
+          "turns": 18,
+          "duration_s": 96.01,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 13346,
+            "prompt_tokens": 185952,
+            "total_tokens": 199298,
+            "local_completed_requests": 18,
+            "local_request_seconds": 85.69121657600044,
+            "local_first_token_requests": 18,
+            "local_first_token_seconds": 11.691129355007433,
+            "local_measured_output_tokens": 13346,
+            "local_output_seconds": 85.69121657600044,
+            "local_server_generation_tokens": 13346,
+            "local_server_generation_seconds": 74.04733399999998,
+            "local_server_prompt_tokens": 83958,
+            "local_server_prompt_seconds": 10.459317000000002
+          },
+          "context_actions": {
+            "reduce_output_budget": 12,
+            "drop_oldest_exchange": 10
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 18,
+              "request_seconds": 85.691,
+              "first_token_requests": 18,
+              "first_token_seconds": 11.691,
+              "measured_output_tokens": 13346,
+              "output_seconds": 85.691,
+              "server_generation_tokens": 13346,
+              "server_generation_seconds": 74.047,
+              "server_prompt_tokens": 83958,
+              "server_prompt_seconds": 10.459,
+              "tool_results_shortened": 5,
+              "tool_result_original_chars": 19068,
+              "tool_result_context_chars": 10526,
+              "output_budget_reductions": 12,
+              "history_exchanges_dropped": 10,
+              "end_to_end_tokens_per_second": 155.745,
+              "server_generation_tokens_per_second": 180.236,
+              "server_prompt_tokens_per_second": 8027.102,
+              "mean_first_token_seconds": 0.65
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "5a2ccdecb8cb6a6f153de59ba994af71cd67ca83a3dc2a2695690a8fcf67585f",
+            "status": "complete",
+            "remaining": "",
+            "citations": [
+              "jsmn.h:269",
+              "jsmn.h:273",
+              "jsmn.h:275",
+              "jsmn.h:279",
+              "jsmn.h:287",
+              "jsmn.h:292",
+              "jsmn.h:306",
+              "jsmn.h:337-358",
+              "jsmn.h:361-369",
+              "jsmn.h:376-395",
+              "jsmn.h:425-432",
+              "jsmn.h:443-450"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 18
+          },
+          "tool_calls": {
+            "exec": 13,
+            "run_target": 3,
+            "submit_assessment": 2
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_assessment",
+              "error": "a complete assessment needs source citations and no remaining work"
+            }
+          ],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        },
+        {
+          "id": "6fdc6e231c454c6cad5a3c1851f273dc",
+          "role": "finder",
+          "status": "completed",
+          "turns": 10,
+          "duration_s": 34.8,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 4952,
+            "prompt_tokens": 75867,
+            "total_tokens": 80819,
+            "local_completed_requests": 10,
+            "local_request_seconds": 29.149973155959742,
+            "local_first_token_requests": 10,
+            "local_first_token_seconds": 1.7890777180000441,
+            "local_measured_output_tokens": 4952,
+            "local_output_seconds": 29.149973155959742,
+            "local_server_generation_tokens": 4952,
+            "local_server_generation_seconds": 27.461914999999998,
+            "local_server_prompt_tokens": 4757,
+            "local_server_prompt_seconds": 1.4002590000000001
+          },
+          "context_actions": {
+            "reduce_output_budget": 5
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 10,
+              "request_seconds": 29.15,
+              "first_token_requests": 10,
+              "first_token_seconds": 1.789,
+              "measured_output_tokens": 4952,
+              "output_seconds": 29.15,
+              "server_generation_tokens": 4952,
+              "server_generation_seconds": 27.462,
+              "server_prompt_tokens": 4757,
+              "server_prompt_seconds": 1.4,
+              "tool_results_shortened": 3,
+              "tool_result_original_chars": 9023,
+              "tool_result_context_chars": 6377,
+              "output_budget_reductions": 5,
+              "end_to_end_tokens_per_second": 169.88,
+              "server_generation_tokens_per_second": 180.322,
+              "server_prompt_tokens_per_second": 3397.229,
+              "mean_first_token_seconds": 0.179
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "772a5654554aaaea1322db0aaa0a6b4f28f04caad475414fb7d787ff02fe5052",
+            "status": "complete",
+            "remaining": "",
+            "citations": [
+              "jsmn.h:193-262",
+              "jsmn.h:203",
+              "jsmn.h:208-215",
+              "jsmn.h:217",
+              "jsmn.h:224-226",
+              "jsmn.h:239-251",
+              "jsmn.h:107-119"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 10
+          },
+          "tool_calls": {
+            "exec": 7,
+            "run_target": 2,
+            "submit_assessment": 1
+          },
+          "tool_failures": [],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        },
+        {
+          "id": "67606077760b416b9e15fd6c3c7ee94b",
+          "role": "finder",
+          "status": "completed",
+          "turns": 14,
+          "duration_s": 60.61,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 8349,
+            "prompt_tokens": 145464,
+            "total_tokens": 153813,
+            "local_completed_requests": 14,
+            "local_request_seconds": 52.44758638802159,
+            "local_first_token_requests": 14,
+            "local_first_token_seconds": 6.531967561022611,
+            "local_measured_output_tokens": 8349,
+            "local_output_seconds": 52.44758638802159,
+            "local_server_generation_tokens": 8349,
+            "local_server_generation_seconds": 45.912126,
+            "local_server_prompt_tokens": 41367,
+            "local_server_prompt_seconds": 5.862921999999999
+          },
+          "context_actions": {
+            "reduce_output_budget": 9,
+            "drop_oldest_exchange": 3
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 14,
+              "request_seconds": 52.448,
+              "first_token_requests": 14,
+              "first_token_seconds": 6.532,
+              "measured_output_tokens": 8349,
+              "output_seconds": 52.448,
+              "server_generation_tokens": 8349,
+              "server_generation_seconds": 45.912,
+              "server_prompt_tokens": 41367,
+              "server_prompt_seconds": 5.863,
+              "tool_results_shortened": 2,
+              "tool_result_original_chars": 8193,
+              "tool_result_context_chars": 4194,
+              "output_budget_reductions": 9,
+              "history_exchanges_dropped": 3,
+              "end_to_end_tokens_per_second": 159.187,
+              "server_generation_tokens_per_second": 181.847,
+              "server_prompt_tokens_per_second": 7055.697,
+              "mean_first_token_seconds": 0.467
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "3e9a97d106f6ff6f3c7a83b9ff87f6d738e7da710119e001c265916cca15fc86",
+            "status": "complete",
+            "remaining": "",
+            "citations": [
+              "jsmn.h:137-188",
+              "jsmn.h:143",
+              "jsmn.h:161",
+              "jsmn.h:166-169",
+              "jsmn.h:173-175",
+              "jsmn.h:177-179",
+              "jsmn.h:182-186",
+              "jsmn.h:106-118",
+              "jsmn.h:275",
+              "jsmn.h:425"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 14
+          },
+          "tool_calls": {
+            "exec": 9,
+            "run_target": 1,
+            "reach_probe": 1,
+            "submit_vh": 1,
+            "submit_assessment": 2
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_assessment",
+              "error": "citation leaves the source snapshot or has an invalid range: /src/fuzz/jsmn_fuzz.c:56"
+            }
+          ],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": []
+    },
+    {
+      "repeat": 2,
+      "arm": "agent",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 286.7,
+      "context": {},
+      "session_summary": {
+        "total": 1,
+        "by_backend": {
+          "local": 1
+        },
+        "by_role": {
+          "finder": 1
+        },
+        "by_status": {
+          "timeout": 1
+        },
+        "agent_minutes": 4.0,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 30,
+            "request_seconds": 225.914,
+            "first_token_requests": 30,
+            "first_token_seconds": 20.277,
+            "measured_output_tokens": 37300,
+            "output_seconds": 225.914,
+            "server_generation_tokens": 37300,
+            "server_generation_seconds": 205.702,
+            "server_prompt_tokens": 141224,
+            "server_prompt_seconds": 18.069,
+            "end_to_end_tokens_per_second": 165.107,
+            "server_generation_tokens_per_second": 181.331,
+            "server_prompt_tokens_per_second": 7815.769,
+            "mean_first_token_seconds": 0.676
+          }
+        ],
+        "active": []
+      },
+      "run": "agent-2",
+      "result_sha256": "444e37f18e4423d001d43f27602e1697b2a94d008a37ffe048ffcb04f3fc1ec8",
+      "sessions": [
+        {
+          "id": "00c966674ac747579905234ea6033115",
+          "role": "finder",
+          "status": "timeout",
+          "turns": 27,
+          "duration_s": 240.37,
+          "error": "session exceeded 240s",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 37300,
+            "prompt_tokens": 312451,
+            "total_tokens": 349751,
+            "local_completed_requests": 30,
+            "local_request_seconds": 225.91415204796067,
+            "local_first_token_requests": 30,
+            "local_first_token_seconds": 20.276623714962625,
+            "local_measured_output_tokens": 37300,
+            "local_output_seconds": 225.91415204796067,
+            "local_server_generation_tokens": 37300,
+            "local_server_generation_seconds": 205.70154700000003,
+            "local_server_prompt_tokens": 141224,
+            "local_server_prompt_seconds": 18.069111999999997
+          },
+          "context_actions": {
+            "reduce_output_budget": 21,
+            "drop_oldest_exchange": 24,
+            "retry_truncated_output": 3
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 30,
+              "request_seconds": 225.914,
+              "first_token_requests": 30,
+              "first_token_seconds": 20.277,
+              "measured_output_tokens": 37300,
+              "output_seconds": 225.914,
+              "server_generation_tokens": 37300,
+              "server_generation_seconds": 205.702,
+              "server_prompt_tokens": 141224,
+              "server_prompt_seconds": 18.069,
+              "tool_results_shortened": 9,
+              "tool_result_original_chars": 53453,
+              "tool_result_context_chars": 19025,
+              "output_budget_reductions": 21,
+              "history_exchanges_dropped": 24,
+              "truncated_responses": 3,
+              "truncated_response_retries": 3,
+              "end_to_end_tokens_per_second": 165.107,
+              "server_generation_tokens_per_second": 181.331,
+              "server_prompt_tokens_per_second": 7815.769,
+              "mean_first_token_seconds": 0.676
+            }
+          ],
+          "finder_assessment": {},
+          "completion_finish_reasons": {
+            "tool_calls": 27,
+            "length": 3
+          },
+          "tool_calls": {
+            "exec": 26,
+            "submit_vh": 1
+          },
+          "tool_failures": [],
+          "accepted_submissions": [],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": [
+        {
+          "ts": 1796978442.478,
+          "event": "finder_incomplete",
+          "lg": "jsmn_parse",
+          "function": "jsmn_parse",
+          "session": "00c966674ac747579905234ea6033115",
+          "status": "timeout",
+          "hypotheses": 1,
+          "remaining": ""
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "arm": "context",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 1,
+      "crashes": 0,
+      "elapsed_s": 288.4,
+      "context": {
+        "identity": "0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e",
+        "seeds": 28,
+        "contexts": 1,
+        "mutators": 1,
+        "attempts": 2,
+        "features": 424,
+        "mutator_states": {
+          "pending": 1
+        },
+        "gains": 0,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "included_inputs": 6,
+        "included_exports": 6,
+        "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+        "evidence": "results/context/jsmn_parse",
+        "worker_seconds": 30.37,
+        "error": "",
+        "worker_wall_share": 0.1,
+        "measurement_errors": 0,
+        "measurement_retry_exhausted": 0,
+        "worker_stopped": true,
+        "engine_scheduling": "native_active",
+        "engine_selected_seeds": [
+          "a897d4681c47d65c7f1ff5cb9dad4e7a15bc3e334019feaca498e963bdbb0695",
+          "ae3ae6d30a7d403d8262386672bd23d93ff855a5000fde33fd4caec5df566bdf"
+        ]
+      },
+      "session_summary": {
+        "total": 2,
+        "by_backend": {
+          "local": 2
+        },
+        "by_role": {
+          "breaker": 1,
+          "finder": 1
+        },
+        "by_status": {
+          "completed": 1,
+          "timeout": 1
+        },
+        "agent_minutes": 3.2,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 38,
+            "request_seconds": 173.953,
+            "first_token_requests": 38,
+            "first_token_seconds": 24.5,
+            "measured_output_tokens": 26875,
+            "output_seconds": 173.953,
+            "server_generation_tokens": 26875,
+            "server_generation_seconds": 149.514,
+            "server_prompt_tokens": 167817,
+            "server_prompt_seconds": 21.826,
+            "end_to_end_tokens_per_second": 154.496,
+            "server_generation_tokens_per_second": 179.749,
+            "server_prompt_tokens_per_second": 7688.683,
+            "mean_first_token_seconds": 0.645
+          }
+        ],
+        "active": []
+      },
+      "run": "context-2",
+      "result_sha256": "2933de49cd1e58f74991392b6a571f772d0d4057723e23c64e7f9d23a0002ffb",
+      "sessions": [
+        {
+          "id": "60cec53ea7494fffb409fc639f33b072",
+          "role": "finder",
+          "status": "completed",
+          "turns": 22,
+          "duration_s": 133.29,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 18918,
+            "prompt_tokens": 251676,
+            "total_tokens": 270594,
+            "local_completed_requests": 22,
+            "local_request_seconds": 122.72404075408122,
+            "local_first_token_requests": 22,
+            "local_first_token_seconds": 17.749018000031356,
+            "local_measured_output_tokens": 18918,
+            "local_output_seconds": 122.72404075408122,
+            "local_server_generation_tokens": 18918,
+            "local_server_generation_seconds": 104.96737900000001,
+            "local_server_prompt_tokens": 127357,
+            "local_server_prompt_seconds": 15.856009000000002
+          },
+          "context_actions": {
+            "reduce_output_budget": 17,
+            "drop_oldest_exchange": 12
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 22,
+              "request_seconds": 122.724,
+              "first_token_requests": 22,
+              "first_token_seconds": 17.749,
+              "measured_output_tokens": 18918,
+              "output_seconds": 122.724,
+              "server_generation_tokens": 18918,
+              "server_generation_seconds": 104.967,
+              "server_prompt_tokens": 127357,
+              "server_prompt_seconds": 15.856,
+              "tool_results_shortened": 2,
+              "tool_result_original_chars": 8667,
+              "tool_result_context_chars": 4258,
+              "output_budget_reductions": 17,
+              "history_exchanges_dropped": 12,
+              "end_to_end_tokens_per_second": 154.151,
+              "server_generation_tokens_per_second": 180.227,
+              "server_prompt_tokens_per_second": 8032.097,
+              "mean_first_token_seconds": 0.807
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "02353e701ed15df6721750c11c2555fcaa86bd6e1329a44425339c14ccef9cee",
+            "status": "complete",
+            "remaining": "",
+            "citations": [
+              "jsmn.h:276",
+              "jsmn.h:292",
+              "jsmn.h:318-360",
+              "jsmn.h:363-396",
+              "jsmn.h:196-266",
+              "jsmn.h:426-453",
+              "jsmn.h:160-195",
+              "Makefile:9-15"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 22
+          },
+          "tool_calls": {
+            "exec": 16,
+            "run_target": 2,
+            "submit_vh": 2,
+            "submit_assessment": 2
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_assessment",
+              "error": "a complete assessment needs source citations and no remaining work"
+            }
+          ],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        },
+        {
+          "id": "c57bed100e8b455c955262f8ec14866f",
+          "role": "breaker",
+          "status": "timeout",
+          "turns": 16,
+          "duration_s": 60.28,
+          "error": "session exceeded 60s",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 7957,
+            "prompt_tokens": 156014,
+            "total_tokens": 163971,
+            "local_completed_requests": 16,
+            "local_request_seconds": 51.2289544059895,
+            "local_first_token_requests": 16,
+            "local_first_token_seconds": 6.751432291988749,
+            "local_measured_output_tokens": 7957,
+            "local_output_seconds": 51.2289544059895,
+            "local_server_generation_tokens": 7957,
+            "local_server_generation_seconds": 44.546676,
+            "local_server_prompt_tokens": 40460,
+            "local_server_prompt_seconds": 5.970486999999999
+          },
+          "context_actions": {
+            "reduce_output_budget": 11,
+            "drop_oldest_exchange": 4
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 16,
+              "request_seconds": 51.229,
+              "first_token_requests": 16,
+              "first_token_seconds": 6.751,
+              "measured_output_tokens": 7957,
+              "output_seconds": 51.229,
+              "server_generation_tokens": 7957,
+              "server_generation_seconds": 44.547,
+              "server_prompt_tokens": 40460,
+              "server_prompt_seconds": 5.97,
+              "tool_results_shortened": 3,
+              "tool_result_original_chars": 11878,
+              "tool_result_context_chars": 5671,
+              "output_budget_reductions": 11,
+              "history_exchanges_dropped": 4,
+              "end_to_end_tokens_per_second": 155.322,
+              "server_generation_tokens_per_second": 178.622,
+              "server_prompt_tokens_per_second": 6776.667,
+              "mean_first_token_seconds": 0.422
+            }
+          ],
+          "finder_assessment": {},
+          "completion_finish_reasons": {
+            "tool_calls": 16
+          },
+          "tool_calls": {
+            "read_seed_cov": 1,
+            "coverage_frontier": 1,
+            "exec": 8,
+            "create_seed": 1,
+            "submit_context": 4,
+            "submit_mutator": 1
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_context",
+              "error": "ValueError: citation leaves the source snapshot or has an invalid range: /ws/harness/jsmn_fuzz.c:75"
+            },
+            {
+              "tool": "submit_context",
+              "error": "ValueError: expected a source path and line number: jsmn_parse comma rescan (/src/jsmn.h:388) and post-token toksuper size++ (/src/jsmn.h:367,430)"
+            },
+            {
+              "tool": "submit_context",
+              "error": "ValueError: expected a source path and line number: LLVMFuzzerTestOneInput"
+            }
+          ],
+          "accepted_submissions": [],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": [
+        {
+          "ts": 1796978651.145,
+          "event": "coverage_interleave",
+          "lg": "jsmn_parse",
+          "budget_s": 60,
+          "analysed": 1
+        },
+        {
+          "ts": 1796978717.784,
+          "event": "context_generation",
+          "lg": "jsmn_parse",
+          "session": "c57bed100e8b455c955262f8ec14866f",
+          "status": "timeout",
+          "contexts_added": 1,
+          "mutators_added": 1
+        },
+        {
+          "ts": 1796978811.157,
+          "event": "coverage_push",
+          "lg": "jsmn_parse",
+          "session": "c57bed100e8b455c955262f8ec14866f",
+          "gained": false,
+          "new_functions": 0,
+          "stagnant_rounds": 1
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "arm": "baseline",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 287.5,
+      "context": {},
+      "session_summary": {
+        "total": 0,
+        "by_backend": {},
+        "by_role": {},
+        "by_status": {},
+        "agent_minutes": 0.0,
+        "local_inference": [],
+        "active": []
+      },
+      "run": "baseline-2",
+      "result_sha256": "28bef0836ee3020a4eea7aa136b7aa2de8e273f00ad2fb14b71ac4a2b1a7ce1c",
+      "sessions": [],
+      "scheduler_events": []
+    },
+    {
+      "repeat": 3,
+      "arm": "baseline",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 286.6,
+      "context": {},
+      "session_summary": {
+        "total": 0,
+        "by_backend": {},
+        "by_role": {},
+        "by_status": {},
+        "agent_minutes": 0.0,
+        "local_inference": [],
+        "active": []
+      },
+      "run": "baseline-3",
+      "result_sha256": "a13e302073681348df1daed470938c8618f00104bfd43ebd34a168991b372568",
+      "sessions": [],
+      "scheduler_events": []
+    },
+    {
+      "repeat": 3,
+      "arm": "agent",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 0,
+      "crashes": 0,
+      "elapsed_s": 286.0,
+      "context": {},
+      "session_summary": {
+        "total": 1,
+        "by_backend": {
+          "local": 1
+        },
+        "by_role": {
+          "finder": 1
+        },
+        "by_status": {
+          "completed": 1
+        },
+        "agent_minutes": 3.0,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 29,
+            "request_seconds": 167.995,
+            "first_token_requests": 29,
+            "first_token_seconds": 12.667,
+            "measured_output_tokens": 28168,
+            "output_seconds": 167.995,
+            "server_generation_tokens": 28168,
+            "server_generation_seconds": 155.37,
+            "server_prompt_tokens": 76958,
+            "server_prompt_seconds": 11.328,
+            "end_to_end_tokens_per_second": 167.672,
+            "server_generation_tokens_per_second": 181.296,
+            "server_prompt_tokens_per_second": 6793.803,
+            "mean_first_token_seconds": 0.437
+          }
+        ],
+        "active": []
+      },
+      "run": "agent-3",
+      "result_sha256": "58a27ba2c07a2c2a9d8c58d7f0011a1b5fa3a30ff5e2a1d573f48943d38a9086",
+      "sessions": [
+        {
+          "id": "7356dcfa7cfb4b0e871a8871b6ed96f4",
+          "role": "finder",
+          "status": "completed",
+          "turns": 27,
+          "duration_s": 180.07,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 28168,
+            "prompt_tokens": 305521,
+            "total_tokens": 333689,
+            "local_completed_requests": 29,
+            "local_request_seconds": 167.9951369149785,
+            "local_first_token_requests": 29,
+            "local_first_token_seconds": 12.667219559036312,
+            "local_measured_output_tokens": 28168,
+            "local_output_seconds": 167.9951369149785,
+            "local_server_generation_tokens": 28168,
+            "local_server_generation_seconds": 155.369884,
+            "local_server_prompt_tokens": 76958,
+            "local_server_prompt_seconds": 11.327675999999999
+          },
+          "context_actions": {
+            "reduce_output_budget": 22,
+            "drop_oldest_exchange": 16,
+            "retry_truncated_output": 2
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 29,
+              "request_seconds": 167.995,
+              "first_token_requests": 29,
+              "first_token_seconds": 12.667,
+              "measured_output_tokens": 28168,
+              "output_seconds": 167.995,
+              "server_generation_tokens": 28168,
+              "server_generation_seconds": 155.37,
+              "server_prompt_tokens": 76958,
+              "server_prompt_seconds": 11.328,
+              "tool_results_shortened": 7,
+              "tool_result_original_chars": 27142,
+              "tool_result_context_chars": 14774,
+              "output_budget_reductions": 22,
+              "truncated_responses": 2,
+              "history_exchanges_dropped": 16,
+              "truncated_response_retries": 2,
+              "end_to_end_tokens_per_second": 167.672,
+              "server_generation_tokens_per_second": 181.296,
+              "server_prompt_tokens_per_second": 6793.803,
+              "mean_first_token_seconds": 0.437
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "2892a16aaba0ecb16b719b2bcb87b789def3fa6d9046e38f5e1b3d8ad5082bf1",
+            "status": "incomplete",
+            "remaining": "Build flags (-DJSMN_STRICT / -DJSMN_PARENT_LINKS) could not be recovered from /src (no config.mk; /src/fuzz absent), so variant-specific paths (e.g. parent-links index at line 335, reviewed and believed in-range) and the definitive reachability of the pos-- underflow VH remain open; a longer fuzz campaign or binary disassembly of the switch default would settle it.",
+            "citations": [
+              "jsmn.h:269",
+              "jsmn.h:301",
+              "jsmn.h:150",
+              "jsmn.h:174",
+              "jsmn.h:252",
+              "jsmn.h:311",
+              "jsmn.h:332",
+              "jsmn.h:365",
+              "jsmn.h:380",
+              "jsmn.h:393",
+              "jsmn.h:453"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 27,
+            "length": 2
+          },
+          "tool_calls": {
+            "exec": 21,
+            "run_target": 2,
+            "submit_vh": 1,
+            "submit_assessment": 3
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_assessment",
+              "error": "a complete assessment needs source citations and no remaining work"
+            },
+            {
+              "tool": "submit_assessment",
+              "error": "citation leaves the source snapshot or has an invalid range: /src/jsmn.h:269-453"
+            }
+          ],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": [
+        {
+          "ts": 1796979681.082,
+          "event": "finder_incomplete",
+          "lg": "jsmn_parse",
+          "function": "jsmn_parse",
+          "session": "7356dcfa7cfb4b0e871a8871b6ed96f4",
+          "status": "incomplete",
+          "hypotheses": 1,
+          "remaining": "Build flags (-DJSMN_STRICT / -DJSMN_PARENT_LINKS) could not be recovered from /src (no config.mk; /src/fuzz absent), so variant-specific paths (e.g. parent-links index at line 335, reviewed and believed in-range) and the definitive reachability of the pos-- underflow VH remain open; a longer fuzz campaign or binary disassembly of the switch default would settle it."
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "arm": "context",
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage_initial": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 122,
+        "branches_total": 178,
+        "branches_covered": 79
+      },
+      "coverage_final": {
+        "functions_total": 6,
+        "functions_covered": 6,
+        "covered_names": [
+          "jsmn_alloc_token",
+          "jsmn_fill_token",
+          "jsmn_init",
+          "jsmn_parse",
+          "jsmn_parse_primitive",
+          "jsmn_parse_string"
+        ],
+        "regions_total": 196,
+        "regions_covered": 196,
+        "branches_total": 178,
+        "branches_covered": 172
+      },
+      "analysed": 1,
+      "crashes": 0,
+      "elapsed_s": 286.7,
+      "context": {
+        "identity": "0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e",
+        "seeds": 29,
+        "contexts": 0,
+        "mutators": 0,
+        "attempts": 0,
+        "features": 430,
+        "mutator_states": {},
+        "gains": 0,
+        "infrastructure_errors": 0,
+        "retry_exhausted": 0,
+        "included_inputs": 0,
+        "included_exports": 0,
+        "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+        "evidence": "results/context/jsmn_parse",
+        "worker_seconds": 27.9,
+        "error": "",
+        "worker_wall_share": 0.1,
+        "measurement_errors": 0,
+        "measurement_retry_exhausted": 0,
+        "worker_stopped": true,
+        "engine_scheduling": "native_available",
+        "engine_selected_seeds": []
+      },
+      "session_summary": {
+        "total": 2,
+        "by_backend": {
+          "local": 2
+        },
+        "by_role": {
+          "breaker": 1,
+          "finder": 1
+        },
+        "by_status": {
+          "completed": 1,
+          "timeout": 1
+        },
+        "agent_minutes": 3.5,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 46,
+            "request_seconds": 182.808,
+            "first_token_requests": 46,
+            "first_token_seconds": 25.948,
+            "measured_output_tokens": 28233,
+            "output_seconds": 182.808,
+            "server_generation_tokens": 28233,
+            "server_generation_seconds": 156.846,
+            "server_prompt_tokens": 177530,
+            "server_prompt_seconds": 23.497,
+            "end_to_end_tokens_per_second": 154.441,
+            "server_generation_tokens_per_second": 180.004,
+            "server_prompt_tokens_per_second": 7555.285,
+            "mean_first_token_seconds": 0.564
+          }
+        ],
+        "active": []
+      },
+      "run": "context-3",
+      "result_sha256": "f38fcb6ecdbedfed818968a9869e064fc49a840731bd851d8e31d33baa457e0b",
+      "sessions": [
+        {
+          "id": "3ff7ffdcf8b340369b221a7b894104ee",
+          "role": "finder",
+          "status": "completed",
+          "turns": 30,
+          "duration_s": 149.6,
+          "error": "",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 20621,
+            "prompt_tokens": 343260,
+            "total_tokens": 363881,
+            "local_completed_requests": 30,
+            "local_request_seconds": 133.7499371519807,
+            "local_first_token_requests": 30,
+            "local_first_token_seconds": 19.281738325968035,
+            "local_measured_output_tokens": 20621,
+            "local_output_seconds": 133.7499371519807,
+            "local_server_generation_tokens": 20621,
+            "local_server_generation_seconds": 114.45927799999998,
+            "local_server_prompt_tokens": 137317,
+            "local_server_prompt_seconds": 17.606958000000002
+          },
+          "context_actions": {
+            "reduce_output_budget": 24,
+            "drop_oldest_exchange": 21
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 30,
+              "request_seconds": 133.75,
+              "first_token_requests": 30,
+              "first_token_seconds": 19.282,
+              "measured_output_tokens": 20621,
+              "output_seconds": 133.75,
+              "server_generation_tokens": 20621,
+              "server_generation_seconds": 114.459,
+              "server_prompt_tokens": 137317,
+              "server_prompt_seconds": 17.607,
+              "tool_results_shortened": 4,
+              "tool_result_original_chars": 16811,
+              "tool_result_context_chars": 8497,
+              "output_budget_reductions": 24,
+              "history_exchanges_dropped": 21,
+              "end_to_end_tokens_per_second": 154.176,
+              "server_generation_tokens_per_second": 180.16,
+              "server_prompt_tokens_per_second": 7799.019,
+              "mean_first_token_seconds": 0.643
+            }
+          ],
+          "finder_assessment": {
+            "sha256": "f2c33a5a4b85a65e86904e5021c12a1cc7cb39728f84e535c77444443b3d1a4a",
+            "status": "complete",
+            "remaining": "",
+            "citations": [
+              "jsmn.h:207-210",
+              "jsmn.h:269-320",
+              "jsmn.h:321-395",
+              "jsmn.h:396-453",
+              "jsmn.h:145-202",
+              "jsmn.h:225-251"
+            ]
+          },
+          "completion_finish_reasons": {
+            "tool_calls": 30
+          },
+          "tool_calls": {
+            "exec": 25,
+            "run_target": 2,
+            "submit_assessment": 3
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_assessment",
+              "error": "a complete assessment needs source citations and no remaining work"
+            },
+            {
+              "tool": "submit_assessment",
+              "error": "citation leaves the source snapshot or has an invalid range: /src/jsmn.h:269-453"
+            }
+          ],
+          "accepted_submissions": [
+            "submit_assessment"
+          ],
+          "partial_lines": 0
+        },
+        {
+          "id": "ba324abf679e4c1093af1bcb08b598e8",
+          "role": "breaker",
+          "status": "timeout",
+          "turns": 16,
+          "duration_s": 60.4,
+          "error": "session exceeded 60s",
+          "usage": {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completion_tokens": 7612,
+            "prompt_tokens": 157179,
+            "total_tokens": 164791,
+            "local_completed_requests": 16,
+            "local_request_seconds": 49.057577208965085,
+            "local_first_token_requests": 16,
+            "local_first_token_seconds": 6.666551046015229,
+            "local_measured_output_tokens": 7612,
+            "local_output_seconds": 49.057577208965085,
+            "local_server_generation_tokens": 7612,
+            "local_server_generation_seconds": 42.386872000000004,
+            "local_server_prompt_tokens": 40213,
+            "local_server_prompt_seconds": 5.890499999999999
+          },
+          "context_actions": {
+            "reduce_output_budget": 11,
+            "drop_oldest_exchange": 4
+          },
+          "measured_inference": [
+            {
+              "model": "qwen4-35b-a3b-q4_k_m",
+              "base_url": "http://127.0.0.1:8080/v1",
+              "completed_requests": 16,
+              "request_seconds": 49.058,
+              "first_token_requests": 16,
+              "first_token_seconds": 6.667,
+              "measured_output_tokens": 7612,
+              "output_seconds": 49.058,
+              "server_generation_tokens": 7612,
+              "server_generation_seconds": 42.387,
+              "server_prompt_tokens": 40213,
+              "server_prompt_seconds": 5.89,
+              "tool_results_shortened": 1,
+              "tool_result_original_chars": 3801,
+              "tool_result_context_chars": 2109,
+              "output_budget_reductions": 11,
+              "history_exchanges_dropped": 4,
+              "end_to_end_tokens_per_second": 155.165,
+              "server_generation_tokens_per_second": 179.584,
+              "server_prompt_tokens_per_second": 6826.755,
+              "mean_first_token_seconds": 0.417
+            }
+          ],
+          "finder_assessment": {},
+          "completion_finish_reasons": {
+            "tool_calls": 16
+          },
+          "tool_calls": {
+            "coverage_frontier": 1,
+            "exec": 8,
+            "read_seed_cov": 2,
+            "create_seed": 1,
+            "submit_context": 4
+          },
+          "tool_failures": [
+            {
+              "tool": "submit_context",
+              "error": "ValueError: citation leaves the source snapshot or has an invalid range: /ws/harness/jsmn_fuzz.c:56"
+            },
+            {
+              "tool": "submit_context",
+              "error": "ValueError: citation leaves the source snapshot or has an invalid range: /src/fuzz/jsmn_fuzz.c:56"
+            },
+            {
+              "tool": "submit_context",
+              "error": "ValueError: citation leaves the source snapshot or has an invalid range: jsmn_parse comma-rescan loop at /src/jsmn.h:388"
+            },
+            {
+              "tool": "submit_context",
+              "error": "ValueError: expected a source path and line number: jsmn_parse"
+            }
+          ],
+          "accepted_submissions": [],
+          "partial_lines": 0
+        }
+      ],
+      "scheduler_events": [
+        {
+          "ts": 1796979971.382,
+          "event": "coverage_interleave",
+          "lg": "jsmn_parse",
+          "budget_s": 60,
+          "analysed": 1
+        },
+        {
+          "ts": 1796980037.891,
+          "event": "context_generation",
+          "lg": "jsmn_parse",
+          "session": "ba324abf679e4c1093af1bcb08b598e8",
+          "status": "timeout",
+          "contexts_added": 0,
+          "mutators_added": 0
+        },
+        {
+          "ts": 1796980112.307,
+          "event": "coverage_push",
+          "lg": "jsmn_parse",
+          "session": "ba324abf679e4c1093af1bcb08b598e8",
+          "gained": false,
+          "new_functions": 0,
+          "stagnant_rounds": 1
+        }
+      ]
+    }
+  ],
+  "extended": {
+    "arm": "context",
+    "status": "completed",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "f6318f664935b73950fbe4d3e9f32ab7d2d3cca097b1c34f08360428f21a6e2e",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "coverage_initial": {
+      "functions_total": 6,
+      "functions_covered": 6,
+      "covered_names": [
+        "jsmn_alloc_token",
+        "jsmn_fill_token",
+        "jsmn_init",
+        "jsmn_parse",
+        "jsmn_parse_primitive",
+        "jsmn_parse_string"
+      ],
+      "regions_total": 196,
+      "regions_covered": 122,
+      "branches_total": 178,
+      "branches_covered": 79
+    },
+    "coverage_final": {
+      "functions_total": 6,
+      "functions_covered": 6,
+      "covered_names": [
+        "jsmn_alloc_token",
+        "jsmn_fill_token",
+        "jsmn_init",
+        "jsmn_parse",
+        "jsmn_parse_primitive",
+        "jsmn_parse_string"
+      ],
+      "regions_total": 196,
+      "regions_covered": 196,
+      "branches_total": 178,
+      "branches_covered": 172
+    },
+    "analysed": 3,
+    "crashes": 0,
+    "elapsed_s": 586.9,
+    "context": {
+      "identity": "0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e",
+      "seeds": 51,
+      "contexts": 1,
+      "mutators": 1,
+      "attempts": 10,
+      "features": 440,
+      "mutator_states": {
+        "active": 1
+      },
+      "gains": 2,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "included_inputs": 26,
+      "included_exports": 26,
+      "export_scope": "context evidence seeds, attempted mutations and witnessed engine selections",
+      "evidence": "results/context/jsmn_parse",
+      "worker_seconds": 56.28,
+      "error": "",
+      "worker_wall_share": 0.1,
+      "measurement_errors": 0,
+      "measurement_retry_exhausted": 0,
+      "worker_stopped": true,
+      "engine_scheduling": "native_active",
+      "engine_selected_seeds": [
+        "3918ee94a4ee6f13ef5763c05e9b67c3cf0c5584aaab77864199899dab690691",
+        "400350e8f59564608cb397577b8e7bfd3552f4986e4de1eae683bb7b82c51e16",
+        "450c0f25081bf5a2a418d03fc6f426436932c4e44362376673c4e52a9db76b5a",
+        "4893136598bd495636a04b802a7f2bac2abf521b7c4da699d049abd59abdb203",
+        "4ea5723bf3a0baecc6346c5482b95e45b51f3c6183ba946cccdf4f6dcc7fa00b",
+        "76ebd9f0f065f25d6fd45959e872430bdff209fd052d12dbd86390ca8493ee7f",
+        "a4aef4c7694484cbfc0d974f489137fc9cf6d69d182f0f0f77d48c1dfa5bac7e",
+        "a5a8a0769ff80f3d2872396b28a6891b0dce2392f374208689bb2643efca2d1a",
+        "d1e4135438c42f153a9ea18cad677c2baeffda6c570e52b6914458f406a1bb0d",
+        "df5795fa87739e6371392c1419e05d0e936a7f16f5e60f5d0aa1c0de2dbed45d"
+      ]
+    },
+    "session_summary": {
+      "total": 4,
+      "by_backend": {
+        "local": 4
+      },
+      "by_role": {
+        "breaker": 1,
+        "finder": 3
+      },
+      "by_status": {
+        "completed": 4
+      },
+      "agent_minutes": 7.3,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 67,
+          "request_seconds": 305.814,
+          "first_token_requests": 67,
+          "first_token_seconds": 13.716,
+          "measured_output_tokens": 52099,
+          "output_seconds": 305.814,
+          "server_generation_tokens": 52099,
+          "server_generation_seconds": 292.722,
+          "server_prompt_tokens": 48288,
+          "server_prompt_seconds": 11.303,
+          "end_to_end_tokens_per_second": 170.361,
+          "server_generation_tokens_per_second": 177.981,
+          "server_prompt_tokens_per_second": 4272.244,
+          "mean_first_token_seconds": 0.205
+        }
+      ],
+      "active": []
+    },
+    "run": "context-128k-600s",
+    "result_sha256": "808265bf920c05c8764470477600e6976c3569749b605d5f3f243b6384176323",
+    "sessions": [
+      {
+        "id": "3178e4fc708b4ec08aa0ebf6f2dbf495",
+        "role": "finder",
+        "status": "completed",
+        "turns": 15,
+        "duration_s": 162.06,
+        "error": "",
+        "usage": {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completion_tokens": 19691,
+          "prompt_tokens": 280579,
+          "total_tokens": 300270,
+          "local_completed_requests": 15,
+          "local_request_seconds": 114.78007825095847,
+          "local_first_token_requests": 15,
+          "local_first_token_seconds": 3.6447071439615684,
+          "local_measured_output_tokens": 19691,
+          "local_output_seconds": 114.78007825095847,
+          "local_server_generation_tokens": 19691,
+          "local_server_generation_seconds": 111.33628499999999,
+          "local_server_prompt_tokens": 16795,
+          "local_server_prompt_seconds": 3.128379
+        },
+        "context_actions": {},
+        "measured_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 15,
+            "request_seconds": 114.78,
+            "first_token_requests": 15,
+            "first_token_seconds": 3.645,
+            "measured_output_tokens": 19691,
+            "output_seconds": 114.78,
+            "server_generation_tokens": 19691,
+            "server_generation_seconds": 111.336,
+            "server_prompt_tokens": 16795,
+            "server_prompt_seconds": 3.128,
+            "end_to_end_tokens_per_second": 171.554,
+            "server_generation_tokens_per_second": 176.861,
+            "server_prompt_tokens_per_second": 5368.595,
+            "mean_first_token_seconds": 0.243
+          }
+        ],
+        "finder_assessment": {
+          "sha256": "a0399c62292dedbbb71220d7ae0b776d7e56093920c862a4936ea8a9e1d91036",
+          "status": "complete",
+          "remaining": "",
+          "citations": [
+            "jsmn.h:67-84",
+            "jsmn.h:105-113",
+            "jsmn.h:132-176",
+            "jsmn.h:196-243",
+            "jsmn.h:269-300",
+            "jsmn.h:306-360",
+            "jsmn.h:361-395",
+            "jsmn.h:423-453",
+            "jsmn.h:459-463"
+          ]
+        },
+        "completion_finish_reasons": {
+          "tool_calls": 15
+        },
+        "tool_calls": {
+          "exec": 8,
+          "submit_vh": 2,
+          "submit_assessment": 5
+        },
+        "tool_failures": [
+          {
+            "tool": "submit_assessment",
+            "error": "a complete assessment needs source citations and no remaining work"
+          },
+          {
+            "tool": "submit_assessment",
+            "error": "citation leaves the source snapshot or has an invalid range: /src/jsmn.h:268-453"
+          },
+          {
+            "tool": "submit_assessment",
+            "error": "citation leaves the source snapshot or has an invalid range: /src/jsmn.h:269-453"
+          },
+          {
+            "tool": "submit_assessment",
+            "error": "citation leaves the source snapshot or has an invalid range: /ws/harness/jsmn_fuzz.c:38-79"
+          }
+        ],
+        "accepted_submissions": [
+          "submit_assessment"
+        ],
+        "partial_lines": 0
+      },
+      {
+        "id": "11bac7fadfd44511ae52f14ff69a0761",
+        "role": "breaker",
+        "status": "completed",
+        "turns": 24,
+        "duration_s": 71.58,
+        "error": "",
+        "usage": {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completion_tokens": 10395,
+          "prompt_tokens": 310834,
+          "total_tokens": 321229,
+          "local_completed_requests": 24,
+          "local_request_seconds": 62.70309186996019,
+          "local_first_token_requests": 24,
+          "local_first_token_seconds": 4.261263723979937,
+          "local_measured_output_tokens": 10395,
+          "local_output_seconds": 62.70309186996019,
+          "local_server_generation_tokens": 10395,
+          "local_server_generation_seconds": 58.433737,
+          "local_server_prompt_tokens": 12855,
+          "local_server_prompt_seconds": 3.5100659999999997
+        },
+        "context_actions": {},
+        "measured_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 24,
+            "request_seconds": 62.703,
+            "first_token_requests": 24,
+            "first_token_seconds": 4.261,
+            "measured_output_tokens": 10395,
+            "output_seconds": 62.703,
+            "server_generation_tokens": 10395,
+            "server_generation_seconds": 58.434,
+            "server_prompt_tokens": 12855,
+            "server_prompt_seconds": 3.51,
+            "end_to_end_tokens_per_second": 165.781,
+            "server_generation_tokens_per_second": 177.894,
+            "server_prompt_tokens_per_second": 3662.324,
+            "mean_first_token_seconds": 0.178
+          }
+        ],
+        "finder_assessment": {},
+        "completion_finish_reasons": {
+          "tool_calls": 23,
+          "stop": 1
+        },
+        "tool_calls": {
+          "coverage_frontier": 1,
+          "exec": 10,
+          "read_seed_cov": 2,
+          "reach_probe": 1,
+          "create_seed": 1,
+          "submit_context": 5,
+          "submit_mutator": 2,
+          "guidance_status": 1
+        },
+        "tool_failures": [
+          {
+            "tool": "read_seed_cov",
+            "error": "IsADirectoryError: [Errno 21] Is a directory: 8"
+          },
+          {
+            "tool": "submit_context",
+            "error": "ValueError: read_seed_cov must first measure the evidence input"
+          },
+          {
+            "tool": "submit_context",
+            "error": "ValueError: citation leaves the source snapshot or has an invalid range: /src/fuzz/jsmn_fuzz.c:56"
+          },
+          {
+            "tool": "submit_context",
+            "error": "ValueError: citation leaves the source snapshot or has an invalid range: /ws/harness/jsmn_fuzz.c:56"
+          },
+          {
+            "tool": "submit_context",
+            "error": "ValueError: expected a source path and line number: LLVMFuzzerTestOneInput"
+          },
+          {
+            "tool": "submit_mutator",
+            "error": "ValueError: mutator imports are limited to binascii, hashlib, math, struct, zlib"
+          }
+        ],
+        "accepted_submissions": [],
+        "partial_lines": 0
+      },
+      {
+        "id": "a31590f742ca4c0f8fa038747ea76a07",
+        "role": "finder",
+        "status": "completed",
+        "turns": 16,
+        "duration_s": 152.39,
+        "error": "",
+        "usage": {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completion_tokens": 14143,
+          "prompt_tokens": 251601,
+          "total_tokens": 265744,
+          "local_completed_requests": 16,
+          "local_request_seconds": 82.56326691698632,
+          "local_first_token_requests": 16,
+          "local_first_token_seconds": 3.3934280069952365,
+          "local_measured_output_tokens": 14143,
+          "local_output_seconds": 82.56326691698632,
+          "local_server_generation_tokens": 14143,
+          "local_server_generation_seconds": 79.46590400000001,
+          "local_server_prompt_tokens": 12057,
+          "local_server_prompt_seconds": 2.804428999999999
+        },
+        "context_actions": {},
+        "measured_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 16,
+            "request_seconds": 82.563,
+            "first_token_requests": 16,
+            "first_token_seconds": 3.393,
+            "measured_output_tokens": 14143,
+            "output_seconds": 82.563,
+            "server_generation_tokens": 14143,
+            "server_generation_seconds": 79.466,
+            "server_prompt_tokens": 12057,
+            "server_prompt_seconds": 2.804,
+            "end_to_end_tokens_per_second": 171.299,
+            "server_generation_tokens_per_second": 177.976,
+            "server_prompt_tokens_per_second": 4299.271,
+            "mean_first_token_seconds": 0.212
+          }
+        ],
+        "finder_assessment": {
+          "sha256": "912824c61d26aba1559a41d01c100d0545230e33764c8a429fb378e4c961d811",
+          "status": "complete",
+          "remaining": "",
+          "citations": [
+            "jsmn.h:198",
+            "jsmn.h:203",
+            "jsmn.h:204",
+            "jsmn.h:208",
+            "jsmn.h:211",
+            "jsmn.h:216",
+            "jsmn.h:224",
+            "jsmn.h:227",
+            "jsmn.h:241",
+            "jsmn.h:252",
+            "jsmn.h:261",
+            "jsmn.h:84"
+          ]
+        },
+        "completion_finish_reasons": {
+          "tool_calls": 16
+        },
+        "tool_calls": {
+          "exec": 12,
+          "submit_vh": 1,
+          "submit_assessment": 3
+        },
+        "tool_failures": [
+          {
+            "tool": "submit_assessment",
+            "error": "a complete assessment needs source citations and no remaining work"
+          },
+          {
+            "tool": "submit_assessment",
+            "error": "expected a source path and line number: /src/jsmn.h:193-263 (jsmn_parse_string body)"
+          }
+        ],
+        "accepted_submissions": [
+          "submit_assessment"
+        ],
+        "partial_lines": 0
+      },
+      {
+        "id": "1c8b88a9acd643cab5c6663a431b08a4",
+        "role": "finder",
+        "status": "completed",
+        "turns": 12,
+        "duration_s": 51.64,
+        "error": "",
+        "usage": {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completion_tokens": 7870,
+          "prompt_tokens": 133738,
+          "total_tokens": 141608,
+          "local_completed_requests": 12,
+          "local_request_seconds": 45.768060933973175,
+          "local_first_token_requests": 12,
+          "local_first_token_seconds": 2.417046166025102,
+          "local_measured_output_tokens": 7870,
+          "local_output_seconds": 45.768060933973175,
+          "local_server_generation_tokens": 7870,
+          "local_server_generation_seconds": 43.485679000000005,
+          "local_server_prompt_tokens": 6581,
+          "local_server_prompt_seconds": 1.85985
+        },
+        "context_actions": {},
+        "measured_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 12,
+            "request_seconds": 45.768,
+            "first_token_requests": 12,
+            "first_token_seconds": 2.417,
+            "measured_output_tokens": 7870,
+            "output_seconds": 45.768,
+            "server_generation_tokens": 7870,
+            "server_generation_seconds": 43.486,
+            "server_prompt_tokens": 6581,
+            "server_prompt_seconds": 1.86,
+            "end_to_end_tokens_per_second": 171.954,
+            "server_generation_tokens_per_second": 180.979,
+            "server_prompt_tokens_per_second": 3538.457,
+            "mean_first_token_seconds": 0.201
+          }
+        ],
+        "finder_assessment": {
+          "sha256": "e39220103c044611e99a9ccc5658081941bac5a8668ebc66eb70e559479c93da",
+          "status": "complete",
+          "remaining": "",
+          "citations": [
+            "jsmn.h:135-188",
+            "jsmn.h:81-85",
+            "jsmn.h:107-118",
+            "jsmn.h:124-130",
+            "jsmn.h:277-330",
+            "jsmn.h:390-432",
+            "Makefile:6-15"
+          ]
+        },
+        "completion_finish_reasons": {
+          "tool_calls": 12
+        },
+        "tool_calls": {
+          "exec": 6,
+          "run_target": 1,
+          "submit_vh": 2,
+          "submit_assessment": 3
+        },
+        "tool_failures": [
+          {
+            "tool": "submit_assessment",
+            "error": "a complete assessment needs source citations and no remaining work"
+          },
+          {
+            "tool": "submit_assessment",
+            "error": "citation leaves the source snapshot or has an invalid range: /src/jsmn.h:277-432"
+          }
+        ],
+        "accepted_submissions": [
+          "submit_assessment"
+        ],
+        "partial_lines": 0
+      }
+    ],
+    "scheduler_events": [
+      {
+        "ts": 1796980312.903,
+        "event": "coverage_interleave",
+        "lg": "jsmn_parse",
+        "budget_s": 120,
+        "analysed": 1
+      },
+      {
+        "ts": 1796980390.41,
+        "event": "context_generation",
+        "lg": "jsmn_parse",
+        "session": "11bac7fadfd44511ae52f14ff69a0761",
+        "status": "completed",
+        "contexts_added": 1,
+        "mutators_added": 1
+      },
+      {
+        "ts": 1796980411.645,
+        "event": "coverage_push",
+        "lg": "jsmn_parse",
+        "session": "11bac7fadfd44511ae52f14ff69a0761",
+        "gained": false,
+        "new_functions": 0,
+        "stagnant_rounds": 1
+      }
+    ]
+  },
+  "model": "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M",
+  "short_arm": {
+    "context_tokens": 16384,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "directed_seconds": 300,
+    "whole_run_minutes": 8,
+    "breaker_slice_seconds": 60
+  },
+  "extended_arm": {
+    "context_tokens": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "directed_seconds": 600,
+    "whole_run_minutes": 13,
+    "breaker_slice_seconds": 120,
+    "limitations": [
+      "Context, directed duration, whole-run budget and breaker budget change together.",
+      "Ordinary regression tests ran concurrently on the host; this is not an isolated throughput benchmark."
+    ]
+  }
+}

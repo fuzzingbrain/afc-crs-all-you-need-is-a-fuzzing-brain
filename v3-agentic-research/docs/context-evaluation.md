@@ -47,6 +47,16 @@ demonstrated discovery or coverage benefit. The later compiler-evidence,
 harness-citation, and exact-expression improvements are outside this frozen
 comparison.
 
+The same revision also ran a 600-second, 128K-context arm with a 120-second
+breaker ceiling. All four model sessions completed without dropping history;
+three function analyses, one context, and one mutator were retained. Ten real
+mutation trials added four features to the separately measured input ledger,
+and native seed selection was observed. Global coverage remained 172/178,
+with no crash. Context size and several time budgets changed together, so this
+does not isolate their individual effects. The [session diagnostics](data/context-scheduler-diagnostics-20261211.json)
+retain every short-run timeout, incomplete assessment, rejected tool call,
+context-pressure event, and the longer arm's result.
+
 ## Real-defect check
 
 A separate blind run at FBv3 `dac25e0` found the actual
