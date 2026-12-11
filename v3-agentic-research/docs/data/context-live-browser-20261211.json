@@ -1,0 +1,10 @@
+{
+  "classification": "real completed writer continuation rendered by Chromium at desktop and phone widths",
+  "code_revision": "32cdd6d530866477c47c13914a40186626e093ad",
+  "run": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-auto-repair-v1",
+  "files": {
+    "desktop.png": "a66d5629bf3f058ca2ffd9f11e0d47c53361f01a32273fa4562b4124683afdb1",
+    "live.html": "c37b5e88750f471e2adbce48e3f03a3c94b7a01c75d8fe90ac1f053214115508",
+    "mobile.png": "0d26772b2338652098f4c9544d261308b274a0e5d7bec2dd29f5f9f35aa4a479"
+  }
+}

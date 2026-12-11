@@ -424,6 +424,13 @@ settings. Repeating the complete suite at `b100d4e` with those overrides cleared
 passed 1,630 tests, with 27 skipped; all four real-browser checks also passed.
 Ordinary tests now isolate those inherited settings, while real Docker and
 model acceptance keeps the configured resource ceilings.
+The [saved-writer browser check](data/context-live-browser-20261211.json) also
+rendered the actual completed continuation in Chromium at desktop and phone
+widths, including the measured mutation counts and reused analyses.
+The [Windows PowerShell 5.1 check](data/windows-powershell-acceptance-20261211.json)
+accepted the launcher syntax. Actual execution from the WSL UNC checkout was
+blocked by the machine's unsigned-script policy; that policy was left intact,
+so this does not count as a Windows launcher execution pass.
 
 ## Native scheduling cost
 

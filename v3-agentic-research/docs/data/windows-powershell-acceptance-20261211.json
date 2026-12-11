@@ -1,0 +1,20 @@
+{
+  "classification": "actual Windows PowerShell syntax check; unsigned UNC execution policy retained",
+  "code_revision": "33674f053faf416982e875525688f6788bea22e3",
+  "launcher_sha256": "a429d305a46794a846fa104e5d31fbfe3bcf3b45b873d70d6d044bcf61466acc",
+  "version": {
+    "exit_code": 0,
+    "stdout": "5.1.26100.9818",
+    "stderr": ""
+  },
+  "launcher_help": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "无法加载文件 \\\\wsl.localhost\\Ubuntu\\home\\ze\\fbv3\\v3-agentic-research\\fbv3.ps1。未对文件 \\\\wsl.localhost\\Ubuntu\\home\\ze\\f\r\nbv3\\v3-agentic-research\\fbv3.ps1 进行数字签名。无法在当前系统上运行该脚本。有关运行脚本和设置执行策略的详细信息，请参阅 h\r\nttps:/go.microsoft.com/fwlink/?LinkID=135170 中的 about_Execution_Policies。\r\n    + CategoryInfo          : SecurityError: (:) []，ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : UnauthorizedAccess"
+  },
+  "parse": {
+    "exit_code": 0,
+    "stdout": "Windows PowerShell parser accepted the checked-out launcher",
+    "stderr": ""
+  }
+}
