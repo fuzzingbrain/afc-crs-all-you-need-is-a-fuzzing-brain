@@ -46,6 +46,8 @@ report exports include the ledger, source-cited contexts, exploration reports, s
 inputs, witnessed native selections, and their available LLVM exports under
 `results/context/<target>/`. Exporting an older ledger upgrades the report copy
 while preserving the original evidence database.
+Restoration rebuilds the current feature index during that same verification
+pass. Live context, mutator, and attempt reads check their content identities.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
 the directed stage's wall time (default `0.1`). Exact-input LLVM replay uses one
@@ -68,11 +70,15 @@ must recheck the current corpus before treating an earlier blocker as unresolved
 Coverage frontiers include bounded untaken-branch coordinates and true/false
 sides. The older `uncovered_lines` field names region or branch starts; it does
 not mean every expression on that source line was unexecuted.
+`expanded_coverage` reports macro branches with their actual source files and
+compiled expansion IDs, separately from the original function-body totals.
 Exact-input branch queries resolve LLVM macro file IDs, retain separate
 expansions, and prioritize executed instances when the response is bounded.
 Version 2 of the exact-input feature summary also counts executed macro
 expansions. Before recording new gains, an older ledger rebuilds this index
 from its verified LLVM exports; its original measurements remain readable.
+Seed scheduling retains compact, merged line ranges and loads complete feature
+arrays only when the selected evidence needs them. This preserves uncovered gaps.
 Sink, key-condition, and path locations receive weights
 8, 4, and 1. Repeated locations use their highest weight, and cited evidence
 inputs remain eligible after leaving the recent-seed window. Native libFuzzer retains ordinary mutation for three quarters of
