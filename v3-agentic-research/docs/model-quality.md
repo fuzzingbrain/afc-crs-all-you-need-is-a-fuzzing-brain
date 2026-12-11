@@ -13,6 +13,11 @@ case with `--backend claude`, `--backend codex`, and `--backend local`, using
 Do not put private findings or reproducer inputs into the FBv3 repository.
 `fbv3 version --json` and saved reports also identify the source checkout's
 commit and whether its runtime code differs from that commit, when available.
+Compare completed source-cited analyses and reproducible findings alongside
+`sessions.local_inference`. That section records token throughput, first-token
+latency, history drops, output-limit responses, and repair attempts. Keep the
+model's allocated context and output limits fixed within each comparison;
+changing them is a separate experimental arm.
 
 After reviewing the results, make a JSON manifest outside the checkout:
 
