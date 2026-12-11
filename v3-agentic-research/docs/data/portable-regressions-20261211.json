@@ -1,0 +1,65 @@
+{
+  "classification": "portable and real-browser regressions; initial resource-environment failure retained",
+  "runs": [
+    {
+      "code_revision": "dd2ff5188e13e8b86dc2b310c15a16e711aecf99",
+      "suites": [
+        {
+          "suite": "portable",
+          "exit_code": 1,
+          "timed_out": false,
+          "elapsed_seconds": 224.43552775599528
+        },
+        {
+          "suite": "browser",
+          "exit_code": 0,
+          "timed_out": false,
+          "elapsed_seconds": 11.59093575301813
+        }
+      ],
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/final-regressions.commands.log",
+      "log_sha256": "dbad87ac705723da5916cf2fbeb97ad46c7268b51cf44c58696abbeeafb3f329",
+      "environment": "inherited small profile",
+      "pytest_summaries": [
+        "9 failed, 1619 passed, 27 skipped, 61 deselected in 223.70s (0:03:43)",
+        "4 passed, 1712 deselected in 11.17s"
+      ],
+      "failures": [
+        "FAILED tests/test_builder.py::test_the_cpu_cap_never_asks_for_more_cores_than_the_machine_has",
+        "FAILED tests/test_builder.py::test_the_environment_override_is_clamped_too - ...",
+        "FAILED tests/test_builder.py::test_workspace_image_build_keeps_resource_limits_on_modern_docker",
+        "FAILED tests/test_cli.py::test_the_budget_flags_land_where_they_belong - Asse...",
+        "FAILED tests/test_cli.py::test_discover_asks_for_a_number_of_targets - Assert...",
+        "FAILED tests/test_cli.py::test_set_overrides_any_field - AssertionError: asse...",
+        "FAILED tests/test_continuation.py::test_resume_accepts_the_same_session_limit_as_scan",
+        "FAILED tests/test_directed_loop.py::test_a_crash_a_verifier_stumbled_on_is_reproduced_and_kept",
+        "FAILED tests/test_resources.py::test_small_profile_caps_saved_tasks_without_weakening_triage"
+      ]
+    },
+    {
+      "code_revision": "b100d4e5e2655f59b0d4f000800750a0cb14b483",
+      "suites": [
+        {
+          "suite": "portable",
+          "exit_code": 0,
+          "timed_out": false,
+          "elapsed_seconds": 246.27389511099318
+        },
+        {
+          "suite": "browser",
+          "exit_code": 0,
+          "timed_out": false,
+          "elapsed_seconds": 10.53859941099654
+        }
+      ],
+      "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/final-regressions-v2.commands.log",
+      "log_sha256": "9bd597543e9ee8534da5c2ae6286466947e971e7b30f9e6ffe9127d83cded3b8",
+      "environment": "resource overrides cleared",
+      "pytest_summaries": [
+        "1630 passed, 27 skipped, 61 deselected in 245.51s (0:04:05)",
+        "4 passed, 1714 deselected in 10.12s"
+      ],
+      "failures": []
+    }
+  ]
+}

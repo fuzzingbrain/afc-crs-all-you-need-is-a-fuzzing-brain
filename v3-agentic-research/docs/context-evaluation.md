@@ -382,6 +382,13 @@ on `dd2ff51` passed both real-container tests in 57.2 seconds. The unchanged
 known-defect yyjson target produced its expected MSan signature through an
 independently replayed context mutation and retained the execution witness.
 
+The [portable and browser regressions](data/portable-regressions-20261211.json)
+retain an initial run with nine failures caused by inherited `small` resource
+settings. Repeating the complete suite at `b100d4e` with those overrides cleared
+passed 1,630 tests, with 27 skipped; all four real-browser checks also passed.
+Ordinary tests now isolate those inherited settings, while real Docker and
+model acceptance keeps the configured resource ceilings.
+
 ## Native scheduling cost
 
 The same pinned jsmn source and reviewed harness were compiled with Clang 18
