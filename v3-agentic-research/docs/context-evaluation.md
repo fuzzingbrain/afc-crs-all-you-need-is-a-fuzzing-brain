@@ -420,6 +420,10 @@ at `78498b9` completed with 46 tests passed and five skipped in 21.6 minutes.
 The frozen run covers the available Docker acceptance suite, including actual
 public-project builds and retained runtime evidence. Later changes have their
 own targeted checks; this result does not claim they were included in that run.
+The [repeat on the deployed runtime](data/container-compatibility-v2-20261211.json)
+at `5b022dd` passed 47 real-container tests, with five skipped, in 23.9 minutes.
+Its 37 completed temporary workspaces were archived and hashed individually;
+crash evidence and the exact regression procedure remain available separately.
 The later [AFL++ context regressions](data/afl-context-compatibility-20261211.json)
 passed on `f83815c` and `b3ab61d`, including the native selection path and actual
 exact-input worker. The latter run uses the implementation after replacement

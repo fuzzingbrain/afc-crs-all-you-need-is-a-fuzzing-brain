@@ -1,0 +1,279 @@
+{
+  "classification": "full real-container compatibility regression on unchanged public fixture projects",
+  "code_revision": "5b022dd33305e63ca9f241a27f97fecb884dd4f2",
+  "image": "sha256:1d072432aa48c7cc87bc3390b7bb53d86f93a970cae12dc3025044b61fbde63d",
+  "exit_code": 0,
+  "timed_out": false,
+  "elapsed_seconds": 1433.7107978719869,
+  "log": "/mnt/d/fbv3-research/ctxfuzz-20261210/full-container-regressions-v2/commands.log",
+  "log_sha256": "63e0e459e06e3b0ec5f48ce6ed33c324931414aaf78846ed27386b648d8fdefa",
+  "format": "fbv3-container-compatibility-v2",
+  "date": "2026-12-11",
+  "passed": 47,
+  "skipped": 5,
+  "deselected": 1675,
+  "archives": [
+    {
+      "nodeid": "tests/test_afl_business.py::test_real_afl_context_worker_replays_and_measures_its_generated_input",
+      "outcome": "passed",
+      "archive": "test_real_afl_context_worker_r0-e1ad188e.tar.gz",
+      "archive_sha256": "3b7ae1ebeca6c0b1a03ba45a4f14d624bcb6f0193cc7c5ed6474c774a9195526",
+      "archive_bytes": 76776740
+    },
+    {
+      "nodeid": "tests/test_afl_business.py::test_real_afl_executes_context_mutation_stage",
+      "outcome": "passed",
+      "archive": "test_real_afl_executes_context0-c315b8e9.tar.gz",
+      "archive_sha256": "90e0b88479bacf5f06c19b4922070aa1f2ebec420eeaa731158b36a0a16bc29e",
+      "archive_bytes": 10210494
+    },
+    {
+      "nodeid": "tests/test_afl_business.py::test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus[file_open]",
+      "outcome": "passed",
+      "archive": "test_real_afl_consumes_late_in0-0d0a07b0.tar.gz",
+      "archive_sha256": "3fd85d265ca82ad178ad7f6caf9ecf3f8c65374905a0be0bd170663a6f3db7e6",
+      "archive_bytes": 10247768
+    },
+    {
+      "nodeid": "tests/test_afl_business.py::test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus[peer_cursor]",
+      "outcome": "passed",
+      "archive": "test_real_afl_consumes_late_in1-ddeb13be.tar.gz",
+      "archive_sha256": "b2e418ddab02c27ba044ab4987362d1abff451655fe0474a2709deed7e34ec04",
+      "archive_bytes": 10278958
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_provider_refusal_stops_the_public_scan_without_fallback[codex]",
+      "outcome": "passed",
+      "archive": "test_provider_refusal_stops_th0-35615c47.tar.gz",
+      "archive_sha256": "16ab3de64e8b8f265967704299e87b06914758e3a7e49c8602c6881a95182707",
+      "archive_bytes": 14930917
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_provider_refusal_stops_the_public_scan_without_fallback[claude]",
+      "outcome": "passed",
+      "archive": "test_provider_refusal_stops_th1-06914784.tar.gz",
+      "archive_sha256": "49a488be904d82c2da60ed5bdaf13056e145fc0a79a1c3ece744c0496d2cc287",
+      "archive_bytes": 14930255
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_customer_can_stop_a_live_scan_and_continue_saved_work[cancel]",
+      "outcome": "passed",
+      "archive": "test_customer_can_stop_a_live_0-696786d1.tar.gz",
+      "archive_sha256": "f8b98a9c83b6dc8adec23c0af617ea9991a4e0052b0df47f6b5b8431c4341333",
+      "archive_bytes": 51631503
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_customer_can_stop_a_live_scan_and_continue_saved_work[recover]",
+      "outcome": "passed",
+      "archive": "test_customer_can_stop_a_live_1-3445781d.tar.gz",
+      "archive_sha256": "89c7fbc0ba8d8055ff6fc4cfcedb92b41922b2eb2cc43eb5c2038a8f2bcad9d8",
+      "archive_bytes": 51623727
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_customer_can_stop_a_live_scan_and_continue_saved_work[recover_legacy]",
+      "outcome": "passed",
+      "archive": "test_customer_can_stop_a_live_2-024c58f7.tar.gz",
+      "archive_sha256": "ff6c176e52d577af0283a474f7b949547664859d381c71cb4665f72943743f21",
+      "archive_bytes": 51627966
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_prebuilt_runtime_selection_survives_scan_and_resume[undefined-libfuzzer-__ubsan_handle_]",
+      "outcome": "passed",
+      "archive": "test_prebuilt_runtime_selectio0-f16d77c9.tar.gz",
+      "archive_sha256": "1f310c8b17bce7c66939670cb3ae03fc7795d833ecd9d46e0ffcf0e6457e481e",
+      "archive_bytes": 63756605
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_prebuilt_runtime_selection_survives_scan_and_resume[memory-libfuzzer-__msan_init]",
+      "outcome": "passed",
+      "archive": "test_prebuilt_runtime_selectio1-8dc5ed7a.tar.gz",
+      "archive_sha256": "544213c23aa8e1b494e2154407da8d668d2a8c5cef5be88f45af3fb6c5941d00",
+      "archive_bytes": 50894650
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_prebuilt_runtime_selection_survives_scan_and_resume[address-afl-__asan_init]",
+      "outcome": "passed",
+      "archive": "test_prebuilt_runtime_selectio2-5216d621.tar.gz",
+      "archive_sha256": "c8bd4029c8d667052e411d470c351a5c743e9632192561d1a2726bf327828e69",
+      "archive_bytes": 73976000
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_incompatible_runner_cannot_be_reported_as_a_successful_scan",
+      "outcome": "passed",
+      "archive": "test_incompatible_runner_canno0-66bd775c.tar.gz",
+      "archive_sha256": "ab1103245848a215d69152352a986e45427cc3cdffc5ce8119ccd375c6d47f44",
+      "archive_bytes": 29861955
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_continuation_keeps_the_original_image_when_its_tag_moves",
+      "outcome": "passed",
+      "archive": "test_continuation_keeps_the_or0-0554ddc3.tar.gz",
+      "archive_sha256": "1154aa1bcddd40fa66b3e3c0ef4d66ac136dcea859dc8b504505ce7e988f4922",
+      "archive_bytes": 51696883
+    },
+    {
+      "nodeid": "tests/test_business_acceptance.py::test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent",
+      "outcome": "passed",
+      "archive": "test_prebuilt_user_can_scan_mo0-010e1345.tar.gz",
+      "archive_sha256": "6c47882feffb2accb6eeac4dfd3a593a4a4dd22db3d8abb490f29ecd5b2343e0",
+      "archive_bytes": 122581971
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_the_projects_own_build_compiles_a_candidate_harness",
+      "outcome": "passed",
+      "archive": "test_the_projects_own_build_co0-e643db17.tar.gz",
+      "archive_sha256": "b23e2ff34e13a5ec0d3b9059ad0d6f70b2a1ef4719a9321824c69ffe4e26a758",
+      "archive_bytes": 4822438
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_source_integrator_build_smoke_and_single_input_tools",
+      "outcome": "passed",
+      "archive": "test_source_integrator_build_s0-c9496e89.tar.gz",
+      "archive_sha256": "8af92d7057a83f0862c1b93a33ceeff176bcbedd2dd9462937d455de41fd829c",
+      "archive_bytes": 13131459
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_small_profile_builds_and_runs_real_zlib",
+      "outcome": "passed",
+      "archive": "test_small_profile_builds_and_0-ff89df4b.tar.gz",
+      "archive_sha256": "84faae94eedaae641c648239bcb2ac4a4e28288c97de2830d69b4bcac193601c",
+      "archive_bytes": 4822483
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_real_coverage_requires_the_selected_zlib_entry_to_execute",
+      "outcome": "passed",
+      "archive": "test_real_coverage_requires_th0-134b14f1.tar.gz",
+      "archive_sha256": "2908982d45c62e0828e95f9ed8774ef26a13f4ed149f40597f405812c0a57c17",
+      "archive_bytes": 46778181
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_full_cache_filesystem_preserves_the_previous_real_coverage_profile",
+      "outcome": "passed",
+      "archive": "test_full_cache_filesystem_pre0-1d5cbc35.tar.gz",
+      "archive_sha256": "5d5c228bf54db8ecd6d56c01aa9ecf191445a00864d7bc0dc521aef925327f8c",
+      "archive_bytes": 46772067
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_large_late_corpus_input_opens_a_real_zlib_coverage_path",
+      "outcome": "passed",
+      "archive": "test_large_late_corpus_input_o0-380a0142.tar.gz",
+      "archive_sha256": "f66197cf6853546362e6adb2111a8f4f3075dcf60f969a7eb9ef7e6b58e015f7",
+      "archive_bytes": 93553658
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_continuation_retains_real_zlib_execution_without_old_corpus",
+      "outcome": "passed",
+      "archive": "test_continuation_retains_real0-29d77c61.tar.gz",
+      "archive_sha256": "96d86c83b94558282a089ceddd881f031ed9732af82517eb10f5b35cf52d3bd9",
+      "archive_bytes": 49201283
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_continued_zlib_replay_prioritizes_the_unfinished_input",
+      "outcome": "passed",
+      "archive": "test_continued_zlib_replay_pri0-2f53b0e1.tar.gz",
+      "archive_sha256": "457887d1adf78508faa9edec46b5435f4b76901614d530f5213d312f9dce60f1",
+      "archive_bytes": 49201357
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_real_standalone_build_distinguishes_failure_from_clean_execution",
+      "outcome": "passed",
+      "archive": "test_real_standalone_build_dis0-c96b4463.tar.gz",
+      "archive_sha256": "4bff8f85b9cbedd1a3950c9c1993fd7f6b387356e0873f3a3a1f1f6c922acd76",
+      "archive_bytes": 3582502
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_a_compile_error_keeps_the_line_numbers_the_agent_wrote",
+      "outcome": "passed",
+      "archive": "test_a_compile_error_keeps_the0-c3ae8b40.tar.gz",
+      "archive_sha256": "5ad82ceb104117eb45919c89836d47cc9834a33384a061c775bcb443055cff4a",
+      "archive_bytes": 2767019
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_an_overlay_the_build_ignores_is_not_a_success",
+      "outcome": "passed",
+      "archive": "test_an_overlay_the_build_igno0-996a592c.tar.gz",
+      "archive_sha256": "9b7a50c7960c80324899fa4353535671439fc3f566b2e30a24c6b3860d52fac0",
+      "archive_bytes": 4764419
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_the_workspace_container_runs_commands_and_stays_inside_the_workspace",
+      "outcome": "passed",
+      "archive": "test_the_workspace_container_r0-ccb880c0.tar.gz",
+      "archive_sha256": "c415b29ecc3fb174e3988ab3cd862b64185f9e93ca53e6e7c864550458ef3daa",
+      "archive_bytes": 1598
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder[libfuzzer]",
+      "outcome": "passed",
+      "archive": "test_reach_probe_uses_real_deb0-603d775a.tar.gz",
+      "archive_sha256": "1713fd4df12809c90e8477f3cc11abe14e676bf6307384312aa1467ae724d576",
+      "archive_bytes": 6889732
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder[afl]",
+      "outcome": "passed",
+      "archive": "test_reach_probe_uses_real_deb1-4d363cbc.tar.gz",
+      "archive_sha256": "aa11bf72d4dee5d546e64eda444e01d3983b31be21021c0552c59e3ab23dd5db",
+      "archive_bytes": 20551614
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_cancelling_a_source_build_preserves_its_log_and_removes_container",
+      "outcome": "passed",
+      "archive": "test_cancelling_a_source_build0-afff207a.tar.gz",
+      "archive_sha256": "652635b03ebd8a4f94f6c38f2045fa69b2ee148df607154a1bf70c3cbe2d1437",
+      "archive_bytes": 2766336
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_real_bind_mount_accepts_colons_commas_quotes_and_unicode",
+      "outcome": "passed",
+      "archive": "test_real_bind_mount_accepts_c0-cb350225.tar.gz",
+      "archive_sha256": "517b1892acf6a140ffcf1656b885c3eb4406076696467b07daf53f578bf7b9cb",
+      "archive_bytes": 1858
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_a_generated_input_is_produced_inside_the_container",
+      "outcome": "passed",
+      "archive": "test_a_generated_input_is_prod0-39c1e78d.tar.gz",
+      "archive_sha256": "070bff5c198868214c028a69248484939184d44a91f73a2d2dadd7ee1658b9c0",
+      "archive_bytes": 1688
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_the_runtime_bundle_runs_the_built_target",
+      "outcome": "passed",
+      "archive": "test_the_runtime_bundle_runs_t0-cd094e57.tar.gz",
+      "archive_sha256": "e1ed817fe4d89a5aa3dc8fde2d389c75bdb123b795296b0e5c8d3f8415213cc6",
+      "archive_bytes": 6882410
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_installation_smoke_checks_the_real_compiler_and_fuzzer",
+      "outcome": "passed",
+      "archive": "test_installation_smoke_checks0-1b59bed6.tar.gz",
+      "archive_sha256": "60b9e5930681c299fa39c8c86de5cfad9237b3dc9221aef07a0d871d4f9e480e",
+      "archive_bytes": 275
+    },
+    {
+      "nodeid": "tests/test_docker_integration.py::test_owned_container_cleanup_removes_only_its_anonymous_volumes",
+      "outcome": "passed",
+      "archive": "test_owned_container_cleanup_r0-7ff8eaab.tar.gz",
+      "archive_sha256": "5823807fa3e608fbbcfae73541bc9cbdf412f77a2f5756bb5b5eddef8e703636",
+      "archive_bytes": 603
+    },
+    {
+      "nodeid": "tests/test_real_image_transfer.py::test_offline_images_keep_the_real_recorded_execution_environment",
+      "outcome": "skipped",
+      "archive": "test_offline_images_keep_the_r0-b0c6f7d2.tar.gz",
+      "archive_sha256": "cd02d67027a862491602fa4985d7b99fa1ad26bb05bc99e6c8383739d773cb48",
+      "archive_bytes": 274
+    },
+    {
+      "nodeid": "tests/test_required_builds_business.py::test_real_coverage_compiler_error_repairs_the_recipe_and_keeps_all_builds",
+      "outcome": "passed",
+      "archive": "test_real_coverage_compiler_er0-9053ef50.tar.gz",
+      "archive_sha256": "597c9afc8811a8e5d5e87c06c17628217955b62fb33ff1ebb768f51c943e270c",
+      "archive_bytes": 126930364
+    }
+  ],
+  "archive_manifest_sha256": "ed7a1cd0d2a57c8e2600944c491c8315020208f87021a4d799e975a37a7e3dd0",
+  "experiment_sha256": "c19cdc203986c1b16375f161b92c0f1dd9b8ee13a1ad98697d54375e59937acc",
+  "archive_plugin_sha256": "0ee8ea7f0e2789c688adc86fab3bb09f6413ada6dc98b7abf195ae0e35991883"
+}
