@@ -290,6 +290,15 @@ branches from 1,231 to 1,254/3,080, and found no crash. Its report archive passe
 integrity verification. The branch increase includes ordinary fuzzing and the
 other submitted mutator; it is not attributed entirely to the repair.
 
+The [repeat after resume scheduling and witness checks](data/yyjson-writer-auto-repair-v2-20261211.json)
+at `32cdd6d` immediately reused the same four completed analyses and dispatched
+the repair. Both model sessions completed in a 619-second end-to-end run.
+The explicitly linked replacement made six changed, clean, independently
+witnessed executions, with three gains, 65 new ledger features, and one newly
+reached target line. Whole-run branch coverage ended at 1,256/3,080, with no
+crash. Different model trajectories and session counts prevent interpreting
+the shorter elapsed time as an isolated speedup.
+
 A [targeted caller/callee control](data/yyjson-nested-context-control-20261211.json)
 at `dd2ff51` gave Qwen an untaken expression in `f64_bin_to_dec_fast` and the
 unchanged writer harness. It retained the caller's formatting condition,
