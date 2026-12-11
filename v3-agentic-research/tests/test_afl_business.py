@@ -25,9 +25,12 @@ pytestmark = pytest.mark.docker
 def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_path, monkeypatch):
     from fbv3.directed.context import ContextStore, canonical, digest, file_digest
     from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.fuzz.isolated_coverage import IsolatedCoverage
+    from fbv3.locks import file_lock
     from fbv3.sandbox.image import ensure_image
     from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
     from fbv3.store import Store
+    from fbv3.tools import context_guidance
     image = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
     if not docker.image_exists(image):
         if os.environ.get("FBV3_TEST_IMAGE"):
@@ -60,7 +63,20 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
     worker._left = lambda: 100
     ws.start(ensure_image(), memory_mb=1024, cpus=1, pids=512)
     try:
-        parent = worker.measure(b"valid zlib input")
+        worker.measurement_ws = IsolatedCoverage.from_workspace(ws, memory_mb=768, cpus=1, pids=128)
+        # A corpus replay may hold this lock for minutes. Its private LLVM
+        # profile must not prevent the exact-input evidence needed by an agent.
+        with file_lock(ws.path("coverage/.fbv3-export.lock"), "real concurrent corpus export"):
+            parent = worker.measure(b"valid zlib input")
+            server = SimpleNamespace(CTX={"coverage_bin":"/ws/out/coverage/compress_fuzzer",
+                "context_coverage_image":worker.measurement_ws.image, "run_id":run_id,
+                "session_id":"coverage-tool", "probe_memory_mb":768, "probe_cpus":1, "probe_pids":128},
+                _ws_root=lambda:ws.root, _to_host=ws.to_host, _to_container=ws.to_container,
+                _tool_timeout=lambda seconds:seconds)
+            tool_seed = context_guidance.ensure_seed(server, evidence, b"tool-generated zlib input")
+            assert tool_seed["evidence"]["input_sha256"] == digest(b"tool-generated zlib input")
+            assert tool_seed["evidence"]["runner"]["image"] == worker.measurement_ws.image
+        assert parent["evidence"]["runner"]["image"] == worker.measurement_ws.image
         assert parent["evidence"]["input_sha256"] == digest(b"valid zlib input")
         filename, spans = next((name, lines) for name, lines in parent["evidence"]["lines"].items()
                                if name.endswith("compress.c") and lines)

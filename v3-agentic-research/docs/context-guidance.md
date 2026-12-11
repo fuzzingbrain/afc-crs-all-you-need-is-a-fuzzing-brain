@@ -46,7 +46,10 @@ inputs, witnessed native selections, and their available LLVM exports under
 while preserving the original evidence database.
 
 The worker uses bounded slices and aims for `directed.context_wall_share` of
-the directed stage's wall time (default `0.1`). Temporary measurement/replay failures retain their inputs
+the directed stage's wall time (default `0.1`). Exact-input LLVM replay uses one
+separately capped container per target, pinned to the running workspace image,
+so a long corpus export cannot consume the agent's measurement deadline. Its
+source and runtime mounts are read-only. Temporary measurement/replay failures retain their inputs
 and retry up to three times; they do not count as broken mutator code.
 `guidance_status` includes recent attempts and infrastructure failures.
 Mutator execution fixes Python's hash seed and records its interpreter version.

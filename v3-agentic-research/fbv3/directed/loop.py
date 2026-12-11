@@ -314,7 +314,9 @@ class DirectedRun:
             "poc_corpus": str(self._poc_corpus()),
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
-            **({"context_identity": self._context_guidance.store.identity} if self._context_guidance else {}),
+            **({"context_identity": self._context_guidance.store.identity,
+                "context_coverage_image": getattr(getattr(self._context_guidance, "measurement_ws", None), "image", "")}
+               if self._context_guidance else {}),
             **extra,
         }
 

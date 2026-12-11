@@ -52,7 +52,13 @@ def ensure_seed(server, store, data: bytes):
     manifest = json.loads((store.root / "manifest.json").read_text())
     if file_digest(server._to_host(binary)) != manifest["coverage_sha256"]:
         raise ValueError("coverage binary changed; restart guidance with its new identity")
-    measured, error = seed_coverage.measure(SessionWorkspace(), binary=binary,
+    workspace = SessionWorkspace()
+    if image := server.CTX.get("context_coverage_image"):
+        from fbv3.fuzz.isolated_coverage import IsolatedCoverage
+        workspace = IsolatedCoverage(workspace.root, image, server.CTX.get("run_id", ""),
+            int(server.CTX.get("probe_memory_mb", 1024)), float(server.CTX.get("probe_cpus", 1)),
+            int(server.CTX.get("probe_pids", 512)), server.CTX.get("session_id", ""))
+    measured, error = seed_coverage.measure(workspace, binary=binary,
         input_path=server._to_container(store.input_path(sha)), expected_input_sha256=sha,
         timeout_s=server._tool_timeout(40))
     if error:

@@ -45,6 +45,10 @@ class RuntimeGuidance:
             if self.store.restore_from(previous):
                 run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
         self.store.initialize(self.manifest)
+        from fbv3.fuzz.isolated_coverage import IsolatedCoverage
+        self.measurement_ws = IsolatedCoverage.from_workspace(self.ws,
+            memory_mb=run.task.limits.ws_memory_mb, cpus=run.task.limits.ws_cpus,
+            pids=run.task.limits.ws_pids)
         from fbv3.build.context_engine import available, afl_available
         self.native_available = available(self.ws.path("out/address") / run.lg.binary)
         self.afl_available = afl_available(self.ws.path("out/address"))
@@ -148,7 +152,7 @@ class RuntimeGuidance:
         binary = "/ws/out/coverage/" + self.run.lg.binary
         if file_digest(self.ws.to_host(binary)) != self.manifest["coverage_sha256"]:
             raise ValueError("coverage binary changed")
-        result, error = seed_coverage.measure(self.ws, binary=binary,
+        result, error = seed_coverage.measure(getattr(self, "measurement_ws", self.ws), binary=binary,
             input_path=self.ws.to_container(self.store.input_path(sha)), expected_input_sha256=sha,
             timeout_s=max(5, min(40, int(self._left()))))
         if error:

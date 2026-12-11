@@ -34,6 +34,26 @@ def test_single_input_evidence_preserves_branch_direction():
     assert not location_hit(first, {"file": "other.c", "line": 2})
 
 
+def test_exact_input_lane_does_not_wait_for_corpus_replay_but_serializes_itself(tmp_path):
+    from fbv3.fuzz import seed_coverage
+    from fbv3.fuzz.isolated_coverage import IsolatedCoverage
+    from fbv3.locks import file_lock
+    calls = []
+    def execute(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, measurement()["export"], b"")
+    ws = SimpleNamespace(root=tmp_path, coverage_lock_name=IsolatedCoverage.coverage_lock_name, exec=execute)
+    arguments = {"binary":"/ws/fuzz", "input_path":"/ws/input", "expected_input_sha256":digest(b"input")}
+    with file_lock(tmp_path / "coverage/.fbv3-export.lock", "corpus replay"):
+        result, error = seed_coverage.measure(ws, timeout_s=10, **arguments)
+    assert result["evidence"]["input_sha256"] == arguments["expected_input_sha256"] and not error
+    with file_lock(tmp_path / "coverage/.fbv3-seed-export.lock", "another exact-input replay"):
+        result, error = seed_coverage.measure(ws, timeout_s=1, **arguments)
+    assert not result and "lock" in error and len(calls) == 1
+    with pytest.raises(ValueError, match="image identity"):
+        IsolatedCoverage(tmp_path, "mutable-image:latest", "run", 768, 1, 128)
+
+
 def test_exact_input_measurement_rejects_changed_bytes_before_execution(tmp_path):
     from fbv3.fuzz.seed_coverage import measure
     (tmp_path / "coverage").mkdir()

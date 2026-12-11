@@ -66,7 +66,8 @@ def measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
         raise ValueError("single-input coverage requires its expected SHA-256")
     deadline = time.monotonic() + timeout_s
     try:
-        with file_lock(Path(ws.root) / "coverage/.fbv3-export.lock", "single-input coverage", wait_s=timeout_s):
+        lock = getattr(ws, "coverage_lock_name", ".fbv3-export.lock")
+        with file_lock(Path(ws.root) / "coverage" / lock, "single-input coverage", wait_s=timeout_s):
             remaining = int(deadline - time.monotonic())
             if remaining < 5:
                 return {}, "single-input coverage budget exhausted waiting for an export"
@@ -111,4 +112,6 @@ llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profi
     evidence.update(input_sha256=expected_input_sha256,
                     measured_at=time.time(), duration_s=round(time.monotonic() - started, 3),
                     export_sha256=hashlib.sha256(result.stdout).hexdigest())
+    if runner := getattr(ws, "coverage_runner", None):
+        evidence["runner"] = runner
     return {"evidence": evidence, "export": result.stdout}, ""
