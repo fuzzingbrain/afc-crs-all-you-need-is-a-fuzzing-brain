@@ -278,6 +278,17 @@ branches from 1,231 to 1,254/3,080, and found no crash. Its report archive passe
 integrity verification. The branch increase includes ordinary fuzzing and the
 other submitted mutator; it is not attributed entirely to the repair.
 
+A [targeted caller/callee control](data/yyjson-nested-context-control-20261211.json)
+at `dd2ff51` gave Qwen an untaken expression in `f64_bin_to_dec_fast` and the
+unchanged writer harness. It retained the caller's formatting condition,
+created a child context for the minimum-normal double boundary, and submitted
+a traced mutator. Independent execution changed the selected false-branch
+count from zero to two, added 16 measured features, and exited cleanly under
+ASan. A separate boundary-value input, measured only after the model session,
+also took that branch. The result demonstrates nested-context delivery on this
+real target; it does not measure blind discovery or the paper's full recursive
+orchestrator.
+
 A [source-call regression](data/yyjson-recursive-call-control-20261211.json)
 on that same retained yyjson tree and LLVM function index exposed two omitted
 direct recursive calls in `unsafe_yyjson_mut_equals`, at lines 3043 and 3058.

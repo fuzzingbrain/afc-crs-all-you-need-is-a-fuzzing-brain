@@ -1,0 +1,590 @@
+{
+  "classification": "real-model source-cited nested context delivery on unchanged yyjson; not blind discovery or a formal proof",
+  "code_revision": "dd2ff5188e13e8b86dc2b310c15a16e711aecf99",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "mut_write_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "coverage": {
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+      }
+    }
+  },
+  "initial_coverage": {
+    "functions_total": 579,
+    "functions_covered": 90,
+    "covered_names": [
+      "byte_copy_2",
+      "byte_copy_4",
+      "byte_copy_8",
+      "byte_move_16",
+      "char_is_ctn",
+      "char_is_exp",
+      "char_is_fp",
+      "char_is_nonzero",
+      "char_is_num",
+      "char_is_space",
+      "div_pow10",
+      "f64_bin_to_dec_fast",
+      "get_enc_table_with_flag",
+      "get_hex_table_with_flag",
+      "has_rflag",
+      "has_wflag",
+      "mut_write_root",
+      "mut_write_root_minify",
+      "pow10_table_get_sig",
+      "read_num",
+      "read_root_minify",
+      "size_align_up",
+      "size_is_pow2",
+      "u128_mul",
+      "u128_mul_add",
+      "u64_tz_bits",
+      "unsafe_yyjson_get_bool",
+      "unsafe_yyjson_get_len",
+      "unsafe_yyjson_get_next",
+      "unsafe_yyjson_get_str",
+      "unsafe_yyjson_get_subtype",
+      "unsafe_yyjson_get_tag",
+      "unsafe_yyjson_get_type",
+      "unsafe_yyjson_is_arr",
+      "unsafe_yyjson_is_ctn",
+      "unsafe_yyjson_is_obj",
+      "unsafe_yyjson_is_str_noesc",
+      "unsafe_yyjson_mut_obj_add",
+      "unsafe_yyjson_mut_str_alc",
+      "unsafe_yyjson_mut_strncpy",
+      "unsafe_yyjson_mut_val",
+      "unsafe_yyjson_set_bool",
+      "unsafe_yyjson_set_double",
+      "unsafe_yyjson_set_len",
+      "unsafe_yyjson_set_null",
+      "unsafe_yyjson_set_sint",
+      "unsafe_yyjson_set_strn",
+      "unsafe_yyjson_set_tag",
+      "unsafe_yyjson_set_uint",
+      "unsafe_yyjson_str_pool_grow",
+      "unsafe_yyjson_str_pool_release",
+      "unsafe_yyjson_val_pool_grow",
+      "unsafe_yyjson_val_pool_release",
+      "write_bool",
+      "write_f64_raw",
+      "write_f64_raw_fixed",
+      "write_null",
+      "write_num",
+      "write_str",
+      "write_str_noesc",
+      "write_u32_len_1_to_8",
+      "write_u32_len_4",
+      "write_u32_len_5_to_8",
+      "write_u32_len_8",
+      "write_u64",
+      "write_u64_len_1_to_16",
+      "write_u64_len_1_to_17",
+      "yyjson_doc_free",
+      "yyjson_doc_mut_copy",
+      "yyjson_mut_arr",
+      "yyjson_mut_arr_append",
+      "yyjson_mut_bool",
+      "yyjson_mut_doc_estimated_val_num",
+      "yyjson_mut_doc_free",
+      "yyjson_mut_doc_get_root",
+      "yyjson_mut_doc_new",
+      "yyjson_mut_doc_set_root",
+      "yyjson_mut_double",
+      "yyjson_mut_is_arr",
+      "yyjson_mut_is_obj",
+      "yyjson_mut_obj",
+      "yyjson_mut_obj_add_null",
+      "yyjson_mut_sint",
+      "yyjson_mut_strncpy",
+      "yyjson_mut_uint",
+      "yyjson_mut_write_ctx_get",
+      "yyjson_mut_write_ctx_set",
+      "yyjson_mut_write_opts",
+      "yyjson_read_opts",
+      "yyjson_val_mut_copy"
+    ],
+    "regions_total": 5342,
+    "regions_covered": 414,
+    "branches_total": 3080,
+    "branches_covered": 131,
+    "expanded_functions_measured": 579,
+    "expanded_regions_total": 7417,
+    "expanded_regions_covered": 452,
+    "expanded_branches_total": 3346,
+    "expanded_branches_covered": 133
+  },
+  "initial_input_sha256": "cdd9be449f81f42d9b746e3246b369de85b1ae7663d1ab5fc5bf5da8dedc93e9",
+  "session": {
+    "id": "43f02bfdb16d44a1b8cd05b7a504a89d",
+    "status": "completed",
+    "error": ""
+  },
+  "sessions": [
+    {
+      "id": "43f02bfdb16d44a1b8cd05b7a504a89d",
+      "scope": "directed",
+      "role": "breaker",
+      "backend": "local",
+      "subject": "yyjson_mut_write_opts/nested-caller-callee",
+      "status": "completed",
+      "turns": 19,
+      "duration_s": 143.28,
+      "error": "",
+      "usage": "{\"model\": \"qwen4-35b-a3b-q4_k_m\", \"base_url\": \"http://127.0.0.1:8080/v1\", \"completion_tokens\": 16429, \"prompt_tokens\": 482420, \"total_tokens\": 498849, \"local_completed_requests\": 19, \"local_request_seconds\": 129.5439970360021, \"local_first_token_requests\": 19, \"local_first_token_seconds\": 6.047260167077184, \"local_measured_output_tokens\": 16429, \"local_output_seconds\": 129.5439970360021, \"local_server_generation_tokens\": 16429, \"local_server_generation_seconds\": 123.48359699999997, \"local_server_prompt_tokens\": 22881, \"local_server_prompt_seconds\": 5.560043999999999}",
+      "session_dir": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-nested-context-control/run/lg/yyjson_mut_write_opts/sessions/breaker-43f02bfdb16d",
+      "created_at": 1796987883.4829314
+    }
+  ],
+  "contexts": [
+    {
+      "call_path": [
+        {
+          "file": "src/yyjson.c",
+          "line": 10453
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 10043
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 8434
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 8200
+        }
+      ],
+      "citations": [
+        "src/yyjson.c:8426-8434",
+        "src/yyjson.c:8151-8200"
+      ],
+      "condition": "write_num takes the fixed-point branch: (fmt >> (32 - YYJSON_WRITE_FP_PREC_BITS)) != 0, i.e. the write-flag word's top byte (harness data[2] shifted to bits 24-31) must be >= 0x10 so both the FP format field (fmt>>24 != 0, skipping the shortest-path branch at src/yyjson.c:8426) and the precision field (fmt>>28 != 0) are set; this routes the REAL value to write_f64_raw_fixed at src/yyjson.c:8434.",
+      "condition_status": "unproven",
+      "description": "Caller-level necessary condition: with the harness write-flag layout (data[2] placed at bits 24-31), write_num only calls write_f64_raw_fixed when data[2] >= 0x10. The measured seed sets data[2]=0x10, giving precision field = 1, and the gdb backtrace shows write_num (src/yyjson.c:8434) -> write_f64_raw_fixed (src/yyjson.c:8200) -> f64_bin_to_dec_fast (src/yyjson.c:7848). Inside write_f64_raw_fixed the value must also be finite, non-zero, normal (exp_raw != 0) and |val| < 1e21 to reach the f64_bin_to_dec_fast callsite at src/yyjson.c:8200.",
+      "kind": "key_condition",
+      "location": {
+        "file": "src/yyjson.c",
+        "line": 8200
+      },
+      "origin": {
+        "model_identity": {
+          "backend": "local",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "family": "qwen",
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "reasoning_format": "qwen",
+          "request_options": {
+            "chat_template_kwargs": {
+              "enable_thinking": true,
+              "preserve_thinking": true,
+              "reasoning_effort": "high"
+            }
+          },
+          "requested_model": "",
+          "server": {
+            "build_info": "b13112-0a59041a3",
+            "context_tokens": 131072,
+            "generation_defaults": {
+              "frequency_penalty": 0.0,
+              "min_p": 0.0,
+              "presence_penalty": 0.0,
+              "repeat_penalty": 1.0,
+              "seed": 4294967295,
+              "temperature": 1.0,
+              "top_k": 20,
+              "top_p": 0.949999988079071
+            },
+            "model_alias": "qwen4-35b-a3b-q4_k_m",
+            "model_ftype": "Q4_K - Medium",
+            "model_path": "/mnt/d/fbv3-models/Qwen4-35B-A3B-Q4_K_M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+            "total_slots": 1
+          }
+        },
+        "run_id": "e20685862d2a4493b5134ea49d75b1aa",
+        "session_id": "43f02bfdb16d44a1b8cd05b7a504a89d"
+      },
+      "parent_context_id": "",
+      "seed_sha256": "259f72c3e87af51ea0a035dd4b516a3f0e61d5d3144da7757573e133c07a28e9",
+      "vh_id": "",
+      "id": "559d408d34b58d65cf1fe96146d5ba09167bd5aeb60de9c5f8b4a3f538110a90"
+    },
+    {
+      "branch_goal": {
+        "end": [
+          7848,
+          45
+        ],
+        "expanded_file_id": 0,
+        "file_id": 0,
+        "function": "yyjson.c:f64_bin_to_dec_fast",
+        "side": "false",
+        "start": [
+          7848,
+          34
+        ]
+      },
+      "call_path": [
+        {
+          "file": "src/yyjson.c",
+          "line": 8200
+        },
+        {
+          "file": "src/yyjson.c",
+          "line": 7848
+        }
+      ],
+      "citations": [
+        "src/yyjson.c:7843-7852",
+        "src/yyjson.c:8164-8200"
+      ],
+      "condition": "f64_bin_to_dec_fast must be called with sig_raw == 0 and exp_raw == 1 (the double 2^-1022, IEEE-754 bits 0x0010000000000000): then the short-circuit first operand `sig_raw == 0` (src/yyjson.c:7848:18-30) is true and the second operand `exp_raw > 1` (src/yyjson.c:7848:34-45) evaluates on its previously untaken FALSE side. exp_raw == 0 cannot work: sig_raw==0&&exp_raw==0 returns \"0.0\" early (src/yyjson.c:8173) and sig_raw!=0&&exp_raw==0 takes the subnormal \"0.0\" branch (src/yyjson.c:8288); exp_raw >= 2 with sig_raw==0 takes the TRUE side (irregular).",
+      "condition_status": "unproven",
+      "description": "Callee prerequisite for the untaken false side at src/yyjson.c:7848:34-45 (`exp_raw > 1`). The only double satisfying it is 2^-1022 (minimum normal, exponent field 1, zero significand). The measured seed achieves this by making the body fail to parse (NUL bytes), so the harness falls back to build_fresh_doc, whose first appended element is get_double(body, bnum, 0) over the LE bytes 00 00 00 00 00 00 10 00; mutate_doc then appends the same value again. Measured coverage on seed 259f72c3... shows branch `exp_raw > 1` false_count = 2 (was 0) and true_count = 0, and the gdb probe confirms the call chain write_num:8434 -> write_f64_raw_fixed:8200 -> f64_bin_to_dec_fast:7848.",
+      "kind": "key_condition",
+      "location": {
+        "file": "src/yyjson.c",
+        "line": 7848
+      },
+      "origin": {
+        "model_identity": {
+          "backend": "local",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "family": "qwen",
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "reasoning_format": "qwen",
+          "request_options": {
+            "chat_template_kwargs": {
+              "enable_thinking": true,
+              "preserve_thinking": true,
+              "reasoning_effort": "high"
+            }
+          },
+          "requested_model": "",
+          "server": {
+            "build_info": "b13112-0a59041a3",
+            "context_tokens": 131072,
+            "generation_defaults": {
+              "frequency_penalty": 0.0,
+              "min_p": 0.0,
+              "presence_penalty": 0.0,
+              "repeat_penalty": 1.0,
+              "seed": 4294967295,
+              "temperature": 1.0,
+              "top_k": 20,
+              "top_p": 0.949999988079071
+            },
+            "model_alias": "qwen4-35b-a3b-q4_k_m",
+            "model_ftype": "Q4_K - Medium",
+            "model_path": "/mnt/d/fbv3-models/Qwen4-35B-A3B-Q4_K_M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+            "total_slots": 1
+          }
+        },
+        "run_id": "e20685862d2a4493b5134ea49d75b1aa",
+        "session_id": "43f02bfdb16d44a1b8cd05b7a504a89d"
+      },
+      "parent_context_id": "559d408d34b58d65cf1fe96146d5ba09167bd5aeb60de9c5f8b4a3f538110a90",
+      "seed_sha256": "259f72c3e87af51ea0a035dd4b516a3f0e61d5d3144da7757573e133c07a28e9",
+      "vh_id": "",
+      "id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a"
+    }
+  ],
+  "mutators": [
+    {
+      "id": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+      "body": {
+        "code": "import struct\n\ndef mutate(seed: bytes) -> bytes:\n    b = bytearray(seed)\n    # Keep the harness contract: 3-byte control header + JSON body.\n    if len(b) < 12:\n        b.extend(b'\\x00' * (12 - len(b)))\n    # data[2] -> write-flag bits 24-31: force FP format field nonzero and a\n    # nonzero precision field so write_num takes the fixed-point branch\n    # (fmt>>24 != 0 and fmt>>28 != 0) and calls write_f64_raw_fixed.\n    b[2] |= 0x10\n    # Body bytes 0..7 = little-endian IEEE-754 bits of 2^-1022\n    # (sig_raw = 0, exp_raw = 1). The leading NUL bytes also make the body\n    # fail to parse, so the harness uses build_fresh_doc, whose first\n    # appended element is get_double(body, bnum, 0) == 2^-1022; mutate_doc\n    # appends the same double again. write_f64_raw_fixed then reaches\n    # f64_bin_to_dec_fast, where `sig_raw == 0 && exp_raw > 1` evaluates\n    # `exp_raw > 1` on its false side.\n    b[3:11] = struct.pack('<Q', 0x0010000000000000)\n    return bytes(b)",
+        "dataflow_trace": [
+          {
+            "citation": "/ws/harness/mut_write_fuzzer.c:238",
+            "function": "LLVMFuzzerTestOneInput",
+            "source": "seed byte 2, OR'd with 0x10 so bits 24-31 of the write-flag word carry the FP format + precision fields",
+            "variable": "data[2] -> wflg"
+          },
+          {
+            "citation": "src/yyjson.c:8426-8434",
+            "function": "write_num",
+            "source": "flg = wflg; fmt>>24 != 0 skips the shortest path and fmt>>28 != 0 selects the fixed-point branch calling write_f64_raw_fixed",
+            "variable": "fmt"
+          },
+          {
+            "citation": "/ws/harness/mut_write_fuzzer.c:162-163",
+            "function": "build_fresh_doc",
+            "source": "get_double(b, bnum, 0) over body bytes 0..7 = struct.pack('<Q', 0x0010000000000000) = 2^-1022 (body has NUL bytes so parsing fails and this fallback runs)",
+            "variable": "d"
+          },
+          {
+            "citation": "src/yyjson.c:8156-8200",
+            "function": "write_f64_raw_fixed",
+            "source": "decoded from raw = 0x0010000000000000: sig_raw = raw & F64_SIG_MASK = 0, exp_raw = 1; value is finite, non-zero, normal and |val| < 1e21, so the f64_bin_to_dec_fast callsite runs",
+            "variable": "sig_raw, exp_raw"
+          },
+          {
+            "citation": "src/yyjson.c:7848",
+            "function": "f64_bin_to_dec_fast",
+            "source": "sig_raw == 0 is true, so the second operand exp_raw > 1 is evaluated and takes its false side (exp_raw == 1), making irregular false",
+            "variable": "irregular"
+          }
+        ],
+        "origin": {
+          "model_identity": {
+            "backend": "local",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "family": "qwen",
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "reasoning_format": "qwen",
+            "request_options": {
+              "chat_template_kwargs": {
+                "enable_thinking": true,
+                "preserve_thinking": true,
+                "reasoning_effort": "high"
+              }
+            },
+            "requested_model": "",
+            "server": {
+              "build_info": "b13112-0a59041a3",
+              "context_tokens": 131072,
+              "generation_defaults": {
+                "frequency_penalty": 0.0,
+                "min_p": 0.0,
+                "presence_penalty": 0.0,
+                "repeat_penalty": 1.0,
+                "seed": 4294967295,
+                "temperature": 1.0,
+                "top_k": 20,
+                "top_p": 0.949999988079071
+              },
+              "model_alias": "qwen4-35b-a3b-q4_k_m",
+              "model_ftype": "Q4_K - Medium",
+              "model_path": "/mnt/d/fbv3-models/Qwen4-35B-A3B-Q4_K_M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+              "total_slots": 1
+            }
+          },
+          "run_id": "e20685862d2a4493b5134ea49d75b1aa",
+          "session_id": "43f02bfdb16d44a1b8cd05b7a504a89d"
+        }
+      },
+      "status": "active",
+      "trials": 5,
+      "gains": 1,
+      "failures": 0,
+      "created": 1796988010.3005905
+    }
+  ],
+  "model_attempts": [
+    {
+      "mutator": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "parent": "cdd9be449f81f42d9b746e3246b369de85b1ae7663d1ab5fc5bf5da8dedc93e9",
+      "result": {
+        "child_sha256": "f4270f25ff15f539205f84f47175058c59a27dc674be0e67027f17cbcb226647",
+        "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+        "crash_class": "",
+        "execution_witness": "16697d976cb84fa85bae5198166c6cfaf6e997784bfeb889fa1fbcf2ba0e59be",
+        "exit_code": 0,
+        "new_features": 16,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 12
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "target_branch": {
+          "child_count": 2,
+          "goal": {
+            "end": [
+              7848,
+              45
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:f64_bin_to_dec_fast",
+            "side": "false",
+            "start": [
+              7848,
+              34
+            ]
+          },
+          "parent_count": 0
+        },
+        "target_branch_newly_taken": true,
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796988040.7359276
+    },
+    {
+      "mutator": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "parent": "a782315b559eb3f169f8de36baf6d274a238b84176a276ae6f2f20ade694015e",
+      "result": {
+        "child_sha256": "a782315b559eb3f169f8de36baf6d274a238b84176a276ae6f2f20ade694015e",
+        "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 17
+        },
+        "unchanged": true,
+        "vh_id": ""
+      },
+      "created": 1796988032.4142382
+    },
+    {
+      "mutator": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "parent": "a09104b42d3c68b9889ffb1c044d256e09d19c05380662eda2c53b60fd98ff0e",
+      "result": {
+        "child_sha256": "a09104b42d3c68b9889ffb1c044d256e09d19c05380662eda2c53b60fd98ff0e",
+        "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 15
+        },
+        "unchanged": true,
+        "vh_id": ""
+      },
+      "created": 1796988026.7174418
+    },
+    {
+      "mutator": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "parent": "493ddda1a6c37fdc7d49c5d8c42e6ab618e83e20233a7eab3ed2377bd3fc2e22",
+      "result": {
+        "child_sha256": "add3a7575822ddd1b2ca53ffca201723b69793e1f27ad14adcdda7e9ca282a93",
+        "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+        "crash_class": "",
+        "execution_witness": "1e751386c75453e19c7d3802c54b2851af4553184e7baae82f7f019015b5b49e",
+        "exit_code": 0,
+        "new_features": 0,
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 15
+        },
+        "sanitizer_runtime": {
+          "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+          "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+        },
+        "target_branch": {
+          "child_count": 2,
+          "goal": {
+            "end": [
+              7848,
+              45
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:f64_bin_to_dec_fast",
+            "side": "false",
+            "start": [
+              7848,
+              34
+            ]
+          },
+          "parent_count": 2
+        },
+        "target_branch_newly_taken": false,
+        "target_line_newly_reached": false,
+        "vh_id": ""
+      },
+      "created": 1796988020.9693675
+    },
+    {
+      "mutator": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "parent": "259f72c3e87af51ea0a035dd4b516a3f0e61d5d3144da7757573e133c07a28e9",
+      "result": {
+        "child_sha256": "259f72c3e87af51ea0a035dd4b516a3f0e61d5d3144da7757573e133c07a28e9",
+        "context_id": "1600c51651e160e0aaa3d8738e624446112b700f3e6e9161f367e3da8bd7cc5a",
+        "runner": {
+          "hash_randomization": 0,
+          "ok": true,
+          "python": "3.12.3",
+          "size": 15
+        },
+        "unchanged": true,
+        "vh_id": ""
+      },
+      "created": 1796988012.4588854
+    }
+  ],
+  "model_exact_branch_taken": true,
+  "model_nested_branch_taken": true,
+  "manual_control": {
+    "classification": "post-session independent boundary-value control; not model output",
+    "input_sha256": "6f31c593043a955837f02d776e3dcde8fcf90d5512e722ca889f1adaaec5f527",
+    "branch_records": [
+      {
+        "function": "yyjson.c:f64_bin_to_dec_fast",
+        "start": [
+          7848,
+          34
+        ],
+        "end": [
+          7848,
+          45
+        ],
+        "true_count": 0,
+        "false_count": 1
+      }
+    ],
+    "false_side_taken": true
+  },
+  "guidance": {
+    "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+    "seeds": 9,
+    "contexts": 2,
+    "mutators": 1,
+    "attempts": 5,
+    "features": 1804,
+    "exploration_attempts": 1,
+    "mutator_states": {
+      "active": 1
+    },
+    "gains": 1,
+    "infrastructure_errors": 0,
+    "retry_exhausted": 0,
+    "feature_summary_version": 2,
+    "included_inputs": 7,
+    "included_exports": 7,
+    "included_reach_witnesses": 1,
+    "included_execution_witnesses": 2,
+    "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+    "evidence": "results/context/yyjson_mut_write_opts",
+    "worker_seconds": 17.4,
+    "error": "",
+    "worker_wall_share": 0.5,
+    "measurement_errors": 0,
+    "measurement_retry_exhausted": 0,
+    "worker_stopped": true,
+    "engine_scheduling": "native_available",
+    "engine_selected_seeds": []
+  },
+  "crashes": [],
+  "archive_sha256": "7716d4a707e6799317ac8c2a5ec32e8f4744a344bcd12ba9f72657995f7459fb",
+  "archive_bytes": 19554159
+}
