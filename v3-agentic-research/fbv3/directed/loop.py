@@ -697,7 +697,10 @@ class DirectedRun:
         measured = {"functions_total": len(rows),
                     "functions_covered": sum(row.execution_count > 0 for row in rows),
                     "branches_total": sum(row.branches_total for row in rows),
-                    "branches_covered": sum(row.branches_covered for row in rows)}
+                    "branches_covered": sum(row.branches_covered for row in rows),
+                    "expanded_functions_measured": sum(row.expansions_measured for row in rows),
+                    "expanded_branches_total": sum(row.expanded_branches_total for row in rows),
+                    "expanded_branches_covered": sum(row.expanded_branches_covered for row in rows)}
         value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
                  "runtime_identity": self._runtime_identity,
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),

@@ -298,6 +298,9 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "functions_covered": covered,
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
+                "expanded_functions_measured":coverage.get("expanded_functions_measured"),
+                "expanded_branches_covered":coverage.get("expanded_branches_covered"),
+                "expanded_branches_total":coverage.get("expanded_branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
                 "context_guidance": item.get("context_guidance") or {},
                 "exploration": item.get("exploration") or {},
@@ -450,8 +453,11 @@ def render(value: dict) -> str:
               metric(t.get("corpus")), metric(t.get("exec_s"))] for t in value["targets"]], (22, 10, 13, 13, 8, 10)))
         lines.extend("Exploration " + _clean(t["name"]) + ": " + _clean(exploration_text(t))
                      for t in value["targets"] if exploration_text(t))
+        lines.extend("Expanded branches " + _clean(t["name"]) + ": "
+                     + f"{metric(t.get('expanded_branches_covered'))}/{metric(t.get('expanded_branches_total'))} taken."
+                     for t in value["targets"] if t.get("expanded_functions_measured") and t.get("expanded_branches_total"))
         if any(t.get("reused") for t in value["targets"]):
-            lines.append("Analysed includes completed work reused from the identical saved binary.")
+            lines.append("Analysed includes completed work reused from the compatible saved runtime.")
     if value["findings"]:
         lines.append(_table(("Finding", "Decision", "Title"),
             [[item["id"], item.get("decision") or item["status"], item["title"]]
@@ -486,7 +492,10 @@ def render_html(value: dict) -> str:
         + ('<br><small>' + text(exploration_text(t)) + '</small>' if exploration_text(t) else '')
         + f'</td><td>{text(analysis_counts(t)[0])} / {text(analysis_counts(t)[1])}'
         + (f'<br><small>{text(t["reused"])} reused</small>' if t.get("reused") else '') + '</td>'
-        f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
+        f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}'
+        + (f'<br><small>Expanded: {text(t.get("expanded_branches_covered"))} / {text(t.get("expanded_branches_total"))}</small>'
+           if t.get("expanded_functions_measured") and t.get("expanded_branches_total") else '')
+        + f'</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
     trends = ''.join(chart(target) for target in value["targets"])
     events = ''.join('<li><time>' + text(time.strftime('%H:%M:%S', time.localtime(e["at"]))) + '</time><span>' + text(e["text"]) + '</span></li>' for e in reversed(value["events"]))
     links = ''.join(f'<a href="{name}">{text({"summary.html":"Findings table", "report.html":"Detailed review", "report.md":"Markdown report", "result.json":"Result JSON"}[name])}</a>' for name in value["reports"])
@@ -536,7 +545,7 @@ def render_html(value: dict) -> str:
         + f'<div class="cards">{cards}</div><p class="links">{links}</p>'
         + ui.entry_selection(value.get("entry_plan") or {})
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
-        + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Branches taken</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
+        + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Function-body branches</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
         + (targets or '<tr><td colspan="6">The first target is being prepared.</td></tr>') + '</tbody></table></div>'
         + ('<section><h2>Recent coverage</h2><p class="muted">Recorded samples from the target. A flat line means this metric has not increased in the displayed window.</p><div class="coverage-trends">' + trends + '</div></section>' if trends else '')
         + findings

@@ -130,7 +130,8 @@ def test_latest_llvm_measurement_is_not_hidden_by_a_stale_sampler(tmp_path, cove
     try:
         store.add_coverage("parser", 10, corpus=12, functions_covered=5)
         current = {"functions_covered": covered, "functions_total": 11,
-                   "branches_covered": 19, "branches_total": 40}
+                   "branches_covered": 19, "branches_total": 40,
+                   "expanded_functions_measured":11, "expanded_branches_covered":3, "expanded_branches_total":12}
         item = {"lg": "parser", "coverage_initial": {"functions_covered": 3},
                 "coverage_current": current}
         store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
@@ -138,6 +139,9 @@ def test_latest_llvm_measurement_is_not_hidden_by_a_stale_sampler(tmp_path, cove
         target = progress.snapshot(root)["targets"][0]
         assert target["functions_covered"] == covered
         assert target["functions_total"] == 11 and target["branches_covered"] == 19
+        assert target["expanded_branches_covered"] == 3
+        assert "Expanded branches parser: 3/12 taken." in progress.render(progress.snapshot(root))
+        assert "Expanded: 3 / 12" in progress.render_html(progress.snapshot(root))
         assert target["corpus"] == 12 and target["history"][-1]["functions_covered"] == 5
         item["coverage_final"] = {**current, "functions_covered": 9}
         store._x("UPDATE run_metadata SET value=? WHERE key='progress:lg:parser'", (json.dumps(item),))
