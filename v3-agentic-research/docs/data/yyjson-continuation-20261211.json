@@ -1805,5 +1805,167 @@
       ]
     },
     "original_database_unchanged": true
+  },
+  "exact_branch_mutation_control": {
+    "classification": "targeted exact-branch guidance on unchanged yyjson, not a vulnerability discovery",
+    "code_revision": "92212bbddc81d67adaaec2bdeaf83dcf46e2caa7",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "9f2e33d4f420d5058729aeb007071a5a1a0cc9e26c286c6f1efad26b490c08ea",
+      "code_revision": "92212bbddc81d67adaaec2bdeaf83dcf46e2caa7",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runner_image": "fbv3-evidence@sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "runtime": {
+      "format": "fbv3-target-runtime-v1",
+      "binary": "read_fuzzer",
+      "builds": {
+        "address": {
+          "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+          "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+        },
+        "coverage": {
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+          "runtime_sha256": "6f084383ae9c0bc4f0ca8951456602e2fa3358511361ea423388f5e149883ccf"
+        }
+      }
+    },
+    "context": {
+      "ok": true,
+      "context_id": "5d99d8234ade607551aa42079e7ed7e64c8d96b1ad910107c35a29db97ec68be",
+      "target_line_reached": true,
+      "condition_status": "unproven",
+      "target_branch": {
+        "goal": {
+          "function": "yyjson.c:read_num_hex",
+          "start": [
+            3345,
+            28
+          ],
+          "end": [
+            3345,
+            39
+          ],
+          "side": "true",
+          "file_id": 0,
+          "expanded_file_id": 0
+        },
+        "true_count": 0,
+        "false_count": 3,
+        "count": 0,
+        "taken": false
+      }
+    },
+    "mutator": {
+      "ok": true,
+      "mutator_id": "5c3a04cd0e060501ff95d2833dff8cc1ca25cf6038fc592ceee2a40e9093e587",
+      "status": "pending",
+      "note": "The runtime worker will execute and assess it against real seeds."
+    },
+    "result": {
+      "context_id": "5d99d8234ade607551aa42079e7ed7e64c8d96b1ad910107c35a29db97ec68be",
+      "vh_id": "",
+      "runner": {
+        "ok": true,
+        "size": 77,
+        "python": "3.12.3",
+        "hash_randomization": 0
+      },
+      "child_sha256": "1798ad8f1b823c6c7c14fce6fba56bec9cdb95ab634bbb42270d9cc186f84694",
+      "sanitizer_runtime": {
+        "binary_sha256": "b966934ea3520d4f95001330176a7ea96c159ea961b6673129851c0882bc26b8",
+        "runtime_sha256": "b8ba3909bbae3a49ef08d0d4e8b154fe54939991fe4d2063e7499afe610f0107"
+      },
+      "exit_code": 0,
+      "crash_class": "",
+      "new_features": 6,
+      "target_line_newly_reached": false,
+      "target_branch": {
+        "goal": {
+          "function": "yyjson.c:read_num_hex",
+          "start": [
+            3345,
+            28
+          ],
+          "end": [
+            3345,
+            39
+          ],
+          "side": "true",
+          "file_id": 0,
+          "expanded_file_id": 0
+        },
+        "parent_count": 0,
+        "child_count": 1
+      },
+      "target_branch_newly_taken": true
+    },
+    "published": {
+      "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+      "seeds": 2,
+      "contexts": 1,
+      "mutators": 1,
+      "attempts": 1,
+      "features": 477,
+      "exploration_attempts": 0,
+      "mutator_states": {
+        "active": 1
+      },
+      "gains": 1,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2,
+      "included_inputs": 2,
+      "included_exports": 2,
+      "included_reach_witnesses": 0,
+      "export_scope": "context evidence seeds, exploration attempts, attempted mutations and witnessed engine selections",
+      "evidence": "results/context/yyjson_read_opts",
+      "worker_seconds": 0.0,
+      "error": "",
+      "worker_wall_share": 0.1,
+      "measurement_errors": 0,
+      "measurement_retry_exhausted": 0,
+      "worker_stopped": true,
+      "engine_scheduling": "native_available",
+      "engine_selected_seeds": []
+    },
+    "restored": {
+      "identity": "154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569",
+      "seeds": 2,
+      "contexts": 1,
+      "mutators": 1,
+      "attempts": 1,
+      "features": 477,
+      "exploration_attempts": 0,
+      "mutator_states": {
+        "active": 1
+      },
+      "gains": 1,
+      "infrastructure_errors": 0,
+      "retry_exhausted": 0,
+      "feature_summary_version": 2
+    },
+    "original_result_sha256": "af3e7ed3ce55e1ba725d02135c16755d996620facc9fe76bc5a7ff6eca289ca9",
+    "archive_sha256": "bc155f6eb8167b83ffb16ed9660ced3846957233030c288274b1c3389fb3b8f1",
+    "archive_bytes": 21274082
   }
 }

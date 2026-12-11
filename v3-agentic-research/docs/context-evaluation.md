@@ -156,6 +156,15 @@ macro-expanded branch records at 63 source locations. These are targeted
 evidence regressions, not additional discoveries; their inputs and results are
 included in the continuation data.
 
+A later exact-branch control changed the sign of one hexadecimal number in
+that retained input. The actual mutation worker replayed the unchanged ASan
+and LLVM binaries: the selected `*cur == '+'` direction changed from zero to
+one execution while its source line was already covered. The context ledger
+recorded six additional measured features, no crash, and the exact parent and
+child branch counts. Publication and restoration independently rechecked those
+counts against the retained exports. This is a targeted branch-feedback test,
+not a vulnerability discovery.
+
 The retained context submission now passes with checked harness citations and
 source locations. Its measured input also remains eligible for native engine
 scheduling when deliberately omitted from the recent-seed window. A separate
