@@ -504,10 +504,10 @@ def guidance_status() -> dict:
 
 
 @recorded
-def query_call_graph(function: str, source_file: str = "", depth: int = 2) -> dict:
-    """Explore source-cited candidate calls among indexed functions. Runtime reachability is reported separately."""
+def query_call_graph(function: str, source_file: str = "", depth: int = 2, direction: str = "callees") -> dict:
+    """Explore source-cited candidate callees, callers, or both among indexed functions. Runtime reachability is reported separately."""
     from fbv3.tools import context_guidance
-    return context_guidance.query_call_graph(sys.modules[__name__], function, source_file, depth)
+    return context_guidance.query_call_graph(sys.modules[__name__], function, source_file, depth, direction)
 
 
 @recorded

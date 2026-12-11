@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import re
 from collections import deque
 from pathlib import Path
 
@@ -162,52 +161,51 @@ def guidance_status(server):
         for row in store.mutators(include_paused=True)[:20]]}
 
 
-def query_call_graph(server, function, source_file="", depth=2):
-    from fbv3.fuzz.coverage import load_index, function_aliases
+def query_call_graph(server, function, source_file="", depth=2, direction="callees"):
+    from fbv3.fuzz.coverage import load_index
+    from fbv3.fuzz.source_calls import SourceCalls, identity
+    if direction not in ("callees", "callers", "both"):
+        raise ValueError("direction must be callees, callers, or both")
     rows = load_index(Path(server.CTX["function_index"]))
-    aliases = {}
-    for row in rows:
-        for alias in function_aliases(row.name) | {row.name}:
-            aliases.setdefault(alias, []).append(row)
-    roots = [row for row in aliases.get(function, []) if not source_file or
-             seed_coverage.source_name(row.file) == seed_coverage.source_name(source_file)]
+    def read_source(filename, limit):
+        with server._to_host(filename).open("rb") as stream:
+            return stream.read(limit)
+    graph = SourceCalls(rows, read_source)
+    roots = [graph.rows[key] for key in graph.aliases.get(function, []) if not source_file or
+             seed_coverage.source_name(key[1]) == seed_coverage.source_name(source_file)]
     if len(roots) != 1:
         return {"ok": False, "error": "select one indexed function using its full name and source_file",
                 "candidates": [{"name": r.name, "file": r.file, "line": r.start_line} for r in roots[:20]]}
-    pending, seen, nodes, edges = deque([(roots[0], 0)]), set(), [], []
-    truncated = False
-    call = re.compile(r"\b([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*\(")
     maximum = max(0, min(4, int(depth)))
+    if maximum and direction in ("callers", "both"):
+        graph.scan_all()
+    pending, seen, nodes, edges, edge_ids = deque([(identity(roots[0]), 0)]), set(), [], [], set()
+    truncated = False
     while pending and len(nodes) < 64:
-        row, level = pending.popleft()
-        key = (row.name, row.file, row.start_line)
+        key, level = pending.popleft()
         if key in seen:
             continue
         seen.add(key)
+        row = graph.rows[key]
         nodes.append({"name": row.name, "file": row.file, "line": row.start_line,
                       "executed": row.execution_count > 0})
         if level >= maximum:
             continue
-        body = server._read_lines(row.file, row.start_line, min(row.end_line, row.start_line + 4095))
-        truncated |= row.end_line > row.start_line + 4095
-        for match in call.finditer(body):
-            for target in aliases.get(match.group(1), []):
-                dest = (target.name, target.file, target.start_line)
-                if dest == key:
-                    continue
-                edge = {"caller": list(key), "callee": list(dest),
-                        "callsite": f"{row.file}:{row.start_line + body.count(chr(10), 0, match.start())}"}
-                if edge not in edges:
-                    if len(edges) >= 128:
-                        truncated = True
-                        break
-                    edges.append(edge)
-                    pending.append((target, level + 1))
+        for edge, neighbor in graph.neighbors(key, direction):
+            if edge in edge_ids:
+                continue
             if len(edges) >= 128:
                 truncated = True
                 break
+            edge_ids.add(edge)
+            caller, callee, line = edge
+            edges.append({"caller": list(caller), "callee": list(callee), "callsite": f"{caller[1]}:{line}"})
+            pending.append((neighbor, level + 1))
         if len(edges) >= 128:
             break
-    return {"ok": True, "source": "source_call_candidates", "nodes": nodes, "edges": edges[:128],
-            "truncated": truncated or bool(pending),
+    return {"ok": True, "source": "source_call_candidates", "direction": direction,
+            "nodes": nodes, "edges": edges, "scanned_functions": len(graph.scanned),
+            "indexed_functions": len(graph.rows), "source_bytes": graph.bytes_read,
+            "unavailable_files": sorted(graph.unavailable_files)[:16],
+            "truncated": truncated or graph.truncated or bool(pending),
             "note": "Source matches are candidate edges; use reach_probe for a witnessed runtime call path."}

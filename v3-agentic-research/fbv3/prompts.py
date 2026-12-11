@@ -680,6 +680,7 @@ Query target="file:line" for exact nearby branch evidence; each seed also gives
 the path to its complete compressed LLVM export.
 Use query_call_graph, the source, and reach_probe to identify the actual condition blocking the
 target. Distinguish reaching a line from satisfying the vulnerability condition.
+Use direction="callers" to trace a deep target back toward a reached entry.
 Submit a source-cited context with submit_context, then trace the controlling
 bytes from the harness to that condition and submit_mutator with
 def mutate(seed: bytes) -> bytes. Preserve the valid surrounding input format.

@@ -584,13 +584,21 @@ def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
     write_index([FunctionRow("parse", "/src/a.c", 1, 3, 1),
                  FunctionRow("parse", "/src/b.c", 8, 9, 0),
                  FunctionRow("consume", "/src/a.c", 5, 6, 1)], index)
+    (tmp_path / "a.c").write_text("int parse() {\n consume();\n}\n\nint consume() {\n}\n")
+    (tmp_path / "b.c").write_text("\n" * 7 + "int parse() {\n}\n")
     server = SimpleNamespace(CTX={"function_index": str(index)},
-        _read_lines=lambda file, start, end: "int parse() {\n consume();\n}" if start == 1 else "")
+        _to_host=lambda file: tmp_path / Path(file).name)
     assert not api.query_call_graph(server, "parse")["ok"]
     value = api.query_call_graph(server, "parse", "a.c")
     assert value["ok"] and value["source"] == "source_call_candidates"
     assert any(edge["callsite"] == "/src/a.c:2" and edge["callee"][0] == "consume" for edge in value["edges"])
     assert not api.query_call_graph(server, "parse", "a.c", depth=0)["edges"]
+    reverse = api.query_call_graph(server, "consume", "a.c", direction="callers")
+    assert reverse["edges"] == [{"caller": ["parse", "/src/a.c", 1],
+                                  "callee": ["consume", "/src/a.c", 5], "callsite": "/src/a.c:2"}]
+    assert reverse["scanned_functions"] == 3 and not reverse["truncated"]
+    with pytest.raises(ValueError, match="direction"):
+        api.query_call_graph(server, "consume", direction="invalid")
 
 
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("cc"), reason="needs Linux C compiler")
