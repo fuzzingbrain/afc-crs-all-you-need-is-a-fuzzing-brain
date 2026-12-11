@@ -16,7 +16,7 @@ from contextlib import contextmanager, closing
 import time
 from pathlib import Path
 
-from fbv3.files import atomic_text
+from fbv3.files import atomic_text, atomic_create_text
 from fbv3.fuzz.seed_coverage import location_hit
 
 MAX_INPUT = 8 * 1024 * 1024
@@ -364,6 +364,39 @@ class ContextStore:
             rows = db.execute("SELECT * FROM mutators" + ("" if include_paused else " WHERE status IN ('pending','active')")
                               + " ORDER BY trials,gains DESC,created").fetchall()
         return [{**dict(row), "body": json.loads(row["body"])} for row in rows]
+
+    def mutator(self, key: str) -> dict:
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise ValueError("expected a full mutator identity")
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM mutators WHERE id=?", (key,)).fetchone()
+        if row is None:
+            raise ValueError("unknown mutator")
+        body = json.loads(row["body"])
+        if digest((row["context_id"] + "\0" + canonical(body)).encode()) != key:
+            raise ValueError("saved context mutator was modified")
+        return {**dict(row), "body":body}
+
+    def mutator_script(self, key: str) -> Path:
+        """Materialize exactly the code identified by the immutable ledger row."""
+        code = self.mutator(key)["body"]["code"]
+        if not isinstance(code, str):
+            raise ValueError("saved context mutator code must be text")
+        directory = self.root / "scripts"
+        if directory.is_symlink() or not directory.resolve().is_relative_to(self.root):
+            raise ValueError("context mutator script directory leaves its evidence store")
+        directory.mkdir(exist_ok=True)
+        path = directory / (key + ".py")
+        if path.is_symlink():
+            raise ValueError("saved context mutator script must not be a symbolic link")
+        if not path.exists():
+            try:
+                atomic_create_text(path, code)
+            except FileExistsError:
+                pass
+        if path.is_symlink() or path.read_bytes() != code.encode("utf-8"):
+            raise ValueError("saved context mutator script differs from its recorded code")
+        return path
 
     def attempted(self, mutator: str, parent: str) -> bool:
         with self.connect() as db:

@@ -234,16 +234,13 @@ class RuntimeGuidance:
 
     def _execute(self, mutator, context, parent):
         from fbv3.tools.container.mutator_runner import validate_code
+        mutator = self.store.mutator(mutator["id"])
         result = {"context_id": mutator["context_id"], "vh_id": context.get("vh_id", "")}
         try:
             validate_code(mutator["body"]["code"])
         except (ValueError, SyntaxError) as exc:
             return {**result, "error": str(exc), "error_kind": "mutator"}
-        scripts = self.store.root / "scripts"
-        scripts.mkdir(exist_ok=True)
-        script = scripts / (mutator["id"] + ".py")
-        if not script.exists():
-            atomic_text(script, mutator["body"]["code"])
+        script = self.store.mutator_script(mutator["id"])
         work = self.ws.path("coverage") / ("mutation-" + uuid.uuid4().hex)
         work.mkdir()
         output = work / "output.bin"

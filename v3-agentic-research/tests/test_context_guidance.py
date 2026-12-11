@@ -751,6 +751,35 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     assert store.summary()["infrastructure_errors"] == 1 and store.summary()["attempts"] == 0
 
 
+def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp_path):
+    from fbv3.directed.guidance import RuntimeGuidance
+    manifest = {'binary':'mutator-script-identity'}
+    store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
+    store.initialize(manifest)
+    parent = store.add_seed(b'input',measurement())
+    context = store.add_context({'location':{'file':'a.c','line':2}})
+    code = "def mutate(seed): return seed + b'!'\n"
+    key = store.add_mutator(context,{'code':code})
+    script = store.mutator_script(key)
+    assert script.read_text() == code and store.mutator_script(key) == script
+    worker = RuntimeGuidance.__new__(RuntimeGuidance)
+    worker.store = store
+    worker.ws = SimpleNamespace(exec=lambda *args,**kw:pytest.fail('changed code executed'))
+    script.write_text("def mutate(seed): return b'changed'\n")
+    with pytest.raises(ValueError,match='differs from its recorded code'):
+        worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
+    script.unlink()
+    script.symlink_to(tmp_path/'outside.py')
+    with pytest.raises(ValueError,match='symbolic link'):
+        store.mutator_script(key)
+    script.unlink()
+    assert store.mutator_script(key).read_text() == code
+    with store.connect() as db:
+        db.execute('UPDATE mutators SET body=? WHERE id=?',(canonical({'code':'changed'}),key))
+    with pytest.raises(ValueError,match='mutator was modified'):
+        store.mutator(key)
+
+
 @pytest.mark.parametrize("code,stderr,phase", [
     (124, b"[timeout]", "sanitizer_replay"),
     (127, b"command not found", "sanitizer_replay"),
