@@ -56,15 +56,16 @@ def _source_tree_items(source: Path, *, deadline=None, stopped=None):
             remaining_timeout(1, deadline, stopped)
             path = Path(parent) / name
             relative = path.relative_to(root).as_posix()
-            if path.is_symlink():
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
                 item = (relative, "symlink", str(path.readlink()))
-            elif path.is_file():
+            elif stat.S_ISREG(mode):
                 content = hashlib.sha256()
                 with path.open("rb") as stream:
                     while chunk := stream.read(1024 * 1024):
                         remaining_timeout(1, deadline, stopped)
                         content.update(chunk)
-                item = (relative, "file", bool(path.stat().st_mode & stat.S_IXUSR), content.hexdigest())
+                item = (relative, "file", bool(mode & stat.S_IXUSR), content.hexdigest())
             else:
                 item = (relative, "directory")
             yield item
