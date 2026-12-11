@@ -21,7 +21,7 @@ def _clean_attempt(attempt: dict, expected_exit_codes) -> bool:
     code = attempt.get("exit_code")
     return (type(code) is int and code in expected_exit_codes and not attempt.get("crash_class")
             and not attempt.get("matched") and not attempt.get("incomplete_reason")
-            and attempt.get("phase") not in ("input", "build")
+            and attempt.get("phase") == "run"
             and not failure_reason(attempt.get("output_tail") or "", code))
 
 
@@ -127,6 +127,9 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", budget: 
         result["candidate_passes"] = len(result["attempts"]) == attempts and all(item["clean"] for item in result["attempts"])
         result["reason"] = ("The original fault reproduced; every fresh patched production run completed cleanly."
                             if result["candidate_passes"] else "The proposed patch did not produce clean repeated production runs.")
+        if any(item.get("phase") in (None, "", "unknown") for item in result["attempts"]):
+            result["reason"] = ("The patched reproduction has no confirmed execution-phase evidence. "
+                                "Recreate and independently review a build.sh/run.sh production reproducer first.")
         return result
     except Exception as exc:
         result["error"] = str(exc)

@@ -300,7 +300,9 @@ Other crash types retain their exact fault-location and stable-frame checks.
 `verify-fix` first rebuilds the original source and requires the independently
 reviewed production reproducer to match its saved fault. It applies the supplied
 Git patch to a separate source copy, then requires three fresh production builds
-and runs to finish without a sanitizer fault. Use `--expected-exit-code N` when
+and runs to finish without a sanitizer fault. Each run must reach its recorded
+execution phase; recreate legacy one-script reproducers before verifying fixes.
+Use `--expected-exit-code N` when
 the documented behavior is to reject the input with a nonzero status. The command
 retains the patch, exact source, build directories, complete logs and a JSON
 result. `disclosure --verification DIR` checks that the original source, input,

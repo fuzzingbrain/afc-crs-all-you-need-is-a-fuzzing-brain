@@ -10,7 +10,7 @@ from test_replay import saved_report
 PATCH = "--- a/parse.c\n+++ b/parse.c\n@@ -1 +1 @@\n-/* unchanged source */\n+/* candidate fix */\n"
 
 
-def setup_report(tmp_path, monkeypatch, *, reviewed=True, baseline=True, patched_code=0, crash_class="", incomplete=""):
+def setup_report(tmp_path, monkeypatch, *, reviewed=True, baseline=True, patched_code=0, crash_class="", incomplete="", phase="run"):
     root, finding, image = saved_report(tmp_path)
     record = replay._read(finding / "triage.json")
     record["production_verified"] = reviewed
@@ -28,6 +28,7 @@ def setup_report(tmp_path, monkeypatch, *, reviewed=True, baseline=True, patched
         original = text == "/* unchanged source */\n"
         assert original or text == "/* candidate fix */\n"
         return {"matched": original and baseline, "exit_code": 1 if original else patched_code,
+                "phase": "run" if original else phase,
                 "crash_class": "heap-buffer-overflow" if original else crash_class,
                 "incomplete_reason": "" if original else incomplete}
     monkeypatch.setattr(triage, "run_reproducer", run)
@@ -71,6 +72,16 @@ def test_incomplete_patched_replay_cannot_count_as_a_clean_fix(tmp_path, monkeyp
     result = verify_fix.verify_fix(root, patch, expected_exit_codes=(code,), output=tmp_path / "out")
     assert not result["candidate_passes"] and len(calls) == 2
     assert not result["attempts"][0]["clean"]
+
+
+@pytest.mark.parametrize("phase", [None, "", "unknown", "input", "build"])
+def test_fix_requires_evidence_that_the_patched_program_was_executed(tmp_path, monkeypatch, phase):
+    root, patch, calls = setup_report(tmp_path, monkeypatch, phase=phase)
+    result = verify_fix.verify_fix(root, patch, output=tmp_path / "out")
+    assert not result["candidate_passes"] and len(calls) == 2
+    assert not result["attempts"][0]["clean"]
+    if phase in (None, "", "unknown"):
+        assert "execution-phase evidence" in result["reason"]
 
 
 def test_attaching_fix_evidence_rechecks_incomplete_attempts(tmp_path, monkeypatch):
