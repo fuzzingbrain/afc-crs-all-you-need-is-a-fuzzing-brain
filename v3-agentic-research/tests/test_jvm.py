@@ -53,6 +53,33 @@ def test_jvm_retains_resource_inputs_without_promoting_them(tmp_path):
     assert all("reportable" not in item for item in saved)
 
 
+def test_jvm_low_score_is_closed_without_spending_a_verifier_session(tmp_path):
+    from fbv3.config import Task
+    from fbv3.jvm.runner import Campaign
+    from fbv3.store import Store
+    campaign = Campaign.__new__(Campaign)
+    campaign.task = Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": []})
+    campaign.store = Store(tmp_path)
+    try:
+        campaign.store.start_run("test", campaign.task.to_dict())
+        vid = campaign.store.create_vh("jvm", function_name="org.example.Parser.read", finder_score=.25)
+        campaign.verify_hypothesis(vid, {"finder_score": .25}, {}, 0)
+        assert campaign.store.vhs("jvm")[0]["status"] == "rejected"
+        assert not campaign.store.sessions()
+    finally:
+        campaign.store.close()
+
+
+def test_jvm_analysis_prioritizes_selected_and_reached_methods():
+    from fbv3.jvm.runner import rank_methods
+    rows = [{"name": name, "covered": covered, "file": name.split(".")[1] + ".java", "line": 1}
+            for name, covered in (("p.Other.unreached()V", False), ("p.Parser.helper()V", False),
+                                  ("p.Parser.read([B)V", True), ("p.Parser.selected()V", False))]
+    ordered = rank_methods(rows, ["p.Parser.selected"])
+    assert [r["name"] for r in ordered] == ["p.Parser.selected()V", "p.Parser.read([B)V",
+        "p.Parser.helper()V", "p.Other.unreached()V"]
+
+
 def test_jvm_fault_uses_deepest_cause_and_ignores_driver():
     output = '''== Java Exception: java.lang.RuntimeException: wrapper
  at fuzz.ParserFuzzer.fuzzerTestOneInput(ParserFuzzer.java:8)

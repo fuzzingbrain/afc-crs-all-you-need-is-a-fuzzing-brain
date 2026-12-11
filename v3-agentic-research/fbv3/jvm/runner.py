@@ -30,6 +30,16 @@ class _StagesComplete(Exception):
     pass
 
 
+def rank_methods(methods, entries=()):
+    """Spend analysis time on the selected API and demonstrated runtime reachability."""
+    symbol = lambda name: name.partition("(")[0]
+    owner = lambda name: symbol(name).rsplit(".", 1)[0]
+    selected = {symbol(name) for name in entries}
+    reached = {owner(item["name"]) for item in methods if item["covered"]}
+    return sorted(methods, key=lambda item: (symbol(item["name"]) not in selected,
+        owner(item["name"]) not in reached, not item["covered"], item["file"], item["line"], item["name"]))
+
+
 def check(task: Task, *, deadline=None) -> str:
     if task.prebuilt or not (task.source_dir or task.repository_url):
         raise ConfigError("JVM scans currently require a source directory or HTTPS repository")
@@ -163,7 +173,10 @@ class Campaign:
     def verify_hypothesis(self, vid, vh, function, deadline):
         def available():
             return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
-        if not available() or vh["finder_score"] < self.task.directed.verify_threshold:
+        if vh["finder_score"] < self.task.directed.verify_threshold:
+            self.store.move_vh(vid, "rejected", reason="finder score below the verify threshold")
+            return
+        if not available():
             return
         self.store.move_vh(vid, "verifying")
         verified = self.session("verifier", "Independently verify this JVM hypothesis against the actual source. "
@@ -363,7 +376,7 @@ class Campaign:
             guidance = Ledger({**self.jvm_ctx, "ws_root": str(self.ws.root), "run_id": self.run_id})
             guidance.initialize(runtime, self.task.parent_run_dir or None)
             guidance_tools = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
-        methods = sorted(before["methods"], key=lambda m: (m["covered"], m["file"], m["line"], m["name"]))
+        methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
         completed = {x["function"]["name"] for x in self.exploration["assessments"]}
@@ -452,6 +465,9 @@ class Campaign:
         frontier = [{"file": self.task.project + "/" + file, **line}
                     for file, lines in measured.get("lines", {}).items() for line in lines
                     if line["instructions_missed"] or line["branches_missed"]]
+        reached_files = {self.task.project + "/" + method["file"] for method in measured["methods"] if method["covered"]}
+        frontier.sort(key=lambda line: (line["file"] not in reached_files,
+            not line["instructions_covered"], not line["branches_missed"], line["file"], line["line"]))
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
             "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "

@@ -8,9 +8,11 @@ import shutil
 import sqlite3
 import tempfile
 import time
+import uuid
+from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import digest, save
+from fbv3.jvm.evidence import coverage_xml, digest, save, source_index
 from fbv3.jvm.probe import execute
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
@@ -41,16 +43,39 @@ class Ledger:
         if not re.fullmatch(r"[0-9a-f]{64}", self.identity):
             raise ValueError("invalid JVM context identity")
         self.root = self.workspace / "state/jvm-context" / self.identity
+        self.canonical_root = self.root
         self.path = self.root / "evidence.sqlite3"
+
+    @cached_property
+    def sources(self):
+        return source_index(Path(self.ctx["jvm"]["source"]))
 
     def initialize(self, runtime, previous=None):
         if hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest() != self.identity:
             raise ValueError("JVM guidance runtime identity does not match")
+        from fbv3.provenance import source_fingerprint
+        if runtime.get("source_sha256") != source_fingerprint(Path(self.ctx["jvm"]["source"])):
+            raise ValueError("JVM guidance source does not match the compiled runtime")
+        if self.path.is_file():
+            self.require()
+            self.rebuild_features()
+            return
         if previous:
             for old in (Path(previous) / "shared/state/jvm-context" / self.identity,
                         Path(previous) / "results/context/jvm"):
                 if (old / "manifest.json").is_file() and json.loads((old / "manifest.json").read_text()) == runtime:
-                    shutil.copytree(old, self.root, dirs_exist_ok=True)
+                    if self.root.exists():
+                        raise ValueError("refusing to overwrite a partial JVM context ledger")
+                    if old.is_symlink() or any(p.is_symlink() for p in old.rglob("*")):
+                        raise ValueError("saved JVM context ledger contains a symlink")
+                    self.root.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(prefix=".jvm-restore-", dir=self.root.parent) as temporary:
+                        staging = Path(temporary) / "ledger"
+                        shutil.copytree(old, staging)
+                        verified = Ledger(self.ctx)
+                        verified.root, verified.path = staging, staging / "evidence.sqlite3"
+                        verified.require().rebuild_features()
+                        staging.replace(self.root)
                     break
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "inputs").mkdir(exist_ok=True)
@@ -78,27 +103,64 @@ class Ledger:
         if table not in ("seeds", "contexts", "mutators", "trials"):
             raise ValueError("invalid guidance record type")
         with sqlite3.connect(self.path) as db:
-            return [json.loads(row[0]) for row in db.execute("SELECT body FROM " + table + " ORDER BY rowid")]
+            values = [json.loads(row[0]) for row in db.execute("SELECT body FROM " + table + " ORDER BY rowid")]
+        if table in ("contexts", "mutators"):
+            return [self.get(table, value["id"]) for value in values]
+        return values
 
     def get(self, table, identifier):
         column = "hash" if table == "seeds" else "id"
         if table not in ("seeds", "contexts", "mutators"):
             raise ValueError("invalid guidance record type")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{64}", identifier):
+            raise ValueError("invalid JVM guidance record identity")
         with sqlite3.connect(self.path) as db:
             row = db.execute(f"SELECT body FROM {table} WHERE {column}=?", (identifier,)).fetchone()
         if not row:
             raise ValueError("unknown JVM guidance " + table + " record: " + identifier)
         value = json.loads(row[0])
         if table == "seeds":
-            saved = container_to_host(self.workspace, value["witness"])
+            relative = container_to_host(self.workspace, value["witness"]).relative_to(self.canonical_root)
+            saved = self.root / relative
+            if not saved.resolve().is_relative_to(self.root.resolve()):
+                raise ValueError("saved JVM witness leaves the ledger")
             witness = json.loads(saved.read_text())
-            if (witness.get("runtime_sha256") != self.identity or witness.get("input_sha256") != identifier
+            if (value.get("sha256") != identifier or witness.get("runtime_sha256") != self.identity or witness.get("input_sha256") != identifier
                     or digest(saved.parent / "input") != identifier
                     or digest(saved.parent / "execution.log") != witness["log_sha256"]
                     or digest(saved.parent / "coverage.xml") != witness["coverage"]["xml_sha256"]
-                    or witness["coverage"] != value["coverage"]):
+                    or witness["coverage"] != value["coverage"]
+                    or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml")):
                 raise ValueError("retained JVM guidance witness changed")
+        elif value.get("id") != identifier or key({k: v for k, v in value.items() if k != "id"}) != identifier:
+            raise ValueError("saved JVM guidance record changed")
         return value
+
+    def measured_coverage(self, xml):
+        measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
+        return {"counters": measured["counters"],
+            "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
+            "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
+
+    def rebuild_features(self):
+        """Reconstruct the acceleration index only from independently checked XML."""
+        values = set()
+        with sqlite3.connect(self.path) as db:
+            seeds = {row[0] for row in db.execute("SELECT hash FROM seeds")}
+        for identifier in sorted(seeds):
+            values.update(features(self.get("seeds", identifier)["coverage"]))
+        contexts = set()
+        for context in self.records("contexts"):
+            if context["seed_sha256"] not in seeds:
+                raise ValueError("saved JVM context has no measured seed")
+            contexts.add(context["id"])
+        for mutator in self.records("mutators"):
+            if mutator["context_id"] not in contexts:
+                raise ValueError("saved JVM mutator has no verified context")
+            validate_code(mutator["code"])
+        with sqlite3.connect(self.path) as db:
+            db.execute("DELETE FROM features")
+            db.executemany("INSERT INTO features VALUES (?)", [(v,) for v in sorted(values)])
 
     def put(self, table, body):
         if table not in ("contexts", "mutators"):
@@ -117,29 +179,45 @@ class Ledger:
         if digest(path.parent / "input") != sha or digest(path.parent / "execution.log") != saved["log_sha256"]:
             raise ValueError("JVM probe input or execution log changed")
         coverage = saved.get("coverage")
-        if not coverage or digest(path.parent / "coverage.xml") != coverage["xml_sha256"]:
+        if not coverage or coverage != self.measured_coverage(path.parent / "coverage.xml"):
             raise ValueError("JVM probe has no intact JaCoCo coverage")
-        with sqlite3.connect(self.path) as db:
-            exists = db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone()
-        if exists:
-            # Repeated execution can be nondeterministic. Keep novelty bound to
-            # the first retained witness instead of crediting unretained counts.
-            return self.get("seeds", sha), 0
-        destination = self.root / "inputs" / sha
-        if not destination.exists():
-            shutil.copyfile(path.parent / "input", destination)
-        if digest(destination) != sha:
-            raise ValueError("saved JVM guidance input changed")
-        retained = self.root / "evidence" / sha
-        if not retained.exists():
-            retained.mkdir(parents=True)
-            for name in ("input", "execution.log", "coverage.xml", "coverage.json", "witness.json"):
-                shutil.copyfile(path.parent / name, retained / name)
-        evidence_path = "/ws/" + (retained / "witness.json").relative_to(self.workspace).as_posix()
-        body = {"sha256": sha, "size": destination.stat().st_size, "witness": evidence_path,
-                "coverage": coverage, "fault": saved.get("fault"), "exit_code": saved["exit_code"]}
-        with sqlite3.connect(self.path) as db:
-            db.execute("INSERT OR IGNORE INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
+        with sqlite3.connect(self.path, timeout=30) as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone():
+                # Repeated execution can be nondeterministic. Keep novelty bound
+                # to the first accepted witness and serialize concurrent writers.
+                return self.get("seeds", sha), 0
+            destination = self.root / "inputs" / sha
+            retained = self.root / "evidence" / sha
+            retained.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".jvm-evidence-", dir=retained.parent) as temporary:
+                staging = Path(temporary) / "witness"
+                staging.mkdir()
+                for name in ("input", "execution.log", "coverage.xml", "coverage.json", "witness.json"):
+                    shutil.copyfile(path.parent / name, staging / name)
+                if retained.exists():
+                    # No seed row exists, so an earlier interrupted publication
+                    # was never accepted. Preserve it before publishing atomically.
+                    orphan = self.root / "orphans" / (sha + "-" + uuid.uuid4().hex)
+                    orphan.parent.mkdir(exist_ok=True)
+                    retained.replace(orphan)
+                staging.replace(retained)
+            if destination.exists() and digest(destination) != sha:
+                orphan = self.root / "orphans" / (sha + "-input-" + uuid.uuid4().hex)
+                orphan.parent.mkdir(exist_ok=True)
+                destination.replace(orphan)
+            if not destination.exists():
+                try:
+                    destination.hardlink_to(retained / "input")
+                except OSError:
+                    with tempfile.TemporaryDirectory(prefix=".jvm-input-", dir=destination.parent) as temporary:
+                        staging = Path(temporary) / "input"
+                        shutil.copyfile(retained / "input", staging)
+                        staging.replace(destination)
+            evidence_path = "/ws/" + (retained / "witness.json").relative_to(self.workspace).as_posix()
+            body = {"sha256": sha, "size": destination.stat().st_size, "witness": evidence_path,
+                    "coverage": coverage, "fault": saved.get("fault"), "exit_code": saved["exit_code"]}
+            db.execute("INSERT INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
             before = db.total_changes
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", [(f,) for f in sorted(features(coverage))])
             added = db.total_changes - before
@@ -218,6 +296,8 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
 
 
 def run_mutation(ctx, ledger, mutator, parent, command, timeout):
+    if mutator != ledger.get("mutators", mutator["id"]):
+        raise ValueError("saved JVM mutator changed")
     previous = {(t["mutator_id"], t["parent_sha256"]) for t in ledger.records("trials")}
     pair = (mutator["id"], parent)
     if pair in previous:

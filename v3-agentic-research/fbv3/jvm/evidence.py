@@ -106,12 +106,17 @@ def fault(output: str, target_class: str = "") -> dict | None:
             "signature_short": signature.short}
 
 
-def coverage_xml(path: Path, source: Path) -> dict:
-    """Only count classes whose Java source exists in the frozen project."""
+def source_index(source: Path) -> dict[str, list[str]]:
     roots = {}
     for p in source.rglob("*.java"):
         if ".git" not in p.parts:
             roots.setdefault(p.name, []).append(p.relative_to(source).as_posix())
+    return roots
+
+
+def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
+    """Only count classes whose Java source exists in the frozen project."""
+    roots = source_index(source) if sources is None else sources
     classes, methods, lines = [], [], {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):

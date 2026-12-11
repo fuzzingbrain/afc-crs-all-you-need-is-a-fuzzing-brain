@@ -10,6 +10,7 @@ import json
 import hashlib
 import os
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -138,10 +139,18 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
             "context_guidance": True, "memory_mb": 1024, "cpus": 1}}
     ledger = Ledger(ctx)
     ledger.initialize(runtime)
+    # An interrupted publication has no seed row. A real remeasurement must
+    # retain the unfinished bytes and publish one complete, valid witness.
+    ordinary_sha = hashlib.sha256(b"{}").hexdigest()
+    unfinished = ledger.root / "evidence" / ordinary_sha
+    unfinished.mkdir(parents=True)
+    (unfinished / "execution.log").write_bytes(b"interrupted publication")
+    (ledger.root / "inputs" / ordinary_sha).write_bytes(b"unfinished input")
     monkeypatch.setattr(server, "CTX", ctx)
     try:
         measured = server.read_seed_cov(input_path="/ws/coverage/ordinary.json")
         seed = measured["seeds"][0]["sha256"]
+        assert seed == ordinary_sha and len(list((ledger.root / "orphans").iterdir())) == 2
         context = server.submit_context(target="/src/json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:263",
             condition="More than 64 opening brackets reach the default-depth array boundary",
             description="Known upstream nesting-limit regression control", seed_sha256=seed, call_path=[],
@@ -157,16 +166,35 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     finally:
         ws.stop()
     restored_ctx = {**ctx, "ws_root": str(tmp_path / "guidance-restored/shared")}
+    original_ledger_hash = hashlib.sha256(ledger.path.read_bytes()).hexdigest()
     restored = Ledger(restored_ctx)
     restored.initialize(runtime, tmp_path / "guidance-run")
     assert restored.get("seeds", seed)["sha256"] == seed
     assert restored.summary()["trials"] == 1
     portable = tmp_path / "portable-guidance"
     shutil.copytree(ledger.root, portable / "results/context/jvm")
+    with sqlite3.connect(portable / "results/context/jvm/evidence.sqlite3") as db:
+        db.execute("INSERT INTO features VALUES (?)", ('["fabricated"]',))
     delivered = Ledger({**ctx, "ws_root": str(tmp_path / "guidance-delivered/shared")})
     delivered.initialize(runtime, portable)
     assert delivered.get("seeds", seed)["sha256"] == seed
     assert delivered.summary()["trials"] == 1
+    assert delivered.summary()["features"] == ledger.summary()["features"]
+    tampered = tmp_path / "tampered-guidance"
+    shutil.copytree(ledger.root, tampered / "results/context/jvm")
+    witness_path = tampered / "results/context/jvm/evidence" / seed / "witness.json"
+    witness = json.loads(witness_path.read_text())
+    witness["coverage"]["counters"]["METHOD"]["covered"] += 1
+    save(witness_path, witness)
+    with sqlite3.connect(tampered / "results/context/jvm/evidence.sqlite3") as db:
+        body = json.loads(db.execute("SELECT body FROM seeds WHERE hash=?", (seed,)).fetchone()[0])
+        body["coverage"] = witness["coverage"]
+        db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps(body), seed))
+    rejected = Ledger({**ctx, "ws_root": str(tmp_path / "guidance-rejected/shared")})
+    with pytest.raises(ValueError, match="witness changed"):
+        rejected.initialize(runtime, tampered)
+    assert not rejected.root.exists()
+    assert hashlib.sha256(ledger.path.read_bytes()).hexdigest() == original_ledger_hash
     archive = tmp_path / "old.tar.gz"
     export_bundle(old, archive)
     verify_bundle(archive)

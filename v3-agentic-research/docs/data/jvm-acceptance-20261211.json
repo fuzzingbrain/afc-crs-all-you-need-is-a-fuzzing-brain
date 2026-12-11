@@ -153,5 +153,20 @@
     "This supplied-trigger control is not blind model discovery.",
     "Java exceptions alone do not establish reportability.",
     "JaCoCo branch counts do not identify true/false sides."
+  ],
+  "followups": [
+    {
+      "kind": "source-bound atomic context restoration",
+      "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-addd56ef5529.tar.gz",
+      "archive_sha256": "f6a42530549dbedd788c99648de7074dee36bb2a001fc3ee0128e065afd2ec98",
+      "checks": [
+        "reconstruct feature index from independently parsed JaCoCo XML",
+        "reject coordinated database/witness coverage tampering without publishing a ledger",
+        "preserve interrupted publication fragments and accept a complete remeasurement",
+        "keep the original source ledger byte-identical",
+        "restore measured evidence from the report-export layout"
+      ],
+      "result": "passed"
+    }
   ]
 }
