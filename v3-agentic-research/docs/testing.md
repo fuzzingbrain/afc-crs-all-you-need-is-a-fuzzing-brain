@@ -131,6 +131,8 @@ frees the test space, and publishes a complete replacement. It also consumes
 space after the run-storage monitor starts, then checks that its released
 reserve permits a complete result file. The real zlib suite separately checks
 all 97 standalone coverage executions inside a 256 KiB profile filesystem.
+Another fills a dedicated profile-cache tmpfs and checks that a failed
+cross-filesystem update preserves the earlier LLVM profile and its valid export.
 
 The first integration run builds the workspace image if necessary. Later runs
 reuse it. The tests cap each container and remove only containers carrying

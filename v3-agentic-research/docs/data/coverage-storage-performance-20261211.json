@@ -1,0 +1,328 @@
+{
+  "format": "fbv3-coverage-storage-evaluation-v1",
+  "date": "2026-12-11",
+  "classification": "coverage replay storage cost, not discovery efficacy",
+  "diagnostic": {
+    "code_revision": "d5d01bca67ff6ee5f7b88d0b5d2dfec25c4ebd4b",
+    "image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runs": [
+      {
+        "storage": "disk",
+        "elapsed_seconds": 18.74827936499787,
+        "exit_code": 0,
+        "metadata": {
+          "available": 6372,
+          "selected": 1328,
+          "max_size": 4095,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "520503d6667741179816ce4f52f4a6cc",
+          "replayed": 1328,
+          "replay_complete": true,
+          "selection_seconds": 7,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 12,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": false,
+          "cache_reused": false,
+          "cache_saved": false,
+          "binary_sha256": ""
+        }
+      },
+      {
+        "storage": "memory",
+        "elapsed_seconds": 11.11190113799239,
+        "exit_code": 0,
+        "metadata": {
+          "available": 6372,
+          "selected": 1328,
+          "max_size": 4095,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "1d2e40dbf36146f486e9a0624a611157",
+          "replayed": 1328,
+          "replay_complete": true,
+          "selection_seconds": 6,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 4,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": false,
+          "cache_reused": false,
+          "cache_saved": false,
+          "binary_sha256": ""
+        }
+      }
+    ],
+    "export_sha256": {
+      "disk": "d1bd54ed6761bee5dc7ec58b716b82df01cd4ba3d54892fce4d420357a753219",
+      "memory": "d1bd54ed6761bee5dc7ec58b716b82df01cd4ba3d54892fce4d420357a753219"
+    },
+    "identical_llvm_exports": true
+  },
+  "same_code_followup": {
+    "classification": "same-code coverage replay storage cost on unchanged yyjson inputs",
+    "code_revision": "35657e137e4587d444bee80b20ada8612c74d13b",
+    "image": "sha256:2d90b29754ce25b5bc2c2386a15dee582749f38983ecbab8c3f27b352a67e30e",
+    "resource_profile": "small",
+    "source": {
+      "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+      "source_dirty": false,
+      "source_repository": "ibireme/yyjson",
+      "source_repository_url": "https://github.com/ibireme/yyjson.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+      "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "coverage_binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11",
+    "runs": [
+      {
+        "repeat": 1,
+        "scratch": "disk",
+        "elapsed_seconds": 9.984546548992512,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "d0b54f19319348efb30cec14a177bf4a",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 5,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 3,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      },
+      {
+        "repeat": 1,
+        "scratch": "local",
+        "elapsed_seconds": 8.218966248998186,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "c5961279b4924656991638b14d92ea3e",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 6,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 2,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      },
+      {
+        "repeat": 2,
+        "scratch": "local",
+        "elapsed_seconds": 8.8333927019994,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "84226a9956424600b014f845d4a8954d",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 9,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 1,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      },
+      {
+        "repeat": 2,
+        "scratch": "disk",
+        "elapsed_seconds": 10.438044113994692,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "9d08424291f34e6c8c10591ab9477f43",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 6,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 3,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      },
+      {
+        "repeat": 3,
+        "scratch": "disk",
+        "elapsed_seconds": 11.096726293995744,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "cf2eb5aef96e4679b246888fa5a97f61",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 6,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 4,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      },
+      {
+        "repeat": 3,
+        "scratch": "local",
+        "elapsed_seconds": 8.974852126993937,
+        "metadata": {
+          "available": 6372,
+          "selected": 512,
+          "max_size": 4078,
+          "generation": 1,
+          "selection": "new_then_least_recently_replayed",
+          "reservation": "f22f2a4aa8424d29b946e42c722c8eeb",
+          "replayed": 512,
+          "replay_complete": true,
+          "selection_seconds": 6,
+          "batch_replay": {
+            "status": "completed",
+            "elapsed_seconds": 2,
+            "exit_code": 0
+          },
+          "individual_replay": {
+            "attempted": 0,
+            "clean_exits": 0,
+            "timeouts": 0,
+            "nonzero_exits": 0
+          },
+          "cumulative": true,
+          "cache_reused": false,
+          "cache_saved": true,
+          "binary_sha256": "8bb5699ea9dc32e6cfd7fd99ace3c4644b2bca9fedfc51ee631810f886e8ae11"
+        },
+        "export_sha256": "82722276b099533ae9ce17dd5faa192cdd8991ae7c60c13a27bbdeac90e7d4b0",
+        "profile_sha256": "6271bca251b9883d6885613b9900a9e6e2bac4b96db30e9bc54714453de04778",
+        "selection_sha256": "0aed1f8bc54ceab6887d1fa16b5cd088804d202a3ec93977058e1f38b6f20d33",
+        "selection_count": 512
+      }
+    ],
+    "complete": true,
+    "identical_selected_inputs": true,
+    "identical_llvm_exports": true,
+    "medians": {
+      "disk": 10.438044113994692,
+      "local": 8.8333927019994
+    },
+    "reduction_percent": 15.373104333252174
+  }
+}

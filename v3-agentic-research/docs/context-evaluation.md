@@ -136,6 +136,16 @@ truncation. The [continuation data](data/yyjson-continuation-20261211.json) reta
 the unsuccessful provider run, per-run measurements, shared binary hashes, and
 both targeted diagnostics.
 
+A [storage control](data/coverage-storage-performance-20261211.json) replayed
+the same 1,328 retained yyjson inputs with disk and tmpfs profile directories;
+the complete LLVM exports were byte-identical. A later same-code comparison
+used 512 fixed inputs and three alternating repetitions. Moving scratch files
+to the container's local directory reduced median export time from 10.44 to
+8.83 seconds (15.4%), again with identical selected inputs and LLVM exports.
+Selection history and cumulative profiles remain persistent. Profile publication
+copies beside the destination before replacing it; a real zlib regression fills
+that filesystem and verifies that `ENOSPC` preserves the previous profile.
+
 The same retained input also checks evidence precision. At `yyjson.c:3345`,
 the source line executes while one expression's true side remains untaken
 (LLVM counts `0 / 3`). Exact-input queries now identify that expression as
