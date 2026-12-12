@@ -1764,6 +1764,19 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") 
 
 
 @recorded
+def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
+    """Read constructors and erased method descriptors from the pinned target JVM.
+
+    Use fully qualified binary names, including $ for nested classes. This
+    resolves the actual runtime classpath and JDK without initializing the
+    selected class. The retained witness binds signatures to the class resource
+    hash; it does not establish public-input reachability or security impact.
+    """
+    from fbv3.jvm.class_info import execute
+    return execute(CTX, class_name, _tool_timeout(180), include_private=include_private)
+
+
+@recorded
 def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False,
                     phase: Literal["return", "entry"] = "return") -> dict:
     """Observe entries or normal returns of exact compiled JVM methods.
@@ -1805,7 +1818,7 @@ TOOLS = {f.__name__: f for f in (
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_review, jvm_probe, trace_jvm_calls, submit_jvm_assessment)}
+    submit_jvm_build, submit_jvm_review, jvm_probe, inspect_jvm_class, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

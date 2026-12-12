@@ -262,9 +262,10 @@ class Campaign:
             return
         self.store.move_vh(vid, "verifying")
         verified = self.session("verifier", "Independently verify this JVM hypothesis against the actual source. "
-            "Use jvm_probe to seek a real failure and measure reachability. Submit_verdict; a Java exception "
+            "Use inspect_jvm_class for actual JDK/dependency constructors and method descriptors; "
+            "do not guess reflective argument types. Use jvm_probe to seek a real failure and measure reachability. Submit_verdict; a Java exception "
             "alone is not proof of security impact.\n" + json.dumps(vh),
-            ("exec", "jvm_probe", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid}, deadline=deadline)
+            ("exec", "jvm_probe", "inspect_jvm_class", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid}, deadline=deadline)
         verdict = json.loads((verified / "verdict.json").read_text())
         self.store.update_vh(vid, **{k: verdict[k] for k in ("score", "evidence", "verification_notes", "poc_guidance") if k in verdict})
         if verdict.get("score", 0) < self.task.directed.poc_threshold:
@@ -279,10 +280,12 @@ class Campaign:
             if not available():
                 break
             out = self.session("poc", "Produce and independently execute an input for this verified JVM hypothesis. "
+                "Inspect actual constructor/method signatures with inspect_jvm_class when argument types or overloads are uncertain. "
+                "Repair an argument-type failure before claiming it demonstrates the intended security consequence. "
                 "Use jvm_probe so actual crashing bytes and execution evidence are retained. Submit_report "
                 "with the observed result; preserve a failed reproduction honestly.\n" +
                 json.dumps({"hypothesis": vh, "verdict": verdict, "attempt": attempt + 1}) + feedback,
-                ("exec", "jvm_probe", "create_seed", "submit_report"), vid,
+                ("exec", "jvm_probe", "inspect_jvm_class", "create_seed", "submit_report"), vid,
                 ctx={"function": function, "vh_id": vid}, deadline=deadline)
             probes = Path(self.jvm_ctx["jvm"]["campaign"]) / "probes"
             if any((w := json.loads(p.read_text())).get("vh_id") == vid and w.get("fault")
@@ -598,7 +601,7 @@ class Campaign:
             "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
             "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
             "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
-            ("exec", "jvm_probe", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
+            ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
         value = json.loads(path.read_text())
         save(build / "review.json", value)
         if value.get("approved") is not True:
@@ -684,7 +687,7 @@ class Campaign:
                         ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
                         "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
                         "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
-                        ("exec", "create_seed", "jvm_probe", "submit_report", *guidance_tools), "seeds",
+                        ("exec", "create_seed", "jvm_probe", "inspect_jvm_class", "submit_report", *guidance_tools), "seeds",
                         deadline=min(deadline, time.monotonic() + max(30, min(180, (deadline - time.monotonic()) * .4))))
                     self.exploration["seed_session_completed"] = True
                 except RuntimeError as exc:
@@ -722,7 +725,7 @@ class Campaign:
                     "and coverage evidence. Submit_vh for concrete hypotheses, then submit_jvm_assessment with "
                     "source citations and an honest completion status. Harness:\n" + recipe["harness_code"])
                 try:
-                    out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "submit_vh", "submit_jvm_assessment", *guidance_tools),
+                    out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "inspect_jvm_class", "submit_vh", "submit_jvm_assessment", *guidance_tools),
                                        method["name"], ctx={"function": function}, deadline=deadline,
                                        min_runtime=MIN_FINDER_SECONDS)
                 except _SessionFailure as exc:
@@ -773,7 +776,7 @@ class Campaign:
             return False
         try:
             self.session("breaker", task_prompt(queue, item, ledger.get("contexts", item["root_context_id"])),
-                ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator",
+                ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator",
                  "guidance_status", "submit_report", *prompts.CONDITION_TOOLS), "condition/" + item["id"][:12],
                 ctx={"condition_task_id": item["id"], "condition_lease_token": item["lease_token"]},
                 deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s), min_runtime=15)
@@ -817,7 +820,7 @@ class Campaign:
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
             ". Requested targets: " + json.dumps(requested) + ". Frontier: " + json.dumps(frontier[:100]) +
             "\nHarness:\n" + recipe["harness_code"],
-            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
+            ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
     def replay(self, recipe, build, campaign, *, deadline=None):
