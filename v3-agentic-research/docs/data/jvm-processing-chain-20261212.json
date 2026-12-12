@@ -1,0 +1,111 @@
+{
+  "format": "fbv3-jvm-processing-chain-acceptance-v1",
+  "code_commit": "4aabb82ef103856211d41f65d18af47cb8f77c03",
+  "ordinary_tests": "1993 passed, 32 skipped, 165 deselected in 222.29s",
+  "focused_tests": "41 passed, 5 deselected in 1.38s",
+  "real_test": "1 passed, 4 deselected in 6.49s",
+  "source_control": "docs/data/qwen-netty-http-20261212.json",
+  "control_sha256": "7c17eda0783048325964031c6b3b2daaea86328517aa8b8ad3e76aff51502587",
+  "controls": [
+    {
+      "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-qwen-94bb0d6",
+      "receipt": {
+        "format": "fbv3-jvm-processing-chain-v1",
+        "runtime_sha256": "570aa4a2e33b9279af1d34fc56e744ef1bfbc419ff85de345274afb4a11ea1f7",
+        "complete": false,
+        "checks": [
+          {
+            "requirement": {
+              "method": "io.netty.handler.codec.http.HttpObjectAggregator.<init>(I)V",
+              "description": "Actual HTTP aggregation",
+              "citations": [
+                "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:114"
+              ]
+            },
+            "status": "not_observed",
+            "evidence": {}
+          },
+          {
+            "requirement": {
+              "method": "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V",
+              "description": "Actual HTTP aggregation",
+              "citations": [
+                "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:219"
+              ]
+            },
+            "status": "not_observed",
+            "evidence": {}
+          }
+        ]
+      }
+    },
+    {
+      "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-workflow-v2/test_real_netty_expect_body_ca0/4.2.21",
+      "receipt": {
+        "format": "fbv3-jvm-processing-chain-v1",
+        "runtime_sha256": "f3460ff7d34d94d0309ff08b027dfc692a985c738b165c1213cbc5d334507617",
+        "complete": true,
+        "checks": [
+          {
+            "requirement": {
+              "method": "io.netty.handler.codec.http.HttpObjectAggregator.<init>(I)V",
+              "description": "Actual HTTP aggregation",
+              "citations": [
+                "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:114"
+              ]
+            },
+            "status": "covered",
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "a03789450605c4e6fe48f1b558ee66db80cb252baedc84d0ea47e00d87b3ae72"
+            }
+          },
+          {
+            "requirement": {
+              "method": "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V",
+              "description": "Actual HTTP aggregation",
+              "citations": [
+                "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:219"
+              ]
+            },
+            "status": "covered",
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "a03789450605c4e6fe48f1b558ee66db80cb252baedc84d0ea47e00d87b3ae72"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toolbox": {
+    "source": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "6cf65156c845db0b57f0b34c1cef8412280832069d3bf205aef5e69b0b4a31d9",
+      "code_revision": "4aabb82ef103856211d41f65d18af47cb8f77c03",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "installed": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "6cf65156c845db0b57f0b34c1cef8412280832069d3bf205aef5e69b0b4a31d9",
+      "python": "3.11.2",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.7",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "image": "fbv3-toolbox:review-4aabb82",
+    "image_id": "sha256:b207b6ca4cbe787b163d4df9ab593b43c8c9e946b02abdf49058b048b8924db2"
+  }
+}

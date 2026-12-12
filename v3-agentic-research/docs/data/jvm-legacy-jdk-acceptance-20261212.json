@@ -1,0 +1,242 @@
+{
+  "format": "fbv3-jvm-jdk-acceptance-v1",
+  "code_commit": "80e3c1f",
+  "engine_control": "docs/data/jvm-legacy-hooks-20261212.json",
+  "ordinary_tests": "1989 passed, 32 skipped, 164 deselected in 218.45s",
+  "real_tests": "15 passed, 1 skipped in 539.82s",
+  "real_test_log": "runs/jvm-controls/80e3c1f-jdk-matrix.log",
+  "scope": "Unchanged json-sanitizer vulnerable and fixed sources, target-JDK bytecode, measured JaCoCo coverage, compiled call graph, ordinary Java production replay, verified export; UTF-8 JDK controls and JNI sanitizer smoke. The unconfigured extra custom-JDK test was skipped.",
+  "jdk_controls": [
+    {
+      "jdk": 8,
+      "image_id": "sha256:3b31c40bd7775fa18487e69e1d95e54a1cb464487392b62c502546df15b9bdbe",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 25,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 425,
+          "total": 558
+        },
+        "BRANCH": {
+          "covered": 357,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2018,
+          "total": 2728
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "b83e1953c0308e05a7d67b1ada92f6f75e75ad27cd7b201e6cb3a34ea8a44091"
+    },
+    {
+      "jdk": 11,
+      "image_id": "sha256:28fdb7c292526abc91ca46c14dbb9add4deb74b1668aa408d91c15a7518a5457",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 451,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 385,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2135,
+          "total": 2707
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "a19c243fb7507354739e6d56a3748f89315e99e70a51538c331ae7d54e9437c9"
+    },
+    {
+      "jdk": 17,
+      "image_id": "sha256:a6f8674bee8d0cf4b9477d772d15a11ad1d2c66ba0cac2095a58ca405c9961e7",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 477,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 418,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2234,
+          "total": 2674
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "36b78eff4b0446969dd5384295ab821ac56cf4eea4b81e9152836b092487e428"
+    },
+    {
+      "jdk": 21,
+      "image_id": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 467,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 396,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2167,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "5157a73aa961966cff1d7ff7f3ab515ffafff429684821c8f56acc663417abdd"
+    },
+    {
+      "jdk": 25,
+      "image_id": "sha256:aebad2390754ba86bcc9b6d141cfd16e70451fdd1435bc709e1049f8db79d826",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 25,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 416,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 353,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 1941,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "cf3ee63699a7d2375fefea0cd50415b222fe7deedb24545bf4f16c527dc77921"
+    },
+    {
+      "jdk": 26,
+      "image_id": "sha256:450811012fcc2b57aff4d95d3c8bec02fd8ef70f7189cd1cf0af7f2aefd7d0c6",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 452,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 378,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2106,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "9919f70dae688417d8c4fcfeb9549d44549d30551c4df384f66896b2a3a0813d"
+    },
+    {
+      "jdk": 27,
+      "image_id": "sha256:cd13de6d0526a86f69b07e20f60f1ec422d55183f0004192b66140d4cec17abc",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 25,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 433,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 367,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2005,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "09de0afddc22c8985f28799c5eb9ae475ccd5dc9bdafb396012b065dada0ac9c"
+    }
+  ]
+}

@@ -93,6 +93,8 @@ Source analysis also names required downstream methods in `jvm_processing_chain`
 `processing-chain.json` binds each one to initial coverage or an intact input probe;
 an unexecuted required handler prevents harness acceptance. Review checks the
 whole requested composition, including its output contracts.
+The [Netty processing-chain control](data/jvm-processing-chain-20261212.json)
+rejects the actual incomplete blind-run pipeline and accepts the measured full pipeline.
 The [real receiver control](data/jvm-entry-setup-20261212.json) accepts SnakeYAML's
 default loader and rejects the previously generated `SafeConstructor` substitution.
 Exact target descriptors prioritize the requested overload. Bounded compiled
@@ -135,6 +137,8 @@ and replacement security checks in legacy dependency bytecode. The first setup n
 about 4 GiB of build memory; existing saved runs keep their original image IDs.
 The [legacy-hook control](data/jvm-legacy-hooks-20261212.json) covers real classfile
 48/50/52 detectors, all upstream Unsafe bounds cases, and Netty's defect/fix pair.
+The [seven-JDK acceptance](data/jvm-legacy-jdk-acceptance-20261212.json) repeats
+the complete defect/fix, production replay, UTF-8 and JNI checks on the corrected engine.
 The [UTF-8 acceptance](data/jvm-utf8-toolchains-20261212.json) repeats the five-JDK
 defect/fix matrix plus real Ant, Closure and LZ4 JNI builds.
 The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
