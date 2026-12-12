@@ -151,6 +151,14 @@ The Zip Slip control uses `FBV3_TEST_ZTZIP_SOURCE` at
 `bd3f3d77f3709f901fd5180a493ef32e4dfebfa6` and
 `FBV3_TEST_ZTZIP_FIXED_SOURCE` at `2aa8c72a6b2a2cb14e8a5cd3891fbba4d6cbd905`:
 run `pytest -m docker -q tests/test_jvm_path_integration.py`.
+The JNI control uses `setup --language jvm --native-libraries`,
+`FBV3_TEST_LZ4_SOURCE` at `78eae489e8163e4df56735a79dd8ef9c4f4ec056`, and
+`FBV3_TEST_LZ4_FIXED_SOURCE` at `d041c28d3d4cd734d7c238206a27fd4768abb21d`.
+Both checkouts need their `src/lz4` submodule at
+`d44371841a2f1728a3f36839fd4b7e872d0927d3`.
+Run `pytest -m docker -q tests/test_jvm_lz4_integration.py`. It checks the same
+native overread input through Jazzer and an offline ordinary-Java rebuild,
+including coverage recovery after a fatal JNI input and the fixed public API.
 The toolbox CI also invokes the installed CLI with its output on an actual
 32 MiB Docker tmpfs. The scan must reject that filesystem before checking
 provider logins or preparing images, preserve existing customer files, and

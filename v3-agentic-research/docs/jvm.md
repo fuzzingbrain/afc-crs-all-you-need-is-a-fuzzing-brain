@@ -72,6 +72,11 @@ generators through `$JAVA17_HOME`; the default runtime remains JDK 21.
 Production review can retain exact, hash-checked third-party JARs with
 `verify_reproducer(runtime_dependencies=[...])`. The project is rebuilt from
 its unchanged sources; reproduction stays offline.
+Fatal JNI inputs remain in the crash evidence. If they interrupt JaCoCo replay,
+FBv3 measures the remaining corpus and records the exact excluded inputs.
+The [LZ4 Java control](data/jvm-jni-20261212.json) reproduces CVE-2025-12183
+twice in ordinary Java and verifies that the fixed API avoids the same native
+overread. Its separate Java exception remains recorded for review.
 
 A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
 It retains the complete workflow and its review/coverage requirements.
