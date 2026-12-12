@@ -4,10 +4,14 @@ from __future__ import annotations
 import logging
 import hashlib
 import os
+import stat
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
+from fbv3.directed.context import INFRASTRUCTURE_RETRIES, INFRASTRUCTURE_RETRY_SECONDS
+from fbv3.fuzz.corpus_selection import file_stamp
 from fbv3.jvm.evidence import MAX_INPUT, read_input
 from fbv3.jvm.guidance import hit, run_mutation
 from fbv3.jvm.mutation_policy import gained, states
@@ -55,7 +59,11 @@ class RuntimeGuidance:
         self.started = time.monotonic()
         self.seconds = 0.0
         self.tick_deadline = deadline
-        self.seen = set()
+        self.seen = {}
+        self.sample_candidates = {}
+        self.sample_scan = None
+        self.sample_newest = True
+        self.measurement_retries = {}
         self.errors = 0
         self.error = ""
         from fbv3.directed.conditions import ConditionQueue
@@ -73,40 +81,75 @@ class RuntimeGuidance:
                 "stderr": proc.stderr.decode(errors="replace")}
 
     def sample(self):
+        """Resume a bounded scan and alternate newer and older unmeasured inputs."""
         corpus = Path(self.ledger.ctx["jvm"]["campaign"]) / "corpus"
+        if self.left() < 15:
+            return
         known = self.ledger.seed_hashes()
         if len(self.seen) > 2 * MAX_SAMPLE_CANDIDATES:
             self.seen.clear()
-        candidates = []
-        with os.scandir(corpus) as entries:
-            for index, entry in enumerate(entries):
-                if index >= MAX_SAMPLE_CANDIDATES:
+        candidates = self.sample_candidates
+        entries = self.sample_scan
+        if entries is None:
+            entries = self.sample_scan = os.scandir(corpus)
+        scanned = 0
+        try:
+            while len(candidates) < MAX_SAMPLE_CANDIDATES:
+                # Keep the same directory cursor across slices so neither a
+                # slow filesystem nor a large corpus hides its later entries.
+                if scanned and scanned % 32 == 0 and self.left() < 15:
                     break
                 try:
-                    if not entry.is_file(follow_symlinks=False):
-                        continue
-                    stat = entry.stat(follow_symlinks=False)
-                except FileNotFoundError:
+                    entry = next(entries)
+                except StopIteration:
+                    entries.close()
+                    self.sample_scan = None
+                    break
+                scanned += 1
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except OSError:
                     continue
-                identity = (entry.name, stat.st_size, stat.st_mtime_ns)
-                if stat.st_size <= MAX_INPUT and identity not in self.seen:
-                    candidates.append((stat.st_mtime_ns, entry.name, identity))
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                stamp = tuple(file_stamp(info))
+                retry = self.measurement_retries.get(entry.name)
+                if retry and retry[0] == stamp and (retry[1] >= INFRASTRUCTURE_RETRIES or retry[2] > time.monotonic()):
+                    continue
+                if info.st_size <= MAX_INPUT and self.seen.get(entry.name) != stamp:
+                    candidates[entry.name] = (info.st_mtime_ns, entry.name, stamp)
+        except BaseException:
+            entries.close()
+            self.sample_scan = None
+            raise
+        pending = deque(sorted(candidates.values()))
         sampled = 0
-        for _, name, identity in sorted(candidates, reverse=True):
-            if self.left() < 15 or sampled >= self.cfg.context_seed_batch:
-                break
+        while pending and self.left() >= 15 and sampled < self.cfg.context_seed_batch:
+            _, name, stamp = pending.pop() if self.sample_newest else pending.popleft()
+            self.sample_newest = not self.sample_newest
+            candidates.pop(name, None)
             path = corpus / name
             try:
                 sha = hashlib.sha256(read_input(path)).hexdigest()
                 if sha not in known:
+                    sampled += 1
                     witness = execute(self.ledger.ctx, path, max(1, int(self.left())))
                     self.ledger.measured(witness)
                     known.add(witness["input_sha256"])
-                    sampled += 1
-                self.seen.add(identity)
             except FileNotFoundError:
                 # Jazzer may replace a corpus file during the directory scan.
                 continue
+            except (OSError, ValueError, RuntimeError) as exc:
+                previous = self.measurement_retries.get(name)
+                count = previous[1] + 1 if previous and previous[0] == stamp else 1
+                self.measurement_retries[name] = (stamp, count,
+                    time.monotonic() + INFRASTRUCTURE_RETRY_SECONDS * count)
+                self.errors += 1
+                self.error = str(exc)
+                log.warning("JVM context seed measurement attempt %d: %s", count, exc)
+            else:
+                self.seen[name] = stamp
+                self.measurement_retries.pop(name, None)
 
     def tick(self):
         # Obtain parents before the first model measurement, then give existing
@@ -128,8 +171,8 @@ class RuntimeGuidance:
             started = time.monotonic()
             self.tick_deadline = min(self.deadline, started + self.cfg.context_slice_s)
             try:
-                self.tick()
                 self.error = ""
+                self.tick()
             except Exception as exc:
                 self.errors += 1
                 self.error = str(exc)
@@ -149,6 +192,9 @@ class RuntimeGuidance:
         self.stop.set()
         if self.thread is not None:
             self.thread.join()
+        if self.sample_scan is not None:
+            self.sample_scan.close()
+            self.sample_scan = None
         if self.conditions:
             from fbv3.directed.conditions import reconcile
             reconcile(self.ledger, jvm=True)

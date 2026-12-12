@@ -449,19 +449,23 @@ def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
 
 
 def test_jvm_context_worker_tolerates_corpus_removal_during_inventory(tmp_path, monkeypatch):
-    from contextlib import nullcontext
     from threading import Event
     from types import SimpleNamespace
     from fbv3.jvm import worker
     import time
     class DisappearingEntry:
-        def is_file(self, **kwargs):
-            return True
         def stat(self, **kwargs):
             raise FileNotFoundError("Jazzer replaced this corpus file")
+    class Scan:
+        def __init__(self):
+            self.entries = iter([DisappearingEntry()])
+        def __next__(self):
+            return next(self.entries)
+        def close(self):
+            pass
     ledger = SimpleNamespace(ctx={"jvm": {"campaign": str(tmp_path)}}, seed_hashes=lambda: set())
     subject = worker.RuntimeGuidance(ledger, None, SimpleNamespace(context_seed_batch=1), time.monotonic() + 60, Event())
-    monkeypatch.setattr(worker.os, "scandir", lambda path: nullcontext(iter([DisappearingEntry()])))
+    monkeypatch.setattr(worker.os, "scandir", lambda path: Scan())
     subject.sample()
     assert subject.errors == 0
 
