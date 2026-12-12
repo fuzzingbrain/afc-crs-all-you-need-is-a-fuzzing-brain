@@ -44,3 +44,18 @@ def test_execution_control_rejects_new_fault_and_changed_failure_signature(monke
     assert not trace._control({"exit_code": 0}, "new-fault", 77, "target")["matched"]
     assert trace._control({"exit_code": 77, "fault": {"signature": "old"}}, "old", 77, "target")["matched"]
     assert not trace._control({"exit_code": 77, "fault": {"signature": "old"}}, "new", 77, "target")["matched"]
+
+
+def test_jvm_context_call_reference_routes_only_to_jvm(monkeypatch):
+    from fbv3.jvm import guidance
+    from fbv3.tools import server
+    seen = []
+    monkeypatch.setattr(server, "CTX", {"language": "jvm", "jvm": {"runtime_sha256": "a" * 64}})
+    monkeypatch.setattr(guidance, "submit_context", lambda *args, **kwargs: seen.append(kwargs) or {"ok": True})
+    reference = {"trace_id": "b" * 64, "sequence": 3}
+    args = ("p/C.java:1", "condition", "description", "c" * 64, [], ["p/C.java:1"])
+    assert server.submit_context.__wrapped__(*args, jvm_call=reference)["ok"]
+    assert seen == [{"jvm_call": reference}]
+    monkeypatch.setattr(server, "CTX", {"language": "c"})
+    with pytest.raises(ValueError, match="require a JVM context"):
+        server.submit_context.__wrapped__(*args, jvm_call=reference)

@@ -148,6 +148,10 @@ class Ledger:
                 self.branch_inventory(value["coverage"])
         elif value.get("id") != identifier or key({k: v for k, v in value.items() if k != "id"}) != identifier:
             raise ValueError("saved JVM guidance record changed")
+        if table == "contexts" and "jvm_call" in value:
+            from fbv3.jvm.call_trace import context_evidence
+            if context_evidence(self, value["seed_sha256"], value["jvm_call"]) != value["jvm_call"]:
+                raise ValueError("saved JVM context call evidence changed")
         return value
 
     def _measurement(self, xml, measurement_format=""):
@@ -402,7 +406,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
 
 
 def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind,
-                   parent_context_id="", branch_goal=None):
+                   parent_context_id="", branch_goal=None, jvm_call=None):
     from fbv3.tools.context_guidance import source_citations, origin
     ledger = Ledger(server.CTX).require()
     seed = ledger.get("seeds", seed_sha256)
@@ -414,6 +418,9 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
         "seed_sha256": seed_sha256, "call_path": [location(server.CTX, item) for item in call_path],
         "citations": source_citations(server, citations), "kind": kind, "condition_status": "unproven",
         "parent_context_id": parent_context_id, "origin": origin(server)}
+    if jvm_call is not None:
+        from fbv3.jvm.call_trace import context_evidence
+        body["jvm_call"] = context_evidence(ledger, seed_sha256, jvm_call)
     observed = None
     if branch_goal is not None:
         observed = ledger.branch_observation(seed_sha256, body["location"], branch_goal)
@@ -422,7 +429,8 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
         body["branch_goal"] = observed["goal"]
     identifier = ledger.put("contexts", body)
     return {"ok": True, "context_id": identifier, "target_line_reached": hit(seed["coverage"], body["location"]),
-            "condition_status": "unproven", **({"target_branch": observed} if observed is not None else {})}
+            "condition_status": "unproven", **({"target_branch": observed} if observed is not None else {}),
+            **({"jvm_call": body["jvm_call"]} if "jvm_call" in body else {})}
 
 
 def run_mutation(ctx, ledger, mutator, parent, command, timeout):

@@ -83,7 +83,7 @@ public class Ordinary {public static void main(String[] args)throws Exception{
 
 
 def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
-    from fbv3.jvm.call_trace import execute, verify_all
+    from fbv3.jvm.call_trace import context_evidence, execute, verify_all
     from fbv3.jvm.guidance import Ledger
     from fbv3.jvm.probe import execute as probe
     location = os.environ.get("FBV3_TEST_JVM_CALL_TRACE_RUN")
@@ -121,8 +121,22 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     refreshed = execute(ctx, measured["sha256"], [PUBLIC, PRIVATE], 180, refresh=True)
     assert refreshed["ok"] and not refreshed["cached"] and refreshed["trace_id"] != observed["trace_id"]
     assert bundle_manifest(tools[0]) == cached
+    event = next(event for event in observed["events"] if event["declared_method"] == PUBLIC)
+    reference = {"trace_id": observed["trace_id"], "sequence": event["sequence"]}
+    binding = context_evidence(ledger, measured["sha256"], reference)
+    with pytest.raises(ValueError, match="different measured input"):
+        context_evidence(ledger, "0" * 64, reference)
+    with pytest.raises(ValueError, match="was not observed"):
+        context_evidence(ledger, measured["sha256"], {**reference, "sequence": 128})
+    method = json.loads(graph.read_text())["methods"][PUBLIC]
+    context_id = ledger.put("contexts", {"seed_sha256": measured["sha256"], "jvm_call": binding,
+        "location": {"file": method["file"].removeprefix("json-sanitizer/"), "line": method["line"]},
+        "condition": "public sanitizer returns", "description": "observed normal return",
+        "condition_status": "unproven", "kind": "path", "call_path": [],
+        "citations": [method["file"] + ":" + str(method["line"])], "parent_context_id": ""})
     restored = Ledger({**ctx, "ws_root": str(tmp_path / "delivered/shared")})
     restored.initialize(runtime, previous=tmp_path / "run")
+    assert restored.get("contexts", context_id)["jvm_call"] == binding
     assert verify_all(restored) == {"call_observations": 2, "available_call_observations": 2}
     retained = restored.root / "call-traces" / observed["trace_id"] / "calls.tsv"
     data = retained.read_bytes()
@@ -138,5 +152,6 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     restored.rebuild_features()
     assert bundle_manifest(Path(ctx["jvm"]["build_out"])) == runtime["files"]
     save(tmp_path / "result.json", {"runtime_sha256": identity, "image": runtime["image"],
-        "first": observed, "second": again, "restored": verify_all(restored),
+        "first": observed, "second": again, "context_id": context_id, "context_call": binding,
+        "restored": verify_all(restored),
         "cache_reused": True, "changed_raw_trace_rejected": True, "changed_call_graph_rejected": True})

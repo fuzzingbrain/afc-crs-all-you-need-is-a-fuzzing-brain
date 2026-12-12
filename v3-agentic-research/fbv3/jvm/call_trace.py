@@ -419,6 +419,22 @@ def verify_all(ledger) -> dict:
     return {"call_observations": len(values), "available_call_observations": sum(row["status"] == "available" for row in values)}
 
 
+def context_evidence(ledger, seed_sha256: str, reference: dict) -> dict:
+    """Bind one observed return to the exact measured context input."""
+    identifier, sequence = reference.get("trace_id", ""), reference.get("sequence")
+    if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{64}", identifier)
+            or type(sequence) is not int or not 1 <= sequence <= 128):
+        raise ValueError("select an exact JVM trace_id and returned event sequence")
+    value = verify(ledger, ledger.root / "call-traces" / identifier)
+    if value["status"] != "available" or value["input_sha256"] != seed_sha256:
+        raise ValueError("JVM call evidence belongs to a different measured input or is unavailable")
+    event = next((row for row in value["observed"]["events"] if row["sequence"] == sequence), None)
+    if event is None:
+        raise ValueError("selected JVM return event was not observed")
+    return {"trace_id": identifier, "sequence": sequence,
+            "declared_method": event["declared_method"], "outcome": "returned"}
+
+
 def response(value: dict) -> dict:
     observed = value["observed"] if value["status"] == "available" else {}
     events = []

@@ -87,5 +87,23 @@
     "Only normal returns of selected declared callsites are observed.",
     "Virtual dispatch, exception paths, source predicate truth and unobserved calls need their own evidence.",
     "At most eight selected methods, 128 return events, 16 arguments and 24 stack frames per event. String/array contents are bounded; exact retained bytes and truncation markers remain in the witness."
-  ]
+  ],
+  "context_binding": {
+    "result": "runs/jvm-controls/call-trace-context-v1/test_real_call_observation_is_0/result.json",
+    "result_sha256": "69f5ba2eb9c4662b37ec1c88ad2b027767411e916a1495226e6868a18b07486a",
+    "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+    "context_id": "01918386fc4e5e4a34e80dddd04cbb2d4e2b6f3bd40297cbc723e816ec721b2a",
+    "jvm_call": {
+      "trace_id": "86ec7dfe1ec877778374e621f8759863cc8ec073e5c4979ccdab07bf13b01f92",
+      "sequence": 3,
+      "declared_method": "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+      "outcome": "returned"
+    },
+    "restored": {
+      "call_observations": 2,
+      "available_call_observations": 2
+    },
+    "different_input_rejected": true,
+    "missing_return_event_rejected": true
+  }
 }

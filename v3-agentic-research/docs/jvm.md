@@ -42,7 +42,8 @@ true/false polarity and call order remain unproven.
 `trace_jvm_calls(seed_sha256, methods)` observes normal returns of selected
 compiled methods on a measured input. It retains bounded actual arguments,
 return values, receiver types and caller stacks. Verified observations are
-reused by default; `refresh=true` repeats execution. The
+reused by default; `refresh=true` repeats execution. Bind a returned event to
+the same input with `submit_context(jvm_call={"trace_id":"...","sequence":1})`. The
 [Java 8/21 control](data/jvm-call-observations-20261212.json) compares real API
 output and project coverage with ordinary Java, and checks portable restoration
 and changed-evidence rejection. Missing calls and exceptional paths remain unproven.

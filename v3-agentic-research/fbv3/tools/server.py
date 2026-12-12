@@ -68,6 +68,12 @@ class JvmBranchGoal(BaseModel):
     edge_id: str = Field(pattern=r"^[0-9a-f]{64}$", description="Exact id copied from measured JVM target_branches.records.")
 
 
+class JvmCallObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    trace_id: str = Field(pattern=r"^[0-9a-f]{64}$", description="Exact trace_id returned by trace_jvm_calls.")
+    sequence: int = Field(ge=1, le=128, description="Sequence of an observed normal return in that trace.")
+
+
 class ConditionPath(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     kind: Literal["leaf", "callee", "skip", "blocked"]
@@ -695,19 +701,27 @@ def read_seed_cov(target: ContextLocation = "", input_path: str = "", max_seeds:
 def submit_context(target: ContextLocation, condition: str, description: str, seed_sha256: ContextSeedHash,
                    call_path: list[ContextLocation], citations: ContextCitations,
                    kind: Literal["sink", "path", "key_condition"] = "key_condition",
-                   parent_context_id: str = "", branch_goal: ContextBranchGoal | JvmBranchGoal | None = None) -> dict:
-    """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line. Optional branch_goal copies a measured LLVM identity plus true/false side, or {kind: jvm_bytecode, edge_id: exact JVM edge id}. Citations may also include checked /ws/harness/file:line. Source conditions remain unproven."""
+                   parent_context_id: str = "", branch_goal: ContextBranchGoal | JvmBranchGoal | None = None,
+                   jvm_call: JvmCallObservation | None = None) -> dict:
+    """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line. Optional branch_goal copies a measured LLVM identity plus true/false side, or {kind: jvm_bytecode, edge_id: exact JVM edge id}. JVM contexts may bind an observed normal return using jvm_call={trace_id,sequence}; it must use the same measured input. Citations may also include checked /ws/harness/file:line. Source conditions remain unproven."""
+    extra = {}
     if CTX.get("language") in ("java", "jvm") and CTX.get("jvm"):
         from fbv3.jvm import guidance as context_guidance
     else:
         from fbv3.tools import context_guidance
+        if jvm_call is not None:
+            raise ValueError("JVM call observations require a JVM context")
+    if jvm_call is not None:
+        if isinstance(jvm_call, BaseModel):
+            jvm_call = jvm_call.model_dump()
+        extra["jvm_call"] = JvmCallObservation.model_validate(jvm_call).model_dump()
     if branch_goal is not None:
         if isinstance(branch_goal, BaseModel):
             branch_goal = branch_goal.model_dump()
         branch_goal = (JvmBranchGoal if branch_goal.get("kind") == "jvm_bytecode" else ContextBranchGoal).model_validate(branch_goal).model_dump()
     return context_guidance.submit_context(sys.modules[__name__], target, condition, description,
                                            seed_sha256, call_path, citations, kind, parent_context_id,
-                                           branch_goal)
+                                           branch_goal, **extra)
 
 
 @recorded
