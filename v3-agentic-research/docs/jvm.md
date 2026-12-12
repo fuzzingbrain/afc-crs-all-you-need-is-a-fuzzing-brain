@@ -42,6 +42,8 @@ Per-input ledger rows retain covered lines and exact edges; the complete source
 inventory remains in the saved JaCoCo XML and `coverage.json`.
 The [Jackson measurement](data/jvm-probe-efficiency-20261212.json) records the
 combined analyzer's equivalent evidence, timings, and retained sizes.
+The [sparse-ledger control](data/jvm-sparse-coverage-20261212.json) retains the
+same 1,854 covered features in 163 KB instead of 2.11 MB per input.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2`, with JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

@@ -1,0 +1,54 @@
+{
+  "format": "fbv3-jvm-sparse-coverage-control-v1",
+  "evaluation": "Unchanged Jackson Core 2.18.2, Maven, multi-release JAR, JDK25, exact single-input coverage and portable export.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "3b570005f21a8d31f8dc292c766badea0e7957659583a789e4979f998892c578",
+    "code_revision": "52a23c864ec257c16ea9b4792528e93a90d01453",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source_commit": "fc1bc9382c4405c789b7757dc2dae19c9c3b2317",
+  "runtime_image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+  "input_sha256": "8d0b4798022b409d60f9339b4e1b46214b799eea04ef3fa6fa03b3e9236fc65a",
+  "legacy_coverage_bytes": 2112146,
+  "compact_coverage_bytes": 162672,
+  "legacy_source_line_rows": 18189,
+  "compact_source_line_rows": 1055,
+  "identical_features": true,
+  "features": 1854,
+  "source_counters": {
+    "METHOD": {
+      "covered": 215,
+      "total": 2688
+    },
+    "LINE": {
+      "covered": 1055,
+      "total": 18189
+    },
+    "BRANCH": {
+      "covered": 292,
+      "total": 10209
+    },
+    "INSTRUCTION": {
+      "covered": 4545,
+      "total": 81384
+    }
+  },
+  "validation": {
+    "real_project": "1 passed in 85.21s",
+    "ordinary_suite": "1811 passed, 27 skipped, 91 deselected in 219.44s (0:03:39)"
+  },
+  "archive": {
+    "path": "runs/jvm-controls/jackson-sparse-52a23c8/test_real_jackson_maven_multir0/jackson.tar.gz",
+    "sha256": "3b8110a21118b223814827eef3c585db7b4c92ce4832f46baaaded7912c7c341",
+    "bytes": 5314183
+  }
+}
