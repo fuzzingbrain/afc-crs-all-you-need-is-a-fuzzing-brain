@@ -427,6 +427,15 @@ The [signature control](data/jvm-fault-signatures-20261212.json) verifies both
 versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
+Continuations and rebuilds also receive finished, independently replayed
+`harness_issue` audits for the same unchanged source. Their exact failure inputs,
+checked source/harness citations, and audit hashes are retained under
+`shared/state/prior-harness-feedback.json`. A rebuild repairs a known defective
+saved recipe before compiling it; the replacement still receives ordinary
+independent review. The [Netty feedback control](data/jvm-harness-feedback-20261212.json)
+preserves the real incomplete-request close input and its P1 exception-contract
+audit. `--restart` retains parent provenance and reusable source analysis while
+starting fresh JVM method assessment and context-mutation state.
 Completed seed exploration is also reusable when its source session, report, and
 every submitted input remain intact in the resumed corpus. The retained
 `results/jvm-seeding.json` receipt records the original session and input hashes.

@@ -1,0 +1,164 @@
+{
+  "format": "fbv3-jvm-harness-feedback-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "a9a2af3c0292e0a84d0baf7cf3bce8f615c452cc",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-harness-feedback-v1/test_real_netty_harness_audit_0/control.json",
+    "sha256": "3229d7e986dd8419e89d5d350c3372d6f1ae6e823633fe224b49869fd199cf1e"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "feedback": {
+      "format": "fbv3-jvm-harness-feedback-v1",
+      "origin_run_id": "4d7ea3c07fc345418677463894c3cd11",
+      "source_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "issues": [
+        {
+          "finding_id": "jvm-ddcda7031b928416",
+          "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "input_path": "/ws/state/prior-harness-inputs/b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "fault": {
+            "class": "io.netty.handler.codec.PrematureChannelClosureException",
+            "frames": [
+              [
+                "io.netty.handler.codec.MessageAggregator.channelInactive",
+                "MessageAggregator.java",
+                433
+              ],
+              [
+                "io.netty.channel.AbstractChannelHandlerContext.fireChannelInactive",
+                "AbstractChannelHandlerContext.java",
+                251
+              ],
+              [
+                "io.netty.channel.CombinedChannelDuplexHandler$DelegatingChannelHandlerContext.fireChannelInactive",
+                "CombinedChannelDuplexHandler.java",
+                416
+              ]
+            ],
+            "source_frames": [
+              [
+                "io.netty.handler.codec.MessageAggregator.channelInactive",
+                "MessageAggregator.java",
+                433
+              ],
+              [
+                "io.netty.channel.AbstractChannelHandlerContext.fireChannelInactive",
+                "AbstractChannelHandlerContext.java",
+                251
+              ],
+              [
+                "io.netty.channel.CombinedChannelDuplexHandler$DelegatingChannelHandlerContext.fireChannelInactive",
+                "CombinedChannelDuplexHandler.java",
+                416
+              ],
+              [
+                "io.netty.handler.codec.ByteToMessageDecoder.channelInputClosed",
+                "ByteToMessageDecoder.java",
+                427
+              ],
+              [
+                "io.netty.handler.codec.ByteToMessageDecoder.channelInactive",
+                "ByteToMessageDecoder.java",
+                392
+              ],
+              [
+                "io.netty.channel.CombinedChannelDuplexHandler.channelInactive",
+                "CombinedChannelDuplexHandler.java",
+                219
+              ],
+              [
+                "io.netty.channel.AbstractChannelHandlerContext.fireChannelInactive",
+                "AbstractChannelHandlerContext.java",
+                251
+              ],
+              [
+                "io.netty.channel.DefaultChannelPipeline$HeadContext.channelInactive",
+                "DefaultChannelPipeline.java",
+                1466
+              ],
+              [
+                "io.netty.channel.DefaultChannelPipeline.fireChannelInactive",
+                "DefaultChannelPipeline.java",
+                918
+              ],
+              [
+                "io.netty.channel.AbstractChannel$AbstractUnsafe$6.run",
+                "AbstractChannel.java",
+                677
+              ],
+              [
+                "io.netty.channel.embedded.EmbeddedEventLoop.runTasks",
+                "EmbeddedEventLoop.java",
+                65
+              ],
+              [
+                "io.netty.channel.embedded.EmbeddedChannel.runPendingTasks",
+                "EmbeddedChannel.java",
+                858
+              ],
+              [
+                "io.netty.channel.embedded.EmbeddedChannel.maybeRunPendingTasks",
+                "EmbeddedChannel.java",
+                843
+              ],
+              [
+                "io.netty.channel.embedded.EmbeddedChannel.finish",
+                "EmbeddedChannel.java",
+                591
+              ],
+              [
+                "io.netty.channel.embedded.EmbeddedChannel.finishAndReleaseAll",
+                "EmbeddedChannel.java",
+                576
+              ]
+            ],
+            "signature": "io.netty.handler.codec.PrematureChannelClosureException|io.netty.handler.codec.MessageAggregator.channelInactive@MessageAggregator.java:433|io.netty.channel.AbstractChannelHandlerContext.fireChannelInactive@AbstractChannelHandlerContext.java|io.netty.channel.CombinedChannelDuplexHandler$DelegatingChannelHandlerContext.fireChannelInactive@CombinedChannelDuplexHandler.java",
+            "fault_format": "fbv3-jvm-fault-v4",
+            "exception_class_status": "runtime",
+            "exception_chain": [
+              "io.netty.handler.codec.PrematureChannelClosureException"
+            ],
+            "exception_chain_complete": true,
+            "exception_frames_status": "runtime",
+            "signature_short": "ddcda7031b928416"
+          },
+          "reason": "Crash-path audit failed P1",
+          "failed_principles": {
+            "P1": {
+              "evidence": "The harness has a defect on this path, though not a memory one: its only catch clauses target DecoderException, but the reported 'crash' exception PrematureChannelClosureException extends CodecException (PrematureChannelClosureException.java:25) which extends RuntimeException (CodecException.java:21) \u2014 NOT DecoderException (contrast TooLongFrameException.java:22 and InvalidLineSeparatorException.java:30, which do extend DecoderException and are caught). Netty deliberately fires this exception when the channel closes while a message is still being aggregated (MessageAggregator.java:432-434, handleIncompleteAggregateDuringClose defaults true at line 66); it is recorded by EmbeddedChannelPipeline.onUnhandledInboundException (EmbeddedChannel.java:1379) and rethrown by finish()/checkException() (EmbeddedChannel.java:594, 953-970) inside the harness's finally block, escaping the catch and producing a spurious crash report of documented normal behavior. The harness javadoc explicitly claims 'these are ordinary input-validation outcomes of the public contract, not harness bugs, and are caught explicitly' and that 'the single catch around the whole pipeline interaction covers every path' \u2014 that claim is false for this exception class. This is a harness artifact, not a target defect; memory/ownership handling itself (release of requests and outbound drains) shows no corruption.",
+              "citations": [
+                "/ws/harness/fuzz/HttpServerCodecFuzzer.java:80",
+                "/ws/harness/fuzz/HttpServerCodecFuzzer.java:83",
+                "/src/netty/codec-base/src/main/java/io/netty/handler/codec/PrematureChannelClosureException.java:25",
+                "/src/netty/codec-base/src/main/java/io/netty/handler/codec/CodecException.java:21",
+                "/src/netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:432",
+                "/src/netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:1379"
+              ]
+            }
+          },
+          "triage_sha256": "7847fc8f37da7cb1687c6952e33309c547533bff5b0a17ccac60312d46a54989",
+          "audit_sha256": "a6b8ae1cdd374b6a0d3ed8949fb3a6f2140200cc315435022b61eee3fb558527"
+        }
+      ]
+    }
+  },
+  "validation": {
+    "focused_tests": "74 passed, 6 deselected in 5.85s",
+    "retained_netty": "1 passed, 5 deselected in 1.04s"
+  },
+  "limitation": "This carries an independently reproduced and source-cited prior harness defect into a same-source rebuild. It does not automatically approve a replacement harness or convert the prior exception into a vulnerability."
+}
