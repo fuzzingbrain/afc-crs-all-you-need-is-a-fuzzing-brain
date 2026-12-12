@@ -113,6 +113,24 @@ def test_rejected_review_harness_citations_refer_to_the_original_copied_harness(
     assert item["citations"] == ["/src/library/Parser.java:2", item["prior_harness_root"] + "/fuzz/Target.java:1"]
 
 
+def test_saved_unregistered_api_capabilities_and_citations_survive_review_recovery(rejected):
+    from fbv3.jvm.review_citations import retain_property_api
+    root, run_id, source_sha, workspace, build, session, probe = rejected
+    runtime = json.loads((build / 'runtime.json').read_text())
+    retain_property_api(build, runtime['recipe'], '5d5f46cfd918788e6458b2cb5a24df0123a9ffc0f2be282d74952ff158e8215a')
+    review = json.loads((build / 'review.json').read_text())
+    review['approved'] = True
+    review['citations'].append('/ws/harness/fbv3-property-api/PropertyChecks.java:9')
+    save(session / 'out/jvm-review.json', review); save(build / 'review.json', review)
+    item, = review_feedback.previous(root, run_id, source_sha, workspace, approved=True)['reviews']
+    assert item['previous_property_checks'] == ['forbidden_bytes']
+    assert set(item['new_property_checks']) == {'integer_range', 'allowed_integers'}
+    cited = item['prior_harness_root'] + '/fbv3-property-api/PropertyChecks.java:9'
+    assert cited in item['citations']
+    copied = workspace / cited.removeprefix('/ws/').rsplit(':', 1)[0]
+    assert copied.read_bytes() == (build / 'review-property-api/PropertyChecks.java').read_bytes()
+
+
 def test_rejected_review_survives_an_interrupted_descendant_and_stops_cycles(rejected):
     root, run_id, source_sha, workspace, *_ = rejected
     child = root.parent / "interrupted"

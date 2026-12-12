@@ -55,7 +55,7 @@ def _probes(root, campaign, cfg, session_id, workspace):
 
 def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *, approved=False) -> dict:
     """Retain prior review claims without carrying an approval or finding forward."""
-    from fbv3.jvm.review_citations import checked as checked_citations
+    from fbv3.jvm.review_citations import checked as checked_citations, property_api_source
     from fbv3.provenance import source_fingerprint
     maximum = 1 if approved else MAX_REVIEWS
     result = {"format": "fbv3-jvm-accepted-review-feedback-v1" if approved else FORMAT,
@@ -110,20 +110,27 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *,
                     if (identity, review_sha) in identities:
                         continue
                     citations = checked_citations(root / "source", task["project"], runtime["recipe"],
-                                                  build / "harness", review.get("citations", []))
+                                                  build / "harness", review.get("citations", []),
+                                                  runtime_files=runtime["files"])
                     destination = workspace / "state/prior-build-reviews" / review_sha
                     atomic_bytes(destination / "review.json", raw)
                     save(destination / "recipe.json", runtime["recipe"])
                     from fbv3.jvm.launch import sources
                     for name in sources(runtime["recipe"]):
                         atomic_bytes(destination / "harness" / name, _read(root, build / "harness" / name, 1024 * 1024))
+                    from fbv3.jvm.properties import API_DIR
+                    if any(value.startswith("/ws/harness/" + API_DIR + "/PropertyChecks.java:") for value in citations):
+                        api_path, _ = property_api_source(runtime["recipe"], build / "harness", runtime["files"])
+                        atomic_bytes(destination / "harness" / API_DIR / "PropertyChecks.java",
+                                     _read(root, api_path, 1024 * 1024))
                     visible = "/ws/" + destination.relative_to(workspace).as_posix()
                     citations = [(visible + "/harness/" + value.removeprefix("/ws/harness/"))
                                  if value.startswith("/ws/harness/") else "/src/" + value for value in citations]
                     capabilities = {}
-                    if approved and runtime["recipe"].get("semantic_properties"):
-                        from fbv3.jvm.properties import runtime_identity, supported_checks
-                        implementation = runtime_identity(runtime["recipe"], runtime["files"])["api_implementation_sha256"]
+                    if approved and (runtime["recipe"].get("semantic_properties")
+                                     or (build / "review-property-api/identity.json").is_file()):
+                        from fbv3.jvm.properties import supported_checks
+                        _, implementation = property_api_source(runtime["recipe"], build / "harness", runtime["files"])
                         previous_checks = supported_checks(implementation)
                         capabilities = {"previous_property_checks": previous_checks,
                             "new_property_checks": sorted(set(supported_checks()) - set(previous_checks))}

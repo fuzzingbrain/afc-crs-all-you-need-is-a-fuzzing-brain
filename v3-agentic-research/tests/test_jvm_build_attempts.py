@@ -18,12 +18,17 @@ def test_rejected_build_exports_diagnostics_without_build_outputs(tmp_path, monk
     (build / "harness/fuzz/Target.java").write_text("class Target {}\n")
     (build / "build.log").write_text("real compiler diagnostic\n")
     (build / "out/library.jar").write_bytes(b"not part of diagnostic export")
+    from fbv3.jvm.properties import implementation_sha256
+    from fbv3.jvm.review_citations import retain_property_api
+    retain_property_api(build, {}, implementation_sha256())
     save(tmp_path / "recipes/1.json", {"target_class": "fuzz.Target"})
     (tmp_path / "events.jsonl").write_text(json.dumps({"event": "jvm_build_rejected", "round": 1, "reason": "missing dependency"}) + "\n")
     result = build_attempts.publish(tmp_path)
     assert result[0]["status"] == "rejected" and result[0]["reason"] == "missing dependency"
     exported = tmp_path / "results/jvm-build-attempts/1"
     assert (exported / "build.log").read_bytes() == (build / "build.log").read_bytes()
+    assert (exported / "review-property-api/identity.json").read_bytes() == (build / "review-property-api/identity.json").read_bytes()
+    assert (exported / "review-property-api/PropertyChecks.java").read_bytes() == (build / "review-property-api/PropertyChecks.java").read_bytes()
     assert all(digest(exported / row["path"]) == row["sha256"] for row in result[0]["files"])
     assert not result[0]["runtime_included"] and not (exported / "out").exists()
     monkeypatch.setattr(build_attempts, "MAX_FILE", 10)

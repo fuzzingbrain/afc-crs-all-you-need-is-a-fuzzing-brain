@@ -1904,7 +1904,8 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry
     cfg = CTX["jvm"]
     if all(key in cfg for key in ("source", "project", "recipe", "build_out")):
         citations = checked(Path(cfg["source"]), cfg["project"], cfg["recipe"],
-                            Path(cfg["build_out"]).parent / "harness", citations)
+                            Path(cfg["build_out"]).parent / "harness", citations,
+                            runtime_files=cfg.get("runtime_files"))
     else:
         from fbv3.program_analysis import _citation
         from fbv3.jvm.source_encoding import source as encoding

@@ -440,6 +440,8 @@ class Campaign:
             "ascii_case_insensitive; integer_range with inclusive signed-64-bit minimum/maximum; or "
             "allowed_integers with up to 64 distinct signed-64-bit values. Call "
             "fbv3.api.PropertyChecks.check(id, actualStringOrBytesOrLong) on the genuine API result or public accessor. "
+            "Adding a semantic_properties declaration registers that new id when the checker is regenerated for "
+            "the build; a missing id in a previous checker does not limit the supported predicate kinds. "
             "Numeric bounds and allowed values must follow the cited contract and actual selected configuration. "
             "Never convert a helper-computed boolean into an artificial number or byte string. "
             "compile the harness with $FBV3_PROPERTY_CLASSPATH. The independently generated checker is added "
@@ -824,7 +826,7 @@ class Campaign:
         chain = self.processing_chain_config(campaign, measured)
         initial_chain = self.record_processing_chain(build, campaign, chain, runtime_hash)
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
-        from fbv3.jvm.properties import API_DIR, api_source, runtime_identity, supported_checks
+        from fbv3.jvm.properties import API_DIR, api_source, implementation_sha256, runtime_identity, supported_checks
         visible_api = self.ws.path("harness") / API_DIR
         visible_api.mkdir(parents=True, exist_ok=True)
         if recipe.get("semantic_properties"):
@@ -833,7 +835,9 @@ class Campaign:
         else:
             from fbv3.files import atomic_text
             atomic_text(visible_api / "PropertyChecks.java", api_source(recipe))
-            property_implementation = ""
+            property_implementation = implementation_sha256()
+        from fbv3.jvm.review_citations import retain_property_api
+        retain_property_api(build, recipe, property_implementation)
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
@@ -899,6 +903,11 @@ class Campaign:
                 "genuine numeric API results or public accessors, with source-backed bounds or allowed values "
                 "matching the actual configuration. Never turn a helper-computed predicate into fabricated "
                 "output bytes or numbers to imitate a supported check. "
+                "Distinguish supported predicate kinds from the ids registered by the current recipe. "
+                "A missing property id is repaired by adding its semantic_properties declaration and rebuilding; "
+                "the normal build regenerates the pinned checker. Do not call a source-backed property "
+                "unrepresentable merely because its id is absent from the current RULES table. "
+                "Request that declaration and a genuine-output harness call when a supported check is missing. "
                 "If such a contract can fail without an exception and the available PropertyChecks API "
                 "can express a non-vacuous check on genuine output, reject a harness that discards that observation. "
                 "Cite the public contract and describe the concrete check needed for repair. Do not require invented, "

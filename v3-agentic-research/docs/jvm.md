@@ -398,7 +398,15 @@ For a documented output invariant, declare a property such as
 Compile the harness with `$FBV3_PROPERTY_CLASSPATH` and call
 `fbv3.api.PropertyChecks.check("html_script_embedding", actualResult)`.
 FBv3 pins the generated checker and contract, then independently reviews the
-source citation and input-to-output path. Production reproduction writes the
+source citation and input-to-output path. Each new `semantic_properties`
+declaration registers its ID when the normal build regenerates the checker.
+An ID missing from the current rule table is a missing declaration, rather
+than evidence that its predicate kind is unsupported. Reviewers request a
+declaration and rebuild when the actual checking API can express a documented
+genuine-output contract. They can cite the exact
+`/ws/harness/fbv3-property-api/PropertyChecks.java:line`; FBv3 checks it against
+the pinned compiled checker, or a retained implementation receipt when no
+properties have yet been registered. Production reproduction writes the
 ordinary API result to a file and uses a `property_output` oracle; the verifier
 checks its hash and the original predicate. New recipes also support
 `{kind:"integer_range",minimum:0,maximum:1024}` for an inclusive range and
