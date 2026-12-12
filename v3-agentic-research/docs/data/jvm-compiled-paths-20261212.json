@@ -1,0 +1,193 @@
+{
+  "format": "fbv3-jvm-compiled-paths-control-v1",
+  "evaluation": "Exact descriptor priorities and bounded paths through source-unmapped compiled methods; original project bytes, ordinary output and measured coverage remain unchanged. Static candidates do not prove execution.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b3343f00ec035449cccc8dd2c31100452a3161a4e33958e1c85cab8bd4a99a73",
+    "code_revision": "2de749c53eb189addf8324cd9f75027822e5bb0c",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "okio": {
+    "source_commit": "8b870e8eaacecb1c1ceffbbb47246112604a1f92",
+    "comparison": {
+      "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+      "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+      "call_source_mapping": {
+        "format": "fbv3-jvm-call-source-v1",
+        "source_bounds_checked": true,
+        "kotlin_classes": 38,
+        "legacy_kotlin_classes": 0,
+        "remapped_lines": 2558,
+        "unresolved_lines": 23,
+        "omitted_methods": 0,
+        "omitted_callsites": 0,
+        "errors": [],
+        "errors_truncated": false
+      },
+      "observed_methods": [
+        "okio.ByteString.hex()Ljava/lang/String;",
+        "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;"
+      ],
+      "ordinary_output_sha256": "04fe58352660b50aad5f3d38eba6088ec6d67a18282122a678dca7c879e3d36a",
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 940
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 3601
+        },
+        "BRANCH": {
+          "covered": 8,
+          "total": 1193
+        },
+        "INSTRUCTION": {
+          "covered": 148,
+          "total": 14149
+        }
+      },
+      "project_coverage_identical": true,
+      "independent_decode_events": 1
+    },
+    "unmapped_calls": {
+      "methods": 223,
+      "collapsed_edges": 68,
+      "limits": {
+        "depth": 4,
+        "methods": 64,
+        "calls": 256,
+        "targets": 128
+      }
+    },
+    "truncated": false,
+    "decode_hex_paths": [
+      {
+        "caller": "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;",
+        "callee": "okio.internal.-ByteString.decodeHexDigit(C)I",
+        "callsite": "okio/okio/src/jvmMain/kotlin/okio/ByteString.kt:262",
+        "source": "compiled_bridge_candidate",
+        "via": [
+          "okio.internal.-ByteString.access$decodeHexDigit(C)I"
+        ],
+        "bridge_path": [
+          {
+            "caller": "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;",
+            "declared_target": "okio.internal.-ByteString.access$decodeHexDigit(C)I",
+            "resolved_target": "okio.internal.-ByteString.access$decodeHexDigit(C)I",
+            "bytecode_line": 378,
+            "source": "bytecode"
+          },
+          {
+            "caller": "okio.internal.-ByteString.access$decodeHexDigit(C)I",
+            "declared_target": "okio.internal.-ByteString.decodeHexDigit(C)I",
+            "resolved_target": "okio.internal.-ByteString.decodeHexDigit(C)I",
+            "bytecode_line": 1,
+            "source": "bytecode"
+          }
+        ],
+        "bytecode_line": 378
+      }
+    ]
+  },
+  "coroutines": {
+    "runtime_sha256": "f37fc7bcff23ac93184738b805c8ef51c999dd33abd17e21b050cf87df751195",
+    "source_mapping": {
+      "format": "fbv3-jvm-call-source-v1",
+      "source_bounds_checked": true,
+      "kotlin_classes": 129,
+      "legacy_kotlin_classes": 0,
+      "remapped_lines": 1720,
+      "unresolved_lines": 83,
+      "omitted_methods": 0,
+      "omitted_callsites": 2,
+      "errors": [],
+      "errors_truncated": false
+    },
+    "methods": 2130,
+    "edges": 23083,
+    "inventory_sha256": "e5eaa2c54e4996cc9e06f5c60a133b71aa7aa775bfc19e6d266eb5001f9b215c"
+  },
+  "closure": {
+    "source": {
+      "source_commit": "6dbacebc05f4de80dbc9d2afd0b3927453df76ea",
+      "source_dirty": false,
+      "source_repository": "google/closure-compiler",
+      "source_repository_url": "https://github.com/google/closure-compiler.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "fb41c5344b11c277dad9b58fc5e1521fde832d9f3bda01230b416073ce09c66e",
+      "source_portable_content_sha256": "328e2f25c01261fa5526f04f6422e768bbf509ac5e49110c59d188c7ca5a657b",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "83b1a7f824cae923ec86f4d125f044ca840b5a3c39ab94e1e6584ffe205b8c44",
+    "inventory_seconds": 2.566,
+    "index_seconds": 0.652,
+    "inventory_bytes": 34546844,
+    "graph_bytes": 55819741,
+    "methods": 14375,
+    "edges": 93829,
+    "truncated": false,
+    "unmapped_calls": {
+      "methods": 1932,
+      "collapsed_edges": 6163,
+      "limits": {
+        "depth": 4,
+        "methods": 64,
+        "calls": 256,
+        "targets": 128
+      }
+    },
+    "source_mapping": {
+      "format": "fbv3-jvm-call-source-v1",
+      "source_bounds_checked": true,
+      "kotlin_classes": 0,
+      "legacy_kotlin_classes": 0,
+      "remapped_lines": 0,
+      "unresolved_lines": 0,
+      "omitted_methods": 0,
+      "omitted_callsites": 0,
+      "errors": [],
+      "errors_truncated": false
+    },
+    "queried_method": "com.google.javascript.jscomp.Compiler.<init>()V"
+  },
+  "decoder_performance": {
+    "source_run": "runs/jvm-controls/jackson-sparse-52a23c8/test_real_jackson_maven_multir0/run",
+    "verified_reads": 5,
+    "before_seconds": 2.112071,
+    "after_seconds": 1.711118,
+    "complete_jackson_v2_and_okio_v3_objects_equal": true,
+    "before": {
+      "path": "runs/jvm-controls/jackson-ledger-read-profile-v1.txt",
+      "sha256": "c68ef33f4c94d8355feea656173398f15490c8b67d03a422d1a867d991f05963"
+    },
+    "after": {
+      "path": "runs/jvm-controls/jackson-ledger-read-profile-v2.txt",
+      "sha256": "d40a2ac0ddf6fedeacfd06e724f749b499956c86bc6cf43bbd95a21f5f03191d"
+    },
+    "method": "cProfile, same retained data; small local measurement, not an end-to-end scan benchmark"
+  },
+  "validation": {
+    "real": "4 passed in 30.87s",
+    "real_log": {
+      "path": "runs/jvm-controls/compiled-bridges-2de749c-real.log",
+      "sha256": "a88009665cf68545b4f404d5e7104865b7c178250724fa30bd1e1b0e4f40ef5d"
+    },
+    "ordinary": "1901 passed, 27 skipped, 112 deselected in 203.83s",
+    "ordinary_log": {
+      "path": "runs/jvm-controls/compiled-bridges-2de749c-ordinary.log",
+      "sha256": "44f8e37e441accaf2ec31262ccdafacec3dd5440415af429a989bc723eb92caa"
+    }
+  }
+}

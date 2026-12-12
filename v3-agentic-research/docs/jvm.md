@@ -48,6 +48,10 @@ the same input with `submit_context(jvm_call={"trace_id":"...","sequence":1})`. 
 output and project coverage with ordinary Java, and checks portable restoration
 and changed-evidence rejection. Observers share one hash-checked compiled call
 graph per runtime. Missing calls and exceptional paths remain unproven.
+Exact target descriptors prioritize the requested overload. Bounded compiled
+paths retain synthetic accessors and other unmeasured intermediate methods;
+they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)
+covers Java 8, Okio, coroutines and Closure Compiler's 14,375 measured methods.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 The [instruction-context control](data/jvm-bytecode-context-20261212.json)
