@@ -308,6 +308,8 @@ class DirectedRun:
     def _dispatch_bar(self) -> float:
         """The work loop keeps dispatching while *some* role can still start."""
         normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
+        if self._condition_pending() and not self._bugq.has_priority_before(PRIO_NEW_FINDER):
+            return min(normal, BAR_FLOOR + self._context_replay_reserve())
         if ((self._context_first_pass_pending() or self.cfg.breaker_finder_interval and self._context_repair_pending())
                 and (self._analysed_fns or self._previously_analysed_fns)
                 and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
@@ -316,6 +318,10 @@ class DirectedRun:
 
     def _context_first_pass_pending(self) -> bool:
         return bool(self.cfg.breaker and self._context_guidance and not self._context_bootstrapped)
+
+    def _condition_pending(self) -> bool:
+        queue = getattr(self._context_guidance, "conditions", None)
+        return bool(self.cfg.breaker and queue and queue.pending())
 
     def _context_repair_pending(self) -> dict | None:
         store = getattr(self._context_guidance, "store", None)
@@ -1141,6 +1147,29 @@ class DirectedRun:
     def _breaker(self, session_budget: float | None = None) -> None:
         if self._left() < (BAR_FLOOR if session_budget is not None else self._bar("breaker")):
             return
+        if self._condition_pending():
+            from fbv3.directed.conditions import task_prompt
+            queue = self._context_guidance.conditions
+            budget = session_budget if session_budget is not None else self._budget("breaker")
+            item = queue.claim(min(budget, self._left()) + 30)
+            if item:
+                try:
+                    system, _ = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
+                                             description=self.lg.description or "(no description given)")
+                    result = self._session("breaker", system=system,
+                        task=task_prompt(queue, item, self._context_guidance.store.context(item["root_context_id"])),
+                        subject="condition/" + item["id"][:12], session_budget=budget,
+                        condition_task_id=item["id"], condition_lease_token=item["lease_token"])
+                    self._record_seeds(result, "breaker")
+                    self._harvest_crashes(result)
+                    queue.release(item["id"], item["lease_token"], "condition session ended without the required submission: " + result.status)
+                    self.store.emit("condition_work", lg=self.lg.name, task=item["id"],
+                                    session=result.session_id, state=queue.get(item["id"])["state"])
+                except BaseException as exc:
+                    queue.release(item["id"], item["lease_token"], str(exc))
+                    raise
+                self._breaker_runs += 1
+                return
         with self._lock:
             before = self._coverage_best
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
@@ -1220,9 +1249,10 @@ class DirectedRun:
 
     def _frontier_ready(self) -> bool:
         repair = self._context_repair_pending()
+        condition = self._condition_pending()
         with self._lock:
             return self._pending_coverage_push is None and (not self.cfg.breaker_stagnant_rounds
-                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds or repair is not None)
+                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds or repair is not None or condition)
 
     def _periodic_frontier_ready(self) -> bool:
         """Give stalled coverage a bounded turn after useful code analysis."""
@@ -1232,6 +1262,9 @@ class DirectedRun:
             analysed = len(self._analysed_fns) - self._last_breaker_analysed
             has_analysis = bool(self._analysed_fns or self._previously_analysed_fns)
             plateau = time.monotonic() - self._last_coverage_gain
+        if (self._condition_pending() and allowance >= BAR_FLOOR
+                and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
+            return True
         if (self._context_first_pass_pending() and has_analysis
                 and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return True
@@ -1246,7 +1279,7 @@ class DirectedRun:
 
     def _frontier_allowance(self) -> float:
         allowance = min(self.cfg.breaker_slice_s, self._budget("breaker"))
-        if self._context_first_pass_pending() or self._context_repair_pending():
+        if self._context_first_pass_pending() or self._context_repair_pending() or self._condition_pending():
             # The first context pass follows completed analysis. Repair passes
             # also need time for their replacement to reach the worker.
             # Reserving another complete finder starved the real short jsmn run.
@@ -1305,7 +1338,7 @@ class DirectedRun:
                 if breaker_slots and self._frontier_ready() and (bug_lane_idle or periodic) and sum(not f.done() for f in inflight) < capacity and (
                         self.cfg.breaker_max_rounds == 0 or rounds < self.cfg.breaker_max_rounds):
                     if breaker_sem.acquire(blocking=False):
-                        bounded = periodic or self._context_repair_pending() is not None
+                        bounded = periodic or self._context_repair_pending() is not None or self._condition_pending()
                         allowance = self._frontier_allowance() if bounded else 0
                         if (bounded and allowance >= BAR_FLOOR) or (not bounded and self._enough_time("breaker")):
                             args = (allowance,) if bounded else ()

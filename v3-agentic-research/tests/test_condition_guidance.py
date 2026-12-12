@@ -1,0 +1,79 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fbv3.directed.conditions import ConditionQueue, canonical, identifier, reconcile
+from fbv3.directed.context import ContextStore
+from fbv3.fuzz.coverage import FunctionRow, write_index
+from fbv3.fuzz.seed_coverage import summarize
+from fbv3.tools import condition_guidance as api, context_guidance
+
+
+def measurement(taken):
+    value = {"type": "llvm.coverage.json.export", "data": [{"files": [{"filename": "/src/a.c", "segments": [
+        [1, 1, 1, True, True, False], [8, 1, 0, False, False, False]]}], "functions": [{
+        "name": "parse", "filenames": ["/src/a.c"], "count": 1,
+        "regions": [[4, 1, 7, 1, 1, 0, 0, 0]], "branches": [[5, 1, 5, 16, int(taken), int(not taken), 0, 0, 4]]}]}]}
+    raw = json.dumps(value).encode()
+    import hashlib
+    return {"export": raw, "evidence": {**summarize(value), "export_sha256": hashlib.sha256(raw).hexdigest()}}
+
+
+def setup(tmp_path):
+    manifest = {"source": "original"}
+    store = ContextStore(tmp_path, identifier(manifest))
+    store.initialize(manifest)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.c").write_text("int helper(int n) {\n return n;\n}\nint parse(int n) {\n if (helper(n)==4) return 1;\n return 0;\n}\n")
+    index = tmp_path / "index.json"
+    write_index([FunctionRow("helper", "/src/a.c", 1, 3, 1), FunctionRow("parse", "/src/a.c", 4, 7, 1)], index)
+    parent, child = store.add_seed(b"parent", measurement(False)), store.add_seed(b"child", measurement(True))
+    server = SimpleNamespace(CTX={"context_identity": store.identity, "function_index": str(index)},
+        _ws_root=lambda: tmp_path, _to_host=lambda value: tmp_path / value.removeprefix("/"), _to_container=str)
+    context = context_guidance.submit_context(server, "a.c:5", "helper returns 4", "take the guarded operation", parent,
+        [], ["a.c:4-6"], "key_condition", branch_goal={"function": "parse", "start": [5, 1], "end": [5, 16], "side": "true"})
+    return store, server, context["context_id"], parent, child
+
+
+def assign(server, queue):
+    task = queue.claim()
+    server.CTX.update(condition_task_id=task["id"], condition_lease_token=task["lease_token"])
+    return task
+
+
+def test_recursive_callee_work_rechecks_original_branch_and_survives_restore(tmp_path):
+    store, server, context, parent, child = setup(tmp_path)
+    root = api.queue_condition(server, context, "parse", "a.c")["condition_task_id"]
+    queue = ConditionQueue(store.path, store.identity)
+    assert assign(server, queue)["id"] == root
+    path = {"kind": "callee", "description": "the comparison depends on helper's return", "condition": "return 4",
+            "target": "a.c:2", "callee": "helper", "callee_file": "a.c", "callsite": "a.c:5", "citations": ["a.c:1-6"]}
+    with pytest.raises(ValueError, match="outside|candidate edge"):
+        api.submit_condition_analysis(server, root, [{**path, "callsite": "a.c:6"}])
+    api.submit_condition_analysis(server, root, [path])
+    task = assign(server, queue)
+    assert task["depth"] == 1 and task["function"]["name"] == "helper"
+    api.submit_condition_analysis(server, task["id"], [{"kind": "leaf", "description": "the argument is returned unchanged",
+        "condition": "n == 4", "target": "a.c:2", "citations": ["a.c:1-3"]}])
+    leaf = assign(server, queue)
+    assert leaf["kind"] == "mutate"
+    mutator = store.add_mutator(leaf["context_id"], {"code": "def mutate(seed): return b'child'", "dataflow_trace": []})
+    api.submit_condition_mutator(server, leaf["id"], mutator)
+    store.record_attempt(mutator, parent, {"child_sha256": child, "new_features": 1})
+    assert reconcile(store) == 1 and reconcile(store) == 0
+    assert queue.get(root)["state"] == "complete"
+    restored = ContextStore(tmp_path / "continued", store.identity)
+    assert restored.restore_from(tmp_path)
+    assert ConditionQueue(restored.path, restored.identity).get(leaf["id"])["resolution"]["mutator_id"] == mutator
+    assert store.publish(tmp_path / "published")["included_exports"] == 2
+    # Even rewriting the record hash cannot turn a false count into LLVM evidence.
+    with queue.connect() as db:
+        text = db.execute("SELECT body FROM condition_observations").fetchone()[0]
+        value = json.loads(text)
+        assert value["transition"] and value["child_count"] == 1
+        value["child_count"] = 2
+        db.execute("UPDATE condition_observations SET body=?,sha256=?", (canonical(value), identifier(value)))
+    with pytest.raises(ValueError, match="branch"):
+        store.publish(tmp_path / "tampered")

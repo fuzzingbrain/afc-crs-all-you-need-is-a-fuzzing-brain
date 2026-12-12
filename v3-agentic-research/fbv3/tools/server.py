@@ -62,6 +62,18 @@ class ContextBranchGoal(BaseModel):
     expanded_file_id: int = Field(default=0, ge=0)
 
 
+class ConditionPath(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    kind: Literal["leaf", "callee", "skip", "blocked"]
+    description: str = Field(min_length=1, max_length=4096)
+    citations: ContextCitations = Field(min_length=1, max_length=16)
+    condition: str = Field(default="", max_length=4096)
+    target: str = Field(default="", max_length=4096)
+    callee: str = Field(default="", max_length=4096)
+    callee_file: str = Field(default="", max_length=4096)
+    callsite: str = Field(default="", max_length=4096)
+
+
 class RuleAssessment(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     rule_id: str = Field(min_length=1)
@@ -692,6 +704,36 @@ def query_call_graph(function: str, source_file: str = "", depth: int = 2, direc
         return query_context(sys.modules[__name__], function, source_file, depth, direction)
     from fbv3.tools import context_guidance
     return context_guidance.query_call_graph(sys.modules[__name__], function, source_file, depth, direction)
+
+
+@recorded
+def queue_condition(context_id: str, function: str, source_file: str = "") -> dict:
+    """Queue recursive analysis of a saved measured context in one indexed function. Use the exact function name/descriptor returned by query_call_graph. Work is bounded, persistent, and independently measured."""
+    from fbv3.tools import condition_guidance
+    return condition_guidance.queue_condition(sys.modules[__name__], context_id, function, source_file)
+
+
+@recorded
+def submit_condition_analysis(task_id: str, paths: list[ConditionPath]) -> dict:
+    """Complete the assigned condition-analysis task. Classify source-cited paths as leaf, callee, skip, or blocked. A leaf needs target and a locally testable condition. A callee also needs its exact indexed name, source file, and checked callsite. Child work remains unproven until independently measured."""
+    from fbv3.tools import condition_guidance
+    return condition_guidance.submit_condition_analysis(sys.modules[__name__], task_id,
+        [ConditionPath.model_validate(path).model_dump() for path in paths])
+
+
+@recorded
+def submit_condition_mutator(task_id: str, mutator_id: str = "", reason: str = "", citations: ContextCitations | None = None) -> dict:
+    """Finish the assigned mutation task with a previously tested submit_mutator ID for that context. If no defensible script is possible, give a source-cited reason. This records accepted work, not a satisfied vulnerability condition."""
+    from fbv3.tools import condition_guidance
+    return condition_guidance.submit_condition_mutator(sys.modules[__name__], task_id, mutator_id, reason, citations or [])
+
+
+@recorded
+def condition_status(task_id: str = "") -> dict:
+    """Read the persistent recursive-condition queue, or one exact task and its accepted analysis. Completion describes work performed; condition satisfaction requires an independent observation."""
+    from fbv3.tools.condition_guidance import queue_for
+    queue = queue_for(sys.modules[__name__])
+    return {"ok": True, "summary": queue.summary(), **({"task": queue.get(task_id)} if task_id else {"tasks": queue.recent()})}
 
 
 @recorded
@@ -1655,7 +1697,7 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
 
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
-    guidance_status, query_call_graph, submit_functions, submit_vh, submit_assessment,
+    guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,

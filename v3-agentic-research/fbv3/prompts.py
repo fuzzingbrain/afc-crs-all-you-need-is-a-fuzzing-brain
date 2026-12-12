@@ -703,7 +703,9 @@ Produce a crashing PoC with `create_poc`, then `submit_poc`."""
 
 # =============================================================================================
 
-CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "report_attempt", "guidance_status")
+CONDITION_TOOLS = ("queue_condition", "condition_status", "submit_condition_analysis", "submit_condition_mutator")
+CONTEXT_TOOLS = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "report_attempt", "guidance_status",
+                 *CONDITION_TOOLS)
 
 CONTEXT_BREAKER_TASK = """\
 
@@ -712,7 +714,10 @@ seed. Start from read_seed_cov and one measured uncovered branch or function.
 Read its controlling source condition, submit_context with that measured seed,
 then submit_mutator with the cited input-to-condition trace. Submit early so
 the worker can execute it within this stage. Use guidance_status for feedback
-if time remains. If no defensible context or mutation is possible, explain the
+if time remains. If the condition depends on a called function, use
+query_call_graph and queue_condition(context_id,function,source_file) to retain
+it for bounded recursive analysis. Read condition_status for unfinished work.
+If no defensible context or mutation is possible, explain the
 specific missing evidence in your final response; do not invent a condition.
 """
 

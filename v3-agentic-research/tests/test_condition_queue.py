@@ -59,6 +59,6 @@ def test_depth_and_parent_evidence_are_enforced_transactionally(tmp_path):
         definition(q, depth=MAX_DEPTH + 1)
     wrong = definition(q, parent_id=root, depth=1, seed_sha256="e" * 64)
     with pytest.raises(ValueError, match="parent context"):
-        q.finish(root, claimed["lease_token"], {}, [wrong])
+        q.finish(root, claimed["lease_token"], {"kind": "analysis", "paths": [{"kind": "callee"}]}, [wrong])
     assert q.get(root)["state"] == "running"
     assert q.summary()["states"] == {"running": 1}

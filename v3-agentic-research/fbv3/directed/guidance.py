@@ -73,6 +73,8 @@ class RuntimeGuidance:
             if restored:
                 run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
         self.store.initialize(self.manifest)
+        from fbv3.directed.conditions import ConditionQueue
+        self.conditions = ConditionQueue(self.store.path, self.store.identity).initialize()
         from fbv3.fuzz.isolated_coverage import IsolatedCoverage
         self.measurement_ws = IsolatedCoverage.from_workspace(self.ws,
             memory_mb=run.task.limits.ws_memory_mb, cpus=run.task.limits.ws_cpus,
@@ -121,6 +123,9 @@ class RuntimeGuidance:
 
     def finish(self):
         self.stop_work()
+        if getattr(self, "conditions", None):
+            from fbv3.directed.conditions import reconcile
+            reconcile(self.store)
         logs = [f.log.read_text(errors="replace") for f in self.run._fuzzers if f.log.is_file()]
         selected = set()
         for fuzzer in self.run._fuzzers:
@@ -144,7 +149,7 @@ class RuntimeGuidance:
             self._error = "context evidence publication failed: " + str(exc)
             logger.error("%s: %s", self.run.lg.name, self._error)
             evidence = {**self.store.summary(), "evidence_error": self._error}
-        return {**evidence,
+        return {**evidence, **({"condition_queue": self.conditions.summary()} if getattr(self, "conditions", None) else {}),
                 "worker_seconds": round(self._seconds, 2), "error": self._error,
                 "worker_wall_share": self.run.cfg.context_wall_share,
                 "measurement_errors": self._measurement_errors,
@@ -420,6 +425,9 @@ class RuntimeGuidance:
             executed += 1
             if executed >= self.run.cfg.context_mutator_batch:
                 break
+        if getattr(self, "conditions", None):
+            from fbv3.directed.conditions import reconcile
+            reconcile(self.store)
         if self._left() >= 10:
             self._sample()
         self._publish_schedule()

@@ -90,6 +90,8 @@ class Ledger:
                 CREATE TABLE IF NOT EXISTS trials(mutator TEXT, parent TEXT, body TEXT NOT NULL,
                     PRIMARY KEY(mutator,parent));
             """)
+            from fbv3.directed.conditions import initialize as initialize_conditions
+            initialize_conditions(db)
 
     def require(self):
         if not self.path.is_file():
@@ -157,16 +159,29 @@ class Ledger:
             seeds = {row[0] for row in db.execute("SELECT hash FROM seeds")}
         for identifier in sorted(seeds):
             values.update(features(self.get("seeds", identifier)["coverage"]))
-        contexts = set()
+        contexts = {}
         for context in self.records("contexts"):
             if context["seed_sha256"] not in seeds:
                 raise ValueError("saved JVM context has no measured seed")
-            contexts.add(context["id"])
-        for mutator in self.records("mutators"):
+            contexts[context["id"]] = context
+        mutators = self.records("mutators")
+        for mutator in mutators:
             if mutator["context_id"] not in contexts:
                 raise ValueError("saved JVM mutator has no verified context")
             validate_code(mutator["code"])
         with sqlite3.connect(self.path) as db:
+            from fbv3.directed.conditions import verify as verify_conditions, initialize as initialize_conditions
+            for task, observation in verify_conditions(db, self.identity, contexts, seeds,
+                    {row["id"]: row["context_id"] for row in mutators}):
+                root = contexts[task["root_context_id"]]
+                before = hit(self.get("seeds", root["seed_sha256"])["coverage"], root["location"])
+                after = hit(self.get("seeds", observation["seed_sha256"])["coverage"], root["location"])
+                if (observation.get("kind") != "jacoco_line" or observation.get("parent_seed_sha256") != root["seed_sha256"]
+                        or observation.get("location") != root["location"] or observation.get("before") is not before
+                        or observation.get("after") is not after or observation.get("transition") is not (after and not before)
+                        or observation.get("condition_status") != "unproven"):
+                    raise ValueError("saved JVM condition observation changed")
+            initialize_conditions(db)
             db.execute("DELETE FROM features")
             db.executemany("INSERT INTO features VALUES (?)", [(v,) for v in sorted(values)])
 

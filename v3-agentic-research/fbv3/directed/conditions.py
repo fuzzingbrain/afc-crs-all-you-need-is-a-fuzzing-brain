@@ -44,6 +44,20 @@ def checked(text, expected):
     return value
 
 
+def validate_resolution(task, value):
+    if task["kind"] == "analyze":
+        paths = value.get("paths")
+        if (value.get("kind") != "analysis" or not isinstance(paths, list) or not 1 <= len(paths) <= MAX_CHILDREN
+                or any(not isinstance(path, dict) or path.get("kind") not in ("leaf", "callee", "skip", "blocked") for path in paths)):
+            raise ValueError("condition analysis needs bounded classified paths")
+    elif value.get("kind") == "mutation":
+        mid = value.get("mutator_id", "")
+        if len(mid) != 64 or any(c not in "0123456789abcdef" for c in mid):
+            raise ValueError("condition mutation needs an exact accepted mutator")
+    elif value.get("kind") != "no_mutator" or not value.get("reason") or not value.get("citations"):
+        raise ValueError("condition mutation needs a tested script or source-cited blocker")
+
+
 class ConditionQueue:
     def __init__(self, path: Path, identity: str):
         self.path, self.identity = Path(path), identity
@@ -63,7 +77,8 @@ class ConditionQueue:
 
     def initialize(self):
         with self.connect() as db:
-            initialize(db)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='condition_tasks'").fetchone() is None:
+                initialize(db)
         return self
 
     def definition(self, *, context_id: str, root_context_id: str, function: dict,
@@ -133,6 +148,13 @@ class ConditionQueue:
             return db.execute("SELECT 1 FROM condition_tasks WHERE state='pending' OR "
                               "(state='running' AND lease_until<?) LIMIT 1", (time.time(),)).fetchone() is not None
 
+    def recent(self, limit=20):
+        with self.connect() as db:
+            keys = [row[0] for row in db.execute("SELECT id FROM condition_tasks ORDER BY "
+                "CASE state WHEN 'running' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,created DESC LIMIT ?",
+                (max(1, min(20, limit)),))]
+        return [self.get(key) for key in keys]
+
     def claim(self, seconds=180):
         token, now = uuid.uuid4().hex, time.time()
         with self.connect() as db:
@@ -153,9 +175,13 @@ class ConditionQueue:
             raise ValueError("condition analysis delegated too many paths")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT state,owner FROM condition_tasks WHERE id=?", (key,)).fetchone()
-            if row is None or tuple(row) != ("running", token):
+            row = db.execute("SELECT state,owner,body FROM condition_tasks WHERE id=?", (key,)).fetchone()
+            if row is None or tuple(row)[:2] != ("running", token):
                 raise ValueError("condition task is not owned by this active session")
+            definition = checked(row["body"], key)
+            validate_resolution(definition, resolution)
+            if children and definition["kind"] != "analyze":
+                raise ValueError("only condition analysis can delegate child work")
             child_ids = []
             for child in children:
                 if child.get("parent_id") != key:
@@ -214,10 +240,12 @@ def verify(db, identity, contexts, seeds, mutators):
         value = checked(text, sha)
         if task not in tasks or tasks[task][1] != "complete" or value.get("task_id") != task:
             raise ValueError("saved condition resolution has no completed task")
+        validate_resolution(tasks[task][0], value)
         children = value.get("children")
         if (not isinstance(children, list) or len(children) > MAX_CHILDREN or len(set(children)) != len(children)
                 or any(child not in tasks or tasks[child][0]["parent_id"] != task for child in children)
-                or value.get("mutator_id") and value["mutator_id"] not in mutators):
+                or value.get("mutator_id") and (value["mutator_id"] not in mutators
+                    or isinstance(mutators, dict) and mutators[value["mutator_id"]] != tasks[task][0]["context_id"])):
             raise ValueError("saved condition resolution has missing child work")
         resolutions[task] = value
     for key, (body, state) in tasks.items():
@@ -240,3 +268,73 @@ def verify(db, identity, contexts, seeds, mutators):
             raise ValueError("saved condition observation lacks its measured input")
         observations.append((tasks[task][0], value))
     return observations
+
+
+def reconcile(ledger, *, jvm=False, limit=128):
+    """Recheck completed child mutations against the original measured root goal."""
+    queue = ConditionQueue(ledger.path, ledger.identity).initialize()
+    with queue.connect() as db:
+        resolutions = [(row[0], checked(row[1], row[2])) for row in db.execute(
+            "SELECT task,body,sha256 FROM condition_resolutions")]
+        observed = {(row[0], row[1]) for row in db.execute("SELECT task,seed FROM condition_observations")}
+    added = 0
+    for task_id, resolution in resolutions:
+        mutator = resolution.get("mutator_id")
+        if not mutator:
+            continue
+        task = queue.get(task_id)
+        root = ledger.get("contexts", task["root_context_id"]) if jvm else ledger.context(task["root_context_id"])
+        if not jvm and "branch_goal" not in root:
+            continue
+        with queue.connect() as db:
+            records = db.execute("SELECT body FROM trials WHERE mutator=?" if jvm else
+                                 "SELECT result FROM attempts WHERE mutator=?", (mutator,)).fetchall()
+        for row in records:
+            result = json.loads(row[0])
+            child = result.get("output_sha256" if jvm else "child_sha256", "")
+            if not child or (task_id, child) in observed or result.get("error") or jvm and result.get("status") != "measured":
+                continue
+            if jvm:
+                from fbv3.jvm.guidance import hit
+                parent = ledger.get("seeds", root["seed_sha256"])
+                measured = ledger.get("seeds", child)
+                before, after = hit(parent["coverage"], root["location"]), hit(measured["coverage"], root["location"])
+                observation = {"kind": "jacoco_line", "location": root["location"], "before": before, "after": after,
+                               "transition": after and not before, "condition_status": "unproven"}
+            else:
+                if ledger.seed(child) is None:
+                    continue
+                before = ledger.branch_observation(root["seed_sha256"], root["location"], root["branch_goal"])["count"]
+                after = ledger.branch_observation(child, root["location"], root["branch_goal"])["count"]
+                observation = {"kind": "llvm_branch", "goal": root["branch_goal"], "parent_count": before,
+                               "child_count": after, "transition": before == 0 and after > 0}
+            queue.observe(task_id, child, {"parent_seed_sha256": root["seed_sha256"], **observation})
+            observed.add((task_id, child))
+            added += 1
+            if added >= limit:
+                return added
+    return added
+
+
+def task_prompt(queue, task, context):
+    ancestry = []
+    parent = task.get("parent_id", "")
+    while parent and len(ancestry) <= MAX_DEPTH:
+        item = queue.get(parent)
+        ancestry.append({"function": item["function"], "condition": item["necessary_condition"]})
+        parent = item["parent_id"]
+    body = {key: value for key, value in task.items() if key != "lease_token"}
+    common = ("Work on this one persistent condition task against the unchanged target. Read its complete "
+              "indexed function, original context and measured input. Source-call edges are candidates; "
+              "use execution/coverage tools to check assumptions. Do not claim that a line hit proves a condition.\n" +
+              canonical({"task": body, "root_context": context, "ancestors": list(reversed(ancestry))}))
+    if task["kind"] == "analyze":
+        return common + ("\nUse query_call_graph(depth=1) for the current function. Classify at most eight source-cited "
+            "paths with submit_condition_analysis: leaf for a locally testable sufficient condition, callee for a "
+            "checked callsite whose callee must satisfy a new necessary condition, skip for an irrelevant path, "
+            "or blocked for a specific unresolved limitation. A callee needs its exact indexed function, source "
+            "file, callsite, and a condition target inside that function. Finish with submit_report.")
+    return common + ("\nTrace controlling bytes from the reviewed harness through the ancestor conditions. "
+        "Use submit_mutator for this task's context_id; its script must execute successfully on the measured input. "
+        "Then submit_condition_mutator with that exact mutator_id. If no defensible script can be produced, "
+        "submit_condition_mutator with the source-cited blocker instead. Finish with submit_report.")

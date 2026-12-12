@@ -296,6 +296,22 @@ def verify_ledger(db, manifest=None) -> dict:
                     or decoded.get("target_line_reached") is not location_hit(evidence, decoded["target"])
                     or decoded.get("condition_status") != "unproven"):
                 raise ValueError("saved exploration coverage does not match its measured seed")
+    if manifest is not None:
+        from fbv3.directed.conditions import verify as verify_conditions
+        observations = verify_conditions(db, digest(canonical(manifest).encode()), contexts,
+            {row[0] for row in db.execute("SELECT hash FROM seeds")}, mutator_contexts)
+        for task, observation in observations:
+            root = contexts[task["root_context_id"]]
+            parent, child = root["seed_sha256"], observation["seed_sha256"]
+            if observation.get("kind") != "llvm_branch" or observation.get("goal") != root.get("branch_goal"):
+                raise ValueError("saved condition observation changed its original branch")
+            counts = (observation.get("parent_count"), observation.get("child_count"))
+            if (any(type(n) is not int or n < 0 for n in counts)
+                    or observation.get("parent_seed_sha256") != parent
+                    or observation.get("transition") is not (counts[0] == 0 and counts[1] > 0)):
+                raise ValueError("saved condition observation has invalid branch counts")
+            for sha, count in zip((parent, child), counts):
+                branch_checks.setdefault(sha, []).append((root["location"], root["branch_goal"], count))
     return branch_checks
 
 
@@ -360,6 +376,8 @@ class ContextStore:
                     seed TEXT NOT NULL REFERENCES seeds(hash), body TEXT NOT NULL, created REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS exploration_attempts_by_time ON exploration_attempts(created DESC);
         """)
+        from fbv3.directed.conditions import initialize as initialize_conditions
+        initialize_conditions(db)
         if rebuild_features and db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
             db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
             for row in db.execute("SELECT evidence FROM seeds"):

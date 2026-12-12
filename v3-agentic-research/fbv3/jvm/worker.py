@@ -52,6 +52,9 @@ class RuntimeGuidance:
         self.seen = set()
         self.errors = 0
         self.error = ""
+        from fbv3.directed.conditions import ConditionQueue
+        self.conditions = (ConditionQueue(ledger.path, ledger.identity).initialize()
+                           if ledger is not None and getattr(ledger, "path", None) else None)
 
     def left(self):
         if self.stop.is_set() or self.stopped.is_set():
@@ -108,6 +111,9 @@ class RuntimeGuidance:
             if self.left() < 15 or not (pair := mutation_pair(self.ledger)):
                 break
             run_mutation(self.ledger.ctx, self.ledger, *pair, self.command, max(1, int(self.left())))
+        if self.conditions:
+            from fbv3.directed.conditions import reconcile
+            reconcile(self.ledger, jvm=True)
         if self.left() >= 15:
             self.sample()
 
@@ -137,7 +143,11 @@ class RuntimeGuidance:
         self.stop.set()
         if self.thread is not None:
             self.thread.join()
-        return {**self.ledger.summary(), "worker_seconds": round(self.seconds, 2),
+        if self.conditions:
+            from fbv3.directed.conditions import reconcile
+            reconcile(self.ledger, jvm=True)
+        return {**self.ledger.summary(), **({"condition_queue": self.conditions.summary()} if self.conditions else {}),
+                "worker_seconds": round(self.seconds, 2),
                 "worker_wall_share": self.cfg.context_wall_share,
                 "worker_stopped": self.thread is None or not self.thread.is_alive(),
                 "measurement_errors": self.errors, "error": self.error}

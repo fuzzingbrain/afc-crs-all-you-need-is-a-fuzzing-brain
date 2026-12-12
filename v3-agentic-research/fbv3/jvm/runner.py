@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-from fbv3 import report
+from fbv3 import report, prompts
 from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
@@ -520,7 +520,7 @@ class Campaign:
             guidance.initialize(runtime, self.task.parent_run_dir or None)
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
-            guidance_tools = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status")
+            guidance_tools = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
         methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
@@ -561,6 +561,8 @@ class Campaign:
                 guidance_deadline = min(deadline, time.monotonic() + self.task.directed.breaker_slice_s)
                 try:
                     self.guide(before, recipe, guidance_deadline)
+                    while available() and self.condition_turn(guidance, guidance_deadline):
+                        pass
                 except RuntimeError as exc:
                     if self.pool.stopped.is_set():
                         raise
@@ -593,7 +595,12 @@ class Campaign:
                 save(state, self.exploration)
                 for vid, vh in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                     self.verify_hypothesis(vid, vh, function, deadline)
+                if guidance and self.task.directed.breaker and available():
+                    self.condition_turn(guidance, min(deadline, time.monotonic() + self.task.directed.breaker_slice_s))
                 save(state, self.exploration)
+            if guidance and self.task.directed.breaker:
+                while available() and self.condition_turn(guidance, deadline):
+                    save(state, self.exploration)
             done = {x["function"]["name"] for x in self.exploration["assessments"] if x["status"] == "complete"}
             self.exploration["status"] = "completed" if all(m["name"] in done for m in methods) else "budget_exhausted"
         except _SessionFailure as exc:
@@ -616,6 +623,27 @@ class Campaign:
                 shutil.copytree(guidance.root, self.root / "results/context/jvm", dirs_exist_ok=True)
             save(state, self.exploration)
 
+    def condition_turn(self, ledger, deadline):
+        from fbv3.directed.conditions import ConditionQueue, task_prompt
+        if time.monotonic() >= deadline - 15 or self.pool.stopped.is_set():
+            return False
+        queue = ConditionQueue(ledger.path, ledger.identity).initialize()
+        item = queue.claim(min(self.task.directed.breaker_slice_s, deadline - time.monotonic()) + 30)
+        if not item:
+            return False
+        try:
+            self.session("breaker", task_prompt(queue, item, ledger.get("contexts", item["root_context_id"])),
+                ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator",
+                 "guidance_status", "submit_report", *prompts.CONDITION_TOOLS), "condition/" + item["id"][:12],
+                ctx={"condition_task_id": item["id"], "condition_lease_token": item["lease_token"]},
+                deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s), min_runtime=15)
+            queue.release(item["id"], item["lease_token"], "condition session ended without the required submission")
+            self.store.emit("condition_work", lg="jvm", task=item["id"], state=queue.get(item["id"])["state"])
+        except BaseException as exc:
+            queue.release(item["id"], item["lease_token"], str(exc))
+            raise
+        return True
+
     def guide(self, measured, recipe, deadline):
         """A bounded context session and independent mutations while Jazzer runs."""
         if time.monotonic() >= deadline - 15:
@@ -632,10 +660,11 @@ class Campaign:
             "and query_call_graph to follow compiled callers or callees with exact method descriptors. "
             "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
             "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "
+            "and queue_condition for a blocker that requires a called function, using its exact indexed method. "
             "and repair failed scripts. JaCoCo branch counts do not establish true/false sides or path ordering. "
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
             ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
-            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", "submit_report"),
+            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
     def replay(self, recipe, build, campaign):

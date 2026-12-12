@@ -147,24 +147,27 @@ and corpus-only cooperation.
 This implementation supports FBv3's current C/C++ libFuzzer and AFL++ targets.
 Source call candidates retain direct recursive calls and distinguish their
 callsites from function definitions. Overload resolution remains conservative.
-Condition decomposition currently runs inside the normal agent sessions;
-measured attempt reports and `parent_context_id` carry its evidence between
-sessions. The paper's full automatic recursive key-condition orchestrator
-is not implemented, and the measurements below do not establish the paper's
-reported effectiveness for FBv3.
-The next implementation should persist a bounded work queue whose items bind
-a necessary condition, indexed function, measured input, parent context, and
-recursion depth. Each analysis must either produce a locally testable
-condition, delegate a source-checked prerequisite to a callee, or record why
-that path is irrelevant. Child results must be replayed against the parent's
-original branch goal before they can count as progress. Resume must preserve
-unfinished items without repeating accepted work, and verification/PoC tasks
-must keep priority. Concurrency must obey the configured model slots and
-whole-run deadline. Acceptance requires a real blocked caller/callee case,
+`queue_condition` saves a necessary condition, indexed function, measured
+input, parent context, and recursion depth. Normal agent sessions classify
+each path as a locally testable leaf, a prerequisite in an indexed callee,
+irrelevant, or blocked. The queue limits depth to 5, children to 8, total
+tasks to 256, and attempts per task to 3. Completed analyses and tested
+mutators remain accepted across continuation; expired unfinished work can
+be retried. Verification and PoC tasks retain priority, and condition work
+uses the configured model slots and whole-run deadline.
+
+The worker independently measures child inputs against the root's original
+LLVM branch goal. A completed queue task means its work was accepted; it
+does not prove that the condition is satisfied. These mechanisms do not
+establish the CtxFuzz paper's reported effectiveness for FBv3. Acceptance
+requires a real blocked caller/callee case,
 interrupted continuation, an independently observed parent-branch transition,
 and repeated matched comparisons on a harder public target.
 Java/Jazzer uses a [separate JaCoCo-backed adapter](jvm.md) with measured
-per-input coverage and source-cited mutations. A LibAFL backend is not implemented. It does not implement
+per-input coverage, source-cited mutations, and the same bounded queue.
+Its compiled call candidates retain exact method descriptors and callsites.
+Java observations record source-line transitions and explicitly leave the
+underlying condition unproven. A LibAFL backend is not implemented. It does not implement
 formal verification: the [Anthropic/Theorem work](https://www.anthropic.com/research/formal-verification)
 establishes a different kind of result under explicit program and environment
 assumptions. A passing fuzz campaign is not such a proof.

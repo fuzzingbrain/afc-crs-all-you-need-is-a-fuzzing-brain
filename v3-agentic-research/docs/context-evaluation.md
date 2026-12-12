@@ -20,10 +20,11 @@ authorized eight-hour deadline.
 | inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
 | yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
 | Java/Jazzer | [Unchanged regression acceptance](data/jvm-acceptance-20261211.json) and [ordinary-seed discovery](data/jvm-ordinary-discovery-20261211.json) of json-sanitizer's known defect, with production/fix controls, context mutation, continuation, and report replay. | Blind model effectiveness is still being evaluated. |
-| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. | Full recursive CtxFuzz orchestration and LibAFL remain unimplemented. |
+| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. A bounded recursive condition queue is available for native and JVM targets. | Recursive effectiveness acceptance is still in progress. LibAFL remains unimplemented. |
 
-The next effectiveness priority is a bounded recursive exploration scheduler,
-followed by longer matched comparisons on harder targets. Existing Qwen4 has
+The next effectiveness priority is real caller/callee and continuation
+acceptance for the recursive scheduler, followed by longer matched comparisons
+on harder targets. Existing Qwen4 has
 real-run evidence; Kimi and MiniMax still need acceptance against actual
 user-provided endpoints before making comparable quality claims.
 
