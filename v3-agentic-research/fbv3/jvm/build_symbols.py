@@ -47,7 +47,7 @@ def candidates(output, paths, requests, *, deadline=None):
     found, warnings, count, truncated = [], [], 0, False
     def selected(name):
         base = name.rsplit("/", 1)[-1]
-        return base.endswith(".class") and base[:-6] in wanted
+        return base.endswith(".class") and (base[:-6] in wanted or base[:-6].rsplit("$", 1)[-1] in wanted)
     def row(path, name, data, container_sha=""):
         # Multi-release entries are retained as candidates with their actual
         # location; the target JVM inspector decides which version is loaded.
@@ -124,5 +124,16 @@ def inspect(ctx, class_name, timeout, *, include_private=False):
     matches = candidates(output, cfg["recipe"]["class_path"], [class_name], deadline=deadline)
     if "." not in class_name:
         return {"ok": True, **matches}
-    value = execute(ctx, class_name, remaining_timeout(timeout, deadline), include_private=include_private, build=True)
-    return {**value, "candidates": matches["candidates"], "candidates_truncated": matches["truncated"]}
+    names = {row["class_name"] for row in matches["candidates"]}
+    resolved_name = class_name
+    if class_name not in names:
+        nested = {name for name in names if name.replace("$", ".") == class_name}
+        if nested and matches["truncated"]:
+            return {"ok": False, "error": "The nested-class inventory was truncated; select the exact binary class_name.", **matches}
+        if len(nested) > 1:
+            return {"ok": False, "error": "The source name matches multiple binary classes; select the exact binary class_name.", **matches}
+        if nested:
+            resolved_name = next(iter(nested))
+    value = execute(ctx, resolved_name, remaining_timeout(timeout, deadline), include_private=include_private, build=True)
+    return {**value, **({"requested_class_name": class_name} if resolved_name != class_name else {}),
+            "candidates": matches["candidates"], "candidates_truncated": matches["truncated"]}

@@ -1,0 +1,320 @@
+{
+  "format": "fbv3-jvm-nested-build-symbols-control-v1",
+  "evaluation": "The original unchanged Petclinic failed build contains Spring Boot Banner$Mode. The previous inspector failed with ClassNotFoundException for its Java source name Banner.Mode. The corrected query resolves the actual binary name and erased valueOf descriptor without initializing the class.",
+  "original_failed_test": "runs/jvm-controls/nested-build-symbols-before.log",
+  "passing_test": "runs/jvm-controls/nested-build-symbols-after-v2.log",
+  "result": "3 passed, 2 skipped, 2 deselected in 6.98s",
+  "control": {
+    "source": {
+      "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+      "source_dirty": false,
+      "source_repository": "spring-projects/spring-petclinic",
+      "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+      "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "image": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+    "resolved": {
+      "ok": true,
+      "error": "",
+      "witness": "/ws/build/class-inspections/5ed556fada83492abcd071276753528f/witness.json",
+      "class_name": "org.springframework.boot.Banner$Mode",
+      "java_version": 17,
+      "resource": "jar:file:/out/lib/spring-boot-4.2.0.jar!/org/springframework/boot/Banner$Mode.class",
+      "resource_sha256": "a97631ed81f1113e996ec0e5c22d54952b86de8bf5e17c78af2bfc1b1e81763b",
+      "module_name": "",
+      "visibility": "public",
+      "superclass": "java.lang.Enum",
+      "interfaces": [],
+      "modifiers": 16409,
+      "members": [
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "getClass",
+          "descriptor": "()Ljava/lang/Class;",
+          "modifiers": 273,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "notify",
+          "descriptor": "()V",
+          "modifiers": 273,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "notifyAll",
+          "descriptor": "()V",
+          "modifiers": 273,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "wait",
+          "descriptor": "()V",
+          "modifiers": 17,
+          "throws": [
+            "java.lang.InterruptedException"
+          ]
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "wait",
+          "descriptor": "(J)V",
+          "modifiers": 273,
+          "throws": [
+            "java.lang.InterruptedException"
+          ]
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Object",
+          "name": "wait",
+          "descriptor": "(JI)V",
+          "modifiers": 17,
+          "throws": [
+            "java.lang.InterruptedException"
+          ]
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "compareTo",
+          "descriptor": "(Ljava/lang/Enum;)I",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "compareTo",
+          "descriptor": "(Ljava/lang/Object;)I",
+          "modifiers": 4161,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "getDeclaringClass",
+          "descriptor": "()Ljava/lang/Class;",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "describeConstable",
+          "descriptor": "()Ljava/util/Optional;",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "equals",
+          "descriptor": "(Ljava/lang/Object;)Z",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "hashCode",
+          "descriptor": "()I",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "ordinal",
+          "descriptor": "()I",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "name",
+          "descriptor": "()Ljava/lang/String;",
+          "modifiers": 17,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "toString",
+          "descriptor": "()Ljava/lang/String;",
+          "modifiers": 1,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "java.lang.Enum",
+          "name": "valueOf",
+          "descriptor": "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;",
+          "modifiers": 9,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "org.springframework.boot.Banner$Mode",
+          "name": "valueOf",
+          "descriptor": "(Ljava/lang/String;)Lorg/springframework/boot/Banner$Mode;",
+          "modifiers": 9,
+          "throws": []
+        },
+        {
+          "kind": "method",
+          "owner": "org.springframework.boot.Banner$Mode",
+          "name": "values",
+          "descriptor": "()[Lorg/springframework/boot/Banner$Mode;",
+          "modifiers": 9,
+          "throws": []
+        }
+      ],
+      "member_count": 18,
+      "members_truncated": false,
+      "note": "Signatures were resolved in the recorded build image; the final runtime is not established. Signatures were resolved without initializing the selected class. This is not an execution or security-impact witness.",
+      "requested_class_name": "org.springframework.boot.Banner.Mode",
+      "candidates": [
+        {
+          "class_name": "net.bytebuddy.matcher.ModifierMatcher$Mode",
+          "class_path": "lib/byte-buddy-1.18.17.jar",
+          "entry": "net/bytebuddy/matcher/ModifierMatcher$Mode.class",
+          "class_sha256": "66d2ee24dcd1cc5da2c466f557fe55b10f74227bfcfbdf5798a2b5529fe33cd8",
+          "container_sha256": "bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276"
+        },
+        {
+          "class_name": "net.bytebuddy.matcher.StringMatcher$Mode",
+          "class_path": "lib/byte-buddy-1.18.17.jar",
+          "entry": "net/bytebuddy/matcher/StringMatcher$Mode.class",
+          "class_sha256": "2754f55aecc8855436d249aabd813bd1bb8f8cf87a9225808dbda592666314c3",
+          "container_sha256": "bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276"
+        },
+        {
+          "class_name": "org.h2.engine.Mode",
+          "class_path": "lib/h2-2.5.252.jar",
+          "entry": "org/h2/engine/Mode.class",
+          "class_sha256": "971cd5fc9c87ec4fe3db5b8adbb4d90a8cbd2f8e6d4784ad3aca7a6350145714",
+          "container_sha256": "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20"
+        },
+        {
+          "class_name": "com.fasterxml.jackson.annotation.JsonCreator$Mode",
+          "class_path": "lib/jackson-annotations-2.21.jar",
+          "entry": "com/fasterxml/jackson/annotation/JsonCreator$Mode.class",
+          "class_sha256": "d2f3b9de89bfebb2fb348065a67000e3352f4715a6bcce253afd9f21328e34da",
+          "container_sha256": "53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b"
+        },
+        {
+          "class_name": "org.springframework.boot.Banner$Mode",
+          "class_path": "lib/spring-boot-4.2.0.jar",
+          "entry": "org/springframework/boot/Banner$Mode.class",
+          "class_sha256": "a97631ed81f1113e996ec0e5c22d54952b86de8bf5e17c78af2bfc1b1e81763b",
+          "container_sha256": "8c74737b2d6cc9fd3f7c8d0f7677fdef8e7b18ba484de571f867720e09f30661"
+        },
+        {
+          "class_name": "org.springframework.boot.actuate.info.InfoPropertiesInfoContributor$Mode",
+          "class_path": "lib/spring-boot-actuator-4.2.0.jar",
+          "entry": "org/springframework/boot/actuate/info/InfoPropertiesInfoContributor$Mode.class",
+          "class_sha256": "0502eb4ae23664d97b719078519c2e38b6af802cc86251bb9d9bb07c7cc17fc0",
+          "container_sha256": "a9eeb9ebcf029ced657842f065e785b8c01b733c84b0a4dfa918788581b3de7f"
+        },
+        {
+          "class_name": "org.springframework.boot.autoconfigure.task.TaskExecutionProperties$Mode",
+          "class_path": "lib/spring-boot-autoconfigure-4.2.0.jar",
+          "entry": "org/springframework/boot/autoconfigure/task/TaskExecutionProperties$Mode.class",
+          "class_sha256": "ba8bbfd96d2e5363a8da90edc82b867344d9782bd836d132dfd8d28feb799ea2",
+          "container_sha256": "08457337540344ea3878ed3d20d9a576f8392b4850b3147ca42e13d10f59d488"
+        },
+        {
+          "class_name": "org.apache.tomcat.util.log.UserDataHelper$Mode",
+          "class_path": "lib/tomcat-embed-core-11.0.27.jar",
+          "entry": "org/apache/tomcat/util/log/UserDataHelper$Mode.class",
+          "class_sha256": "1da7ffebdd8b63d4eca34c82ab5eb5a786cb26a7e77eef6ec15aa76c03f75eeb",
+          "container_sha256": "b71785ff101c0df501064b3e3b8c4a02e4f9cc3047a7fa686c41fc4edc2f0cb4"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    "simple_name": {
+      "ok": true,
+      "requests": [
+        "Mode"
+      ],
+      "candidates": [
+        {
+          "class_name": "net.bytebuddy.matcher.ModifierMatcher$Mode",
+          "class_path": "lib/byte-buddy-1.18.17.jar",
+          "entry": "net/bytebuddy/matcher/ModifierMatcher$Mode.class",
+          "class_sha256": "66d2ee24dcd1cc5da2c466f557fe55b10f74227bfcfbdf5798a2b5529fe33cd8",
+          "container_sha256": "bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276"
+        },
+        {
+          "class_name": "net.bytebuddy.matcher.StringMatcher$Mode",
+          "class_path": "lib/byte-buddy-1.18.17.jar",
+          "entry": "net/bytebuddy/matcher/StringMatcher$Mode.class",
+          "class_sha256": "2754f55aecc8855436d249aabd813bd1bb8f8cf87a9225808dbda592666314c3",
+          "container_sha256": "bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276"
+        },
+        {
+          "class_name": "org.h2.engine.Mode",
+          "class_path": "lib/h2-2.5.252.jar",
+          "entry": "org/h2/engine/Mode.class",
+          "class_sha256": "971cd5fc9c87ec4fe3db5b8adbb4d90a8cbd2f8e6d4784ad3aca7a6350145714",
+          "container_sha256": "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20"
+        },
+        {
+          "class_name": "com.fasterxml.jackson.annotation.JsonCreator$Mode",
+          "class_path": "lib/jackson-annotations-2.21.jar",
+          "entry": "com/fasterxml/jackson/annotation/JsonCreator$Mode.class",
+          "class_sha256": "d2f3b9de89bfebb2fb348065a67000e3352f4715a6bcce253afd9f21328e34da",
+          "container_sha256": "53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b"
+        },
+        {
+          "class_name": "org.springframework.boot.Banner$Mode",
+          "class_path": "lib/spring-boot-4.2.0.jar",
+          "entry": "org/springframework/boot/Banner$Mode.class",
+          "class_sha256": "a97631ed81f1113e996ec0e5c22d54952b86de8bf5e17c78af2bfc1b1e81763b",
+          "container_sha256": "8c74737b2d6cc9fd3f7c8d0f7677fdef8e7b18ba484de571f867720e09f30661"
+        },
+        {
+          "class_name": "org.springframework.boot.actuate.info.InfoPropertiesInfoContributor$Mode",
+          "class_path": "lib/spring-boot-actuator-4.2.0.jar",
+          "entry": "org/springframework/boot/actuate/info/InfoPropertiesInfoContributor$Mode.class",
+          "class_sha256": "0502eb4ae23664d97b719078519c2e38b6af802cc86251bb9d9bb07c7cc17fc0",
+          "container_sha256": "a9eeb9ebcf029ced657842f065e785b8c01b733c84b0a4dfa918788581b3de7f"
+        },
+        {
+          "class_name": "org.springframework.boot.autoconfigure.task.TaskExecutionProperties$Mode",
+          "class_path": "lib/spring-boot-autoconfigure-4.2.0.jar",
+          "entry": "org/springframework/boot/autoconfigure/task/TaskExecutionProperties$Mode.class",
+          "class_sha256": "ba8bbfd96d2e5363a8da90edc82b867344d9782bd836d132dfd8d28feb799ea2",
+          "container_sha256": "08457337540344ea3878ed3d20d9a576f8392b4850b3147ca42e13d10f59d488"
+        },
+        {
+          "class_name": "org.apache.tomcat.util.log.UserDataHelper$Mode",
+          "class_path": "lib/tomcat-embed-core-11.0.27.jar",
+          "entry": "org/apache/tomcat/util/log/UserDataHelper$Mode.class",
+          "class_sha256": "1da7ffebdd8b63d4eca34c82ab5eb5a786cb26a7e77eef6ec15aa76c03f75eeb",
+          "container_sha256": "b71785ff101c0df501064b3e3b8c4a02e4f9cc3047a7fa686c41fc4edc2f0cb4"
+        }
+      ],
+      "truncated": false,
+      "entries_examined": 39775,
+      "warnings": [],
+      "note": "Candidates exist in the recorded build outputs. Inspect a fully qualified class to resolve its actual compiler-JVM signatures."
+    }
+  }
+}

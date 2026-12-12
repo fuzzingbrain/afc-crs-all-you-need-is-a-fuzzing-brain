@@ -37,6 +37,34 @@ def test_incomplete_classpath_excludes_missing_and_escaping_outputs(tmp_path):
 
 
 @pytest.mark.docker
+def test_real_petclinic_dependency_accepts_nested_source_class_name(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_BUILD_SYMBOLS_RUN")
+    if not selected:
+        pytest.skip("set the original completed Petclinic/Qwen failed build")
+    previous = Path(selected).resolve()
+    source = json.loads((previous / "results/source.json").read_text())
+    assert source["source_commit"] == "1a87d2987d2cb7bd4247859db286b068cad1c40c" and not source["source_dirty"]
+    output = previous / "builds/2/out"
+    recipe = json.loads((previous / "recipes/2.json").read_text())
+    task = json.loads((previous / "task.json").read_text())
+    files = bundle_manifest(output)
+    cfg = {"image": task["jvm"]["build_image"], "build_out": str(output), "runtime_files": files,
+           "recipe": {"class_path": class_path(recipe, output)},
+           "build_sha256": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
+           "campaign": str(tmp_path / "shared/build"), "memory_mb": 1024, "cpus": 1}
+    ctx = {"ws_root": str(tmp_path / "shared"), "jvm_build": cfg}
+    value = inspect(ctx, "org.springframework.boot.Banner.Mode", 120)
+    assert value["ok"] and value["class_name"] == "org.springframework.boot.Banner$Mode", value
+    assert any(row["name"] == "valueOf" and row["descriptor"] ==
+               "(Ljava/lang/String;)Lorg/springframework/boot/Banner$Mode;" for row in value["members"])
+    simple = inspect(ctx, "Mode", 120)
+    assert value["class_name"] in {row["class_name"] for row in simple["candidates"]}
+    assert bundle_manifest(output) == files
+    (tmp_path / "control.json").write_text(json.dumps({"source": source, "image": cfg["image"],
+        "resolved": value, "simple_name": simple}, indent=2) + "\n")
+
+
+@pytest.mark.docker
 @pytest.mark.parametrize("number,version", [(0, 8), (1, 27)])
 def test_real_compiler_class_inspection_supports_jdk8_and_jdk27(tmp_path, number, version):
     selected = os.environ.get("FBV3_TEST_JVM_BUILD_JDK_RUNS")
