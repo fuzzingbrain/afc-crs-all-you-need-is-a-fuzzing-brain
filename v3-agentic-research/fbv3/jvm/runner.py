@@ -358,7 +358,7 @@ class Campaign:
         resolved_class_path = resolve_class_path(recipe, out)
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
-                "It must identify the generated harness containing fuzzerTestOneInput, compiled separately from the project.")
+                "It must identify a Jazzer harness or selected JUnit test compiled separately from the project.")
         if not any(contains_class(out / p, recipe["target_class"]) for p in resolved_class_path):
             raise RuntimeError("the submitted target_class was not compiled")
         executable = out / "fbv3-jvm"

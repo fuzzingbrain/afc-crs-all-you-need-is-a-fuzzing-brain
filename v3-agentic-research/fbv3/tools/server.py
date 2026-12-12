@@ -1455,8 +1455,9 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      original_harness_path: str = "", native_sanitizers: list[str] | None = None) -> dict:
     """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
 
-    target_class is the fully qualified GENERATED HARNESS class containing
-    public static void fuzzerTestOneInput(byte[]), not the library being fuzzed.
+    target_class is the fully qualified, separately compiled HARNESS class:
+    either public static void fuzzerTestOneInput(byte[]) or an existing JUnit
+    @FuzzTest class selected by target_method. It is not the library API class.
     Example: harness_path=fuzz/ParserFuzzer.java, target_class=fuzz.ParserFuzzer.
     instrumentation_includes matches upstream classes, e.g. org.example.**.
     Every catch clause needs expected_exceptions=[{exception, reason, citations}].

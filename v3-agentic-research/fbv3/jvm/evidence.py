@@ -69,8 +69,8 @@ def validate_recipe(value: dict) -> dict:
         raise ConfigError("invalid JVM target_class")
     harness = PurePosixPath(relative(value["harness_path"]))
     if harness.suffix == ".java" and value["target_class"].rsplit(".", 1)[-1].split("$", 1)[0] != harness.stem:
-        raise ConfigError("target_class must name the generated Jazzer harness class containing "
-                          "fuzzerTestOneInput, not the upstream library API; harness_path is " + str(harness))
+        raise ConfigError("target_class must name the generated Jazzer harness or selected JUnit test class, "
+                          "not the upstream library API; harness_path is " + str(harness))
     for key in ("class_path", "project_classes"):
         if not isinstance(value.get(key), list) or not value[key]:
             raise ConfigError("JVM build needs " + key)
