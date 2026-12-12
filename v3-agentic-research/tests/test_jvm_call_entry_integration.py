@@ -11,7 +11,7 @@ from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
 from fbv3.jvm.call_trace import parse, plan, source
 from fbv3.jvm.coverage_report import command as report_command
 from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, save
-from fbv3.jvm.java_tools import command, jar_view_args
+from fbv3.jvm.java_tools import command, jar_view_args, versions
 from fbv3.jvm.launch import resolve_class_path
 from fbv3.sandbox import docker
 
@@ -38,7 +38,9 @@ def test_real_mutating_array_has_distinct_entry_and_return_evidence(tmp_path):
     assert outcome["source"]["source_commit"] == "cb85bed468e99d34b88d0c81fe20eb3b1615660e"
     assert outcome["source"]["source_dirty"] is False
     runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
-    image, build = runtime["image"], root / "lg/jvm/out/address"
+    image = os.environ.get("FBV3_TEST_JVM_CALL_ENTRY_IMAGE", runtime["image"])
+    assert image.startswith("sha256:"), "select an immutable installed image"
+    build = root / "lg/jvm/out/address"
     assert bundle_manifest(build) == runtime["files"]
     recipe = {**runtime["recipe"], "target_class": "fuzz.MutableArguments"}
     measured = json.loads((root / "results/jvm.json").read_text())["after"]
@@ -52,6 +54,8 @@ def test_real_mutating_array_has_distinct_entry_and_return_evidence(tmp_path):
             *docker.bind_mount(tmp_path, "/trace"), *docker.bind_mount(build, "/out", "ro"), image, *args[1:]], timeout=120)
         assert result.returncode == 0, (result.stdout + result.stderr).decode(errors="replace")[-3000:]
         return result
+    detected = invoke(command(["-XshowSettings:properties", "-version"], target_version=True))
+    java_versions = versions((detected.stdout + detected.stderr).decode(errors="replace"))
     inspected = invoke(command([*jar_view_args(recipe), "-Xmx768m", "-cp", "/opt/jazzer/jacococli.jar",
         "/trace/Fbv3CallGraph.java", "/trace/methods.txt", *("/out/" + name for name in recipe["project_classes"])],
         target_version=True))
@@ -104,6 +108,7 @@ public class Ordinary {public static void main(String[] args)throws Exception{
     for other in coverage[1:]:
         assert {k: coverage[0][k] for k in ("counters", "methods", "lines")} == {k: other[k] for k in ("counters", "methods", "lines")}
     assert bundle_manifest(build) == runtime["files"]
-    save(tmp_path / "comparison.json", {"image": image, "source": outcome["source"], "probe_sha256": identity,
+    save(tmp_path / "comparison.json", {"image": image, "java_versions": java_versions,
+        "source": outcome["source"], "probe_sha256": identity,
         "ordinary_output_sha256": digest(tmp_path / "result.bin"), "observations": observations,
         "coverage": coverage[0]["counters"], "project_coverage_identical": True})
