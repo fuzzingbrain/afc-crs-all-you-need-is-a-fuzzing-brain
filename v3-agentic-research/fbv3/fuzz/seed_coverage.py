@@ -97,21 +97,44 @@ def merge_line_spans(spans) -> list[list[int]]:
     return merged
 
 
-def _branch_records(data: dict, location: dict) -> set[tuple]:
+def _branch_records(data: dict, location: dict) -> dict[tuple, dict]:
     selected, line = source_name(location["file"]), int(location["line"])
-    records = set()
+    records = {}
     for unit in data.get("data", []):
         for function in unit.get("functions", []):
             files = function.get("filenames") or []
             if not files:
                 continue
+            # LLVM gives each macro invocation its own virtual file ID. Follow
+            # only the expansion regions rooted at the requested source line;
+            # matching the macro's filename would merge unrelated invocations.
+            expansions, reachable = {}, {}
+            for region in function.get("regions", []):
+                if len(region) < 8 or region[7] != 1:
+                    continue
+                source, target = int(region[5]), int(region[6])
+                if not (0 <= source < len(files) and 0 <= target < len(files)):
+                    continue
+                expansions.setdefault(source, []).append(target)
+                if source_name(files[source]) == selected and region[0] <= line <= region[2]:
+                    reachable.setdefault(target, {"file": selected, "start": list(region[:2]), "end": list(region[2:4])})
+            pending = list(reachable)
+            for source in pending:
+                for target in expansions.get(source, ()):
+                    if target not in reachable:
+                        reachable[target] = reachable[source]
+                        pending.append(target)
             for branch in function.get("branches", []):
                 if len(branch) < 9:
                     continue
                 file_id = int(branch[6])
-                if (0 <= file_id < len(files) and source_name(files[file_id]) == selected
-                        and branch[0] <= line <= branch[2]):
-                    records.add((str(function.get("name", "")), *map(int, branch[:8])))
+                if not 0 <= file_id < len(files):
+                    continue
+                filename = source_name(files[file_id])
+                direct = filename == selected and branch[0] <= line <= branch[2]
+                if direct or file_id in reachable:
+                    key = (str(function.get("name", "")), *map(int, branch[:8]))
+                    records[key] = {} if direct else {"file": filename, "expansion_at": reachable[file_id]}
     return records
 
 
@@ -160,7 +183,7 @@ def branches_at(data: dict, location: dict, *, limit: int = 16) -> dict:
     return {"file":selected, "line":line, "complete":len(ordered)<=maximum, "records":[
         {"function":item[0], "start":list(item[1:3]), "end":list(item[3:5]),
          "true_count":item[5], "false_count":item[6],
-         **({"file_id":item[7], "expanded_file_id":item[8]} if any(item[7:]) else {})}
+         **({"file_id":item[7], "expanded_file_id":item[8]} if any(item[7:]) else {}), **records[item]}
         for item in ordered[:maximum]]}
 
 

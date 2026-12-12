@@ -324,6 +324,31 @@ def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
     assert branches_at(raw, {'file':'macros.h', 'line':20}, limit=1)['records'][0]['function'] == 'parse'
 
 
+def test_callsite_branch_counts_follow_only_the_exact_nested_macro_expansion(tmp_path):
+    from fbv3.fuzz.seed_coverage import branches_at, branch_observation
+    from fbv3.fuzz.coverage_source import SourceExpressions
+    raw = json.loads(measurement()['export'])
+    function = raw['data'][0]['functions'][0]
+    function['filenames'] += ['/src/wrapper.h', '/src/macros.h', '/src/wrapper.h', '/src/macros.h']
+    function['regions'] += [[5,4,5,11,1,0,1,1], [10,2,10,8,1,1,2,1],
+                            [6,4,6,11,1,0,3,1], [10,2,10,8,1,3,4,1]]
+    function['branches'] += [[20,4,20,12,0,3,2,0,4], [20,4,20,12,4,0,4,0,4]]
+    result = branches_at(raw, {'file':'a.c','line':5})
+    record, = result['records']
+    assert record == {'function':'parse','start':[20,4],'end':[20,12], 'true_count':0,'false_count':3,
+        'file_id':2,'expanded_file_id':0,'file':'macros.h',
+        'expansion_at':{'file':'a.c','start':[5,4],'end':[5,11]}}
+    (tmp_path/'macros.h').write_text('\n'*19 + '   x != 123\n')
+    assert SourceExpressions(tmp_path).annotate(result, 'a.c')['records'][0]['source_expression'] == 'x != 123'
+    goal = {key:record[key] for key in ('function','start','end','file_id','expanded_file_id')}
+    goal['side'] = 'true'
+    assert branch_observation(raw, {'file':'a.c','line':5}, goal)['count'] == 0
+    with pytest.raises(ValueError, match='unambiguous'):
+        branch_observation(raw, {'file':'a.c','line':6}, goal)
+    assert branches_at(raw, {'file':'a.c','line':6})['records'][0]['true_count'] == 4
+    assert not branches_at(raw, {'file':'a.c','line':7})['records']
+
+
 def test_branch_goals_require_exact_unambiguous_compiled_coordinates():
     from fbv3.fuzz.seed_coverage import branch_observation
     raw = json.loads(measurement(1)['export'])

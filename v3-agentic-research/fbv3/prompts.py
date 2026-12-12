@@ -740,6 +740,9 @@ file:line locations, not function names; query_call_graph gives checked location
 Query target="file:line" for exact branch counts, including unexecuted true/false
 sides in target_branches; each seed also gives
 the path to its complete compressed LLVM export.
+For a macro invocation, a branch record may name the macro definition file
+and expansion_at in the caller. Read both locations; preserve that record's
+compiled file IDs so repeated expansions remain distinct.
 For an untaken branch, use its source_expression and direction. Copy the exact
 function, start/end coordinates and expansion IDs from target_branches.records
 into submit_context's branch_goal and add side="true" or side="false". The

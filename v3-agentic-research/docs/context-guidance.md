@@ -124,6 +124,11 @@ distinct from proving the complete vulnerability condition.
 compiled expansion IDs, separately from the original function-body totals.
 Exact-input branch queries resolve LLVM macro file IDs, retain separate
 expansions, and prioritize executed instances when the response is bounded.
+Queries at a macro invocation also follow that exact compiled expansion,
+including nested macros. Those records include the definition `file` and
+`expansion_at` coordinates; their counts and `branch_goal` still identify the
+original compiled expression. This lets a condition target remain inside its
+indexed caller without confusing two uses of the same header macro.
 Version 2 of the exact-input feature summary also counts executed macro
 expansions. Before recording new gains, an older ledger rebuilds this index
 from its verified LLVM exports; its original measurements remain readable.
