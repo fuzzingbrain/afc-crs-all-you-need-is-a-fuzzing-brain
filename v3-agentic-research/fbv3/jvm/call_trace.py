@@ -172,10 +172,12 @@ def _plan(graph: dict, cfg: dict, methods: list[str], *, phase: str = "return") 
             raise ValueError("select an exact method descriptor from query_call_graph: " + name)
         head, sep, rest = name.partition("(")
         owner, dot, member = head.rpartition(".")
-        if (not dot or not sep or member in ("<init>", "<clinit>")
+        if (not dot or not sep or member == "<clinit>"
                 or any(ord(c) < 32 for c in name) or len(name) > 4096):
-            raise ValueError("call observation requires a non-constructor compiled method")
+            raise ValueError("call observation requires a compiled method or instance constructor")
         descriptor = "(" + rest
+        if member == "<init>" and not descriptor.endswith(")V"):
+            raise ValueError("observed constructor descriptor must return void")
         callers = sorted({edge["caller"].partition("(")[0].rsplit(".", 1)[0]
                           for edge in graph["edges"] if edge["callee"] == name})
         additional = list(dict.fromkeys([cfg["recipe"]["target_class"], owner, *callers]))

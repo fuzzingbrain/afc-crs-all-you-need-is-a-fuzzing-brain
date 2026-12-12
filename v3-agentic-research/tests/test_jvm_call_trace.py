@@ -18,6 +18,22 @@ def test_method_descriptor_rejects_invalid_or_unbounded_types(descriptor):
         trace._descriptor(descriptor)
 
 
+def test_constructor_observation_requires_a_real_void_returning_compiled_entry():
+    constructor = "p.Parser.<init>(Ljava/lang/String;)V"
+    invalid = "p.Parser.<init>()Lp/Parser;"
+    initializer = "p.Parser.<clinit>()V"
+    graph = {"methods": {name: {"file": "Parser.java", "line": 4} for name in (constructor, invalid, initializer)}, "edges": []}
+    cfg = {"recipe": {"target_class": "fuzz.Target"}, "runtime_sha256": "a" * 64, "call_graph_sha256": "b" * 64}
+    for phase in ("entry", "return"):
+        selected = trace._plan(graph, cfg, [constructor], phase=phase)
+        assert selected["methods"][0]["argument_count"] == 1
+        assert 'targetMethod="<init>"' in trace.source(selected)
+    with pytest.raises(ValueError, match="return void"):
+        trace._plan(graph, cfg, [invalid])
+    with pytest.raises(ValueError, match="instance constructor"):
+        trace._plan(graph, cfg, [initializer])
+
+
 def test_call_trace_keeps_lossless_surrogates_and_requires_complete_receipt(tmp_path):
     plan = {"methods": [{"method": "p.C.m(Ljava/lang/String;)V", "argument_count": 1}]}
     enc = lambda data: base64.b64encode(data).decode()

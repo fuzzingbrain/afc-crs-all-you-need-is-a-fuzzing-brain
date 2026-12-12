@@ -50,6 +50,8 @@ and changed-evidence rejection. Observers share one hash-checked compiled call
 graph per runtime. Missing calls and exceptional paths remain unproven.
 Use `phase="entry"` to observe mutable arguments before the method changes them.
 Entry and return traces are separate executions; they do not prove invocation pairing.
+Exact `<init>(...)V` descriptors are supported too. A constructor return observation
+records the initialized receiver type; a constructor entry does not prove completion.
 The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
 Java output, identical project coverage, five JDKs and saved-report restoration.
 `inspect_jvm_class(class_name)` resolves constructors and method descriptors in
