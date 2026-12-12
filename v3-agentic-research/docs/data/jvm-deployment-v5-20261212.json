@@ -1,0 +1,104 @@
+{
+  "format": "fbv3-jvm-deployment-acceptance-v5",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "38ba518605134da75d3136b1546df64f53f6c1162cd878a6b19b02e4fdab4d1b",
+    "code_revision": "151c8ccf94f7c175747b4724ef77dc6b74b84b2f",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "toolbox_tag": "fbv3-toolbox:local",
+  "toolbox_image": "sha256:afc5ca731cc77cd9f2cffc789b21a392b6559972fcd3ee28399ad28a95eda63b",
+  "rollback_tag": "fbv3-toolbox:jvm-20261212-before-projects",
+  "previous_toolbox_image": "sha256:ec40d4249091c74288b115425fd8a180eadf83fe68a99fba257fdaaa33c3727f",
+  "jazzer_image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "intermediate_rollback_tag": "fbv3-toolbox:jvm-20261212-before-jdk-reproducer",
+  "intermediate_toolbox_image": "sha256:7220edb68914314f441220b1f7bde31280376c8b5d83194f8e8511b5d4d67a78",
+  "installed_package": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "38ba518605134da75d3136b1546df64f53f6c1162cd878a6b19b02e4fdab4d1b",
+    "python": "3.11.2",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.7",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "host_tests": {
+    "passed": 1715,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 27,
+    "seconds": 244.355,
+    "junit": "runs/jvm-controls/project-adapters/reproducer-host-junit.xml",
+    "junit_sha256": "b37ba9970f6e0fc9d147068a57c72e0ee7beb18620b7c5c993b1a028bba19f87"
+  },
+  "installed_tests": {
+    "passed": 1706,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 36,
+    "seconds": 222.815,
+    "junit": "runs/jvm-controls/project-adapters/reproducer-installed-junit.xml",
+    "junit_sha256": "178652c42b90ba0f556223fddbe0c7b90a31d67635a564ec986b200850d1341f"
+  },
+  "real_jvm_context_and_replay": {
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 169.011,
+    "junit": "runs/jvm-controls/project-adapters/probe-real-junit.xml",
+    "junit_sha256": "109e2432d9360bab90c0567079f3c34dfae7ebfc790da638c413104ab806b48e",
+    "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-d8d486260b27.tar.gz",
+    "archive_sha256": "91e4cf25e987c5e37e9766ede8c7411d7a00c53736c41543b7b4ea22fffc7bfe"
+  },
+  "jdk_only_production_reproducer": {
+    "result": "runs/jvm-controls/project-adapters/reproducer-jdk17-real/attempt/result.json",
+    "sha256": "21e30d8234069848403ac1a333112e75ce782345ed05c6f9ed6091be2ca461ed",
+    "outcome": {
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "java.io.FileNotFoundException",
+      "signature": "java.io.FileNotFoundException|picocli.CommandLine$Interpreter.expandValidArgumentFile@CommandLine.java:13520",
+      "top_frames": [
+        [
+          "picocli.CommandLine$Interpreter.expandValidArgumentFile",
+          "CommandLine.java",
+          13520
+        ]
+      ],
+      "output_tail": "Exception in thread \"main\" picocli.CommandLine$InitializationException: Could not read argument file @/\n\tat picocli.CommandLine$Interpreter.expandValidArgumentFile(CommandLine.java:13543)\n\tat picocli.CommandLine$Interpreter.expandArgumentFile(CommandLine.java:13512)\n\tat picocli.CommandLine$Interpreter.addOrExpand(CommandLine.java:13495)\n\tat picocli.CommandLine$Interpreter.parse(CommandLine.java:13479)\n\tat picocli.CommandLine.parseArgs(CommandLine.java:1552)\n\tat App.main(App.java:36)\nCaused by: java.io.FileNotFoundException: / (Is a directory)\n\tat java.base/java.io.FileInputStream.open0(Native Method)\n\tat java.base/java.io.FileInputStream.open(FileInputStream.java:216)\n\tat java.base/java.io.FileInputStream.<init>(FileInputStream.java:157)\n\tat java.base/java.io.FileReader.<init>(FileReader.java:75)\n\tat picocli.CommandLine$Interpreter.expandValidArgumentFile(CommandLine.java:13520)\n\t... 5 more\n",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/project-adapters/reproducer-jdk17-real/attempt"
+    }
+  },
+  "project_adapters": "jvm-project-adapters-20261212.json",
+  "model_evaluation": "jvm-picocli-model-evaluation-20261212.json",
+  "probe_response_comparison": {
+    "real_inputs": 6,
+    "largest_original_bytes": 891354,
+    "largest_bounded_bytes": 4246,
+    "evidence": "runs/jvm-controls/project-adapters/probe-response-comparison.json",
+    "sha256": "4e8b1c886254716c63013322b244947b00a75f1cd61724f56f4334078baae5d5",
+    "full_witness_unchanged": true
+  },
+  "doctor": {
+    "result": "runs/jvm-controls/project-adapters/reproducer-host-doctor.json",
+    "sha256": "1d302e8f211c695fb504eeab93fcea9330dbdcbd6acb0da007f9796ed2261645",
+    "passed": true,
+    "mode": "host runs real network-isolated Jazzer smoke and connects directly to the existing Qwen service"
+  },
+  "previous_deployment": "jvm-deployment-v4-20261212.json",
+  "model_management": "connects to an existing service; no model weights are downloaded or hosted"
+}

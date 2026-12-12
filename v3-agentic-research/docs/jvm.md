@@ -29,6 +29,8 @@ guidance adds source-cited conditions and bounded Python mutations whose outputs
 are independently executed. A bounded worker keeps measuring new corpus inputs
 and applying accepted mutations throughout the hunt. JaCoCo supplies real method, line, and branch counts;
 it does not identify a branch's true/false side or prove call order.
+Model-facing coverage replies are bounded; complete per-input measurements remain
+in the cited `coverage.json` and witness files.
 
 The default image is `fbv3-jazzer:0.30.0`, with JDK 21 and JaCoCo 0.8.16.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
@@ -36,8 +38,8 @@ its image ID, source, recipe, classpath, and complete runtime hashes.
 For a project that needs a different compiler, select an existing build image:
 
 ```sh
-fbv3 inspect-jvm ./my-java-project
-fbv3 scan ./my-java-project --language jvm --backend local \
+./fbv3.sh inspect-jvm ./my-java-project
+./fbv3.sh scan ./my-java-project --language jvm --backend local \
   --allow-build-network --set jvm.build_image=my-java-builder:17 \
   --budget 20 -o runs/my-java-project
 ```
@@ -46,6 +48,8 @@ The inventory identifies Maven, Gradle, Ant and Bazel projects, modules, JDK
 requirements, and existing main/Jazzer/JUnit/Spring entries. The build image
 and Jazzer runtime are pinned separately. Large framework builds may need
 `--profile standard` and explicit build/fuzzer memory limits.
+Default production reproducers also work in JDK-only images; a custom Python
+input generator requires Python 3 in that image.
 
 A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
 It retains the complete workflow and its review/coverage requirements.
@@ -68,6 +72,13 @@ The [project adapter acceptance](data/jvm-project-adapters-20261212.json)
 records unchanged Picocli/Gradle, JPMS named-module continuation, Spring
 Petclinic/H2, upstream JUnit, and cross-JDK runs, including coverage,
 pinned dependencies and verified exports.
+
+The [blind Picocli/Qwen evaluation](data/jvm-picocli-model-evaluation-20261212.json)
+retains two analysis failures and two real scans. The completed Gradle scan
+covered 790/1864 methods and 1457/5055 branches. The repeat accepted its first
+build and found a stable argument-file exception; ordinary-Java reproduction
+passed after the JDK-only reproducer fix. Independent security review marked
+it `out_of_scope`. Both scans retain zero reportable vulnerabilities.
 
 Java catch clauses are independently inventoried with javac. Each filtered
 exception needs a source-cited public rejection contract; a historical test
@@ -108,7 +119,7 @@ not establish service-level impact. The original run also retains its late
 finder timeout. Continuation now preserves submitted hypotheses and records a
 normal exploration deadline as `budget_exhausted`.
 The [real continuation](data/jvm-continuation-20261211.json) completed with the
-same runtime and retained corpus. See the [installed deployment checks](data/jvm-deployment-v4-20261212.json)
+same runtime and retained corpus. See the [installed deployment checks](data/jvm-deployment-v5-20261212.json)
 for package tests, Jazzer execution, and the existing Qwen service connection.
 
 The [Commons Compress resource regression](data/jvm-commons-compress-20261212.json)

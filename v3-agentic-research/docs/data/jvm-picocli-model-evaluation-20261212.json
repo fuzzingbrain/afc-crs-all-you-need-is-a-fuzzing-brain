@@ -1,0 +1,1174 @@
+{
+  "format": "fbv3-jvm-picocli-model-evaluation-v1",
+  "repository": "https://github.com/remkop/picocli.git",
+  "revision": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+  "requested_entry": "picocli.CommandLine.parseArgs",
+  "source_note": "The checkout is byte-identical to upstream blobs; Git reports mixed-EOL documentation dirty under upstream attributes. The source hashes and original dirty flag are retained.",
+  "earlier_interrupted_run": "runs/jvm-picocli-qwen-477-v1",
+  "runs": [
+    {
+      "run_dir": "runs/jvm-picocli-qwen-477-v2",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "bfed34d11146ed801a46a984643750c9ef9140b4bf499c55a4ca74a89a272772",
+        "code_revision": "d82e1b7c2ad69ca84a2ad32a1c1f2b799766c724",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "context_tokens": 16384,
+      "max_output_tokens": 8192,
+      "budget_seconds": 1200,
+      "initial_build_supplied": false,
+      "initial_analysis_reused": false,
+      "supplied_regression_input": false,
+      "status": "incomplete",
+      "end_reason": "_SessionFailure: program_analyst session max_turns: required submission missing: program_analysis.json",
+      "elapsed_minutes": 3.34,
+      "stages": [
+        "analysis"
+      ],
+      "program_analysis": {},
+      "logic_groups": [],
+      "reportable_findings": 0,
+      "sessions": [
+        {
+          "role": "program_analyst",
+          "status": "max_turns",
+          "duration_s": 194.6,
+          "turns": 60,
+          "tools": {
+            "exec": 60
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        }
+      ],
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 61,
+          "request_seconds": 173.333,
+          "first_token_requests": 61,
+          "first_token_seconds": 42.3,
+          "measured_output_tokens": 18466,
+          "output_seconds": 173.333,
+          "server_generation_tokens": 18466,
+          "server_generation_seconds": 131.424,
+          "server_prompt_tokens": 222703,
+          "server_prompt_seconds": 40.221,
+          "output_budget_reductions": 59,
+          "tool_results_shortened": 20,
+          "tool_result_original_chars": 106775,
+          "tool_result_context_chars": 41630,
+          "history_exchanges_dropped": 52,
+          "truncated_responses": 1,
+          "truncated_response_retries": 1,
+          "end_to_end_tokens_per_second": 106.535,
+          "server_generation_tokens_per_second": 140.507,
+          "server_prompt_tokens_per_second": 5537.012,
+          "mean_first_token_seconds": 0.693
+        }
+      ],
+      "build_rejections": [],
+      "result_sha256": "bfb80e067a414e539dfb1aae0e62b16977f2ba159847e953805329a85c921005",
+      "interpretation": "Default task context was 16384 despite the 131072-token server; the analyst exhausted its turns without a validated submission."
+    },
+    {
+      "run_dir": "runs/jvm-picocli-qwen-477-v3",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "72aa7197a046890e3bea58783a45f34a7b8f5343376b6b7efdfc9080c22b76c0",
+        "code_revision": "626094f1f315af13f85ff382c0e60a7e9e6bc80f",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "context_tokens": 131072,
+      "max_output_tokens": 8192,
+      "budget_seconds": 1200,
+      "initial_build_supplied": false,
+      "initial_analysis_reused": false,
+      "supplied_regression_input": false,
+      "status": "incomplete",
+      "end_reason": "interrupted",
+      "elapsed_minutes": 6.08,
+      "stages": [
+        "analysis"
+      ],
+      "program_analysis": {},
+      "logic_groups": [],
+      "reportable_findings": 0,
+      "sessions": [
+        {
+          "role": "program_analyst",
+          "status": "cancelled",
+          "duration_s": 359.2,
+          "turns": 39,
+          "tools": {
+            "exec": 35,
+            "submit_program_analysis": 4
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        }
+      ],
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 39,
+          "request_seconds": 298.034,
+          "first_token_requests": 39,
+          "first_token_seconds": 11.374,
+          "measured_output_tokens": 34882,
+          "output_seconds": 298.034,
+          "server_generation_tokens": 34882,
+          "server_generation_seconds": 286.635,
+          "server_prompt_tokens": 26477,
+          "server_prompt_seconds": 10.059,
+          "tool_results_shortened": 1,
+          "tool_result_original_chars": 13033,
+          "tool_result_context_chars": 2081,
+          "end_to_end_tokens_per_second": 117.04,
+          "server_generation_tokens_per_second": 121.695,
+          "server_prompt_tokens_per_second": 2632.113,
+          "mean_first_token_seconds": 0.292
+        }
+      ],
+      "build_rejections": [],
+      "result_sha256": "f2d097b2dd4a74a1ff2be8b8708110b621ee5dffd99ceb0d09792078c755a13f",
+      "interpretation": "Used the full configured context; stopped after four rejected analysis submissions exposed missing nested schema information."
+    },
+    {
+      "run_dir": "runs/jvm-picocli-qwen-477-v4",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "7e70ac488c00b9d9bfa8d1b5a39bb89fa84c748648d89289d83bae239164165d",
+        "code_revision": "e4c84bb95daf7c0c04b7114da111a7a7276c7850",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "context_tokens": 131072,
+      "max_output_tokens": 8192,
+      "budget_seconds": 1200,
+      "initial_build_supplied": false,
+      "initial_analysis_reused": false,
+      "supplied_regression_input": false,
+      "status": "completed",
+      "end_reason": "",
+      "elapsed_minutes": 14.06,
+      "stages": [
+        "analysis",
+        "integrate",
+        "harness",
+        "directed"
+      ],
+      "program_analysis": {
+        "status": "completed",
+        "analysis": {
+          "overview": "picocli 4.7.7 is a zero-dependency Java command line parser library. The core artifact is a single 19,287-line source file, /src/picocli-4.7.7/src/main/java/picocli/CommandLine.java, containing the public class picocli.CommandLine (line 148) and all nested types: Interpreter (line 13377), CommandSpec/OptionSpec/PositionalParamSpec models, ParserSpec (parser configuration, expandAtFiles default true at line 8554), ParseResult (line 12473), and exceptions ParameterException (line 18620), InitializationException (line 18586), PicocliException (line 18579). The public parsing entry point picocli.CommandLine.parseArgs(String...) (line 1551) delegates to Interpreter.parse (line 13466), which optionally expands @-files from the local filesystem via addOrExpand/expandArgumentFile/expandValidArgumentFile (lines 13487-13560) using FileReader/StreamTokenizer, then matches options, positional parameters, and subcommands against the annotated or programmatic command model. Security-sensitive behavior: with the default expandAtFiles=true, an @argument is interpreted as a file path and its contents are read from disk and injected into the argument stream (recursively, with cycle protection), which is an arbitrary-local-file-read surface if untrusted strings reach parseArgs. Invalid input is reported by throwing ParameterException (a RuntimeException); the parseArgs Javadoc (lines 1536-1550) documents throwing ParameterException for invalid arguments and states the caller is responsible for handling help/version requests. Auxiliary modules (picocli-codegen, picocli-shell-jline3, picocli-groovy, picocli-spring-boot-starter, picocli-examples) are separate subprojects and not part of the core parsing entry point.",
+          "components": [
+            {
+              "name": "picocli.CommandLine (public API facade)",
+              "responsibility": "Public entry point for building a command model from annotated user objects or programmatic CommandSpec, and for parsing/running command line arguments; constructors at lines 198 and 223 create the internal Interpreter at line 229.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:148",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:198",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:223",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:229"
+              ]
+            },
+            {
+              "name": "Interpreter (nested)",
+              "responsibility": "Internal parsing engine: entry point parse(String...) at line 13466 handles tracer logging, @-file expansion via addOrExpand (line 13487), expandArgumentFile (line 13501) and expandValidArgumentFile (line 13515, FileReader/StreamTokenizer), then matches arguments to options/positionals/subcommands.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13377",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13466",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13487",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13501",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13515"
+              ]
+            },
+            {
+              "name": "ParserSpec (nested)",
+              "responsibility": "Parser configuration object; holds expandAtFiles flag (default true at line 8554), atFileCommentChar, useSimplifiedAtFiles, endOfOptionsDelimiter, collectErrors and other toggles that change how untrusted arguments are interpreted.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8554",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8591",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8661"
+              ]
+            },
+            {
+              "name": "ParseResult (nested)",
+              "responsibility": "Immutable result of a successful parse, exposing originalArgs, expandedArgs, matched options/positionals/subcommands and unmatched arguments (declared at line 12473); returned by parseArgs via getParseResult (line 1555).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:12473",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1555"
+              ]
+            },
+            {
+              "name": "ParameterException / InitializationException (nested)",
+              "responsibility": "Unchecked exception contract for parse failures: ParameterException (line 18620) signals invalid user input and carries the offending CommandLine; InitializationException (line 18586) signals a misconfigured command object; both extend PicocliException (line 18579), a RuntimeException.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18579",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18586",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620"
+              ]
+            },
+            {
+              "name": "Existing test suite (src/test/java/picocli)",
+              "responsibility": "JUnit tests exercising the parsing API and documented behaviors, e.g. Issue1880.java calls parseArgs directly (line 26) and AtFileTest.java tests @-file expansion and its exception handling (lines 595-605, reflectively reaching into Interpreter.expandValidArgumentFile at line 597). No fuzzers exist in the repository.",
+              "citations": [
+                "picocli-4.7.7/src/test/java/picocli/Issue1880.java:26",
+                "picocli-4.7.7/src/test/java/picocli/AtFileTest.java:595",
+                "picocli-4.7.7/src/test/java/picocli/AtFileTest.java:597"
+              ]
+            }
+          ],
+          "input_surfaces": [
+            {
+              "name": "parseArgs varargs string array (command line arguments)",
+              "input": "Array of arbitrary Strings passed by the caller (end-user command line or, in a service context, untrusted input).",
+              "trust_boundary": "Untrusted user input boundary; picocli treats these as attacker-controllable and signals violations by throwing ParameterException, but the parser must not crash with unrelated unchecked exceptions.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1536"
+              ]
+            },
+            {
+              "name": "@-file expansion (filesystem read driven by argument content)",
+              "input": "An argument beginning with '@' is treated as a file path; its file contents are read from disk and recursively expanded into the argument stream (expandAtFiles defaults to true, line 8554).",
+              "trust_boundary": "Arbitrary local file read / injection boundary: attacker-controlled argument strings select which readable files get parsed as arguments; cycle protection uses visited absolute paths (line 13501).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13487",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13501",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13515",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8554"
+              ]
+            },
+            {
+              "name": "Command object passed to the CommandLine constructor",
+              "input": "Annotated user object or CommandSpec supplied by the integrating application (developer-controlled, not end-user data); its @Command/@Option/@Parameters annotations and custom ITypeConverters define how strings are converted.",
+              "trust_boundary": "Semi-trusted: shapes the model the arguments are parsed against; InitializationException is documented when the object lacks any picocli annotation (constructor Javadoc line 197).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:198",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:223"
+              ]
+            },
+            {
+              "name": "Environment variables and system properties",
+              "input": "PICOCli.ansi system property and TERM/OSTYPE/ANSICON/NO_COLOR/CLICOLOR/CLICOLOR_FORCE environment variables are read during tracing/debug configuration in Interpreter.parse.",
+              "trust_boundary": "Host-controlled configuration; influences help rendering/tracing only, not parsing semantics, but is read on every parse invocation.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13478",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13481"
+              ]
+            }
+          ],
+          "build_notes": "The library has no runtime dependencies and can be compiled standalone: `javac -d out /src/picocli-4.7.7/src/main/java/picocli/CommandLine.java` (also AutoComplete.java, package-info.java in the same package). Gradle is the authoritative build: root build.gradle applies java/java-library and sets source/targetCompatibility to 1.5 on pre-Java-9 JDKs and 1.8 on Java 9+ (build.gradle:86-93); the environment has JDK 17 (Temurin 17.0.15) and Maven 3.9.9. Note the discrepancy that the root pom.xml is a stub (version 4.0.0-alpha-3, no dependencies/compile config), so Maven at the root is not a reliable build; use Gradle (./gradlew) or plain javac. Tests live in /src/picocli-4.7.7/src/test/java/picocli (JUnit) and reference picocli internals reflectively in places (e.g., AtFileTest.java:597 reflectively invokes Interpreter.expandValidArgumentFile), so the test tree is tightly coupled to private members; a JVM fuzzer should depend only on the compiled core classes (picocli.CommandLine) and not on the test tree.",
+          "existing_fuzzers": [],
+          "candidates": [
+            {
+              "function": "picocli.CommandLine.parseArgs",
+              "description": "Parses the given command line argument strings against the command model, first optionally expanding @-files from the local filesystem (enabled by default), then matching options, positional parameters and subcommands, populating the annotated user object; returns a ParseResult or throws ParameterException for invalid input. This is the requested public parsing entry point and the richest untrusted-input surface in the library (string parsing plus attacker-influenced file reads).",
+              "input": "String[] args: arbitrary, potentially attacker-controlled command line tokens; additionally, if any token starts with '@', the contents of the referenced readable local file(s) are read and recursively injected as arguments.",
+              "call_path": "picocli.CommandLine.parseArgs(String...) [CommandLine.java:1551] -> picocli.CommandLine$Interpreter.parse(String...) [CommandLine.java:13466] -> Interpreter.addOrExpand [CommandLine.java:13487] -> Interpreter.expandArgumentFile [CommandLine.java:13501] -> Interpreter.expandValidArgumentFile [CommandLine.java:13515] -> argument matching / model population",
+              "prerequisites": "Construct a CommandLine with a command object that carries at least one picocli annotation (@Command, @Option or @Parameters) or a programmatically built CommandSpec, otherwise the constructor documents throwing InitializationException (Javadoc line 197). For deterministic fuzzing, either sandbox the working directory / pre-create known @-files, or call setExpandAtFiles(false) (line 3554) to remove the filesystem-read surface; alternative entry configurations (deprecated parse(String...) line 1533, execute, parseWithHandlers, static populateSpec line 1508) reach the same Interpreter.parse path and should be described as configurations rather than duplicated candidates. Parser behavior can be varied via ParserSpec toggles (e.g., useSimplifiedAtFiles, atFileCommentChar, collectErrors, endOfOptionsDelimiter).",
+              "selection_reason": "Explicitly requested entry point; public, documented contract (throws ParameterException on invalid args, Javadoc lines 1536-1550); reaches the deepest parsing machinery and the security-sensitive @-file filesystem expansion with default-enabled behavior (expandAtFiles=true, line 8554), making it the highest-value untrusted-input target for a JVM fuzzer.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1536",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1555",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13466",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13487",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13515",
+                "picocli-4.7.7/src/test/java/picocli/Issue1880.java:26"
+              ],
+              "public_contract": {
+                "description": "parseArgs(String... args) returns a ParseResult listing matched options/positionals/subcommands; throws ParameterException (unchecked) if the command line arguments are invalid (use ParameterException.getCommandLine() to identify the failing command); the caller is responsible for handling usage-help/version requests and business logic. Note: tests in the tree (e.g., AtFileTest.testAtFileExpansionExceptionHandling) probe exception-handling paths reflectively; such tests document current internal behavior, not a broader permitted-rejection contract. Only ParameterException and InitializationException are documented for this flow; any other unchecked exception is treated as a bug.",
+                "citations": [
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1536",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18586"
+                ]
+              },
+              "api_constraints": [],
+              "rank": 1
+            }
+          ],
+          "excluded_candidates": [
+            {
+              "function": "picocli.CommandLine.parse",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1533"
+              ],
+              "reason": "Deprecated alias for the same Interpreter.parse path; kept as an alternative configuration of the selected candidate rather than a duplicate entry point (CommandLine.java:1533)."
+            },
+            {
+              "function": "picocli.CommandLine.execute",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1550"
+              ],
+              "reason": "Convenience wrapper that also handles help/version and calls parse; not the requested entry and adds execution-strategy behavior beyond the parsing boundary."
+            },
+            {
+              "function": "picocli.CommandLine.populateSpec",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1508"
+              ],
+              "reason": "Static helper (CommandLine.java:1508) that internally calls the deprecated parse; covered by the selected candidate's path."
+            }
+          ]
+        },
+        "source_version": {
+          "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+          "source_dirty": true,
+          "source_repository": "remkop/picocli",
+          "source_repository_url": "https://github.com/remkop/picocli.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+          "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "selection": {
+          "source": "user_requested",
+          "resource_profile": "standard",
+          "max_targets": 2,
+          "targets": [
+            {
+              "function": "picocli.CommandLine.parseArgs",
+              "description": "",
+              "entries": [],
+              "overlay": "",
+              "binary": "",
+              "name": ""
+            }
+          ]
+        }
+      },
+      "logic_groups": [
+        {
+          "lg": "jvm",
+          "status": "completed",
+          "stage_status": null,
+          "jvm_target_class": "fuzz.ParserFuzzer",
+          "coverage_initial": {
+            "functions_covered": 748,
+            "functions_total": 1864,
+            "branches_covered": 1292,
+            "branches_total": 5055
+          },
+          "coverage_final": {
+            "functions_covered": 790,
+            "functions_total": 1864,
+            "branches_covered": 1457,
+            "branches_total": 5055
+          },
+          "functions_queued": 1864,
+          "functions_analysed": 1,
+          "corpus_inputs": 939,
+          "crashes": 0
+        }
+      ],
+      "reportable_findings": 0,
+      "sessions": [
+        {
+          "role": "breaker",
+          "status": "completed",
+          "duration_s": 89.23,
+          "turns": 15,
+          "tools": {
+            "exec": 8,
+            "guidance_status": 1,
+            "read_seed_cov": 1,
+            "submit_context": 2,
+            "submit_mutator": 2,
+            "submit_report": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "finder",
+          "status": "completed",
+          "duration_s": 30.5,
+          "turns": 7,
+          "tools": {
+            "exec": 3,
+            "jvm_probe": 1,
+            "submit_jvm_assessment": 2,
+            "submit_vh": 1
+          },
+          "probe_replies": {
+            "count": 1,
+            "bytes": 892633,
+            "max_bytes": 892633
+          }
+        },
+        {
+          "role": "integrator",
+          "status": "completed",
+          "duration_s": 259.06,
+          "turns": 18,
+          "tools": {
+            "exec": 17,
+            "submit_jvm_build": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "integrator",
+          "status": "completed",
+          "duration_s": 45.41,
+          "turns": 7,
+          "tools": {
+            "exec": 6,
+            "submit_jvm_build": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "integrator",
+          "status": "completed",
+          "duration_s": 17.42,
+          "turns": 2,
+          "tools": {
+            "exec": 1,
+            "submit_jvm_build": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "program_analyst",
+          "status": "completed",
+          "duration_s": 92.56,
+          "turns": 12,
+          "tools": {
+            "exec": 10,
+            "submit_program_analysis": 2
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "reviewer",
+          "status": "completed",
+          "duration_s": 82.02,
+          "turns": 18,
+          "tools": {
+            "exec": 10,
+            "jvm_probe": 6,
+            "submit_jvm_review": 2
+          },
+          "probe_replies": {
+            "count": 6,
+            "bytes": 5337720,
+            "max_bytes": 891354
+          }
+        },
+        {
+          "role": "seed",
+          "status": "completed",
+          "duration_s": 40.99,
+          "turns": 7,
+          "tools": {
+            "create_seed": 1,
+            "exec": 1,
+            "jvm_probe": 4,
+            "submit_report": 1
+          },
+          "probe_replies": {
+            "count": 4,
+            "bytes": 2669818,
+            "max_bytes": 891912
+          }
+        }
+      ],
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 86,
+          "request_seconds": 371.809,
+          "first_token_requests": 86,
+          "first_token_seconds": 27.148,
+          "measured_output_tokens": 50538,
+          "output_seconds": 371.809,
+          "server_generation_tokens": 50538,
+          "server_generation_seconds": 345.235,
+          "server_prompt_tokens": 110834,
+          "server_prompt_seconds": 23.762,
+          "tool_results_shortened": 16,
+          "tool_result_original_chars": 9832327,
+          "tool_result_context_chars": 48859,
+          "end_to_end_tokens_per_second": 135.925,
+          "server_generation_tokens_per_second": 146.387,
+          "server_prompt_tokens_per_second": 4664.324,
+          "mean_first_token_seconds": 0.316
+        }
+      ],
+      "build_rejections": [
+        {
+          "round": 1,
+          "reason": "expected a source path and line number: src/main/java/picocli/CommandLine.java:1547 (parseArgs Javadoc: \"@throws ParameterException if the specified command line arguments are invalid; use ParameterException#getCommandLine() to get the command or subcommand whose user input was invalid\")"
+        },
+        {
+          "round": 2,
+          "reason": "the submitted target_class was not compiled"
+        }
+      ],
+      "result_sha256": "64e59909aa17a1a3368d045073f78842fa419ab8df38fb07355a4384e8140e1a",
+      "interpretation": "Used the typed source-analysis contract. Kept independent build, exception-contract, harness-review, coverage, and triage checks enabled.",
+      "export": {
+        "path": "runs/jvm-controls/project-adapters/picocli-qwen-v4.tar.gz",
+        "sha256": "38cbd3866d0c2f2478cc3870377b0af25cb1aab7b055c351e693d59aed3e56fe",
+        "verification": {
+          "ok": true,
+          "run_id": "53de8a5b19704a3f8142a5acc7169a2d",
+          "files": 132
+        }
+      }
+    },
+    {
+      "run_dir": "runs/jvm-picocli-qwen-477-v5",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "a0bda06b8c740ebab6d1c74020d0e591bd2295a47dcc048ef3e8df664aa08115",
+        "code_revision": "b82bc595922b9e44525b03d9ad95e0634e80737a",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "context_tokens": 131072,
+      "max_output_tokens": 8192,
+      "budget_seconds": 1200,
+      "initial_build_supplied": false,
+      "initial_analysis_reused": false,
+      "supplied_regression_input": false,
+      "status": "incomplete",
+      "end_reason": "one or more report triages did not finish",
+      "elapsed_minutes": 12.17,
+      "stages": [
+        "analysis",
+        "integrate",
+        "harness",
+        "directed",
+        "triage"
+      ],
+      "program_analysis": {
+        "status": "completed",
+        "analysis": {
+          "overview": "picocli 4.7.7 is a zero-dependency Java command line parser. The core library lives in a single large file, /src/picocli-4.7.7/src/main/java/picocli/CommandLine.java (19,287 lines), which contains the public CommandLine interpreter, the annotation definitions (@Command, @Option, @Parameters, @Mixin, ...), the spec model classes (CommandSpec, OptionSpec, PositionalParamSpec, ParserSpec), the private Interpreter inner class, ParseResult, and the exception hierarchy (PicocliException, ParameterException, InitializationException). AutoComplete.java implements shell auto-completion. The requested entry point, picocli.CommandLine.parseArgs(String...), is a public instance method that expands @-files (when expandAtFiles is enabled, which is the default), parses the arguments against the command specification, populates the annotated user object or CommandSpec, and returns a ParseResult; invalid input raises picocli.CommandLine.ParameterException. It is the documented public parsing API (the older parse(String...) is deprecated in its favor) and is the primary untrusted-input boundary for a fuzzing harness: arbitrary String[] command lines reach the parser, reflection-based injection into user objects, option/positional matching, and (with default configuration) filesystem reads via @-argument expansion.",
+          "components": [
+            {
+              "name": "picocli.CommandLine (core interpreter)",
+              "responsibility": "Public facade for parsing command lines: holds the CommandSpec and private Interpreter, exposes parseArgs/execute/populate helpers, and defines the exception hierarchy (ParameterException, InitializationException) used to report invalid input.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:148",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:155",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18586"
+              ]
+            },
+            {
+              "name": "CommandLine.Interpreter",
+              "responsibility": "Private inner class implementing the parse algorithm: expands @-files via addOrExpand/expandArgumentFile (FileReader-based, on by default), matches options/positionals/subcommands against the CommandSpec, and builds the ParseResult.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13377",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13466",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13487",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13501",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13515",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13520"
+              ]
+            },
+            {
+              "name": "CommandSpec / ParserSpec / ParseResult model",
+              "responsibility": "Annotation-derived or programmatic command model. ParserSpec holds parsing behavior flags including expandAtFiles (default true, line 8554). ParseResult is the structured output of parseArgs (matched options, positionals, original args, subcommands).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8554",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8661",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:12473"
+              ]
+            },
+            {
+              "name": "DefaultFactory",
+              "responsibility": "Default IFactory implementation used when constructing CommandLine(userObject); instantiates subcommands, converters and mixin objects reflectively from annotations.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:5620",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:198",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:229"
+              ]
+            },
+            {
+              "name": "picocli.AutoComplete",
+              "responsibility": "Shell auto-completion support built on top of the same CommandLine model (secondary surface, not the requested entry point).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/AutoComplete.java:52"
+              ]
+            }
+          ],
+          "input_surfaces": [
+            {
+              "name": "parseArgs argument array",
+              "input": "String... args command line tokens supplied by an end user (options like -x/--foo=bar, positional parameters, subcommand names, @-file references).",
+              "trust_boundary": "Untrusted external input; picocli reports it as invalid via ParameterException rather than sanitizing it. The documented usage pattern shows applications catching ParameterException themselves (class javadoc example, lines 92-120).",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:92",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620"
+              ]
+            },
+            {
+              "name": "@-file argument expansion",
+              "input": "Arguments beginning with '@' are treated as file paths whose lines are read as additional arguments; enabled by default (ParserSpec.expandAtFiles = true, line 8554) unless disabled with setExpandAtFiles(false).",
+              "trust_boundary": "Security-sensitive: enables filesystem reads of arbitrary paths reachable from untrusted input via FileReader; unreadable/nonexistent files fall back to literal treatment, and already-visited files are skipped to bound recursion.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:8554",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:3554",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13487",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13501",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13520"
+              ]
+            },
+            {
+              "name": "CommandLine constructor command object",
+              "input": "Annotated user object, interface class, Method, or pre-built CommandSpec passed to new CommandLine(Object) / new CommandLine(Object, IFactory); drives reflective model construction before any parsing.",
+              "trust_boundary": "Application-controlled configuration, but a harness may fuzz diverse annotated models; objects lacking @Command/@Option/@Parameters annotations cause InitializationException at construction time.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:198",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:223",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18586"
+              ]
+            }
+          ],
+          "build_notes": "Multi-project Gradle build (/src/picocli-4.7.7/build.gradle, settings.gradle) plus a root Maven pom.xml (/src/picocli-4.7.7/pom.xml: info.picocli:picocli, packaging jar, no <dependencies> section \u2014 the runtime has no external dependencies). Version 4.7.7 is pinned in dependencies.gradle (projectVersion = \"4.7.7\"). The root module compiles main sources at Java 5/8 source/target compatibility (build.gradle lines 88-92), so the core library can be compiled with plain javac 17: javac -d out $(find src/main/java -name '*.java') needs no external jars. Tests are JUnit-based under /src/picocli-4.7.7/src/test/java/picocli (Gradle-managed test dependencies in dependencies.gradle: junit, hamcrest, compile-testing). Subprojects (picocli-codegen, picocli-groovy, picocli-shell-jline2/3, picocli-spring-boot-starter, examples) are separate modules and are not needed to fuzz the core parse path. No existing fuzzers were found anywhere in the tree (grep for 'fuzz' over *.java/*.gradle/*.xml returned nothing).",
+          "existing_fuzzers": [],
+          "candidates": [
+            {
+              "function": "picocli.CommandLine.parseArgs",
+              "description": "Public instance method that expands @-files in the supplied arguments (when enabled, which is the default), parses them against the CommandLine's CommandSpec, populates the annotated user object or CommandSpec (including matched subcommands), and returns a CommandLine.ParseResult. Invalid input throws picocli.CommandLine.ParameterException (with ParameterException.getCommandLine() identifying the failing command/subcommand); null arguments are rejected by Assert.notNull inside Interpreter.parse. It is the replacement for the deprecated parse(String...) method and the canonical parse-only entry point documented in the class javadoc.",
+              "input": "String... args \u2014 arbitrary command line tokens (flags, options with values, positionals, subcommand names, @path arguments).",
+              "call_path": "picocli.CommandLine.parseArgs(String...) [CommandLine.java:1551] -> Interpreter.parse(String...) [CommandLine.java:13466] -> addOrExpand/expandArgumentFile @-file expansion [CommandLine.java:13487-13520] -> Interpreter.parse (matching) -> CommandLine.getParseResult() [CommandLine.java:1555] -> ParseResult.build [CommandLine.java:12473]",
+              "prerequisites": "Construct a CommandLine first, e.g. new CommandLine(annotatedUserObject) [CommandLine.java:198] or new CommandLine(command, factory) [CommandLine.java:223]; the command object must carry @Command/@Option/@Parameters annotations or the constructor throws InitializationException [CommandLine.java:18586]. DefaultFactory is used for the single-arg constructor [CommandLine.java:229]. @-file expansion is on by default [CommandLine.java:8554] and can be toggled with setExpandAtFiles(boolean) [CommandLine.java:3554]; alternative configurations (custom IFactory, programmatic CommandSpec instead of annotated objects, subcommand registration via addSubcommand) are variations of the same single entry point. Tests exist that exercise this path, e.g. AtFileTest calls parseArgs with @-files [/src/picocli-4.7.7/src/test/java/picocli/AtFileTest.java:254,330], and many other tests under src/test/java/picocli use it; a test that tolerates an unchecked exception only documents current behavior, not a permitted rejection contract.",
+              "selection_reason": "Explicitly requested entry point; it is the public, non-deprecated parsing API of picocli, reachable with zero external dependencies, taking fully attacker-controllable String[] input and returning a structured result \u2014 the highest-value single fuzzing target for this library.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1555",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:198",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:223",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:13466",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620",
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18586"
+              ],
+              "public_contract": {
+                "description": "public ParseResult parseArgs(String... args): parses the arguments and returns a ParseResult containing the top-level command and any initialized subcommands; throws ParameterException if the arguments are invalid (callers are expected to catch it and handle help/version themselves); the deprecated parse(String...) at line 1533 is the documented predecessor with identical @-file expansion behavior.",
+                "citations": [
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1551",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1533",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:18620",
+                  "picocli-4.7.7/src/main/java/picocli/CommandLine.java:12473"
+                ]
+              },
+              "api_constraints": [],
+              "rank": 1
+            }
+          ],
+          "excluded_candidates": [
+            {
+              "function": "picocli.CommandLine.parse",
+              "reason": "Deprecated predecessor of parseArgs (same @-file expansion and Interpreter.parse path); excluded to avoid duplicating the requested entry point.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1533"
+              ]
+            },
+            {
+              "function": "picocli.CommandLine.populateCommand",
+              "reason": "Static convenience wrapper that internally calls parse; parsing behavior is already covered by the parseArgs candidate and only one candidate is requested.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:1474"
+              ]
+            },
+            {
+              "function": "picocli.CommandLine.execute",
+              "reason": "Runs the business logic (Callable/Runnable) after parsing; out of scope for a parse-focused fuzz target and only one candidate is requested.",
+              "citations": [
+                "picocli-4.7.7/src/main/java/picocli/CommandLine.java:2169"
+              ]
+            }
+          ]
+        },
+        "source_version": {
+          "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+          "source_dirty": true,
+          "source_repository": "remkop/picocli",
+          "source_repository_url": "https://github.com/remkop/picocli.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+          "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "selection": {
+          "source": "user_requested",
+          "resource_profile": "standard",
+          "max_targets": 2,
+          "targets": [
+            {
+              "function": "picocli.CommandLine.parseArgs",
+              "description": "",
+              "entries": [],
+              "overlay": "",
+              "binary": "",
+              "name": ""
+            }
+          ]
+        }
+      },
+      "logic_groups": [
+        {
+          "lg": "jvm",
+          "status": "completed",
+          "stage_status": null,
+          "jvm_target_class": "fuzz.ParserFuzzer",
+          "coverage_initial": {
+            "functions_covered": 762,
+            "functions_total": 1864,
+            "branches_covered": 1287,
+            "branches_total": 5055
+          },
+          "coverage_final": {
+            "functions_covered": 771,
+            "functions_total": 1864,
+            "branches_covered": 1378,
+            "branches_total": 5055
+          },
+          "functions_queued": 1864,
+          "functions_analysed": 0,
+          "corpus_inputs": 1059,
+          "crashes": 1
+        }
+      ],
+      "reportable_findings": 0,
+      "sessions": [
+        {
+          "role": "breaker",
+          "status": "completed",
+          "duration_s": 77.53,
+          "turns": 17,
+          "tools": {
+            "exec": 9,
+            "guidance_status": 1,
+            "jvm_probe": 1,
+            "submit_context": 4,
+            "submit_mutator": 1,
+            "submit_report": 1
+          },
+          "probe_replies": {
+            "count": 1,
+            "bytes": 4222,
+            "max_bytes": 4222
+          }
+        },
+        {
+          "role": "finder",
+          "status": "completed",
+          "duration_s": 30.05,
+          "turns": 6,
+          "tools": {
+            "exec": 1,
+            "jvm_probe": 2,
+            "submit_jvm_assessment": 2,
+            "submit_vh": 1
+          },
+          "probe_replies": {
+            "count": 2,
+            "bytes": 8755,
+            "max_bytes": 4477
+          }
+        },
+        {
+          "role": "integrator",
+          "status": "completed",
+          "duration_s": 32.44,
+          "turns": 5,
+          "tools": {
+            "exec": 4,
+            "submit_jvm_build": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "program_analyst",
+          "status": "completed",
+          "duration_s": 67.72,
+          "turns": 14,
+          "tools": {
+            "exec": 12,
+            "submit_program_analysis": 2
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "reviewer",
+          "status": "completed",
+          "duration_s": 100.02,
+          "turns": 23,
+          "tools": {
+            "exec": 16,
+            "jvm_probe": 5,
+            "submit_jvm_review": 2
+          },
+          "probe_replies": {
+            "count": 5,
+            "bytes": 20090,
+            "max_bytes": 4148
+          }
+        },
+        {
+          "role": "seed",
+          "status": "completed",
+          "duration_s": 37.67,
+          "turns": 7,
+          "tools": {
+            "create_seed": 1,
+            "exec": 2,
+            "jvm_probe": 3,
+            "submit_report": 1
+          },
+          "probe_replies": {
+            "count": 3,
+            "bytes": 11991,
+            "max_bytes": 4037
+          }
+        },
+        {
+          "role": "crash_auditor",
+          "status": "completed",
+          "duration_s": 74.5,
+          "turns": 13,
+          "tools": {
+            "exec": 9,
+            "submit_path_audit": 4
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "crash_auditor",
+          "status": "completed",
+          "duration_s": 72.19,
+          "turns": 11,
+          "tools": {
+            "exec": 5,
+            "submit_path_audit": 5
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "production_reviewer",
+          "status": "completed",
+          "duration_s": 37.65,
+          "turns": 7,
+          "tools": {
+            "exec": 5,
+            "submit_production_review": 2
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "security_reviewer",
+          "status": "completed",
+          "duration_s": 43.15,
+          "turns": 5,
+          "tools": {
+            "exec": 4,
+            "submit_security_impact": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "triager",
+          "status": "completed",
+          "duration_s": 56.45,
+          "turns": 14,
+          "tools": {
+            "exec": 11,
+            "submit_triage": 1,
+            "verify_reproducer": 2
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "triager",
+          "status": "completed",
+          "duration_s": 86.54,
+          "turns": 15,
+          "tools": {
+            "exec": 10,
+            "submit_triage": 2,
+            "verify_reproducer": 3
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "triager",
+          "status": "cancelled",
+          "duration_s": 42.24,
+          "turns": 5,
+          "tools": {
+            "exec": 6
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        },
+        {
+          "role": "triager",
+          "status": "completed",
+          "duration_s": 99.26,
+          "turns": 17,
+          "tools": {
+            "exec": 14,
+            "submit_triage": 2,
+            "verify_reproducer": 1
+          },
+          "probe_replies": {
+            "count": 0,
+            "bytes": 0,
+            "max_bytes": 0
+          }
+        }
+      ],
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 160,
+          "request_seconds": 691.376,
+          "first_token_requests": 160,
+          "first_token_seconds": 43.01,
+          "measured_output_tokens": 103398,
+          "output_seconds": 691.376,
+          "server_generation_tokens": 103398,
+          "server_generation_seconds": 648.616,
+          "server_prompt_tokens": 193459,
+          "server_prompt_seconds": 37.787,
+          "tool_results_shortened": 1,
+          "tool_result_original_chars": 22008,
+          "tool_result_context_chars": 2202,
+          "end_to_end_tokens_per_second": 149.554,
+          "server_generation_tokens_per_second": 159.413,
+          "server_prompt_tokens_per_second": 5119.674,
+          "mean_first_token_seconds": 0.269
+        }
+      ],
+      "build_rejections": [],
+      "result_sha256": "a0b1055d17877994e039959608c04c19f694bd3cf4f151badba7f61e9c5ed73f",
+      "interpretation": "Fresh scan with typed expected exceptions, early classpath validation, and bounded coverage replies. Same source, model settings, resource limits, and budget as v4. The discovered finding exposed a missing-Python assumption in production reproduction; the original incomplete scan was exported before retriage.",
+      "export": {
+        "path": "runs/jvm-controls/project-adapters/picocli-qwen-v5.tar.gz",
+        "sha256": "86379495c78b768833de4e1e188dc9f4f19fda5f8175ed22eab801f215d6bcad",
+        "verification": {
+          "ok": true,
+          "run_id": "0178f1bbf87f45df9d41feed204dd1d8",
+          "files": 1223
+        }
+      }
+    }
+  ],
+  "fixes": {
+    "626094f": "Reserve terminal submission and validation-repair turns.",
+    "e4c84bb": "Expose nested source-analysis schema and preserve structured tool arguments.",
+    "77e4895": "Type optional source-evidence fields.",
+    "ada4d17": "Direct project builds to the selected toolchain image.",
+    "3993f43": "Type source-cited expected exceptions.",
+    "3a723fd": "Reject an omitted standalone harness classpath before building.",
+    "b82bc59": "Bound model-facing coverage replies while retaining complete measured evidence.",
+    "151c8cc": "Prepare the exact original input in genuine JDK-only reproduction images while still enforcing custom generators."
+  },
+  "v5_before_retriage": {
+    "status": "incomplete",
+    "end_reason": "one or more report triages did not finish",
+    "elapsed_minutes": 12.17,
+    "source_result": "runs/jvm-controls/project-adapters/picocli-qwen-v5-before-retriage-result.json",
+    "source_result_sha256": "faa88dd4106a11744996d889296b9147b64294e973380596888571ccd6c2c061",
+    "archive": "runs/jvm-controls/project-adapters/picocli-qwen-v5-before-retriage.tar.gz",
+    "archive_sha256": "b8f23da8f85e316ec5e1233cc77497ef238fb0ffe71f7cb475ed00f39052e204",
+    "verification": {
+      "ok": true,
+      "run_id": "0178f1bbf87f45df9d41feed204dd1d8",
+      "files": 694
+    }
+  },
+  "v5_retriage": {
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "38ba518605134da75d3136b1546df64f53f6c1162cd878a6b19b02e4fdab4d1b",
+      "code_revision": "151c8ccf94f7c175747b4724ef77dc6b74b84b2f",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "budget_minutes": 20,
+    "finding": "jvm-eb41d5222ad5b972",
+    "status": "out_of_scope",
+    "reason": "Independent review establishes that the reproduced event is not security-relevant.",
+    "production_verified": true,
+    "security_decision": "not_security",
+    "source": "runs/jvm-picocli-qwen-477-v5/results/findings/jvm-eb41d5222ad5b972/triage.json",
+    "sha256": "b911bf0cab0f241747e9314210f4b72dd0557e49c3aac5f7f8cd00da6f8491ae"
+  }
+}
