@@ -159,5 +159,75 @@
       }
     ]
   },
-  "ordinary_tests": "1989 passed, 32 skipped, 164 deselected in 218.45s"
+  "ordinary_tests": "1989 passed, 32 skipped, 164 deselected in 218.45s",
+  "real_netty_throughput": {
+    "description": "Same unchanged Netty 4.2.21 source build and fixed valid body, 10000 file-mode executions, one CPU and 1536 MiB; wall time includes startup.",
+    "runs": [
+      {
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8",
+        "exit_code": 0,
+        "wall_seconds": 7.673,
+        "repeats": 10000,
+        "input_sha256": "03822375f2aca5e53d66838a3e803183e0c1a7921da8e4056d3341ea95777cd9",
+        "log_sha256": "3390633ab72ae12bddb6e237482e556e70dfe5606097f60ea4642e442075cba9",
+        "libfuzzer_statistics": {
+          "number_of_executed_units": 10000,
+          "average_exec_per_sec": 2000,
+          "new_units_added": 0,
+          "slowest_unit_time_sec": 0,
+          "peak_rss_mb": 562
+        }
+      },
+      {
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8",
+        "exit_code": 0,
+        "wall_seconds": 8.412,
+        "repeats": 10000,
+        "input_sha256": "03822375f2aca5e53d66838a3e803183e0c1a7921da8e4056d3341ea95777cd9",
+        "log_sha256": "4354e2fda378f8a9e8cc76ec7108e2fdcecbcad87a8581bb33121fece3f79942",
+        "libfuzzer_statistics": {
+          "number_of_executed_units": 10000,
+          "average_exec_per_sec": 3333,
+          "new_units_added": 0,
+          "slowest_unit_time_sec": 0,
+          "peak_rss_mb": 565
+        }
+      },
+      {
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8",
+        "exit_code": 0,
+        "wall_seconds": 8.309,
+        "repeats": 10000,
+        "input_sha256": "03822375f2aca5e53d66838a3e803183e0c1a7921da8e4056d3341ea95777cd9",
+        "log_sha256": "9a522a9f22583df28ff3ecb8823164f8c2ae487d15830d25a6a19504fa51934f",
+        "libfuzzer_statistics": {
+          "number_of_executed_units": 10000,
+          "average_exec_per_sec": 2500,
+          "new_units_added": 0,
+          "slowest_unit_time_sec": 0,
+          "peak_rss_mb": 558
+        }
+      },
+      {
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8",
+        "exit_code": 0,
+        "wall_seconds": 7.856,
+        "repeats": 10000,
+        "input_sha256": "03822375f2aca5e53d66838a3e803183e0c1a7921da8e4056d3341ea95777cd9",
+        "log_sha256": "d93cf8e6e4ba6e5412fde01410a1a353114206e0cd9c8512c9f996a825b8e3f7",
+        "libfuzzer_statistics": {
+          "number_of_executed_units": 10000,
+          "average_exec_per_sec": 3333,
+          "new_units_added": 0,
+          "slowest_unit_time_sec": 0,
+          "peak_rss_mb": 630
+        }
+      }
+    ],
+    "mean_wall_seconds": {
+      "previous": 7.7645,
+      "corrected": 8.3605
+    },
+    "mean_wall_ratio": 1.077
+  }
 }
