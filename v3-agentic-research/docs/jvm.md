@@ -254,6 +254,8 @@ saved receipt includes the method, path and request-body hash. This oracle
 requires Python 3 in the reproduction image.
 The [Commons Text control](data/jvm-ssrf-20261212.json) observes CVE-2022-42889
 twice through ordinary Java in 1.9 and observes no request with 1.10.0 defaults.
+The [SnakeYAML control](data/jvm-snakeyaml-20261212.json) observes real JDK service
+discovery through 1.33's default loader, checks 2.0 twice, and replays the export.
 The [ZT Zip acceptance](data/jvm-zip-slip-20261212.json) reproduces the public
 CVE-2018-1002201 with a supplied ZIP: ordinary Java writes outside the extraction
 directory in 1.12 and rejects it in 1.13. Qwen completed all four review roles,
