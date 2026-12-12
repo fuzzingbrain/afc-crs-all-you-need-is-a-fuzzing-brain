@@ -136,6 +136,11 @@
   },
   "regression": {
     "focused": "211 passed, 35 deselected in 11.89s",
-    "clean_real": "1 passed in 25.68s"
+    "clean_real": "1 passed in 25.68s",
+    "clean_ordinary": {
+      "revision": "23bb1f45fd282a8ca3105cbb2c3dacaac6212ca5",
+      "log": "runs/jvm-controls/kotlin-23bb1f4-ordinary.log",
+      "result": "1845 passed, 27 skipped, 97 deselected in 211.06s"
+    }
   }
 }
