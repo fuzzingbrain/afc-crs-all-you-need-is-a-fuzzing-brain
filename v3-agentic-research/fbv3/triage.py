@@ -326,7 +326,7 @@ def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
     if not build_sh.strip() or not run_sh.strip():
         raise ValueError("provide both build_sh and run_sh")
     reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
-                ".fbv3-default-generator.py", ".fbv3-reproducer.json"}
+                ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json"}
     sources = {}
     for name, content in (files or {}).items():
         path = PurePosixPath(name)
@@ -1002,6 +1002,11 @@ class TriageStage:
                        deadline=self.deadline).layout()
         link_tree(self.source, ws.path("src"))
         copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
+        if self.task.language in ("java", "jvm"):
+            from fbv3.jvm.reproduction import dependency_inventory
+            manifest = _read(self.run_dir / "lg" / lg.name / "jvm-runtime.json")
+            if manifest:
+                _json(ws.path("state/jvm-runtime-dependencies.json"), dependency_inventory(lg.asan_out, manifest))
         from fbv3.harness.sources import copy_sources
         copy_sources(lg.harness_sources, ws.path("harness"), lg.harness_root)
         records = []
@@ -1096,6 +1101,8 @@ class TriageStage:
             evidence = {"crash": agent_crash, "language": self.task.language, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + name for name in lg.harness_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
+            if ws.path("state/jvm-runtime-dependencies.json").is_file():
+                evidence["runtime_dependencies"] = "/ws/state/jvm-runtime-dependencies.json"
             if previous_dir is not None:
                 previous = _read(previous_dir / "triage.json")
                 rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
@@ -1215,6 +1222,9 @@ class TriageStage:
                          "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": self._timeout(cfg.reproduce_timeout_s),
+                         "repro_runtime": str(lg.asan_out),
+                         "repro_runtime_manifest": _read(self.run_dir / "lg" / lg.name / "jvm-runtime.json")
+                             if self.task.language in ("java", "jvm") else {},
                          "repro_deadline": self.deadline,
                          "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
                          "security_rule_ids": [r["id"] for r in contract["active_rules"]],

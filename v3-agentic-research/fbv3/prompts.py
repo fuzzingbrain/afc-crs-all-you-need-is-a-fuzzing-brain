@@ -961,6 +961,9 @@ An existing public report does not mean a maintainer has accepted its claim.
                    "Preserve the actual byte-to-text decoding and supported API options; a stricter decoder "
                    "may reject malformed bytes before the affected library method is reached. "
                    "Use verify_reproducer with Java application source and build/run scripts. "
+                   "For offline compilation, runtime_dependencies accepts exact third-party JAR paths from "
+                   "the recorded JVM classpath; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
+                   "Rebuild the project itself from the unchanged source. "
                    "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
                    "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "
                    "establish the actual operation and its consequence in production; the hook's exception alone is insufficient.")

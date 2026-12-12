@@ -1408,7 +1408,8 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 
 @recorded
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
-                      files: dict[str, str] | None = None) -> dict:
+                      files: dict[str, str] | None = None,
+                      runtime_dependencies: list[str] | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
@@ -1417,7 +1418,10 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     to pass to submit_triage. Alternatively, omit bundle_dir and submit build_sh,
     run_sh, and files={relative_name: source_text} directly. FBv3 creates the exact
     input generator and runs the same independent verification. All inputs, build
-    outputs and full logs are retained."""
+    outputs and full logs are retained. For JVM projects, runtime_dependencies
+    lists exact third-party JAR paths from the recorded JVM classpath. Verified
+    copies are available at $FBV3_BUNDLE/dependencies/<original path>; compile
+    the unchanged project source yourself. Project and harness JARs are rejected."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1437,6 +1441,12 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
         write_reproducer_sources(attempt / "bundle", build_sh, run_sh, files)
     else:
         snapshot_bundle(path, attempt / "bundle")
+    if runtime_dependencies:
+        from fbv3.jvm.reproduction import copy_dependencies
+        if not CTX.get("repro_runtime") or not CTX.get("repro_runtime_manifest"):
+            return {"ok": False, "reproduction_id": rid, "error": "no recorded JVM runtime dependencies"}
+        copy_dependencies(attempt / "bundle", Path(CTX["repro_runtime"]),
+                          CTX["repro_runtime_manifest"], runtime_dependencies)
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
     timeout_s = _tool_timeout(int(CTX.get("repro_timeout_s", 600)))
     if CTX.get("repro_deadline") is not None:
