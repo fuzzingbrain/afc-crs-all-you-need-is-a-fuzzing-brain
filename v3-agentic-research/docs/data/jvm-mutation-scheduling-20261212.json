@@ -83,5 +83,27 @@
     "path": "runs/acceptance-evidence/qwen-jvm-bytecode-baseline-443beef.tar.gz",
     "sha256": "f18b9783b4d54bdc979ef947b19de1e938591d568660199b6bfbb1b8d2d9e8db",
     "bytes": 1955656
+  },
+  "clean_acceptance": {
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "9103f524169cb6d0073cf42a4128086632dc06cdf64c81d7d7348950488632f9",
+      "code_revision": "29630a543874b51da6ce92e267bd18263cf5b708",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "result": "1 passed in 201.80s (0:03:21)",
+    "archive": {
+      "path": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-27178110342e.tar.gz",
+      "sha256": "83e139e0338d1db627c578ecb799a189584a50cc9c4429e56f83cb63ba47e33a",
+      "bytes": 8782538
+    }
   }
 }
