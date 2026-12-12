@@ -421,6 +421,25 @@ def test_jvm_mutation_selection_stops_unproductive_chains_and_preserves_failed_r
     assert "sixteen" in states(ledger.rows["mutators"], ledger.rows["trials"])["script"]["reason"]
 
 
+def test_jvm_unproven_mutators_get_a_bounded_measured_trial_window():
+    from fbv3.jvm.mutation_policy import states
+    mutators = [{"id": "script"}]
+    trials = [{"mutator_id": "script", "status": "measured", "new_features": 0} for _ in range(5)]
+    trials.extend({"mutator_id": "script", "status": "failed", "failure_stage": "measurement"}
+                  for _ in range(3))
+    state = states(mutators, trials)["script"]
+    assert state["status"] == "pending" and state["consecutive_unproductive"] == 5
+    trials.append({"mutator_id": "script", "status": "measured", "new_features": 0})
+    assert states(mutators, trials)["script"]["status"] == "paused"
+    trials[-1]["target_branch"] = {"transition": True}
+    state = states(mutators, trials)["script"]
+    assert state["status"] == "active" and state["consecutive_unproductive"] == 0
+    trials.extend({"mutator_id": "script", "status": "measured", "new_features": 0} for _ in range(15))
+    assert states(mutators, trials)["script"]["status"] == "active"
+    trials.append({"mutator_id": "script", "status": "measured", "new_features": 0})
+    assert states(mutators, trials)["script"]["status"] == "paused"
+
+
 def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
     from types import SimpleNamespace
     from fbv3.jvm import worker

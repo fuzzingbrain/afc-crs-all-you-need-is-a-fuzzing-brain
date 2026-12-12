@@ -1,0 +1,278 @@
+{
+  "format": "fbv3-jvm-pending-mutator-policy-v1",
+  "date": "2026-12-12",
+  "evaluation": "Read-only replay of retained JVM trial ordering; deduplicated by runtime and mutator identity, longest retained sequence. This is a counterfactual scheduling calculation, not a new fuzzing run.",
+  "baseline_commit": "be4bf14",
+  "policy": {
+    "unproven_measured_trials": 6,
+    "productive_measured_stagnation": 16,
+    "consecutive_measurement_failure_cap": 16,
+    "script_failure_cap": 3
+  },
+  "summary": {
+    "mutators": 23,
+    "first_gain_histogram": {
+      "None": 12,
+      "1": 8,
+      "2": 1,
+      "3": 2
+    },
+    "historical_followup_trials_after_pause": 24,
+    "productive_mutators_lost_before_first_gain": 0
+  },
+  "records": [
+    {
+      "database": "runs/jvm-commons-compress-qwen-120-v2/shared/state/jvm-context/5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191/evidence.sqlite3",
+      "database_sha256": "e69c1236ec1c797dccfc8dbf8245c382e280ba70a53bbd437a64f501e462eafc",
+      "runtime_sha256": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+      "mutator_id": "4092b8328110ba4b0008f7fe605b8f53d83294b56c070502cafdec619c7306f9",
+      "trials": 5,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-bytecode-context-qwen-8a27e00/shared/state/jvm-context/c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9/evidence.sqlite3",
+      "database_sha256": "53d6e4c3d63b5c7f0afcac35c18e87da9356d6436f7b5293719030b827b3bc43",
+      "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "mutator_id": "a5211e82c030bef14f6031e0fb678efb15292b6cea8ba3510d1f09e80b1f54b3",
+      "trials": 9,
+      "first_gain": 1,
+      "gains": 3,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-bytecode-qwen-443beef/shared/state/jvm-context/c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9/evidence.sqlite3",
+      "database_sha256": "f403f0d7371f2f5840ddd1248faf4ccd54571e307af332b9515601b810e5fbff",
+      "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "trials": 9,
+      "first_gain": 1,
+      "gains": 1,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-qwen-v123-v3-resume/shared/state/jvm-context/6264e0ed594d1d59365aa9458cac77e7ad42359fdebe0a98e53fa5ed2a0b7da0/evidence.sqlite3",
+      "database_sha256": "69702e204e0222d50316f52890869987f66d9309921e5fc3a4900244f4e43fce",
+      "runtime_sha256": "6264e0ed594d1d59365aa9458cac77e7ad42359fdebe0a98e53fa5ed2a0b7da0",
+      "mutator_id": "a1e2118ac2a61caa0ab7803f65cc1c81c0ec89f7a30d28151be0c25198b7504b",
+      "trials": 13,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": 6,
+      "historical_followup_trials": 7
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-qwen-v123/shared/state/jvm-context/dc6b9788c4e186c684fd285a9db205d4799a7f16b79e08db41bc1ebddb3a3fab/evidence.sqlite3",
+      "database_sha256": "463a4eac0ba57855e4c7b6385caac570c0a718d267285f602bd53801aef0f187",
+      "runtime_sha256": "dc6b9788c4e186c684fd285a9db205d4799a7f16b79e08db41bc1ebddb3a3fab",
+      "mutator_id": "f0d2bf0dfa75eeb3dba3f524822470e6dfc189a6d67e04dd3a29861d24e97497",
+      "trials": 1,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/shared/state/jvm-context/a933aa38ab0861d1431a56cff9373dd7b45c8d5475586020ce0b91d712304050/evidence.sqlite3",
+      "database_sha256": "e49ab60be235c774f4b842f0210e636fec5eda5203d53bf52a17c7c1ed61a3f0",
+      "runtime_sha256": "a933aa38ab0861d1431a56cff9373dd7b45c8d5475586020ce0b91d712304050",
+      "mutator_id": "2de95cb34ade2e5f6e047cf2a2a829562f2286a0b217461ecace210d7a2e916a",
+      "trials": 1,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/shared/state/jvm-context/a933aa38ab0861d1431a56cff9373dd7b45c8d5475586020ce0b91d712304050/evidence.sqlite3",
+      "database_sha256": "e49ab60be235c774f4b842f0210e636fec5eda5203d53bf52a17c7c1ed61a3f0",
+      "runtime_sha256": "a933aa38ab0861d1431a56cff9373dd7b45c8d5475586020ce0b91d712304050",
+      "mutator_id": "72b9eae41e40df63000cb9f84dde52b44cd88a9336a18a68cc8a5f4ad8b1168f",
+      "trials": 9,
+      "first_gain": 1,
+      "gains": 9,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-json-sanitizer-v4/shared/state/jvm-context/f2f1bb8298da73e94340558b4b3ea064a7466cf2761dcaeaad387b581d71587a/evidence.sqlite3",
+      "database_sha256": "754098930ab8b1c3d6d33ba4c2251b1c745e4157b175b0278962d5e666f7eee7",
+      "runtime_sha256": "f2f1bb8298da73e94340558b4b3ea064a7466cf2761dcaeaad387b581d71587a",
+      "mutator_id": "3a5a94c461f3e66ec7d9bc475e0563a601307d87c35033910520d9227b6e08c2",
+      "trials": 4,
+      "first_gain": 1,
+      "gains": 2,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-lucene-constructor-qwen-5b52068/shared/state/jvm-context/74530a56401bfc9929e29a9e69e00249d626edb908640300604243b265d09721/evidence.sqlite3",
+      "database_sha256": "095d040adb04b8d64849e6bb2e80ef795086df165c0b3cba9aa785da5ac754a4",
+      "runtime_sha256": "74530a56401bfc9929e29a9e69e00249d626edb908640300604243b265d09721",
+      "mutator_id": "4bd8a259dea3eddad4bc40acf8c0867440edc680c1c8dd983585275aed804855",
+      "trials": 7,
+      "first_gain": 1,
+      "gains": 4,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-lucene-constructor-qwen-5d10bc0/shared/state/jvm-context/613f15e4df23f78d92db7be586ff45bd1b222d4fec4ee8cd9fca6fec8fd6e144/evidence.sqlite3",
+      "database_sha256": "1efbd33fea4e0fc1e518296707031d95e16174204008d3da9fda0898d5510238",
+      "runtime_sha256": "613f15e4df23f78d92db7be586ff45bd1b222d4fec4ee8cd9fca6fec8fd6e144",
+      "mutator_id": "9c4ddc3f325e7df3b8ac5838c0406ec3ae1adaddd10cbd4f11f3dfe2bd4b2509",
+      "trials": 7,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": 6,
+      "historical_followup_trials": 1
+    },
+    {
+      "database": "runs/jvm-netty-http-power-resume-d07b87f/shared/state/jvm-context/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/evidence.sqlite3",
+      "database_sha256": "1c29652adf4c3a24187a78adf4a7ba3c5228e7b0ae7ed8ffbbada089cbe68f43",
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "mutator_id": "53a9d906bf468d0fb885ff9c078c4df87f79d28603bb8b5729a76f60166671f7",
+      "trials": 14,
+      "first_gain": 2,
+      "gains": 3,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-netty-http-power-resume-3704112/shared/state/jvm-context/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/evidence.sqlite3",
+      "database_sha256": "323c91a5edd8f19b0ea6af9a75464a2ce641f6ae145d1bef6ce16951788e0a38",
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "mutator_id": "8e32452310ad20b9d09dd22566ddc54b0339a37109b041d18489b68d6cea9b3e",
+      "trials": 13,
+      "first_gain": 1,
+      "gains": 1,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-netty-http-power-resume-798ec74/shared/state/jvm-context/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/evidence.sqlite3",
+      "database_sha256": "a5ae91d40174a7f5eaf7320814df937b9f02306a6fb6bd74f5acb5f0a7936e7b",
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "mutator_id": "a2003416beea6545abd2ac3549c595a98eef68a8d45a5b4cea8eb0417ea7f010",
+      "trials": 11,
+      "first_gain": 1,
+      "gains": 2,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-netty-http-power-resume-d07b87f/shared/state/jvm-context/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/evidence.sqlite3",
+      "database_sha256": "1c29652adf4c3a24187a78adf4a7ba3c5228e7b0ae7ed8ffbbada089cbe68f43",
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "mutator_id": "b7a3dfea84a42325ef54d086dbc4b0c061f946fddcd02092566fc77543dbdb06",
+      "trials": 11,
+      "first_gain": 3,
+      "gains": 4,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-netty-http-qwen-94bb0d6/shared/state/jvm-context/570aa4a2e33b9279af1d34fc56e744ef1bfbc419ff85de345274afb4a11ea1f7/evidence.sqlite3",
+      "database_sha256": "a6e54a1a81860052acb2248653d4f0f081f68f550b1ef608bdd4115372464b89",
+      "runtime_sha256": "570aa4a2e33b9279af1d34fc56e744ef1bfbc419ff85de345274afb4a11ea1f7",
+      "mutator_id": "60f82570790e0279ea94d99a53dc6e2edad995fd532a1b5a1f15f04edaee9a5f",
+      "trials": 9,
+      "first_gain": 3,
+      "gains": 2,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-netty-http-qwen-f4dd3ec/shared/state/jvm-context/3b2c49a5606d2960c9d7c92fa4fef1379dd74a73033ddc1378ed5bcf28770588/evidence.sqlite3",
+      "database_sha256": "944f887a7637afa85f10866d0f4a839bc1691ffe7479c0c99b81a0f68f41dcea",
+      "runtime_sha256": "3b2c49a5606d2960c9d7c92fa4fef1379dd74a73033ddc1378ed5bcf28770588",
+      "mutator_id": "d23256594973bc4e6406380b9246af829efb448f3541b585b544d10a984de89c",
+      "trials": 12,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": 6,
+      "historical_followup_trials": 6
+    },
+    {
+      "database": "runs/jvm-netty-http-rebuild-644aa1c/shared/state/jvm-context/4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac/evidence.sqlite3",
+      "database_sha256": "a5213376b14fb25b47b75ef42ced06c0be93c50012cf7d5f4f41400a4ebdc1f8",
+      "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+      "mutator_id": "4233e66ffe46669a412dc0c47dad4b069556ce75dd8c0089c0d7151519e4846f",
+      "trials": 4,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-okio-kotlin-context-qwen-23bb1f4/shared/state/jvm-context/98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd/evidence.sqlite3",
+      "database_sha256": "e7b550cf134adba709819fe7ef2688d879386f69cfd81dd0a4976031d5eb2ba0",
+      "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+      "mutator_id": "2a8d17839d30a07d9e3241935460738937abd8b07f6dc0613f1bd6b5fae28088",
+      "trials": 16,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": 6,
+      "historical_followup_trials": 10
+    },
+    {
+      "database": "runs/jvm-petclinic-build-recovery-qwen-7f73ca9/shared/state/jvm-context/8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3/evidence.sqlite3",
+      "database_sha256": "08ce29e490acbac01588814759e007e2a7294432b6da7f7669661665b9b321ef",
+      "runtime_sha256": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+      "mutator_id": "85c4f6d04ce64a6d118d0f5d6f8670e68b7e9e9cf380087c1276c1f39bd8b74b",
+      "trials": 5,
+      "first_gain": 1,
+      "gains": 3,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-picocli-qwen-477-v4/shared/state/jvm-context/fce3801d0729d0889140583d7d8a33a4440f41d8d9b61f4e0ba43f59950b0e4e/evidence.sqlite3",
+      "database_sha256": "6e871a0effb3bffd10c4ac752254344d2b144aeab2ea8762f7e9ad9f9fee408c",
+      "runtime_sha256": "fce3801d0729d0889140583d7d8a33a4440f41d8d9b61f4e0ba43f59950b0e4e",
+      "mutator_id": "d27b378e590b4288a618e8d047999ebe972c44dc7801ec3443b410c448c1452c",
+      "trials": 1,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-picocli-qwen-477-v5/shared/state/jvm-context/3daee7ff09f4c7624d49d2b641953241b3de74c16e46058726b839aaf8324234/evidence.sqlite3",
+      "database_sha256": "4d2a81168beccd472f2edb78554ec1e67e5c9b7f4be01881a279198d29be80bb",
+      "runtime_sha256": "3daee7ff09f4c7624d49d2b641953241b3de74c16e46058726b839aaf8324234",
+      "mutator_id": "2a8f71459d1ce208c92c31d31bff3d23192d1d88067dd84c89f5153fc85814dc",
+      "trials": 1,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-snakeyaml-blind-qwen-459b435/shared/state/jvm-context/65f263a648927b54d33f4202fabd7986afc12ff116b92b284eab3b63ba9bfa83/evidence.sqlite3",
+      "database_sha256": "4b1e0a63a0e8210b8238c0e646e299ac685871bdb363ab4343d01623a45c8bc8",
+      "runtime_sha256": "65f263a648927b54d33f4202fabd7986afc12ff116b92b284eab3b63ba9bfa83",
+      "mutator_id": "8b7df19549aeb38fccc765581c1c6a78f581b2c866c8f2967b88416be088b22d",
+      "trials": 5,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    },
+    {
+      "database": "runs/jvm-snakeyaml-blind-qwen-9b1722a/shared/state/jvm-context/b32de98ad9a2194eb6ca5c93f0255196f076914991b4cbaaadc93f178f1f0b3c/evidence.sqlite3",
+      "database_sha256": "d75fdf975a6aa1d3e84d598737fe1c69581fd0ed1646256c95a3b38b31659384",
+      "runtime_sha256": "b32de98ad9a2194eb6ca5c93f0255196f076914991b4cbaaadc93f178f1f0b3c",
+      "mutator_id": "af22e31686cb9b715144774fefc1899d8ec4e8f7979d78618afae845cdf13c2d",
+      "trials": 5,
+      "first_gain": null,
+      "gains": 0,
+      "first_pause_under_current_policy": null,
+      "historical_followup_trials": 0
+    }
+  ]
+}
