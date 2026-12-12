@@ -35,6 +35,15 @@ def _recover_target_progress(store, root: Path, run: dict) -> list[dict]:
     task = task if isinstance(task, dict) else {}
     groups = {item["lg"]: dict(item) for item in context.get("logic_groups") or []
               if isinstance(item, dict) and isinstance(item.get("lg"), str)}
+    if task.get("language") in ("java", "jvm"):
+        from fbv3.jvm.recovery import recover_progress
+        recovered = recover_progress(root, store, previous=groups.get("jvm"))
+        if recovered:
+            groups["jvm"] = recovered
+        context["logic_groups"] = list(groups.values())
+        store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                 (json.dumps(context),))
+        return context["logic_groups"]
     candidates = {item["name"]: {"lg": item["name"], **item}
                   for item in task.get("prebuilt") or []
                   if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]}
@@ -159,6 +168,10 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     task_data = json.loads(run["task"])
     source = root / ("source" if task_data.get("language") in ("java", "jvm") else "shared/src")
+    if task_data.get("language") in ("java", "jvm") and (not groups or any(
+            group.get("stage_status") in ("running", "interrupted") or group.get("status") == "incomplete"
+            for group in groups)):
+        groups = _recover_target_progress(store, root, run)
     if source.is_dir() and not (root / "results/source.json").exists():
         from fbv3.provenance import record_source
         record_source(root, source, requested_revision=task_data.get("revision", ""), recovered=True)

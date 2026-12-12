@@ -1,0 +1,181 @@
+"""Retain measured JVM work when a campaign or its orchestrator is interrupted."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+import uuid
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from fbv3.config import ConfigError
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, recipe_artifacts_match, save
+from fbv3.provenance import source_fingerprint
+
+
+def _read(path, default):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def _copy(source: Path, destination: Path):
+    """A failed evidence copy must leave the previous complete file intact."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".jvm-evidence-", dir=destination.parent) as temporary:
+        staged = Path(temporary) / "file"
+        shutil.copy2(source, staged)
+        staged.replace(destination)
+
+
+def retain_inputs(root: Path, campaign: Path):
+    records = []
+    directory = root / "results/jvm/raw-inputs"
+    for path in sorted((campaign / "crashes").glob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        kind = path.name.split("-", 1)[0]
+        if kind not in ("crash", "timeout", "oom", "leak", "slow"):
+            continue
+        sha = digest(path)
+        destination = directory / sha
+        if not destination.is_file() or digest(destination) != sha:
+            _copy(path, destination)
+        records.append({"name": path.name, "kind": kind, "sha256": sha,
+                        "size": destination.stat().st_size, "path": "raw-inputs/" + sha})
+    save(root / "results/jvm/inputs.json", records)
+    return records
+
+
+def publish_campaign(root: Path, campaign: Path):
+    """Exportable logs and raw inputs do not depend on successful triage."""
+    for pattern in ("coverage-*", "fuzzer.log", "findings.json", "replay-*.log"):
+        for path in campaign.glob(pattern):
+            if path.is_file() and not path.is_symlink():
+                _copy(path, root / "results/jvm" / path.name)
+    return retain_inputs(root, campaign)
+
+
+def _runtime_evidence(root, runtime):
+    """Restore an interrupted copy, retaining any displaced bytes outside exports."""
+    from fbv3.sandbox.workspace import copy_runtime_bundle
+    group, evidence = root / "lg/jvm", root / "results/jvm"
+    evidence.mkdir(parents=True, exist_ok=True)
+    for name, expected in (("runtime", runtime["files"]),
+                           ("harness", bundle_manifest(group / "harness"))):
+        destination = evidence / name
+        if not destination.is_symlink() and bundle_manifest(destination) == expected:
+            continue
+        with tempfile.TemporaryDirectory(prefix=".jvm-recovery-", dir=evidence) as temporary:
+            staging = Path(temporary) / name
+            if name == "runtime":
+                copy_runtime_bundle(group / "out/address", staging, "fbv3-jvm")
+            else:
+                shutil.copytree(group / name, staging)
+            if bundle_manifest(staging) != expected:
+                raise ConfigError("recovered JVM " + name + " does not match its manifest")
+            if destination.exists() or destination.is_symlink():
+                orphan = root / "recovery-orphans" / (name + "-" + uuid.uuid4().hex)
+                orphan.parent.mkdir(exist_ok=True)
+                destination.replace(orphan)
+            staging.replace(destination)
+    for name in ("build.sh", "jvm-build.json", "jvm-runtime.json", "exception-contracts.json"):
+        if (group / name).is_file():
+            _copy(group / name, evidence / name)
+
+
+def accepted_campaign(root: Path):
+    """Resolve an accepted campaign without confusing rejected harness rounds."""
+    group = root / "lg/jvm"
+    runtime = _read(group / "jvm-runtime.json", {})
+    if not runtime:
+        return None
+    recipe = runtime.get("recipe")
+    if (not isinstance(recipe, dict) or not runtime.get("files")
+            or runtime.get("source_sha256") != source_fingerprint(root / "source")
+            or runtime["files"] != bundle_manifest(group / "out/address")
+            or not recipe_artifacts_match(group, recipe)):
+        raise ConfigError("saved JVM recovery runtime or source changed")
+    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    marker = _read(group / "campaign.json", {})
+    if marker:
+        if (marker.get("format") != "fbv3-jvm-campaign-v1" or marker.get("runtime_sha256") != identity
+                or type(marker.get("build")) is not int or marker["build"] < 1):
+            raise ConfigError("saved JVM campaign identity changed")
+        numbers = [str(marker["build"])]
+    else:
+        # Runs predating campaign.json retained the accepted build's exact hashes.
+        numbers = sorted((p.name for p in (root / "builds").glob("*")
+                          if p.is_dir() and re.fullmatch(r"[1-9][0-9]*", p.name)), key=int, reverse=True)
+    expected = {key: runtime[key] for key in ("image", "recipe", "files")}
+    for number in numbers:
+        build = root / "builds" / number
+        campaign = root / "shared/fuzz/jvm" / number
+        if (not build.is_symlink() and not campaign.is_symlink() and campaign.is_dir()
+                and _read(build / "runtime.json", {}) == expected
+                and recipe_artifacts_match(build, recipe)
+                and bundle_manifest(build / "out") == runtime["files"]):
+            return campaign, runtime, identity
+    raise ConfigError("the accepted JVM campaign cannot be identified from its saved build")
+
+
+def recover_progress(root: Path, store, *, previous=None):
+    resolved = accepted_campaign(root)
+    if resolved is None:
+        return None
+    campaign, runtime, identity = resolved
+    _runtime_evidence(root, runtime)
+    inputs = publish_campaign(root, campaign)
+    measurements, errors = {}, []
+    for label in ("before", "after"):
+        xml = campaign / ("coverage-" + label + ".xml")
+        if not xml.is_file() or xml.is_symlink():
+            continue
+        try:
+            measurements[label] = coverage_xml(xml, root / "source")
+        except (OSError, ValueError, ET.ParseError) as exc:
+            errors.append(label + ": " + str(exc))
+    def counts(value):
+        c = value.get("counters", {})
+        return ({"functions_covered": c["METHOD"]["covered"], "functions_total": c["METHOD"]["total"],
+                 "branches_covered": c["BRANCH"]["covered"], "branches_total": c["BRANCH"]["total"]}
+                if c else {})
+    analysis = _read(root / "results/jvm-analysis.json", {})
+    if analysis.get("runtime_sha256") != identity:
+        analysis = {}
+    ledger_root = root / "shared/state/jvm-context" / identity
+    guidance = analysis.get("context_guidance") or {}
+    if (ledger_root / "evidence.sqlite3").is_file():
+        if ledger_root.is_symlink() or any(p.is_symlink() for p in ledger_root.rglob("*")):
+            raise ConfigError("saved JVM context ledger contains a symlink")
+        from fbv3.jvm.guidance import Ledger
+        ledger = Ledger({"ws_root": str(root / "shared"),
+                         "jvm": {"runtime_sha256": identity, "source": str(root / "source")}})
+        ledger.require().rebuild_features()
+        guidance = {**guidance, **ledger.summary()}
+        shutil.copytree(ledger.root, root / "results/context/jvm", dirs_exist_ok=True)
+    crashes, vhs = store.crashes("jvm"), store.vhs("jvm")
+    value = {**(previous or {}), "lg": "jvm", "binary": "fbv3-jvm", "stage_status": "interrupted",
+        "status": "incomplete", "jvm_target_class": runtime["recipe"]["target_class"],
+        "coverage_initial": counts(measurements.get("before", {})),
+        "coverage_final": counts(measurements.get("after", measurements.get("before", {}))),
+        "functions_queued": analysis.get("queued", 0),
+        "functions_analysed": sum(x.get("status") == "complete" for x in analysis.get("assessments", [])),
+        "exploration": analysis, "context_guidance": guidance,
+        "corpus_inputs": sum(p.is_file() and not p.is_symlink() for p in (campaign / "corpus").glob("*")),
+        "crashes": len(crashes), "vhs": len(vhs),
+        "vhs_by_status": {state: sum(row["status"] == state for row in vhs) for state in {row["status"] for row in vhs}},
+        "pocs": sum(row["poc_status"] == "crashed" for row in vhs),
+        "raw_inputs": len(inputs), "coverage_recovery_errors": errors}
+    # This is explicitly partial; saved raw inputs do not become verified findings.
+    if not (root / "results/jvm.json").is_file():
+        save(root / "results/jvm.json", {"status": "incomplete", "recovered": True,
+            "image": runtime["image"], "source_sha256": runtime["source_sha256"],
+            "runtime": {key: runtime[key] for key in ("image", "recipe", "files")},
+            **measurements, "findings": _read(campaign / "findings.json", []),
+            "coverage_recovery_errors": errors})
+    return value

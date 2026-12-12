@@ -11,6 +11,9 @@ import hashlib
 import os
 import shutil
 import sqlite3
+import signal
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -53,6 +56,82 @@ def recipe():
             "  JsonSanitizer.sanitize(new String(data, StandardCharsets.UTF_8));\n }\n}\n",
         "class_path": ["project", "harness"], "project_classes": ["project"],
         "instrumentation_includes": ["com.google.json.**"]}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires an independently killable process group")
+def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
+    from fbv3.bundles import export_bundle, verify_bundle
+    from fbv3.jvm.evidence import coverage_xml, digest
+    from fbv3.recovery import recover
+    root = tmp_path / "interrupted"
+    build = tmp_path / "build.json"
+    save(build, recipe())
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "nested.json").write_bytes(b"[" * 65 + b"0" + b"]" * 65)
+    task = tmp_path / "task.json"
+    save(task, {"name": "json-sanitizer", "project": "json-sanitizer", "language": "jvm",
+        "source_dir": str(sources[0]), "output": str(root), "resource_profile": "small",
+        "stages": ["integrate", "directed"], "jvm": {"image": IMAGE, "initial_build": str(build)},
+        "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 120,
+            "corpus_dirs": [str(seeds)]}, "triage": {"enabled": False},
+        "limits": {"wall_time_seconds": 180}})
+    process = None
+    with (tmp_path / "scan.log").open("wb") as log:
+        try:
+            process = subprocess.Popen(["timeout", "200", sys.executable, "-m", "fbv3", "run", str(task)],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            until = time.monotonic() + 100
+            campaign = root / "shared/fuzz/jvm/1"
+            while time.monotonic() < until and process.poll() is None:
+                if ((root / "lg/jvm/campaign.json").is_file()
+                        and (campaign / "coverage-before.xml").is_file()
+                        and any((campaign / "crashes").glob("crash-*"))):
+                    break
+                time.sleep(.2)
+            assert process.poll() is None, (tmp_path / "scan.log").read_text()[-4000:]
+            assert (root / "lg/jvm/campaign.json").is_file()
+            before = coverage_xml(campaign / "coverage-before.xml", root / "source")
+            assert before["counters"]["METHOD"]["covered"] > 0
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=20)
+            original = {p.name: digest(p) for p in (campaign / "crashes").glob("crash-*")}
+            assert original
+            result = recover(root)
+            assert result["recovered"] and result["status"] == "incomplete"
+            summary = json.loads((root / "result.json").read_text())
+            group = next(g for g in summary["logic_groups"] if g["lg"] == "jvm")
+            assert group["coverage_initial"]["functions_covered"] == before["counters"]["METHOD"]["covered"]
+            assert group["corpus_inputs"] > 0 and group["status"] == "incomplete"
+            retained = json.loads((root / "results/jvm/inputs.json").read_text())
+            assert all(any(row["name"] == name and row["sha256"] == sha for row in retained)
+                       for name, sha in original.items())
+            assert digest(root / "results/jvm/coverage-before.xml") == before["xml_sha256"]
+            assert not summary["reportable_bugs"]
+            archive = export_bundle(root, tmp_path / "interrupted.tar.gz")
+            assert verify_bundle(archive)["ok"]
+            from fbv3.config import ConfigError
+            from fbv3.jvm.recovery import accepted_campaign
+            marker = root / "lg/jvm/campaign.json"
+            saved_marker = json.loads(marker.read_text())
+            save(marker, {**saved_marker, "runtime_sha256": "0" * 64})
+            with pytest.raises(ConfigError, match="campaign identity changed"):
+                accepted_campaign(root)
+            # Force the legacy campaign lookup, then repair the finished report.
+            marker.unlink()
+            assert recover(root, refresh_reports=True)["report_repaired"]
+            again = json.loads((root / "result.json").read_text())
+            assert again["logic_groups"][0]["coverage_initial"] == group["coverage_initial"]
+        finally:
+            if process is not None and process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=20)
+            if (root / "fbv3.sqlite").is_file():
+                store = Store(root)
+                rows = store._rows("SELECT id FROM runs ORDER BY started_at DESC LIMIT 1")
+                store.close()
+                if rows:
+                    docker.kill_run_containers(rows[0]["id"])
 
 
 def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monkeypatch):

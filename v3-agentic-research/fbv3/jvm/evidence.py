@@ -99,6 +99,8 @@ def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
 
 
 def bundle_manifest(root: Path) -> dict[str, str]:
+    if root.is_symlink():
+        raise ConfigError("JVM runtime bundle root must not be a symlink: " + str(root))
     result = {}
     for p in sorted(root.rglob("*")):
         if p.is_symlink():

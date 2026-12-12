@@ -571,22 +571,8 @@ class Campaign:
         """Deliver every saved input, including resource verdicts and unfinished replays."""
         if self.active_campaign is None:
             return
-        directory = self.root / "results/jvm/raw-inputs"
-        records = []
-        for path in sorted((self.active_campaign / "crashes").iterdir()):
-            if not path.is_file() or path.is_symlink():
-                continue
-            kind = path.name.split("-", 1)[0]
-            if kind not in ("crash", "timeout", "oom", "leak", "slow"):
-                continue
-            sha = digest(path)
-            directory.mkdir(parents=True, exist_ok=True)
-            dest = directory / sha
-            if not dest.exists():
-                shutil.copyfile(path, dest)
-            records.append({"name": path.name, "kind": kind, "sha256": sha, "size": path.stat().st_size,
-                            "path": "raw-inputs/" + sha})
-        save(self.root / "results/jvm/inputs.json", records)
+        from fbv3.jvm.recovery import publish_campaign
+        publish_campaign(self.root, self.active_campaign)
 
     def run(self):
         start = time.monotonic()
@@ -707,8 +693,12 @@ class Campaign:
             if (build / "exception-contracts.json").is_file():
                 shutil.copy2(build / "exception-contracts.json", group_root / "exception-contracts.json")
             save(group_root / "jvm-build.json", recipe)
-            save(group_root / "jvm-runtime.json", {"image": self.image, "recipe": recipe,
-                "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")})
+            runtime = {"image": self.image, "recipe": recipe,
+                "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")}
+            save(group_root / "jvm-runtime.json", runtime)
+            save(group_root / "campaign.json", {"format": "fbv3-jvm-campaign-v1", "build": number,
+                "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()})
+            self.active_campaign = campaign
             evidence = self.root / "results/jvm"
             copy_runtime_bundle(group_root / "out/address", evidence / "runtime", "fbv3-jvm")
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
@@ -725,7 +715,6 @@ class Campaign:
                 entries=tuple(t.function for t in self.task.targets))
             self.store.set_harness("jvm", "accepted", binary=lg.binary, source_path=str(lg.harness_sources[0]),
                 builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
-            self.active_campaign = campaign
             self.publish_progress(before, campaign)
             if "directed" not in self.task.stages:
                 raise _StagesComplete
@@ -768,10 +757,6 @@ class Campaign:
                 "before": before, "after": after, "findings": findings, "fuzzer_exit_code": fuzz.returncode,
                 "fuzzer_log_sha256": digest(campaign / "fuzzer.log")}
             save(self.root / "results/jvm.json", measured)
-            for pattern in ("coverage-*", "fuzzer.log", "findings.json", "replay-*.log"):
-                for path in campaign.glob(pattern):
-                    if path.is_file():
-                        shutil.copy2(path, evidence / path.name)
             self.groups.append({"lg": "jvm", "binary": lg.binary, "jvm_target_class": recipe["target_class"], "status": "completed",
                 "coverage_initial": self.coverage_initial, "coverage_final": self.coverage_current,
                 "functions_queued": self.exploration.get("queued", 0),
@@ -805,6 +790,15 @@ class Campaign:
             try:
                 from fbv3.triage import package_pending, reconcile_duplicates
                 self.retain_inputs()
+                if not self.groups and (self.root / "lg/jvm/jvm-runtime.json").is_file():
+                    from fbv3.jvm.recovery import recover_progress
+                    recovered = recover_progress(self.root, self.store)
+                    if recovered:
+                        if status == "completed":
+                            recovered.update(status="completed", stage_status="completed")
+                        self.groups.append(recovered)
+                        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                                      (json.dumps({"stages": stages, "logic_groups": self.groups}),))
                 package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
                 reconcile_duplicates(self.store, self.root)
             except Exception as exc:
