@@ -908,6 +908,22 @@ def test_production_reviews_accept_only_the_intact_supplied_evidence_file(ctx):
     assert "changed" in server.submit_security_impact(**value)["error"]
 
 
+def test_jvm_self_contained_observation_retains_empty_input(ctx, monkeypatch):
+    from fbv3.jvm import observation
+    received = []
+    def observe(context, source, path, timeout):
+        received.append((source, path.read_bytes(), path))
+        return {"ok": True, "input_sha256": server.hashlib.sha256(path.read_bytes()).hexdigest()}
+    monkeypatch.setattr(observation, "execute", observe)
+    source = "package fbv3.observe; public class Observation {}"
+    assert server.jvm_observe(source)["ok"]
+    assert received[0][:2] == (source, b"") and received[0][2].is_relative_to(ctx["session"])
+    assert not server.jvm_observe(source, input_path="/ws/missing")["ok"]
+    assert len(received) == 1
+    assert server.jvm_observe(source, generator_code="def generate(n): return b'actual'")["ok"]
+    assert received[-1][1] == b"actual"
+
+
 @pytest.mark.parametrize("field,value", [("evidence", " \n"), ("evidence", 1),
     ("citations", "/src/parser.c:1"), ("citations", []), ("citations", [None])])
 def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, value):

@@ -1994,12 +1994,16 @@ def jvm_observe(java_source: str, input_path: str = "", generator_code: str = ""
 
     Supply a complete source file declaring package fbv3.observe and public class
     Observation with public static void main(String[] args). args[0] is the
-    read-only input file. Print genuine API results to stdout; use nested helper
+    read-only input file. When input_path and generator_code are both omitted,
+    a recorded empty input is supplied for self-contained observations.
+    Print genuine API results to stdout; use nested helper
     classes if needed. The actual target dependencies and JDK are available.
     Source, exact input, classes, compile/run logs and runtime identity are retained.
     This is diagnostic evidence, not Jazzer coverage or a confirmed finding.
     """
     from fbv3.jvm.observation import execute
+    if not input_path and not generator_code:
+        generator_code = "def generate(n):\n    return b''\n"
     resolved, error = _resolve_input(input_path, generator_code, "jvm-observe")
     if error:
         return {"ok": False, "error": error}
