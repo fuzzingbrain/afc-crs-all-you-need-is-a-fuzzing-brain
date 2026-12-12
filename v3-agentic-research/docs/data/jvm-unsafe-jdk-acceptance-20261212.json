@@ -1,0 +1,241 @@
+{
+  "format": "fbv3-jvm-jdk-acceptance-v1",
+  "code_commit": "94bb0d6828de924442f6adfe845c7f27df908461",
+  "ordinary_tests": "1990 passed, 32 skipped, 158 deselected in 223.72s",
+  "real_tests": "15 passed, 1 skipped in 538.05s",
+  "real_test_log": "runs/jvm-controls/94bb0d6-jdk-matrix.log",
+  "scope": "Unchanged json-sanitizer vulnerable and fixed sources, target-JDK bytecode, measured JaCoCo coverage, compiled call graph, ordinary Java production replay, verified export; UTF-8 JDK controls and JNI sanitizer smoke. The additional unconfigured custom-JDK test was skipped.",
+  "jdk_controls": [
+    {
+      "jdk": 8,
+      "image_id": "sha256:39bc2a485489fad36d3fde4b846bbca93c5a89f49431dce9fbb10c212d596c6b",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 25,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 427,
+          "total": 558
+        },
+        "BRANCH": {
+          "covered": 360,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2026,
+          "total": 2728
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "2a810c440f7ef0cbd33dd0990db9f36ee8812c4e3b53e0ec4ef2054e99747f53"
+    },
+    {
+      "jdk": 11,
+      "image_id": "sha256:739a827a4b1729dcf193790687e6bce2c002a2a77abdbd1bf19d81a1b012365e",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 457,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 384,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2175,
+          "total": 2707
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "4156ccf1285e416a8f066748d14991bca3288a7243670497252100bbead1332b"
+    },
+    {
+      "jdk": 17,
+      "image_id": "sha256:77a68b3b3fd8a87293372a7f0e5b3966e03e00a63e8760635117038a2b880f37",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 483,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 406,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2248,
+          "total": 2674
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "c29f473cf26647b755d763ed192dfa0a9c3bec1d406d47aa36c575041ad90898"
+    },
+    {
+      "jdk": 21,
+      "image_id": "sha256:cbd2e2c98de696e47ec9e4bb4a1e7dbf46d62bee60ccdad5959cb44ce39a3348",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 457,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 385,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2130,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "3596b07c726458fa0ef57fd737b58d494c1f837b2903ab2ea732eb526f83be5b"
+    },
+    {
+      "jdk": 25,
+      "image_id": "sha256:51a5668002742938d5d8981b2bffc1602cc46a4a3bf5953b77a3bcd0d65a3f2e",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 467,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 394,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2164,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "760691ce94d95884b09cbe746900ea5d0aced820c6393c6a8f5dbaba12209e6e"
+    },
+    {
+      "jdk": 26,
+      "image_id": "sha256:22599f55765c77170a64a7a89f7bb55833c29bd43e1b50a6fb3abff007d4d03e",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 30,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 498,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 432,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2330,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "3a4177e04939161466ba457a4eb4b3356f6dceb50c1a8eeb6b71db04cd83ba4a"
+    },
+    {
+      "jdk": 27,
+      "image_id": "sha256:c2f1adfd5bcaa6ed9fafc519990ce1d556d8d168792f3dbbae331a003b31ad93",
+      "old_status": "completed",
+      "fixed_status": "completed",
+      "covered": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 462,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 393,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2139,
+          "total": 2666
+        }
+      },
+      "ordinary_old": [
+        true,
+        true
+      ],
+      "ordinary_fixed": [
+        false,
+        false
+      ],
+      "archive_sha256": "6c458c2a9c76d7df655d74d0224808b3c60f9af59ea45f0d21d946e3dbf31183"
+    }
+  ]
+}
