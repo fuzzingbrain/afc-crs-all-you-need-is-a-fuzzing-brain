@@ -1063,6 +1063,7 @@ class TriageStage:
             from fbv3.jvm.reproduction import dependency_inventory
             manifest = _read(self.run_dir / "lg" / lg.name / "jvm-runtime.json")
             if manifest:
+                _json(ws.path("state/jvm-runtime.json"), manifest)
                 _json(ws.path("state/jvm-runtime-dependencies.json"), dependency_inventory(lg.asan_out, manifest))
         from fbv3.harness.sources import copy_sources
         copy_sources(lg.harness_sources, ws.path("harness"), lg.harness_root)
@@ -1172,6 +1173,8 @@ class TriageStage:
                 evidence["property_api_source"] = "/ws/harness/" + API_DIR + "/PropertyChecks.java"
             if ws.path("state/jvm-runtime-dependencies.json").is_file():
                 evidence["runtime_dependencies"] = "/ws/state/jvm-runtime-dependencies.json"
+            if self.task.language in ("java", "jvm") and ws.path("state/jvm-runtime.json").is_file():
+                evidence["jvm_runtime_manifest"] = "/ws/state/jvm-runtime.json"
             if previous_dir is not None:
                 previous = _read(previous_dir / "triage.json")
                 rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
