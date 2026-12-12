@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
+from copy import deepcopy
 from pathlib import Path
 
 from fbv3.config import ConfigError
@@ -175,6 +176,77 @@ def accepted_campaign(root: Path):
     raise ConfigError("the accepted JVM campaign cannot be identified from its saved build")
 
 
+def recover_assessments(root: Path, store, runtime: dict, identity: str, analysis: dict) -> dict:
+    """Recover accepted finder outputs written before the orchestrator checkpoint."""
+    from fbv3.jvm.source_encoding import source as source_encoding
+    from fbv3.program_analysis import _citation
+    root = root.resolve()
+    project = _read(root / "task.json", {}).get("project", "")
+    if not isinstance(project, str) or not project:
+        raise ConfigError("saved JVM assessment recovery has no project identity")
+    value = {"status": "incomplete", "assessments": [], "hypotheses": [], **deepcopy(analysis),
+             "runtime_sha256": identity}
+    complete = {row["function"]["name"] for row in value["assessments"] if row.get("status") == "complete"}
+    restored = {row["session_id"] for row in value.get("recovered_assessments", [])}
+    errors = {row["session_id"]: row for row in value.get("assessment_recovery_errors", [])}
+    for session in store.sessions("jvm"):
+        if session["role"] != "finder" or session["id"] in restored or session["subject"] in complete:
+            continue
+        try:
+            directory = store.resolve_saved_path(session["session_dir"]).absolute()
+            directory.relative_to(root / "shared/sessions")
+            for path in (directory / "ctx.json", directory / "out/finder_assessment.json"):
+                _inside(root, path)
+            path = directory / "out/finder_assessment.json"
+            if not path.is_file():
+                continue
+            context = _read(directory / "ctx.json", {})
+            function = context.get("function") or {}
+            if (context.get("run_id") != store.run_id or context.get("session_id") != session["id"]
+                    or context.get("role") != "finder" or context.get("language") not in ("java", "jvm")
+                    or context.get("jvm", {}).get("runtime_sha256") != identity
+                    or function.get("name") != session["subject"]):
+                raise ValueError("finder context does not match this run, runtime, and method")
+            saved = _read(path, {})
+            status, evidence, citations, remaining = (saved.get(k) for k in ("status", "evidence", "citations", "remaining"))
+            if (status not in ("complete", "incomplete") or not isinstance(evidence, str) or not evidence.strip()
+                    or not isinstance(citations, list) or not citations or not isinstance(remaining, str)
+                    or status == "complete" and remaining.strip()):
+                raise ValueError("invalid retained JVM assessment")
+            checked = []
+            for citation in citations:
+                if not isinstance(citation, str) or not citation.removeprefix("/src/").startswith(project + "/"):
+                    raise ValueError("assessment citation leaves the selected project")
+                local = citation.removeprefix("/src/").removeprefix(project + "/")
+                checked.append(project + "/" + _citation(root / "source", local,
+                    encoding=source_encoding(runtime["recipe"]))[0])
+            assigned = function.get("file", "").removeprefix("/src/")
+            if not assigned or not any(c.rsplit(":", 1)[0] == assigned for c in checked):
+                raise ValueError("retained assessment does not cite its assigned method's source file")
+            receipt = {"session_id": session["id"], "function": function["name"],
+                "context_sha256": digest(directory / "ctx.json"), "assessment_sha256": digest(path)}
+            assessment = {"function": function, "status": status,
+                "evidence": evidence, "citations": checked, "remaining": remaining}
+            if assessment not in value["assessments"]:
+                value["assessments"].append(assessment)
+            value.setdefault("recovered_assessments", []).append(receipt)
+            restored.add(session["id"])
+            errors.pop(session["id"], None)
+            if status == "complete":
+                complete.add(function["name"])
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            errors[session["id"]] = {"session_id": session["id"], "reason": str(exc)}
+    if errors:
+        value["assessment_recovery_errors"] = list(errors.values())
+    else:
+        value.pop("assessment_recovery_errors", None)
+    if value["status"] == "running":
+        value.update(status="incomplete", reason="recovered after interrupted orchestrator")
+    if value != analysis:
+        save(root / "results/jvm-analysis.json", value)
+    return value
+
+
 def recover_progress(root: Path, store, *, previous=None):
     from fbv3.jvm.build_attempts import publish, restore_analysis
     publish(root)
@@ -203,6 +275,7 @@ def recover_progress(root: Path, store, *, previous=None):
     analysis = _read(root / "results/jvm-analysis.json", {})
     if analysis.get("runtime_sha256") != identity:
         analysis = {}
+    analysis = recover_assessments(root, store, runtime, identity, analysis)
     ledger_root = root / "shared/state/jvm-context" / identity
     guidance = analysis.get("context_guidance") or {}
     if (ledger_root / "evidence.sqlite3").is_file():
