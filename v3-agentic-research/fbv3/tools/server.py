@@ -153,6 +153,14 @@ class ProductionFileOracle(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the expected file contents.")
 
 
+class ProductionHttpOracle(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["http_request"]
+    port: int = Field(ge=1, le=65535, description="Loopback port from the original Jazzer SSRF diagnostic.")
+    method: Literal["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    path: str = Field(min_length=1, max_length=8192, description="Exact HTTP request path, including any query.")
+
+
 class ProgramComponent(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     name: str = Field(min_length=1)
@@ -1463,7 +1471,7 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
                       files: dict[str, str] | None = None,
                       runtime_dependencies: list[str] | None = None,
-                      production_oracle: ProductionFileOracle | None = None) -> dict:
+                      production_oracle: ProductionFileOracle | ProductionHttpOracle | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
@@ -1480,7 +1488,10 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     For an original Jazzer file-path-traversal finding, production_oracle can
     observe an actual file_created effect in an ordinary application. Supply
     path, allowed_directory and sha256; both paths are relative to FBV3_OUTPUT.
-    The file must not exist before execution. Independent source review remains required."""
+    The file must not exist before execution. For an original loopback SSRF
+    finding, http_request with port, method and path observes the ordinary app's
+    real request on 127.0.0.1 inside the offline container. Independent source
+    review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1508,8 +1519,8 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
                           CTX["repro_runtime_manifest"], runtime_dependencies)
     if production_oracle is not None:
         from fbv3.reproduction_oracle import configure
-        configure(attempt / "bundle", Path(CTX["repro_input"]), CTX["repro_expected"],
-                  ProductionFileOracle.model_validate(production_oracle).model_dump())
+        spec = production_oracle.model_dump() if isinstance(production_oracle, BaseModel) else production_oracle
+        configure(attempt / "bundle", Path(CTX["repro_input"]), CTX["repro_expected"], spec)
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
     timeout_s = _tool_timeout(int(CTX.get("repro_timeout_s", 600)))
     if CTX.get("repro_deadline") is not None:

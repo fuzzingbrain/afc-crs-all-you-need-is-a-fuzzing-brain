@@ -1,6 +1,8 @@
 import hashlib
 import os
 import subprocess
+import socket
+import json
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,17 @@ TRACE = ("== Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssu
          "File path traversal: /tmp/escaped\n"
          "\tat org.example.Archive.unpack(Archive.java:42)\n"
          "\tat fuzz.Target.fuzzerTestOneInput(Target.java:12)\n")
+
+
+def http_setup(tmp_path, port=18080):
+    bundle, artifact, expected, _ = setup(tmp_path)
+    trace = TRACE.replace("FuzzerSecurityIssueCritical: File path traversal: /tmp/escaped",
+                          "FuzzerSecurityIssueMedium: Server Side Request Forgery (SSRF)\n"
+                          + f"Attempted connection to: localhost:{port}")
+    sig = compute_signature(trace)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": trace}
+    spec = {"kind": "http_request", "port": port, "method": "POST", "path": "/witness?value=1"}
+    return bundle, artifact, expected, spec
 
 
 def setup(tmp_path):
@@ -40,6 +53,54 @@ def test_oracle_binds_exact_input_and_original_located_detector(tmp_path):
     artifact.write_bytes(b"different input")
     with pytest.raises(ConfigError, match="saved input"):
         oracle.read(bundle, artifact, expected)
+
+
+@pytest.mark.parametrize("change", [{"port": 0}, {"port": True}, {"port": 65536},
+    {"method": "TRACE"}, {"path": "http://outside/"}, {"path": "//outside/"}, {"path": "/a\r\nX:b"},
+    {"port": 18081}, {"host": "example.com"}])
+def test_http_oracle_rejects_invalid_or_different_original_destination(tmp_path, change):
+    bundle, artifact, expected, spec = http_setup(tmp_path)
+    with pytest.raises(ConfigError):
+        oracle.configure(bundle, artifact, expected, {**spec, **change})
+
+
+@pytest.mark.parametrize("action,matched", [("request", True), ("none", False),
+                                           ("premature", False), ("forged", False)])
+def test_http_observer_records_only_real_requests_after_build(tmp_path, action, matched):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    bundle, artifact, expected, spec = http_setup(tmp_path, port)
+    data = oracle.configure(bundle, artifact, expected, spec)
+    client = ("import urllib.request\n"
+              f"req=urllib.request.Request('http://127.0.0.1:{port}/witness?value=1',data=b'payload',method='POST')\n"
+              "assert urllib.request.urlopen(req,timeout=3).status==200\n")
+    (bundle / "client.py").write_text(client)
+    command = 'python3 "$FBV3_BUNDLE/client.py"' if action == "request" else "true"
+    if action == "forged":
+        command = 'printf fake > "$FBV3_OUTPUT/' + oracle.RECEIPT + '"'
+    (bundle / "run.sh").write_text(command)
+    if action == "premature":
+        (bundle / "build.sh").write_text('printf fake > "$FBV3_OUTPUT/' + oracle.RECEIPT + '"')
+    triage.prepare_reproducer_bundle(bundle, artifact)
+    work = tmp_path / "work"
+    work.mkdir()
+    result = subprocess.run(["bash", str(bundle / "reproduce.sh")], capture_output=True, timeout=15,
+        env={**os.environ, "FBV3_SOURCE": str(tmp_path), "FBV3_INPUT": str(artifact),
+             "FBV3_BUNDLE": str(bundle), "FBV3_OUTPUT": str(work)})
+    phase = (work / ".fbv3-phase").read_text().strip()
+    observation = oracle.observe(work, data, phase=phase, exit_code=result.returncode)
+    assert observation["matched"] is matched, (result.stderr, observation)
+    if matched:
+        row = observation["requests"][0]
+        assert row["body_sha256"] == hashlib.sha256(b"payload").hexdigest()
+        assert row["body_size"] == 7
+        assert result.returncode == 0
+    if action in ("none", "request"):
+        receipt = json.loads((work / oracle.RECEIPT).read_text())
+        receipt["exit_code"] = 1
+        (work / oracle.RECEIPT).write_text(json.dumps(receipt))
+        assert not oracle.observe(work, data, phase="run", exit_code=0)["matched"]
 
 
 @pytest.mark.parametrize("change", [

@@ -1,0 +1,220 @@
+{
+  "format": "fbv3-jvm-ssrf-acceptance-v1",
+  "evaluation": "Supplied real CVE-2022-42889 input; unchanged vulnerable/fixed versions and ordinary-Java HTTP effects, not blind discovery.",
+  "advisory": "https://commons.apache.org/proper/commons-text/security.html",
+  "precondition": "An application interpolates attacker-controlled text with the default StringSubstitutor interpolator without adequate sanitization.",
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "controls": [
+    {
+      "version": "1.9",
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 47,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 171,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 61,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 667,
+          "total": 25276
+        }
+      },
+      "findings": [
+        {
+          "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+          "fault": {
+            "class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium",
+            "frames": [
+              [
+                "org.apache.commons.text.lookup.UrlStringLookup.lookup",
+                "UrlStringLookup.java",
+                79
+              ],
+              [
+                "org.apache.commons.text.lookup.InterpolatorStringLookup.lookup",
+                "InterpolatorStringLookup.java",
+                135
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.resolveVariable",
+                "StringSubstitutor.java",
+                1067
+              ]
+            ],
+            "source_frames": [
+              [
+                "org.apache.commons.text.lookup.UrlStringLookup.lookup",
+                "UrlStringLookup.java",
+                79
+              ],
+              [
+                "org.apache.commons.text.lookup.InterpolatorStringLookup.lookup",
+                "InterpolatorStringLookup.java",
+                135
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.resolveVariable",
+                "StringSubstitutor.java",
+                1067
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.substitute",
+                "StringSubstitutor.java",
+                1433
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.substitute",
+                "StringSubstitutor.java",
+                1308
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.replace",
+                "StringSubstitutor.java",
+                816
+              ]
+            ],
+            "signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "signature_short": "24d97d4050bdd3a2"
+          },
+          "stable_replay": true
+        }
+      ],
+      "production_attempts": [
+        {
+          "matched": true,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "requests": [
+              {
+                "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "body_size": 0,
+                "method": "GET",
+                "path": "/fbv3-cve-2022-42889"
+              }
+            ]
+          }
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "requests": [
+              {
+                "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "body_size": 0,
+                "method": "GET",
+                "path": "/fbv3-cve-2022-42889"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.10.0",
+      "source": {
+        "source_commit": "9397c1cdce7e78ffb3f53267d47c857d54c45d1c",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 61,
+          "total": 1202
+        },
+        "LINE": {
+          "covered": 241,
+          "total": 5778
+        },
+        "BRANCH": {
+          "covered": 88,
+          "total": 2996
+        },
+        "INSTRUCTION": {
+          "covered": 875,
+          "total": 26422
+        }
+      },
+      "findings": [],
+      "production_attempts": [
+        {
+          "matched": false,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "requests": [],
+            "reason": "the expected loopback HTTP request was not observed"
+          }
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "requests": [],
+            "reason": "the expected loopback HTTP request was not observed"
+          }
+        }
+      ]
+    }
+  ],
+  "archive": {
+    "path": "runs/acceptance-evidence/test_real_text_lookup_sends_http_request_and_fixed_defaults_do_not-318b00d30812.tar.gz",
+    "sha256": "472121e393668fe8616417ad2345c4441917442cc5851da20fd5214f2395fb59"
+  }
+}

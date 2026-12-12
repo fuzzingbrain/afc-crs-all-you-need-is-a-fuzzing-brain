@@ -327,7 +327,7 @@ def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
         raise ValueError("provide both build_sh and run_sh")
     reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
                 ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json",
-                ".fbv3-oracle.json"}
+                ".fbv3-oracle.json", ".fbv3-http-observer.py"}
     sources = {}
     for name, content in (files or {}).items():
         path = PurePosixPath(name)
@@ -397,8 +397,10 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
     """
     if not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
         return False
-    from fbv3.reproduction_oracle import guard, read as read_oracle
-    before_run = guard(read_oracle(bundle, artifact))
+    from fbv3.reproduction_oracle import execution, guard, read as read_oracle
+    oracle = read_oracle(bundle, artifact)
+    before_run = guard(oracle)
+    run_command = execution(bundle, oracle)
     shutil.copy2(artifact, bundle / "poc.bin")
     generator = bundle / "generate_poc.py"
     default_generator = ("#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
@@ -423,8 +425,7 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
         'export FBV3_INPUT="$FBV3_OUTPUT/input.bin"\n'
         'printf "build\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'bash "$FBV3_BUNDLE/build.sh"\n' + before_run +
-        'printf "run\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
-        'exec bash "$FBV3_BUNDLE/run.sh"\n')
+        'printf "run\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n' + run_command)
     script.chmod(0o755)
     generator.chmod(generator.stat().st_mode | 0o111)
     _json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1", "phase_tracking": True})

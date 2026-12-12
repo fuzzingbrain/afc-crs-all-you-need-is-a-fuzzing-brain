@@ -131,6 +131,13 @@ For a Jazzer path-traversal finding, `production_oracle` can verify an actual
 file created outside the application's permitted output directory. Its content
 hash, original input, fault identity and fresh execution are checked; independent
 source and security-impact review still decide whether the finding is reportable.
+For an original loopback SSRF finding, `production_oracle={kind:'http_request',
+port:18080,method:'GET',path:'/exact/path'}` records a real HTTP request from the
+ordinary application. The listener stays inside the offline container; the
+saved receipt includes the method, path and request-body hash. This oracle
+requires Python 3 in the reproduction image.
+The [Commons Text control](data/jvm-ssrf-20261212.json) observes CVE-2022-42889
+twice through ordinary Java in 1.9 and observes no request with 1.10.0 defaults.
 The [ZT Zip acceptance](data/jvm-zip-slip-20261212.json) reproduces the public
 CVE-2018-1002201 with a supplied ZIP: ordinary Java writes outside the extraction
 directory in 1.12 and rejects it in 1.13. Qwen completed all four review roles,
