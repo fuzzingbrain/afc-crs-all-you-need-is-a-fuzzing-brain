@@ -83,6 +83,9 @@ covers Java 8, Okio, coroutines and Closure Compiler's 14,375 measured methods.
 With context guidance enabled, analysis visits the selected API and its measured
 callees before unrelated initialization code. `results/jvm-analysis-queue.json`
 records each method's coverage and compiled-path priority.
+Later function analyses receive related saved hypotheses and their verification
+status. The full `/ws/state/jvm-hypotheses.json` snapshot retains failed PoCs;
+distinct root causes and new measured consequences remain independently reportable.
 The [priority control](data/jvm-analysis-priority-20261212.json) reorders the real
 SnakeYAML and Closure Compiler queues without removing measured methods.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
