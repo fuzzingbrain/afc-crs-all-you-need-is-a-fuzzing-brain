@@ -40,3 +40,28 @@ def test_run_lock_does_not_create_an_unknown_run(tmp_path):
         with run_lock(tmp_path / "absent", "triage"):
             pass
     assert not (tmp_path / "absent").exists()
+
+
+def test_recovery_can_wait_for_the_actual_owner_to_release_its_lock(tmp_path):
+    (tmp_path / "fbv3.sqlite").touch()
+    lock = tmp_path / ".fbv3-edit.lock"
+    code = ("import sys,time; from pathlib import Path; from fbv3.locks import file_lock; "
+            "ctx=file_lock(Path(sys.argv[1]), 'worker'); ctx.__enter__(); "
+            "print('locked', flush=True); sys.stdin.readline(); time.sleep(.1); ctx.__exit__(None,None,None)")
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    process = subprocess.Popen([sys.executable, "-c", code, str(lock)], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        assert process.stdout.readline().strip() == "locked"
+        with pytest.raises(ConfigError, match="another operation"):
+            with run_lock(tmp_path, "recover", wait_s=.05):
+                pytest.fail("recovery overlapped the active writer")
+        process.stdin.write("release\n")
+        process.stdin.flush()
+        with run_lock(tmp_path, "recover", wait_s=2):
+            assert lock_held(lock) is True
+        assert process.wait(timeout=5) == 0
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.communicate(timeout=10)

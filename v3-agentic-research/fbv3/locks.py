@@ -96,8 +96,8 @@ def file_lock(path: Path, operation: str, *, wait_s: float = 0):
         stream.close()
 
 
-def run_lock(run_dir: Path, operation: str):
+def run_lock(run_dir: Path, operation: str, *, wait_s: float = 0):
     root = Path(run_dir).resolve()
     if not (root / "fbv3.sqlite").is_file():
         raise ConfigError(f"no run found in {root}")
-    return file_lock(root / ".fbv3-edit.lock", operation)
+    return file_lock(root / ".fbv3-edit.lock", operation, wait_s=wait_s)

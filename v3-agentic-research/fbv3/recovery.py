@@ -195,7 +195,10 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
 
 def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False) -> dict:
     root = run_dir.resolve()
-    with run_lock(root, "recover"):
+    # A killed orchestrator and its timeout wrapper can be reaped separately.
+    # Give the operating system a brief chance to release the real owner lock;
+    # an active writer still prevents recovery after this bounded wait.
+    with run_lock(root, "recover", wait_s=2):
         store = Store(root)
         try:
             rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
