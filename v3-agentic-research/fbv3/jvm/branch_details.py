@@ -382,8 +382,12 @@ def inventory_bytes(records: list[dict]) -> bytes:
 
 
 def compact(measured: dict, tool: dict) -> dict:
+    return _compact(measured, tool, inventory(measured))
+
+
+def _compact(measured: dict, tool: dict, records: list[dict]) -> dict:
     return {**{key: value for key, value in measured.items() if key != "records"},
-        "inventory_sha256": hashlib.sha256(inventory_bytes(inventory(measured))).hexdigest(),
+        "inventory_sha256": hashlib.sha256(inventory_bytes(records)).hexdigest(),
         "covered_ids": sorted(row["id"] for row in measured["records"] if row["covered"]), "tool": tool}
 
 
@@ -402,4 +406,5 @@ def retained(directory: Path, methods: list[dict], *, source_root: Path | None =
         raise ValueError("retained JVM branch analysis tool changed")
     measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods,
                      source_root=source_root, source_encoding=source_encoding)
-    return compact(measured, tool), inventory(measured)
+    records = inventory(measured)
+    return _compact(measured, tool, records), records

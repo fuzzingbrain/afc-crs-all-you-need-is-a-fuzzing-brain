@@ -336,9 +336,13 @@ def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
                 dest["total"] += covered + missed
             classes.append(cls.get("name"))
             for m in cls.findall("method"):
-                counts = {c.get("type"): int(c.get("covered", "0")) for c in m.findall("counter")}
+                # METHOD is normally the last counter in JaCoCo XML. Keep
+                # last-counter semantics while avoiding conversion of the
+                # instruction, line, branch, and complexity counts here.
+                covered = next((int(c.get("covered", "0")) for c in reversed(m.findall("counter"))
+                                if c.get("type") == "METHOD"), 0)
                 methods.append({"name": cls.get("name", "").replace("/", ".") + "." + m.get("name", "") + m.get("desc", ""),
-                                "file": source_file, "line": int(m.get("line", "0")), "covered": counts.get("METHOD", 0) > 0})
+                                "file": source_file, "line": int(m.get("line", "0")), "covered": covered > 0})
         for item in package.findall("sourcefile"):
             source_file = matched_source(item.get("name", ""))
             if source_file:
