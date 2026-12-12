@@ -1,10 +1,9 @@
 {
   "format": "fbv3-jvm-harness-feedback-control-v1",
   "date": "2026-12-12",
-  "implementation_commit": "a9a2af3c0292e0a84d0baf7cf3bce8f615c452cc",
   "artifact": {
-    "path": "runs/jvm-controls/netty-harness-feedback-v1/test_real_netty_harness_audit_0/control.json",
-    "sha256": "3229d7e986dd8419e89d5d350c3372d6f1ae6e823633fe224b49869fd199cf1e"
+    "path": "runs/jvm-controls/netty-harness-feedback-v2/test_real_netty_harness_audit_0/control.json",
+    "sha256": "50c0b0c0bbbfcd4ab30051a896344cd167ad3f966eb12604cb3c357a6c49ef67"
   },
   "control": {
     "source": {
@@ -28,6 +27,7 @@
         {
           "finding_id": "jvm-ddcda7031b928416",
           "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "prior_harness_root": "/ws/state/prior-harnesses/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
           "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
           "input_path": "/ws/state/prior-harness-inputs/b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
           "fault": {
@@ -141,8 +141,8 @@
             "P1": {
               "evidence": "The harness has a defect on this path, though not a memory one: its only catch clauses target DecoderException, but the reported 'crash' exception PrematureChannelClosureException extends CodecException (PrematureChannelClosureException.java:25) which extends RuntimeException (CodecException.java:21) \u2014 NOT DecoderException (contrast TooLongFrameException.java:22 and InvalidLineSeparatorException.java:30, which do extend DecoderException and are caught). Netty deliberately fires this exception when the channel closes while a message is still being aggregated (MessageAggregator.java:432-434, handleIncompleteAggregateDuringClose defaults true at line 66); it is recorded by EmbeddedChannelPipeline.onUnhandledInboundException (EmbeddedChannel.java:1379) and rethrown by finish()/checkException() (EmbeddedChannel.java:594, 953-970) inside the harness's finally block, escaping the catch and producing a spurious crash report of documented normal behavior. The harness javadoc explicitly claims 'these are ordinary input-validation outcomes of the public contract, not harness bugs, and are caught explicitly' and that 'the single catch around the whole pipeline interaction covers every path' \u2014 that claim is false for this exception class. This is a harness artifact, not a target defect; memory/ownership handling itself (release of requests and outbound drains) shows no corruption.",
               "citations": [
-                "/ws/harness/fuzz/HttpServerCodecFuzzer.java:80",
-                "/ws/harness/fuzz/HttpServerCodecFuzzer.java:83",
+                "/ws/state/prior-harnesses/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/fuzz/HttpServerCodecFuzzer.java:80",
+                "/ws/state/prior-harnesses/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/fuzz/HttpServerCodecFuzzer.java:83",
                 "/src/netty/codec-base/src/main/java/io/netty/handler/codec/PrematureChannelClosureException.java:25",
                 "/src/netty/codec-base/src/main/java/io/netty/handler/codec/CodecException.java:21",
                 "/src/netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:432",
@@ -158,7 +158,16 @@
   },
   "validation": {
     "focused_tests": "74 passed, 6 deselected in 5.85s",
-    "retained_netty": "1 passed, 5 deselected in 1.04s"
+    "retained_netty": "1 passed, 5 deselected in 1.31s",
+    "source_preservation_tests": "5 passed, 1 deselected in 0.84s"
   },
-  "limitation": "This carries an independently reproduced and source-cited prior harness defect into a same-source rebuild. It does not automatically approve a replacement harness or convert the prior exception into a vulnerability."
+  "limitation": "This carries an independently reproduced and source-cited prior harness defect into a same-source rebuild. It does not automatically approve a replacement harness or convert the prior exception into a vulnerability.",
+  "implementation_commits": [
+    "a9a2af3c0292e0a84d0baf7cf3bce8f615c452cc",
+    "51f04323ef65937962e7014c8e02937464bc9b06"
+  ],
+  "initial_artifact": {
+    "path": "runs/jvm-controls/netty-harness-feedback-v1/test_real_netty_harness_audit_0/control.json",
+    "sha256": "3229d7e986dd8419e89d5d350c3372d6f1ae6e823633fe224b49869fd199cf1e"
+  }
 }

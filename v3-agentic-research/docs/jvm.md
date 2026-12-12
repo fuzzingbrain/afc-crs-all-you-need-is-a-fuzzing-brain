@@ -431,7 +431,9 @@ Continuations and rebuilds also receive finished, independently replayed
 `harness_issue` audits for the same unchanged source. Their exact failure inputs,
 checked source/harness citations, and audit hashes are retained under
 `shared/state/prior-harness-feedback.json`. A rebuild repairs a known defective
-saved recipe before compiling it; the replacement still receives ordinary
+saved recipe before compiling it. Cited prior harness files live under
+`shared/state/prior-harnesses/RUNTIME_SHA256`, so their old line numbers cannot
+silently refer to the replacement harness. The replacement still receives ordinary
 independent review. The [Netty feedback control](data/jvm-harness-feedback-20261212.json)
 preserves the real incomplete-request close input and its P1 exception-contract
 audit. `--restart` retains parent provenance and reusable source analysis while
