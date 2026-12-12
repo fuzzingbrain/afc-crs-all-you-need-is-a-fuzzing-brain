@@ -146,5 +146,40 @@
     "path": "runs/acceptance-evidence/jvm-bytecode-context-v1.tar.gz",
     "sha256": "78e443d55f8315c75501848ee1e78dddb6ed5cda2b2c1b8d0d8b7598e8a97ae4",
     "bytes": 700185
+  },
+  "clean_acceptance": {
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "913c0abeb115c6c3a862bc3dcc054979a03bf12fc78e6ab5a9fda4759cb1f3fa",
+      "code_revision": "8a27e007986b315af608c648ff01fddb6803d771",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "ordinary_suite": "1812 passed, 27 skipped, 91 deselected in 238.60s (0:03:58)",
+    "real_source_workflow": "1 passed in 192.95s (0:03:12)",
+    "legacy_restore": {
+      "seeds": 3,
+      "features": 196,
+      "contexts": 5,
+      "mutators": 3,
+      "trials": 5,
+      "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "attempts": 5,
+      "gains": 1,
+      "mutation_errors": 0,
+      "engine_scheduling": "jazzer_corpus"
+    },
+    "archive": {
+      "path": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-3c4d011c6c8f.tar.gz",
+      "sha256": "4c113e0f1e58dd167188c9eaf31b52cc3ec359e967a02f7ef79cfeaf492f2bd7",
+      "bytes": 8813425
+    }
   }
 }
