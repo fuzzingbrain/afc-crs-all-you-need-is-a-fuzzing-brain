@@ -149,6 +149,11 @@ available, with the original response hash, fetch time and refresh error;
 the failed refresh still blocks a completed upstream lookup. The
 [real Commons Compress rate-limit control](data/upstream-advisory-refresh-20261212.json)
 retains five prior advisories instead of dropping them, without modifying the cache.
+The subsequent [real 16K Commons Compress operation](data/local-16k-triage-result-20261212.json)
+completed its 73-turn triager, standalone reproduction, independent production
+review and security-impact review. Its final state is `needs_review` because
+GitHub's advisory lookup was rate-limited; the 755-entry exported report verifies
+intact. This is a historical known-defect control, not a new-discovery result.
 If an interrupted retriage hid an older successful reproduction, the next
 triager can recover its independently reviewed bundle through at most 32 finding
 revisions. The input, source archive, complete bundle hash, and original review

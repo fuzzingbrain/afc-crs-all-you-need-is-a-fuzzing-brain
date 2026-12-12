@@ -1,0 +1,209 @@
+{
+  "format": "fbv3-local-16k-real-triage-acceptance-v1",
+  "classification": "real same-source historical known defect; successful production and impact verification, incomplete upstream API lookup, no new vulnerability claim",
+  "frozen_revision": "f530425",
+  "wheel_sha256": "02fc752c3d9ffd8fa8752d63605124f805b25764de07678b0151f046de7ab093",
+  "run": "runs/jvm-commons-compress-qwen-120-v2",
+  "run_id": "e184ecbf582045e185694f02c7666fb8",
+  "finding_id": "jvm-049cc28dff2dd11a",
+  "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+  "runtime_sha256": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+  "context_tokens": 16384,
+  "finding_status": "needs_review",
+  "reason": "Existing upstream reports could not be checked: GitHub core API rate limit; retry after 2026-12-12 18:41:17 UTC. GH_TOKEN or GITHUB_TOKEN can provide authenticated API limits.",
+  "basic_verified": true,
+  "production_verified": true,
+  "production_replay_matched": true,
+  "reproduction_id": "c0df99451dde44f0a7bb964b433eb18b",
+  "security_decision": "demonstrated",
+  "stable_replay": {
+    "passed": true,
+    "attempts": [
+      {
+        "attempt": 1,
+        "matched": true,
+        "exit_code": 77,
+        "signature": "java.lang.OutOfMemoryError|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders@TarArchiveInputStream.java:703|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders@TarArchiveInputStream.java|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry@TarArchiveInputStream.java",
+        "top_frames": [
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders",
+            "TarArchiveInputStream.java",
+            703
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders",
+            "TarArchiveInputStream.java",
+            524
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry",
+            "TarArchiveInputStream.java",
+            400
+          ]
+        ]
+      },
+      {
+        "attempt": 2,
+        "matched": true,
+        "exit_code": 77,
+        "signature": "java.lang.OutOfMemoryError|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders@TarArchiveInputStream.java:703|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders@TarArchiveInputStream.java|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry@TarArchiveInputStream.java",
+        "top_frames": [
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders",
+            "TarArchiveInputStream.java",
+            703
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders",
+            "TarArchiveInputStream.java",
+            524
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry",
+            "TarArchiveInputStream.java",
+            400
+          ]
+        ]
+      },
+      {
+        "attempt": 3,
+        "matched": true,
+        "exit_code": 77,
+        "signature": "java.lang.OutOfMemoryError|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders@TarArchiveInputStream.java:703|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders@TarArchiveInputStream.java|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry@TarArchiveInputStream.java",
+        "top_frames": [
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders",
+            "TarArchiveInputStream.java",
+            703
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.readGlobalPaxHeaders",
+            "TarArchiveInputStream.java",
+            524
+          ],
+          [
+            "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry",
+            "TarArchiveInputStream.java",
+            400
+          ]
+        ]
+      }
+    ]
+  },
+  "model_contexts": [
+    {
+      "identity": "0e8f61e0b2bf70aec6de17476d553b4e8745bea6eb968e804bff1fe313244d0d",
+      "verified_files": 21
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "85cd61baba6f4d87942ecc1bdbe31859",
+      "role": "crash_auditor",
+      "status": "completed",
+      "turns": 7,
+      "duration_s": 24.37,
+      "context_events": {
+        "local_output_budget_reductions": 7,
+        "local_tool_results_shortened": 4
+      },
+      "tools": {
+        "exec": 6,
+        "submit_path_audit": 1
+      },
+      "failed_submissions": []
+    },
+    {
+      "session_id": "8976c4be643949cda72c2828ae60b4f2",
+      "role": "triager",
+      "status": "completed",
+      "turns": 73,
+      "duration_s": 299.39,
+      "context_events": {
+        "local_tool_results_shortened": 25,
+        "local_output_budget_reductions": 71,
+        "local_history_exchanges_dropped": 67
+      },
+      "tools": {
+        "exec": 67,
+        "verify_reproducer": 3,
+        "submit_triage": 3
+      },
+      "failed_submissions": [
+        {
+          "tool": "submit_triage",
+          "error": "assess every supplied existing issue with same_defect and evidence"
+        },
+        {
+          "tool": "submit_triage",
+          "error": "this session already has matched production reproduction evidence; inspect it and pass its reproduction_id, or explain remaining uncertainty with verdict needs_review"
+        }
+      ]
+    },
+    {
+      "session_id": "5f44d549aa9748dba2f8558a14591b13",
+      "role": "production_reviewer",
+      "status": "completed",
+      "turns": 16,
+      "duration_s": 100.03,
+      "context_events": {
+        "local_tool_results_shortened": 6,
+        "local_output_budget_reductions": 14,
+        "local_history_exchanges_dropped": 11
+      },
+      "tools": {
+        "exec": 13,
+        "submit_production_review": 3
+      },
+      "failed_submissions": [
+        {
+          "tool": "submit_production_review",
+          "error": "citation ends after line 12: /ws/state/jvm-049cc28dff2dd11a-production-67d7891b/build.sh:6-23"
+        },
+        {
+          "tool": "submit_production_review",
+          "error": "invalid citation \"/ws/state/jvm-049cc28dff2dd11a-production-67d7891b/poc.bin (sha256 5fbffb17499ffe76bbec0962c867b54bb091bf970b844506298a93ca6e0a228f; typeflag 'g' at 0x9F, size 00000004000 at 0x7C, digit run at 0x33E)\"; use file:line or file:start-end"
+        }
+      ]
+    },
+    {
+      "session_id": "a2b752f4b5d042cdb1f424c8154461ac",
+      "role": "security_reviewer",
+      "status": "completed",
+      "turns": 15,
+      "duration_s": 133.59,
+      "context_events": {
+        "local_output_budget_reductions": 16,
+        "local_tool_results_shortened": 6,
+        "local_history_exchanges_dropped": 12
+      },
+      "tools": {
+        "exec": 11,
+        "submit_security_impact": 4
+      },
+      "failed_submissions": [
+        {
+          "tool": "submit_security_impact",
+          "error": "invalid citation '/ws/state/jvm-049cc28dff2dd11a-production-67d7891b/poc.bin (sha256 5fbffb17499ffe76bbec0962c867b54bb091bf970b844506298a93ca6e0a228f, matches recorded crash artifact)'; use file:line or file:start-end"
+        },
+        {
+          "tool": "submit_security_impact",
+          "error": "citation does not resolve in the allowed source or evidence: /ws/state/jvm-049cc28dff2dd11a-security-impact-evidence-b5c618d5.json:1-1"
+        },
+        {
+          "tool": "submit_security_impact",
+          "error": "citation does not resolve in the allowed source or evidence: /ws/state/jvm-049cc28dff2dd11a-security-impact-evidence-b5c618d5.json:75-75"
+        }
+      ]
+    }
+  ],
+  "archive": {
+    "path": "runs/acceptance-evidence/commons-compress-triage-16k-f530425.tar.gz",
+    "sha256": "83702e791e89664de52ce2ceb15b1807900f1a14c04155ddb939b03837d3e312",
+    "verified_entries": 755
+  },
+  "later_fixes": [
+    "bb6e5f8 retains checked old advisory evidence when refresh fails",
+    "c580020 reserves the last two triager turns for submission"
+  ]
+}
