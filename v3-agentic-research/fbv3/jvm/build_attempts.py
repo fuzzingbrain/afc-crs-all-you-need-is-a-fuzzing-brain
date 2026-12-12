@@ -8,11 +8,12 @@ from pathlib import Path
 from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
+from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
 
 MAX_FILE = 16 * 1024 * 1024
 MAX_ATTEMPT = 64 * 1024 * 1024
 FILES = ("build.sh", "build.log", "runtime.json", "review.json", "class-symbols.json", *EXCEPTION_EVIDENCE,
-         *ENTRY_EVIDENCE, "property-contracts.json", "property-api-build.log")
+         *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log")
 
 
 def publish(root: Path):

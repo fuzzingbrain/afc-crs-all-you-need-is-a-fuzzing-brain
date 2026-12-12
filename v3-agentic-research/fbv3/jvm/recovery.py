@@ -14,6 +14,7 @@ from fbv3.config import ConfigError
 from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, recipe_artifacts_match, recipe_sources, save
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
+from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
 from fbv3.provenance import source_fingerprint
 
 
@@ -108,7 +109,7 @@ def _runtime_evidence(root, runtime):
                 orphan.parent.mkdir(exist_ok=True)
                 destination.replace(orphan)
             staging.replace(destination)
-    for name in ("build.sh", "jvm-build.json", "jvm-runtime.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, "property-contracts.json"):
+    for name in ("build.sh", "jvm-build.json", "jvm-runtime.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json"):
         if (group / name).is_file():
             _copy(group / name, evidence / name)
 

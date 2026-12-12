@@ -91,7 +91,8 @@ def _citation(source: Path, value: str, *, encoding: str = "utf-8") -> tuple[str
 
 
 def validate(value: dict, source: Path, max_candidates: int, *, require_public_contract: bool = False,
-             language: str = "c", require_jvm_entry_setup: bool = False) -> dict:
+             language: str = "c", require_jvm_entry_setup: bool = False,
+             require_jvm_processing_chain: bool = False) -> dict:
     """Reject invented locations and require evidence for each selected API."""
     if not isinstance(value, dict):
         raise ValueError("analysis must be an object")
@@ -206,6 +207,9 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
                 raise ValueError(f"{function}: constructor entry setup must select this exact constructor")
             if not constructor and item["jvm_entry_setup"]["kind"] == "constructor":
                 raise ValueError(f"{function}: constructor setup requires a constructor entry")
+        if language in ("java", "jvm") and (item.get("jvm_processing_chain") is not None or require_jvm_processing_chain):
+            from fbv3.jvm.processing_chain import validate as validate_chain
+            item["jvm_processing_chain"] = validate_chain(item.get("jvm_processing_chain"), source)
         item["rank"] = rank
     allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
     if "language" in value and value["language"] not in allowed_languages:

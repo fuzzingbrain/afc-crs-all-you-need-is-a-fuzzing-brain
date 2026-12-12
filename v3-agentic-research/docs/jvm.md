@@ -89,6 +89,10 @@ constructor references and the enclosing-instance parameter of member classes.
 `entry-setup.json` resolves the actual harness receiver against compiled classes;
 a known replacement with a restricted configuration is rejected. Independent
 review also checks unresolved receivers, setters and input flow before approval.
+Source analysis also names required downstream methods in `jvm_processing_chain`.
+`processing-chain.json` binds each one to initial coverage or an intact input probe;
+an unexecuted required handler prevents harness acceptance. Review checks the
+whole requested composition, including its output contracts.
 The [real receiver control](data/jvm-entry-setup-20261212.json) accepts SnakeYAML's
 default loader and rejects the previously generated `SafeConstructor` substitution.
 Exact target descriptors prioritize the requested overload. Bounded compiled

@@ -18,6 +18,7 @@ from fbv3.files import atomic_text, output_space
 from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
+from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
 from fbv3.jvm.project import prompt_inventory
 from fbv3.jvm.priorities import analysis_queue, rank_methods, selected_method as _selected_method
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
@@ -226,6 +227,11 @@ class Campaign:
             "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object; "
             "as receiver_call; SpringApplication.run belongs in prerequisites. Cite the actual application "
             "initialization and controller/service contract. "
+            "Each candidate must also provide jvm_processing_chain, a list of {method,description,citations} "
+            "for every source-project component explicitly required by the task and each indispensable downstream "
+            "input-processing step. Use exact declaring-class JVM descriptors and non-test source citations. "
+            "Include real processing callbacks, not only constructors, when a pipeline or framework dispatches the input. "
+            "For a direct single-method API with no additional required components, explicitly return []. "
             "Do not replace the normal API configuration with a "
             "safe/restricted variant merely to avoid findings. Cite actual /src/...:line "
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
@@ -243,14 +249,17 @@ class Campaign:
         saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
         same_source = (saved.get("source_version") or {}).get("source_content_sha256") == source_fingerprint(self.source, deadline=self.deadline)
         if (saved.get("status") == "completed" and same_source and self.task.analysis.reuse_completed_analysis
-                and all(c.get("jvm_entry_setup") for c in saved.get("analysis", {}).get("candidates", []))):
+                and all(c.get("jvm_entry_setup") and isinstance(c.get("jvm_processing_chain"), list)
+                        for c in saved.get("analysis", {}).get("candidates", []))):
             from fbv3.program_analysis import validate
             self.analysis = validate(saved["analysis"], self.ws.path("src"),
-                self.task.analysis.max_candidates, require_public_contract=True, language="jvm", require_jvm_entry_setup=True)
+                self.task.analysis.max_candidates, require_public_contract=True, language="jvm", require_jvm_entry_setup=True,
+                require_jvm_processing_chain=True)
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
-                               ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True})
+                               ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True,
+                                    "require_jvm_processing_chain": True})
             self.analysis = json.loads((out / "program_analysis.json").read_text())
         from fbv3.program_analysis import publish, select
         value = {"status": "completed", "analysis": self.analysis,
@@ -350,6 +359,10 @@ class Campaign:
             "jvm_entry_setup exactly. Do not substitute a hardened constructor, factory, allowlist, feature disablement, "
             "or tighter parser policy merely to avoid failures. Put resource limits in the execution environment unless "
             "the requested public configuration requires them. "
+            "Preserve the entire requested processing composition and every source-selected jvm_processing_chain method. "
+            "Include the actual project modules in project_classes/source_roots so these methods have measurable coverage. "
+            "A codec, adapter, controller, or constructor alone is insufficient when the task requires downstream "
+            "aggregation, dispatch, validation, or output handling. Keep source-backed output contracts observable. "
             "For a documented security-relevant output invariant, declare semantic_properties with a stable id, "
             "description, non-test public-contract citations, and check={kind:forbidden_bytes,value_base64:...,ascii_case_insensitive:...}. "
             "Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API return value; "
@@ -453,7 +466,7 @@ class Campaign:
             shutil.copytree(old / "out/address", directory / "out")
             shutil.copytree(old / "harness", directory / "harness")
             shutil.copy2(old / "build.sh", directory / "build.sh")
-            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE):
+            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE):
                 if (old / name).is_file():
                     shutil.copy2(old / name, directory / name)
             if (old / "property-contracts.json").is_file():
@@ -689,6 +702,28 @@ class Campaign:
             raise RuntimeError("Jazzer did not demonstrate coverage of upstream project methods")
         return value
 
+    def processing_chain_config(self, campaign, measured):
+        from fbv3.jvm.processing_chain import requirements
+        return {"required_processing_chain": requirements(self.analysis, self.task.targets),
+                "processing_chain_initial": {"path": str(campaign / "coverage-before.xml"),
+                                             "runtime_sha256": measured.get("processing_chain_runtime_sha256", ""),
+                                             "xml_sha256": measured.get("xml_sha256", "")}}
+
+    def check_processing_chain(self, recipe, build, campaign, measured):
+        from fbv3.jvm.processing_chain import prove
+        chain = self.processing_chain_config(campaign, measured)
+        if not chain["required_processing_chain"]:
+            return
+        runtime = {"image": self.image, "recipe": recipe,
+            "source_sha256": source_fingerprint(self.source, deadline=self.deadline),
+            "files": bundle_manifest(build / "out")}
+        value = prove({"image": self.image, "campaign": str(campaign),
+            "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest(),
+            **chain})
+        save(build / "processing-chain.json", value)
+        if not value["complete"]:
+            raise ConfigError("JVM harness has not executed the required processing chain: " + json.dumps(value))
+
     def review(self, recipe, build, campaign, measured):
         visible = self.ws.path("jvm-review.json")
         runtime = {"image": self.image, "recipe": recipe,
@@ -704,6 +739,7 @@ class Campaign:
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
+            "required_processing_chain": self.processing_chain_config(campaign, measured)["required_processing_chain"],
             "entry_setup": json.loads((build / "entry-setup.json").read_text())
                 if (build / "entry-setup.json").is_file() else {"status": "legacy or supplied runtime"},
             "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
@@ -716,6 +752,7 @@ class Campaign:
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
+            **self.processing_chain_config(campaign, measured),
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         if measured.get("detectors"):
             ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
@@ -726,6 +763,10 @@ class Campaign:
             "parser limits unless explicitly requested or required by the public contract. The entry_setup receipt proves "
             "only resolved source expressions; inspect unknown paths and confirm that the configured receiver processes "
             "the fuzz input. Set entry_setup_preserved=true only when this comparison succeeds. Verify handling "
+            "of the complete processing composition in requested_entries: check every explicitly requested "
+            "component, including downstream handlers, and every required_processing_chain method. Use jvm_probe "
+            "with valid source-derived inputs until each required method is observed covered. Set "
+            "processing_chain_preserved=true only when that evidence and the source establish the actual input path. "
             "of documented exceptions, and whether failures would represent project defects. Independently inspect "
             "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
             "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
@@ -734,9 +775,14 @@ class Campaign:
             "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
             "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
             ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
-            ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates"))}) / "jvm-review.json"
+            ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
+                 "require_jvm_processing_chain_review": any(isinstance(c.get("jvm_processing_chain"), list)
+                    for c in self.analysis.get("candidates", []))}) / "jvm-review.json"
         value = json.loads(path.read_text())
         save(build / "review.json", value)
+        if (value.get("approved") is True and any(isinstance(c.get("jvm_processing_chain"), list)
+                for c in self.analysis.get("candidates", [])) and value.get("processing_chain_preserved") is not True):
+            raise ConfigError("JVM harness review did not verify the complete requested processing chain")
         if value.get("approved") is not True:
             raise RuntimeError("JVM harness review rejected: " + value.get("evidence", ""))
 
@@ -1191,10 +1237,25 @@ class Campaign:
                     if not any((campaign / "corpus").iterdir()):
                         (campaign / "corpus" / "empty").write_bytes(b"")
                         (campaign / "corpus" / "ascii").write_bytes(b"{}")
+                    from fbv3.jvm.processing_chain import requirements as chain_requirements
+                    chain_runtime = ({"image": self.image, "recipe": recipe, "source_sha256": source_hash,
+                                      "files": bundle_manifest(build / "out")}
+                                     if chain_requirements(self.analysis, self.task.targets) else None)
                     before = self.coverage(recipe, build, campaign, "coverage-before")
+                    if chain_runtime is not None:
+                        if bundle_manifest(build / "out") != chain_runtime["files"]:
+                            raise ConfigError("JVM runtime changed during initial processing-chain measurement")
+                        before["processing_chain_runtime_sha256"] = hashlib.sha256(
+                            json.dumps(chain_runtime, sort_keys=True).encode()).hexdigest()
+                        save(build / "processing-chain-initial.json", {
+                            "format": "fbv3-jvm-processing-chain-initial-v1",
+                            "runtime_sha256": before["processing_chain_runtime_sha256"],
+                            "xml_sha256": before["xml_sha256"],
+                            "execution_sha256": digest(campaign / "coverage-before.exec")})
                     stage("harness")
                     if self.task.harness.review:
                         self.review(recipe, build, campaign, before)
+                    self.check_processing_chain(recipe, build, campaign, before)
                     break
                 except (RuntimeError, ConfigError) as exc:
                     feedback = "Previous recipe and measured failure:\n" + json.dumps(recipe) + "\n" + str(exc)
@@ -1208,7 +1269,7 @@ class Campaign:
             copy_runtime_bundle(build / "out", group_root / "out/address", "fbv3-jvm")
             shutil.copytree(build / "harness", group_root / "harness", dirs_exist_ok=True)
             shutil.copy2(build / "build.sh", group_root / "build.sh")
-            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE):
+            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE):
                 if (build / name).is_file():
                     shutil.copy2(build / name, group_root / name)
             if (build / "property-contracts.json").is_file():
@@ -1225,7 +1286,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, "property-contracts.json", "property-api-build.log"):
+            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment
