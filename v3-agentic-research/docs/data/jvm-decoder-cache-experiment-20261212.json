@@ -1,0 +1,79 @@
+{
+  "format": "fbv3-jvm-decoder-cache-experiment-v1",
+  "classification": "real retained-ledger A/B; no measured benefit; optimization reverted",
+  "before_revision": "501b553",
+  "candidate_revision": "103e2eb",
+  "candidate_wheel_sha256": "214508522528ff70c2d5b9b5ac53c3958e58f36e234fb1543c7118689d4bcee4",
+  "revert_revision": "0c433b6",
+  "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-branch-priority-ac22312",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "original_database_sha256": "467411db3239b67c54dbd2ab4e7a402121d7024131bafb95e63a05e2ebab3120",
+  "before_wall_s": [
+    43.89700114900006,
+    44.47484959800022
+  ],
+  "after_wall_s": [
+    44.148334225001236,
+    44.5877542549988
+  ],
+  "before_cpu_s": [
+    45.0590228,
+    45.6154094
+  ],
+  "after_cpu_s": [
+    45.3700359,
+    45.784549
+  ],
+  "unchanged_tables": {
+    "seeds": {
+      "rows": 27,
+      "sha256": "93fd3d533c17e21662401d3c174369fec268dcd89debe48b3259669a0a973435"
+    },
+    "contexts": {
+      "rows": 6,
+      "sha256": "d31f5b5423038ce2a60ad2a2b40f8d776cfa458189db266e8f440c7559974179"
+    },
+    "mutators": {
+      "rows": 4,
+      "sha256": "9e391a2fc39d1d876036297c00ffdc686b4e81fb7d95edaaceaea6a2077f902b"
+    },
+    "trials": {
+      "rows": 28,
+      "sha256": "44b2184c22fd88224ad9927f92ef1f333cb2b1d1cf59668b7bd0afbc05560938"
+    },
+    "features": {
+      "rows": 11176,
+      "sha256": "811546bcd9b259f1446271ab7588b57d41999f8d7f60c623943124c997e65310"
+    },
+    "condition_tasks": {
+      "rows": 5,
+      "sha256": "6fc1400b678363e4e8e48e8a6ffa73b5df437366a17d467973029333526976f2"
+    },
+    "condition_resolutions": {
+      "rows": 3,
+      "sha256": "da07a0543bc866677fbb8067998b1763e4fedc2c8045337462f0de3af9adcba0"
+    },
+    "condition_observations": {
+      "rows": 2,
+      "sha256": "c02f6b60b4c999fef9526b720ca9d40cd3483ee84f57a4f47409cc738d4c8d1d"
+    }
+  },
+  "artifacts": {
+    "after-1.json": {
+      "path": "runs/jvm-controls/netty-ledger-decoding-103e2eb/after-1.json",
+      "sha256": "dd52a53697289bb739cf802968c58a09e80386bee21d61656af07f184bcffde7"
+    },
+    "after-2.json": {
+      "path": "runs/jvm-controls/netty-ledger-decoding-103e2eb/after-2.json",
+      "sha256": "26b5c20b22f29ebdff0ac74ad540fc8554b46cb9d23a604a6d454d1884b2f17c"
+    },
+    "before-1.json": {
+      "path": "runs/jvm-controls/netty-ledger-decoding-103e2eb/before-1.json",
+      "sha256": "be51f6fe9c11978c76ef1579da3666e95776a93b6a67a1dd116038d50dd75178"
+    },
+    "before-2.json": {
+      "path": "runs/jvm-controls/netty-ledger-decoding-103e2eb/before-2.json",
+      "sha256": "99eee53b24429e55933c6d39d95190f32a91f23589f411577b1699abe8cd055b"
+    }
+  }
+}
