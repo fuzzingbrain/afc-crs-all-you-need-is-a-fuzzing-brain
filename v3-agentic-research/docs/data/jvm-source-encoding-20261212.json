@@ -1,0 +1,118 @@
+{
+  "format": "fbv3-jvm-source-encoding-control-v1",
+  "evaluation": "Unchanged Apache Commons Lang 2.6 contains non-UTF-8 Java source. The public StringEscapeUtils API is compiled with its explicit source and harness encoding, measured by Jazzer, restored, and exported. No vulnerability claim.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "3d4f16a7b9fc81d00943d23f4edf898fb85471d4e8c10d5b89ed4b907079ab20",
+    "code_revision": "ebb445157627a495c2eb50af8ed6412da697f3a4",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "0fe6a434f20b45c027badd89bd393dd4085cf1f2",
+    "source_dirty": false,
+    "source_repository": "apache/commons-lang",
+    "source_repository_url": "https://github.com/apache/commons-lang.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "4f3c1f0a5f26278aad816d9e87893258ed54b7bc7e4e0ead0f61ddd36a043907",
+    "source_portable_content_sha256": "19ed2dac51d444345534e377f8d6eb8bb16ac72837fff67bd311b3d8ede84990",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "source_file": {
+    "path": "src/main/java/org/apache/commons/lang/Entities.java",
+    "sha256": "afb722fb17f0dacb12cc55715388ad6eea432475f98c79033b9aca9a46ee68c3",
+    "utf8_compile_contract": "rejected",
+    "working_encoding": "ISO-8859-1"
+  },
+  "runtime_image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+  "harness_encoding": "ISO-8859-1",
+  "coverage": {
+    "METHOD": {
+      "covered": 19,
+      "total": 1349
+    },
+    "LINE": {
+      "covered": 137,
+      "total": 7044
+    },
+    "BRANCH": {
+      "covered": 42,
+      "total": 5102
+    },
+    "INSTRUCTION": {
+      "covered": 3768,
+      "total": 31542
+    }
+  },
+  "source_mapping": {
+    "format": "fbv3-jvm-source-map-v1",
+    "mapping": "package-v2",
+    "source_encoding": "ISO-8859-1",
+    "selected_files": 86,
+    "unresolved_headers": 0,
+    "unresolved_files": [],
+    "unresolved_files_truncated": false,
+    "ambiguous_source_groups": 0,
+    "ambiguous_sources": [],
+    "ambiguous_sources_truncated": false
+  },
+  "exception_contracts": {
+    "format": "fbv3-java-exception-contracts-v2",
+    "classpath": [
+      "project",
+      "harness"
+    ],
+    "catches": [
+      {
+        "line": 10,
+        "exception": "IOException",
+        "resolved_exception": "java.io.IOException",
+        "file": "fuzz/HtmlFuzzer.java",
+        "contract": {
+          "exception": "IOException",
+          "reason": "underlying Writer failure",
+          "citations": [
+            "commons-lang/src/main/java/org/apache/commons/lang/StringEscapeUtils.java:556-559"
+          ],
+          "evidence": [
+            {
+              "citation": "commons-lang/src/main/java/org/apache/commons/lang/StringEscapeUtils.java:556-559",
+              "start": 559,
+              "end": 559,
+              "kind": "throws_clause",
+              "resolved_exception": "java.io.IOException"
+            },
+            {
+              "citation": "commons-lang/src/main/java/org/apache/commons/lang/StringEscapeUtils.java:556-559",
+              "start": 556,
+              "end": 556,
+              "kind": "javadoc_throws",
+              "resolved_exception": "java.io.IOException"
+            }
+          ],
+          "resolved_exception": "java.io.IOException"
+        }
+      }
+    ]
+  },
+  "export": {
+    "ok": true,
+    "run_id": "1a78eba4082f40bf98b7bb08fa6f3ed0",
+    "files": 116
+  },
+  "validation": {
+    "real": "1 passed, 2 deselected in 34.52s",
+    "ordinary": "1939 passed, 32 skipped, 124 deselected in 213.53s",
+    "log": "runs/jvm-controls/jvm-source-encoding-ebb4451-real.log"
+  }
+}

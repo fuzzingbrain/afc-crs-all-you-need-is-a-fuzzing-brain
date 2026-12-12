@@ -1,0 +1,218 @@
+{
+  "format": "fbv3-jvm-jdk26-control-v1",
+  "evaluation": "Actual classfile major 70 from unchanged vulnerable and fixed json-sanitizer sources. Jazzer coverage, compiled call graph, ordinary Java reproductions and exported replay are checked. Supplied regression input; no blind discovery claim.",
+  "jdk_image": "eclipse-temurin@sha256:cfca0bdec26e3f46befef0f60738f14fa6a9f62e79b47cc805783d0ca57ba252",
+  "runs": [
+    {
+      "label": "old",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "0d05e3c6c00cbdc2943a59d9ec1bd30212fc417030eb80b56308fae8e57711f8",
+        "code_revision": "af62e7f5780f89f28d56b21de10616475c03a046",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+        "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:16577bb0b48cc9fd6c9a58b37ed10341ba3e411e80270f36e6c9483a9cfb4581",
+      "class_major_version": 70,
+      "class_sha256": "f6172ae3ceb2f0e77aeb022b9a41f96443576e0dac2b4d23d1649d6aee9c1acd",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 28,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 460,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 394,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2141,
+          "total": 2666
+        }
+      },
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "89ffac44ed4a1773",
+          "class": "java.lang.ArrayIndexOutOfBoundsException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-jdk26-af62e7f-real/test_real_java_versions_keep_c0/old/shared/fuzz/jvm/1/crashes/crash-20376b3016d5cb46cac7d9bc49a431d33a04965b"
+        }
+      ],
+      "production_replays": [
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-jdk26-af62e7f-real/test_real_java_versions_keep_c0/production-old-0"
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-jdk26-af62e7f-real/test_real_java_versions_keep_c0/production-old-1"
+        }
+      ]
+    },
+    {
+      "label": "fixed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "0d05e3c6c00cbdc2943a59d9ec1bd30212fc417030eb80b56308fae8e57711f8",
+        "code_revision": "af62e7f5780f89f28d56b21de10616475c03a046",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+        "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:16577bb0b48cc9fd6c9a58b37ed10341ba3e411e80270f36e6c9483a9cfb4581",
+      "class_major_version": 70,
+      "class_sha256": "173210c3b6eb3ff4a6b022db99a1f55a6d86a1c3a48b6a536f8c37477110f2fd",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 32,
+          "total": 42
+        },
+        "LINE": {
+          "covered": 494,
+          "total": 604
+        },
+        "BRANCH": {
+          "covered": 408,
+          "total": 558
+        },
+        "INSTRUCTION": {
+          "covered": 2267,
+          "total": 2832
+        }
+      },
+      "crashes": [],
+      "production_replays": [
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-jdk26-af62e7f-real/test_real_java_versions_keep_c0/production-fixed-0"
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-jdk26-af62e7f-real/test_real_java_versions_keep_c0/production-fixed-1"
+        }
+      ]
+    }
+  ],
+  "call_graph_inventory_sha256": "e77bbd430f0bf6536e28eaeb2814c9a3c4752b42c08a61600382716123f5da51",
+  "export": {
+    "ok": true,
+    "run_id": "fd86f83d403044e2a48c499a0e458991",
+    "files": 96
+  },
+  "validation": {
+    "real": "1 passed in 72.65s",
+    "log": "runs/jvm-controls/jvm-jdk26-af62e7f-real.log"
+  },
+  "java27_negative_control": {
+    "status": "unsupported by the previous coverage engine",
+    "reason": "Unsupported class file major version 71; no measured project coverage",
+    "log": "runs/jvm-controls/jvm-jdk26-27-real-v2.log"
+  }
+}

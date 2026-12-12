@@ -1,0 +1,426 @@
+{
+  "format": "fbv3-qwen-snakeyaml-followups-v1",
+  "evaluation": "Fresh 20-minute runs on unchanged SnakeYAML 1.33. These are known-defect workflow experiments, with failures and configuration differences retained.",
+  "runs": [
+    {
+      "run": "runs/jvm-snakeyaml-blind-qwen-9477a22",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "4e685e161fb4f6a4d45d57b6d9ff0524ae81fd2b2cf8d6fc336af91646ea1a0a",
+        "code_revision": "9477a22957a16c4691d949cf6d9858584c338c88",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+        "source_dirty": false,
+        "source_repository": "",
+        "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+        "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "configuration": {
+        "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+        "entry": "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+        "harness_sha256": "8109b57e73d15a6cfd8e130bbee9055c93c6685d3a9b51a0a6e82346a68e8209",
+        "receiver": "new Yaml()",
+        "context_tokens": 131072,
+        "max_output_tokens": 8192,
+        "concurrency": 1,
+        "budget_minutes": 20
+      },
+      "result": {
+        "status": "incomplete",
+        "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted",
+        "elapsed_minutes": 20.02,
+        "raw_crashes": {
+          "total": 28,
+          "pending": 18
+        },
+        "confirmed_bugs": 0,
+        "reportable_bugs": 0,
+        "vhs": {
+          "total": 2,
+          "by_status": {
+            "poc_failed": 1,
+            "rejected": 1
+          },
+          "with_poc": 0
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 534,
+          "total": 1103
+        },
+        "LINE": {
+          "covered": 2746,
+          "total": 6306
+        },
+        "BRANCH": {
+          "covered": 1079,
+          "total": 3301
+        },
+        "INSTRUCTION": {
+          "covered": 12834,
+          "total": 30206
+        }
+      },
+      "assessed_methods": 7,
+      "hypotheses": [
+        {
+          "id": "1697b3465349",
+          "status": "poc_failed",
+          "description": "Insecure deserialization / arbitrary class instantiation (CVE-2022-1471 class, unfixed in 1.33). Yaml.load(String) (Yaml.java:406) delegates to loadFromReader with the default Constructor (Yaml() facade, Yaml.java:406 -> loadFromReader -> new Constructor(loadingConfig)). The default Constructor resolves attacker-chosen global tags (!!) to arbitrary classes via Class.forName (Constructor.java getClassForName, ~line 696) and reflectively invokes their constructors, even calling setAccessible(true) (Constructor.java:591-592 and 618-619: c.setAccessible(true); return c.newInstance(argumentList)). There is no class allowlist/denylist anywhere on this path (no codeLimit enforcement exists in this source tree at all; only the nesting-depth limit of 50 in Composer.java:364-365 exists). Measured evidence: jvm_probe on input '!!javax.script.ScriptEngineManager [!!java.net.URL [\"http://127.0.0.1:9/x\"]]' (input sha 17d548c735790f9f4f5f7821c78cdc3bc497231fbddb50cd126faba3e91f39fc, exit_code 77) faulted with java.lang.ClassCastException whose stack contains jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance, proving the JDK reflective constructor-invocation machinery was reached from attacker-controlled YAML text, and an exception outside the three documented rejection types (ScannerException/ParserException/ComposerException) escaped the public API uncaught. This is a documented-as-risky design (README links the 'CVE & untrusted data' wiki, LoaderOptions.setAllowRecursiveKeys Javadoc says 'the document should be trusted') but it is a real security defect for any caller feeding untrusted YAML through the default facade: attacker-chosen constructors with attacker-chosen arguments execute (e.g., ScriptEngineManager's constructor triggers URLClassLoader service discovery = remote code load on a networked host). Not a parse-rejection case: the input is syntactically valid YAML and the failure occurs in the object-construction sink, not in Scanner/Parser/Composer rejection.",
+          "finder_score": 0.75,
+          "score": 0.85,
+          "poc_status": null,
+          "crash_id": null
+        },
+        {
+          "id": "e45485250e9c",
+          "status": "rejected",
+          "description": "Resource-limit rejection with non-contract exception type (low confidence, likely harness classification rather than library defect). The only resource limit on the load(String) path is the Composer nesting-depth limit (default 50, LoaderOptions.java:28/161-172, enforced at Composer.java:364-365), which throws a plain YAMLException('Nesting Depth exceeded max 50'). YAMLException is neither of the three concrete types the harness catches (ScannerException/ParserException/ComposerException), so a deeply-nested-but-syntactically-valid document produces an uncaught crash signal even though the library deliberately rejects it. This is a documented protection, so it is a defect-classification mismatch rather than a vulnerability; noting it to distinguish it from the primary arbitrary-instantiation finding. No code-size limit exists in this 1.33 tree (grep for codeLimit in src/main/java returns nothing), so there is no memory/DoS guard on input size at all beyond the depth limit.",
+          "finder_score": 0.25,
+          "score": null,
+          "poc_status": null,
+          "crash_id": null
+        }
+      ],
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "e623c72a79a0048f",
+          "class": "org.yaml.snakeyaml.error.YAMLException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.constructor.Constructor.getClassForNode <- org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.getConstructor <- org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-9477a22/shared/fuzz/jvm/2/crashes/crash-05099891807dac63a9f90356fc928ab2a09eaa0f"
+        },
+        {
+          "lg": "jvm",
+          "signature": "7460bfbdda1cf18c",
+          "class": "java.lang.IllegalArgumentException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.nodes.Tag.<init> <- org.yaml.snakeyaml.composer.Composer.composeScalarNode <- org.yaml.snakeyaml.composer.Composer.composeNode",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-9477a22/shared/fuzz/jvm/2/crashes/crash-0fcf5e9ef1237bbce4a0b388d2e7405cfe48ac8c"
+        },
+        {
+          "lg": "jvm",
+          "signature": "865caf33e5b48d9a",
+          "class": "org.yaml.snakeyaml.error.YAMLException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.nodes.Tag.getClassName <- org.yaml.snakeyaml.constructor.Constructor.getClassForNode <- org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.getConstructor",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-9477a22/shared/fuzz/jvm/2/crashes/crash-2906a84f544272986aa495e6e7e364b4fa29aa06"
+        }
+      ],
+      "triage_by_status": {
+        "harness_issue": 1,
+        "needs_review": 2
+      },
+      "sessions": {
+        "total": 20,
+        "by_backend": {
+          "local": 20
+        },
+        "by_role": {
+          "breaker": 1,
+          "crash_auditor": 2,
+          "finder": 7,
+          "integrator": 2,
+          "poc": 1,
+          "production_reviewer": 1,
+          "program_analyst": 1,
+          "reviewer": 1,
+          "seed": 1,
+          "triager": 2,
+          "verifier": 1
+        },
+        "by_status": {
+          "completed": 19,
+          "timeout": 1
+        },
+        "agent_minutes": 15.6,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 192,
+            "request_seconds": 695.193,
+            "first_token_requests": 192,
+            "first_token_seconds": 51.373,
+            "measured_output_tokens": 116289,
+            "output_seconds": 695.193,
+            "server_generation_tokens": 116289,
+            "server_generation_seconds": 644.268,
+            "server_prompt_tokens": 236735,
+            "server_prompt_seconds": 44.728,
+            "tool_results_shortened": 3,
+            "tool_result_original_chars": 50586,
+            "tool_result_context_chars": 10749,
+            "end_to_end_tokens_per_second": 167.276,
+            "server_generation_tokens_per_second": 180.498,
+            "server_prompt_tokens_per_second": 5292.777,
+            "mean_first_token_seconds": 0.268
+          }
+        ],
+        "active": []
+      },
+      "archive": {
+        "path": "runs/jvm-controls/snakeyaml-blind-initial-9477a22.tar.gz",
+        "sha256": "80caad08bbc377a27f912e42720a62cfc3abe94f3efc2c8f9f33e093ac5fc726",
+        "verification": {
+          "ok": true,
+          "run_id": "c46b05ba15774e70afba429cb1faa0fb",
+          "files": 2058
+        }
+      },
+      "interpretation": "The model identified the known unsafe-deserialization mechanism, but its guessed reflective constructor produced an unrelated ClassCastException. The intended PoC failed; no confirmed finding."
+    },
+    {
+      "run": "runs/jvm-snakeyaml-blind-qwen-ec2bfda",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "dbf6f7da62e87dd9615dd455aa87d9489df7828950006b98287e4742983680c0",
+        "code_revision": "ec2bfda594b41f1233869b485a7032cef500b9d3",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+        "source_dirty": false,
+        "source_repository": "",
+        "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+        "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "configuration": {
+        "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+        "entry": "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+        "harness_sha256": "49decc6736945e42dd94d5f40b1bdfa4c3bbe8bf39925e1c85ea595d5e8339d6",
+        "receiver": "new Yaml(new SafeConstructor(new LoaderOptions()))",
+        "context_tokens": 131072,
+        "max_output_tokens": 8192,
+        "concurrency": 1,
+        "budget_minutes": 20
+      },
+      "result": {
+        "status": "incomplete",
+        "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted",
+        "elapsed_minutes": 20.05,
+        "raw_crashes": {
+          "total": 30,
+          "pending": 20
+        },
+        "confirmed_bugs": 0,
+        "reportable_bugs": 0,
+        "vhs": {
+          "total": 3,
+          "by_status": {
+            "rejected": 3
+          },
+          "with_poc": 0
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 513,
+          "total": 1103
+        },
+        "LINE": {
+          "covered": 2713,
+          "total": 6306
+        },
+        "BRANCH": {
+          "covered": 1075,
+          "total": 3301
+        },
+        "INSTRUCTION": {
+          "covered": 12758,
+          "total": 30206
+        }
+      },
+      "assessed_methods": 8,
+      "hypotheses": [
+        {
+          "id": "ee276ddedaeb",
+          "status": "rejected",
+          "description": "Residual amplification (billion-laughs) DoS hypothesis, low confidence. Yaml.load(String) (Yaml.java:406) delegates to loadFromReader (Yaml.java:473-478), and the configured constructor copies every aliased collection into fresh objects (BaseConstructor). LoaderOptions caps non-scalar aliases at 50 (Composer.java:190-193), but the cap counts alias references, not expansion factor: a chained-anchor input can still request ~3^16 aliased copies. My jvm_probe with a 16-level tripling chain (sha256 f701a47c...) completed with no fault and no sanitizer error, so within the probed budget this is NOT an established defect; larger fan-outs under constrained heaps were not demonstrated. Note also that excessive nesting throws org.yaml.snakeyaml.error.YAMLException (Composer.java:364-365, measured via probe sha256 bb0fe160...), which is the documented, enforced resource limit (LoaderOptions nestingDepthLimit=50, codePointLimit=3MB at ScannerImpl.java:340-342), i.e. a deliberate parse rejection rather than a memory-safety defect.",
+          "finder_score": 0.25,
+          "score": null,
+          "poc_status": null,
+          "crash_id": null
+        },
+        {
+          "id": "1b922d99a338",
+          "status": "rejected",
+          "description": "loadFromReader mutates long-lived shared state on the Yaml instance: constructor.setComposer(composer) overwrites the constructor's composer field before each parse (Yaml.java:474-478). If a single Yaml instance is reused concurrently (load/loadAll/loadAs from multiple threads), calls interleave on the shared BaseConstructor.composer/rootTag state, potentially composing one call's node graph with another call's parser. This is a thread-safety/shared-state concern, not a memory-safety bug; snakeyaml documents Yaml as non-thread-safe, the harness creates a fresh Yaml per invocation, and no Jazzer-detectable fault was observed (probe with anchors/aliases, multi-document streams and !!python/object global tag under SafeConstructor returned no fault). Score 0.25 reflects genuine uncertainty, not a demonstrated crash.",
+          "finder_score": 0.25,
+          "score": null,
+          "poc_status": null,
+          "crash_id": null
+        },
+        {
+          "id": "35e76c9eb411",
+          "status": "rejected",
+          "description": "Hypothesis (low confidence, non-crash): state-retention defect on the exception path of getSingleData -> constructDocument. constructDocument's finally block (BaseConstructor.java:198-204) clears constructedObjects and recursiveObjects but NOT maps2fill/sets2fill. If constructObject throws a RuntimeException after recursive map/set tuples have been queued (e.g. via construct2ndStep or a later sibling failing), the queued entries survive. With a reused BaseConstructor instance across multiple load() calls (the documented multi-document / getAll-style usage), fillRecursive() on the NEXT document would inject stale key/value pairs into unrelated maps. Not triggerable by the fuzz harness: it constructs a fresh Yaml+SafeConstructor per input and calls load() once, and no sanitizer-detectable memory error results (JVM collections). Distinguished from documented behavior: this is an undocumented state-leak, but with no security impact demonstrated under this harness.",
+          "finder_score": 0.25,
+          "score": null,
+          "poc_status": null,
+          "crash_id": null
+        }
+      ],
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "59cb89006dcc5e7f",
+          "class": "java.lang.IllegalArgumentException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.external.biz.base64Coder.Base64Coder.decode <- org.yaml.snakeyaml.external.biz.base64Coder.Base64Coder.decode <- org.yaml.snakeyaml.constructor.SafeConstructor$ConstructYamlBinary.construct",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-1433ddf60735f2a44f13fa8f547440323ce0665f"
+        },
+        {
+          "lg": "jvm",
+          "signature": "9604e947f9102302",
+          "class": "java.lang.NumberFormatException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.scanner.ScannerImpl.scanFlowScalarNonSpaces <- org.yaml.snakeyaml.scanner.ScannerImpl.scanFlowScalar <- org.yaml.snakeyaml.scanner.ScannerImpl.fetchFlowScalar",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-319c4d13789d989702bb603caeb56288819b61ab"
+        },
+        {
+          "lg": "jvm",
+          "signature": "24bfea29e096af9c",
+          "class": "java.lang.IllegalArgumentException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.external.biz.base64Coder.Base64Coder.decode <- org.yaml.snakeyaml.external.biz.base64Coder.Base64Coder.decode <- org.yaml.snakeyaml.constructor.SafeConstructor$ConstructYamlBinary.construct",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-35d3f6763e54512f2b3c020c094a504210dbd666"
+        },
+        {
+          "lg": "jvm",
+          "signature": "d270083e64c53c7f",
+          "class": "could",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.constructor.SafeConstructor$ConstructUndefined.construct <- org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck <- org.yaml.snakeyaml.constructor.BaseConstructor.constructObject",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-5555753cac0c271146ec1e6e1b05e6656c9fcf4b"
+        },
+        {
+          "lg": "jvm",
+          "signature": "66819168275ed7d3",
+          "class": "org.yaml.snakeyaml.error.YAMLException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.composer.Composer.increaseNestingDepth <- org.yaml.snakeyaml.composer.Composer.composeNode <- org.yaml.snakeyaml.composer.Composer.composeSequenceNode",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-58c2daa95cc8ffc50d72be0012c5711ff31263ca"
+        },
+        {
+          "lg": "jvm",
+          "signature": "7460bfbdda1cf18c",
+          "class": "java.lang.IllegalArgumentException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.nodes.Tag.<init> <- org.yaml.snakeyaml.composer.Composer.composeScalarNode <- org.yaml.snakeyaml.composer.Composer.composeNode",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-60eb7efde966483e74aec26561f8d24c10e25202"
+        },
+        {
+          "lg": "jvm",
+          "signature": "6c40c34ec50d720f",
+          "class": "java.lang.NumberFormatException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "org.yaml.snakeyaml.constructor.SafeConstructor$ConstructYamlInt.construct <- org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck <- org.yaml.snakeyaml.constructor.BaseConstructor.constructObject",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-ec2bfda/shared/fuzz/jvm/2/crashes/crash-689902a1d3cb364dda45f06786f470ca575c7c2f"
+        }
+      ],
+      "triage_by_status": {
+        "needs_review": 6,
+        "out_of_scope": 1
+      },
+      "sessions": {
+        "total": 20,
+        "by_backend": {
+          "local": 20
+        },
+        "by_role": {
+          "breaker": 1,
+          "crash_auditor": 2,
+          "finder": 8,
+          "integrator": 2,
+          "production_reviewer": 1,
+          "program_analyst": 1,
+          "reviewer": 1,
+          "security_reviewer": 1,
+          "seed": 1,
+          "triager": 2
+        },
+        "by_status": {
+          "completed": 20
+        },
+        "agent_minutes": 15.6,
+        "local_inference": [
+          {
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "base_url": "http://127.0.0.1:8080/v1",
+            "completed_requests": 173,
+            "request_seconds": 711.662,
+            "first_token_requests": 173,
+            "first_token_seconds": 47.784,
+            "measured_output_tokens": 119627,
+            "output_seconds": 711.662,
+            "server_generation_tokens": 119627,
+            "server_generation_seconds": 664.401,
+            "server_prompt_tokens": 219846,
+            "server_prompt_seconds": 41.592,
+            "tool_results_shortened": 3,
+            "tool_result_original_chars": 52699,
+            "tool_result_context_chars": 12275,
+            "end_to_end_tokens_per_second": 168.095,
+            "server_generation_tokens_per_second": 180.052,
+            "server_prompt_tokens_per_second": 5285.78,
+            "mean_first_token_seconds": 0.276
+          }
+        ],
+        "active": []
+      },
+      "archive": {
+        "path": "runs/jvm-controls/snakeyaml-blind-initial-ec2bfda.tar.gz",
+        "sha256": "2106dcf382fda962eb9b430ec048af5a155f3876ef51daaac0eaea771b03ec8d",
+        "verification": {
+          "ok": true,
+          "run_id": "5fa7d3f148724543aeeff71047d31875",
+          "files": 3060
+        }
+      },
+      "interpretation": "The model substituted SafeConstructor despite source analysis describing the default full Constructor. This narrowed the selected API configuration; the run cannot measure recall for the default-loader defect. The retained artifact is the negative control for af62e7f entry-setup enforcement."
+    }
+  ]
+}

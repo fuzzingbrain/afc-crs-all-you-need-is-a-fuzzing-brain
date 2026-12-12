@@ -164,6 +164,8 @@ It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
 Combine `--build-tools` or `--native-libraries` with `--jdk VERSION` when those
 tools must run on another target JDK.
 Packaged target versions are 8, 11, 17, 21, 25 and 26.
+The [Java 26 control](data/jvm-jdk26-20261212.json) checks actual classfile
+version 70, vulnerable/fixed coverage, ordinary Java replay and exported evidence.
 The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
@@ -215,6 +217,10 @@ original context; Java line transitions remain explicitly unproven conditions.
 | `runtime_files`, `workdir_files`, `runtime_setup_sh` | Retain real resources and initialize local application dependencies |
 | `native_sanitizers` | Request `address` or `undefined` instrumentation for compatible JNI builds |
 | `semantic_properties` | Source-cited public output contracts checked against real API results |
+
+The [legacy-source control](data/jvm-source-encoding-20261212.json) compiles
+unchanged Commons Lang 2.6 with ISO-8859-1, measures its actual implementation,
+and checks the documented exception, restoration and export.
 
 For a documented output invariant, declare a property such as
 `{id:"html_script_embedding",description:"...",citations:["project/file.java:50-70"],check:{kind:"forbidden_bytes",value_base64:"PC9zY3JpcHQ=",ascii_case_insensitive:true}}`.
@@ -305,6 +311,10 @@ discovery through 1.33's default loader, checks 2.0 twice, and replays the expor
 The [blind Qwen run](data/qwen-snakeyaml-blind-20261212.json) independently found
 the known deserialization mechanism and a real Jazzer reflection signal. Its
 production RCE proof was insufficient; the report remains `harness_only`.
+The [128k follow-ups](data/qwen-snakeyaml-followups-20261212.json) retain a failed
+reflective-constructor PoC and a separate scan that silently chose a restricted
+loader. Neither produced a confirmed finding; the latter motivated independent
+entry-configuration checks.
 The [ZT Zip acceptance](data/jvm-zip-slip-20261212.json) reproduces the public
 CVE-2018-1002201 with a supplied ZIP: ordinary Java writes outside the extraction
 directory in 1.12 and rejects it in 1.13. Qwen completed all four review roles,
