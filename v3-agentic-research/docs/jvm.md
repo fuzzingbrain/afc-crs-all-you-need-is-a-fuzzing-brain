@@ -66,6 +66,9 @@ Exact `<init>(...)V` descriptors are supported too. A constructor return observa
 records the initialized receiver type; a constructor entry does not prove completion.
 The [Lucene constructor control](data/jvm-constructors-20261212.json) checks exact
 overloads, constructor references, ordinary Java output and unchanged coverage.
+The [Netty defect/fix control](data/jvm-netty-call-observation-20261212.json)
+observes the unexpected second request's actual URI only in the vulnerable version;
+ordinary Java output and project coverage remain unchanged by observation.
 The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
 Java output, identical project coverage, five JDKs and saved-report restoration.
 `inspect_jvm_class(class_name)` resolves superclass, interfaces, constructors and method descriptors in

@@ -1,0 +1,128 @@
+{
+  "format": "fbv3-jvm-netty-call-observation-v1",
+  "code_commit": "c1742fc",
+  "scope": "Known genuine Netty HTTP framing defect/fix control. Actual constructor arguments, ordinary Java output and unchanged project coverage; not blind model discovery.",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-constructor-observation-v1/test_actual_netty_constructor_current/control.json",
+    "sha256": "63ef2e4771b67155d7f85fc68745879c59a0af9ac7526fd834a49293d048518e"
+  },
+  "test": "1 passed in 65.39s",
+  "method": "io.netty.handler.codec.http.DefaultHttpRequest.<init>(Lio/netty/handler/codec/http/HttpVersion;Lio/netty/handler/codec/http/HttpMethod;Ljava/lang/String;Lio/netty/handler/codec/http/HttpHeaders;Z)V",
+  "defect_control": "docs/data/jvm-netty-framing-20261212.json",
+  "controls": [
+    {
+      "version": "4.2.21",
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "runtime_sha256": "b77422cf5542005c6aaa0d96dc4eca7807c75229b81ab5e50fbe12f970ad812b",
+      "ordinary_result": [
+        "FBV3_RESULT=/__fbv3_inner__;"
+      ],
+      "observations": {
+        "entry": {
+          "events": 2,
+          "request_uris": [
+            "/outer",
+            "/__fbv3_inner__"
+          ],
+          "truncated": false
+        },
+        "return": {
+          "events": 2,
+          "request_uris": [
+            "/outer",
+            "/__fbv3_inner__"
+          ],
+          "truncated": false
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 239,
+          "total": 2864
+        },
+        "LINE": {
+          "covered": 1112,
+          "total": 13949
+        },
+        "BRANCH": {
+          "covered": 273,
+          "total": 6118
+        },
+        "INSTRUCTION": {
+          "covered": 4580,
+          "total": 65002
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "version": "4.2.22",
+      "source": {
+        "source_commit": "047be555991da782e37ede6bfcbad5d61ceec294",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "0f92600311c799f41d202760d939258d00e9ee89a359a7c86b46ddcaf963e21b",
+        "source_portable_content_sha256": "80cd0bc6b2fb1351aedf0bb4569c430a6fa50a093ea51a8d1c906c8e07c4b2c2",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "runtime_sha256": "f78b3b0d5df254764b6692398b43bd94a058254d26b1810a61b3926d77bf564f",
+      "ordinary_result": [
+        "FBV3_RESULT="
+      ],
+      "observations": {
+        "entry": {
+          "events": 1,
+          "request_uris": [
+            "/outer"
+          ],
+          "truncated": false
+        },
+        "return": {
+          "events": 1,
+          "request_uris": [
+            "/outer"
+          ],
+          "truncated": false
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 218,
+          "total": 2874
+        },
+        "LINE": {
+          "covered": 1066,
+          "total": 14046
+        },
+        "BRANCH": {
+          "covered": 252,
+          "total": 6169
+        },
+        "INSTRUCTION": {
+          "covered": 4451,
+          "total": 65407
+        }
+      },
+      "project_coverage_identical": true
+    }
+  ]
+}
