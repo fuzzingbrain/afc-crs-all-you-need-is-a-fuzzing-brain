@@ -50,6 +50,9 @@ and Jazzer runtime are pinned separately. Large framework builds may need
 `--profile standard` and explicit build/fuzzer memory limits.
 Default production reproducers also work in JDK-only images; a custom Python
 input generator requires Python 3 in that image.
+Production review can retain exact, hash-checked third-party JARs with
+`verify_reproducer(runtime_dependencies=[...])`. The project is rebuilt from
+its unchanged sources; reproduction stays offline.
 
 A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
 It retains the complete workflow and its review/coverage requirements.
@@ -93,6 +96,10 @@ a model login; `--workers N` bounds concurrent replay containers.
 
 Unexpected exceptions, security-sanitizer findings, and explicit properties can
 produce candidates. A Java exception alone is never a reportable vulnerability.
+For a Jazzer path-traversal finding, `production_oracle` can verify an actual
+file created outside the application's permitted output directory. Its content
+hash, original input, fault identity and fresh execution are checked; independent
+source and security-impact review still decide whether the finding is reportable.
 The same production-reproduction, security-impact, and upstream gates used for
 native findings apply. See [measured acceptance](data/jvm-acceptance-20261211.json)
 for the unchanged json-sanitizer vulnerability/fix, continuation, context mutation,

@@ -133,6 +133,14 @@ class JvmExpectedException(BaseModel):
     citations: list[SourceCitation] = Field(min_length=1)
 
 
+class ProductionFileOracle(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["file_created"]
+    path: str = Field(min_length=1, description="Created file relative to FBV3_OUTPUT, outside allowed_directory.")
+    allowed_directory: str = Field(min_length=1, description="Permitted application output directory relative to FBV3_OUTPUT.")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the expected file contents.")
+
+
 class ProgramComponent(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     name: str = Field(min_length=1)
@@ -1409,7 +1417,8 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 @recorded
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
                       files: dict[str, str] | None = None,
-                      runtime_dependencies: list[str] | None = None) -> dict:
+                      runtime_dependencies: list[str] | None = None,
+                      production_oracle: ProductionFileOracle | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
@@ -1421,7 +1430,11 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     outputs and full logs are retained. For JVM projects, runtime_dependencies
     lists exact third-party JAR paths from the recorded JVM classpath. Verified
     copies are available at $FBV3_BUNDLE/dependencies/<original path>; compile
-    the unchanged project source yourself. Project and harness JARs are rejected."""
+    the unchanged project source yourself. Project and harness JARs are rejected.
+    For an original Jazzer file-path-traversal finding, production_oracle can
+    observe an actual file_created effect in an ordinary application. Supply
+    path, allowed_directory and sha256; both paths are relative to FBV3_OUTPUT.
+    The file must not exist before execution. Independent source review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1447,6 +1460,10 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
             return {"ok": False, "reproduction_id": rid, "error": "no recorded JVM runtime dependencies"}
         copy_dependencies(attempt / "bundle", Path(CTX["repro_runtime"]),
                           CTX["repro_runtime_manifest"], runtime_dependencies)
+    if production_oracle is not None:
+        from fbv3.reproduction_oracle import configure
+        configure(attempt / "bundle", Path(CTX["repro_input"]), CTX["repro_expected"],
+                  ProductionFileOracle.model_validate(production_oracle).model_dump())
     prepare_reproducer_bundle(attempt / "bundle", Path(CTX["repro_input"]))
     timeout_s = _tool_timeout(int(CTX.get("repro_timeout_s", 600)))
     if CTX.get("repro_deadline") is not None:

@@ -171,7 +171,8 @@ def _select(root: Path, finding_id: str) -> Path:
 
 def saved_fault(finding: Path) -> dict:
     expected = _read(finding / "crash.json") if (finding / "crash.json").is_file() else {}
-    if expected.get("crash_class") in {"stack-buffer-overflow", "stack-buffer-underflow"} and (finding / "sanitizer.log").is_file():
+    if (expected.get("crash_class") in {"stack-buffer-overflow", "stack-buffer-underflow"}
+            or str(expected.get("crash_class", "")).startswith("com.code_intelligence.jazzer.api.FuzzerSecurityIssue")) and (finding / "sanitizer.log").is_file():
         expected["output_tail"] = (finding / "sanitizer.log").read_text(errors="replace")
     if expected.get("cycle") and "recursion_locations" not in expected and (finding / "sanitizer.log").is_file():
         from fbv3.fuzz.signature import recursion_locations

@@ -931,6 +931,36 @@ def test_structured_production_reproducer_preserves_sources_and_exact_input(ctx,
     assert len(seen) == 1
 
 
+def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch):
+    import hashlib
+    from fbv3 import triage, reproduction_oracle
+    from fbv3.fuzz.signature import compute_signature
+    artifact = ctx["ws"] / "state/original.bin"
+    artifact.parent.mkdir(exist_ok=True)
+    artifact.write_bytes(b"saved archive")
+    trace = ("Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical: "
+             "File path traversal: escaped\n\tat app.Archive.unpack(Archive.java:42)\n")
+    sig = compute_signature(trace)
+    expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": trace}
+    server.CTX.update(repro_image="jdk", repro_source=str(ctx["ws"] / "src"),
+                      repro_input=str(artifact), repro_expected=expected)
+    seen = []
+    def execute(**kw):
+        value = reproduction_oracle.read(kw["bundle"], artifact, expected)
+        seen.append(value)
+        assert "witness already exists" in (kw["bundle"] / "reproduce.sh").read_text()
+        return {"matched": False, "exit_code": 0}
+    monkeypatch.setattr(triage, "run_reproducer", execute)
+    spec = {"kind": "file_created", "path": "escaped", "allowed_directory": "destination",
+            "sha256": hashlib.sha256(b"contents").hexdigest()}
+    result = server.verify_reproducer(build_sh="exit 0", run_sh="exit 0", production_oracle=spec)
+    assert result["ok"] and len(seen) == 1
+    assert seen[0]["fault_signature"] == sig.key
+    rejected = server.verify_reproducer(build_sh="exit 0", run_sh="exit 0",
+                                        production_oracle={**spec, "path": "../outside"})
+    assert not rejected["ok"] and len(seen) == 1
+
+
 def test_tool_execution_is_bounded_inside_the_workspace(monkeypatch):
     import subprocess
     calls = []

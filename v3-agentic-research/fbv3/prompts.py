@@ -966,7 +966,11 @@ An existing public report does not mean a maintainer has accepted its claim.
                    "Rebuild the project itself from the unchanged source. "
                    "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
                    "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "
-                   "establish the actual operation and its consequence in production; the hook's exception alone is insufficient.")
+                   "establish the actual operation and its consequence in production; the hook's exception alone is insufficient. "
+                   "For file path traversal that creates a file, use verify_reproducer production_oracle="
+                   "{kind:'file_created',path:'escaped.txt',allowed_directory:'destination',sha256:'<content hash>'}. "
+                   "Both paths are relative to FBV3_OUTPUT. The unchanged target must create the file outside the "
+                   "application's permitted directory through its supported API; never create or print a synthetic finding.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
@@ -1017,7 +1021,7 @@ Check public_entry (an official CLI or minimal application using public APIs),
 api_contract (normal call order, arguments, ownership, and validation),
 unchanged_target (the script builds the original target without patches that
 introduce or expose the fault), and authentic_fault (the observed sanitizer
-failure comes from the real built program, not printed text, a substituted
+failure or independently measured production effect comes from the real built program, not printed text, a substituted
 binary, the fuzz harness, or an intentionally failing test fixture).
 For each check give verdict pass|fail|unknown, evidence, and exact file:line
 citations under /src or the supplied bundle directory. Cite both the build
@@ -1029,7 +1033,10 @@ four checks and the public entry_point. Never manufacture evidence.
         system += ("\nFor this JVM finding, verify the standalone Java application's actual byte decoding "
                    "and public API options. It must compile the unchanged project and reproduce the fault "
                    "without invoking Jazzer or the fuzz harness. A stricter text decoder that rejects the "
-                   "saved bytes before the library call does not reproduce the library defect.")
+                   "saved bytes before the library call does not reproduce the library defect. "
+                   "If replay.production_oracle is present, inspect its input/fault binding and the actual created-file "
+                   "path, hash and permitted output directory. Verify the unchanged upstream operation produced "
+                   "that file, and that the build script, run script and application do not manufacture the witness.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 

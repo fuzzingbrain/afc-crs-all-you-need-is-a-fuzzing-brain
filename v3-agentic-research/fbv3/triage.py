@@ -326,7 +326,8 @@ def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
     if not build_sh.strip() or not run_sh.strip():
         raise ValueError("provide both build_sh and run_sh")
     reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
-                ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json"}
+                ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json",
+                ".fbv3-oracle.json"}
     sources = {}
     for name, content in (files or {}).items():
         path = PurePosixPath(name)
@@ -396,6 +397,8 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
     """
     if not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
         return False
+    from fbv3.reproduction_oracle import guard, read as read_oracle
+    before_run = guard(read_oracle(bundle, artifact))
     shutil.copy2(artifact, bundle / "poc.bin")
     generator = bundle / "generate_poc.py"
     default_generator = ("#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
@@ -419,7 +422,7 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
         'cmp -- "$FBV3_INPUT" "$FBV3_OUTPUT/input.bin"\n'
         'export FBV3_INPUT="$FBV3_OUTPUT/input.bin"\n'
         'printf "build\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
-        'bash "$FBV3_BUNDLE/build.sh"\n'
+        'bash "$FBV3_BUNDLE/build.sh"\n' + before_run +
         'printf "run\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
         'exec bash "$FBV3_BUNDLE/run.sh"\n')
     script.chmod(0o755)
@@ -432,8 +435,12 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
                    out: Path, expected: dict, run_id: str = "", timeout_s: int = 600,
                    memory_mb: int = 4096, cpus: float = 2.0, session_id: str = "") -> dict:
     """Build and execute the submitted reproduction in a fresh bounded container."""
+    from fbv3.reproduction_oracle import read as read_oracle, observe as observe_oracle
+    oracle = read_oracle(bundle, artifact, expected)
     out.mkdir(parents=True, exist_ok=True)
     work = out / "build"
+    if oracle and work.exists() and (work.is_symlink() or any(work.iterdir())):
+        raise ConfigError("production oracle requires a fresh build directory")
     work.mkdir(exist_ok=True)
     phase_file = work / ".fbv3-phase"
     phase_file.unlink(missing_ok=True)
@@ -465,6 +472,9 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     if phase not in ("input", "build", "run"):
         phase = "unknown"
     matched = same_fault(expected, output, proc.returncode)
+    observation = observe_oracle(work, oracle, phase=phase, exit_code=proc.returncode) if oracle else None
+    if observation is not None:
+        matched = observation["matched"]
     metadata = bundle / ".fbv3-reproducer.json"
     schema = _read(metadata) if metadata.is_file() and not metadata.is_symlink() else {}
     phase_tracking = schema.get("format") == "fbv3-reproducer-v1" and schema.get("phase_tracking") is True
@@ -475,6 +485,8 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
               "exit_code": proc.returncode, "crash_class": sig.crash_class,
               "signature": sig.key, "top_frames": list(sig.frames),
               "output_tail": output[-6000:], "directory": str(out)}
+    if observation is not None:
+        result["production_oracle"] = observation
     _json(out / "result.json", result)
     return result
 
