@@ -136,5 +136,32 @@
         }
       }
     }
-  ]
+  ],
+  "interrupted_build_export": {
+    "code_revision": "bf1d90a317ebae5fc26bf729213af58376830d1b",
+    "control_result": "runs/jvm-controls/netty-observation-export-v1/test_real_netty_observation_su0/control.json",
+    "control_result_sha256": "fb1a861e98667fa7fc7295a530a595f55859121f50be205e5903316c2b47b9fa",
+    "result": {
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+      "witness_sha256": "c59aff9baf210d40728375b5a9cd98433d38a327701236b3a168089aec133df9",
+      "diagnostic_bytes": 38541,
+      "runtime_included": false,
+      "stdout_sha256": "0779effacfd6594c36596f096d3f081c7ab8dddc1988d3a653e271fabeae5d68"
+    },
+    "validation": "5 focused checks and the real retained Netty observation export passed",
+    "scope": "Portable diagnostic publication using original target runtime and ordinary API output; no new defect claim"
+  }
 }
