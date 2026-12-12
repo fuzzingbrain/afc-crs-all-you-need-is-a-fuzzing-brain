@@ -618,5 +618,145 @@
       "status": "incomplete",
       "end_reason": "ConfigError: saved JVM runtime does not match its recipe, source, image, or hashes"
     }
+  },
+  "qwen_split_jdk_continuation": {
+    "run": "runs/jvm-okio-kotlin-context-qwen-9c40d29",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "1ed630e2a45eda6fb46444ccd10112117a3f2c43ddddb3748cf4bba2b5c11d54",
+      "code_revision": "9c40d29b71f0e03dc94840bc2aac13815cfd5604",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "8b870e8eaacecb1c1ceffbbb47246112604a1f92",
+      "source_dirty": false,
+      "source_repository": "square/okio",
+      "source_repository_url": "https://github.com/square/okio.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "e1072cb6766116f79e204415f308933b86680e14ac0542b2b9b6145700c7f174",
+      "source_portable_content_sha256": "ad5a56b0b68721993fd8cf10877486848b1d8a75a4cc0d39136ee575d70dce9f",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "status": "completed",
+    "end_reason": "",
+    "elapsed_minutes": 11.4,
+    "sessions": {
+      "total": 5,
+      "by_backend": {
+        "local": 5
+      },
+      "by_role": {
+        "breaker": 1,
+        "finder": 2,
+        "reviewer": 1,
+        "seed": 1
+      },
+      "by_status": {
+        "completed": 5
+      },
+      "agent_minutes": 3.9,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 64,
+          "request_seconds": 161.969,
+          "first_token_requests": 64,
+          "first_token_seconds": 13.972,
+          "measured_output_tokens": 27050,
+          "output_seconds": 161.969,
+          "server_generation_tokens": 27050,
+          "server_generation_seconds": 148.078,
+          "server_prompt_tokens": 60690,
+          "server_prompt_seconds": 12.235,
+          "tool_results_shortened": 1,
+          "tool_result_original_chars": 22004,
+          "tool_result_context_chars": 2193,
+          "end_to_end_tokens_per_second": 167.007,
+          "server_generation_tokens_per_second": 182.674,
+          "server_prompt_tokens_per_second": 4960.405,
+          "mean_first_token_seconds": 0.218
+        }
+      ],
+      "active": []
+    },
+    "context": {
+      "seeds": 65,
+      "features": 60,
+      "contexts": 2,
+      "mutators": 0,
+      "trials": 0,
+      "call_observations": 0,
+      "available_call_observations": 0,
+      "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+      "attempts": 0,
+      "gains": 0,
+      "mutation_errors": 0,
+      "mutators_paused": 0,
+      "engine_scheduling": "jazzer_corpus",
+      "condition_queue": {
+        "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+        "states": {},
+        "observations": 0,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "worker_seconds": 164.29,
+      "worker_wall_share": 0.35,
+      "worker_stopped": true,
+      "measurement_errors": 0,
+      "error": "",
+      "evidence": "results/context/jvm"
+    },
+    "coverage": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "raw_crashes": {
+      "total": 0,
+      "pending": 0
+    },
+    "confirmed_bugs": 0,
+    "reportable_bugs": 0,
+    "limitations": "Matched continuation preserved the original lowercase-hex round-trip harness. The model correctly described its unreachable uppercase/invalid branches; it added no mutations, recursive conditions, call observations, or measured feature gains. This does not prove better defect discovery.",
+    "archive": {
+      "path": "runs/jvm-controls/okio-qwen-context-9c40d29.tar.gz",
+      "sha256": "0fb7e134f06faa586461e175462cb62e6a72d48636dcaaa155a4426b89b73658",
+      "bytes": 27940599,
+      "verification": {
+        "ok": true,
+        "run_id": "6f237a141a7f452e9ba8b0700b5472e6",
+        "files": 843
+      }
+    }
   }
 }
