@@ -46,6 +46,10 @@ checks ordinary Java, Jackson, and json-sanitizer against the earlier edge recei
 The [Qwen branch baseline](data/qwen-jvm-bytecode-baseline-20261212.json)
 reached 512/541 branches and rediscovered a stable bounds exception. Its nine
 targeted mutation trials did not flip the chosen edge; triage remains pending.
+The [instruction-context repeat](data/qwen-jvm-bytecode-context-20261212.json)
+reached 516/541 branches and completed all nine model sessions. Two mutations
+flipped their parent input's selected edge, which the wider corpus had already
+covered; this does not establish a coverage advantage over the baseline.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 The full edge inventory is stored once per runtime; the reply gives its path.
