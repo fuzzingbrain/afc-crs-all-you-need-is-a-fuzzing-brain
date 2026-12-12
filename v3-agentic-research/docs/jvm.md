@@ -44,6 +44,12 @@ deadline and `jvm.max_crashes`; a repeated fatal input stops that retry path.
 Unfinished runs also preserve inputs generated in this separate corpus. The
 [real Lucene control](data/jvm-resource-restarts-20261212.json) records four
 actual engine executions and 612 retained corpus inputs.
+Corpus measurement keeps a bounded directory cursor across worker slices and
+alternates newer and older inputs. Temporary measurement failures retry up to
+three times without blocking other inputs. The
+[retained Netty corpus control](data/jvm-corpus-sampling-20261212.json) compares
+the previous 16,384-input limit with traversal of all 21,606 distinct recorded
+inputs, then executes one previously omitted input in the unchanged JVM runtime.
 The validated toolchain also exposes exact outgoing bytecode
 edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
