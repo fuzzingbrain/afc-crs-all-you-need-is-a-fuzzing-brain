@@ -277,6 +277,9 @@ checks its hash and the original predicate. The
 [json-sanitizer control](data/jvm-semantic-properties-20261212.json)
 reproduces CVE-2021-23899 in unchanged 1.2.1, checks 1.2.2, then verifies
 continuation and an exported ordinary-Java replay.
+The [Netty HTTP control](data/jvm-netty-framing-20261212.json) checks a rejected
+request body's framing against unchanged 4.2.21 and fixed 4.2.22, then rebuilds
+both offline and verifies the exported ordinary-Java reproducer.
 The [local Qwen review](data/qwen-jvm-semantic-properties-20261212.json)
 passed all four independent review roles, matched the known advisory, and
 replayed the exported production bundle. Its measured decode rate was 132.44 tokens/s.

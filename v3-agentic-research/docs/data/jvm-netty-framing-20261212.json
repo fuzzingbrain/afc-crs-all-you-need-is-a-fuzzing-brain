@@ -1,0 +1,931 @@
+{
+  "format": "fbv3-jvm-netty-framing-control-v1",
+  "evaluation": "Supplied upstream regression case against unchanged Netty 4.2.21.Final and 4.2.22.Final source builds; this is a detector/workflow acceptance control, not blind model discovery.",
+  "code_commit": "94bb0d6",
+  "upstream_advisory": "https://github.com/netty/netty/security/advisories/GHSA-q5q7-jv2r-2vfm",
+  "initial_engine_failure": {
+    "log": "runs/jvm-controls/netty-framing-workflow-v1.log",
+    "cause": "Jazzer primitive Unsafe hook dereferenced the absent MethodHandle for genuine Java 6 dependency bytecode.",
+    "ordinary_java_log": "runs/jvm-controls/netty-framing-startup-v1/ordinary.log",
+    "ordinary_java_exit_code": 0
+  },
+  "engine_regression": {
+    "upstream_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+    "upstream_sources": {
+      "UnsafeArrayValid.java": "bcdb0dcdbc947f01eca8956b749fb4f6e3dc274d5c13494bfbedb6e17ff92870",
+      "UnsafeArrayOutOfBounds.java": "db61a3ac4f32b46440d419637479d5908dd604e4c8d9b5017922fa3f6a50b502"
+    },
+    "classfile_version": 50,
+    "image_id": "sha256:39bc2a485489fad36d3fde4b846bbca93c5a89f49431dce9fbb10c212d596c6b",
+    "valid_exit_code": 0,
+    "invalid_access_count": 50,
+    "invalid_accesses": [
+      {
+        "method": "compareAndSwapInt_end",
+        "exit_code": 77,
+        "log_sha256": "f43421e5b2062a6338e56dec1537f45c13c6f01ed0b730ae8cdea42017ae5005"
+      },
+      {
+        "method": "compareAndSwapLong_end",
+        "exit_code": 77,
+        "log_sha256": "429deb1eb2ee8c40e3e1e4cf5d8d9aecaaec7724aa593059ab1078307a1c57a5"
+      },
+      {
+        "method": "compareAndSwapObject_end",
+        "exit_code": 77,
+        "log_sha256": "86d290fc8902be1d84d05017e1dccc88ac8ae700e2e7691b53ac5d4d72da4240"
+      },
+      {
+        "method": "getAndAddInt_end",
+        "exit_code": 77,
+        "log_sha256": "b04557da21aeaebe2e40ebc715e9a11e87383c00d7f25f22b48e0cb79b90a5dd"
+      },
+      {
+        "method": "getAndAddLong_end",
+        "exit_code": 77,
+        "log_sha256": "85c4fddcf2927e8f0572d49275c753fd2a812f309b5e3d77ff1b6c679f1ed4f8"
+      },
+      {
+        "method": "getAndSetInt_end",
+        "exit_code": 77,
+        "log_sha256": "ed38887cf1ffe7a5fafdb533f04aa0f1444ceb178ce06452d54159055e562682"
+      },
+      {
+        "method": "getAndSetLong_end",
+        "exit_code": 77,
+        "log_sha256": "2835bb92ea997b20f8c9c2b083582424b0c752661f42e607f8d92534ecdddb2b"
+      },
+      {
+        "method": "getAndSetObject_end",
+        "exit_code": 77,
+        "log_sha256": "ad1a504a7158b3b3903c112e110f62915010347865ca85cc690d654fed817309"
+      },
+      {
+        "method": "getBoolean_end",
+        "exit_code": 77,
+        "log_sha256": "7a7ca6330cd0f1df48e77e94be9d8f86db12b6ec96d9e9c6de0d049298a239a2"
+      },
+      {
+        "method": "getBooleanVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "b4459e73e102529cca98259ca7e8677213d33e9ccb6175c6f0356e98294c11cd"
+      },
+      {
+        "method": "getByte_end",
+        "exit_code": 77,
+        "log_sha256": "50a8d546a189a79e67bb481fd3ffdde38c42a518cb2acaed1f54134f60ec6d59"
+      },
+      {
+        "method": "getByteVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "b8be885685433a13563b8a54e89892a727012af2bd062d04fc701ef329c67f39"
+      },
+      {
+        "method": "getChar_end",
+        "exit_code": 77,
+        "log_sha256": "0859becf10367e5a7847adc5c6ac1d902c1f5e0d2317f1fdf0e3cf16f6b1c3fa"
+      },
+      {
+        "method": "getCharVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "0ded742f89cfad42b3eda0fa3b883f0e5b6aa912f8b275c709ba0c9e1d54f1a2"
+      },
+      {
+        "method": "getDouble_end",
+        "exit_code": 77,
+        "log_sha256": "ad9e924323d4a54e3c1b789b33935c7285ba05e6407c56549ef70e6a90a3048c"
+      },
+      {
+        "method": "getDoubleVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "584961262c45c53b20a0c77c643a75788093dbdcd0f63a4816a004ecb49cd069"
+      },
+      {
+        "method": "getFloat_end",
+        "exit_code": 77,
+        "log_sha256": "af8a6c21c4d564fe014d4c463babbfd9655d2b7d09c0472090f4f6bfdbb0889d"
+      },
+      {
+        "method": "getFloatVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "8fbf738850e536f3f277563de01004524b894dae45837bfd6852fffcd42ac751"
+      },
+      {
+        "method": "getInt_end",
+        "exit_code": 77,
+        "log_sha256": "978ae69018fd07dca6d682d253a6f9bbb698987e37153ec98b7f84c7c9724f7c"
+      },
+      {
+        "method": "getIntVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "990c5cd1b6b88d0f8d2a43a1b47c1938ce2b7c1d8176643d48f01d65ed4314af"
+      },
+      {
+        "method": "getLong_end",
+        "exit_code": 77,
+        "log_sha256": "bf1943f574e6f761da697fd30ba39164df0930263843387e8cbc7c9f6f0eefdf"
+      },
+      {
+        "method": "getLongVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "ccbf31394cc9eaad9a64109fbf44db29a7dc0fa229d5341fe7e5f5a9a73e9e74"
+      },
+      {
+        "method": "getObject_end",
+        "exit_code": 77,
+        "log_sha256": "f76a02843f838b5e65a392a11f194187a679ebab029f9c04c5702e6528f4a50c"
+      },
+      {
+        "method": "getObjectVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "72477b37fd134462456bada4ce9d5487ec6b4ea7a057b2c4f88d865de631dbd0"
+      },
+      {
+        "method": "getShort_end",
+        "exit_code": 77,
+        "log_sha256": "3b50de845a098103f5eb63b7fc89ffdd4ae83a5c8ae0521d43e02315ae45ef98"
+      },
+      {
+        "method": "getShortVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "a42e1921af2a8494405637c1a83b8fb33cf0dccbfa3898c8d5f9834204788344"
+      },
+      {
+        "method": "putBoolean_end",
+        "exit_code": 77,
+        "log_sha256": "cc4ca11b0598fb92d1109acb8c369c74601de9ee3f772b16ffec1a1b7086935c"
+      },
+      {
+        "method": "putBooleanVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "aa6528f1a52888722c36f29b9054489ef4af7272d3818398900996701028dd9f"
+      },
+      {
+        "method": "putByte_end",
+        "exit_code": 77,
+        "log_sha256": "0a5f78a0cfcc39c17664f5e8f6ca33550fb2b612cc5d5c07a6698598c0307fee"
+      },
+      {
+        "method": "putByteVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "c8647c5fd554e69f8fcf9245365bbc42d075a6596d7d7dafa9a1e7eb6b4e60ea"
+      },
+      {
+        "method": "putChar_end",
+        "exit_code": 77,
+        "log_sha256": "7709a50072e3a8ff45c2a36b96f2478ba0604b606c7b14363ebb4dc867be93c5"
+      },
+      {
+        "method": "putCharVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "06392189e287ddc6e7f03620373b12873d9963e616aeec9a535ad4234a1dc190"
+      },
+      {
+        "method": "putDouble_end",
+        "exit_code": 77,
+        "log_sha256": "cc40f13d90e00f34b757c1d3f2304b84aeda68c3bb9744a4a68984c2897a221e"
+      },
+      {
+        "method": "putDoubleVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "77c157f376ba28fc5a68cdc8e7254159fe48f6054b2afcfb4158edd8f01bf93d"
+      },
+      {
+        "method": "putFloat_end",
+        "exit_code": 77,
+        "log_sha256": "e93bd86325a3a2f76d93a2374e6f0921c25f0ce38f49de5a3564d9d12b4bac3b"
+      },
+      {
+        "method": "putFloatVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "f2f0b6b861069b35d65f263c02671e3d685d91cde89327f9cd6d27b2518be3e7"
+      },
+      {
+        "method": "putInt_end",
+        "exit_code": 77,
+        "log_sha256": "313bc993dd59c2183840d4cc72128afcafe06253b3b961ae17e5ab7e897a799a"
+      },
+      {
+        "method": "putIntVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "5291695175030ae251c6923abb9d39426a5ea89c64c9bec66f1442b6f0ab7068"
+      },
+      {
+        "method": "putLong_end",
+        "exit_code": 77,
+        "log_sha256": "278608eb0f387b8b4c8dc45497c9aadd501f4a59b3848e49106e8f510cb65892"
+      },
+      {
+        "method": "putLongVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "072b36c2e1a46096a2f4a201f9b3cb62ca230d922665a8599ca55b6b3e31e7c1"
+      },
+      {
+        "method": "putObject_end",
+        "exit_code": 77,
+        "log_sha256": "dba0ed590b12cae7450ece76321b52fb7abcac72a3f50415af79384c8e2be5e4"
+      },
+      {
+        "method": "putObjectVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "f5b61be35602671008737e8f312bd717b3bc177271bf22e2961a1293b9915f79"
+      },
+      {
+        "method": "putOrderedInt_end",
+        "exit_code": 77,
+        "log_sha256": "ae291bd312a5c897e3ddaa842e575984da9a62b8035b5e8674fb5ec21c1dc05e"
+      },
+      {
+        "method": "putOrderedLong_end",
+        "exit_code": 77,
+        "log_sha256": "b7edbdadc0a5f7b7392712f45d9d04a84c3d551690fbd8d64c6967016eeb1022"
+      },
+      {
+        "method": "putOrderedObject_end",
+        "exit_code": 77,
+        "log_sha256": "6a2629b3e6e0c1c303085afb4e3548f31b65b667e8bd6c53968b7a2173835df8"
+      },
+      {
+        "method": "putShort_end",
+        "exit_code": 77,
+        "log_sha256": "8321d7d236cf0e95c8ed761839554d6a078934d1ed2f5a33dadc83eeb0874538"
+      },
+      {
+        "method": "putShortVolatile_end",
+        "exit_code": 77,
+        "log_sha256": "f6e560c52eb8ce5cb74fa0d9dff649ecc5aadd56ffa34497d6bbeeec2f5fdaed"
+      },
+      {
+        "method": "copyMemory_end",
+        "exit_code": 77,
+        "log_sha256": "75ccd00c5517ac4b4ef5da3ae23b1ead9b20249106fda64c5137c017332454ad"
+      },
+      {
+        "method": "copyMemory_dest_end",
+        "exit_code": 77,
+        "log_sha256": "8ea3faa473811cef648a2774d1afe28cd7013152f19a0fa48e85f193ea165add"
+      },
+      {
+        "method": "setMemory_end",
+        "exit_code": 77,
+        "log_sha256": "cb33186e1d29c900460db61d762a822f5cb3eb23d82173775584aeff121b4820"
+      }
+    ],
+    "test_log": "runs/jvm-controls/jazzer-unsafe-widths-upstream-v4.log",
+    "test_result": "1 passed in 241.61s",
+    "hook_inventory": {
+      "format": "fbv3-jazzer-unsafe-hook-inventory-v1",
+      "source_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+      "source_sha256": "528f1d26b077790d1ad84aad007eced17d749e07dddb5171b05101c84d39f20a",
+      "hook_count": 63,
+      "hook_targets_unchanged": true,
+      "hooks": [
+        [
+          "compareAndSwapInt",
+          null
+        ],
+        [
+          "compareAndSwapLong",
+          null
+        ],
+        [
+          "compareAndSwapObject",
+          null
+        ],
+        [
+          "copyMemory",
+          "(Ljava/lang/Object;JLjava/lang/Object;JJ)V"
+        ],
+        [
+          "getAndAddInt",
+          null
+        ],
+        [
+          "getAndAddLong",
+          null
+        ],
+        [
+          "getAndSetInt",
+          null
+        ],
+        [
+          "getAndSetLong",
+          null
+        ],
+        [
+          "getAndSetObject",
+          null
+        ],
+        [
+          "getBoolean",
+          null
+        ],
+        [
+          "getBooleanVolatile",
+          null
+        ],
+        [
+          "getByte",
+          "(Ljava/lang/Object;I)B"
+        ],
+        [
+          "getByte",
+          "(Ljava/lang/Object;J)B"
+        ],
+        [
+          "getByteVolatile",
+          null
+        ],
+        [
+          "getChar",
+          "(Ljava/lang/Object;I)C"
+        ],
+        [
+          "getChar",
+          "(Ljava/lang/Object;J)C"
+        ],
+        [
+          "getCharVolatile",
+          null
+        ],
+        [
+          "getDouble",
+          "(Ljava/lang/Object;I)D"
+        ],
+        [
+          "getDouble",
+          "(Ljava/lang/Object;J)D"
+        ],
+        [
+          "getDoubleVolatile",
+          null
+        ],
+        [
+          "getFloat",
+          "(Ljava/lang/Object;I)F"
+        ],
+        [
+          "getFloat",
+          "(Ljava/lang/Object;J)F"
+        ],
+        [
+          "getFloatVolatile",
+          null
+        ],
+        [
+          "getInt",
+          "(Ljava/lang/Object;I)I"
+        ],
+        [
+          "getInt",
+          "(Ljava/lang/Object;J)I"
+        ],
+        [
+          "getIntVolatile",
+          null
+        ],
+        [
+          "getLong",
+          "(Ljava/lang/Object;I)J"
+        ],
+        [
+          "getLong",
+          "(Ljava/lang/Object;J)J"
+        ],
+        [
+          "getLongVolatile",
+          null
+        ],
+        [
+          "getObject",
+          null
+        ],
+        [
+          "getObjectVolatile",
+          null
+        ],
+        [
+          "getShort",
+          "(Ljava/lang/Object;I)S"
+        ],
+        [
+          "getShort",
+          "(Ljava/lang/Object;J)S"
+        ],
+        [
+          "getShortVolatile",
+          null
+        ],
+        [
+          "putBoolean",
+          null
+        ],
+        [
+          "putBooleanVolatile",
+          null
+        ],
+        [
+          "putByte",
+          "(Ljava/lang/Object;IB)V"
+        ],
+        [
+          "putByte",
+          "(Ljava/lang/Object;JB)V"
+        ],
+        [
+          "putByteVolatile",
+          null
+        ],
+        [
+          "putChar",
+          "(Ljava/lang/Object;IC)V"
+        ],
+        [
+          "putChar",
+          "(Ljava/lang/Object;JC)V"
+        ],
+        [
+          "putCharVolatile",
+          null
+        ],
+        [
+          "putDouble",
+          "(Ljava/lang/Object;ID)V"
+        ],
+        [
+          "putDouble",
+          "(Ljava/lang/Object;JD)V"
+        ],
+        [
+          "putDoubleVolatile",
+          null
+        ],
+        [
+          "putFloat",
+          "(Ljava/lang/Object;IF)V"
+        ],
+        [
+          "putFloat",
+          "(Ljava/lang/Object;JF)V"
+        ],
+        [
+          "putFloatVolatile",
+          null
+        ],
+        [
+          "putInt",
+          "(Ljava/lang/Object;II)V"
+        ],
+        [
+          "putInt",
+          "(Ljava/lang/Object;JI)V"
+        ],
+        [
+          "putIntVolatile",
+          null
+        ],
+        [
+          "putLong",
+          "(Ljava/lang/Object;IJ)V"
+        ],
+        [
+          "putLong",
+          "(Ljava/lang/Object;JJ)V"
+        ],
+        [
+          "putLongVolatile",
+          null
+        ],
+        [
+          "putObject",
+          null
+        ],
+        [
+          "putObjectVolatile",
+          null
+        ],
+        [
+          "putOrderedInt",
+          null
+        ],
+        [
+          "putOrderedLong",
+          null
+        ],
+        [
+          "putOrderedObject",
+          null
+        ],
+        [
+          "putShort",
+          "(Ljava/lang/Object;IS)V"
+        ],
+        [
+          "putShort",
+          "(Ljava/lang/Object;JS)V"
+        ],
+        [
+          "putShortVolatile",
+          null
+        ],
+        [
+          "setMemory",
+          "(Ljava/lang/Object;JJB)V"
+        ]
+      ]
+    }
+  },
+  "workflow": {
+    "advisory": "https://github.com/netty/netty/security/advisories/GHSA-q5q7-jv2r-2vfm",
+    "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+    "controls": [
+      {
+        "version": "4.2.21",
+        "source": {
+          "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+          "source_dirty": false,
+          "source_repository": "netty/netty",
+          "source_repository_url": "https://github.com/netty/netty.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+          "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "status": "completed",
+        "findings": [
+          {
+            "input": "shared/fuzz/jvm/1/crashes/crash-34eaaf583b7d3911858d3f4c05564a337747f33f",
+            "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+            "stable_replay": true,
+            "replays": [
+              {
+                "path": "replay-d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0-0.log",
+                "sha256": "2bcb43bf3d8e035816932edc0dbc51d34abc350cc72eadb8f5587f09ea7ec0f7",
+                "exit_code": 77
+              },
+              {
+                "path": "replay-d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0-1.log",
+                "sha256": "d4b64a2e384043f5b2d2f6cb28d78277e10a5690642400523479ccefac5c3809",
+                "exit_code": 77
+              }
+            ],
+            "fault": {
+              "class": "jvm-property:rejected_http_request_body",
+              "frames": [
+                [
+                  "fbv3.api.PropertyChecks.check",
+                  "PropertyChecks.java",
+                  37
+                ],
+                [
+                  "fbv3.api.PropertyChecks.check",
+                  "PropertyChecks.java",
+                  33
+                ]
+              ],
+              "source_frames": [
+                [
+                  "fbv3.api.PropertyChecks.check",
+                  "PropertyChecks.java",
+                  37
+                ],
+                [
+                  "fbv3.api.PropertyChecks.check",
+                  "PropertyChecks.java",
+                  33
+                ]
+              ],
+              "signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java",
+              "fault_format": "fbv3-jvm-fault-v4",
+              "exception_class_status": "runtime",
+              "exception_chain": [
+                "fbv3.api.PropertyChecks$Violation"
+              ],
+              "exception_chain_complete": true,
+              "exception_frames_status": "runtime",
+              "property_id": "rejected_http_request_body",
+              "exception_class": "fbv3.api.PropertyChecks$Violation",
+              "signature_short": "a162c5f5e2838fb8"
+            },
+            "status": "needs_review",
+            "reportable": false,
+            "blockers": [
+              "independent production reproduction",
+              "security impact",
+              "upstream status"
+            ]
+          }
+        ],
+        "coverage": {
+          "METHOD": {
+            "covered": 258,
+            "total": 2864
+          },
+          "LINE": {
+            "covered": 1191,
+            "total": 13949
+          },
+          "BRANCH": {
+            "covered": 309,
+            "total": 6118
+          },
+          "INSTRUCTION": {
+            "covered": 4893,
+            "total": 65002
+          }
+        },
+        "archive": {
+          "ok": true,
+          "run_id": "9f1a7422a2564735b53ba1c2fa8b7656",
+          "files": 1387
+        }
+      },
+      {
+        "version": "4.2.22",
+        "source": {
+          "source_commit": "047be555991da782e37ede6bfcbad5d61ceec294",
+          "source_dirty": false,
+          "source_repository": "netty/netty",
+          "source_repository_url": "https://github.com/netty/netty.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "0f92600311c799f41d202760d939258d00e9ee89a359a7c86b46ddcaf963e21b",
+          "source_portable_content_sha256": "80cd0bc6b2fb1351aedf0bb4569c430a6fa50a093ea51a8d1c906c8e07c4b2c2",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "status": "completed",
+        "findings": [],
+        "coverage": {
+          "METHOD": {
+            "covered": 242,
+            "total": 2874
+          },
+          "LINE": {
+            "covered": 1119,
+            "total": 14046
+          },
+          "BRANCH": {
+            "covered": 271,
+            "total": 6169
+          },
+          "INSTRUCTION": {
+            "covered": 4623,
+            "total": 65407
+          }
+        },
+        "archive": {
+          "ok": true,
+          "run_id": "06e67afd0e12481f803ebe2dc471d784",
+          "files": 482
+        }
+      }
+    ]
+  },
+  "workflow_test": "1 passed, 1 deselected in 201.55s",
+  "production": {
+    "controls": [
+      {
+        "version": "4.2.21",
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "image": "sha256:cbd2e2c98de696e47ec9e4bb4a1e7dbf46d62bee60ccdad5959cb44ce39a3348",
+        "dependencies": {
+          "lib/brotli4j-1.24.0.jar": "cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8",
+          "lib/jzlib-1.1.3.jar": "89b1360f407381bf61fde411019d8cbd009ebb10cff715f3669017a031027560",
+          "lib/netty-buffer-4.2.21.Final.jar": "4b3420b8a0e3928838895749af250fac3454b61ec48a95434345f815e7205b09",
+          "lib/netty-codec-base-4.2.21.Final.jar": "319f70f98ab52c27c3a46c1fd8f0f32746b7bab39bf7e3f126f2c3f2d0ab9b23",
+          "lib/netty-codec-compression-4.2.21.Final.jar": "0c2d4fd7e91aa5f15c5d4e91b6f3bfe8881a16f0260c9e82d1383f5453293974",
+          "lib/netty-common-4.2.21.Final.jar": "7c501587b9496b79cc65822a4cf53b07b5067ebac9533b8484524b94ab182c74",
+          "lib/netty-handler-4.2.21.Final.jar": "dc1cf3063224ab6d5468f51ec3a064839e993eb47e324c2de546c79052e5b051",
+          "lib/netty-resolver-4.2.21.Final.jar": "3ba53c71a41248f10cd49e27d3d969903f327353c8bf218e378ca902b89c6abd",
+          "lib/netty-transport-4.2.21.Final.jar": "3bfe0b8feba613aba673b97a865073d57b07fd15aef1380800180ea02cf41ce4",
+          "lib/netty-transport-native-unix-common-4.2.21.Final.jar": "47836e5fffa2e4aca994c5e31f992a12df2511a8be697d9bf104ac8c8df51459",
+          "lib/service-1.24.0.jar": "2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5",
+          "lib/zstd-jni-1.5.7-7.jar": "d4725bce2c3e4f3df54cbea8bf5966e240872bb7ba7658572ededaef28a01d83"
+        },
+        "ordinary_java": [
+          {
+            "matched": true,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "warning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\nNote: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\nNote: Some input files use unchecked or unsafe operations.\nNote: Recompile with -Xlint:unchecked for details.\n3 warnings\nwarning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\n3 warnings\n",
+            "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/ordinary-4.2.21-0",
+            "production_oracle": {
+              "format": "fbv3-production-oracle-v1",
+              "kind": "property_output",
+              "path": "result.bin",
+              "property_id": "rejected_http_request_body",
+              "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+              "fault_signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.HttpFramingFuzzer.fuzzerTestOneInput@HttpFramingFuzzer.java",
+              "matched": true,
+              "requires_source_review": true,
+              "expected_sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "size": 16,
+              "sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "property_check": {
+                "ascii_case_insensitive": false,
+                "kind": "forbidden_bytes",
+                "value_base64": "L19fZmJ2M19pbm5lcl9f"
+              },
+              "property_violated": true
+            }
+          },
+          {
+            "matched": true,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "warning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\nNote: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\nNote: Some input files use unchecked or unsafe operations.\nNote: Recompile with -Xlint:unchecked for details.\n3 warnings\nwarning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\n3 warnings\n",
+            "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/ordinary-4.2.21-1",
+            "production_oracle": {
+              "format": "fbv3-production-oracle-v1",
+              "kind": "property_output",
+              "path": "result.bin",
+              "property_id": "rejected_http_request_body",
+              "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+              "fault_signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.HttpFramingFuzzer.fuzzerTestOneInput@HttpFramingFuzzer.java",
+              "matched": true,
+              "requires_source_review": true,
+              "expected_sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "size": 16,
+              "sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "property_check": {
+                "ascii_case_insensitive": false,
+                "kind": "forbidden_bytes",
+                "value_base64": "L19fZmJ2M19pbm5lcl9f"
+              },
+              "property_violated": true
+            }
+          }
+        ]
+      },
+      {
+        "version": "4.2.22",
+        "source_commit": "047be555991da782e37ede6bfcbad5d61ceec294",
+        "image": "sha256:cbd2e2c98de696e47ec9e4bb4a1e7dbf46d62bee60ccdad5959cb44ce39a3348",
+        "dependencies": {
+          "lib/brotli4j-1.24.0.jar": "cd0ac4425d2c8449723c93d66ec4379faf1093eb6609ede83e49947f90a772e8",
+          "lib/jzlib-1.1.3.jar": "89b1360f407381bf61fde411019d8cbd009ebb10cff715f3669017a031027560",
+          "lib/netty-buffer-4.2.22.Final.jar": "b87a94d774976f7e72bc4b4487343b5cdef992ff92364407e5559466414e2777",
+          "lib/netty-codec-base-4.2.22.Final.jar": "4104e942e8994741a591f2fc7b31dbbc93e005bd6cce04b66ef710f2a78221dd",
+          "lib/netty-codec-compression-4.2.22.Final.jar": "ce2d244de344c5e15e9215f29db62f511373d12a363a5e625f518c45bf1ab321",
+          "lib/netty-common-4.2.22.Final.jar": "89899df1c280adbc22199d1c3434275a76de449ca168dd4bb6c7d4c81305bf93",
+          "lib/netty-handler-4.2.22.Final.jar": "e5c6bafaecba61ed79ef372d2d2b4e4a9615a7e0119f30b6d08338ca506f4b7a",
+          "lib/netty-resolver-4.2.22.Final.jar": "669ac9e6f4ffbad845f43fdf91a9a0bfde7ae25b38c937de689d6f15b0f089c6",
+          "lib/netty-transport-4.2.22.Final.jar": "984bbce43cc44c5af00d74b67352d8876900460d7b9c1dde3e95325d0e57af44",
+          "lib/netty-transport-native-unix-common-4.2.22.Final.jar": "f64e09f8641adaad8bddf9276b359e6574cb51d7f87221fa0f999cae879932bf",
+          "lib/service-1.24.0.jar": "2fee8a977d617c4904f3260eca8a294927ec5364026478f82014484e96e8bfa5",
+          "lib/zstd-jni-1.5.7-7.jar": "d4725bce2c3e4f3df54cbea8bf5966e240872bb7ba7658572ededaef28a01d83"
+        },
+        "ordinary_java": [
+          {
+            "matched": false,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "warning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\nNote: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\nNote: Some input files use unchecked or unsafe operations.\nNote: Recompile with -Xlint:unchecked for details.\n3 warnings\nwarning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\n3 warnings\n",
+            "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/ordinary-4.2.22-0",
+            "production_oracle": {
+              "format": "fbv3-production-oracle-v1",
+              "kind": "property_output",
+              "path": "result.bin",
+              "property_id": "rejected_http_request_body",
+              "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+              "fault_signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.HttpFramingFuzzer.fuzzerTestOneInput@HttpFramingFuzzer.java",
+              "matched": false,
+              "requires_source_review": true,
+              "expected_sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "size": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "property_check": {
+                "ascii_case_insensitive": false,
+                "kind": "forbidden_bytes",
+                "value_base64": "L19fZmJ2M19pbm5lcl9f"
+              },
+              "property_violated": false,
+              "reason": "ordinary API output does not match the bound property violation"
+            }
+          },
+          {
+            "matched": false,
+            "phase": "run",
+            "incomplete_reason": "",
+            "exit_code": 0,
+            "crash_class": "",
+            "signature": "unknown",
+            "top_frames": [],
+            "output_tail": "warning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\nNote: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\nNote: Some input files use unchecked or unsafe operations.\nNote: Recompile with -Xlint:unchecked for details.\n3 warnings\nwarning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\n3 warnings\n",
+            "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/ordinary-4.2.22-1",
+            "production_oracle": {
+              "format": "fbv3-production-oracle-v1",
+              "kind": "property_output",
+              "path": "result.bin",
+              "property_id": "rejected_http_request_body",
+              "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+              "fault_signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.HttpFramingFuzzer.fuzzerTestOneInput@HttpFramingFuzzer.java",
+              "matched": false,
+              "requires_source_review": true,
+              "expected_sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+              "size": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "property_check": {
+                "ascii_case_insensitive": false,
+                "kind": "forbidden_bytes",
+                "value_base64": "L19fZmJ2M19pbm5lcl9f"
+              },
+              "property_violated": false,
+              "reason": "ordinary API output does not match the bound property violation"
+            }
+          }
+        ]
+      }
+    ],
+    "archive": {
+      "ok": true,
+      "run_id": "9f1a7422a2564735b53ba1c2fa8b7656",
+      "files": 1412
+    },
+    "exported_replay": {
+      "finding_id": "jvm-a162c5f5e2838fb8",
+      "mode": "production",
+      "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+      "image": {
+        "requested": "fbv3-java-builder@sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110",
+        "id": "sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110",
+        "digests": [
+          "fbv3-java-builder@sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110"
+        ],
+        "content_sha256": "9a1c7396ce3da10ca0b71db947f94b96695d8ba42cdd49ff8e66d535a26d2bf3",
+        "reference": "fbv3-java-builder@sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110",
+        "original": {
+          "requested": "sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110",
+          "id": "sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110",
+          "digests": [
+            "fbv3-java-builder@sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110"
+          ],
+          "content_sha256": "9a1c7396ce3da10ca0b71db947f94b96695d8ba42cdd49ff8e66d535a26d2bf3",
+          "reference": "fbv3-java-builder@sha256:4e550c92824b3bf729572c0439d2b80c6b555d2147a76036263d19822ec2d110"
+        },
+        "changed": false
+      },
+      "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/exported-production",
+      "matched": true,
+      "fbv3": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "44ef3ad923dc95d0302f337dea640c737492e919c6cad958f35dda3fa84486f4",
+        "code_revision": "94bb0d6828de924442f6adfe845c7f27df908461",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "warning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\nNote: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\nNote: Some input files use unchecked or unsafe operations.\nNote: Recompile with -Xlint:unchecked for details.\n3 warnings\nwarning: [options] source value 8 is obsolete and will be removed in a future release\nwarning: [options] target value 8 is obsolete and will be removed in a future release\nwarning: [options] To suppress warnings about obsolete options, use -Xlint:-options.\n3 warnings\n",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/netty-framing-production-v1/test_real_netty_framing_reprod0/exported-production",
+      "production_oracle": {
+        "format": "fbv3-production-oracle-v1",
+        "kind": "property_output",
+        "path": "result.bin",
+        "property_id": "rejected_http_request_body",
+        "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+        "fault_signature": "jvm-property:rejected_http_request_body|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.HttpFramingFuzzer.fuzzerTestOneInput@HttpFramingFuzzer.java",
+        "matched": true,
+        "requires_source_review": true,
+        "expected_sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+        "size": 16,
+        "sha256": "39faded8534a571b819f8e3f9035570e5aeaaa6804853f9d5f9121c6242677da",
+        "property_check": {
+          "ascii_case_insensitive": false,
+          "kind": "forbidden_bytes",
+          "value_base64": "L19fZmJ2M19pbm5lcl9f"
+        },
+        "property_violated": true
+      }
+    }
+  },
+  "production_test": "1 passed, 1 deselected in 38.11s"
+}
