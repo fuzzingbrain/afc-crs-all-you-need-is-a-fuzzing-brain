@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from fbv3.config import JvmConfig
 from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph, query
 from fbv3.sandbox import docker
 
@@ -11,7 +12,7 @@ pytestmark = pytest.mark.docker
 
 
 def test_real_bytecode_interface_lambda_and_overload_calls(tmp_path):
-    image = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
+    image = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
     if not docker.image_exists(image):
         pytest.skip("install the pinned Jazzer image")
     (tmp_path / "Fbv3CallGraph.java").write_text(INVENTORY_SOURCE)

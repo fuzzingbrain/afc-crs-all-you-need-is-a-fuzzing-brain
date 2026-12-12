@@ -32,7 +32,12 @@ it does not identify a branch's true/false side or prove call order.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files.
 
-The default image is `fbv3-jazzer:0.30.0`, with JDK 21 and JaCoCo 0.8.16.
+The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2`, with JDK 21 and
+JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
+coverage IDs and retains the initial empty-input coverage. The first setup needs
+about 4 GiB of build memory; existing saved runs keep their original image IDs.
+The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
+same real corpus with ordinary Java and JaCoCo; all four coverage counters agree.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
 For a project that needs a different compiler, select an existing build image:
@@ -55,7 +60,7 @@ For Ant or Bazel projects, install the optional JDK 21 builder:
 ```sh
 ./fbv3.sh setup --language jvm --build-tools
 ./fbv3.sh scan ./my-java-project --language jvm --backend local \
-  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v1 \
+  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v2 \
   --budget 20 -o runs/my-java-project
 ```
 
@@ -66,7 +71,7 @@ records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
 the [integration tests](../tests/test_jvm_build_system_integration.py).
 For JNI projects, `setup --language jvm --native-libraries` installs
-`fbv3-jazzer-native:0.30.0-clang18-v1`. Select it with `--set jvm.image=IMAGE`.
+`fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2`. Select it with `--set jvm.image=IMAGE`.
 It includes Clang 18 ASan/UBSan, native build tools, and JDK 17 for older
 generators through `$JAVA17_HOME`; the default runtime remains JDK 21.
 Production review can retain exact, hash-checked third-party JARs with

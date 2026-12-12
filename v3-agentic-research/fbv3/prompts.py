@@ -977,7 +977,7 @@ An affected-version match alone does not prove the same root cause. Cite the
 advisory and exact fix commit/file when their changes establish the match.
 """ + "\n" + ws_text(binary)
     if evidence.get("language") in ("java", "jvm"):
-        system += ("\nThis is a JVM/Jazzer target. The toolchain provides JDK 21 and Maven. "
+        system += ("\nThis is a JVM/Jazzer target. Inspect the recorded toolchain and the project's actual JDK requirements. "
                    "For production reproduction, compile the unchanged Java sources with javac -g "
                    "or the project's build system and call its supported API from a standalone Java main. "
                    "Preserve the actual byte-to-text decoding and supported API options; a stricter decoder "

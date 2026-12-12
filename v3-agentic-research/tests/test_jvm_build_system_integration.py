@@ -7,15 +7,16 @@ from pathlib import Path
 import pytest
 
 from fbv3.bundles import export_bundle, verify_bundle
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.runner import run
+from fbv3.jvm.toolchain import BUILDER_IMAGE
 from fbv3.sandbox import docker
 from fbv3.source import git_metadata
 
 pytestmark = pytest.mark.docker
-IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
-BUILDER = os.environ.get("FBV3_TEST_JAVA_BUILDER_IMAGE", "fbv3-java-builder:jdk21-v1")
+IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
+BUILDER = os.environ.get("FBV3_TEST_JAVA_BUILDER_IMAGE", BUILDER_IMAGE)
 
 
 def project(variable, commit):

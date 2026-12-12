@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.runner import run
 from fbv3.sandbox import docker
@@ -18,7 +18,7 @@ from fbv3.source import git_metadata
 from fbv3.store import Store
 
 pytestmark = pytest.mark.docker
-IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
+IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
 COMMITS = ("f7503adfbad8b44eb079d564f2784aeaa034647c", "60e3d9f6bef1e431f8738e881c051d706f81e6cf")
 SOURCE = "src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java"
 HARNESS = '''package fuzz;

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from fbv3 import replay
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.reproduction import copy_dependencies
 from fbv3.jvm.runner import run
@@ -22,7 +22,7 @@ from fbv3.source import git_metadata
 from fbv3.triage import prepare_reproducer_bundle, run_reproducer, write_reproducer_sources
 
 pytestmark = pytest.mark.docker
-IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
+IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
 COMMITS = ("bd3f3d77f3709f901fd5180a493ef32e4dfebfa6", "2aa8c72a6b2a2cb14e8a5cd3891fbba4d6cbd905")
 DEPENDENCY = "deps/slf4j-api-1.6.6.jar"
 DEPENDENCY_SHA = "43456b2ee31529a9c512d581e53e285c65feddec204a2c146945e032b07810ba"

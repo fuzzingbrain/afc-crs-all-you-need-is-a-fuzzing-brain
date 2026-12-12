@@ -119,18 +119,39 @@ def test_optional_jni_toolchain_is_explicit_and_packaged(monkeypatch):
 
 def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
     import subprocess
+    import tarfile
+    from fbv3.config import JvmConfig
     from fbv3.jvm import toolchain
     calls = []
     monkeypatch.setenv("DOCKER_HOST", "unix:///selected-engine.sock")
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (4096, 2))
     monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
     monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
         calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    assert toolchain.ensure_image() == "fbv3-jazzer:0.30.0"
+    assert toolchain.ensure_image() == JvmConfig().image
     argv, options = calls[0]
     assert argv == ["docker", "build", "--platform", "linux/amd64", "--memory=1024m", "-t", "fbv3-jazzer:0.30.0", "-"]
     assert "sha256sum -c -" in options["input"] and "openjdk-21" in options["input"]
     assert options["env"]["DOCKER_HOST"] == "unix:///selected-engine.sock"
+    argv, options = calls[1]
+    assert argv[-3:] == ["-t", JvmConfig().image, "-"] and not options["text"]
+    with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
+        assert set(archive.getnames()) == {"Dockerfile", "coverage-counters.patch"}
+        recipe = archive.extractfile("Dockerfile").read().decode()
+        patch = archive.extractfile("coverage-counters.patch").read().decode()
+    assert "dd9416b74d263b56fc848cd782b061baf5f962a6" in recipe
+    assert "sha256sum -c -" in recipe and "--jobs=2" in recipe
+    assert "CountersTracker::CoverageId" in patch and "initialExecutionRecorded" in patch
+
+
+def test_jvm_coverage_build_fails_before_download_when_memory_cap_is_too_small(monkeypatch):
+    from fbv3.jvm import toolchain
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda *args, **kwargs: pytest.fail("started a doomed build"))
+    with pytest.raises(ConfigError, match="4096 MiB"):
+        toolchain.ensure_image()
 
 
 def test_encoded_arguments_preserve_json_quotes_and_unicode(monkeypatch):

@@ -11,6 +11,9 @@ import urllib.parse
 from functools import lru_cache
 from pathlib import Path
 
+RUNTIME_RESOURCES = ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile",
+                     "jvm/java-builder.Dockerfile", "jvm/native-builder.Dockerfile",
+                     "jvm/coverage-fix.Dockerfile", "jvm/coverage-counters.patch")
 
 def source_web_links(info: dict) -> dict[str, str]:
     """Link recorded source identities without guessing a forge or revision."""
@@ -160,7 +163,7 @@ def code_repository(root: Path, contents: dict[str, bytes]) -> dict:
             return {}
         algorithm = "sha1" if len(commit)==40 else "sha256"
         expected = {name:value for name,value in entries.items()
-                    if name.endswith(".py") or name in ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile", "jvm/java-builder.Dockerfile", "jvm/native-builder.Dockerfile")}
+                    if name.endswith(".py") or name in RUNTIME_RESOURCES}
         actual = {name:hashlib.new(algorithm,b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
                   for name,data in contents.items()}
         return {"code_revision":commit,"code_dirty":actual!=expected}
@@ -197,8 +200,7 @@ def runtime_info() -> dict:
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
     contents = {}
-    paths = [*root.rglob("*.py"), root / "sandbox/msan-seccomp.json", root / "jvm/jazzer.Dockerfile",
-             root / "jvm/java-builder.Dockerfile", root / "jvm/native-builder.Dockerfile"]
+    paths = [*root.rglob("*.py"), *(root / name for name in RUNTIME_RESOURCES)]
     for path in sorted(paths):
         relative = path.relative_to(root).as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))

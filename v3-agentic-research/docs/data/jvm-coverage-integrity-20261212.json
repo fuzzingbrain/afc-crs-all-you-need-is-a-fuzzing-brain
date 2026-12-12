@@ -1,0 +1,413 @@
+{
+  "format": "fbv3-jvm-coverage-integrity-v1",
+  "evaluation": "Unchanged Lucene Java 25 cumulative-coverage and independent JaCoCo-agent control; no vulnerability claim.",
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "jazzer": {
+    "upstream_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+    "patch_sha256": "64a229c5fb0d1862e98fca12de2de07cf38b6ea722edc579d65f60d04b2e78af",
+    "compiled_release_sha256": "f6626a7da1a84e84e62704a82826620d4142ea80b455ed4a6dc96490ba786cce"
+  },
+  "retained_corpus_comparison": {
+    "upstream": {
+      "image": "fbv3-jazzer:0.30.0-jdk25-probe",
+      "before": {
+        "METHOD": {
+          "covered": 189,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1280,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 641,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 6169,
+          "total": 497234
+        }
+      },
+      "after": {
+        "METHOD": {
+          "covered": 161,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1222,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 655,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5915,
+          "total": 497234
+        }
+      },
+      "lost_methods": [
+        "org.apache.lucene.internal.hppc.BitMixer.mixPhi(I)I",
+        "org.apache.lucene.internal.hppc.HashContainers.checkLoadFactor(DDD)V",
+        "org.apache.lucene.internal.hppc.HashContainers.checkPowerOfTwo(I)Z",
+        "org.apache.lucene.internal.hppc.HashContainers.expandAtCount(ID)I",
+        "org.apache.lucene.internal.hppc.HashContainers.iterationIncrement(I)I",
+        "org.apache.lucene.internal.hppc.HashContainers.minBufferSize(ID)I",
+        "org.apache.lucene.internal.hppc.HashContainers.nextBufferSize(IID)I",
+        "org.apache.lucene.internal.hppc.IntArrayList.<clinit>()V",
+        "org.apache.lucene.internal.hppc.IntArrayList.get(I)I",
+        "org.apache.lucene.internal.hppc.IntHashSet.<init>()V",
+        "org.apache.lucene.internal.hppc.IntHashSet.<init>(I)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.<init>(ID)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.add(I)Z",
+        "org.apache.lucene.internal.hppc.IntHashSet.allocateBuffers(I)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.allocateThenInsertThenRehash(II)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.ensureCapacity(I)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.hashKey(I)I",
+        "org.apache.lucene.internal.hppc.IntHashSet.nextIterationSeed()I",
+        "org.apache.lucene.internal.hppc.IntHashSet.rehash([I)V",
+        "org.apache.lucene.internal.hppc.IntHashSet.size()I",
+        "org.apache.lucene.internal.hppc.IntHashSet.toArray()[I",
+        "org.apache.lucene.internal.hppc.IntHashSet.verifyLoadFactor(D)D",
+        "org.apache.lucene.util.ArrayUtil.<clinit>()V",
+        "org.apache.lucene.util.BitSet.<init>()V",
+        "org.apache.lucene.util.BitUtil.nextHighestPowerOfTwo(I)I",
+        "org.apache.lucene.util.BitUtil.nextHighestPowerOfTwo(J)J",
+        "org.apache.lucene.util.FixedBitSet.<init>(I)V",
+        "org.apache.lucene.util.FixedBitSet.bits2words(I)I",
+        "org.apache.lucene.util.FixedBitSet.set(I)V",
+        "org.apache.lucene.util.RamUsageEstimator.adjustForField(JLjava/lang/reflect/Field;)J",
+        "org.apache.lucene.util.RamUsageEstimator.alignObjectSize(J)J",
+        "org.apache.lucene.util.RamUsageEstimator.shallowSizeOfInstance(Ljava/lang/Class;)J",
+        "org.apache.lucene.util.automaton.Automaton$2.swap(II)V",
+        "org.apache.lucene.util.automaton.Automaton$2.swapOne(II)V",
+        "org.apache.lucene.util.automaton.Automaton.next(Lorg/apache/lucene/util/automaton/Transition;I)I",
+        "org.apache.lucene.util.automaton.CharacterRunAutomaton.<init>(Lorg/apache/lucene/util/automaton/Automaton;)V",
+        "org.apache.lucene.util.automaton.CharacterRunAutomaton.run(Ljava/lang/String;)Z",
+        "org.apache.lucene.util.automaton.Operations.<clinit>()V",
+        "org.apache.lucene.util.automaton.Operations.getCommonPrefixBytesRef(Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/BytesRef;",
+        "org.apache.lucene.util.automaton.Operations.getSingleton(Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/IntsRef;",
+        "org.apache.lucene.util.automaton.Operations.optional(Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Operations.remap(I[I)I",
+        "org.apache.lucene.util.automaton.Operations.run(Lorg/apache/lucene/util/automaton/Automaton;Lorg/apache/lucene/util/IntsRef;)Z",
+        "org.apache.lucene.util.automaton.RunAutomaton.<init>(Lorg/apache/lucene/util/automaton/Automaton;I)V",
+        "org.apache.lucene.util.automaton.RunAutomaton.step(II)I"
+      ],
+      "gained_methods": [
+        "org.apache.lucene.internal.hppc.IntArrayList.toArray()[I",
+        "org.apache.lucene.util.InPlaceMergeSorter.mergeSort(II)V",
+        "org.apache.lucene.util.RamUsageEstimator.sizeOf([B)J",
+        "org.apache.lucene.util.RamUsageEstimator.sizeOf([C)J",
+        "org.apache.lucene.util.RamUsageEstimator.sizeOf([Z)J",
+        "org.apache.lucene.util.Sorter.comparePivot(I)I",
+        "org.apache.lucene.util.Sorter.doRotate(III)V",
+        "org.apache.lucene.util.Sorter.lower(III)I",
+        "org.apache.lucene.util.Sorter.reverse(II)V",
+        "org.apache.lucene.util.Sorter.setPivot(I)V",
+        "org.apache.lucene.util.Sorter.upper(III)I",
+        "org.apache.lucene.util.automaton.Automata.makeChar(I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeCharClass([I[I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Operations.isTotal(Lorg/apache/lucene/util/automaton/Automaton;II)Z",
+        "org.apache.lucene.util.automaton.Operations.totalize(Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.RegExp.escapeCharIfNeeded(Ljava/lang/StringBuilder;I)Ljava/lang/StringBuilder;",
+        "org.apache.lucene.util.automaton.RegExp.makeAnyString(I)Lorg/apache/lucene/util/automaton/RegExp;"
+      ]
+    },
+    "candidate": {
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage1-jdk25-probe",
+      "before": {
+        "METHOD": {
+          "covered": 151,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 938,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 393,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 4454,
+          "total": 497234
+        }
+      },
+      "after": {
+        "METHOD": {
+          "covered": 178,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1216,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 598,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5893,
+          "total": 497234
+        }
+      },
+      "lost_methods": [],
+      "gained_methods": [
+        "org.apache.lucene.internal.hppc.IntArrayList.toArray()[I",
+        "org.apache.lucene.util.FixedBitSet.get(I)Z",
+        "org.apache.lucene.util.Sorter.doRotate(III)V",
+        "org.apache.lucene.util.Sorter.lower(III)I",
+        "org.apache.lucene.util.Sorter.mergeInPlace(III)V",
+        "org.apache.lucene.util.Sorter.reverse(II)V",
+        "org.apache.lucene.util.Sorter.rotate(III)V",
+        "org.apache.lucene.util.Sorter.upper(III)I",
+        "org.apache.lucene.util.automaton.Automata.makeAnyChar()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeAnyString()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeChar(I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeCharClass([I[I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeEmpty()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automaton.getSortedTransitions()[[Lorg/apache/lucene/util/automaton/Transition;",
+        "org.apache.lucene.util.automaton.Automaton.getTransition(IILorg/apache/lucene/util/automaton/Transition;)V",
+        "org.apache.lucene.util.automaton.Operations.intersection(Lorg/apache/lucene/util/automaton/Automaton;Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.RegExp.expandPreDefined(Lorg/apache/lucene/internal/hppc/IntArrayList;Lorg/apache/lucene/internal/hppc/IntArrayList;)V",
+        "org.apache.lucene.util.automaton.RegExp.makeAnyChar(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeAnyString(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeCharClass(I[I[I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeEmpty(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeIntersection(ILorg/apache/lucene/util/automaton/RegExp;Lorg/apache/lucene/util/automaton/RegExp;)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeRepeat(ILorg/apache/lucene/util/automaton/RegExp;)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RunAutomaton.getCharClass(I)I",
+        "org.apache.lucene.util.automaton.StatePair.<init>(II)V",
+        "org.apache.lucene.util.automaton.StatePair.<init>(III)V",
+        "org.apache.lucene.util.automaton.StatePair.hashCode()I"
+      ]
+    }
+  },
+  "corrected_comparison": {
+    "candidate": {
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-jdk25-probe",
+      "before": {
+        "METHOD": {
+          "covered": 179,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1123,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 424,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5190,
+          "total": 497234
+        }
+      },
+      "after": {
+        "METHOD": {
+          "covered": 205,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1396,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 623,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 6591,
+          "total": 497234
+        }
+      },
+      "lost_methods": [],
+      "gained_methods": [
+        "org.apache.lucene.internal.hppc.IntArrayList.toArray()[I",
+        "org.apache.lucene.util.Sorter.doRotate(III)V",
+        "org.apache.lucene.util.Sorter.lower(III)I",
+        "org.apache.lucene.util.Sorter.mergeInPlace(III)V",
+        "org.apache.lucene.util.Sorter.reverse(II)V",
+        "org.apache.lucene.util.Sorter.rotate(III)V",
+        "org.apache.lucene.util.Sorter.upper(III)I",
+        "org.apache.lucene.util.automaton.Automata.makeAnyChar()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeAnyString()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeChar(I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeCharClass([I[I)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automata.makeEmpty()Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.Automaton.getSortedTransitions()[[Lorg/apache/lucene/util/automaton/Transition;",
+        "org.apache.lucene.util.automaton.Automaton.getTransition(IILorg/apache/lucene/util/automaton/Transition;)V",
+        "org.apache.lucene.util.automaton.Operations.intersection(Lorg/apache/lucene/util/automaton/Automaton;Lorg/apache/lucene/util/automaton/Automaton;)Lorg/apache/lucene/util/automaton/Automaton;",
+        "org.apache.lucene.util.automaton.RegExp.expandPreDefined(Lorg/apache/lucene/internal/hppc/IntArrayList;Lorg/apache/lucene/internal/hppc/IntArrayList;)V",
+        "org.apache.lucene.util.automaton.RegExp.makeAnyChar(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeAnyString(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeCharClass(I[I[I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeEmpty(I)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeIntersection(ILorg/apache/lucene/util/automaton/RegExp;Lorg/apache/lucene/util/automaton/RegExp;)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RegExp.makeRepeat(ILorg/apache/lucene/util/automaton/RegExp;)Lorg/apache/lucene/util/automaton/RegExp;",
+        "org.apache.lucene.util.automaton.RunAutomaton.getCharClass(I)I",
+        "org.apache.lucene.util.automaton.StatePair.<init>(II)V",
+        "org.apache.lucene.util.automaton.StatePair.<init>(III)V",
+        "org.apache.lucene.util.automaton.StatePair.hashCode()I"
+      ]
+    }
+  },
+  "ordinary_jacoco_reference": {
+    "before": {
+      "reference": {
+        "METHOD": {
+          "covered": 179,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1123,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 424,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5190,
+          "total": 497234
+        }
+      },
+      "candidate": {
+        "METHOD": {
+          "covered": 179,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1123,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 424,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5190,
+          "total": 497234
+        }
+      },
+      "reference_only_methods": [],
+      "candidate_only_methods": []
+    },
+    "after": {
+      "reference": {
+        "METHOD": {
+          "covered": 205,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1396,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 623,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 6591,
+          "total": 497234
+        }
+      },
+      "candidate": {
+        "METHOD": {
+          "covered": 205,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1396,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 623,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 6591,
+          "total": 497234
+        }
+      },
+      "reference_only_methods": [],
+      "candidate_only_methods": []
+    }
+  },
+  "fresh_full_workflow": {
+    "image": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+    "before": {
+      "METHOD": {
+        "covered": 179,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 1123,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 424,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 5190,
+        "total": 497234
+      }
+    },
+    "after": {
+      "METHOD": {
+        "covered": 204,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 1372,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 612,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 6444,
+        "total": 497234
+      }
+    },
+    "findings": 0,
+    "reference_counts_match": true
+  },
+  "jni_regression": {
+    "result": "2 passed",
+    "archive": "runs/acceptance-evidence/test_real_jni_overread_is_rebuilt_offline_and_fixed_public_api_is_safe-65597de4149f.tar.gz"
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/lucene-coverage-integrity-v2.tar.gz",
+    "sha256": "b7a3883bfe7a719fdecfa3d7789edd13b2bd52b4e2e57211884160965812ef13",
+    "bytes": 152335570
+  },
+  "packaged_source_build": {
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "tag": "fbv3-jazzer:0.30.0-fbv3-coverage2",
+    "image_bytes": 831254127,
+    "build_log": "runs/jvm-controls/jazzer-coverage-fix-v1/packaged-image-build.log",
+    "bazel_seconds": 627.923,
+    "ordinary_tests": {
+      "passed": 1793,
+      "skipped": 27,
+      "deselected": 78,
+      "seconds": 299.73
+    }
+  }
+}

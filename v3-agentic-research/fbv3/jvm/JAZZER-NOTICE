@@ -1,0 +1,8 @@
+The coverage-counters.patch file modifies Jazzer 0.30.0
+(commit dd9416b74d263b56fc848cd782b061baf5f962a6).
+Jazzer is copyright Code Intelligence GmbH and contributors,
+and is licensed under the Apache License, Version 2.0.
+See JAZZER-LICENSE.
+
+FBv3 changes the synthetic coverage PC mapping, filters Java coverage IDs,
+preserves nonzero 8-bit counters, and retains the initial fuzz execution.

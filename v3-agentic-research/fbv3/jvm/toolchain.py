@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import os
+import io
 import shlex
 import subprocess
+import tarfile
 import tempfile
 import uuid
 from importlib.resources import files
@@ -12,16 +14,28 @@ from pathlib import Path
 from fbv3.config import ConfigError, JvmConfig
 from fbv3.sandbox import docker
 
-BUILDER_IMAGE = "fbv3-java-builder:jdk21-v1"
-NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-clang18-v1"
+UPSTREAM_IMAGE = "fbv3-jazzer:0.30.0"
+BUILDER_IMAGE = "fbv3-java-builder:jdk21-v2"
+NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2"
 
 
-def _ensure(tag: str, filename: str) -> str:
+def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = ()) -> str:
     if docker.image_exists(tag):
         return tag
-    recipe = files("fbv3.jvm").joinpath(filename).read_text(encoding="utf-8")
+    resources = files("fbv3.jvm")
+    recipe = resources.joinpath(filename).read_text(encoding="utf-8")
+    build_input = recipe
+    if context:
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as archive:
+            for name, content in [("Dockerfile", recipe.encode()), *(
+                    (name, resources.joinpath(name).read_bytes()) for name in context)]:
+                entry = tarfile.TarInfo(name)
+                entry.size, entry.mode = len(content), 0o644
+                archive.addfile(entry, io.BytesIO(content))
+        build_input = stream.getvalue()
     result = subprocess.run(["docker", "build", "--platform", "linux/amd64",
-        *docker.build_resource_args(), "-t", tag, "-"], input=recipe, text=True, check=False,
+        *docker.build_resource_args(), "-t", tag, "-"], input=build_input, text=not context, check=False,
         env={**os.environ, "DOCKER_BUILDKIT": "0"})
     if result.returncode:
         raise ConfigError(f"Java toolchain image {tag} build failed with exit code {result.returncode}")
@@ -29,7 +43,14 @@ def _ensure(tag: str, filename: str) -> str:
 
 
 def ensure_image() -> str:
-    return _ensure(JvmConfig().image, "jazzer.Dockerfile")
+    target = JvmConfig().image
+    if docker.image_exists(target):
+        return target
+    if docker.effective_limits(4096, 2.0)[0] < 4096:
+        raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
+                          "run 'fbv3 --profile standard setup --language jvm' or select an existing compatible jvm.image")
+    _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
+    return _ensure(target, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
 
 
 def ensure_builder_image() -> str:

@@ -1,0 +1,132 @@
+--- a/src/main/native/com/code_intelligence/jazzer/driver/counters_tracker.h
++++ b/src/main/native/com/code_intelligence/jazzer/driver/counters_tracker.h
+@@ -18,6 +18,7 @@
+ #include <stdint.h>
+ 
+ #include <mutex>
++#include <atomic>
+ 
+ namespace jazzer {
+ 
+@@ -35,12 +36,17 @@
+  private:
+   static uint8_t *coverage_counters_;
+   static uint8_t *extra_counters_;
++  static std::atomic<jint> num_coverage_counters_;
+   static std::mutex mutex_;
+ 
+   // Shared helper to register a counter range with libFuzzer.
+   static void RegisterCounterRange(uint8_t *start, uint8_t *end);
+ 
+  public:
++  // Decode only PCs belonging to bytecode coverage, excluding native and
++  // synthetic feedback counters.
++  static bool CoverageId(uintptr_t pc, jint *id);
++
+   // For CoverageMap: initialize coverage counters base address.
+   static void Initialize(JNIEnv &env, jlong counters);
+ 
+--- a/src/main/native/com/code_intelligence/jazzer/driver/counters_tracker.cpp
++++ b/src/main/native/com/code_intelligence/jazzer/driver/counters_tracker.cpp
+@@ -43,7 +43,18 @@
+ 
+ uint8_t *CountersTracker::coverage_counters_ = nullptr;
+ uint8_t *CountersTracker::extra_counters_ = nullptr;
++std::atomic<jint> CountersTracker::num_coverage_counters_{0};
+ std::mutex CountersTracker::mutex_;
++
++bool CountersTracker::CoverageId(uintptr_t pc, jint *id) {
++  uintptr_t base = reinterpret_cast<uintptr_t>(coverage_counters_);
++  if (pc < base || pc - base >= static_cast<uintptr_t>(
++          num_coverage_counters_.load(std::memory_order_acquire))) {
++    return false;
++  }
++  *id = static_cast<jint>(pc - base);
++  return true;
++}
+ 
+ void CountersTracker::RegisterCounterRange(uint8_t *start, uint8_t *end) {
+   if (start >= end) {
+@@ -55,11 +66,11 @@
+   // libFuzzer requires an array containing the instruction addresses associated
+   // with the coverage counters. Since these may be synthetic counters (not
+   // associated with real code), we create PC entries with the flag set to 0 to
+-  // indicate they are not real PCs. The PC value is set to the counter index
+-  // for identification purposes.
++  // indicate they are not real PCs. Counter addresses distinguish expanded
++  // coverage regions from each other and from extra feedback counters.
+   PCTableEntry *pc_entries = new PCTableEntry[num_counters];
+   for (std::size_t i = 0; i < num_counters; ++i) {
+-    pc_entries[i] = {i, 0};
++    pc_entries[i] = {reinterpret_cast<uintptr_t>(start + i), 0};
+   }
+ 
+   std::lock_guard<std::mutex> lock(mutex_);
+@@ -96,6 +107,7 @@
+   }
+   RegisterCounterRange(coverage_counters_ + old_num_counters,
+                        coverage_counters_ + new_num_counters);
++  num_coverage_counters_.store(new_num_counters, std::memory_order_release);
+ }
+ 
+ void CountersTracker::InitializeExtra(JNIEnv &env, jlong counters) {
+@@ -149,13 +161,19 @@
+     JNIEnv *env, jclass) {
+   uintptr_t *covered_pcs;
+   jint num_covered_pcs = __sanitizer_cov_get_observed_pcs(&covered_pcs);
+-  std::vector<jint> covered_edge_ids(covered_pcs,
+-                                     covered_pcs + num_covered_pcs);
++  std::vector<jint> covered_edge_ids;
++  covered_edge_ids.reserve(num_covered_pcs);
++  for (jint i = 0; i < num_covered_pcs; ++i) {
++    jint id;
++    if (::jazzer::CountersTracker::CoverageId(covered_pcs[i], &id)) {
++      covered_edge_ids.push_back(id);
++    }
++  }
+   delete[] covered_pcs;
+ 
+-  jintArray covered_edge_ids_jni = env->NewIntArray(num_covered_pcs);
++  jintArray covered_edge_ids_jni = env->NewIntArray(covered_edge_ids.size());
+   AssertNoException(*env);
+-  env->SetIntArrayRegion(covered_edge_ids_jni, 0, num_covered_pcs,
++  env->SetIntArrayRegion(covered_edge_ids_jni, 0, covered_edge_ids.size(),
+                          covered_edge_ids.data());
+   AssertNoException(*env);
+   return covered_edge_ids_jni;
+--- a/src/main/java/com/code_intelligence/jazzer/runtime/CoverageMap.java
++++ b/src/main/java/com/code_intelligence/jazzer/runtime/CoverageMap.java
+@@ -131,7 +131,7 @@
+   public static Set<Integer> getCoveredIds() {
+     Set<Integer> coveredIds = new HashSet<>();
+     for (int id = 0; id < currentNumCounters; id++) {
+-      if (UNSAFE.getByte(countersAddress + id) > 0) {
++      if (UNSAFE.getByte(countersAddress + id) != 0) {
+         coveredIds.add(id);
+       }
+     }
+--- a/src/main/java/com/code_intelligence/jazzer/driver/FuzzTargetRunner.java
++++ b/src/main/java/com/code_intelligence/jazzer/driver/FuzzTargetRunner.java
+@@ -112,6 +112,7 @@
+   private static final boolean useMutatorFramework;
+   private static final boolean optimizeMergeInner = Opt.mergeInner.get();
+   private static final boolean useHooks = Opt.hooks.get();
++  private static boolean initialExecutionRecorded;
+   private static final boolean emitDedupToken = Opt.dedup.get();
+   private static final long keepGoing = Opt.keepGoing.get();
+   private static final long crossOverFrequency = Opt.mutatorCrossOverFrequency.get();
+@@ -258,6 +259,14 @@
+       }
+     }
+ 
++    // libFuzzer executes an empty initialization input without collecting its
++    // features. Preserve lazily initialized classes and that first execution
++    // before its counters are cleared for the next corpus input.
++    if (useHooks && !initialExecutionRecorded) {
++      CoverageRecorder.updateCoveredIdsWithCoverageMap();
++      initialExecutionRecorded = true;
++    }
++
+     // When using libFuzzer's -merge flag, only the coverage of the current input is relevant, not
+     // whether it is crashing. Since every crash would cause a restart of the process and thus the
+     // JVM, we can optimize this case by not crashing.

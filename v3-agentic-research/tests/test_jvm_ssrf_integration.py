@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from fbv3 import replay
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.reproduction import copy_dependencies
 from fbv3.jvm.runner import run
@@ -20,7 +20,7 @@ from fbv3.source import git_metadata
 from fbv3.triage import prepare_reproducer_bundle, run_reproducer, write_reproducer_sources
 
 pytestmark = pytest.mark.docker
-IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
+IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
 COMMITS = ("cb85bed468e99d34b88d0c81fe20eb3b1615660e", "9397c1cdce7e78ffb3f53267d47c857d54c45d1c")
 DEPS = {"3.11": "4ee380259c068d1dbe9e84ab52186f2acd65de067ec09beff731fca1697fdb16",
         "3.12.0": "d919d904486c037f8d193412da0c92e22a9fa24230b9d67a57855c5c31c7e94e"}

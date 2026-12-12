@@ -175,16 +175,17 @@ def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
 
 def test_doctor_checks_jvm_without_requiring_native_images(monkeypatch, capsys):
     from fbv3.jvm import toolchain
+    from fbv3.config import JvmConfig
     from fbv3.runtime import auth
     from fbv3.sandbox import docker
     monkeypatch.setattr(docker, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, b"29", b""))
     monkeypatch.setattr(docker, "engine_info", lambda: {"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 << 30})
     checked = []
-    monkeypatch.setattr(docker, "image_exists", lambda tag: checked.append(tag) or tag == "fbv3-jazzer:0.30.0")
+    monkeypatch.setattr(docker, "image_exists", lambda tag: checked.append(tag) or tag == JvmConfig().image)
     monkeypatch.setattr(auth, "CHECKS", {})
     monkeypatch.setattr(toolchain, "smoke", lambda tag: "measured " + tag)
     assert cli.main(["doctor", "--language", "jvm", "--smoke", "--no-agent", "--json"]) == 0
-    assert checked == ["fbv3-jazzer:0.30.0"]
+    assert checked == [JvmConfig().image]
     result = json.loads(capsys.readouterr().out)
     assert next(c for c in result["checks"] if c["name"] == "toolchain smoke test")["ok"]
 

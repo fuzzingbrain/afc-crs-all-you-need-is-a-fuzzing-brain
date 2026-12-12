@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.runner import run
 from fbv3.sandbox import docker
@@ -29,7 +29,7 @@ from fbv3.store import Store
 pytestmark = pytest.mark.docker
 VULNERABLE = "3c41873bb623d04f103c4c689c4efd44fa1eb03f"
 FIXED = "d9b27685daa23ec65a055a2fc58c5ed677ee155c"
-IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", "fbv3-jazzer:0.30.0")
+IMAGE = os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image)
 
 
 @pytest.fixture(scope="module")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import Task
+from fbv3.config import JvmConfig, Task
 from fbv3.jvm.evidence import save
 from fbv3.jvm.runner import run
 from fbv3.source import git_metadata
@@ -48,7 +48,7 @@ def _run_project(tmp_path, source, builder, name, recipe, seeds, *, seconds=900)
     task = Task.from_dict({"name": name, "project": name, "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
         "agents": {"max_sessions": 1},
-        "stages": ["integrate", "directed"], "jvm": {"image": "fbv3-jazzer:0.30.0",
+        "stages": ["integrate", "directed"], "jvm": {"image": os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image),
             "build_image": builder, "initial_build": str(build)},
         "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": seconds - 120,
             "build_memory_mb": 4096, "build_cpus": 2}, "limits": {"ws_memory_mb": 768, "ws_cpus": 1},
@@ -210,7 +210,7 @@ javac --release 11 -g -cp "$OUT/project:$OUT/deps/*:$JAZZER_HOME/jazzer_standalo
     root = tmp_path / "junit"
     task = Task.from_dict({"name": "existing-junit", "project": "jazzer", "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "small",
-        "stages": ["integrate", "directed"], "jvm": {"image": "fbv3-jazzer:0.30.0",
+        "stages": ["integrate", "directed"], "jvm": {"image": os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image),
             "build_image": builder, "initial_build": str(build)},
         "integrate": {"allow_network": True, "max_rounds": 1}, "harness": {"review": False},
         "directed": {"mode": "baseline", "duration_seconds": 1, "corpus_dirs": [str(seeds)]},
