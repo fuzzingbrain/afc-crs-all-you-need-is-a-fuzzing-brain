@@ -18,6 +18,7 @@ from fbv3.files import atomic_text, output_space
 from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.project import prompt_inventory
+from fbv3.jvm.priorities import analysis_queue, rank_methods, selected_method as _selected_method
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -37,20 +38,6 @@ class _SessionFailure(RuntimeError):
     def __init__(self, result, detail=""):
         self.result = result
         super().__init__(f"{result.role} session {result.status}: {detail or result.error}")
-
-
-def _selected_method(name, entries):
-    return name in entries or name.partition("(")[0] in entries
-
-
-def rank_methods(methods, entries=()):
-    """Spend analysis time on the selected API and demonstrated runtime reachability."""
-    symbol = lambda name: name.partition("(")[0]
-    owner = lambda name: symbol(name).rsplit(".", 1)[0]
-    selected = set(entries)
-    reached = {owner(item["name"]) for item in methods if item["covered"]}
-    return sorted(methods, key=lambda item: (not _selected_method(item["name"], selected),
-        owner(item["name"]) not in reached, not item["covered"], item["file"], item["line"], item["name"]))
 
 
 def rank_frontier(measured, project, entries=(), graph=None):
@@ -661,7 +648,19 @@ class Campaign:
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
             guidance_tools = ("read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
-        methods = rank_methods(before["methods"], (name for t in self.task.targets for name in (t.function, *t.entries)))
+        entries = list(dict.fromkeys(name for target in self.task.targets for name in (target.function, *target.entries)))
+        from fbv3.jvm.call_trace import load_graph
+        graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx["jvm"].get("call_graph") else None
+        queued = analysis_queue(before["methods"], entries, graph)
+        methods = [item["method"] for item in queued]
+        priorities = {item["method"]["name"]: item["priority"] for item in queued}
+        save(self.root / "results/jvm-analysis-queue.json", {"format": "fbv3-jvm-analysis-queue-v1",
+            "runtime_sha256": runtime_hash, "call_graph_sha256": self.jvm_ctx["jvm"].get("call_graph_sha256", ""),
+            "entries": entries, "methods": [{"rank": rank, "name": item["method"]["name"],
+                "file": self.task.project + "/" + item["method"]["file"], "line": item["method"]["line"],
+                "priority": item["priority"]} for rank, item in enumerate(queued, 1)],
+            "note": "Compiled paths are scheduling candidates. Measured coverage records actual execution."})
+        del queued, graph
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
         completed = {x["function"]["name"] for x in self.exploration["assessments"]}
@@ -713,7 +712,8 @@ class Campaign:
             for method in selected:
                 if not available(MIN_FINDER_SECONDS):
                     break
-                function = {**method, "file": self.task.project + "/" + method["file"],
+                function = {**method, "analysis_priority": priorities[method["name"]],
+                            "file": self.task.project + "/" + method["file"],
                             "start_line": method["line"], "end_line": method["line"]}
                 prompt = ("Analyze this measured JVM method for security-relevant defects: " + json.dumps(function) +
                     ". Read its full implementation and callers under /src/" + self.task.project +

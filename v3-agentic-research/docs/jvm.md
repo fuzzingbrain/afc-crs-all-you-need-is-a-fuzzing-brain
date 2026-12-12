@@ -54,6 +54,9 @@ Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)
 covers Java 8, Okio, coroutines and Closure Compiler's 14,375 measured methods.
+With context guidance enabled, analysis visits the selected API and its measured
+callees before unrelated initialization code. `results/jvm-analysis-queue.json`
+records each method's coverage and compiled-path priority.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 The [instruction-context control](data/jvm-bytecode-context-20261212.json)
