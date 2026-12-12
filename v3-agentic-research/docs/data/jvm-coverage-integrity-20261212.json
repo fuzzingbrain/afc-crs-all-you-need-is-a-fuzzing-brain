@@ -408,6 +408,16 @@
       "skipped": 27,
       "deselected": 78,
       "seconds": 299.73
+    },
+    "compact_builder": {
+      "image": "sha256:3e5635e953c3531fb2320c14459f279d13d996077a6dddc04f78a8604fdd3c7a",
+      "bytes": 1698245859,
+      "previous_builder_bytes": 16450282791,
+      "final_runtime_image_unchanged": true,
+      "release_sha256": "f6626a7da1a84e84e62704a82826620d4142ea80b455ed4a6dc96490ba786cce",
+      "source_and_bazel_cache_removed": true,
+      "build_log": "runs/jvm-controls/jazzer-coverage-fix-v1/compact-image-build.log",
+      "bazel_seconds": 682.653
     }
   }
 }
