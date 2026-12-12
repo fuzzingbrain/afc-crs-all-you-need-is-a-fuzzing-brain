@@ -13,6 +13,7 @@ from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.jvm.evidence import FAULT_V1, digest, fault, fault_format, save
+from fbv3.jvm.resource_verdict import resource_verdict
 
 KINDS = ("crash", "timeout", "oom", "leak", "slow")
 
@@ -26,7 +27,7 @@ def records(campaign):
 
 
 def complete(item, campaign, attempts, target_class="", format=FAULT_V1):
-    if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced")
+    if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced", "resource_limit")
             or not isinstance(item.get("replays"), list) or len(item["replays"]) != attempts):
         return False
     try:
@@ -37,16 +38,22 @@ def complete(item, campaign, attempts, target_class="", format=FAULT_V1):
                    for row in item["replays"])
         if not intact:
             return False
-        observed = []
+        observed, resources = [], []
         for row in item["replays"]:
             output = (campaign / row["path"]).read_text(errors="replace")
             finding = fault(output, target_class, format=format)
             if not finding and failure_reason(output, row["exit_code"]):
                 return False
             observed.append(finding)
+            resources.append(resource_verdict(output) if row["exit_code"] and not finding else "")
         stable = bool(observed[0]) and all(f and f["signature"] == observed[0]["signature"] for f in observed)
+        resource = resources[0] if resources[0] and all(r == resources[0] for r in resources) else ""
+        expected_status = "needs_review" if stable else "resource_limit" if resource else "not_reproduced"
+        if "resource_verdict" not in item and item.get("status") == "not_reproduced":
+            expected_status = "not_reproduced"  # Older reports retained a completed negative replay.
         return (item.get("stable_replay") is stable and item.get("fault") == observed[0]
-                and item["status"] == ("needs_review" if stable else "not_reproduced"))
+                and item["status"] == expected_status
+                and ("resource_verdict" not in item or item["resource_verdict"] == resource))
     except (OSError, KeyError, TypeError, AttributeError):
         return False
 
@@ -122,7 +129,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
         item = {"input": str(art.relative_to(root)), "input_sha256": sha, "stable_replay": False,
             "replays": [], "fault": None, "status": "pending_replay", "reportable": False,
             "blockers": ["independent production reproduction", "security impact", "upstream status"]}
-        faults = []
+        faults, resources = [], []
         for index in range(attempts):
             if not available():
                 break
@@ -140,6 +147,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
                 row["incomplete_reason"] = incomplete
             item["replays"].append(row)
             faults.append(finding)
+            resources.append(resource_verdict(output) if result.returncode and not finding else "")
             if incomplete:
                 break
         item["fault"] = faults[0] if faults else None
@@ -147,7 +155,10 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             raise ConfigError("JVM replay input changed during execution: " + art.name)
         if len(faults) == attempts and not any(row.get("incomplete_reason") for row in item["replays"]):
             item["stable_replay"] = bool(faults[0]) and all(f and f["signature"] == faults[0]["signature"] for f in faults)
-            item["status"] = "needs_review" if item["stable_replay"] else "not_reproduced"
+            resource = resources[0] if resources[0] and all(r == resources[0] for r in resources) else ""
+            if resource:
+                item["resource_verdict"] = resource
+            item["status"] = "needs_review" if item["stable_replay"] else "resource_limit" if resource else "not_reproduced"
         return item
     def register(item):
         if not item["stable_replay"]:

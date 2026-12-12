@@ -39,3 +39,15 @@ def test_unidentified_crash_and_exhausted_corpus_do_not_fabricate_coverage(tmp_p
     excluded = []
     assert exclude_fatal_input(tmp_path, "coverage-before", text, recipe, excluded, "a.log") is None
     assert len(excluded) == 1 and (tmp_path / "corpus/bad").is_file()
+
+
+def test_resource_limit_excludes_only_the_engine_identified_original_input(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "crashes/timeout-abcdef").write_bytes(b"bad")
+    text = "Test unit written to /campaign/crashes/timeout-abcdef\nSUMMARY: libFuzzer: timeout\n"
+    excluded = []
+    assert exclude_fatal_input(tmp_path, "coverage-after", text, {}, excluded, "after.log")
+    assert excluded[0]["resource_verdict"] == "timeout" and excluded[0]["fault"] is None
+    assert (tmp_path / "corpus/bad").read_bytes() == b"bad"
+    assert [p.read_bytes() for p in (tmp_path / "coverage-after-inputs-1").iterdir()] == [b"ordinary input"]
+    assert exclude_fatal_input(tmp_path, "coverage-before", text.replace("timeout-", "oom-"), {}, [], "before.log") is None

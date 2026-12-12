@@ -66,3 +66,21 @@ def test_engine_hint_never_becomes_fault_evidence(tmp_path):
     assert result["pending"] == 0
     assert result["records"][0]["status"] == "not_reproduced"
     assert result["records"][0]["fault"] is None
+
+
+def test_repeated_engine_resource_limit_is_retained_without_crash_promotion(tmp_path):
+    campaign = tmp_path / "campaign"
+    (campaign / "crashes").mkdir(parents=True)
+    (campaign / "crashes/timeout-a").write_bytes(b"input")
+    def execute(args, name, timeout):
+        output = b"SUMMARY: libFuzzer: timeout\n"
+        (campaign / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, 70, output, b"")
+    result = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+                                  attempts=2, timeout_s=30)
+    item = result["records"][0]
+    assert result["pending"] == 0 and result["replayed"] == 1
+    assert item["status"] == "resource_limit" and item["resource_verdict"] == "timeout"
+    assert item["fault"] is None and not item["stable_replay"] and not item["reportable"]
+    item["resource_verdict"] = "out-of-memory"
+    assert not replay_module.complete(item, campaign, 2)

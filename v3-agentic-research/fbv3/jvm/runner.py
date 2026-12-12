@@ -610,6 +610,7 @@ class Campaign:
             (campaign / (label + ".exec")).unlink(missing_ok=True)
             result = self.execute(recipe, build, campaign,
                 ["--coverage_dump=/campaign/" + label + ".exec", "--keep_going=0", "-runs=0",
+                 f"-timeout={self.task.directed.per_input_timeout_s}", f"-rss_limit_mb={self.task.directed.rss_limit_mb}",
                  "--reproducer_path=/campaign/reproducers", "-artifact_prefix=/campaign/crashes/", corpus],
                 logname, 180)
             if not result.returncode and (campaign / (label + ".exec")).is_file():
@@ -1111,9 +1112,10 @@ class Campaign:
                             if p.is_file() and not p.is_symlink():
                                 shutil.copyfile(p, campaign / "corpus" / digest(p))
                     if self.task.parent_run_dir and self.task.jvm.initial_runtime:
-                        for p in (Path(self.task.parent_run_dir) / "shared/fuzz/jvm").glob("*/crashes/crash-*"):
-                            if p.is_file() and not p.is_symlink():
-                                shutil.copyfile(p, campaign / "crashes" / ("crash-" + digest(p)))
+                        from fbv3.jvm.replay import artifacts
+                        for previous in (Path(self.task.parent_run_dir) / "shared/fuzz/jvm").glob("*"):
+                            for sha, p in artifacts(previous).items():
+                                shutil.copyfile(p, campaign / "crashes" / (p.name.split("-", 1)[0] + "-" + sha))
                     if not any((campaign / "corpus").iterdir()):
                         (campaign / "corpus" / "empty").write_bytes(b"")
                         (campaign / "corpus" / "ascii").write_bytes(b"{}")
@@ -1187,7 +1189,8 @@ class Campaign:
                     running = executor.submit(self.execute, recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
                     self.explore(recipe, build, campaign, before, stage_deadline, fuzzing=running)
                     fuzz = running.result()
-            if fuzz.returncode and not any((campaign / "crashes").glob("crash-*")):
+            from fbv3.jvm.replay import artifacts
+            if fuzz.returncode and not artifacts(campaign):
                 raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
             self.publish_progress(after, campaign)
