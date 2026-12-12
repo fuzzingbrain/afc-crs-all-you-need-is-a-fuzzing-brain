@@ -186,6 +186,8 @@ class Ledger:
 
     def rebuild_features(self):
         """Reconstruct the acceleration index only from independently checked XML."""
+        from fbv3.jvm.call_trace import verify_all
+        verify_all(self)
         values = set()
         with sqlite3.connect(self.path) as db:
             seeds = {row[0] for row in db.execute("SELECT hash FROM seeds")}
@@ -318,6 +320,8 @@ class Ledger:
         trials = self.records("trials")
         from fbv3.jvm.mutation_policy import states
         scheduling = states(self.records("mutators"), trials)
+        from fbv3.jvm.call_trace import verify_all
+        counts.update(verify_all(self))
         counts.update(identity=self.identity, attempts=counts["trials"],
             gains=sum(t.get("new_features", 0) > 0 for t in trials),
             mutation_errors=sum(t.get("status") == "failed" for t in trials),

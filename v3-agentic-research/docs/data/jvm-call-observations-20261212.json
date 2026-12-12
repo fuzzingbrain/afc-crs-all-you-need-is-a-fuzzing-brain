@@ -1,0 +1,91 @@
+{
+  "format": "fbv3-jvm-call-observation-control-v1",
+  "evaluation": "Unchanged real json-sanitizer runtime; successful AFTER callsite observations compared with ordinary Java output and independently measured project coverage. This is a component and restoration control, not blind bug discovery.",
+  "helper_sha256": "f104d14a3dd0090293d66f6016d212bfeb97a26aec65b3cfed0edc465e2e8997",
+  "controls": [
+    {
+      "jdk": 8,
+      "result": "runs/jvm-controls/call-trace-jdk8-component-v2/test_real_call_observer_matche0/comparison.json",
+      "result_sha256": "9cb2b3ff9c7d3a53d2c1dcdaf27cc9f70ca79579e1e544d1402b16dfd2d970f4",
+      "image": "sha256:2dac69912423e40f9a85521d7436bfd1e1549e5b45fd6b1f90a3d11c20ac0fb4",
+      "runtime_sha256": "dbdceb21001b41b08b0e0f65cd92e511587af2d4d94c4b1c157a58c46a0b4c6b",
+      "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
+      "events": 4,
+      "observed_methods": [
+        "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+        "com.google.json.JsonSanitizer.sanitizeString(II)V"
+      ],
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 118,
+          "total": 558
+        },
+        "BRANCH": {
+          "covered": 87,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 680,
+          "total": 2728
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 21,
+      "result": "runs/jvm-controls/call-trace-jdk21-component-v1/test_real_call_observer_matche0/comparison.json",
+      "result_sha256": "36c0e18e44dcf6c4eedbef5ee9b1e04f48605d083a59b95f838e8cd005e18c31",
+      "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+      "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
+      "events": 4,
+      "observed_methods": [
+        "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+        "com.google.json.JsonSanitizer.sanitizeString(II)V"
+      ],
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 119,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 87,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 640,
+          "total": 2666
+        }
+      },
+      "project_coverage_identical": true
+    }
+  ],
+  "ledger": {
+    "result": "runs/jvm-controls/call-trace-ledger-v2/test_real_call_observation_is_0/result.json",
+    "result_sha256": "82f10890b6d772d9446c5fcb13a6ac53c6f6ef9a93185fd155d1920ed259ddd5",
+    "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "first_trace_id": "ca40af624f14066154beb786b13cf0faeec843c8ce8f74ec254de5eb6e22e9c6",
+    "verified_reuse": true,
+    "restored": {
+      "call_observations": 2,
+      "available_call_observations": 2
+    },
+    "cache_reused": true,
+    "changed_raw_trace_rejected": true,
+    "changed_call_graph_rejected": true
+  },
+  "limitations": [
+    "Only normal returns of selected declared callsites are observed.",
+    "Virtual dispatch, exception paths, source predicate truth and unobserved calls need their own evidence.",
+    "At most eight selected methods, 128 return events, 16 arguments and 24 stack frames per event. String/array contents are bounded; exact retained bytes and truncation markers remain in the witness."
+  ]
+}

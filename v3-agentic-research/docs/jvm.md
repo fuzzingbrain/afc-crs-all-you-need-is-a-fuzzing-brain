@@ -39,6 +39,13 @@ condition queue records the measured parent-to-child transition. Each new edge
 also includes a bounded original instruction window with operands and available
 local-variable names, helping distinguish comparisons on the same line. Source-level
 true/false polarity and call order remain unproven.
+`trace_jvm_calls(seed_sha256, methods)` observes normal returns of selected
+compiled methods on a measured input. It retains bounded actual arguments,
+return values, receiver types and caller stacks. Verified observations are
+reused by default; `refresh=true` repeats execution. The
+[Java 8/21 control](data/jvm-call-observations-20261212.json) compares real API
+output and project coverage with ordinary Java, and checks portable restoration
+and changed-evidence rejection. Missing calls and exceptional paths remain unproven.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 The [instruction-context control](data/jvm-bytecode-context-20261212.json)

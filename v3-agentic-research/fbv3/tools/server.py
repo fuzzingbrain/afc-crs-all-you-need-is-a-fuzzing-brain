@@ -1739,6 +1739,20 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") 
 
 
 @recorded
+def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False) -> dict:
+    """Observe normal returns of one to eight exact compiled JVM methods.
+
+    Select descriptors from query_call_graph and a measured seed hash from
+    jvm_probe or read_seed_cov. The retained witness contains bounded actual
+    arguments, return values, receiver types and caller stacks. Unobserved
+    calls and exceptional exits remain unproven. Verified observations are
+    reused unless refresh is true.
+    """
+    from fbv3.jvm.call_trace import execute
+    return execute(CTX, seed_sha256, methods, _tool_timeout(180), refresh=refresh)
+
+
+@recorded
 def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: str,
                           citations: list[str], remaining: str = "") -> dict:
     """Finish a source-cited JVM method assessment; complete requires no remaining work."""
@@ -1763,7 +1777,7 @@ TOOLS = {f.__name__: f for f in (
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_review, jvm_probe, submit_jvm_assessment)}
+    submit_jvm_build, submit_jvm_review, jvm_probe, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

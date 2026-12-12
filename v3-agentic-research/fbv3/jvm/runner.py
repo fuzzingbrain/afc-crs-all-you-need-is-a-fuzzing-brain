@@ -552,7 +552,7 @@ class Campaign:
             guidance.initialize(runtime, self.task.parent_run_dir or None)
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
-            guidance_tools = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
+            guidance_tools = ("read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
         methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
@@ -665,7 +665,7 @@ class Campaign:
             return False
         try:
             self.session("breaker", task_prompt(queue, item, ledger.get("contexts", item["root_context_id"])),
-                ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator",
+                ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator",
                  "guidance_status", "submit_report", *prompts.CONDITION_TOOLS), "condition/" + item["id"][:12],
                 ctx={"condition_task_id": item["id"], "condition_lease_token": item["lease_token"]},
                 deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s), min_runtime=15)
@@ -690,7 +690,8 @@ class Campaign:
             "Start with guidance_status and finish or repair useful saved contexts and scripts. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
             "and query_call_graph to follow compiled callers or callees with exact method descriptors. "
-            "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
+            "Use trace_jvm_calls(seed_sha256,methods) when actual arguments or a successful callsite return "
+            "would resolve a dataflow question. Then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
             "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "
             "and queue_condition for a blocker that requires a called function, using its exact indexed method. "
             "and repair failed scripts. Query read_seed_cov(target=file:line) for exact measured JVM bytecode edges; "
@@ -700,7 +701,7 @@ class Campaign:
             "Source predicate polarity and path ordering remain unproven. "
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
             ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
-            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
+            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
     def replay(self, recipe, build, campaign):
