@@ -177,3 +177,38 @@ def test_actual_netty_varargs_analysis_is_resolved_from_unchanged_bytecode(tmp_p
     receipt = prove({**cfg, "required_processing_chain": canonical})
     assert receipt["complete"]
     save(tmp_path / "control.json", {"resolutions": resolutions, "receipt": receipt})
+
+
+@pytest.mark.docker
+def test_actual_model_generated_netty_pipeline_has_complete_bound_probe_evidence(tmp_path):
+    from fbv3.jvm.evidence import bundle_manifest
+    from fbv3.provenance import source_fingerprint
+    location = os.environ.get("FBV3_TEST_JVM_CHAIN_ANALYSIS_RUN")
+    if not location:
+        pytest.skip("set the actual Netty processing-chain model run")
+    root = Path(location).resolve()
+    source = json.loads((root / "results/source.json").read_text())
+    assert source["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not source["source_dirty"]
+    analysis = json.loads((root / "results/program/analysis.json").read_text())["analysis"]
+    build, campaign = root / "builds/4", root / "shared/fuzz/jvm/4"
+    runtime = json.loads((build / "runtime.json").read_text())
+    assert runtime["files"] == bundle_manifest(build / "out")
+    runtime["source_sha256"] = source_fingerprint(root / "source")
+    runtime_sha = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    initial = json.loads((build / "processing-chain-initial.json").read_text())
+    assert initial["runtime_sha256"] == runtime_sha
+    assert initial["execution_sha256"] == digest(campaign / "coverage-before.exec")
+    measured = json.loads((campaign / "coverage-before.json").read_text())
+    targets = [Target(function="io.netty.handler.codec.http.HttpServerCodec.<init>()V")]
+    original = requirements(analysis, targets)
+    assert len(original) == 10
+    canonical, resolutions = resolve(original, measured, targets, "netty")
+    cfg = {"image": runtime["image"], "campaign": str(campaign), "runtime_sha256": runtime_sha,
+        "processing_chain_initial": {"path": str(campaign / "coverage-before.xml"), **initial}}
+    rejected = prove({**cfg, "required_processing_chain": original})
+    assert [c["requirement"]["method"] for c in rejected["checks"] if c["status"] != "covered"] == [
+        "io.netty.channel.embedded.EmbeddedChannel.writeInbound(Ljava/lang/Object;[Ljava/lang/Object;)Z"]
+    accepted = prove({**cfg, "required_processing_chain": canonical})
+    assert accepted["complete"] and any(c["evidence"]["kind"] == "input_probe" for c in accepted["checks"])
+    save(tmp_path / "control.json", {"source_commit": source["source_commit"], "resolutions": resolutions,
+                                    "original": rejected, "resolved": accepted})

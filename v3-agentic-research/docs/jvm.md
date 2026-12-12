@@ -98,6 +98,8 @@ cited source file. Explicit target descriptors and ambiguous overloads stay fixe
 `processing-chain-resolution.json` records every correction or unresolved match.
 The [Netty processing-chain control](data/jvm-processing-chain-20261212.json)
 rejects the actual incomplete blind-run pipeline and accepts the measured full pipeline.
+The [model-generated Netty control](data/jvm-netty-compatibility-20261212.json)
+also verifies all ten selected steps using the original Qwen harness and input probes.
 The [real receiver control](data/jvm-entry-setup-20261212.json) accepts SnakeYAML's
 default loader and rejects the previously generated `SafeConstructor` substitution.
 Exact target descriptors prioritize the requested overload. Bounded compiled
@@ -335,6 +337,8 @@ The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
 eight real library versions and repeats the Commons Text defect/fix replay.
 The [compiled-type control](data/jvm-resolved-exceptions-20261212.json) also checks
 package-name collisions and named Java module continuation.
+The [Netty compatibility control](data/jvm-netty-compatibility-20261212.json)
+recovers a real prose-only public exception contract and rejects negated claims.
 Catch-and-rethrow adapters are accepted when javac proves every normal path
 propagates the caught failure or its actual cause. The
 [reflection and Spring control](data/jvm-exception-flow-20261212.json) preserves
