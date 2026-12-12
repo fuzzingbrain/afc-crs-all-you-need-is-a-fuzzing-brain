@@ -1,0 +1,93 @@
+{
+  "format": "fbv3-jvm-resource-restart-control-v1",
+  "evaluation": "The unchanged Lucene runtime first receives the exact timeout input found by the original ordinary fuzzing run. FBv3 keeps the original bytes, continues with a filtered execution corpus, records every actual engine exit, and synchronizes newly generated inputs back. This is a workflow regression; resource limits are not confirmed vulnerabilities.",
+  "validation": "1 passed in 47.21s",
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+  "input_sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb",
+  "exit_code": 70,
+  "receipt": {
+    "format": "fbv3-jvm-fuzzer-segments-v1",
+    "configured_max_len": 0,
+    "segments": [
+      {
+        "log": "fuzzer-part-1.log",
+        "log_sha256": "0dff263bd8a478e581986b8adaa00feb2f8fb484c8560e98cf07b3afea7c8943",
+        "exit_code": 70,
+        "input_limit": 4096,
+        "largest_observed_input": 25,
+        "duration_limit_seconds": 44,
+        "dedup_tokens": 0,
+        "restart_reason": "fatal resource input",
+        "resource_verdict": "timeout",
+        "input_sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb",
+        "artifact": "crashes/timeout-32eb572eb30cbaeaf922a88fde89b472b6d17e21"
+      },
+      {
+        "log": "fuzzer-part-2.log",
+        "log_sha256": "c55148f93ccfdcc7b2fd5e0e6dc7e1e29fedf02c28bdd0624384f8671fbf6b38",
+        "exit_code": 70,
+        "input_limit": 4096,
+        "largest_observed_input": 25,
+        "duration_limit_seconds": 36,
+        "dedup_tokens": 0,
+        "restart_reason": "fatal resource input",
+        "resource_verdict": "timeout",
+        "input_sha256": "4c48b37932440aa63f5b31843cd9c87aa3de060b399388f79034d254216375ed",
+        "artifact": "crashes/timeout-a5bcb15b3a6c51cc6ad42b64ad20f694294fd30a"
+      },
+      {
+        "log": "fuzzer-part-3.log",
+        "log_sha256": "235fde885dc249c9b4682c0e548f904133454101e2f15f62c4217d9d2128d715",
+        "exit_code": 70,
+        "input_limit": 4096,
+        "largest_observed_input": 25,
+        "duration_limit_seconds": 22,
+        "dedup_tokens": 0,
+        "restart_reason": "fatal resource input",
+        "resource_verdict": "timeout",
+        "input_sha256": "b4edb6b4ad73b52ab05c6c76ba0b52e9b26df5601b4bd3268f5cf14699b1c8ed",
+        "artifact": "crashes/timeout-86a0ddf2c5075df80e9c22891e9b6bf4bc5d2b8d"
+      },
+      {
+        "log": "fuzzer-part-4.log",
+        "log_sha256": "97a1d53ab6c9cbbf33410b76a04f14ee4f9a2f8dc997f3aa2ada8fb179ba4c41",
+        "exit_code": 70,
+        "input_limit": 4096,
+        "largest_observed_input": 25,
+        "duration_limit_seconds": 12,
+        "dedup_tokens": 0,
+        "restart_reason": "",
+        "resource_verdict": "timeout",
+        "input_sha256": "c1e2e6aaddb9985ef16c7c06c826dcb4c74086dd4ea7f8114e4096e831a72c20",
+        "artifact": "crashes/timeout-575494885de050aaeeb73386b6da8ad3a3753863"
+      }
+    ]
+  },
+  "retained_corpus_inputs": 612,
+  "fork_mode_experiment": {
+    "evaluation": "A bounded Jazzer fork=1 control also continued, but its coordinator log omitted the initial child timeout diagnostics. The production supervisor keeps per-execution logs instead.",
+    "image": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+    "original_input_sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb",
+    "exit_code": 0,
+    "artifacts": [
+      {
+        "name": "timeout-32eb572eb30cbaeaf922a88fde89b472b6d17e21",
+        "sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb"
+      }
+    ],
+    "log_sha256": "1341628ff6fa176c88732fb27c95fd27ae3c2c404719d98324510d130d184d59"
+  }
+}

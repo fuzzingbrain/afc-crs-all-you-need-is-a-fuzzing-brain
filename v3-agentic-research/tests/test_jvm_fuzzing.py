@@ -1,4 +1,5 @@
 import json
+import hashlib
 import subprocess
 import time
 
@@ -41,3 +42,65 @@ def test_later_seed_restarts_only_owned_execution_and_keeps_dedup_tokens(tmp_pat
     receipt = json.loads((tmp_path / "fuzzer-segments.json").read_text())
     assert [item["exit_code"] for item in receipt["segments"]] == [124, 0]
     assert (tmp_path / "fuzzer.log").read_bytes().endswith(b"completed second execution\n")
+
+
+def test_resource_restart_keeps_the_original_seed_and_does_not_loop_on_it(tmp_path):
+    (tmp_path / "corpus").mkdir()
+    (tmp_path / "crashes").mkdir()
+    (tmp_path / "corpus/good").write_bytes(b"abc")
+    (tmp_path / "corpus/fatal").write_bytes(b"fatal")
+    artifact = tmp_path / "crashes/timeout-abc"
+    artifact.write_bytes(b"fatal")
+    calls = []
+    def execute(args, name, timeout, stopped):
+        calls.append(args)
+        if len(calls) == 2:
+            assert "/campaign/fuzzer-inputs" in args
+            assert {p.read_bytes() for p in (tmp_path / "fuzzer-inputs").iterdir()} == {b"abc"}
+            (tmp_path / "fuzzer-inputs/discovered").write_bytes(b"new")
+        output = b"Test unit written to /campaign/crashes/timeout-abc\nSUMMARY: libFuzzer: timeout\n"
+        (tmp_path / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, 70, output, b"")
+    events = []
+    result = run(tmp_path, execute, ["/campaign/corpus"], duration=60,
+                 configured_max_len=0, max_crashes=20, on_resource=lambda **value: events.append(value))
+    assert result.returncode == 70 and len(calls) == 2 and len(events) == 1
+    assert (tmp_path / "corpus/fatal").read_bytes() == b"fatal"
+    assert b"new" in [p.read_bytes() for p in (tmp_path / "corpus").iterdir()]
+    receipt = json.loads((tmp_path / "fuzzer-segments.json").read_text())
+    assert receipt["segments"][0]["restart_reason"] == "fatal resource input"
+    assert receipt["segments"][0]["input_sha256"] == hashlib.sha256(b"fatal").hexdigest()
+    assert receipt["segments"][1]["restart_reason"] == ""
+
+
+def test_resource_restarts_share_the_distinct_failure_limit(tmp_path):
+    (tmp_path / "corpus").mkdir()
+    (tmp_path / "corpus/ordinary").write_bytes(b"abc")
+    (tmp_path / "crashes").mkdir()
+    calls = []
+    def execute(args, name, timeout, stopped):
+        calls.append(args)
+        (tmp_path / "crashes" / ("timeout-" + str(len(calls)))).write_bytes(str(len(calls)).encode())
+        output = f"Test unit written to /campaign/crashes/timeout-{len(calls)}\nSUMMARY: libFuzzer: timeout\n".encode()
+        (tmp_path / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, 70, output, b"")
+    run(tmp_path, execute, ["--keep_going=2", "/campaign/corpus"], duration=60,
+        configured_max_len=0, max_crashes=2)
+    assert len(calls) == 2
+    assert "--keep_going=2" in calls[0] and "--keep_going=1" in calls[1]
+
+
+@pytest.mark.parametrize("code,output", [(125, b"SUMMARY: libFuzzer: timeout\n"),
+    (70, b"SUMMARY: libFuzzer: timeout\n"), (137, b"Test unit written to /campaign/crashes/timeout-abc\nSUMMARY: libFuzzer: timeout\n")])
+def test_unidentified_or_interrupted_execution_does_not_restart(tmp_path, code, output):
+    (tmp_path / "corpus").mkdir()
+    (tmp_path / "crashes").mkdir()
+    (tmp_path / "crashes/timeout-abc").write_bytes(b"old")
+    calls = []
+    def execute(args, name, timeout, stopped):
+        calls.append(args)
+        (tmp_path / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, code, output, b"")
+    assert run(tmp_path, execute, ["/campaign/corpus"], duration=60,
+               configured_max_len=0, max_crashes=20).returncode == code
+    assert len(calls) == 1 and not (tmp_path / "fuzzer-inputs").exists()

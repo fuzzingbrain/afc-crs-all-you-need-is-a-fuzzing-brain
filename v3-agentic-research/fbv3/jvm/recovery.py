@@ -72,6 +72,12 @@ def retain_inputs(root: Path, campaign: Path):
 
 def publish_campaign(root: Path, campaign: Path):
     """Exportable logs and raw inputs do not depend on successful triage."""
+    filtered = campaign / "fuzzer-inputs"
+    _inside(root, filtered)
+    if filtered.is_dir():
+        from fbv3.fuzz.corpus import import_directories
+        _inside(root, campaign / "corpus")
+        import_directories([filtered], campaign / "corpus")
     for pattern in ("coverage-*", "fuzzer*.log", "fuzzer-segments.json", "findings.json", "replay-*.log"):
         for path in campaign.glob(pattern):
             if path.is_file() and not path.is_symlink():

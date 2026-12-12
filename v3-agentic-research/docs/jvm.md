@@ -38,6 +38,12 @@ inputs require it. Controlled restarts retain each execution log and Jazzer
 deduplication token; `fuzzer-segments.json` records the actual limits and exits.
 The [real large-input control](data/jvm-input-limits-20261212.json) verifies the
 complete late-arriving seed against unchanged JsonSanitizer bytecode.
+An engine-identified timeout or memory-limit input is retained and excluded from
+a separate, synchronized execution corpus. Restarts remain bounded by the same
+deadline and `jvm.max_crashes`; a repeated fatal input stops that retry path.
+Unfinished runs also preserve inputs generated in this separate corpus. The
+[real Lucene control](data/jvm-resource-restarts-20261212.json) records four
+actual engine executions and 612 retained corpus inputs.
 The validated toolchain also exposes exact outgoing bytecode
 edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive

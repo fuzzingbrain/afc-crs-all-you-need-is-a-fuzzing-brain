@@ -1191,7 +1191,8 @@ class Campaign:
                     recipe, build, campaign, args, name, timeout, stopped=stopped), fuzz_args,
                     duration=duration, configured_max_len=self.task.directed.libfuzzer_max_len,
                     max_crashes=self.task.jvm.max_crashes, stopped=self.pool.stopped,
-                    on_event=lambda **fields: self.store.emit("jvm_fuzzer_input_limit_increased", **fields))
+                    on_event=lambda **fields: self.store.emit("jvm_fuzzer_input_limit_increased", **fields),
+                    on_resource=lambda **fields: self.store.emit("jvm_fuzzer_resource_restart", **fields))
             if self.task.directed.mode == "baseline":
                 fuzz = fuzz_engine()
             else:

@@ -1,6 +1,7 @@
 """Replay a timeout discovered by ordinary fuzzing of unchanged Lucene."""
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from fbv3.config import Task
 from fbv3.jvm.evidence import bundle_manifest, digest, save
 from fbv3.jvm.runner import run
 from fbv3.store import Store
+from fbv3.sandbox import docker
 
 pytestmark = pytest.mark.docker
 
@@ -58,3 +60,44 @@ def test_real_lucene_timeout_preserves_coverage_and_completes_collection(tmp_pat
     save(tmp_path / "control.json", {"source": metadata, "runtime": runtime["image"],
         "input_sha256": sha, "finding": item, "status": result["status"],
         "coverage_before": measured["before"]["counters"], "coverage_after": measured["after"]["counters"]})
+
+
+def test_real_lucene_resource_input_does_not_end_the_fuzzing_window(tmp_path):
+    from fbv3.jvm.fuzzing import run as run_fuzzer
+    selected = os.environ.get("FBV3_TEST_JVM_TIMEOUT_RUN")
+    if not selected:
+        pytest.skip("set the original Lucene timeout run")
+    previous = Path(selected).resolve()
+    metadata = json.loads((previous / "results/source.json").read_text())
+    assert metadata["source_commit"] == "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128" and not metadata["source_dirty"]
+    runtime = json.loads((previous / "lg/jvm/jvm-runtime.json").read_text())
+    build = previous / "lg/jvm/out/address"
+    assert bundle_manifest(build) == runtime["files"]
+    original = next((previous / "shared/fuzz/jvm").glob("*/crashes/timeout-*"))
+    sha = digest(original)
+    for part in ("corpus", "crashes", "reproducers"):
+        (tmp_path / part).mkdir()
+    (tmp_path / "corpus/ordinary").write_bytes(b"abc")
+    (tmp_path / "corpus/discovered-timeout").write_bytes(original.read_bytes())
+    def execute(args, name, timeout, stopped):
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            *docker.resource_args(2048, 1, 256), "--user", docker.uid_gid(), "-w", "/campaign",
+            *docker.bind_mount(build, "/out", "ro"), *docker.bind_mount(tmp_path, "/campaign"),
+            "--entrypoint", "/out/fbv3-jvm", runtime["image"], *args], timeout=timeout, stopped=stopped)
+        (tmp_path / name).write_bytes(result.stdout + result.stderr)
+        return result
+    result = run_fuzzer(tmp_path, execute, ["--keep_going=10", "--reproducer_path=/campaign/reproducers",
+        "-reload=1", "-timeout=3", "-rss_limit_mb=1024", "-artifact_prefix=/campaign/crashes/", "/campaign/corpus"],
+        duration=45, configured_max_len=0, max_crashes=10)
+    receipt = json.loads((tmp_path / "fuzzer-segments.json").read_text())
+    assert len(receipt["segments"]) >= 2
+    first = receipt["segments"][0]
+    assert first["resource_verdict"] == "timeout" and first["input_sha256"] == sha
+    assert first["restart_reason"] == "fatal resource input"
+    later = "\n".join((tmp_path / row["log"]).read_text(errors="replace") for row in receipt["segments"][1:])
+    assert re.search(r"#\d+\s+(?:NEW|REDUCE|DONE)\s+cov:", later), later[-2500:]
+    assert digest(tmp_path / "corpus/discovered-timeout") == sha
+    assert digest(tmp_path / first["artifact"]) == sha and bundle_manifest(build) == runtime["files"]
+    save(tmp_path / "control.json", {"source": metadata, "runtime": runtime["image"],
+        "input_sha256": sha, "exit_code": result.returncode, "receipt": receipt,
+        "retained_corpus_inputs": sum(p.is_file() for p in (tmp_path / "corpus").iterdir())})
