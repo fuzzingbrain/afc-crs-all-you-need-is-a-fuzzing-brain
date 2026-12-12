@@ -398,5 +398,114 @@
     "clean_javac_and_guidance": "2 passed, 1 deselected in 30.79s",
     "clean_ordinary": "1866 passed, 27 skipped, 101 deselected in 212.89s",
     "revision": "1fd5dd02edfa082da8ac6e5a33a0f2581469b640"
+  },
+  "package_v2": {
+    "code_revision": "56d2abbf97f84d50bed490c9159eb9f6a900ec75",
+    "change": "Use Java identifier categories, remove identifier-ignorable characters, and recognize CR line endings. Saved package-v1 and path-v1 behavior is preserved.",
+    "specification": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.8",
+    "javac_control": {
+      "path": "runs/jvm-controls/java-package-lexical-v1/result.json",
+      "sha256": "5b130156dad9640deeff457fc12251db04a3a686c84dfe5406f038f95e5cc865",
+      "results": {
+        "Carriage": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "real/cr/Carriage.class"
+          ]
+        },
+        "Connector": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "p/‿x/Connector.class"
+          ]
+        },
+        "Control": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "p/ab/Control.class"
+          ]
+        },
+        "Currency": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "p/€/Currency.class"
+          ]
+        },
+        "EscapedCarriage": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "real/escaped/EscapedCarriage.class"
+          ]
+        },
+        "Format": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "p/ab/Format.class"
+          ]
+        },
+        "Keyword": {
+          "exit_code": 0,
+          "stderr": "",
+          "classes": [
+            "real/keyword/Keyword.class"
+          ]
+        }
+      },
+      "original_package_v1_results": {
+        "Currency": null,
+        "Connector": null,
+        "Format": null,
+        "Control": null,
+        "Carriage": "",
+        "EscapedCarriage": "",
+        "Keyword": ""
+      }
+    },
+    "existing_layout_compatibility": [
+      {
+        "project": "ant",
+        "identical": true,
+        "coverage_sha256": "6068b0ac4c81356ae6726b48359299f2766649cc07094571392b09e92892484b",
+        "original_v1_seconds": 0.269724,
+        "retained_v1_seconds": 0.171347,
+        "current_v2_seconds": 0.187929
+      },
+      {
+        "project": "closure",
+        "identical": true,
+        "coverage_sha256": "f87b1f433b4f8e720fcca7a7f57e340be7cceba6d7f22fd7364d59547163dc69",
+        "original_v1_seconds": 0.213139,
+        "retained_v1_seconds": 0.149251,
+        "current_v2_seconds": 0.180321
+      },
+      {
+        "project": "okio",
+        "identical": true,
+        "coverage_sha256": "93f11ba92621174891d7c3e2951e3fef0ebca6908966ba2b1181bbf19f4b5992",
+        "original_v1_seconds": 0.043481,
+        "retained_v1_seconds": 0.00819,
+        "current_v2_seconds": 0.007928
+      },
+      {
+        "project": "coroutines",
+        "identical": true,
+        "coverage_sha256": "d3cc7d3a8950ef0b99e642162241c4ea1d9939e8ed3d5175f100da27f8d07256",
+        "original_v1_seconds": 0.03814,
+        "retained_v1_seconds": 0.025409,
+        "current_v2_seconds": 0.033099
+      }
+    ],
+    "regression": {
+      "clean_real": "7 passed, 1 deselected in 62.49s",
+      "clean_real_log": "runs/jvm-controls/package-v2-56d2abb-real.log",
+      "clean_ordinary": "1876 passed, 27 skipped, 106 deselected in 213.10s",
+      "clean_ordinary_log": "runs/jvm-controls/package-v2-56d2abb-ordinary.log"
+    }
   }
 }
