@@ -104,6 +104,26 @@ def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeyp
     assert len(coverage["lines"]["Parser.java"]) == 200
 
 
+def test_jvm_context_rejects_an_already_taken_exact_edge(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fbv3.jvm import guidance
+    source = tmp_path / "src/project/Parser.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("// source\n")
+    goal, stored, observed = {"kind": "jvm_bytecode", "edge_id": "a" * 64}, [], {"taken": True}
+    ledger = SimpleNamespace(get=lambda *_: {"coverage": {"lines": {}}},
+        branch_observation=lambda *_: {**observed, "goal": goal},
+        put=lambda _, body: stored.append(body) or "context")
+    monkeypatch.setattr(guidance, "Ledger", lambda _: SimpleNamespace(require=lambda: ledger))
+    server = SimpleNamespace(CTX={"ws_root": str(tmp_path), "jvm": {"project": "project"}}, _ws_root=lambda: tmp_path)
+    args = (server, "project/Parser.java:1", "condition", "description", "b" * 64, [], ["project/Parser.java:1"], "key_condition")
+    with pytest.raises(ValueError, match="already taken"):
+        guidance.submit_context(*args, branch_goal=goal)
+    assert stored == []
+    observed["taken"] = False
+    assert guidance.submit_context(*args, branch_goal=goal)["context_id"] == "context"
+
+
 def test_jvm_recipe_names_the_generated_entry_class():
     value = recipe()
     value["target_class"] = "org.example.Parser"

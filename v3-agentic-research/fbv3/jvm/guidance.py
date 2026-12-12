@@ -413,6 +413,8 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
     observed = None
     if branch_goal is not None:
         observed = ledger.branch_observation(seed_sha256, body["location"], branch_goal)
+        if observed["taken"]:
+            raise ValueError("the selected JVM edge is already taken by this seed; choose an untaken edge or a different measured seed")
         body["branch_goal"] = observed["goal"]
     identifier = ledger.put("contexts", body)
     return {"ok": True, "context_id": identifier, "target_line_reached": hit(seed["coverage"], body["location"]),
