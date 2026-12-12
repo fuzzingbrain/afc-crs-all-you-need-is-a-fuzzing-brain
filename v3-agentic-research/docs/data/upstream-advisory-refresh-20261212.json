@@ -1,0 +1,33 @@
+{
+  "format": "fbv3-public-advisory-refresh-acceptance-v1",
+  "classification": "actual saved Commons Compress API response and actual recorded rate-limit failure; no live API success or new vulnerability claim",
+  "before_revision": "c580020",
+  "frozen_revision": "bb6e5f8",
+  "wheel_sha256": "0763059ebbea4e8a044124537a0a6439f6b3b074d11fa6bf714ad99f3b1e18d8",
+  "source_cache_sha256": "b30ea796d8fc700b2569f754e1a32f8a57097fc98f5878bfe96e221793403ab3",
+  "saved_response_sha256": "5d55dcabb10fa8a4c6ae3a73f2922acada13ea413b2a8c06a404a683f0252dbb",
+  "original_fetch_error": "GitHub core API rate limit; retry after 2026-12-12 18:41:17 UTC. GH_TOKEN or GITHUB_TOKEN can provide authenticated API limits.",
+  "before_candidates": 0,
+  "after_candidates": 5,
+  "retained_cve_ids": [
+    "CVE-2021-35515",
+    "CVE-2021-35516",
+    "CVE-2021-35517",
+    "CVE-2021-36090",
+    "CVE-2024-25710"
+  ],
+  "lookup_completed_before": false,
+  "lookup_completed_after": false,
+  "source_cache_unchanged": true,
+  "controls": {
+    "before": {
+      "path": "runs/jvm-controls/commons-advisory-refresh-before.json",
+      "sha256": "e1bac732cef614b63b140c4955ccaf68954664c68b71631ccb744b93b90e1de4"
+    },
+    "after": {
+      "path": "runs/jvm-controls/commons-advisory-refresh-after.json",
+      "sha256": "12af2c24c1d568b8d02899cb108703684cae78cd479bc51478f3b57071cbd225"
+    }
+  },
+  "tests": "95 upstream advisory and policy tests passed"
+}

@@ -143,6 +143,12 @@ hash receipt. If a triager later omits an already matched production reproductio
 ID, `submit_triage` identifies the saved IDs and requests a corrected submission.
 The [actual Commons Compress submission replay](data/triage-reproduction-id-20261212.json)
 checks that the omission is caught within the session and the explicit ID is accepted.
+When an upstream advisory refresh fails, a matching intact cached response is
+revalidated against the current package and repository. Its candidates remain
+available, with the original response hash, fetch time and refresh error;
+the failed refresh still blocks a completed upstream lookup. The
+[real Commons Compress rate-limit control](data/upstream-advisory-refresh-20261212.json)
+retains five prior advisories instead of dropping them, without modifying the cache.
 If an interrupted retriage hid an older successful reproduction, the next
 triager can recover its independently reviewed bundle through at most 32 finding
 revisions. The input, source archive, complete bundle hash, and original review
