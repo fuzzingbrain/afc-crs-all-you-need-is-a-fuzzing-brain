@@ -377,5 +377,36 @@
         "after": 84
       }
     }
+  },
+  "ordinary_tests": "c236225:1996 passed,32 skipped,172 deselected in214.67s",
+  "toolbox": {
+    "source": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "8ff07b3e8cfad8af7210c89874c2b6b15b508ea3db546225d12c7098874980bd",
+      "code_revision": "c236225087154ee1c42f5566897231d8fe546db9",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "installed": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "8ff07b3e8cfad8af7210c89874c2b6b15b508ea3db546225d12c7098874980bd",
+      "python": "3.11.2",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.7",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "image": "fbv3-toolbox:review-c236225",
+    "image_id": "sha256:4e8bc8604e89c67dee9ee0c7c22f50a36e87dcd09878f96bdfb5ea0528c4567b"
   }
 }
