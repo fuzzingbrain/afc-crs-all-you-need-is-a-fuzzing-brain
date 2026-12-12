@@ -1,0 +1,127 @@
+--- a/src/main/java/com/code_intelligence/jazzer/instrumentor/HookMethodVisitor.kt
++++ b/src/main/java/com/code_intelligence/jazzer/instrumentor/HookMethodVisitor.kt
+@@ -17,7 +17,6 @@
+ package com.code_intelligence.jazzer.instrumentor
+ 
+ import com.code_intelligence.jazzer.api.HookType
+-import com.code_intelligence.jazzer.utils.Log
+ import org.objectweb.asm.Handle
+ import org.objectweb.asm.Label
+ import org.objectweb.asm.MethodVisitor
+@@ -25,7 +24,6 @@
+ import org.objectweb.asm.Type
+ import org.objectweb.asm.commons.AnalyzerAdapter
+ import org.objectweb.asm.commons.LocalVariablesSorter
+-import java.util.concurrent.atomic.AtomicBoolean
+ 
+ internal fun makeHookMethodVisitor(
+     owner: String,
+@@ -83,10 +81,6 @@
+             methodVisitor
+         },
+     ) {
+-    companion object {
+-        private val showUnsupportedHookWarning = AtomicBoolean(true)
+-    }
+-
+     val lvs =
+         object : LocalVariablesSorter(Instrumentor.ASM_API_VERSION, access, descriptor, this) {
+             override fun updateNewLocals(newLocals: Array<Any>) {
+@@ -242,8 +236,9 @@
+                         else -> -1
+                     }
+                 if (java6Mode) {
+-                    // MethodHandle constants (type 15) are not supported in Java 6 class files (major version 50).
+-                    mv.visitInsn(Opcodes.ACONST_NULL) // push nullref
++                    // Resolve with the original caller lookup: classfile 50 cannot encode
++                    // CONSTANT_MethodHandle, but can invoke the Java 7 lookup APIs.
++                    pushLegacyMethodHandle(opcode, owner, methodName, methodDescriptor)
+                 } else {
+                     mv.visitLdcInsn(
+                         Handle(
+@@ -413,23 +408,54 @@
+         }
+ 
+         return result
+-            .filter { !isReplaceHookInJava6mode(it) }
+             .sortedByDescending { it.toString() }
+     }
+ 
+-    private fun isReplaceHookInJava6mode(hook: Hook): Boolean {
+-        if (java6Mode && hook.hookType == HookType.REPLACE) {
+-            if (showUnsupportedHookWarning.getAndSet(false)) {
+-                Log.warn(
+-                    """Some hooks could not be applied to class files built for Java 7 or lower.
+-                       Ensure that the fuzz target and its dependencies are compiled with
+-                       -target 8 or higher to identify as many bugs as possible.
+-                    """.trimMargin(),
+-                )
+-            }
+-            return true
+-        }
+-        return false
++    private fun pushLegacyMethodHandle(opcode: Int, owner: String, methodName: String, descriptor: String) {
++        val lookup = "java/lang/invoke/MethodHandles\$Lookup"
++        val methodType = "java/lang/invoke/MethodType"
++        val localLookup = lvs.newLocal(Type.getObjectType(lookup))
++        mv.visitMethodInsn(
++            Opcodes.INVOKESTATIC, "java/lang/invoke/MethodHandles", "lookup", "()L$lookup;", false,
++        )
++        mv.visitInsn(Opcodes.DUP)
++        mv.visitVarInsn(Opcodes.ASTORE, localLookup)
++        // Class constants also require Java 5. Resolve without initialization
++        // through the original caller's loader, including pre-Java-5 classes.
++        mv.visitLdcInsn(owner.replace('/', '.'))
++        mv.visitInsn(Opcodes.ICONST_0)
++        mv.visitVarInsn(Opcodes.ALOAD, localLookup)
++        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, lookup, "lookupClass", "()Ljava/lang/Class;", false)
++        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader", "()Ljava/lang/ClassLoader;", false)
++        mv.visitMethodInsn(
++            Opcodes.INVOKESTATIC, "java/lang/Class", "forName",
++            "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;", false,
++        )
++        mv.visitLdcInsn(methodName)
++        mv.visitLdcInsn(descriptor)
++        mv.visitVarInsn(Opcodes.ALOAD, localLookup)
++        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, lookup, "lookupClass", "()Ljava/lang/Class;", false)
++        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader", "()Ljava/lang/ClassLoader;", false)
++        mv.visitMethodInsn(
++            Opcodes.INVOKESTATIC, methodType, "fromMethodDescriptorString",
++            "(Ljava/lang/String;Ljava/lang/ClassLoader;)L$methodType;", false,
++        )
++        val lookupMethod = when (opcode) {
++            Opcodes.INVOKESTATIC -> "findStatic"
++            Opcodes.INVOKESPECIAL -> "findSpecial"
++            else -> "findVirtual"
++        }
++        val specialCaller = if (opcode == Opcodes.INVOKESPECIAL) {
++            mv.visitVarInsn(Opcodes.ALOAD, localLookup)
++            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, lookup, "lookupClass", "()Ljava/lang/Class;", false)
++            "Ljava/lang/Class;"
++        } else {
++            ""
++        }
++        mv.visitMethodInsn(
++            Opcodes.INVOKEVIRTUAL, lookup, lookupMethod,
++            "(Ljava/lang/Class;Ljava/lang/String;L$methodType;$specialCaller)Ljava/lang/invoke/MethodHandle;", false,
++        )
+     }
+ 
+     // Stores all arguments for a method call in a local object array.
+--- a/src/main/java/com/code_intelligence/jazzer/instrumentor/BUILD.bazel
++++ b/src/main/java/com/code_intelligence/jazzer/instrumentor/BUILD.bazel
+@@ -1,3 +1,4 @@
++load("@bazel_jar_jar//:jar_jar.bzl", "jar_jar")
+ load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+ load("//bazel:kotlin.bzl", "ktlint")
+ 
+@@ -38,3 +39,9 @@
+ )
+ 
+ ktlint()
++
++jar_jar(
++    name = "fbv3_legacy_hooks_shaded",
++    input_jar = "instrumentor.jar",
++    rules = "fbv3-legacy-shade.jarjar",
++)

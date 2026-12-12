@@ -124,10 +124,10 @@ combined analyzer's equivalent evidence, timings, and retained sizes.
 The [sparse-ledger control](data/jvm-sparse-coverage-20261212.json) retains the
 same 1,854 covered features in 163 KB instead of 2.11 MB per input.
 
-The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8`, with a UTF-8 locale, JDK 21 and
+The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
 coverage IDs, retains the initial empty-input coverage, and preserves Unsafe
-checks when dependencies contain Java 6 bytecode. The first setup needs
+and replacement security checks in legacy dependency bytecode. The first setup needs
 about 4 GiB of build memory; existing saved runs keep their original image IDs.
 The [UTF-8 acceptance](data/jvm-utf8-toolchains-20261212.json) repeats the five-JDK
 defect/fix matrix plus real Ant, Closure and LZ4 JNI builds.
@@ -141,7 +141,7 @@ Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or
 ```sh
 ./fbv3.sh setup --language jvm --jdk 8
 ./fbv3.sh scan ./legacy-java-project --language jvm --backend local \
-  --set jvm.image=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8-jdk8 \
+  --set jvm.image=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8-jdk8 \
   --budget 20 -o runs/legacy-java-project
 ```
 
@@ -189,7 +189,7 @@ For Ant or Bazel projects, install the optional JDK 21 builder:
 ```sh
 ./fbv3.sh setup --language jvm --build-tools
 ./fbv3.sh scan ./my-java-project --language jvm --backend local \
-  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v5 \
+  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v6 \
   --budget 20 -o runs/my-java-project
 ```
 
@@ -223,7 +223,7 @@ coordinates, stable edge IDs, and readable older evidence; unknown locations sta
 The [packaged-image regression](data/jvm-packaged-toolchains-20261212.json)
 repeats Ant, Closure and LZ4 against the current coverage-correct images.
 For JNI projects, `setup --language jvm --native-libraries` installs
-`fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-unsafe1-clang18-v5`. Select it with `--set jvm.image=IMAGE`.
+`fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-clang18-v6`. Select it with `--set jvm.image=IMAGE`.
 It includes Clang 18 ASan/UBSan, native build tools, and JDK 17 for older
 generators through `$JAVA17_HOME`; the default runtime remains JDK 21.
 Production review can retain exact, hash-checked third-party JARs with

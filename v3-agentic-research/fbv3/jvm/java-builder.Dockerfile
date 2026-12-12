@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8
+ARG BASE_IMAGE=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8
 FROM ${BASE_IMAGE}
 ARG BAZELISK_VERSION=1.29.0
 ARG BAZELISK_SHA256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992

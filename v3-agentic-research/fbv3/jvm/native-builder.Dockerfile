@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=fbv3-java-builder:jdk21-v5
+ARG BASE_IMAGE=fbv3-java-builder:jdk21-v6
 FROM ${BASE_IMAGE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     clang-18 llvm-18 libclang-rt-18-dev cmake pkg-config openjdk-17-jdk-headless \

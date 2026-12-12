@@ -18,7 +18,7 @@ pytestmark = pytest.mark.docker
 def test_real_upstream_unsafe_cases_keep_checks_on_java6_bytecode(tmp_path):
     source_path = os.environ.get("FBV3_TEST_JAZZER_SOURCE")
     dependencies_path = os.environ.get("FBV3_TEST_JAZZER_JUNIT_DEPS")
-    compiler = JvmConfig().image + "-jdk8"
+    compiler = os.environ.get("FBV3_TEST_UNSAFE_COMPILER", JvmConfig().image + "-jdk8")
     image = os.environ.get("FBV3_TEST_UNSAFE_IMAGE", compiler)
     if not source_path or not dependencies_path or not docker.image_exists(image) or not docker.image_exists(compiler):
         pytest.skip("set pinned Jazzer source, genuine JUnit dependencies, and the candidate engine")
