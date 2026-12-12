@@ -238,5 +238,21 @@
     ],
     "active": []
   },
-  "limitation": "The accepted harness and independent ordinary-output observations repair the earlier numeric-contract gaps. A separate exploration run is required to evaluate discovery behavior."
+  "limitation": "The accepted harness and independent ordinary-output observations repair the earlier numeric-contract gaps. A separate exploration run is required to evaluate discovery behavior.",
+  "export": {
+    "tool_revision": "7343ad1",
+    "archive": "runs/acceptance-evidence/netty-numeric-build-ad00c60.tar.gz",
+    "archive_sha256": "55250fdc9ca0769f08953b2a32618af4b2369fb5bf2ce3c14a8946c8a6c43824",
+    "archive_bytes": 15316184,
+    "verification": {
+      "ok": true,
+      "run_id": "2e50a01f70904bd7b8b0a19fc207b667",
+      "files": 118
+    },
+    "preserved_evidence": {
+      "results/jvm-build-attempts/1/review-property-api/PropertyChecks.java": "3553048b2a38005bf7d5a65a74b63a3b937ef2ae2739d97de2f18a7f5b60e958",
+      "results/jvm-build-attempts/1/review-property-api/identity.json": "6a9be67b6a5f18f15b948ba3f6f1c428180fffa580c5063d2944c7e5bcd3e860",
+      "results/jvm/runtime/fbv3-property-api/fbv3/api/PropertyChecks.class": "8cd4a6f68cf5b8f72f37191519f5c08cef06b8c52bb6c7d21b46241a2640be9f"
+    }
+  }
 }
