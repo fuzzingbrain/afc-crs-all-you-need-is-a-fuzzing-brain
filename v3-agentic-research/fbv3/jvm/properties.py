@@ -54,13 +54,14 @@ def declarations(recipe: dict) -> list[dict]:
 def validate_contracts(recipe: dict, source: Path, project: str) -> list[dict]:
     from fbv3.jvm.contracts import _test_only
     from fbv3.program_analysis import _citation
+    from fbv3.jvm.source_encoding import source as encoding
     result = []
     for item in declarations(recipe):
         checked = []
         for citation in item["citations"]:
             name = citation.removeprefix("/src/").removeprefix(project + "/")
             try:
-                normalized, _ = _citation(source, name)
+                normalized, _ = _citation(source, name, encoding=encoding(recipe))
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             if not _test_only(normalized.rsplit(":", 1)[0]):

@@ -229,7 +229,8 @@ OPCODES = dict(zip(range(153, 167), ("IFEQ", "IFNE", "IFLT", "IFGE", "IFGT", "IF
 OPCODES.update({170: "TABLESWITCH", 171: "LOOKUPSWITCH", 198: "IFNULL", 199: "IFNONNULL"})
 
 
-def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path | None = None) -> dict:
+def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path | None = None,
+          source_encoding: str = "utf-8") -> dict:
     """Accept only complete raw receipts; map edges to already matched sources."""
     with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")) as stream:
         raw = stream.read(128 * 1024 * 1024 + 1)
@@ -274,7 +275,7 @@ def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path
                 if not file.is_relative_to(root) or not file.is_file():
                     limits[filename] = 0
                 else:
-                    with file.open(encoding="utf-8", errors="replace") as stream:
+                    with file.open(encoding=source_encoding, errors="replace") as stream:
                         limits[filename] = sum(1 for _ in stream)
             if value is None or not 1 <= value <= limits[filename]:
                 value = 0
@@ -386,7 +387,8 @@ def compact(measured: dict, tool: dict) -> dict:
         "covered_ids": sorted(row["id"] for row in measured["records"] if row["covered"]), "tool": tool}
 
 
-def retained(directory: Path, methods: list[dict], *, source_root: Path | None = None) -> tuple[dict, list[dict]] | None:
+def retained(directory: Path, methods: list[dict], *, source_root: Path | None = None,
+             source_encoding: str = "utf-8") -> tuple[dict, list[dict]] | None:
     """Recheck the portable raw measurement before accepting its compact form."""
     metadata = directory / "branch-analysis.json"
     if not metadata.is_file():
@@ -398,5 +400,6 @@ def retained(directory: Path, methods: list[dict], *, source_root: Path | None =
             or tool.get("source_sha256") not in VALIDATED_SOURCES
             or not re.fullmatch(r"[0-9a-f]{64}", str(tool.get("classes_sha256", "")))):
         raise ValueError("retained JVM branch analysis tool changed")
-    measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods, source_root=source_root)
+    measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods,
+                     source_root=source_root, source_encoding=source_encoding)
     return compact(measured, tool), inventory(measured)

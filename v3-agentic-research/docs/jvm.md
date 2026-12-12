@@ -52,6 +52,9 @@ Use `phase="entry"` to observe mutable arguments before the method changes them.
 Entry and return traces are separate executions; they do not prove invocation pairing.
 The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
 Java output, identical project coverage, five JDKs and saved-report restoration.
+`inspect_jvm_class(class_name)` resolves constructors and method descriptors in
+the pinned target JDK, including named modules. Its retained witness identifies
+the loaded class resource. Use it to resolve reflective argument types.
 Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)
@@ -197,6 +200,7 @@ original context; Java line transitions remain explicitly unproven conditions.
 | `harness_sources` | Additional Java helper files |
 | `class_path_dirs`, `source_roots` | Pin dependency JARs and select module sources |
 | `source_languages`, `source_excludes` | Map Java/Kotlin implementations; exclude exact source-relative platform files or directories |
+| `source_encoding`, `harness_encoding` | Explicit upstream and harness character sets; both default to UTF-8. Compile with the matching `javac -encoding` option. |
 | `source_mapping` | `package-v2` matches declared Java/Kotlin packages and Java Unicode identifiers; saved `package-v1` and missing-field `path-v1` mappings stay unchanged |
 | `build_dependencies`, `build_dependency_dirs` | Retain third-party compiler/generator JARs for offline rebuilds |
 | `target_method`, `original_harness_path` | Reuse an unchanged upstream JUnit `@FuzzTest` |
@@ -254,6 +258,9 @@ package-name collisions and named Java module continuation.
 Crash replay prioritizes saved Jazzer security signals and reserves time for
 reviewing stable findings. Unfinished inputs stay pending and can be processed
 with `fbv3 collect-crashes RUN --budget 20`.
+PoC retries require a new, intact probe from the current session. Ordinary
+exceptions need the verifier's exact `poc_signature`; unrelated cast or argument
+errors remain crash evidence and do not complete the hypothesis.
 The [replay control](data/jvm-replay-budget-20261212.json) retains both the
 interrupted batch and its successful continuation.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to

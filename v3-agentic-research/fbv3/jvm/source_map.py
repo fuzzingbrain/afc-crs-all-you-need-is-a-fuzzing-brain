@@ -216,9 +216,9 @@ class _Header:
             self.group()
 
 
-def _parse_header(data, kotlin, truncated, legacy):
+def _parse_header(data, kotlin, truncated, legacy, encoding="utf-8"):
     try:
-        text = data.decode("utf-8", errors="replace")
+        text = data.decode(encoding, errors="replace")
         if not kotlin:
             text = _translate_java(text, legacy=legacy)
         if not legacy:
@@ -239,7 +239,7 @@ def _parse_header(data, kotlin, truncated, legacy):
         return None
 
 
-def declared_package(path: Path, *, mapping=PACKAGE_MAPPING) -> str | None:
+def declared_package(path: Path, *, mapping=PACKAGE_MAPPING, encoding="utf-8") -> str | None:
     """Return the declared JVM package, or None when its header is uncertain."""
     if mapping not in PACKAGE_MAPPINGS:
         raise ConfigError("declared package parsing needs a versioned package mapping")
@@ -248,7 +248,7 @@ def declared_package(path: Path, *, mapping=PACKAGE_MAPPING) -> str | None:
         data = stream.read(8192)
         while True:
             extra = stream.read(1)
-            value = _parse_header(data, kotlin, bool(extra), mapping == LEGACY_PACKAGE_MAPPING)
+            value = _parse_header(data, kotlin, bool(extra), mapping == LEGACY_PACKAGE_MAPPING, encoding)
             if value is not None or not extra or len(data) >= HEADER_LIMIT:
                 return value
             target = min(HEADER_LIMIT, len(data) * 2)
@@ -256,9 +256,11 @@ def declared_package(path: Path, *, mapping=PACKAGE_MAPPING) -> str | None:
 
 
 class SourceIndex(dict):
-    def __init__(self, mapping=PATH_MAPPING):
+    def __init__(self, mapping=PATH_MAPPING, encoding=None):
         super().__init__()
         self.mapping = validate_mapping(mapping)
+        from fbv3.jvm.source_encoding import validate
+        self.encoding = validate(encoding) if encoding is not None else None
         self.packages = {}
         self.unresolved = []
 
@@ -268,7 +270,7 @@ class SourceIndex(dict):
             return
         paths.append(relative)
         if self.mapping in PACKAGE_MAPPINGS:
-            package = declared_package(path, mapping=self.mapping)
+            package = declared_package(path, mapping=self.mapping, encoding=self.encoding or "utf-8")
             if package is None:
                 self.unresolved.append(relative)
             else:
@@ -286,6 +288,7 @@ class SourceIndex(dict):
         ambiguous = [{"package": package, "filename": filename, "paths": paths}
                      for (package, filename), paths in sorted(self.packages.items()) if len(paths) > 1]
         return {"format": "fbv3-jvm-source-map-v1", "mapping": self.mapping,
+            **({"source_encoding": self.encoding} if self.encoding is not None else {}),
             "selected_files": sum(map(len, self.values())), "unresolved_headers": len(self.unresolved),
             "unresolved_files": self.unresolved[:20], "unresolved_files_truncated": len(self.unresolved) > 20,
             "ambiguous_source_groups": len(ambiguous), "ambiguous_sources": ambiguous[:10],

@@ -1675,6 +1675,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
                      source_languages: list[Literal["java", "kotlin"]] | None = None,
                      source_mapping: Literal["path-v1", "package-v1", "package-v2"] = "package-v2",
+                     source_encoding: str = "UTF-8", harness_encoding: str = "UTF-8",
                      source_excludes: list[str] | None = None,
                      class_path_dirs: list[str] | None = None,
                      build_dependencies: list[str] | None = None, build_dependency_dirs: list[str] | None = None,
@@ -1692,6 +1693,10 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     New recipes map Java and Kotlin sources by declared package. Select source_languages explicitly
     when needed; source_roots and source_excludes disambiguate compiled modules
     and platform variants. Exclusions are exact source-relative files/directories.
+    source_encoding selects the actual upstream character set; harness_encoding
+    selects the retained harness bytes. Both default to UTF-8. Use the matching
+    javac -encoding option in build_sh; FBV3_JVM_SOURCE_ENCODING and
+    FBV3_JVM_HARNESS_ENCODING expose the retained values to that script.
     Every catch clause needs expected_exceptions=[{exception, reason, citations}].
     Cite a public/protected Java throws clause, @throws Javadoc, documented
     public exception type, or non-test API documentation. Imports, implementation
@@ -1721,7 +1726,8 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                              for item in semantic_properties or []],
         runtime_files=runtime_files or [], source_roots=source_roots or [],
         source_languages=source_languages if source_languages is not None else ["java", "kotlin"],
-        source_mapping=source_mapping, fault_format="fbv3-jvm-fault-v2",
+        source_mapping=source_mapping, source_encoding=source_encoding, harness_encoding=harness_encoding,
+        fault_format="fbv3-jvm-fault-v2",
         source_excludes=source_excludes or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
         build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
         target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,
@@ -1737,7 +1743,8 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str]) -> di
     if not evidence.strip() or not citations:
         raise ValueError("JVM review needs evidence and source citations")
     from fbv3.program_analysis import _citation
-    citations = [_citation(_ws_root() / "src", c)[0] for c in citations]
+    from fbv3.jvm.source_encoding import source as encoding
+    citations = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
     from fbv3.jvm.evidence import save
     save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations))
     return {"ok": True, "recorded": True}
@@ -1798,11 +1805,12 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
                           citations: list[str], remaining: str = "") -> dict:
     """Finish a source-cited JVM method assessment; complete requires no remaining work."""
     from fbv3.program_analysis import _citation
+    from fbv3.jvm.source_encoding import source as encoding
     from fbv3.jvm.evidence import save
     if not evidence.strip() or not citations or (status == "complete" and remaining.strip()):
         return {"ok": False, "error": "assessment needs evidence, citations, and an honest completion status"}
     try:
-        checked = [_citation(_ws_root() / "src", c)[0] for c in citations]
+        checked = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
     assigned = (CTX.get("function") or {}).get("file", "").removeprefix("/src/")

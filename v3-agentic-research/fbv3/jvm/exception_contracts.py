@@ -15,6 +15,7 @@ SOURCE = r'''import com.sun.source.doctree.*;
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.nio.file.*;
 import java.util.*;
 import javax.lang.model.element.Modifier;
@@ -37,7 +38,8 @@ public class Fbv3ExceptionContracts {
   }
   JavaCompiler compiler=ToolProvider.getSystemJavaCompiler();
   DiagnosticCollector<JavaFileObject> diagnostics=new DiagnosticCollector<>();
-  try(StandardJavaFileManager files=compiler.getStandardFileManager(diagnostics,null,StandardCharsets.UTF_8)) {
+  try(StandardJavaFileManager files=compiler.getStandardFileManager(diagnostics,null,
+      Charset.forName(System.getProperty("fbv3.sourceEncoding","UTF-8")))) {
    boolean resolved=args.length>2;
    List<String> options=resolved?List.of("-proc:none","-classpath",args[2]):List.of("-proc:none");
    JavacTask task=(JavacTask)compiler.getTask(null,files,diagnostics,options,null,
@@ -132,7 +134,8 @@ def requests(recipe: dict, source: Path, project: str) -> str:
         for citation in citations:
             name = str(citation).removeprefix("/src/").removeprefix(project + "/")
             try:
-                normalized, _ = _citation(source, name)
+                from fbv3.jvm.source_encoding import source as encoding
+                normalized, _ = _citation(source, name, encoding=encoding(recipe))
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             file = normalized.rsplit(":", 1)[0]

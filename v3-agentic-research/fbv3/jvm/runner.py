@@ -348,6 +348,8 @@ class Campaign:
             "build image with the configured build resources and returns its real failure log for repair. "
             "/opt/jazzer/jazzer_standalone.jar is available for harness compilation. "
             "For multiple modules or mixed Java/Kotlin code, select source_languages and source_roots so coverage "
+            "uses the real project files. Set source_encoding to the project's actual source charset when it is not UTF-8; "
+            "harness_encoding separately controls the retained harness bytes. Compile with the corresponding javac -encoding option. Coverage "
             "maps to unambiguous real sources. New recipes use source_mapping=package-v2 for declared package names, "
             "including files whose directories differ from their package. source_excludes may name exact source-relative files or directories "
             "that are not part of the selected compiled variant, such as Kotlin expect declarations. "
@@ -400,15 +402,16 @@ class Campaign:
         harness.mkdir()
         snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
         from fbv3.jvm.launch import launcher, sources, resolve_class_path, resolve_build_dependencies, resolve_analysis_class_path
+        from fbv3.jvm.source_encoding import source as source_encoding, harness as harness_encoding
         if recipe.get("original_harness_path"):
             original = self.source / recipe["original_harness_path"]
             if (not original.resolve().is_relative_to(self.source.resolve()) or not original.is_file()
-                    or original.read_bytes() != recipe["harness_code"].encode("utf-8")):
+                    or original.read_bytes() != recipe["harness_code"].encode(harness_encoding(recipe))):
                 raise ConfigError("the selected existing JVM harness differs from frozen upstream source")
         for name, code in sources(recipe).items():
             hp = harness / name
             hp.parent.mkdir(parents=True, exist_ok=True)
-            hp.write_bytes(code.encode("utf-8"))
+            hp.write_bytes(code.encode(harness_encoding(recipe)))
         script = directory / "build.sh"
         script.write_bytes(build_script(recipe).encode("utf-8"))
         from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
@@ -418,7 +421,7 @@ class Campaign:
         (validation / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE, encoding="utf-8")
         catches, inventory_logs = [], bytearray()
         for name in sources(recipe):
-            inspected = self.container(analysis_java(["/validation/Fbv3CatchInventory.java", "/harness/" + name,
+            inspected = self.container(analysis_java(["-Dfbv3.sourceEncoding=" + harness_encoding(recipe), "/validation/Fbv3CatchInventory.java", "/harness/" + name,
                 recipe.get("target_method", "") if name == recipe["harness_path"] else ""]),
                 [(validation, "/validation", "ro"), (harness, "/harness", "ro")], timeout=120,
                 memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
@@ -433,7 +436,7 @@ class Campaign:
         if requested:
             (validation / "Fbv3ExceptionContracts.java").write_text(exception_contracts.SOURCE, encoding="utf-8")
             (validation / "exception-contracts.tsv").write_text(requested, encoding="utf-8")
-            inspected = self.container(analysis_java(["/validation/Fbv3ExceptionContracts.java", "/source",
+            inspected = self.container(analysis_java(["-Dfbv3.sourceEncoding=" + source_encoding(recipe), "/validation/Fbv3ExceptionContracts.java", "/source",
                 "/validation/exception-contracts.tsv"]),
                 [(validation, "/validation", "ro"), (self.source, "/source", "ro")], timeout=120,
                 memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
@@ -489,7 +492,7 @@ class Campaign:
             type_mounts = [(validation, "/validation", "ro"), (harness, "/harness", "ro"),
                            (out, "/out", "ro"), (self.source, "/source", "ro")]
             for name in sources(recipe):
-                inspected = self.container(analysis_java(["/validation/Fbv3CatchInventory.java", "/harness/" + name,
+                inspected = self.container(analysis_java(["-Dfbv3.sourceEncoding=" + harness_encoding(recipe), "/validation/Fbv3CatchInventory.java", "/harness/" + name,
                     recipe.get("target_method", "") if name == recipe["harness_path"] else "", classpath]),
                     type_mounts, timeout=120, memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
                 resolved_logs.extend(inspected.stdout + inspected.stderr)
@@ -500,7 +503,7 @@ class Campaign:
                 resolved_catches.extend({**item, "file": name} for item in inventory(inspected.stdout.decode()))
             typed_public = {}
             if requested:
-                inspected = self.container(analysis_java(["/validation/Fbv3ExceptionContracts.java", "/source",
+                inspected = self.container(analysis_java(["-Dfbv3.sourceEncoding=" + source_encoding(recipe), "/validation/Fbv3ExceptionContracts.java", "/source",
                     "/validation/exception-contracts.tsv", classpath]), type_mounts, timeout=120,
                     memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
                 (directory / "exception-contract-types.log").write_bytes(inspected.stdout + inspected.stderr)

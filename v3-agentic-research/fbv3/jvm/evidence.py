@@ -108,6 +108,9 @@ def validate_recipe(value: dict) -> dict:
     source_extensions(value.get("source_languages", ["java"]))
     from fbv3.jvm.source_map import PATH_MAPPING, validate_mapping
     validate_mapping(value.get("source_mapping", PATH_MAPPING))
+    from fbv3.jvm.source_encoding import source as source_encoding, harness as harness_encoding
+    source_encoding(value)
+    harness_encoding(value)
     extra = value.get("harness_sources", {})
     if not isinstance(extra, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in extra.items()):
         raise ConfigError("harness_sources must map relative Java paths to source text")
@@ -151,7 +154,11 @@ def validate_recipe(value: dict) -> dict:
 
 
 def build_script(recipe: dict) -> str:
+    from fbv3.jvm.source_encoding import source, harness
+    import shlex
     return ("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\n"
+            + ("export FBV3_JVM_SOURCE_ENCODING=" + shlex.quote(source(recipe)) + "\n" if "source_encoding" in recipe else "")
+            + ("export FBV3_JVM_HARNESS_ENCODING=" + shlex.quote(harness(recipe)) + "\n" if "harness_encoding" in recipe else "")
             + ("export FBV3_PROPERTY_CLASSPATH=/fbv3-property-api\n" if recipe.get("semantic_properties") else "")
             + "cd \"$SRC\"\n" + recipe["build_sh"] + "\n")
 
@@ -159,10 +166,11 @@ def build_script(recipe: dict) -> str:
 def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
     try:
         from fbv3.jvm.launch import sources
+        from fbv3.jvm.source_encoding import harness
         return (bundle_manifest(group / "harness") == {
-                    name: hashlib.sha256(code.encode("utf-8")).hexdigest() for name, code in sources(recipe).items()}
+                    name: hashlib.sha256(code.encode(harness(recipe))).hexdigest() for name, code in sources(recipe).items()}
                 and (group / "build.sh").read_bytes() == build_script(recipe).encode("utf-8"))
-    except (OSError, ConfigError):
+    except (OSError, ConfigError, UnicodeError):
         return False
 
 
@@ -239,7 +247,7 @@ def source_extensions(languages) -> set[str]:
     return {extension for language in languages for extension in SOURCE_LANGUAGES[language]}
 
 
-def source_index(source: Path, *, selected=(), languages=("java",), excluded=(), mapping="path-v1") -> dict[str, list[str]]:
+def source_index(source: Path, *, selected=(), languages=("java",), excluded=(), mapping="path-v1", encoding=None) -> dict[str, list[str]]:
     from fbv3.jvm.source_map import SourceIndex
     extensions = source_extensions(languages)
     resolved_source = source.resolve()
@@ -250,7 +258,7 @@ def source_index(source: Path, *, selected=(), languages=("java",), excluded=(),
                 or not (path.is_file() or path.is_dir())):
             raise ConfigError("JVM source exclusion is missing or escapes the project: " + str(path))
         exclusions.append(Path(name))
-    roots = SourceIndex(mapping)
+    roots = SourceIndex(mapping, encoding)
     def omitted(path):
         return any(path.relative_to(source).is_relative_to(item) for item in exclusions)
     for root in ([source / relative(name) for name in selected] if selected else [source]):
@@ -275,7 +283,7 @@ def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
     """A saved recipe without a language selection retains Java-only mapping."""
     return source_index(source, selected=recipe.get("source_roots", []),
                         languages=recipe.get("source_languages", ["java"]), excluded=recipe.get("source_excludes", []),
-                        mapping=recipe.get("source_mapping", "path-v1"))
+                        mapping=recipe.get("source_mapping", "path-v1"), encoding=recipe.get("source_encoding"))
 
 
 def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:

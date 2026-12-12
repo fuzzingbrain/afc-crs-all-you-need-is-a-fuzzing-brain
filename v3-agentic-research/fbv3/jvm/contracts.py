@@ -12,11 +12,13 @@ import com.sun.source.util.*;
 import javax.lang.model.type.*;
 import javax.lang.model.element.*;
 import javax.tools.*;
+import java.nio.charset.Charset;
 import java.util.*;
 public class Fbv3CatchInventory {
   public static void main(String[] args) throws Exception {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    try (StandardJavaFileManager files = compiler.getStandardFileManager(null, null, null)) {
+    try (StandardJavaFileManager files = compiler.getStandardFileManager(null, null,
+        Charset.forName(System.getProperty("fbv3.sourceEncoding","UTF-8")))) {
       boolean resolved=args.length>2;
       List<String> options=resolved?List.of("-proc:none","-classpath",args[2]):List.of("-proc:none");
       DiagnosticCollector<JavaFileObject> diagnostics=new DiagnosticCollector<>();
@@ -172,7 +174,8 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
             if name.startswith(project + "/"):
                 name = name[len(project) + 1:]
             try:
-                normalized, text = _citation(source, name)
+                from fbv3.jvm.source_encoding import source as encoding
+                normalized, text = _citation(source, name, encoding=encoding(recipe))
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             file = normalized.rsplit(":", 1)[0]

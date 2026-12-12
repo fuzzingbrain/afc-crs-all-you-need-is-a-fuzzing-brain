@@ -180,7 +180,7 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
             if not path.is_relative_to(root) or not path.is_file():
                 file_lines[filename] = 0
             else:
-                with path.open(encoding="utf-8", errors="replace") as stream:
+                with path.open(encoding=measured.get("source_mapping", {}).get("source_encoding", "utf-8"), errors="replace") as stream:
                     file_lines[filename] = sum(1 for _ in stream)
         return file_lines[filename]
     def source_line(method, line):

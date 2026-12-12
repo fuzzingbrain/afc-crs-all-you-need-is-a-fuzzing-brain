@@ -163,7 +163,8 @@ class Ledger:
             measured["classfile_selection"] = selected
         from fbv3.jvm.branch_details import retained
         records = None
-        if branches := retained(xml.parent, measured["methods"], source_root=Path(self.ctx["jvm"]["source"])):
+        if branches := retained(xml.parent, measured["methods"], source_root=Path(self.ctx["jvm"]["source"]),
+                                source_encoding=self.ctx["jvm"].get("recipe", {}).get("source_encoding", "utf-8")):
             measured["bytecode_branches"], records = branches
         return input_coverage(measured, measurement_format=measurement_format), records
 
@@ -378,7 +379,8 @@ class Ledger:
 
 
 def location(ctx, value):
-    cited = _citation(Path(ctx["ws_root"]) / "src", value)[0]
+    from fbv3.jvm.source_encoding import source as encoding
+    cited = _citation(Path(ctx["ws_root"]) / "src", value, encoding=encoding(ctx["jvm"].get("recipe", {})))[0]
     file, line = cited.rsplit(":", 1)
     prefix = ctx["jvm"]["project"] + "/"
     if not file.startswith(prefix):

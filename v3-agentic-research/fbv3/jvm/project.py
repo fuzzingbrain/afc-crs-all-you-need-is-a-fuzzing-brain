@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import codecs
 import os
 import re
 import tomllib
@@ -18,6 +19,8 @@ DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts":
 def inspect(source: Path) -> dict:
     source = source.resolve(strict=True)
     modules, entries, jdks, versions, wrappers, errors = [], [], [], [], [], []
+    encodings, non_utf8 = [], []
+    non_utf8_count = 0
     counts, scripts, native_count, native_examples, native_entries = {"java": 0, "kotlin": 0}, 0, 0, [], []
     def files():
         for directory, children, names in os.walk(source, followlinks=False):
@@ -92,6 +95,8 @@ def inspect(source: Path) -> dict:
                         name = node.tag.rsplit("}", 1)[-1]
                         if name in ("maven.compiler.release", "maven.compiler.source", "java.version") and node.text:
                             jdks.append({"file": rel.as_posix(), "property": name, "value": expanded(node.text.strip())})
+                        if name in ("project.build.sourceEncoding", "maven.compiler.encoding") and node.text:
+                            encodings.append({"file": rel.as_posix(), "property": name, "value": expanded(node.text.strip())})
                         if name == "requireJavaVersion":
                             value = node.findtext("./{*}version")
                             if value:
@@ -105,9 +110,15 @@ def inspect(source: Path) -> dict:
                             if value:
                                 jdks.append({"file": rel.as_posix(), "property": "maven.compiler." + name,
                                              "value": expanded(value.strip())})
+                        value = plugin.findtext("./{*}configuration/{*}encoding")
+                        if value:
+                            encodings.append({"file": rel.as_posix(), "property": "maven.compiler.encoding",
+                                              "value": expanded(value.strip())})
                 except ET.ParseError as exc:
                     errors.append({"file": rel.as_posix(), "error": str(exc)})
             elif row["build_system"] == "gradle":
+                for match in re.finditer(r'''\boptions\.encoding\s*=\s*["']([^"']+)["']''', text):
+                    encodings.append({"file": rel.as_posix(), "property": "javac.encoding", "value": match[1]})
                 pattern = r'''(?:JavaLanguageVersion\.of\s*\(\s*|(?:sourceCompatibility|targetCompatibility)\s*=?\s*(?:(?:JavaVersion\.)?VERSION_)?["']?)((?:1[._])?\d+)'''
                 for match in re.finditer(pattern, text):
                     version = re.sub(r"^1[._]", "", match.group(1))
@@ -127,6 +138,9 @@ def inspect(source: Path) -> dict:
                         return value
                     seen = set()
                     for node in root.iter("javac"):
+                        if node.get("encoding"):
+                            encodings.append({"file": rel.as_posix(), "property": "javac.encoding",
+                                              "value": expanded(node.get("encoding"))})
                         for name in ("release", "source", "target"):
                             if node.get(name):
                                 value = expanded(node.get(name))
@@ -142,8 +156,16 @@ def inspect(source: Path) -> dict:
         if language is None:
             continue
         counts[language] += 1
-        with path.open(errors="replace") as stream:
-            text = stream.read(2_000_000)
+        with path.open("rb") as stream:
+            raw = stream.read(2_000_001)
+        prefix = raw[:2_000_000]
+        try:
+            text = codecs.getincrementaldecoder("utf-8")().decode(prefix, final=len(raw) <= 2_000_000)
+        except UnicodeDecodeError:
+            non_utf8_count += 1
+            if len(non_utf8) < 20:
+                non_utf8.append(rel.as_posix())
+            text = prefix.decode("utf-8", errors="replace")
         for match in re.finditer(r"\bSystem\s*\.\s*(?:loadLibrary|load)\s*\(|\bnative\s+[\w.$<>\[\]]+\s+[\w$]+\s*\(|\bexternal\s+fun\s+[\w$]+\s*\(", text):
             native_entries.append({"file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
         for kind, pattern in (("main", r"\b(?:static\s+void|fun)\s+main\s*\("),
@@ -156,7 +178,9 @@ def inspect(source: Path) -> dict:
         "jvm_source_files": counts, "kotlin_script_files": scripts,
         "native_source_files": native_count, "native_source_examples": native_examples, "native_entry_candidates": native_entries,
         "build_systems": sorted({m["build_system"] for m in modules}) or (["javac"] if counts["java"] else ["kotlinc"] if counts["kotlin"] else []),
-        "modules": modules, "jdk_requirements": jdks, "build_versions": versions, "entry_candidates": entries,
+        "modules": modules, "jdk_requirements": jdks, "source_encoding_requirements": encodings,
+        "non_utf8_source_prefixes": {"count": non_utf8_count, "examples": non_utf8, "prefix_bytes": 2_000_000},
+        "build_versions": versions, "entry_candidates": entries,
         "wrappers": wrappers, "errors": errors}
 
 
@@ -164,9 +188,9 @@ def prompt_inventory(value: dict, *, targeted: bool = False) -> dict:
     """Keep discovery prompts bounded while retaining the complete inventory."""
     result = dict(value)
     omitted = {}
-    limits = (("modules", 40), ("jdk_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20),
+    limits = (("modules", 40), ("jdk_requirements", 20), ("source_encoding_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20),
               ("native_source_examples", 10), ("native_entry_candidates", 20), ("errors", 5)) if targeted else (
-        ("modules", 80), ("jdk_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120),
+        ("modules", 80), ("jdk_requirements", 40), ("source_encoding_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120),
         ("native_source_examples", 40), ("native_entry_candidates", 60), ("errors", 10))
     for key, limit in limits:
         rows = value.get(key, [])
@@ -192,6 +216,10 @@ def command(args):
             print(f"  {row['build_system']}: {row['path']}")
         for row in value["jdk_requirements"]:
             print(f"  JDK {row['value']}: {row['file']} ({row['property']})")
+        for row in value["source_encoding_requirements"]:
+            print(f"  Encoding {row['value']}: {row['file']} ({row['property']})")
+        if value["non_utf8_source_prefixes"]["count"]:
+            print(f"  Non-UTF-8 source prefixes: {value['non_utf8_source_prefixes']['count']}")
         for row in value["build_versions"]:
             print(f"  {row['tool']} {row['value']}: {row['file']}")
         for row in value["entry_candidates"]:

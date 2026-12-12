@@ -65,7 +65,7 @@ def inventory(source: Path, limit: int, *, deadline=None) -> dict:
             "list_truncated": relevant_total > len(files)}
 
 
-def _citation(source: Path, value: str) -> tuple[str, str]:
+def _citation(source: Path, value: str, *, encoding: str = "utf-8") -> tuple[str, str]:
     match = re.fullmatch(r"(?:/src/)?(.+?):([1-9][0-9]*)(?:-([1-9][0-9]*))?", str(value))
     if not match:
         raise ValueError(f"expected a source path and line number: {value}")
@@ -78,7 +78,7 @@ def _citation(source: Path, value: str) -> tuple[str, str]:
         raise ValueError(f"citation leaves the source snapshot or names a missing file: {value}")
     # Read a bounded neighborhood for checking multiline declarations.
     lines, number = [], 0
-    with path.open(encoding="utf-8", errors="replace") as stream:
+    with path.open(encoding=encoding, errors="replace") as stream:
         for number, line in enumerate(stream, 1):
             if number >= max(1, start - 4):
                 lines.append(line)
