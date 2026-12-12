@@ -39,6 +39,9 @@ The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 The [instruction-context control](data/jvm-bytecode-context-20261212.json)
 checks ordinary Java, Jackson, and json-sanitizer against the earlier edge receipts.
+The [Qwen branch baseline](data/qwen-jvm-bytecode-baseline-20261212.json)
+reached 512/541 branches and rediscovered a stable bounds exception. Its nine
+targeted mutation trials did not flip the chosen edge; triage remains pending.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 The full edge inventory is stored once per runtime; the reply gives its path.

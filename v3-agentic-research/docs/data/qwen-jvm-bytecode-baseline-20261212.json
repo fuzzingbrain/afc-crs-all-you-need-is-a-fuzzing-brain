@@ -1,0 +1,371 @@
+{
+  "format": "fbv3-qwen-jvm-bytecode-baseline-v1",
+  "evaluation": "Single local Qwen session, ordinary JSON seed, unchanged json-sanitizer v1.2.3. The previous compiled harness was independently reviewed; no vulnerability trigger was supplied. Triage was deliberately disabled for this context-guidance comparison.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "7e7339476b13c432d9fa51e68ec260079fe710d2fd44f93f6cededf074c14ea8",
+    "code_revision": "443beef5ced92e3473a122fe6f161a62a2a7d154",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "status": "completed",
+  "elapsed_minutes": 14.57,
+  "coverage_initial": {
+    "functions_covered": 16,
+    "functions_total": 34,
+    "branches_covered": 113,
+    "branches_total": 541
+  },
+  "coverage_final": {
+    "functions_covered": 31,
+    "functions_total": 34,
+    "branches_covered": 512,
+    "branches_total": 541
+  },
+  "context_guidance": {
+    "seeds": 27,
+    "features": 1091,
+    "contexts": 1,
+    "mutators": 1,
+    "trials": 9,
+    "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+    "attempts": 9,
+    "gains": 1,
+    "mutation_errors": 0,
+    "engine_scheduling": "jazzer_corpus",
+    "condition_queue": {
+      "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "states": {},
+      "observations": 0,
+      "limits": {
+        "depth": 5,
+        "tasks": 256,
+        "children": 8,
+        "attempts": 3
+      }
+    },
+    "worker_seconds": 103.58,
+    "worker_wall_share": 0.15,
+    "worker_stopped": true,
+    "measurement_errors": 0,
+    "error": ""
+  },
+  "contexts": [
+    {
+      "id": "43b13d6e8ec44c104e581647c05fd9bdcf81982cef97d7c4c41be3af7ff38fdb",
+      "location": {
+        "file": "src/main/java/com/google/json/JsonSanitizer.java",
+        "line": 577
+      },
+      "condition": "A quoted string region reaching sanitizeString must contain a '<' at index i with at least 3 more characters (i + 3 < end, line 562), so the line-577 disjunction on c1/c2/c3 (from unescapedChar at lines 566-573) is evaluated; corpus seeds that contain '<' (e.g. 03476abd6b537cd9897337660d21e9a44321e34d) have their '<' outside any quoted region, so case '<' at line 555 is never entered and lines 562-584 stay uncovered.",
+      "description": "Blocker: the '<' handler in sanitizeString (lines 555-584) is only reachable when '<' occurs inside a quoted string with >=3 following characters. Measured input [\\\"<!---->\\\"][\\\"<script>\\\"] reaches line 577 and takes the replace branch at line 582; untaken short-circuit edges on line 577 (e.g. edge id b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2, IF_ICMPNE jump at instruction 192) remain for inputs where the first disjunct (c1=='!' && c2=='-' && c3=='-') fails.",
+      "seed_sha256": "b903ff9f6a4eb533d28b90ba9de543af1a241df3855fd1b246edd59acde01ad0",
+      "call_path": [
+        {
+          "file": "src/main/java/com/google/json/JsonSanitizer.java",
+          "line": 555
+        },
+        {
+          "file": "src/main/java/com/google/json/JsonSanitizer.java",
+          "line": 562
+        },
+        {
+          "file": "src/main/java/com/google/json/JsonSanitizer.java",
+          "line": 577
+        }
+      ],
+      "citations": [
+        "json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:555-584"
+      ],
+      "kind": "key_condition",
+      "condition_status": "unproven",
+      "parent_context_id": "",
+      "origin": {
+        "run_id": "e3f083877d6241c6b212aae98b2ba337",
+        "session_id": "258e5bdadd56429f826939718abac6d5",
+        "model_identity": {
+          "backend": "local",
+          "requested_model": "",
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "family": "qwen",
+          "reasoning_format": "qwen",
+          "request_options": {
+            "chat_template_kwargs": {
+              "reasoning_effort": "high",
+              "preserve_thinking": true,
+              "enable_thinking": true
+            }
+          },
+          "server": {
+            "build_info": "b13112-0a59041a3",
+            "model_ftype": "Q4_K - Medium",
+            "model_alias": "qwen4-35b-a3b-q4_k_m",
+            "model_path": "/mnt/d/fbv3-models/Qwen4-35B-A3B-Q4_K_M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+            "total_slots": 1,
+            "generation_defaults": {
+              "temperature": 1.0,
+              "top_p": 0.949999988079071,
+              "top_k": 20,
+              "min_p": 0.0,
+              "presence_penalty": 0.0,
+              "frequency_penalty": 0.0,
+              "repeat_penalty": 1.0,
+              "seed": 4294967295
+            },
+            "context_tokens": 131072
+          }
+        }
+      },
+      "branch_goal": {
+        "kind": "jvm_bytecode",
+        "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+      }
+    }
+  ],
+  "trial_observations": [
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "b903ff9f6a4eb533d28b90ba9de543af1a241df3855fd1b246edd59acde01ad0",
+      "output_sha256": "1f7f42fdb65fd23f4693bd87d23701d4f7c216c76340050fc11f3a88db5b38d7",
+      "status": "measured",
+      "new_features": 4,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "1f7f42fdb65fd23f4693bd87d23701d4f7c216c76340050fc11f3a88db5b38d7",
+      "output_sha256": "fca393440997b67d51990679686ab95de99acf709d4d0b4567c78ac4a84b94e5",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "fca393440997b67d51990679686ab95de99acf709d4d0b4567c78ac4a84b94e5",
+      "output_sha256": "5aa3e9a86d98f0c45fbee1a2b0f76e6639401ff7a842da33ce292fb96e3545f8",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "5aa3e9a86d98f0c45fbee1a2b0f76e6639401ff7a842da33ce292fb96e3545f8",
+      "output_sha256": "2881e00e6d9979fe28bb2c238dda6f6f42a53b56a29d3ed1e52c6359fd3de2fc",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "2881e00e6d9979fe28bb2c238dda6f6f42a53b56a29d3ed1e52c6359fd3de2fc",
+      "output_sha256": "61d5378b9a8b19ee542d245fde351c367be6d7bceaacce8b3d6816e80343044a",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "1af2bb7d2135d5e789fc76d480cfb1f0b6bdd315a62a939ac56ddb86a51af99d",
+      "output_sha256": "29fad55ed864a5175588b65e0fc3333a1567ec4031d6175607f0053e53ec43ff",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "29fad55ed864a5175588b65e0fc3333a1567ec4031d6175607f0053e53ec43ff",
+      "output_sha256": "d9eb05898856d902eb17542dc1237d62346ed04b7d8fc59a095c839593810a4f",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "d9eb05898856d902eb17542dc1237d62346ed04b7d8fc59a095c839593810a4f",
+      "output_sha256": "190f62e8aa00eb5ab9876acbac414100bd0594e871bcdf59ba899bc453473676",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    },
+    {
+      "mutator_id": "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104",
+      "parent_sha256": "190f62e8aa00eb5ab9876acbac414100bd0594e871bcdf59ba899bc453473676",
+      "output_sha256": "c070a2be398eefc77ad4449c0734aaf70af5421925d6bb74552123ddbfa570a0",
+      "status": "measured",
+      "new_features": 0,
+      "target_branch": {
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2"
+        },
+        "parent_taken": false,
+        "child_taken": false,
+        "transition": false,
+        "condition_status": "unproven"
+      }
+    }
+  ],
+  "crashes": [
+    {
+      "lg": "jvm",
+      "signature": "89ffac44ed4a1773",
+      "class": "java.lang.ArrayIndexOutOfBoundsException",
+      "source": "jazzer",
+      "vh_id": "73d21d73ac60",
+      "where": "com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize",
+      "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-bytecode-qwen-443beef/shared/fuzz/jvm/1/crashes/crash-bbe31c96ad681d73d5fff2c16ef5c6fa1196f07527be58a63fad292a79e459fa"
+    }
+  ],
+  "hypotheses": {
+    "total": 2,
+    "by_status": {
+      "poc_generated": 1,
+      "rejected": 1
+    },
+    "with_poc": 1
+  },
+  "sessions": {
+    "total": 6,
+    "by_backend": {
+      "local": 6
+    },
+    "by_role": {
+      "breaker": 1,
+      "finder": 2,
+      "reviewer": 1,
+      "seed": 1,
+      "verifier": 1
+    },
+    "by_status": {
+      "completed": 6
+    },
+    "agent_minutes": 12.7,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 106,
+        "request_seconds": 606.225,
+        "first_token_requests": 106,
+        "first_token_seconds": 33.425,
+        "measured_output_tokens": 81751,
+        "output_seconds": 606.225,
+        "server_generation_tokens": 81751,
+        "server_generation_seconds": 573.598,
+        "server_prompt_tokens": 115147,
+        "server_prompt_seconds": 28.538,
+        "tool_results_shortened": 3,
+        "tool_result_original_chars": 57067,
+        "tool_result_context_chars": 6463,
+        "end_to_end_tokens_per_second": 134.853,
+        "server_generation_tokens_per_second": 142.523,
+        "server_prompt_tokens_per_second": 4034.909,
+        "mean_first_token_seconds": 0.315
+      }
+    ],
+    "active": []
+  },
+  "reportable_bugs": 0,
+  "limitations": [
+    "The known bounds exception is a stable candidate, not a security-confirmed finding.",
+    "All nine branch-target trials failed to flip the selected edge; the recursive queue remained unused."
+  ],
+  "archive": {
+    "path": "runs/acceptance-evidence/qwen-jvm-bytecode-baseline-443beef.tar.gz",
+    "sha256": "f18b9783b4d54bdc979ef947b19de1e938591d568660199b6bfbb1b8d2d9e8db",
+    "bytes": 1955656
+  }
+}
