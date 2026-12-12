@@ -1,0 +1,89 @@
+{
+  "format": "fbv3-local-triage-context-acceptance-v1",
+  "classification": "actual saved 16K context failure and same-service tokenizer control; production/reportability gates unchanged",
+  "frozen_revision": "fd40237",
+  "wheel_sha256": "81e8ab0b1b1d791b0beae59252507e393b42729cd21407846ce7b8a6dd1977aa",
+  "source": {
+    "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+    "source_dirty": false,
+    "source_repository": "apache/commons-compress",
+    "source_repository_url": "https://github.com/apache/commons-compress.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+    "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "failed_operation": {
+    "kind": "triage",
+    "status": "cancelled",
+    "running": false
+  },
+  "prior_context_tokens": 16384,
+  "server_context_tokens": 131072,
+  "errors": [
+    {
+      "session_id": "2feeb8d93c5e4ec2b0266bcadad55f93",
+      "status": "error",
+      "error": "local prompt needs 15775 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 15.13
+    },
+    {
+      "session_id": "678bbdedd78a462ba8ad1dee2ac960d0",
+      "status": "error",
+      "error": "local prompt needs 15848 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 20.45
+    },
+    {
+      "session_id": "a0ab5d489fc54e5e8f8168cdcdc939c0",
+      "status": "error",
+      "error": "local prompt needs 15301 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 7.42
+    },
+    {
+      "session_id": "bcfd73b4ef1342c8b2661d59cbae42f5",
+      "status": "error",
+      "error": "local prompt needs 15631 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 12.9
+    },
+    {
+      "session_id": "ed1e3a3b21624449920787bbc5d372e8",
+      "status": "error",
+      "error": "local prompt needs 15522 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 20.35
+    },
+    {
+      "session_id": "f454ea8c4f834616ad30e2086f63b810",
+      "status": "error",
+      "error": "local prompt needs 15307 tokens plus 8192 output tokens; increase the server context and agents.local.context_tokens",
+      "duration_s": 4.32
+    }
+  ],
+  "before_tokens": 14149,
+  "after_tokens": 9365,
+  "before_prompt_bytes": 31286,
+  "after_prompt_bytes": 9663,
+  "system_unchanged": true,
+  "allowed_tools_unchanged": [
+    "exec",
+    "run_target",
+    "submit_triage",
+    "verify_reproducer"
+  ],
+  "all_fields_reconstruct_exactly": true,
+  "archive": {
+    "path": "runs/acceptance-evidence/commons-compress-triage-16k-501b553.tar.gz",
+    "sha256": "e4e577b77a0560db326fec246c0d6355331259ad4564bcc5d5112a765a62646a",
+    "verification": {
+      "ok": true,
+      "run_id": "e184ecbf582045e185694f02c7666fb8",
+      "files": 1040
+    }
+  },
+  "control": {
+    "path": "runs/jvm-controls/commons-triage-context-fd40237/control.json",
+    "sha256": "042cefd081678f423d85c01c7a3e4da1ff2dc71868ef7cf83efc568093cddb11"
+  }
+}

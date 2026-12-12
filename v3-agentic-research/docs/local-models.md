@@ -134,6 +134,10 @@ original input, fault, audit and replay status, policy/feedback IDs, and every
 upstream candidate URL; separate hashed field files retain the full evidence.
 Later retries preserve earlier indexes. The triager must read the complete
 rules, feedback and relevant upstream material before submitting its verdict.
+The [real Commons Compress prompt control](data/local-triage-context-20261212.json)
+preserves a failed 16K session and uses the same server tokenizer and tool schemas:
+its initial input falls from 14,149 to 9,365 tokens, while every full evidence
+field reconstructs exactly. This measures context capacity, not reportability.
 When the service explicitly rejects an oversized conversation, FBv3 removes
 complete old tool exchanges and retries within the same deadline. It preserves
 the original task and latest exchange, and never re-executes an earlier tool.
