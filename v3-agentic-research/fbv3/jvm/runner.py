@@ -690,6 +690,10 @@ class Campaign:
         return result
 
     def coverage(self, recipe, build, campaign, label):
+        with self.store.working("coverage", "Measure JVM corpus coverage", lg="jvm", phase=label):
+            return self._coverage(recipe, build, campaign, label)
+
+    def _coverage(self, recipe, build, campaign, label):
         from fbv3.jvm.coverage_recovery import exclude_fatal_input
         excluded = []
         corpus = "/campaign/corpus"
@@ -1023,8 +1027,9 @@ class Campaign:
                 save(state, self.exploration)
                 while fuzzing is not None and not fuzzing.done() and available(0):
                     self.pool.stopped.wait(min(.5, max(0, deadline - time.monotonic())))
-                context_summary = guidance_worker.finish() if guidance_worker else guidance.summary()
-                self.exploration["context_guidance"] = guidance.publish(self.root / "results/context/jvm", context_summary)
+                with self.store.working("evidence", "Verify and publish JVM context evidence", lg="jvm"):
+                    context_summary = guidance_worker.finish() if guidance_worker else guidance.summary()
+                    self.exploration["context_guidance"] = guidance.publish(self.root / "results/context/jvm", context_summary)
             save(state, self.exploration)
 
     def condition_turn(self, ledger, deadline):
@@ -1415,7 +1420,8 @@ class Campaign:
                                        + ":\n" + fuzz_output[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
             self.publish_progress(after, campaign)
-            replay_result = self.collect_replays(recipe, build, campaign, reserve)
+            with self.store.working("replay", "Independently replay saved JVM inputs", lg="jvm"):
+                replay_result = self.collect_replays(recipe, build, campaign, reserve)
             findings = replay_result["records"]
             if replay_result["pending"]:
                 self.store.emit("jvm_replays_deferred", pending=replay_result["pending"],
