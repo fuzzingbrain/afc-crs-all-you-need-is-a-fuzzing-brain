@@ -1,0 +1,53 @@
+{
+  "format": "fbv3-jvm-assessment-recovery-v1",
+  "code_commit": "857c7e458d763ee215fd95090d74726941fc4d6c",
+  "scope": "Restore source-checked finder assessments written before the actual power-interrupted Netty orchestrator checkpoint. This is recovery acceptance, not a discovery comparison.",
+  "regression_tests": [
+    "87 passed, 2 deselected in 13.17s",
+    "26 passed, 2 deselected in 3.30s"
+  ],
+  "real_test": "1 passed, 10 deselected in 0.46s",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "artifact": {
+    "path": "runs/jvm-controls/netty-assessment-recovery-v1/test_real_interrupted_netty_as0/control.json",
+    "sha256": "0a22836428afe5246dd5ca08c8a8a9452cc4d61351cd3c4b0bc63f55294777f5"
+  },
+  "interrupted_checkpoint": {
+    "path": "runs/jvm-controls/netty-interrupted-c236225/results-jvm-analysis.json",
+    "sha256": "0565b475844295bd91b0034d7d036d7749bff2865f95614a4590b612a518f04e"
+  },
+  "public_recovery": {
+    "run": "runs/jvm-netty-http-matched-qwen-c236225",
+    "run_id": "2230146a073240da93fd2db350ee85dd",
+    "first_recovery_removed_containers": 1,
+    "refresh_removed_containers": 0,
+    "status": "incomplete",
+    "analysis_status": "incomplete",
+    "completed_assessments": 1,
+    "receipts": [
+      {
+        "session_id": "d371d1ee202547bbb5a71c630c91cce1",
+        "function": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+        "context_sha256": "cadb65b428c1c308d6198a11814adacdd751f84063e58f94e8b3206c2bc90b59",
+        "assessment_sha256": "6664b0249e7ba2744eb9c7def79d89bc8193e11321cd2b22551e57dcf68c72b6"
+      }
+    ],
+    "result_sha256": "0138c50c58423143a45b3e97bb5fc716b3afca8a4e5df34c236f1b462170ea1d"
+  },
+  "limitations": [
+    "The local Qwen endpoint was unavailable after the reboot, so no new model continuation is claimed.",
+    "A runtime-bound assessment remains source analysis, not a verified vulnerability."
+  ]
+}

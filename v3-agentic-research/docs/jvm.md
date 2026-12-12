@@ -487,3 +487,9 @@ when time remains. Three consecutive incomplete finder sessions stop the queue;
 an accepted assessment resets that limit. Cancellation, provider refusal, and
 other nonrecoverable session failures still stop immediately. The report keeps
 the missing method incomplete instead of claiming it was analysed.
+Recovery also checks finder outputs that reached disk before an interrupted
+orchestrator could update its analysis checkpoint. The
+[actual power-interrupted Netty control](data/jvm-assessment-recovery-20261212.json)
+restores one completed assessment after checking its run, runtime, method, and
+citations against the unchanged source. Repeating recovery does not count it
+twice, and the interrupted scan remains visibly incomplete.
