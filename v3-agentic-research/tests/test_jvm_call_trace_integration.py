@@ -121,6 +121,11 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     refreshed = execute(ctx, measured["sha256"], [PUBLIC, PRIVATE], 180, refresh=True)
     assert refreshed["ok"] and not refreshed["cached"] and refreshed["trace_id"] != observed["trace_id"]
     assert bundle_manifest(tools[0]) == cached
+    independent = execute(ctx, measured["sha256"], [PRIVATE], 180)
+    assert independent["ok"] and independent["event_count"] >= 1
+    assert len(list((ledger.root / "call-tools").glob("*/manifest.json"))) == 2
+    assert list((ledger.root / "call-graphs").glob("*.json")) == [ledger.root / "call-graphs" / (digest(graph) + ".json")]
+    assert not list((ledger.root / "call-tools").glob("*/call-graph.json"))
     event = next(event for event in observed["events"] if event["declared_method"] == PUBLIC)
     reference = {"trace_id": observed["trace_id"], "sequence": event["sequence"]}
     binding = context_evidence(ledger, measured["sha256"], reference)
@@ -137,21 +142,28 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     restored = Ledger({**ctx, "ws_root": str(tmp_path / "delivered/shared")})
     restored.initialize(runtime, previous=tmp_path / "run")
     assert restored.get("contexts", context_id)["jvm_call"] == binding
-    assert verify_all(restored) == {"call_observations": 2, "available_call_observations": 2}
+    assert verify_all(restored) == {"call_observations": 3, "available_call_observations": 3}
     retained = restored.root / "call-traces" / observed["trace_id"] / "calls.tsv"
     data = retained.read_bytes()
     retained.write_bytes(data + b"changed\n")
     with pytest.raises(ValueError, match="observation changed"):
         restored.rebuild_features()
     retained.write_bytes(data)
-    tool_graph = restored.root / "call-tools" / tools[0].name / "call-graph.json"
+    tool_graph = restored.root / "call-graphs" / (digest(graph) + ".json")
     tool_graph.write_text("{}")
     with pytest.raises(ValueError, match="call graph is missing or changed"):
         restored.rebuild_features()
-    shutil.copyfile(tools[0] / "call-graph.json", tool_graph)
+    shutil.copyfile(ledger.root / "call-graphs" / tool_graph.name, tool_graph)
     restored.rebuild_features()
+    legacy_result = None
+    if previous := os.environ.get("FBV3_TEST_JVM_LEGACY_CALL_LEDGER"):
+        legacy = Ledger({**ctx, "ws_root": str(tmp_path / "legacy-delivered/shared")})
+        legacy.initialize(runtime, previous=Path(previous))
+        legacy_result = verify_all(legacy)
+        assert legacy_result["available_call_observations"] >= 1
+        assert list((legacy.root / "call-tools").glob("*/call-graph.json"))
     assert bundle_manifest(Path(ctx["jvm"]["build_out"])) == runtime["files"]
     save(tmp_path / "result.json", {"runtime_sha256": identity, "image": runtime["image"],
         "first": observed, "second": again, "context_id": context_id, "context_call": binding,
-        "restored": verify_all(restored),
+        "restored": verify_all(restored), "legacy_restored": legacy_result, "shared_graphs": 1, "observers": 2,
         "cache_reused": True, "changed_raw_trace_rejected": True, "changed_call_graph_rejected": True})

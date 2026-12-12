@@ -36,11 +36,110 @@
       "project_coverage_identical": true
     },
     {
+      "jdk": 11,
+      "tested_revision": "d6d17a3b9e0c9e270be9a6beca6867bdeebf9c59",
+      "result": "runs/jvm-controls/call-trace-jdk11-d6d17a3/test_real_call_observer_matche0/comparison.json",
+      "result_sha256": "085a5ae3b622591cf13579c29b2ebb0383da41d91c4ffcd8b48afdd2a58b8990",
+      "image": "sha256:994015b73eb177681a54bee9334827a6c142cda3af19670f8e553a4bf107f922",
+      "runtime_sha256": "97804a25e9b469fc17202275907286ee8d8f0188903cec92b6c19153bbeb78c2",
+      "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
+      "events": 4,
+      "observed_methods": [
+        "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+        "com.google.json.JsonSanitizer.sanitizeString(II)V"
+      ],
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 119,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 87,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 679,
+          "total": 2707
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 17,
+      "tested_revision": "d6d17a3b9e0c9e270be9a6beca6867bdeebf9c59",
+      "result": "runs/jvm-controls/call-trace-jdk17-d6d17a3/test_real_call_observer_matche0/comparison.json",
+      "result_sha256": "df1935e8d48c9fec1fa6dbfc991d4f1254ddc75d787aa00b2385b990fd924dfc",
+      "image": "sha256:79dc48882b2614c4aa7f517942b09af841ec2b0b8685929ec86d6afa92c8f9ab",
+      "runtime_sha256": "04bd570a26c6129ccddc01e1b9cec9cd1d6c2f6895ee3aa00f90a3f17b33ee63",
+      "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
+      "events": 4,
+      "observed_methods": [
+        "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+        "com.google.json.JsonSanitizer.sanitizeString(II)V"
+      ],
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 119,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 87,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 646,
+          "total": 2674
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
       "jdk": 21,
       "result": "runs/jvm-controls/call-trace-jdk21-component-v1/test_real_call_observer_matche0/comparison.json",
       "result_sha256": "36c0e18e44dcf6c4eedbef5ee9b1e04f48605d083a59b95f838e8cd005e18c31",
       "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
       "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
+      "events": 4,
+      "observed_methods": [
+        "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+        "com.google.json.JsonSanitizer.sanitizeString(II)V"
+      ],
+      "coverage": {
+        "METHOD": {
+          "covered": 12,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 119,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 87,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 640,
+          "total": 2666
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 25,
+      "tested_revision": "d6d17a3b9e0c9e270be9a6beca6867bdeebf9c59",
+      "result": "runs/jvm-controls/call-trace-jdk25-d6d17a3/test_real_call_observer_matche0/comparison.json",
+      "result_sha256": "58a86148f1918a5da2483b0d9d7828867f43e67560ac784df83deb9bf5a4be8c",
+      "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+      "runtime_sha256": "e662eb2831ecda88ca6d4ad177242dda255434651824ee52b5c459dde5c2c42a",
       "ordinary_output_sha256": "34006e0e54945cbd3bd2f266f401ae25cce90f535779f3cdf966a708d8b549ef",
       "events": 4,
       "observed_methods": [
@@ -105,5 +204,33 @@
     },
     "different_input_rejected": true,
     "missing_return_event_rejected": true
+  },
+  "shared_call_graph": {
+    "result": "runs/jvm-controls/call-trace-shared-graph-v1/test_real_call_observation_is_0/result.json",
+    "result_sha256": "9bd793f0e1b52360ba60eafed6665170bd191647776b489093cfaa3a1b893f56",
+    "observers": 2,
+    "retained_graphs": 1,
+    "restored": {
+      "call_observations": 3,
+      "available_call_observations": 3
+    },
+    "legacy_restored": {
+      "call_observations": 2,
+      "available_call_observations": 2
+    },
+    "closure_storage": {
+      "scope": "Storage sharing of an unchanged real Closure Compiler compiled call graph; this control does not execute target methods.",
+      "source_graph": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/real-call-graphs-v1/closure/results/jvm-call-graph.json",
+      "source_graph_sha256": "db5706c3e2875bd00ad3dc053851baccbac3de546bcaf3ceb03b179c753fb45c",
+      "source_bytes": 45399087,
+      "retained_graphs": 1,
+      "retained_bytes": 45399087,
+      "retention_seconds": [
+        0.0493248570128344,
+        0.022904282988747582
+      ],
+      "bytes_avoided_for_two_observers": 45399087
+    },
+    "closure_result_sha256": "c8950b70606804d0477649fb1a6fbf4b1e896bb2643e1efaeb38e3b0199258cf"
   }
 }

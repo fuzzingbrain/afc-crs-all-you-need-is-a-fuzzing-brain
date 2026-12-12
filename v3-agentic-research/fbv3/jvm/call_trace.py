@@ -97,7 +97,8 @@ def implementation_sha256() -> str:
 def load_graph(cfg: dict) -> dict:
     from fbv3.jvm.evidence import digest
     path = Path(cfg.get("call_graph", ""))
-    if not path.is_file() or digest(path) != cfg.get("call_graph_sha256"):
+    if (not re.fullmatch(r"[0-9a-f]{64}", cfg.get("call_graph_sha256", ""))
+            or path.is_symlink() or not path.is_file() or digest(path) != cfg["call_graph_sha256"]):
         raise ValueError("compiled JVM call graph is missing or changed")
     graph = json.loads(path.read_text())
     if graph.get("runtime_sha256") != cfg["runtime_sha256"]:
@@ -139,7 +140,10 @@ def _descriptor(value: str) -> int:
 
 
 def plan(cfg: dict, methods: list[str]) -> dict:
-    graph = load_graph(cfg)
+    return _plan(load_graph(cfg), cfg, methods)
+
+
+def _plan(graph: dict, cfg: dict, methods: list[str]) -> dict:
     if (not isinstance(methods, list) or not 1 <= len(methods) <= 8
             or any(not isinstance(name, str) for name in methods) or len(set(methods)) != len(methods)):
         raise ValueError("select one to eight distinct compiled JVM methods")
@@ -244,15 +248,27 @@ def _files(directory: Path, excluded: str) -> dict:
     return {name: sha for name, sha in bundle_manifest(directory).items() if name != excluded}
 
 
-def _tool(directory: Path, value: dict, image: str) -> dict:
+def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict:
     from fbv3.jvm.branch_tool import VALIDATED_FILES
     receipt = json.loads((directory / "manifest.json").read_text())
     implementation = hashlib.sha256(SOURCE.encode()).hexdigest()
-    checked_plan = plan({"runtime_sha256": value["runtime_sha256"], "recipe": {"target_class": value["target_class"]},
-        "call_graph": str(directory / "call-graph.json"), "call_graph_sha256": value["call_graph_sha256"]},
-        [row["method"] for row in value["methods"]])
+    version = receipt.get("format")
+    if version not in ("fbv3-jvm-call-tool-v1", "fbv3-jvm-call-tool-v2"):
+        raise ValueError("unsupported saved JVM call observer")
+    graph = (directory / "call-graph.json" if version.endswith("v1") else
+             ledger.root / "call-graphs" / (value["call_graph_sha256"] + ".json"))
+    cfg = {"runtime_sha256": value["runtime_sha256"], "recipe": {"target_class": value["target_class"]},
+           "call_graph": str(graph), "call_graph_sha256": value["call_graph_sha256"]}
+    cache_key = (str(graph), value["call_graph_sha256"])
+    if graphs is None:
+        graph_value = load_graph(cfg)
+    else:
+        if cache_key not in graphs:
+            graphs[cache_key] = load_graph(cfg)
+        graph_value = graphs[cache_key]
+    checked_plan = _plan(graph_value, cfg, [row["method"] for row in value["methods"]])
     if (directory.is_symlink() or checked_plan != value
-            or receipt.get("format") != "fbv3-jvm-call-tool-v1" or receipt.get("plan") != value
+            or receipt.get("plan") != value
             or receipt.get("image") != image or implementation not in VALIDATED_IMPLEMENTATIONS
             or receipt.get("implementation_sha256") != implementation or receipt.get("engine_files") != VALIDATED_FILES
             or (directory / "CallHooks.java").read_text() != source(value)
@@ -260,6 +276,28 @@ def _tool(directory: Path, value: dict, image: str) -> dict:
             or not (directory / "hooks.jar").is_file()):
         raise ValueError("saved JVM call observer changed")
     return receipt
+
+
+def _retain_graph(cfg: dict, ledger, deadline: float) -> Path:
+    from fbv3.jvm.evidence import digest
+    from fbv3.locks import file_lock
+    sha = cfg["call_graph_sha256"]
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ValueError("invalid JVM call graph identity")
+    parent = ledger.root / "call-graphs"
+    destination = parent / (sha + ".json")
+    with file_lock(parent / (sha + ".lock"), "retain JVM call graph", wait_s=max(0, min(90, deadline - time.monotonic()))):
+        if destination.exists():
+            if destination.is_symlink() or digest(destination) != sha:
+                raise ValueError("retained JVM call graph changed")
+            return destination
+        with tempfile.TemporaryDirectory(prefix=".graph-", dir=parent) as temporary:
+            staged = Path(temporary) / "graph.json"
+            shutil.copyfile(cfg["call_graph"], staged)
+            if digest(staged) != sha:
+                raise ValueError("compiled JVM call graph changed during retention")
+            staged.replace(destination)
+    return destination
 
 
 def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, dict]:
@@ -275,7 +313,7 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
     parent, destination = ledger.root / "call-tools", ledger.root / "call-tools" / identity
     with file_lock(parent / (identity + ".lock"), "compile JVM call observer", wait_s=max(0, min(90, deadline - time.monotonic()))):
         if destination.exists():
-            return destination, _tool(destination, value, image)
+            return destination, _tool(ledger, destination, value, image)
         inspected = run(["sha256sum", *VALIDATED_FILES])
         engine = {}
         for line in inspected.stdout.decode(errors="replace").splitlines():
@@ -284,10 +322,10 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
                 engine[fields[1].lstrip("*")] = fields[0]
         if inspected.returncode or engine != VALIDATED_FILES:
             raise ValueError("runtime engine has no matching independent call-observer validation")
+        _retain_graph(cfg, ledger, deadline)
         with tempfile.TemporaryDirectory(prefix=".compile-", dir=parent) as temporary:
             staged = Path(temporary) / "tool"
             staged.mkdir()
-            shutil.copyfile(cfg["call_graph"], staged / "call-graph.json")
             (staged / "CallHooks.java").write_text(source(value), encoding="utf-8")
             mounts = [(staged, "/call-tools", "rw")]
             compiled = run(command(["--release", "8", "-g", "-cp", "/opt/jazzer/jazzer_standalone.jar",
@@ -299,9 +337,9 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
             (staged / "jar.log").write_bytes(packaged.stdout + packaged.stderr)
             if packaged.returncode:
                 raise RuntimeError("JVM call observer packaging failed: " + packaged.stderr.decode(errors="replace")[-2000:])
-            save(staged / "manifest.json", {"format": "fbv3-jvm-call-tool-v1", "image": image, "plan": value,
+            save(staged / "manifest.json", {"format": "fbv3-jvm-call-tool-v2", "image": image, "plan": value,
                 "implementation_sha256": implementation, "engine_files": engine, "files": _files(staged, "manifest.json")})
-            receipt = _tool(staged, value, image)
+            receipt = _tool(ledger, staged, value, image)
             staged.replace(destination)
         return destination, receipt
 
@@ -311,7 +349,7 @@ def _control(seed: dict, output: str, code: int, target: str) -> dict:
     actual, expected = fault(output, target), seed.get("fault")
     matches = (code == seed["exit_code"] and bool(actual) and actual["signature"] == expected["signature"] if expected
                else seed["exit_code"] == 0 and code == 0 and actual is None)
-    return {"matched": bool(matches), "original_exit_code": seed["exit_code"], "exit_code": code,
+    return {"matched": bool(matches) and code != 124, "original_exit_code": seed["exit_code"], "exit_code": code,
             "original_fault": expected, "fault": actual}
 
 
@@ -376,7 +414,7 @@ def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, re
     return {**response(verify(ledger, destination)), "cached": False}
 
 
-def verify(ledger, directory: Path) -> dict:
+def verify(ledger, directory: Path, *, _graphs=None) -> dict:
     from fbv3.jvm.evidence import digest
     value = json.loads((directory / "witness.json").read_text())
     identifier = value.get("id", "")
@@ -392,7 +430,7 @@ def verify(ledger, directory: Path) -> dict:
     tool = ledger.root / "call-tools" / tool_id
     if digest(tool / "manifest.json") != value.get("tool_manifest_sha256"):
         raise ValueError("saved JVM call observer receipt changed")
-    receipt = _tool(tool, value["plan"], value["image"])
+    receipt = _tool(ledger, tool, value["plan"], value["image"], _graphs)
     if tool_id != key([receipt["implementation_sha256"], value["image"], value["plan"]]):
         raise ValueError("saved JVM call observer identity changed")
     seed = ledger.get("seeds", value["input_sha256"])
@@ -412,10 +450,10 @@ def verify(ledger, directory: Path) -> dict:
 
 
 def verify_all(ledger) -> dict:
-    values = []
+    values, graphs = [], {}
     for path in sorted((ledger.root / "call-traces").glob("*")):
         if re.fullmatch(r"[0-9a-f]{64}", path.name):
-            values.append(verify(ledger, path))
+            values.append(verify(ledger, path, _graphs=graphs))
     return {"call_observations": len(values), "available_call_observations": sum(row["status"] == "available" for row in values)}
 
 

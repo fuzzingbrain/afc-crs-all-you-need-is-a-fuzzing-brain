@@ -44,9 +44,10 @@ compiled methods on a measured input. It retains bounded actual arguments,
 return values, receiver types and caller stacks. Verified observations are
 reused by default; `refresh=true` repeats execution. Bind a returned event to
 the same input with `submit_context(jvm_call={"trace_id":"...","sequence":1})`. The
-[Java 8/21 control](data/jvm-call-observations-20261212.json) compares real API
+[Java 8/11/17/21/25 control](data/jvm-call-observations-20261212.json) compares real API
 output and project coverage with ordinary Java, and checks portable restoration
-and changed-evidence rejection. Missing calls and exceptional paths remain unproven.
+and changed-evidence rejection. Observers share one hash-checked compiled call
+graph per runtime. Missing calls and exceptional paths remain unproven.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 The [instruction-context control](data/jvm-bytecode-context-20261212.json)

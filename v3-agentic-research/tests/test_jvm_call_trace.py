@@ -44,6 +44,7 @@ def test_execution_control_rejects_new_fault_and_changed_failure_signature(monke
     assert not trace._control({"exit_code": 0}, "new-fault", 77, "target")["matched"]
     assert trace._control({"exit_code": 77, "fault": {"signature": "old"}}, "old", 77, "target")["matched"]
     assert not trace._control({"exit_code": 77, "fault": {"signature": "old"}}, "new", 77, "target")["matched"]
+    assert not trace._control({"exit_code": 124, "fault": {"signature": "old"}}, "old", 124, "target")["matched"]
 
 
 def test_jvm_context_call_reference_routes_only_to_jvm(monkeypatch):
