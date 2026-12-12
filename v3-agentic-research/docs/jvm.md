@@ -400,6 +400,12 @@ The [signature control](data/jvm-fault-signatures-20261212.json) verifies both
 versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
+Completed seed exploration is also reusable when its source session, report, and
+every submitted input remain intact in the resumed corpus. The retained
+`results/jvm-seeding.json` receipt records the original session and input hashes.
+Set `directed.reuse_completed_analysis=false` to repeat that work. The
+[power-interrupted Netty control](data/jvm-seed-reuse-20261212.json) checks all
+20 original inputs and rejects reuse when even one is missing.
 Portable reports include bounded build logs, recipes, harness sources, and review
 receipts under `results/jvm-build-attempts`. Rejected builds also retain initial
 coverage and probe inputs/logs/XML, prioritized within the 64 MiB diagnostic limit;

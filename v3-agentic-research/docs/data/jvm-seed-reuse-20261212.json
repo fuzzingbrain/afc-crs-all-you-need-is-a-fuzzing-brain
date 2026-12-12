@@ -1,0 +1,40 @@
+{
+  "format": "fbv3-jvm-seed-reuse-control-v1",
+  "evaluation": "Reuse completed seed exploration only for an identical runtime whose exact submitted seed inputs are present in the continuation corpus. Removing one original input disables reuse.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "bb227f10cb206510779a824960a13252730bb7845e08ab78293e0aa357b3d6cd",
+    "code_revision": "d46f8fa2ebd13ff46c5ecd14b56c7a96023a71bc",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source_run": "runs/jvm-netty-http-matched-qwen-c236225",
+  "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+  "origin": {
+    "run_id": "2230146a073240da93fd2db350ee85dd",
+    "session_id": "9fcc6c3732684fbfadeff82f9e385c5f",
+    "context_sha256": "b7fabe016bbd4b37501b7a7e2304bd5b5f5b7d082965f26556798f9eb503d925",
+    "result_sha256": "e8792e5740e124491372e2b3dc62bc1675a359c1174d47aeef4fb51ff3d5d834",
+    "report_sha256": "e9639bf408552c9bcb1b5307914913bcb9cad7e05336f15e54922bb4b629d79f",
+    "seeds_sha256": "aecc8dd8885e2a03de2620e70000252939265e1b832023bbe5001b3d836b8b17"
+  },
+  "preserved_inputs": 20,
+  "original_session_seconds": 40.73,
+  "all_original_inputs_required": true,
+  "control": {
+    "path": "runs/jvm-controls/netty-seed-reuse-v1/test_real_interrupted_netty_se0/control.json",
+    "sha256": "d100a9f80316db3c39a63354eef3b406aab63c1d34ab43c31579dfdb62ab7653"
+  },
+  "validation": {
+    "related_regressions": "86 passed, 4 deselected in 7.23s",
+    "retained_netty": "1 passed, 8 deselected in 1.76s"
+  },
+  "limitation": "This proves retained-input equivalence and scheduling behavior, not improved bug discovery or a measured end-to-end speedup."
+}
