@@ -1,0 +1,156 @@
+{
+  "format": "fbv3-qwen-real-review-v1",
+  "evaluation": "Independent local-model review of a supplied real CVE-2022-42889 script input, with actual command execution in an ordinary JVM; not blind vulnerability discovery or an isolated inference benchmark.",
+  "run": "runs/jvm-controls/commons-text-rce-integration-v1/test_real_script_injection_exe0/1.9",
+  "operation_id": "82aa702e88fa46feb1b0842f40c69072",
+  "finding_id": "jvm-66a5727641b0b721",
+  "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+  "review_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "541baf5a575cd1e823c841a307d5d5ff2976bd1f3fda4fe078e5aeb0bac546c7",
+    "code_revision": "1fea95d9cc8e5a7a6ec8681ecf3f580adfd1e630",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "original_evidence_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "99da2b358e4c41a8df396e6ff2f4d7a9849f1c46c04d026c57d0de175340b2b3",
+    "code_revision": "8276fff23047e6cc5075a27184643a059148d1bb",
+    "code_dirty": true,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "model_config": {
+    "model": "qwen4-35b-a3b-q4_k_m",
+    "context_tokens": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "sessions": 1,
+    "budget_minutes": 20
+  },
+  "roles": [
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "id": "6e9db24cfa8f431ba46b07e0041e8f37"
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "id": "1cb0b30c5d4149ada8265484b1986262"
+    },
+    {
+      "role": "production_reviewer",
+      "status": "completed",
+      "id": "3947b5296f0449d7860ac0d8c6746f72"
+    },
+    {
+      "role": "security_reviewer",
+      "status": "completed",
+      "id": "17efaa840c844c7dabe406943ac12c6a"
+    }
+  ],
+  "inference": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 34,
+      "request_seconds": 149.42,
+      "first_token_requests": 34,
+      "first_token_seconds": 13.029,
+      "measured_output_tokens": 18785,
+      "output_seconds": 149.42,
+      "server_generation_tokens": 18785,
+      "server_generation_seconds": 136.493,
+      "server_prompt_tokens": 60264,
+      "server_prompt_seconds": 11.799,
+      "end_to_end_tokens_per_second": 125.72,
+      "server_generation_tokens_per_second": 137.626,
+      "server_prompt_tokens_per_second": 5107.505,
+      "mean_first_token_seconds": 0.383
+    }
+  ],
+  "result": {
+    "status": "confirmed",
+    "reason": "Independent review establishes a feasible attacker-controlled security impact.",
+    "production_matched": true,
+    "production_exit_code": 0,
+    "security_decision": "in_scope",
+    "upstream_status": "known_issue",
+    "existing_issue_gate": {
+      "matched": [
+        {
+          "url": "https://github.com/advisories/GHSA-599f-7c49-w659",
+          "title": "Arbitrary code execution in Apache Commons Text",
+          "body_sha256": "80f7853c03067bd14caed2b070ca1ebc8adb662849b5b8b82e29226d5e3e2f7d",
+          "evidence": "CVE-2022-42889 / Text4Shell advisory: 'Starting with version 1.5 and continuing through 1.9, the set of default Lookup instances included interpolators that could result in arbitrary code execution'; affected range >= 1.5, < 1.10.0, first_patched_version 1.10.0 for org.apache.commons:commons-text (Maven). This tree is 1.9 (pom.xml:26) and the crash is exactly the 'script' default lookup reaching ScriptEngine.eval (ScriptStringLookup.java:86), one of the default lookups the advisory identifies and 1.10.0 removed. Same root cause (unsanitized script evaluation via default interpolator lookups) and same affected operation."
+        }
+      ],
+      "unresolved": []
+    },
+    "reportable_findings": 0
+  },
+  "archive": {
+    "path": "runs/jvm-controls/commons-text-rce-clean-1fea95d-recovered.tar.gz",
+    "sha256": "5fe33a3192dfd2300daca33fefd6cebb96ab469f216d3c4dffff3881f31b2037",
+    "bytes": 9047708,
+    "verification": {
+      "ok": true,
+      "run_id": "1fd57327c0df4d939807f105c3406c66",
+      "files": 1152
+    }
+  },
+  "exported_production_replay": {
+    "matched": true,
+    "exit_code": 0,
+    "incomplete_reason": "",
+    "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-text-rce-clean-exported-1fea95d"
+  },
+  "retained_previous_attempt": {
+    "operation_id": "df8f4f543d0e4339967b37ed06bc69bd",
+    "archive": {
+      "path": "runs/jvm-controls/commons-text-rce-clean-1fea95d.tar.gz",
+      "sha256": "ed806794527e909e8ac77fb845920f7a9a26f58578603c2e6ac4b3d7e7b63233",
+      "bytes": 5999980,
+      "verification": {
+        "ok": true,
+        "run_id": "1fd57327c0df4d939807f105c3406c66",
+        "files": 762
+      }
+    },
+    "inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 41,
+        "request_seconds": 199.272,
+        "first_token_requests": 41,
+        "first_token_seconds": 14.05,
+        "measured_output_tokens": 24779,
+        "output_seconds": 199.272,
+        "server_generation_tokens": 24779,
+        "server_generation_seconds": 185.604,
+        "server_prompt_tokens": 51424,
+        "server_prompt_seconds": 12.276,
+        "end_to_end_tokens_per_second": 124.348,
+        "server_generation_tokens_per_second": 133.505,
+        "server_prompt_tokens_per_second": 4189.109,
+        "mean_first_token_seconds": 0.343
+      }
+    ],
+    "limitation": "The first clean review completed all four roles but retained a GitHub core quota error and remained needs_review. The retry reused intact hour-fresh upstream cache records after the recorded reset."
+  }
+}
