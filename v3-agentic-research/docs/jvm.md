@@ -463,7 +463,9 @@ saved recipe before compiling it. Cited prior harness files live under
 silently refer to the replacement harness. The replacement still receives ordinary
 independent review. The [Netty feedback control](data/jvm-harness-feedback-20261212.json)
 preserves the real incomplete-request close input and its P1 exception-contract
-audit. `--restart` retains parent provenance and reusable source analysis while
+audit. Later rebuilds recheck up to eight same-source ancestors, so a repaired or
+interrupted intermediate run does not discard those regression inputs. Each
+retained issue identifies the original audited run. `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
 used the same unchanged Netty source and accepted runtime. The last completed

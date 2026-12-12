@@ -14,6 +14,19 @@ from fbv3.jvm.seeding import _inside, _read
 FORMAT = "fbv3-jvm-harness-feedback-v1"
 
 
+def _inherit(result, task, source_sha256, workspace, seen):
+    ancestor, ancestor_id = task.get("parent_run_dir"), task.get("parent_run_id")
+    if isinstance(ancestor, str) and ancestor and isinstance(ancestor_id, str) and ancestor_id and len(result["issues"]) < 16:
+        prior = _previous(Path(ancestor), ancestor_id, source_sha256, workspace, seen)
+        present = {(row["runtime_sha256"], row["input_sha256"], row["finding_id"]) for row in result["issues"]}
+        for row in prior["issues"]:
+            key = (row["runtime_sha256"], row["input_sha256"], row["finding_id"])
+            if key not in present and len(result["issues"]) < 16:
+                result["issues"].append(row)
+                present.add(key)
+    return result
+
+
 def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) -> dict:
     """Read finished audit evidence; never turn its conclusions into approval."""
     result = _previous(root, parent_id, source_sha256, workspace, frozenset())
@@ -40,7 +53,12 @@ def _previous(root, parent_id, source_sha256, workspace, seen):
             task = json.loads(parent[2])
             rows = db.execute("SELECT id,data FROM triage WHERE lg='jvm' AND status='harness_issue' ORDER BY updated_at DESC LIMIT 16").fetchall()
         accepted = accepted_campaign(root)
-        if not accepted or accepted[1].get("source_sha256") != source_sha256:
+        if not accepted:
+            from fbv3.provenance import source_fingerprint
+            if (root / "source").is_dir() and source_fingerprint(root / "source") == source_sha256:
+                return _inherit(result, task, source_sha256, workspace, seen)
+            return result
+        if accepted[1].get("source_sha256") != source_sha256:
             return result
         campaign, runtime, identity = accepted
         replayed = {row.get("input_sha256"): row for row in records(campaign) if isinstance(row, dict)}
@@ -105,13 +123,4 @@ def _previous(root, parent_id, source_sha256, workspace, seen):
     # A repaired harness can have no new located finding. Keep older verified
     # regression inputs across another rebuild by re-reading the actual parent
     # audit, rather than trusting a copied summary of its conclusion.
-    ancestor, ancestor_id = task.get("parent_run_dir"), task.get("parent_run_id")
-    if isinstance(ancestor, str) and ancestor and isinstance(ancestor_id, str) and ancestor_id and len(result["issues"]) < 16:
-        prior = _previous(Path(ancestor), ancestor_id, source_sha256, workspace, seen)
-        present = {(row["runtime_sha256"], row["input_sha256"], row["finding_id"]) for row in result["issues"]}
-        for row in prior["issues"]:
-            key = (row["runtime_sha256"], row["input_sha256"], row["finding_id"])
-            if key not in present and len(result["issues"]) < 16:
-                result["issues"].append(row)
-                present.add(key)
-    return result
+    return _inherit(result, task, source_sha256, workspace, seen)

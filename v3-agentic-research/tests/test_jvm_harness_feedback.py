@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -95,6 +96,23 @@ def test_repaired_run_retains_checked_ancestor_regressions_and_stops_cycles(prev
     assert value["origin_run_id"] == child_id and len(value["issues"]) == 1
     assert value["issues"][0]["origin_run_id"] == run_id
     (directory / "path_audit.json").write_bytes(b"changed")
+    assert not harness_feedback.previous(child, child_id, source_sha, workspace)["issues"]
+
+
+def test_interrupted_rebuild_keeps_ancestor_feedback_only_for_intact_source(previous_review, monkeypatch):
+    parent, run_id, source_sha, workspace, _ = previous_review
+    child = parent.parent / "interrupted"
+    shutil.copytree(parent / "source", child / "source")
+    task = Task(name="interrupted", project="library", language="jvm",
+                parent_run_id=run_id, parent_run_dir=str(parent))
+    store = Store(child)
+    child_id = store.start_run(task.name, task.to_dict())
+    store.end_run("incomplete", "build interrupted")
+    store.close()
+    accepted = recovery.accepted_campaign
+    monkeypatch.setattr(recovery, "accepted_campaign", lambda root: None if root == child else accepted(root))
+    assert harness_feedback.previous(child, child_id, source_sha, workspace)["issues"][0]["origin_run_id"] == run_id
+    (child / "source/Parser.java").write_text("changed source")
     assert not harness_feedback.previous(child, child_id, source_sha, workspace)["issues"]
 
 
