@@ -132,6 +132,40 @@ def test_lookup_wrapper_includes_public_advisories(tmp_path, monkeypatch):
     assert result["candidates"][0]["url"] == URL
 
 
+def test_old_advisory_binds_exact_package_to_declared_project_page(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    manifest = pom(source, body="""<groupId>org.example</groupId><artifactId>lib</artifactId><version>1.2</version>
+        <properties><site>https://projects.example.org/proper/lib/</site></properties><url>${site}</url>""")
+    reference = "https://projects.example.org/proper/lib/security.html#old-issue"
+    row = published(references=[reference])
+    monkeypatch.setattr(policy, "_fetch_github", lambda *args: [row])
+    result = advisory.augment(tmp_path / "policy/security_proxy.yaml", "owner/lib", source, lookup(),
+                              limit=5, cache_seconds=0, refresh=True, deadline=None)
+    binding = result["candidates"][0]["advisory"]["repository_binding"]
+    assert binding == {"kind": "declared_maven_project", "repository": "owner/lib",
+        "coordinate": "org.example:lib@1.2", "manifest": "pom.xml",
+        "manifest_sha256": policy._hash(manifest.read_bytes()),
+        "project_url": "https://projects.example.org/proper/lib/", "reference": reference}
+    assert policy.existing_issue_lookup_completed(result)
+    assert policy.evaluate_existing_issues(result, [])["unresolved"] == [URL]
+    row["source_code_location"] = "https://github.com/other/lib"
+    assert advisory._candidate(row, "owner/lib", maven_packages(source)["packages"]) is None
+
+
+@pytest.mark.parametrize("project,reference", [
+    ("https://projects.example.org/", "https://projects.example.org/security.html"),
+    ("https://projects.example.org/lib", "https://projects.example.org/library/security.html"),
+    ("https://projects.example.org/lib/", "https://other.example.org/lib/security.html"),
+    ("https://projects.example.org/lib/", "https://projects.example.org/lib/../other/security.html"),
+    ("https://projects.example.org/lib/", "https://projects.example.org/lib/%2e%2e/other/security.html"),
+    ("https://projects.example.org/lib/", "https://projects.example.org:444/lib/security.html"),
+    ("https://projects.example.org/lib/", "https://user@projects.example.org/lib/security.html"),
+    ("https://projects.example.org/lib/?project=one", "https://projects.example.org/lib/security.html"),
+])
+def test_project_reference_requires_the_exact_safe_subtree(project, reference):
+    assert not advisory._project_reference(reference, project)
+
+
 def test_compact_prompt_keeps_advisory_and_fix_identity(tmp_path, monkeypatch):
     run, _ = augment(tmp_path, monkeypatch)
     result = run()

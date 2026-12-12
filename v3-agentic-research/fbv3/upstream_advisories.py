@@ -29,6 +29,25 @@ def _digest(value) -> str:
     return policy._hash(json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
 
 
+def _project_reference(reference: str, project_url: str) -> bool:
+    """Match a declared project subtree, never a shared hosting origin alone."""
+    def parts(value, *, base=False):
+        try:
+            url = urllib.parse.urlsplit(value)
+            path = urllib.parse.unquote(url.path).rstrip("/")
+            if (url.scheme != "https" or not url.hostname or url.username or url.password
+                    or base and (url.query or url.fragment)
+                    or url.port not in (None, 443) or "\\" in path
+                    or any(part in (".", "..") for part in path.split("/"))):
+                return None
+            return url.hostname.lower(), path
+        except (TypeError, ValueError):
+            return None
+    base, target = parts(project_url, base=True), parts(reference)
+    return bool(base and target and base[1] and base[0] == target[0]
+                and (target[1] == base[1] or target[1].startswith(base[1] + "/")))
+
+
 def _cached(proxy: Path, category: str, identity, fetch, *, cache_seconds: int, refresh: bool):
     path = proxy.parent / (category + "-cache") / (_digest(identity) + ".json")
     if cache_seconds and not refresh:
@@ -86,8 +105,7 @@ def _candidate(item, repository: str, packages: list[dict]) -> dict | None:
     references = [entry for entry in item.get("references") or [] if isinstance(entry, str)]
     source = item.get("source_code_location") or ""
     selected_repository = repositories.identity(repository)
-    if not selected_repository or (repositories.identity(source) != selected_repository
-            and not any(_repo_reference(link, repository) for link in references)):
+    if not selected_repository:
         return None
     names = {package["name"] for package in packages}
     affected = [row for row in item.get("vulnerabilities") or [] if isinstance(row, dict)
@@ -95,6 +113,27 @@ def _candidate(item, repository: str, packages: list[dict]) -> dict | None:
                 and row["package"].get("name") in names]
     if not affected:
         return None
+    binding = None
+    if (repositories.identity(source) != selected_repository
+            and not any(_repo_reference(link, repository) for link in references)):
+        # Older reviewed advisories often identify an official project security
+        # page instead of its GitHub mirror. Bind that page to the exact POM
+        # that supplied an affected package; a package name alone is insufficient.
+        if source:
+            return None
+        affected_names = {row["package"]["name"] for row in affected}
+        for package in packages:
+            if package["name"] not in affected_names:
+                continue
+            reference = next((link for link in references
+                              if _project_reference(link, package.get("project_url", ""))), "")
+            if reference:
+                binding = {"kind": "declared_maven_project", "repository": selected_repository,
+                    **{key: package[key] for key in ("coordinate", "manifest", "manifest_sha256", "project_url")},
+                    "reference": reference}
+                break
+        if binding is None:
+            return None
     body = item.get("description") or ""
     if not isinstance(body, str):
         raise ConfigError("public advisory description is not text")
@@ -103,7 +142,7 @@ def _candidate(item, repository: str, packages: list[dict]) -> dict | None:
             "author": "", "verified_maintainer": False, "updated_at": item.get("updated_at") or "",
             "advisory": {"ghsa_id": ghsa, "cve_id": item.get("cve_id") or "", "severity": item.get("severity") or "",
                 "source_code_location": source, "references": references, "vulnerabilities": affected,
-                "response_sha256": _digest(item)}, "commits": []}
+                "response_sha256": _digest(item), **({"repository_binding": binding} if binding else {})}, "commits": []}
 
 
 def augment(proxy: Path, repository: str, source: Path, lookup: dict, *, limit: int,

@@ -87,6 +87,9 @@ def maven_packages(source: Path, *, limit: int = 256) -> dict:
                 records[coordinate] = {"ecosystem": "maven", "name": name, "version": values["version"],
                     "coordinate": coordinate, "manifest": path.relative_to(root).as_posix(),
                     "manifest_sha256": hashlib.sha256(raw).hexdigest()}
+                project_url = expand(text("url"))
+                if project_url and "${" not in project_url:
+                    records[coordinate]["project_url"] = project_url
         for node in [*doc.findall("modules/module"), *doc.findall("profiles/profile/modules/module")]:
             relative = (node.text or "").strip()
             for _ in range(16):
