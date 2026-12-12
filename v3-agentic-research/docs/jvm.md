@@ -196,6 +196,11 @@ one original Netty witness five times in 1.26 seconds instead of 3.12 seconds,
 with identical complete results. Five different inputs took 3.09 seconds versus
 2.85 seconds. The cache holds one serialized measurement of at most 16 MiB;
 every lookup rechecks the XML hash, class selection, and raw bytecode evidence.
+Ordinary multi-release JAR coverage reports reuse a private compiled copy of
+the same report helper. The cache binds the immutable runtime image, helper
+source, JaCoCo JAR and every compiled class; changed cached bytes force a
+rebuild. Mutable images and unavailable compilers use the original source
+launcher. Each report retains its helper receipt alongside the coverage files.
 After measuring reachability, `jvm_probe(..., measure_coverage=false)` runs a
 fresh candidate and retains its execution log and fault without starting another
 coverage analyzer. The [Netty probe control](data/jvm-fast-probe-20261212.json)

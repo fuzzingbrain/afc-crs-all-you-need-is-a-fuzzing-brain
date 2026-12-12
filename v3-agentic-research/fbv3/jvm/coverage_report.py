@@ -89,14 +89,21 @@ def needs_runtime_view(paths: list[Path]) -> bool:
     return False
 
 
-def command(recipe: dict, build: Path, output: Path, guest_output: str, label: str) -> list[str]:
+def command(recipe: dict, build: Path, output: Path, guest_output: str, label: str,
+            *, compiled_tools: str = "") -> list[str]:
     paths = [build / name for name in recipe["project_classes"]]
     selected = ["/out/" + name for name in recipe["project_classes"]]
     execution, xml = guest_output + "/" + label + ".exec", guest_output + "/" + label + ".xml"
     if needs_runtime_view(paths):
-        (output / "Fbv3CoverageReport.java").write_text(REPORT_SOURCE, encoding="utf-8")
-        return analysis_java([*jar_view_args(recipe), "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp", "/opt/jazzer/jacococli.jar",
-            guest_output + "/Fbv3CoverageReport.java", execution, xml,
+        classpath = "/opt/jazzer/jacococli.jar"
+        if compiled_tools:
+            classpath += ":" + compiled_tools + "/classes"
+            main = "Fbv3CoverageReport"
+        else:
+            (output / "Fbv3CoverageReport.java").write_text(REPORT_SOURCE, encoding="utf-8")
+            main = guest_output + "/Fbv3CoverageReport.java"
+        return analysis_java([*jar_view_args(recipe), "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp", classpath,
+            main, execution, xml,
             guest_output + "/" + label + "-classfiles.tsv", *selected], target_version=True)
     return ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", execution,
             *(arg for path in selected for arg in ("--classfiles", path)), "--xml", xml]

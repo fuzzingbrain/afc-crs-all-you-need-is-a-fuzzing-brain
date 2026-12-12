@@ -106,7 +106,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     publish_input(cfg, data, identity, finding or unclassified, result.returncode)
     coverage_started = time.monotonic()
     if measure_coverage and (root / "coverage.exec").is_file():
-        from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
+        from fbv3.jvm.coverage_report import error as report_error, selection
         cov, tools_path, manifest = None, None, None
         if cfg.get("context_guidance"):
             from fbv3.jvm import branch_details, branch_tool
@@ -132,7 +132,8 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
                             (root / name).replace(failed / name)
                     tools_path = None
         if cov is None:
-            cov = run(report_command(recipe, build, root, "/probe", "coverage"))
+            from fbv3.jvm.coverage_tool import execute as report
+            cov = report(cfg, run, build, root, "/probe", "coverage", deadline)
         (root / "coverage.log").write_bytes(cov.stdout + cov.stderr)
         reason = report_error(cov)
         if not reason and (root / "coverage.xml").is_file():
