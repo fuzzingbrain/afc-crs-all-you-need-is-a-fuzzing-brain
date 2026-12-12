@@ -84,6 +84,30 @@ def test_sparse_jvm_input_coverage_preserves_all_covered_features_and_legacy_for
         input_coverage(measured, measurement_format="unknown")
 
 
+def test_sparse_xml_decoding_keeps_exact_totals_and_validates_uncovered_rows(tmp_path):
+    from fbv3.jvm.evidence import coverage_xml, input_coverage
+    source = tmp_path / "source"
+    (source / "p").mkdir(parents=True)
+    (source / "p/C.java").write_text("package p; class C {}\n")
+    xml = tmp_path / "coverage.xml"
+    text = '''<report><package name="p"><class name="p/C" sourcefilename="C.java">
+      <method name="run" desc="()V" line="2"><counter type="METHOD" covered="1" missed="0"/></method>
+      <counter type="METHOD" covered="1" missed="0"/></class><sourcefile name="C.java">
+      <line nr="1" ci="0" mi="3" cb="0" mb="2"/>
+      <line nr="2" ci="2" mi="1" cb="1" mb="1"/>
+      <line nr="3" ci="0" mi="2" cb="1" mb="1"/>
+      </sourcefile></package></report>'''
+    xml.write_text(text)
+    complete = coverage_xml(xml, source)
+    sparse = coverage_xml(xml, source, covered_lines_only=True)
+    assert input_coverage(complete) == input_coverage(sparse)
+    assert sparse['counters']['LINE'] == {'covered': 1, 'total': 3}
+    assert [line['line'] for line in sparse['lines']['p/C.java']] == [2, 3]
+    xml.write_text(text.replace('mi="3"', 'mi="bad"'))
+    with pytest.raises(ValueError):
+        coverage_xml(xml, source, covered_lines_only=True)
+
+
 def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from fbv3.jvm import guidance

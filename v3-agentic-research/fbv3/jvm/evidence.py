@@ -331,11 +331,11 @@ def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
                         mapping=recipe.get("source_mapping", "path-v1"), encoding=recipe.get("source_encoding"))
 
 
-def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
+def coverage_xml(path: Path, source: Path, *, sources=None, covered_lines_only=False) -> dict:
     """Only count classes with one selected source in the frozen project."""
     roots = source_index(source) if sources is None else sources
     from fbv3.jvm.source_map import PACKAGE_MAPPINGS, SourceIndex
-    classes, methods, lines = [], [], {}
+    classes, methods, lines, line_counts = [], [], {}, {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):
         def matched_source(filename):
@@ -365,13 +365,29 @@ def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
         for item in package.findall("sourcefile"):
             source_file = matched_source(item.get("name", ""))
             if source_file:
-                lines[source_file] = [{"line": int(line.get("nr", "0")),
-                    "instructions_covered": int(line.get("ci", "0")), "instructions_missed": int(line.get("mi", "0")),
-                    "branches_covered": int(line.get("cb", "0")), "branches_missed": int(line.get("mb", "0"))}
-                    for line in item.findall("line")]
+                if not covered_lines_only:
+                    lines[source_file] = [{"line": int(line.get("nr", "0")),
+                        "instructions_covered": int(line.get("ci", "0")), "instructions_missed": int(line.get("mi", "0")),
+                        "branches_covered": int(line.get("cb", "0")), "branches_missed": int(line.get("mb", "0"))}
+                        for line in item.findall("line")]
+                    continue
+                rows, covered_count, total_count = [], 0, 0
+                for line in item.findall("line"):
+                    number = int(line.get("nr", "0"))
+                    ci, mi = int(line.get("ci", "0")), int(line.get("mi", "0"))
+                    cb, mb = int(line.get("cb", "0")), int(line.get("mb", "0"))
+                    covered_count += ci > 0
+                    total_count += 1
+                    if ci or cb:
+                        rows.append({"line": number, "instructions_covered": ci, "instructions_missed": mi,
+                                     "branches_covered": cb, "branches_missed": mb})
+                lines[source_file] = rows
+                line_counts[source_file] = covered_count, total_count
     if lines:
-        totals["LINE"] = {"covered": sum(line["instructions_covered"] > 0 for value in lines.values() for line in value),
-                          "total": sum(len(value) for value in lines.values())}
+        totals["LINE"] = ({"covered": sum(value[0] for value in line_counts.values()),
+                           "total": sum(value[1] for value in line_counts.values())} if covered_lines_only else
+                          {"covered": sum(line["instructions_covered"] > 0 for value in lines.values() for line in value),
+                           "total": sum(len(value) for value in lines.values())})
     return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
             "methods": methods, "lines": lines,
             **({"source_mapping": roots.summary()} if isinstance(roots, SourceIndex) and roots.mapping in PACKAGE_MAPPINGS else {})}

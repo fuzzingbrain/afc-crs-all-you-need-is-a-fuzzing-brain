@@ -270,7 +270,9 @@ class Ledger:
         if cached and cached[0] == cache_key:
             coverage, methods = json.loads(cached[1])
         else:
-            measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
+            from fbv3.jvm.evidence import INPUT_COVERAGE_FORMAT
+            measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources,
+                                    covered_lines_only=measurement_format == INPUT_COVERAGE_FORMAT)
             if measured["xml_sha256"] != sha:
                 raise ValueError("JVM coverage XML changed during measurement")
             coverage = input_coverage(measured, measurement_format=measurement_format)
