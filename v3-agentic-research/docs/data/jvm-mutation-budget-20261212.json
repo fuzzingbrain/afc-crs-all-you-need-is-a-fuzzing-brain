@@ -1,0 +1,98 @@
+{
+  "format": "fbv3-jvm-mutation-budget-control-v1",
+  "date": "2026-12-12",
+  "implementation_commits": [
+    "54ee88fe3e3371af4bda126a654b066c15b166fd",
+    "dfcdd04aa84d08cbbfad09910b8641ae1fb59ecd"
+  ],
+  "artifact": {
+    "path": "runs/jvm-controls/netty-mutation-budget-v1/test_real_netty_coverage_failu0/control.json",
+    "sha256": "76f17ea8de818563bd7de38e14718c23281c24b6f72e207f2e85b51f71f9c91c"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "database_sha256": "b47abec14217a45f434184121ae4a1307155d4df0cc37e77f24f1ea4aeba2ea9",
+    "previous_failure_counts": {
+      "53a9d906bf468d0fb885ff9c078c4df87f79d28603bb8b5729a76f60166671f7": 2,
+      "b7a3dfea84a42325ef54d086dbc4b0c061f946fddcd02092566fc77543dbdb06": 3
+    },
+    "scheduling": {
+      "53a9d906bf468d0fb885ff9c078c4df87f79d28603bb8b5729a76f60166671f7": {
+        "status": "active",
+        "reason": "",
+        "trials": 14,
+        "gains": 3,
+        "failures": 0,
+        "measurement_failures": 2,
+        "consecutive_unproductive": 6
+      },
+      "b7a3dfea84a42325ef54d086dbc4b0c061f946fddcd02092566fc77543dbdb06": {
+        "status": "active",
+        "reason": "",
+        "trials": 11,
+        "gains": 4,
+        "failures": 0,
+        "measurement_failures": 3,
+        "consecutive_unproductive": 1
+      }
+    },
+    "restored_mutators": [
+      "b7a3dfea84a42325ef54d086dbc4b0c061f946fddcd02092566fc77543dbdb06"
+    ],
+    "timed_out_measurements": [
+      {
+        "input_sha256": "8e88c55cae3c8d1b166973bb7073efb10d4865bc965f812b36af2622d330b86c",
+        "witness_sha256": "93adb6828a1ab332eeca7f9daf241ab7e1bf2a2e43f6932319694477a4a0f52f",
+        "exit_code": 0,
+        "coverage_error": {
+          "exit_code": 124,
+          "detail": "JaCoCo report exited 124:\n\n[timeout]"
+        }
+      },
+      {
+        "input_sha256": "f6536cb3e1c534e67e7d875e6382ff64b05de117a5f82d4bbab6db29006d879f",
+        "witness_sha256": "583ae41fa74dde4145ad0d546dc07e0bf5635ceca3dbff520f7ba4cb6955aa0c",
+        "exit_code": 0,
+        "coverage_error": {
+          "exit_code": 124,
+          "detail": "JaCoCo report exited 124:\n\n[timeout]"
+        }
+      },
+      {
+        "input_sha256": "f4c9b2953f3c943f854cc1ff8c2b29b20ca0b748d12dbfa4f0f72802e7d5e641",
+        "witness_sha256": "fa28cb7a90dc05be42e858f2eb52f8c437732747a4d292a0a5fc4235ecc2a14a",
+        "exit_code": 124,
+        "coverage_error": {
+          "exit_code": 124,
+          "detail": "JaCoCo report exited 124:\n\n[timeout]"
+        }
+      },
+      {
+        "input_sha256": "99b6c9a8a7d33f3109c21e38b10171a409848b5532f088471517a62f8affd5a1",
+        "witness_sha256": "3fbc12413cc89d85026994d308bb1e0c9b7b6f7ff6021823b79c25cc24390f7e",
+        "exit_code": 0,
+        "coverage_error": {
+          "exit_code": 124,
+          "detail": "JaCoCo report exited 124:\n\n[timeout]"
+        }
+      }
+    ]
+  },
+  "validation": {
+    "focused_tests": "74 passed, 108 deselected in 9.15s",
+    "retained_netty": "1 passed, 8 deselected in 0.26s"
+  },
+  "limitation": "The retained control reclassifies independently recorded coverage-report failures. It does not claim that retrying those inputs adds coverage or finds a vulnerability."
+}

@@ -166,6 +166,13 @@ one original Netty witness five times in 1.26 seconds instead of 3.12 seconds,
 with identical complete results. Five different inputs took 3.09 seconds versus
 2.85 seconds. The cache holds one serialized measurement of at most 16 MiB;
 every lookup rechecks the XML hash, class selection, and raw bytecode evidence.
+JVM mutation measurements receive the actual time left after running the script.
+The [Netty mutation-budget control](data/jvm-mutation-budget-20261212.json)
+records five coverage-report failures from a completed run; three had incorrectly
+paused a script that had already produced four coverage gains. Coverage failures
+now retain their output hash and probe witness, are counted separately from
+script failures, and do not trigger the three-broken-script limit. Sixteen
+consecutive trials without verified progress still pause unproductive work.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
