@@ -229,6 +229,7 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
         "directed": {"context_guidance": True, "duration_seconds": 600,
                      "context_wall_share": .01, "breaker_slice_s": 90}})
     subject = runner.Campaign(task, tmp_path, "installed-image", 2000)
+    monkeypatch.setattr(subject, "index_calls", lambda *args: {})
     subject.source.mkdir()
     save(tmp_path / "lg/jvm/jvm-runtime.json", {
         "files": {}, "source_sha256": source_fingerprint(subject.source)})

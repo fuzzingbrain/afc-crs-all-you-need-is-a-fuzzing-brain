@@ -478,6 +478,26 @@ class Campaign:
         if value.get("approved") is not True:
             raise RuntimeError("JVM harness review rejected: " + value.get("evidence", ""))
 
+    def index_calls(self, recipe, build, measured, runtime_hash):
+        from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
+        analysis = self.ws.path("jvm-call-graph")
+        analysis.mkdir(exist_ok=True)
+        (analysis / "Fbv3CallGraph.java").write_text(INVENTORY_SOURCE)
+        (analysis / "methods.txt").write_text("".join(row["name"] + "\n" for row in measured["methods"]
+                                                      if row.get("file") and row.get("line", 0) > 0))
+        inspected = self.container(["java", "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
+            "/opt/jazzer/jacococli.jar", "/analysis/Fbv3CallGraph.java", "/analysis/methods.txt",
+            *("/out/" + p for p in recipe["project_classes"])],
+            [(analysis, "/analysis", "ro"), (build / "out", "/out", "ro")], timeout=120, memory=1024, cpus=1)
+        (analysis / "inventory.tsv").write_bytes(inspected.stdout)
+        (analysis / "inventory.log").write_bytes(inspected.stderr)
+        if inspected.returncode:
+            raise RuntimeError("JVM bytecode call graph failed: " + inspected.stderr.decode(errors="replace")[-2000:])
+        graph = analysis / "graph.json"
+        save(graph, build_graph(inspected.stdout.decode(), measured, runtime_hash, self.task.project))
+        shutil.copy2(graph, self.root / "results/jvm-call-graph.json")
+        return {"call_graph": str(graph), "call_graph_sha256": digest(graph)}
+
     def explore(self, recipe, build, campaign, before, deadline, *, fuzzing=None):
         """Use measured JVM methods to drive source analysis, verification, and inputs."""
         runtime = json.loads((self.root / "lg/jvm/jvm-runtime.json").read_text())
@@ -494,12 +514,13 @@ class Campaign:
         guidance_worker = None
         guidance_tools = ()
         if self.task.directed.context_guidance:
+            self.jvm_ctx["jvm"].update(self.index_calls(recipe, build, before, runtime_hash))
             from fbv3.jvm.guidance import Ledger
             guidance = Ledger({**self.jvm_ctx, "ws_root": str(self.ws.root), "run_id": self.run_id})
             guidance.initialize(runtime, self.task.parent_run_dir or None)
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
-            guidance_tools = ("read_seed_cov", "submit_context", "submit_mutator", "guidance_status")
+            guidance_tools = ("read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status")
         methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
@@ -608,12 +629,13 @@ class Campaign:
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
             "Start with guidance_status and finish or repair useful saved contexts and scripts. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
+            "and query_call_graph to follow compiled callers or callees with exact method descriptors. "
             "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
             "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "
             "and repair failed scripts. JaCoCo branch counts do not establish true/false sides or path ordering. "
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
             ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
-            ("exec", "jvm_probe", "read_seed_cov", "submit_context", "submit_mutator", "guidance_status", "submit_report"),
+            ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "submit_context", "submit_mutator", "guidance_status", "submit_report"),
             "coverage-context", deadline=deadline)
 
     def replay(self, recipe, build, campaign):

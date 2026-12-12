@@ -80,6 +80,10 @@ overread. Its separate Java exception remains recorded for review.
 
 A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
 It retains the complete workflow and its review/coverage requirements.
+With context guidance enabled, `query_call_graph` reads exact compiled method
+descriptors, source lines, lambda handles and virtual-dispatch candidates.
+The graph is bound to the retained runtime; dynamic reachability still requires
+an execution witness.
 
 | Recipe fields | Use |
 | --- | --- |

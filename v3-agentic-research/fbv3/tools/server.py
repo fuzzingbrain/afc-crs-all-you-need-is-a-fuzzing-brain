@@ -687,6 +687,9 @@ def guidance_status(attempt_id: str = "", context_id: str = "", mutator_id: str 
 @recorded
 def query_call_graph(function: str, source_file: str = "", depth: int = 2, direction: str = "callees") -> dict:
     """Explore source-cited candidate callees, callers, or both among indexed functions. Runtime reachability is reported separately."""
+    if CTX.get("language") in ("java", "jvm") and CTX.get("jvm"):
+        from fbv3.jvm.call_graph import query_context
+        return query_context(sys.modules[__name__], function, source_file, depth, direction)
     from fbv3.tools import context_guidance
     return context_guidance.query_call_graph(sys.modules[__name__], function, source_file, depth, direction)
 
