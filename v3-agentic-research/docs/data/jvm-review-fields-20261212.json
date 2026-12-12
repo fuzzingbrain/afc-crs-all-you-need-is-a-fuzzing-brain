@@ -1,0 +1,376 @@
+{
+  "format": "fbv3-jvm-review-field-control-v1",
+  "code_revision": "7343ad1",
+  "wheel_sha256": "dd77cab94958e17deb5720e89cc2d1cabce3c3439ea1222bacb4e55b8345b2a4",
+  "classification": "lossless source-backed review-field publication and immutable historical references; no new discovery claim",
+  "observed_trigger": {
+    "run": "runs/jvm-netty-http-numeric-hunt-aaa87ad",
+    "review_session": "reviewer-d425e6a5027f",
+    "call_sha256": "e6313178cb30d7f219f1e94b5784571c957153fea4a35bc93020af3f8a6a82e9",
+    "timestamp": "2026-12-12T16:49:04Z",
+    "command": "cat /ws/jvm-review-index.json; echo ====; cat /ws/jvm-review.json",
+    "output_prefix": "[... 144970 chars cut ...]\nhe outboundBuffer before firing channelInactive, so any in-flig"
+  },
+  "artifact": {
+    "path": "runs/jvm-controls/netty-review-context-v5/test_real_netty_review_coverag0/control.json",
+    "sha256": "e9e49c0491b402c33dbb2436ba486d1c86ed82921741dcad69a220761b6f1b86"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-numeric-rebuild-3dda9c7",
+    "runtime_sha256": "83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc",
+    "original_review_bytes": 16829649,
+    "compact_review_bytes": 156291,
+    "index_bytes": 10049,
+    "original_review_sha256": "f781e579ab21b810185778cf3ddcdfe1602a1bd51b16cb7205d1e353fff2c9b5",
+    "coverage": {
+      "format": "jacoco-xml",
+      "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+      "counters": {
+        "METHOD": {
+          "covered": 1646,
+          "total": 16165
+        },
+        "LINE": {
+          "covered": 6210,
+          "total": 67202
+        },
+        "BRANCH": {
+          "covered": 2061,
+          "total": 28697
+        },
+        "INSTRUCTION": {
+          "covered": 24479,
+          "total": 298923
+        }
+      },
+      "source_mapping": {
+        "format": "fbv3-jvm-source-map-v1",
+        "mapping": "package-v2",
+        "source_encoding": "UTF-8",
+        "selected_files": 1146,
+        "unresolved_headers": 0,
+        "unresolved_files": [],
+        "unresolved_files_truncated": false,
+        "ambiguous_source_groups": 0,
+        "ambiguous_sources": [],
+        "ambiguous_sources_truncated": false
+      },
+      "classfile_selection": {
+        "format": "fbv3-jvm-class-selection-v1",
+        "target_java": 21,
+        "jar_version": 21,
+        "classes": 2228,
+        "class_bytes": 7607322,
+        "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+      },
+      "processing_chain_runtime_sha256": "83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc",
+      "runtime_sha256": "83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc",
+      "coverage_json": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/coverage-6589cdc5e1f4026d64f3d381f27624fcb823d6de72cd00acf7c57b1e558f720a.json",
+      "coverage_json_sha256": "6589cdc5e1f4026d64f3d381f27624fcb823d6de72cd00acf7c57b1e558f720a",
+      "coverage_json_bytes": 10534170,
+      "class_count": 1952,
+      "method_count": 16165,
+      "source_file_count": 1089,
+      "requested_methods": [
+        {
+          "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 96,
+          "covered": true
+        },
+        {
+          "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "file": "transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java",
+          "line": 363,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+          "file": "codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java",
+          "line": 287,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 270,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java",
+          "line": 368,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+          "file": "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java",
+          "line": 207,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java",
+          "line": 220,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerResponseEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 309,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpObjectEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java",
+          "line": 104,
+          "covered": true
+        },
+        {
+          "name": "io.netty.handler.codec.http.HttpObjectEncoder.encodeHeaders(Lio/netty/handler/codec/http/HttpHeaders;Lio/netty/buffer/ByteBuf;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java",
+          "line": 559,
+          "covered": true
+        }
+      ],
+      "requested_method_count": 10,
+      "requested_methods_truncated": false,
+      "excluded_fatal_input_count": 0,
+      "detectors": {
+        "format": "fbv3-jvm-detectors-v1",
+        "status": "observed",
+        "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+        "runtime_sha256": "",
+        "log_sha256": "01d11c8119b0e387a23a07ccba97ff0eaa9f9339338ad9bb669dd209ce4d6b0f",
+        "security_detectors": [
+          "BigDecimal",
+          "ClojureLangHooks",
+          "Deserialization",
+          "ExpressionLanguageInjection",
+          "FilePathTraversal",
+          "LdapInjection",
+          "NamingContextLookup",
+          "OsCommandInjection",
+          "ReflectiveCall",
+          "RegexInjection",
+          "RegexRoadblocks",
+          "ScriptEngineInjection",
+          "ServerSideRequestForgery",
+          "SqlInjection",
+          "TemplateInjection",
+          "UnsafeSanitizer",
+          "XPathInjection",
+          "XmlParserSsrfGuidance"
+        ],
+        "limitation": "Hook loading does not establish target reachability or a production vulnerability.",
+        "loaded_hook_class_count": 23
+      }
+    },
+    "index": {
+      "format": "fbv3-jvm-review-index-v1",
+      "details_path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details.json",
+      "source": "/src/netty",
+      "requested_entries": [
+        {
+          "function": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+          "description": "Analyze and exercise the public HTTP server codec using the genuine Netty EmbeddedChannel pipeline and actual HTTP decoder/encoder/aggregator implementations. Feed untrusted HTTP bytes and preserve ordinary channel initialization, message ownership, output and closing behavior. Derive any security or output contracts from this source rather than assuming all malformed HTTP inputs are bugs."
+        }
+      ],
+      "runtime_sha256": "83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc",
+      "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "harness_root": "/ws/harness",
+      "harness_files": [
+        "fuzz/HttpServerCodecFuzzer.java"
+      ],
+      "target_class": "fuzz.HttpServerCodecFuzzer",
+      "processing_chain": {
+        "complete": true,
+        "not_observed": [],
+        "required_method_count": 10
+      },
+      "semantic_properties": [
+        {
+          "id": "connect_success_response_strips_transfer_encoding",
+          "check": {
+            "kind": "forbidden_bytes",
+            "value_base64": "VHJhbnNmZXItRW5jb2Rpbmc=",
+            "ascii_case_insensitive": true
+          }
+        }
+      ],
+      "property_api_source": "/ws/harness/fbv3-property-api/PropertyChecks.java",
+      "available_property_checks": {
+        "kinds": [
+          "forbidden_bytes",
+          "integer_range",
+          "allowed_integers"
+        ],
+        "input": "genuine public-API String, byte[] or signed-long output; inspect the pinned API source",
+        "predicates": {
+          "forbidden_bytes": "contains the declared fixed 1..256-byte sequence, optionally ASCII-case-insensitive",
+          "integer_range": "outside the declared inclusive signed-64-bit bounds",
+          "allowed_integers": "outside the declared set of 1..64 signed-64-bit values"
+        }
+      },
+      "coverage": {
+        "counters": {
+          "METHOD": {
+            "covered": 1646,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6210,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 2061,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 24479,
+            "total": 298923
+          }
+        },
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "coverage_json": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/coverage-6589cdc5e1f4026d64f3d381f27624fcb823d6de72cd00acf7c57b1e558f720a.json",
+        "coverage_json_sha256": "6589cdc5e1f4026d64f3d381f27624fcb823d6de72cd00acf7c57b1e558f720a",
+        "method_count": 16165,
+        "requested_method_count": 10
+      },
+      "prior_harness_issue_count": 1,
+      "prior_rejected_reviews": [
+        {
+          "origin_run_id": "418e98499a9f479fabf0f390839635df",
+          "review_path": "/ws/state/prior-build-reviews/53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a/review.json",
+          "recipe_path": "/ws/state/prior-build-reviews/53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a/recipe.json",
+          "prior_harness_root": "/ws/state/prior-build-reviews/53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a/harness",
+          "review_sha256": "53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a"
+        }
+      ],
+      "prior_accepted_reviews": [],
+      "detail_files": {
+        "recipe": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/recipe.json",
+          "sha256": "0ced6da2c37e62f90dd413dba0bc3d412fb8eb41a81b6bc0ffa5be723a05d4a1",
+          "bytes": 25431
+        },
+        "runtime": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/runtime.json",
+          "sha256": "78b674a4a2a25ffb3ea607f2586af8ea00b8ecd9e99bd3e55863524cee5a1e47",
+          "bytes": 27853
+        },
+        "source": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/source.json",
+          "sha256": "e3b0131ea47564cd62d94949e57262769b21cebab980a2c76b27ac7fb76d0c32",
+          "bytes": 13
+        },
+        "requested_entries": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/requested_entries.json",
+          "sha256": "32584a68fcd944c0132547bff2c628bd29c8127a1374b8d81816e6397a97117b",
+          "bytes": 499
+        },
+        "source_analysis": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/source_analysis.json",
+          "sha256": "cf699f97f3824102868161706b0a48e7af87aabcce4be9ca9cdf5fd5ee220422",
+          "bytes": 22865
+        },
+        "prior_harness_issues": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/prior_harness_issues.json",
+          "sha256": "6e6d793586130ccf91da9b9fab541f31cb70fde0b28477042c29fdf2ea4053d7",
+          "bytes": 7018
+        },
+        "prior_rejected_reviews": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/prior_rejected_reviews.json",
+          "sha256": "4866eced9fee6d87d9eb13df29c65c81c30a368e71277314076e14c96bb626c7",
+          "bytes": 9436
+        },
+        "required_processing_chain": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/required_processing_chain.json",
+          "sha256": "b5a99ffbf227913d47bb6f3bf4955de6e6aaf4e676ca99ae81e40c416fc84502",
+          "bytes": 5252
+        },
+        "processing_chain_resolution": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/processing_chain_resolution.json",
+          "sha256": "9d1f97f1d4c9b5435146488682ec70d64857733d0b988042c1220ca2eee4c57b",
+          "bytes": 694
+        },
+        "processing_chain": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/processing_chain.json",
+          "sha256": "5f72e3546cdae489b1eee9584fd4af42366b80f1f62bcb1a91fa41a90ab5ef7a",
+          "bytes": 7802
+        },
+        "entry_setup": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/entry_setup.json",
+          "sha256": "bb2190769ea7f1f3c8d4ec11c7482d95158559db66dd485e7189e5348c556208",
+          "bytes": 3833
+        },
+        "exception_contracts": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/exception_contracts.json",
+          "sha256": "fc5ede87d1a2162974d7c9820742b4b0358b6818b9d1d5ff1b5bde8a2ddc2955",
+          "bytes": 13614
+        },
+        "semantic_properties": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/semantic_properties.json",
+          "sha256": "c0aaf5e2980d0188eca8380e5c6cd3f34aafdef96a2d796777b8855561ce12e4",
+          "bytes": 2468
+        },
+        "property_api_source": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/property_api_source.json",
+          "sha256": "a76ca9a0c812a28cfb2eff90a5a1a298560149c624674f4fa9585ec94b3892f7",
+          "bytes": 52
+        },
+        "available_property_checks": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/available_property_checks.json",
+          "sha256": "fcfd72f884be8c3766e181453c48e511911eb77faff979bd54a226f050313035",
+          "bytes": 479
+        },
+        "coverage": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/coverage.json",
+          "sha256": "1a9f3de2efcb73e25ea47d9d454f08af24a4314ee51eb896c1a5c995f1ee6fa3",
+          "bytes": 5567
+        },
+        "build_log": {
+          "path": "/ws/state/jvm-review/83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc/contexts/23043a66700a9eaeb7f67ddad87b6f328d6f1a204ee7fef0759bc9f7b0e1059c/details/build_log.json",
+          "sha256": "d1703532f7a47bb93f4ac1245c57c24e9ea6e17e1566248ce738cb7d62c84e92",
+          "bytes": 20303
+        }
+      },
+      "detail_fields": [
+        "recipe",
+        "runtime",
+        "source_analysis",
+        "prior_harness_issues",
+        "prior_rejected_reviews",
+        "prior_accepted_reviews",
+        "required_processing_chain",
+        "processing_chain_resolution",
+        "processing_chain",
+        "entry_setup",
+        "exception_contracts",
+        "semantic_properties",
+        "coverage",
+        "build_log"
+      ],
+      "instruction": "Read the relevant field files listed in detail_files. Read every prior review and recheck its limitations or failed probes. Full harness files and the generated checker are under harness_root; coverage_json contains the complete measured method and line inventory."
+    },
+    "full_measurement_equal": true
+  },
+  "validation": {
+    "focused_tests_passed": 32,
+    "installed_retained_netty_test_passed": 1
+  },
+  "limitation": "The earlier real model read both old index and detail documents at once. This control verifies the revised default document is bounded and every original field is recoverable; a separate fresh model review must establish its observed behavior."
+}

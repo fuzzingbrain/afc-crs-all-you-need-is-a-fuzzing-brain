@@ -570,6 +570,10 @@ model response with millions of unrelated coverage entries.
 The [first retained Netty control](data/jvm-review-context-20261212.json) preserves all
 16,165 measured methods and every line entry while reducing the 16.8 MB review
 document to 156 KB of detail and a 3,977-byte starting index.
+The [field-publication control](data/jvm-review-fields-20261212.json) addresses
+the next real reviewer reading both documents at once: the default document
+is now a 10,049-byte index, every original field reconstructs exactly from
+its hashed file, and a later review preserves the earlier references.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
