@@ -144,6 +144,9 @@ def test_real_snakeyaml_wrong_constructor_and_security_signal_stay_distinct(tmp_
             path = tmp_path / name
             path.write_bytes(data)
             observations[name] = execute_probe(ctx, path, 120)
+            assert observations[name]["detectors"]["runtime_sha256"] == cfg["runtime_sha256"]
+            assert observations[name]["detectors"]["log_sha256"] == observations[name]["log_sha256"]
+            assert {"ReflectiveCall", "ServerSideRequestForgery"} <= set(observations[name]["detectors"]["security_detectors"])
             witness = root / "shared" / observations[name]["witness"].removeprefix("/ws/")
             assert bool(checked_probe(witness, cfg, vh_id=vid, session_id=ctx["session_id"])) == (name == "actual-loader")
         assert observations["wrong-constructor"]["fault"]["class"] == "java.lang.ClassCastException"

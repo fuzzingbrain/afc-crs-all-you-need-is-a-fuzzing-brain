@@ -171,6 +171,9 @@ class Campaign:
         return docker.run_container([*cmd, image or self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
 
     def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None, min_runtime=0):
+        if role in ("finder", "verifier", "poc", "seed", "breaker", "fp_seed"):
+            from fbv3.jvm.detectors import guidance
+            prompt += "\n" + guidance(self.jvm_ctx.get("jvm", {}).get("detectors", {}))
         result = self.pool.run(role, scope="jvm", subject=subject,
             system="You are working on an authorized JVM fuzzing project. Read the actual frozen source. "
                    "Never modify upstream source, invent a bug, or present an untested claim as established. "
@@ -617,6 +620,8 @@ class Campaign:
         from fbv3.jvm.evidence import recipe_sources
         value = coverage_xml(campaign / (label + ".xml"), self.source,
                              sources=recipe_sources(self.source, recipe))
+        from fbv3.jvm.detectors import observe
+        value["detectors"] = observe((campaign / logname).read_bytes(), image=self.image)
         if selected := selection(campaign / (label + "-classfiles.tsv")):
             value["classfile_selection"] = selected
         if excluded:
@@ -654,6 +659,9 @@ class Campaign:
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
+        if before.get("detectors"):
+            self.jvm_ctx["jvm"]["detectors"] = {**before["detectors"], "runtime_sha256": runtime_hash}
+            save(self.root / "results/jvm-detectors.json", self.jvm_ctx["jvm"]["detectors"])
         path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
             "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
