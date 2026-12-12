@@ -1,5 +1,7 @@
 import json
+import hashlib
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,60 @@ def test_compiled_paths_prioritize_exact_api_and_reached_callees():
     assert queue[2]["priority"]["compiled_path"]["cost"] == 2
     assert {row["method"]["name"] for row in queue} == {row["name"] for row in rows}
     assert rank_methods(rows, ["unknown"], graph) == rank_methods(rows, ["unknown"])
+
+
+def test_verified_processing_callbacks_precede_constructor_scaffolding():
+    selected, setup, callback, child = "p.Api.<init>()V", "p.Config.set(I)V", "p.Decoder.decode([B)V", "p.Decoder.read()V"
+    rows = [{"name": name, "file": "Api.java", "line": index, "covered": name in (selected, setup)}
+            for index, name in enumerate((selected, setup, callback, child), 1)]
+    graph = {"methods": {row["name"]: {} for row in rows}, "edges": [
+        {"caller": selected, "callee": setup, "source": "bytecode"},
+        {"caller": callback, "callee": child, "source": "bytecode"}]}
+    step = {"requirement": {"method": callback, "description": "Decode input", "citations": ["Api.java:3"]},
+            "status": "covered", "evidence": {"kind": "input_probe", "input_sha256": "a" * 64}}
+    queue = analysis_queue(rows, [selected], graph, processing_chain=[step])
+    assert [row["method"]["name"] for row in queue[:2]] == [selected, callback]
+    assert queue[1]["priority"]["category"] == "required_processing_step"
+    assert queue[1]["priority"]["measured_covered"] is False
+    assert queue[1]["priority"]["processing_chain"]["observed_covered"] is True
+    assert next(row for row in queue if row["method"]["name"] == child)["priority"]["compiled_path"]["predecessor"] == callback
+    assert rank_methods(rows, [selected], processing_chain=[step])[1]["name"] == callback
+    assert analysis_queue(rows, [selected], graph, processing_chain=[{**step, "status": "not_observed"}]) == analysis_queue(rows, [selected], graph)
+
+
+@pytest.mark.docker
+def test_actual_netty_queue_prioritizes_verified_input_processing_over_configuration(tmp_path):
+    location = os.environ.get("FBV3_TEST_JVM_PROCESSING_PRIORITY_RUN")
+    if not location:
+        pytest.skip("set the actual accepted Netty processing-chain run")
+    root = Path(location).resolve()
+    source = json.loads((root / "results/source.json").read_text())
+    assert source["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not source["source_dirty"]
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    runtime_sha = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    chain = json.loads((root / "lg/jvm/processing-chain.json").read_text())
+    graph = json.loads((root / "results/jvm-call-graph.json").read_text())
+    assert chain["complete"] and chain["runtime_sha256"] == graph["runtime_sha256"] == runtime_sha
+    build = json.loads((root / "lg/jvm/campaign.json").read_text())["build"]
+    measured = json.loads((root / "shared/fuzz/jvm" / str(build) / "coverage-before.json").read_text())
+    entries = ["io.netty.handler.codec.http.HttpServerCodec.<init>()V"]
+    previous = analysis_queue(measured["methods"], entries, graph)
+    started = time.monotonic()
+    updated = analysis_queue(measured["methods"], entries, graph, processing_chain=chain["checks"])
+    elapsed = time.monotonic() - started
+    old, new = ([item["method"]["name"] for item in queue] for queue in (previous, updated))
+    assert len(old) == len(new) == len(set(new)) == len(measured["methods"])
+    required = [check["requirement"]["method"] for check in chain["checks"]]
+    assert new[:len(required)] == required
+    decoder = "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V"
+    aggregator = "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V"
+    setup = "io.netty.handler.codec.http.HttpDecoderConfig.<init>()V"
+    assert new.index(decoder) < new.index(aggregator) < new.index(setup)
+    assert all(new.index(name) < old.index(name) for name in (decoder, aggregator))
+    (tmp_path / "control.json").write_text(json.dumps({"source": source, "runtime_sha256": runtime_sha,
+        "methods": len(new), "elapsed_seconds": elapsed, "first": updated[:12],
+        "ranks": {name: {"before": old.index(name) + 1, "after": new.index(name) + 1}
+                  for name in (decoder, aggregator, setup)}}, indent=2) + "\n")
 
 
 def test_retained_snakeyaml_queue_reaches_parser_before_unrelated_initializers(tmp_path):

@@ -861,12 +861,17 @@ class Campaign:
         entries = list(dict.fromkeys(name for target in self.task.targets for name in (target.function, *target.entries)))
         from fbv3.jvm.call_trace import load_graph
         graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx["jvm"].get("call_graph") else None
-        queued = analysis_queue(before["methods"], entries, graph)
+        processing_chain = self.record_processing_chain(build, campaign,
+            self.processing_chain_config(campaign, before), runtime_hash)
+        if not processing_chain["complete"]:
+            raise ConfigError("JVM processing-chain execution evidence changed before exploration")
+        queued = analysis_queue(before["methods"], entries, graph, processing_chain=processing_chain["checks"])
         methods = [item["method"] for item in queued]
         priorities = {item["method"]["name"]: item["priority"] for item in queued}
-        save(self.root / "results/jvm-analysis-queue.json", {"format": "fbv3-jvm-analysis-queue-v1",
+        save(self.root / "results/jvm-analysis-queue.json", {"format": "fbv3-jvm-analysis-queue-v2",
             "runtime_sha256": runtime_hash, "call_graph_sha256": self.jvm_ctx["jvm"].get("call_graph_sha256", ""),
-            "entries": entries, "methods": [{"rank": rank, "name": item["method"]["name"],
+            "entries": entries, "processing_chain": processing_chain,
+            "methods": [{"rank": rank, "name": item["method"]["name"],
                 "file": self.task.project + "/" + item["method"]["file"], "line": item["method"]["line"],
                 "priority": item["priority"]} for rank, item in enumerate(queued, 1)],
             "note": "Compiled paths are scheduling candidates. Measured coverage records actual execution."})

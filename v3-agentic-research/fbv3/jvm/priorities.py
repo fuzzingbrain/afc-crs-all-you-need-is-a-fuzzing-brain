@@ -35,13 +35,21 @@ def _paths(graph, roots):
     return paths
 
 
-def analysis_queue(methods, entries=(), graph=None):
+def analysis_queue(methods, entries=(), graph=None, *, processing_chain=()):
     """Keep static path candidates distinct from actual runtime reachability."""
     selected = set(entries)
     owner = lambda name: name.partition("(")[0].rsplit(".", 1)[0]
+    steps = {}
+    for position, check in enumerate(processing_chain, 1):
+        if check.get("status") == "covered":
+            requirement = check["requirement"]
+            steps.setdefault(requirement["method"], {"position": position, "observed_covered": True,
+                "description": requirement["description"], "citations": requirement["citations"],
+                "evidence": check["evidence"]})
     reached = {owner(row["name"]) for row in methods if row["covered"]}
+    reached.update(owner(name) for name in steps)
     indexed = (graph or {}).get("methods", {})
-    roots = {name for name in indexed if selected_method(name, selected)}
+    roots = {name for name in indexed if selected_method(name, selected) or name in steps}
     paths = _paths(graph, roots) if roots else {}
     result = []
     labels = ("selected_api", "reached_callee", "candidate_callee", "reached_method", "reached_class", "remaining_method")
@@ -51,12 +59,18 @@ def analysis_queue(methods, entries=(), graph=None):
         category = (0 if selected_method(name, selected) else 1 if path and row["covered"]
                     else 2 if path else 3 if row["covered"] else 4 if owner(name) in reached else 5)
         priority = {"category": labels[category], "measured_covered": row["covered"]}
+        if name in steps:
+            priority["processing_chain"] = steps[name]
+        if not selected_method(name, selected) and name in steps:
+            priority["category"] = "required_processing_step"
+        category = 0 if category == 0 else 1 if name in steps else category + 1
         if path is not None:
             priority["compiled_path"] = path
-        if roots:
+        if roots or steps:
             access = indexed.get(name, {}).get("access", 0)
             scaffold = name.partition("(")[0].endswith(".<clinit>") or bool(access & (0x40 | 0x1000))
-            order = (category, path["cost"] if path else 0, scaffold, row["file"], row["line"], name)
+            order = (category, steps[name]["position"] if category == 1 else path["cost"] if path else 0,
+                     scaffold, row["file"], row["line"], name)
         else:
             order = (not selected_method(name, selected), owner(name) not in reached,
                      not row["covered"], row["file"], row["line"], name)
@@ -64,5 +78,5 @@ def analysis_queue(methods, entries=(), graph=None):
     return [row for _, row in sorted(result, key=lambda item: item[0])]
 
 
-def rank_methods(methods, entries=(), graph=None):
-    return [row["method"] for row in analysis_queue(methods, entries, graph)]
+def rank_methods(methods, entries=(), graph=None, *, processing_chain=()):
+    return [row["method"] for row in analysis_queue(methods, entries, graph, processing_chain=processing_chain)]
