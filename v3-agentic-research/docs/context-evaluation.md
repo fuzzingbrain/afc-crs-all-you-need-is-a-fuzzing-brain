@@ -36,6 +36,12 @@ from 0 to 1. The two sessions completed 36 requests and generated 30,710
 tokens at a measured server decode rate of 169.09 tokens/s. The preceding
 invalid control input is retained: it already reached that branch. This
 checks continuation and truthful branch accounting, not a discovery advantage.
+The [submission-boundary audit](data/condition-submission-efficiency-20261212.json)
+found six additional model requests after those two queue tasks were already
+accepted: 4,345 generated tokens and 26.46 seconds of model-request time.
+Assigned local condition sessions now stop on their checked queue-submission
+receipt. The historical accounting is exact; a new matched effectiveness
+comparison is still needed.
 The [macro-callsite replay](data/yyjson-macro-callsite-20261212.json) then
 exposed a query gap in that unchanged writer: LLVM stores `unlikely` branch
 counts in nested header expansions. Caller-line queries now recover the exact

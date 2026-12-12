@@ -1,0 +1,44 @@
+{
+  "format": "fbv3-condition-submission-efficiency-v1",
+  "code_revision": "f1b52d4",
+  "classification": "retrospective exact accepted-submission boundary in real Qwen4 yyjson sessions; no new discovery or measured end-to-end speedup claim",
+  "records": [
+    {
+      "session": "runs/context-controls/yyjson-recursive-v2/continued/run/lg/yyjson_mut_write_opts/sessions/breaker-10acb84bd467",
+      "session_id": "10acb84bd4674228a4bb299a4c852df0",
+      "trajectory_sha256": "8b92c3d71961608b3421fe75fe56d169a43f04c9aea289144be6acc14a530f99",
+      "mcp_calls_sha256": "142290866ab43938949118f6378e2d1921bb2aec6a8718ae35988439870a21a9",
+      "accepted_tool": "submit_condition_mutator",
+      "accepted_task_id": "be5f73e5ef6efdc8bcda63a9c41c9be26ae10724ca9bb5152f5c799304bfb8cd",
+      "later_tools": [
+        "run_target",
+        "report_attempt",
+        "submit_context"
+      ],
+      "later_usage": {
+        "local_completed_requests": 4,
+        "completion_tokens": 2459,
+        "local_request_seconds": 14.690044771006797,
+        "local_server_generation_seconds": 14.08519
+      }
+    },
+    {
+      "session": "runs/context-controls/yyjson-recursive-v2/initial/run/lg/yyjson_mut_write_opts/sessions/breaker-02adfd6e5817",
+      "session_id": "02adfd6e58174253801343e4732cd282",
+      "trajectory_sha256": "1a65bd693271acc8ac7a964721ff01725116f81003f54582b183e852eaf1cef0",
+      "mcp_calls_sha256": "96c894af2ff007c65b559da824cbd4c75c394e5f7fee1b11b0162871cac37264",
+      "accepted_tool": "submit_condition_analysis",
+      "accepted_task_id": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+      "later_tools": [
+        "report_attempt"
+      ],
+      "later_usage": {
+        "local_completed_requests": 2,
+        "completion_tokens": 1886,
+        "local_request_seconds": 11.771392221999122,
+        "local_server_generation_seconds": 11.466285000000001
+      }
+    }
+  ],
+  "validation": "8 queue/guidance tests and 3 loopback local-protocol finalization tests passed."
+}
