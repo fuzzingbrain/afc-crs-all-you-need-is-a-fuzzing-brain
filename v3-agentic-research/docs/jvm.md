@@ -312,13 +312,21 @@ from overridable messages. On older engines, hidden types remain
 Reports never infer an exception class from the first word of its message.
 The [throwable control](data/jvm-throwable-format-20261212.json) checks the hidden
 type independently with ordinary Java and replays all three signature versions.
+The [packaged-engine control](data/jvm-runtime-throwables-20261212.json) verifies
+exact runtime types, unchanged Lucene coverage, and JDK 8–27 regression results.
 The [signature control](data/jvm-fault-signatures-20261212.json) verifies both
 versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
+Portable reports include bounded build logs, recipes, harness sources, and review
+receipts under `results/jvm-build-attempts`; omitted large files are listed.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,
 raw inputs, and context evidence. It can also repair an interrupted report export
 without running the model again.
+Saved engine timeouts and memory-limit inputs remain resource observations.
+Coverage replay excludes only an engine-identified exact input from its measured
+copy. The [Lucene control](data/jvm-engine-resource-20261212.json) verifies this
+using a timeout discovered by ordinary fuzzing.
 Use `fbv3 collect-crashes RUN --budget 20` to finish saved-input replay without
 a model login; `--workers N` bounds concurrent replay containers.
 

@@ -191,6 +191,10 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     except (OSError, ValueError):
         analysis_result = {}
     try:
+        jvm_build_attempts = json.loads((Path(store.run_dir) / "results/jvm-build-attempts/index.json").read_text()).get("attempts", [])
+    except (OSError, ValueError, AttributeError):
+        jvm_build_attempts = []
+    try:
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
@@ -221,6 +225,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "source": source_info,
         "tool": _recorded_tool(store.run_dir),
         "program_analysis": analysis_result,
+        **({"jvm_build_attempts": jvm_build_attempts} if jvm_build_attempts else {}),
         "status": status or run.get("status", "running"),
         **({"provider_refusal": refusal} if refusal else {}),
         **({"operation": operation} if operation else {}),
@@ -547,6 +552,13 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                   "", "[Source inventory](results/program/inventory.json)", "", "[Selected targets](results/program/selection.json)", ""])
         for candidate in data.get("candidates") or []:
             L.append(f"- `{candidate['function']}`: {candidate['selection_reason']}")
+        L.append("")
+    if summary.get("jvm_build_attempts"):
+        L.extend(["## JVM build attempts", "", "[Saved recipes, build logs, and review evidence](results/jvm-build-attempts/index.json).", ""])
+        for attempt in summary["jvm_build_attempts"]:
+            number = attempt["round"]
+            L.append(f"- [Round {number}](results/jvm-build-attempts/{number}/attempt.json): {attempt['status']}"
+                     + (" — " + attempt["reason"].replace("\n", " ") if attempt.get("reason") else ""))
         L.append("")
     L.append("## Harnesses")
     L.append("")

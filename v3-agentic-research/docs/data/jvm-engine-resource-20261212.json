@@ -1,0 +1,106 @@
+{
+  "format": "fbv3-jvm-engine-resource-control-v1",
+  "fix_code_revision": "12aa48f",
+  "evaluation": "The original ordinary Lucene fuzzing run found this input without an injected flaw or supplied crash seed. The follow-up is an exact-input workflow regression, not a new vulnerability claim. Engine timeouts remain unconfirmed resource observations.",
+  "original_run": {
+    "path": "runs/jvm-lucene-constructor-baseline-9b1722a",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "401920314c95b5233b37ca165834ac32172b1c5d5746a982b683eba21f867d54",
+      "code_revision": "9b1722a89ab94c1f531a38ed3c23b6803c2a8d04",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "status": "incomplete",
+    "raw_crashes": {
+      "total": 1,
+      "pending": 1
+    },
+    "distinct_bugs": 0
+  },
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+  "input_sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb",
+  "finding": {
+    "input": "shared/fuzz/jvm/1/crashes/timeout-32eb572eb30cbaeaf922a88fde89b472b6d17e21",
+    "input_sha256": "93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb",
+    "stable_replay": false,
+    "replays": [
+      {
+        "path": "replay-93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb-0.log",
+        "sha256": "47d01c5688ffcba618c5e3118bc420abfaa044306f1780ff97516b75087df499",
+        "exit_code": 70
+      },
+      {
+        "path": "replay-93ba0818f53b10bff55457e7800486b96bff0cde9b2a1b436cbc2d46501e58fb-1.log",
+        "sha256": "fc4a78586ad4651aa04cc8a52357dc768dfe24140269918ab3e85b1cc64d8738",
+        "exit_code": 70
+      }
+    ],
+    "fault": null,
+    "status": "resource_limit",
+    "reportable": false,
+    "blockers": [
+      "independent production reproduction",
+      "security impact",
+      "upstream status"
+    ],
+    "resource_verdict": "timeout"
+  },
+  "status": "completed",
+  "coverage_before": {
+    "METHOD": {
+      "covered": 138,
+      "total": 18865
+    },
+    "LINE": {
+      "covered": 730,
+      "total": 99050
+    },
+    "BRANCH": {
+      "covered": 229,
+      "total": 47334
+    },
+    "INSTRUCTION": {
+      "covered": 3280,
+      "total": 497234
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 138,
+      "total": 18865
+    },
+    "LINE": {
+      "covered": 730,
+      "total": 99050
+    },
+    "BRANCH": {
+      "covered": 229,
+      "total": 47334
+    },
+    "INSTRUCTION": {
+      "covered": 3280,
+      "total": 497234
+    }
+  }
+}

@@ -246,11 +246,11 @@ class Campaign:
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
                                ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True})
             self.analysis = json.loads((out / "program_analysis.json").read_text())
-        from fbv3.program_analysis import select
+        from fbv3.program_analysis import publish, select
         value = {"status": "completed", "analysis": self.analysis,
                  "source_version": json.loads((self.root / "results/source.json").read_text())}
         self.task.targets = select(self.task, value, self.root)
-        save(self.root / "results/program/analysis.json", value)
+        publish(value, self.root / "results/program")
         return value
 
     def continue_analysis(self, runtime_hash):
@@ -942,6 +942,9 @@ class Campaign:
         packaging_errors = []
         try:
             from fbv3.triage import package_pending, reconcile_duplicates
+            from fbv3.jvm.build_attempts import publish as publish_build_attempts, restore_analysis
+            publish_build_attempts(self.root)
+            restore_analysis(self.root)
             self.retain_inputs()
             if not self.groups and (self.root / "lg/jvm/jvm-runtime.json").is_file():
                 from fbv3.jvm.recovery import recover_progress

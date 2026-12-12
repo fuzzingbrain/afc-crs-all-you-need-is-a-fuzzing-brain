@@ -335,6 +335,49 @@ def select(task, result: dict, run_dir: Path) -> list[Target]:
     return selected
 
 
+def publish(result: dict, destination: Path):
+    """Publish the same readable and machine-readable analysis for every language."""
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    atomic_text(destination / "analysis.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    lines = ["# Whole-program analysis", "", "Status: " + result["status"], "", (result["analysis"] or {}).get("overview", result.get("error", "No analysis submitted."))]
+    data = result["analysis"]
+    if data:
+        lines += ["", "## Components"]
+        for item in data["components"]:
+            lines += ["", "### " + item["name"], "", item["responsibility"], "", "Sources: " + ", ".join(item["citations"])]
+        lines += ["", "## External input surfaces"]
+        for item in data["input_surfaces"]:
+            lines += ["", "### " + item["name"], "", "Input: " + item["input"],
+                      "", "Trust boundary: " + item["trust_boundary"], "", "Sources: " + ", ".join(item["citations"])]
+        lines += ["", "## Build notes", "", data["build_notes"], "", "## Existing fuzz targets"]
+        for item in data["existing_fuzzers"]:
+            lines += ["", "- " + str(item.get("path", "")) + ": " + str(item.get("coverage_notes", "")),
+                      "  Sources: " + ", ".join(item["citations"])]
+        if not data["existing_fuzzers"]:
+            lines += ["", "No existing fuzz targets were identified."]
+        lines += ["", "## Ranked entry points"]
+    for item in (result["analysis"] or {}).get("candidates", []):
+        lines += ["", f"### {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
+                  "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
+                  "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
+        if item.get("public_contract"):
+            contract = item["public_contract"]
+            lines += ["", "Public API contract: " + contract["description"], "", "Contract sources: " + ", ".join(contract["citations"])]
+        if item.get("jvm_entry_setup"):
+            setup = item["jvm_entry_setup"]
+            lines += ["", "JVM entry setup: " + setup["description"], "", "Receiver: " + (setup.get("receiver_call") or "static"),
+                      "", "Setup sources: " + ", ".join(setup["citations"])]
+        for constraint in item.get("api_constraints") or []:
+            lines += ["", "- API constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"]
+    if data.get("excluded_candidates"):
+        lines += ["", "## Excluded entry points"]
+        for item in data["excluded_candidates"]:
+            lines += ["", "- " + item["function"] + ": " + item["reason"],
+                      "  Sources: " + ", ".join(item["citations"])]
+    atomic_text(destination / "program.md", "\n".join(lines) + "\n")
+
+
 def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     from fbv3 import prompts
     from fbv3.source import git_metadata
@@ -390,39 +433,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         except (OSError, ValueError, TypeError) as exc:
             result["error"] = str(exc)
             prompt += "\nThe previous submission was incomplete: " + str(exc) + ". Read the cited source and submit a corrected complete analysis."
-    atomic_text(destination / "analysis.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-    lines = ["# Whole-program analysis", "", "Status: " + result["status"], "", (result["analysis"] or {}).get("overview", result.get("error", "No analysis submitted."))]
-    data = result["analysis"]
-    if data:
-        lines += ["", "## Components"]
-        for item in data["components"]:
-            lines += ["", "### " + item["name"], "", item["responsibility"], "", "Sources: " + ", ".join(item["citations"])]
-        lines += ["", "## External input surfaces"]
-        for item in data["input_surfaces"]:
-            lines += ["", "### " + item["name"], "", "Input: " + item["input"],
-                      "", "Trust boundary: " + item["trust_boundary"], "", "Sources: " + ", ".join(item["citations"])]
-        lines += ["", "## Build notes", "", data["build_notes"], "", "## Existing fuzz targets"]
-        for item in data["existing_fuzzers"]:
-            lines += ["", "- " + str(item.get("path", "")) + ": " + str(item.get("coverage_notes", "")),
-                      "  Sources: " + ", ".join(item["citations"])]
-        if not data["existing_fuzzers"]:
-            lines += ["", "No existing fuzz targets were identified."]
-        lines += ["", "## Ranked entry points"]
-    for item in (result["analysis"] or {}).get("candidates", []):
-        lines += ["", f"### {item['rank']}. {item['function']}", "", item["description"], "", "Input: " + item["input"],
-                  "", "Call path: " + item["call_path"], "", "Prerequisites: " + item["prerequisites"],
-                  "", "Selection: " + item["selection_reason"], "", "Sources: " + ", ".join(item["citations"])]
-        if item.get("public_contract"):
-            contract = item["public_contract"]
-            lines += ["", "Public API contract: " + contract["description"], "", "Contract sources: " + ", ".join(contract["citations"])]
-        for constraint in item.get("api_constraints") or []:
-            lines += ["", "- API constraint: " + constraint["constraint"] + " (" + ", ".join(constraint["citations"]) + ")"]
-    if data.get("excluded_candidates"):
-        lines += ["", "## Excluded entry points"]
-        for item in data["excluded_candidates"]:
-            lines += ["", "- " + item["function"] + ": " + item["reason"],
-                      "  Sources: " + ", ".join(item["citations"])]
-    atomic_text(destination / "program.md", "\n".join(lines) + "\n")
+    publish(result, destination)
     store.emit("program_analysis", status=result["status"], candidates=[t.function for t in targets(result, cfg.max_candidates)])
     logger.info("program analysis: %s; %d ranked entry point(s)", result["status"], len(targets(result, cfg.max_candidates)))
     return result

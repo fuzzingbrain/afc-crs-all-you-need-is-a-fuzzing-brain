@@ -102,6 +102,8 @@ def render(summary: dict) -> str:
                    + (' · modified working tree' if source.get("source_dirty") else '') + '</p>') if source.get("source_commit") else ''
     stages = ", ".join(str(s) for s in summary.get("stages", []) if isinstance(s, str))
     architecture_link = '<a href="results/program/program.md">Program analysis</a>' if summary.get("program_analysis") else ''
+    if summary.get("jvm_build_attempts"):
+        architecture_link += '<a href="results/jvm-build-attempts/index.json">JVM build attempts</a>'
     body = (ui.chrome("Run report") + f'<header><p class="eyebrow">Security review</p><h1>{title}</h1>'
             f'<p>Run <code>{_text(summary.get("run_id", ""))}</code> · {_text(summary.get("status", "unknown"))}'
             f' · {_text(summary.get("elapsed_minutes", "—"))} minutes</p>'

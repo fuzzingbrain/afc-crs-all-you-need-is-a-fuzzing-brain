@@ -103,7 +103,15 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
     if not all((root / name).is_file() for name in ("result.json", "report.md", "report.html", "summary.html", "results.sarif")):
         return True
     try:
-        return not isinstance(json.loads((root / "result.json").read_text()), dict)
+        result = json.loads((root / "result.json").read_text())
+        if not isinstance(result, dict):
+            return True
+        if json.loads(store.run().get("task") or "{}").get("language") in ("java", "jvm"):
+            if (root / "results/program/analysis.json").is_file() and not (root / "results/program/program.md").is_file():
+                return True
+            if any((root / "recipes").glob("[0-9]*.json")) and not (root / "results/jvm-build-attempts/index.json").is_file():
+                return True
+        return False
     except (OSError, ValueError):
         return True
 
@@ -168,6 +176,10 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     task_data = json.loads(run["task"])
     source = root / ("source" if task_data.get("language") in ("java", "jvm") else "shared/src")
+    if task_data.get("language") in ("java", "jvm"):
+        from fbv3.jvm.build_attempts import publish, restore_analysis
+        publish(root)
+        restore_analysis(root)
     if task_data.get("language") in ("java", "jvm") and (not groups or any(
             group.get("stage_status") in ("running", "interrupted") or group.get("status") == "incomplete"
             for group in groups)):

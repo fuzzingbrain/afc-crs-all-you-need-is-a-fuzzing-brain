@@ -169,6 +169,9 @@ def accepted_campaign(root: Path):
 
 
 def recover_progress(root: Path, store, *, previous=None):
+    from fbv3.jvm.build_attempts import publish, restore_analysis
+    publish(root)
+    restore_analysis(root)
     resolved = accepted_campaign(root)
     if resolved is None:
         return None

@@ -1,0 +1,151 @@
+{
+  "format": "fbv3-jvm-runtime-throwable-control-v1",
+  "engine_code_revision": "372f69f",
+  "evaluation": "Real retained SnakeYAML input, independently matched on ordinary Java; unchanged Lucene coverage compared with ordinary JaCoCo; actual vulnerable/fixed JsonSanitizer and Unicode controls on seven target JDKs; actual LZ4 JNI overread and fixed release on Java 27. These are regression controls, not blind-discovery results.",
+  "pretty_exception": {
+    "source": {
+      "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+      "source_dirty": false,
+      "source_repository": "",
+      "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+      "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "image": "sha256:c6a91c0cb0e631a91bc89d3394504bb255677c2be3dbc4aa62ec27ebccc19b31",
+    "input_sha256": "e23897ac4d4a6c9e75bde2f728373510d5f1c26c76f9002c420690567d60a165",
+    "stable_replays": 2,
+    "ordinary_java_matched": true
+  },
+  "old_class": "while",
+  "actual_fault": {
+    "class": "org.yaml.snakeyaml.constructor.ConstructorException",
+    "frames": [
+      [
+        "org.yaml.snakeyaml.constructor.SafeConstructor.mergeNode",
+        "SafeConstructor.java",
+        183
+      ],
+      [
+        "org.yaml.snakeyaml.constructor.SafeConstructor.flattenMapping",
+        "SafeConstructor.java",
+        83
+      ],
+      [
+        "org.yaml.snakeyaml.constructor.SafeConstructor.flattenMapping",
+        "SafeConstructor.java",
+        76
+      ]
+    ],
+    "signature": "org.yaml.snakeyaml.constructor.ConstructorException|org.yaml.snakeyaml.constructor.SafeConstructor.mergeNode@SafeConstructor.java:183|org.yaml.snakeyaml.constructor.SafeConstructor.flattenMapping@SafeConstructor.java|org.yaml.snakeyaml.constructor.SafeConstructor.flattenMapping@SafeConstructor.java",
+    "fault_format": "fbv3-jvm-fault-v3",
+    "exception_class_status": "runtime",
+    "exception_chain_complete": true
+  },
+  "lucene": [
+    {
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk25",
+      "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\n401a2af5d6e01a7640e520cdd180cd8ca9b72831efa40017c49a28bb6d50d1d9  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+      "source": {
+        "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+        "source_dirty": false,
+        "source_repository": "apache/lucene",
+        "source_repository_url": "https://github.com/apache/lucene.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+        "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 193,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1218,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 473,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5636,
+          "total": 497234
+        }
+      },
+      "edges": 54142,
+      "covered_edges": 513,
+      "ordinary_jacoco_coverage_identical": true,
+      "ordinary_jacoco_edges_identical": true
+    },
+    {
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-utf8-jdk27",
+      "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\n8ceda9ec54140fd4946653ac557510e82dd891b3118abe7e79413141b65305b7  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+      "source": {
+        "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+        "source_dirty": false,
+        "source_repository": "apache/lucene",
+        "source_repository_url": "https://github.com/apache/lucene.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+        "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 193,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1218,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 473,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5636,
+          "total": 497234
+        }
+      },
+      "edges": 54142,
+      "covered_edges": 513,
+      "ordinary_jacoco_coverage_identical": true,
+      "ordinary_jacoco_edges_identical": true
+    }
+  ],
+  "validation": [
+    {
+      "log": "runs/jvm-controls/jazzer-fault-types-v1/real-throwable.log",
+      "sha256": "88558fb31ec40d0e3d3a24929d22885b1e12ba096488591500e5a637c58eb441",
+      "result": "1 passed in 11.72s"
+    },
+    {
+      "log": "runs/jvm-controls/jazzer-fault-types-v1/all-jdks-real.log",
+      "sha256": "41800551ec1dc687a92dd0153591926147321b6fce224eb67a776b71798fdada",
+      "result": "14 passed in 543.88s (0:09:03)"
+    },
+    {
+      "log": "runs/jvm-controls/jazzer-fault-types-v1/jni-jdk27-real.log",
+      "sha256": "c14b71377285f8d3378ededbe9bb5c22f58331583822346b3e877e57981e08ef",
+      "result": "1 passed in 141.71s (0:02:21)"
+    },
+    {
+      "log": "runs/jvm-controls/jazzer-fault-types-v1/ordinary.log",
+      "sha256": "712a221f8a933d184681bc37e3ef370476b70aa88875b1b732a44890dd6d205a",
+      "result": "1959 passed, 32 skipped, 141 deselected in 221.68s (0:03:41)"
+    }
+  ]
+}
