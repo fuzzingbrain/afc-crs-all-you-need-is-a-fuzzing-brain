@@ -156,6 +156,11 @@ The [Netty evidence-decoding control](data/jvm-evidence-decoding-20261212.json)
 reduces redundant counter conversion and branch-inventory construction. Five
 unchanged witness reads retain the same complete result hash; their local
 profile time falls from 3.04 to 2.85 seconds.
+The [verified XML-cache control](data/jvm-coverage-cache-20261212.json) reads
+one original Netty witness five times in 1.26 seconds instead of 3.12 seconds,
+with identical complete results. Five different inputs took 3.09 seconds versus
+2.85 seconds. The cache holds one serialized measurement of at most 16 MiB;
+every lookup rechecks the XML hash, class selection, and raw bytecode evidence.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

@@ -1,0 +1,77 @@
+{
+  "format": "fbv3-jvm-coverage-cache-control-v1",
+  "evaluation": "A single bounded in-memory entry reuses independently decoded XML only after its SHA-256 is rechecked. Classfile and bytecode receipts remain independently verified on each read.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "1c0b9341266e4d0d8ae86ecdec62740440dbfb934ef253ebd10567f0c42eb1a5",
+    "code_revision": "c3cf5535b127720bdf1768899b12b5b0959dea84",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "baseline_revision": "5e7da8b",
+  "source_run": "runs/jvm-netty-http-qwen-f4dd3ec",
+  "max_cached_bytes": 16777216,
+  "same_input": {
+    "before": {
+      "run": "runs/jvm-netty-http-qwen-f4dd3ec",
+      "reads": 5,
+      "seconds": 3.1188902250000865,
+      "results_sha256": "1b148c4b199103858d002c8560e46271c833f2fcdf955ef6e79c6b9110fa91e3",
+      "result_bytes": 3108831
+    },
+    "after": {
+      "run": "runs/jvm-netty-http-qwen-f4dd3ec",
+      "reads": 5,
+      "seconds": 1.2555429260000892,
+      "results_sha256": "1b148c4b199103858d002c8560e46271c833f2fcdf955ef6e79c6b9110fa91e3",
+      "result_bytes": 3108831
+    }
+  },
+  "different_inputs": {
+    "distinct_before": {
+      "run": "runs/jvm-netty-http-qwen-f4dd3ec",
+      "reads": 5,
+      "seconds": 2.8450662479999664,
+      "results_sha256": "6e05b5585afce2ad217ebcdda250d07a8101c086731f023322f4531790762437",
+      "result_bytes": 3046411
+    },
+    "distinct_after": {
+      "run": "runs/jvm-netty-http-qwen-f4dd3ec",
+      "reads": 5,
+      "seconds": 3.0884134440000253,
+      "results_sha256": "6e05b5585afce2ad217ebcdda250d07a8101c086731f023322f4531790762437",
+      "result_bytes": 3046411
+    }
+  },
+  "artifacts": {
+    "before": {
+      "path": "runs/jvm-controls/netty-repeated-ledger-5e7da8b.txt",
+      "sha256": "cddd8c1242e032296e8c7269770e5169d6724b1270de4e2cb0763154a1992351"
+    },
+    "after": {
+      "path": "runs/jvm-controls/netty-repeated-ledger-c3cf553.txt",
+      "sha256": "495d25369a150d4b6ab975afa62a7ca9f93d835552f50623ecfc8e7cfdd42e8c"
+    },
+    "distinct_before": {
+      "path": "runs/jvm-controls/netty-ledger-read-ce4e7c3.txt",
+      "sha256": "0c61f6b205b4029f175113d629150a1668a765c91169f0e5670bfc32d3d9ee02"
+    },
+    "distinct_after": {
+      "path": "runs/jvm-controls/netty-distinct-ledger-c3cf553.txt",
+      "sha256": "1b4d3661777d60d816b1fe9496859a6e02ec45286c879ac91931f4b7202db51c"
+    }
+  },
+  "validation": {
+    "related_regressions": "51 passed, 2 deselected in 1.71s",
+    "final_branch_regressions": "11 passed, 1 deselected in 0.34s",
+    "original_jackson_bytecode": "1 passed, 2 deselected in 0.62s"
+  },
+  "method": "cProfile over original retained evidence, with full result hashes; small local decoding measurements, not end-to-end scan benchmarks."
+}
