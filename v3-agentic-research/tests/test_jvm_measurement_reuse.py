@@ -89,6 +89,32 @@ def test_reused_measurement_does_not_trust_a_changed_cached_fault(tmp_path):
         ledger.find_seed(seed["sha256"])
 
 
+@pytest.mark.parametrize("script_seconds,expected_probe_timeout", [(0.75, 14), (11.25, 3), (15.0, None)])
+def test_mutation_gives_measurement_the_actual_remaining_budget(tmp_path, monkeypatch, script_seconds, expected_probe_timeout):
+    ledger, seed = measured_ledger(tmp_path)
+    context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
+    identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return seed + b'new'\n"})
+    mutator = ledger.get("mutators", identifier)
+    now, measured = [100.0], []
+    monkeypatch.setattr(guidance.time, "monotonic", lambda: now[0])
+    def command(argv, timeout):
+        assert timeout == 12
+        now[0] += script_seconds
+        (ledger.workspace / argv[-1].removeprefix("/ws/")).write_bytes(b"new")
+        return {"exit_code": 0, "stdout": '{"ok":true}', "stderr": ""}
+    def execute(ctx, path, timeout):
+        measured.append(timeout)
+        return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "witness": "measured", "fault": None}
+    monkeypatch.setattr(guidance, "execute", execute)
+    monkeypatch.setattr(ledger, "measured", lambda witness: (witness, 1))
+    trial = guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 15)
+    assert measured == ([] if expected_probe_timeout is None else [expected_probe_timeout])
+    if expected_probe_timeout is None:
+        assert trial["status"] == "failed" and trial["error"] == "JVM mutation deadline exhausted"
+    else:
+        assert trial["status"] == "measured" and trial["new_features"] == 1
+
+
 @pytest.mark.docker
 def test_real_commons_mutator_reuses_its_original_identical_output(tmp_path, monkeypatch):
     selected = os.environ.get("FBV3_TEST_JVM_DUPLICATE_MEASUREMENT_RUN")

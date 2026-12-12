@@ -540,6 +540,12 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
 
 
 def run_mutation(ctx, ledger, mutator, parent, command, timeout):
+    deadline = time.monotonic() + timeout
+    def remaining():
+        seconds = deadline - time.monotonic()
+        if seconds < 1:
+            raise RuntimeError("JVM mutation deadline exhausted")
+        return int(seconds)
     if mutator != ledger.get("mutators", mutator["id"]):
         raise ValueError("saved JVM mutator changed")
     previous = {(t["mutator_id"], t["parent_sha256"]) for t in ledger.records("trials")}
@@ -560,7 +566,7 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
     trial = {"mutator_id": mutator["id"], "parent_sha256": parent, "new_features": 0}
     try:
         result = command(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", to_container(script),
-                          to_container(source), to_container(work / "input")], min(12, timeout))
+                          to_container(source), to_container(work / "input")], min(12, remaining()))
         trial["runner"] = result
         info = json.loads(result["stdout"].strip().splitlines()[-1])
         if result["exit_code"] or not info.get("ok"):
@@ -571,7 +577,7 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
             raise ValueError("invalid JVM mutation output or changed seed")
         measured = ledger.find_seed(output_sha)
         if measured is None:
-            witness = execute(ctx, work / "input", max(1, timeout - 12))
+            witness = execute(ctx, work / "input", remaining())
             measured, added = ledger.measured(witness)
         else:
             added = 0
