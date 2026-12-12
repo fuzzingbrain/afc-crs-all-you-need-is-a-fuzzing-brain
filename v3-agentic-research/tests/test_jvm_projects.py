@@ -32,6 +32,56 @@ def test_project_inventory_does_not_execute_builds_or_follow_outputs(tmp_path):
     assert {x["kind"] for x in result["entry_candidates"]} == {"main", "junit_fuzz"}
 
 
+def test_project_inventory_finds_kotlin_implementations_and_entry_points(tmp_path):
+    (tmp_path / "App.kt").write_text('''@org.springframework.boot.autoconfigure.SpringBootApplication
+class App { external fun parse(input: ByteArray): Int }
+fun main(args: Array<String>) {}''')
+    (tmp_path / "build.gradle.kts").write_text('plugins { kotlin("jvm") version "1.9.25" }')
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build/Generated.kt").write_text("fun main() {}")
+    result = inspect(tmp_path)
+    assert result["java_source_files"] == 0
+    assert result["jvm_source_files"] == {"java": 0, "kotlin": 1}
+    assert result["kotlin_script_files"] == 1
+    assert {row["kind"] for row in result["entry_candidates"]} == {"main", "spring"}
+    assert result["native_entry_candidates"] == [{"file": "App.kt", "line": 2}]
+
+
+def test_saved_recipe_keeps_legacy_sources_and_selects_compiled_kotlin(tmp_path):
+    from fbv3.jvm.evidence import coverage_xml, recipe_sources
+    for name in ("main/org/example/Parser.java", "common/org/example/Parser.kt", "jvm/org/example/Parser.kt"):
+        file = tmp_path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("package org.example")
+    xml = tmp_path / "report.xml"
+    xml.write_text('''<report><package name="org/example">
+      <class name="org/example/ParserKt" sourcefilename="Parser.kt">
+        <method name="read" desc="([B)V" line="12"><counter type="METHOD" missed="0" covered="1"/></method>
+        <counter type="METHOD" missed="0" covered="1"/></class></package></report>''')
+    legacy = recipe_sources(tmp_path, recipe())
+    assert legacy == {"Parser.java": ["main/org/example/Parser.java"]}
+    selected = {**recipe(), "source_languages": ["java", "kotlin"], "source_roots": ["main", "common", "jvm"]}
+    assert not coverage_xml(xml, tmp_path, sources=recipe_sources(tmp_path, selected))["methods"]
+    selected["source_excludes"] = ["common/org/example/Parser.kt"]
+    measured = coverage_xml(xml, tmp_path, sources=recipe_sources(tmp_path, selected))
+    assert measured["counters"]["METHOD"] == {"covered": 1, "total": 1}
+    assert measured["methods"][0]["file"] == "jvm/org/example/Parser.kt"
+    selected["source_excludes"] = ["common"]
+    assert coverage_xml(xml, tmp_path, sources=recipe_sources(tmp_path, selected)) == measured
+    selected["source_excludes"] = ["not-present"]
+    with pytest.raises(ConfigError, match="source exclusion"):
+        recipe_sources(tmp_path, selected)
+    selected["source_excludes"] = ["../outside"]
+    with pytest.raises(ConfigError, match="relative JVM bundle path"):
+        validate_recipe(selected)
+
+
+@pytest.mark.parametrize("languages", [[], "kotlin", ["kotlin", "kotlin"], ["unknown"], [None]])
+def test_recipe_rejects_unsupported_source_language_selection(languages):
+    with pytest.raises(ConfigError, match="source_languages"):
+        validate_recipe({**recipe(), "source_languages": languages})
+
+
 def test_project_inventory_records_ant_bazel_and_nested_wrapper_requirements(tmp_path):
     (tmp_path / "build.xml").write_text('<project default="jars"><property name="jdk" value="17"/>'
         '<property name="javac.source" value="${jdk}"/><target name="compile">'

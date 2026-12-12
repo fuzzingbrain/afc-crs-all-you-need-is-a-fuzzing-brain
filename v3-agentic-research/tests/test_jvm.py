@@ -495,6 +495,25 @@ def test_plain_java_reproducer_matches_jazzer_fault():
     assert source_frames(plain)[0] == ["org.example.Parser.read", "Parser.java", 42]
 
 
+def test_java_adapter_retains_kotlin_fault_and_mangled_method_identity():
+    from fbv3.triage import same_fault
+    from fbv3.fuzz.signature import compute_signature, source_frames
+    from fbv3.policy import _issue_search_term
+    trace = " at okio.ByteString$Companion.decodeHex-A1b2(ByteString.kt:262)\n"
+    trace += " at okio.ByteString.decodeHex(ByteString.kt:1)\n"
+    output = "== Java Exception: java.lang.IllegalArgumentException: bad hex\n" + trace
+    signature = compute_signature(output)
+    crash = {"crash_class": signature.crash_class, "top_frames": signature.frames}
+    plain = 'Exception in thread "main" java.lang.IllegalArgumentException: bad hex\n' + trace
+    assert same_fault(crash, plain, 1)
+    assert not same_fault(crash, plain.replace("262", "263"), 1)
+    assert source_frames(plain)[0] == ["okio.ByteString$Companion.decodeHex-A1b2", "ByteString.kt", 262]
+    assert _issue_search_term(crash) == "ByteString.Companion.decodeHex-A1b2"
+    assert _issue_search_term({"top_frames": [["okio.internal.-ByteString.decodeHexDigit", "ByteString.kt", 312]]}) == "-ByteString.decodeHexDigit"
+    for prefix in ("app//", "okio@3.9.1/", "loader/okio@3.9.1/"):
+        assert fault(plain.replace("at okio.", "at " + prefix + "okio.")) == fault(plain)
+
+
 def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
     from fbv3 import prompts
     security, _ = prompts.security_reviewer(project="parser", binary="fbv3-jvm", evidence={"language": "jvm"})
@@ -583,6 +602,7 @@ def test_jvm_build_mcp_contract_rejects_decorated_citations_before_submission(tm
             assert result.structured_content["ok"]
     asyncio.run(exercise())
     assert json.loads((session / "out/jvm-build.json").read_text())["expected_exceptions"] == good["expected_exceptions"]
+    assert json.loads((session / "out/jvm-build.json").read_text())["source_languages"] == ["java", "kotlin"]
     row = json.loads((session / "mcp_calls.jsonl").read_text().splitlines()[-1])
     assert row["args"]["expected_exceptions"] == good["expected_exceptions"]
 

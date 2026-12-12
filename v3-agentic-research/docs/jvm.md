@@ -164,6 +164,7 @@ original context; Java line transitions remain explicitly unproven conditions.
 | --- | --- |
 | `harness_sources` | Additional Java helper files |
 | `class_path_dirs`, `source_roots` | Pin dependency JARs and select module sources |
+| `source_languages`, `source_excludes` | Map Java/Kotlin implementations; exclude exact source-relative platform files or directories |
 | `build_dependencies`, `build_dependency_dirs` | Retain third-party compiler/generator JARs for offline rebuilds |
 | `target_method`, `original_harness_path` | Reuse an unchanged upstream JUnit `@FuzzTest` |
 | `jvm_args`, `target_args`, `runtime_env` | JVM properties, module options and initialization arguments |
@@ -185,6 +186,10 @@ continuation and an exported ordinary-Java replay.
 The [local Qwen review](data/qwen-jvm-semantic-properties-20261212.json)
 passed all four independent review roles, matched the known advisory, and
 replayed the exported production bundle. Its measured decode rate was 132.44 tokens/s.
+The [blind Qwen scan](data/qwen-jvm-semantic-blind-20261212.json) independently
+selected the contracts and found the same known CVE's CDATA variant. The initial
+20-minute scan ran out of review time; separate review confirmed the defect,
+matched its advisory, and replayed the exported ordinary-Java reproducer.
 
 `{runtime}` expands to the retained runtime directory. Each initialized execution
 gets a fresh temporary working directory. Missing build tools, services, credentials

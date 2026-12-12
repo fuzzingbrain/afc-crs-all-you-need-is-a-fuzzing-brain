@@ -289,7 +289,9 @@ class Campaign:
             "Do not validate a full project build in the analysis workspace: the orchestrator runs it in the pinned "
             "build image with the configured build resources and returns its real failure log for repair. "
             "/opt/jazzer/jazzer_standalone.jar is available for harness compilation. "
-            "For multiple modules, select source_roots so coverage maps to unambiguous real sources. "
+            "For multiple modules or mixed Java/Kotlin code, select source_languages and source_roots so coverage "
+            "maps to unambiguous real sources. source_excludes may name exact source-relative files or directories "
+            "that are not part of the selected compiled variant, such as Kotlin expect declarations. "
             "Use harness_sources for helper Java files. Reuse an unchanged existing fuzz test through "
             "original_harness_path and target_method for JUnit @FuzzTest. For CLI, Spring, database, or "
             "stateful code, use genuine initialization APIs or fuzzerInitialize/fuzzerTearDown; retain real "
@@ -458,9 +460,9 @@ class Campaign:
         (campaign / (label + "-jacoco.log")).write_bytes(result.stdout + result.stderr)
         if reason := report_error(result):
             raise RuntimeError("JaCoCo report failed:\n" + reason)
-        from fbv3.jvm.evidence import source_index
+        from fbv3.jvm.evidence import recipe_sources
         value = coverage_xml(campaign / (label + ".xml"), self.source,
-                             sources=source_index(self.source, selected=recipe.get("source_roots", [])))
+                             sources=recipe_sources(self.source, recipe))
         if selected := selection(campaign / (label + "-classfiles.tsv")):
             value["classfile_selection"] = selected
         if excluded:

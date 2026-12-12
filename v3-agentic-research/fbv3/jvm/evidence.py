@@ -89,12 +89,13 @@ def validate_recipe(value: dict) -> dict:
     patterns = value.get("instrumentation_includes")
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")
-    for key in ("runtime_files", "workdir_files", "source_roots", "class_path_dirs", "build_dependencies", "build_dependency_dirs"):
+    for key in ("runtime_files", "workdir_files", "source_roots", "source_excludes", "class_path_dirs", "build_dependencies", "build_dependency_dirs"):
         items = value.get(key, [])
         if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
             raise ConfigError(key + " must be a list of relative paths")
         for item in items:
             relative(item)
+    source_extensions(value.get("source_languages", ["java"]))
     extra = value.get("harness_sources", {})
     if not isinstance(extra, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in extra.items()):
         raise ConfigError("harness_sources must map relative Java paths to source text")
@@ -176,7 +177,7 @@ def contains_class(path: Path, name: str) -> bool:
 
 
 _EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Caused by:)\s*([\w.$]+)(?::[^\n]*)?", re.M)
-_FRAME = re.compile(r"^\s*at\s+(?:[\w.]+/)?([\w.$<>]+)\(([^():]+\.java):(\d+)\)", re.M)
+_FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
 
 
 def fault(output: str, target_class: str = "") -> dict | None:
@@ -211,21 +212,57 @@ def fault(output: str, target_class: str = "") -> dict | None:
             "signature_short": signature.short}
 
 
-def source_index(source: Path, *, selected=()) -> dict[str, list[str]]:
+SOURCE_LANGUAGES = {"java": (".java",), "kotlin": (".kt", ".kts")}
+
+
+def source_extensions(languages) -> set[str]:
+    if (not isinstance(languages, (list, tuple)) or not languages
+            or any(not isinstance(language, str) or language not in SOURCE_LANGUAGES for language in languages)
+            or len(set(languages)) != len(languages)):
+        raise ConfigError("source_languages must select distinct supported JVM source languages: java, kotlin")
+    return {extension for language in languages for extension in SOURCE_LANGUAGES[language]}
+
+
+def source_index(source: Path, *, selected=(), languages=("java",), excluded=()) -> dict[str, list[str]]:
+    extensions = source_extensions(languages)
+    resolved_source = source.resolve()
+    exclusions = []
+    for name in excluded:
+        path = source / relative(name)
+        if (path.is_symlink() or not path.resolve().is_relative_to(resolved_source)
+                or not (path.is_file() or path.is_dir())):
+            raise ConfigError("JVM source exclusion is missing or escapes the project: " + str(path))
+        exclusions.append(Path(name))
     roots = {}
+    def omitted(path):
+        return any(path.relative_to(source).is_relative_to(item) for item in exclusions)
     for root in ([source / relative(name) for name in selected] if selected else [source]):
-        if not root.resolve().is_relative_to(source.resolve()) or not root.is_dir():
+        if not root.resolve().is_relative_to(resolved_source) or not root.is_dir():
             raise ConfigError("JVM source root is missing or escapes the project: " + str(root))
-        for p in root.rglob("*.java"):
-            if ".git" not in p.parts and not p.is_symlink():
+        if omitted(root):
+            continue
+        for directory, children, names in os.walk(root, followlinks=False):
+            parent = Path(directory)
+            children[:] = sorted(name for name in children if name != ".git"
+                                 and not (parent / name).is_symlink() and not omitted(parent / name))
+            for filename in sorted(names):
+                p = parent / filename
+                if p.suffix not in extensions or not p.is_file() or p.is_symlink() or omitted(p):
+                    continue
                 name = p.relative_to(source).as_posix()
                 if name not in roots.setdefault(p.name, []):
                     roots[p.name].append(name)
     return roots
 
 
+def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
+    """A saved recipe without a language selection retains Java-only mapping."""
+    return source_index(source, selected=recipe.get("source_roots", []),
+                        languages=recipe.get("source_languages", ["java"]), excluded=recipe.get("source_excludes", []))
+
+
 def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
-    """Only count classes whose Java source exists in the frozen project."""
+    """Only count classes with one selected source in the frozen project."""
     roots = source_index(source) if sources is None else sources
     classes, methods, lines = [], [], {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}

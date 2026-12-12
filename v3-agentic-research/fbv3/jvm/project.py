@@ -18,7 +18,7 @@ DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts":
 def inspect(source: Path) -> dict:
     source = source.resolve(strict=True)
     modules, entries, jdks, versions, wrappers, errors = [], [], [], [], [], []
-    count, native_count, native_examples, native_entries = 0, 0, [], []
+    counts, scripts, native_count, native_examples, native_entries = {"java": 0, "kotlin": 0}, 0, 0, [], []
     def files():
         for directory, children, names in os.walk(source, followlinks=False):
             children[:] = sorted(name for name in children if name not in SKIP and not (Path(directory) / name).is_symlink())
@@ -136,22 +136,26 @@ def inspect(source: Path) -> dict:
                 except ET.ParseError as exc:
                     errors.append({"file": rel.as_posix(), "error": str(exc)})
             modules.append(row)
-        if path.suffix != ".java":
+        if path.suffix == ".kts":
+            scripts += 1
+        language = {".java": "java", ".kt": "kotlin"}.get(path.suffix)
+        if language is None:
             continue
-        count += 1
+        counts[language] += 1
         with path.open(errors="replace") as stream:
             text = stream.read(2_000_000)
-        for match in re.finditer(r"\bSystem\s*\.\s*(?:loadLibrary|load)\s*\(|\bnative\s+[\w.$<>\[\]]+\s+[\w$]+\s*\(", text):
+        for match in re.finditer(r"\bSystem\s*\.\s*(?:loadLibrary|load)\s*\(|\bnative\s+[\w.$<>\[\]]+\s+[\w$]+\s*\(|\bexternal\s+fun\s+[\w$]+\s*\(", text):
             native_entries.append({"file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
-        for kind, pattern in (("main", r"\bstatic\s+void\s+main\s*\("),
+        for kind, pattern in (("main", r"\b(?:static\s+void|fun)\s+main\s*\("),
                               ("jazzer", r"\bfuzzerTestOneInput\s*\("),
                               ("junit_fuzz", r"@(?:[\w.]+\.)?FuzzTest\b"),
-                              ("spring", r"@(?:SpringBootApplication|RestController|Controller)\b")):
+                              ("spring", r"@(?:[\w.]+\.)?(?:SpringBootApplication|RestController|Controller)\b")):
             for match in re.finditer(pattern, text):
                 entries.append({"kind": kind, "file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
-    return {"format": "fbv3-jvm-project-v1", "source": str(source), "java_source_files": count,
+    return {"format": "fbv3-jvm-project-v1", "source": str(source), "java_source_files": counts["java"],
+        "jvm_source_files": counts, "kotlin_script_files": scripts,
         "native_source_files": native_count, "native_source_examples": native_examples, "native_entry_candidates": native_entries,
-        "build_systems": sorted({m["build_system"] for m in modules}) or (["javac"] if count else []),
+        "build_systems": sorted({m["build_system"] for m in modules}) or (["javac"] if counts["java"] else ["kotlinc"] if counts["kotlin"] else []),
         "modules": modules, "jdk_requirements": jdks, "build_versions": versions, "entry_candidates": entries,
         "wrappers": wrappers, "errors": errors}
 
@@ -182,7 +186,8 @@ def command(args):
     if args.json:
         print(json.dumps(value, indent=2))
     else:
-        print(f"Java sources: {value['java_source_files']}; builds: {', '.join(value['build_systems']) or 'not detected'}")
+        print(f"Java sources: {value['java_source_files']}; Kotlin sources: {value['jvm_source_files']['kotlin']}; "
+              f"builds: {', '.join(value['build_systems']) or 'not detected'}")
         for row in value["modules"]:
             print(f"  {row['build_system']}: {row['path']}")
         for row in value["jdk_requirements"]:

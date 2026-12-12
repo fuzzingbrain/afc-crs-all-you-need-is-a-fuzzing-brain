@@ -9,7 +9,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, save, source_index
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, recipe_sources, save
 from fbv3.sandbox import docker
 
 
@@ -109,7 +109,7 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
         reason = report_error(cov)
         if not reason and (root / "coverage.xml").is_file():
             measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]),
-                sources=source_index(Path(cfg["source"]), selected=recipe.get("source_roots", [])))
+                sources=recipe_sources(Path(cfg["source"]), recipe))
             selected = selection(root / "coverage-classfiles.tsv")
             if selected:
                 measured["classfile_selection"] = selected

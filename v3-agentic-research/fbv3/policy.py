@@ -527,8 +527,8 @@ def _issue_search_term(crash: dict) -> str:
         return ""
     filename = str(frames[0][1]).replace("\\", "/").rsplit("/", 1)[-1] if len(frames[0]) > 1 else ""
     function = str(frames[0][0])
-    if filename.endswith((".java", ".kt", ".scala")) and re.fullmatch(
-            r"(?:[A-Za-z_$][\w$]*\.)+(?:[A-Za-z_$][\w$]*|<init>|<clinit>)", function, re.ASCII):
+    if filename.endswith((".java", ".kt", ".kts", ".scala")) and re.fullmatch(
+            r"(?:[A-Za-z_$-][\w$-]*\.)+(?:[A-Za-z_$-][\w$-]*|<init>|<clinit>)", function, re.ASCII):
         owner, method = function.rsplit(".", 1)
         name = owner.rsplit(".", 1)[-1].replace("$", ".")
         term = name if method.startswith("<") else name + "." + method
@@ -539,7 +539,7 @@ def _issue_search_term(crash: dict) -> str:
     usable = [name for name in aliases if len(name) <= 200 and re.fullmatch(symbol, name)]
     if usable:
         return max(usable, key=lambda name: (name.count("::"), len(name), name))
-    return filename if len(filename) <= 200 and re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|java|kt|scala)", filename) else ""
+    return filename if len(filename) <= 200 and re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|java|kt|kts|scala)", filename) else ""
 
 
 def _issue_behavior_terms(crash: dict) -> list[str]:
@@ -763,10 +763,10 @@ def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: i
         terms = []
         for citation in property["citations"]:
             name = citation.rsplit(":", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
-            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|scala)", name):
+            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|kts|scala)", name):
                 terms.extend((name, name.rsplit(".", 1)[0]))
         terms = list(dict.fromkeys(terms))[:6] or [property["id"].replace("_", " ")]
-    elif any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".scala"))
+    elif any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".kts", ".scala"))
            for frame in crash.get("top_frames") or []):
         # Public JVM entry methods often sit just below the three identity
         # frames; their names are more likely to appear in upstream reports.

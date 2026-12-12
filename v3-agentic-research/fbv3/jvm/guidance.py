@@ -12,7 +12,7 @@ import uuid
 from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import coverage_xml, digest, input_coverage, save, source_index
+from fbv3.jvm.evidence import coverage_xml, digest, input_coverage, recipe_sources, save
 from fbv3.jvm.probe import execute, response as probe_response
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
@@ -49,7 +49,9 @@ class Ledger:
 
     @cached_property
     def sources(self):
-        return source_index(Path(self.ctx["jvm"]["source"]), selected=self.ctx["jvm"]["recipe"].get("source_roots", []))
+        self.require()
+        recipe = json.loads((self.root / "manifest.json").read_text())["recipe"]
+        return recipe_sources(Path(self.ctx["jvm"]["source"]), recipe)
 
     def initialize(self, runtime, previous=None):
         if hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest() != self.identity:
