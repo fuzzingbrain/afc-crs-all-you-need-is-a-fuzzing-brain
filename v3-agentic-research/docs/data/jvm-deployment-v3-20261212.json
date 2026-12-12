@@ -1,0 +1,103 @@
+{
+  "format": "fbv3-jvm-deployment-acceptance-v3",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "798d07a349de131dabe747f7432246f3a14aca884acbc936ae058b9963356bee",
+    "code_revision": "ad29abc9c3df339c5f69a428301bd59fb979fb5e",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "toolbox_tag": "fbv3-toolbox:local",
+  "toolbox_image": "sha256:e57d99435a5ec4abff2b47392c893385c4edbbb69312e01178032d6c92840f35",
+  "rollback_tag": "fbv3-toolbox:jvm-20261212-before-recovery",
+  "previous_toolbox_image": "sha256:4ce7cd666faa8a28bafbbda1d3b2095d9c9c36411ab71a9163d5af2e719b1b2e",
+  "jazzer_image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "installed_package": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "798d07a349de131dabe747f7432246f3a14aca884acbc936ae058b9963356bee",
+    "python": "3.11.2",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.7",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "host_tests": {
+    "passed": 1687,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 27,
+    "seconds": 245.103,
+    "junit": "runs/jvm-controls/installed-v6/host-junit.xml",
+    "junit_sha256": "33ce5643fc2ee3e9dce031984d51f2a98c6bf1f0c8967503020e7145db1d58a0"
+  },
+  "installed_tests": {
+    "passed": 1679,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 35,
+    "seconds": 223.903,
+    "junit": "runs/jvm-controls/installed-v6/junit.xml",
+    "junit_sha256": "5085f5e20d159ed5350acbce9ff1b1dd6f222ed09c4112ef1b3f5071bbed203a"
+  },
+  "real_docker_tests": {
+    "full_suite": {
+      "passed": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 227.827,
+      "junit": "runs/jvm-controls/installed-v6/fbv3-jvm-polish-real.xml",
+      "junit_sha256": "f4f5e85c09ed86ac2bba9aa4990cd66702d338d73eb1f447b817eb74e3eb150a"
+    },
+    "final_jar_recovery": {
+      "passed": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 26.442,
+      "junit": "runs/jvm-controls/installed-v6/fbv3-jvm-legacy-recovery.xml",
+      "junit_sha256": "c887a60611f1b26914df1eab474b764f3a221df14e759f0e36a11b2407949365"
+    },
+    "archives": [
+      {
+        "path": "runs/acceptance-evidence/test_real_jvm_killed_scan_recovers_measured_evidence-c724645b8432.tar.gz",
+        "sha256": "235deda178573f1924670e5907015f11a0e86d960dff47fca60e14ed29ee3156"
+      },
+      {
+        "path": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-bd15f67d751d.tar.gz",
+        "sha256": "d48d5cfcbe9031722bb2ce34033fa015777b8728c1c76fc4a30e8102f9711f31"
+      },
+      {
+        "path": "runs/acceptance-evidence/test_real_jvm_resource_fault_matches_uninstrumented_java_and_fixed_release-c228ccd142cc.tar.gz",
+        "sha256": "d2ce0711737c6c6067efab02236409c28ab16365e2b4cb01b7fa8d6db3323127"
+      },
+      {
+        "path": "runs/acceptance-evidence/test_real_jvm_killed_scan_recovers_measured_evidence-d828c768c6ae.tar.gz",
+        "sha256": "2a107ea0948c31d0df11ea7e4be276671986098622a5530cd8d6362f5a553cf6"
+      },
+      {
+        "path": "runs/acceptance-evidence/test_real_jvm_killed_scan_recovers_measured_evidence-6283605b3efe.tar.gz",
+        "sha256": "079b283d493193e5cf820c03e152ba2258fa394f845ab75fa2eee5522b15064d"
+      }
+    ]
+  },
+  "doctor": {
+    "result": "runs/jvm-controls/installed-v5/host-doctor.json",
+    "sha256": "f904405f7881017dd544dfea682cace5b8872a6a55fdd881c2e12ecfec3311b3",
+    "passed": true,
+    "mode": "host runs genuine network-isolated Jazzer smoke and connects directly to the existing Qwen service",
+    "container_with_host_network_and_docker_socket": "Execution approval rejected; not required. Installed-package tests use a network-isolated container without the Docker socket."
+  },
+  "blind_model_evaluation": "jvm-commons-compress-blind-20261212.json",
+  "model_management": "connects to an existing service; no model weights are downloaded or hosted"
+}

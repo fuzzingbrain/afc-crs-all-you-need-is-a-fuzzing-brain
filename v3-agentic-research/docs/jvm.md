@@ -72,7 +72,7 @@ not establish service-level impact. The original run also retains its late
 finder timeout. Continuation now preserves submitted hypotheses and records a
 normal exploration deadline as `budget_exhausted`.
 The [real continuation](data/jvm-continuation-20261211.json) completed with the
-same runtime and retained corpus. See the [installed deployment checks](data/jvm-deployment-v2-20261211.json)
+same runtime and retained corpus. See the [installed deployment checks](data/jvm-deployment-v3-20261212.json)
 for package tests, Jazzer execution, and the existing Qwen service connection.
 
 The [Commons Compress resource regression](data/jvm-commons-compress-20261212.json)
