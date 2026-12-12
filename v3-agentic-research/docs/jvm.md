@@ -70,7 +70,7 @@ SnakeYAML SSRF signal from an unrelated reflective argument error.
 New source analysis records each entry's documented constructor or factory.
 Public constructors can themselves be entries: use `package.Class.<init>(...)V`.
 Analysis and harness inspection preserve the selected overload, including Java
-constructor references.
+constructor references and the enclosing-instance parameter of member classes.
 `entry-setup.json` resolves the actual harness receiver against compiled classes;
 a known replacement with a restricted configuration is rejected. Independent
 review also checks unresolved receivers, setters and input flow before approval.

@@ -84,7 +84,13 @@ public class Fbv3EntrySetup {
   if(!(element instanceof ExecutableElement))return "";
   ExecutableElement m=(ExecutableElement)element;
   if(!(m.getEnclosingElement() instanceof TypeElement))return "";
-  StringBuilder d=new StringBuilder("(");for(VariableElement p:m.getParameters())d.append(type(p.asType()));
+  TypeElement owner=(TypeElement)m.getEnclosingElement();StringBuilder d=new StringBuilder("(");
+  if(m.getKind()==ElementKind.CONSTRUCTOR){
+   if(owner.getNestingKind()==NestingKind.LOCAL||owner.getNestingKind()==NestingKind.ANONYMOUS)return "";
+   if(owner.getKind()==ElementKind.ENUM)d.append("Ljava/lang/String;I");
+   else if(owner.getNestingKind()==NestingKind.MEMBER&&!owner.getModifiers().contains(Modifier.STATIC))d.append(type(owner.getEnclosingElement().asType()));
+  }
+  for(VariableElement p:m.getParameters())d.append(type(p.asType()));
   d.append(')').append(m.getKind()==ElementKind.CONSTRUCTOR?"V":type(m.getReturnType()));
   return elements.getBinaryName((TypeElement)m.getEnclosingElement())+"."+m.getSimpleName()+d;
  }

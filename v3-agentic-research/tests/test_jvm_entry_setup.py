@@ -246,3 +246,58 @@ def test_real_lucene_public_constructor_is_selected_and_measured(tmp_path):
     assert bundle_manifest(prior / "lg/jvm/out/address") == runtime["files"]
     save(tmp_path / "result.json", {"source": metadata, "entry": entry, "analysis": analysis, "checks": checks,
                                    "probe": observed})
+
+
+@pytest.mark.docker
+def test_real_ant_inner_constructor_matches_target_jvm_descriptor(tmp_path):
+    import hashlib
+    from fbv3.jvm import class_info, entry_setup
+    from fbv3.jvm.evidence import bundle_manifest, save
+    from fbv3.jvm.java_tools import command
+    from fbv3.sandbox import docker
+    location = os.environ.get("FBV3_TEST_JVM_ENTRY_ANT_RUN")
+    if not location:
+        pytest.skip("set a completed unchanged Apache Ant run")
+    root = Path(location).resolve()
+    metadata = json.loads((root / "results/source.json").read_text())
+    assert metadata["source_commit"] == "92fe5ca29625d30b98704806d6379fe9acb001e3" and not metadata["source_dirty"]
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    build = root / "lg/jvm/out/address"
+    owner = "org.apache.tools.ant.types.Path$PathElement"
+    constructor = owner + ".<init>(Lorg/apache/tools/ant/types/Path;)V"
+    method = owner + ".setPath(Ljava/lang/String;)V"
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_files": runtime["files"],
+        "build_out": str(build), "campaign": str(tmp_path / "shared/campaign"), "memory_mb": 1024, "cpus": 1,
+        "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()}
+    info = class_info.execute({"ws_root": str(tmp_path / "shared"), "jvm": cfg}, owner, 90)
+    actual = {row["owner"] + "." + row["name"] + row["descriptor"] for row in info["members"] if row["kind"] == "constructor"}
+    assert info["ok"] and actual == {constructor}
+    (tmp_path / "Fbv3EntrySetup.java").write_text(entry_setup.SOURCE)
+    (tmp_path / "entries.txt").write_text(constructor + "\n" + method + "\n")
+    (tmp_path / "Control.java").write_text('''import org.apache.tools.ant.types.Path;
+public class Control {
+ public static void main(String[] args) {
+  Path parent=new Path(null);
+  Path.PathElement element=parent.new PathElement();
+  element.setPath(args[0]);
+  System.out.println(element.getParts().length);
+ }
+}''')
+    def invoke(args):
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none", "--user", docker.uid_gid(),
+            "--entrypoint", args[0], *docker.resource_args(1024, 1, 128), *docker.bind_mount(build, "/out", "ro"),
+            *docker.bind_mount(tmp_path, "/control"), runtime["image"], *args[1:]], timeout=60)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")[-2000:]
+        return result
+    invoke(["javac", "-g", "-cp", "/out/project/ant.jar", "-d", "/control/classes", "/control/Control.java"])
+    ordinary = invoke(["java", "-cp", "/out/project/ant.jar:/control/classes", "Control", "/tmp/input"])
+    assert ordinary.stdout.strip() == b"1"
+    receipt = invoke(command(["/control/Fbv3EntrySetup.java", "/control/entries.txt", "/out/project/ant.jar:/control/classes",
+                              "UTF-8", "/control/Control.java"]))
+    calls = entry_setup.inventory(receipt.stdout.decode())
+    checks = entry_setup.assess([{"entry": constructor, "kind": "constructor", "receiver_call": constructor},
+                                {"entry": method, "kind": "default", "receiver_call": constructor}], calls)
+    assert all(check["status"] == "matched" for check in checks)
+    assert bundle_manifest(build) == runtime["files"]
+    save(tmp_path / "result.json", {"source": metadata, "runtime_sha256": cfg["runtime_sha256"],
+        "class_inspection": info, "checks": checks, "ordinary_output": ordinary.stdout.decode()})
