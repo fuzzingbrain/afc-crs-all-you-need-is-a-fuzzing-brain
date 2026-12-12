@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.priorities import analysis_queue, rank_methods, source_context
+from fbv3.jvm.priorities import analysis_queue, processing_metrics, rank_methods, source_context
 
 
 def test_compiled_paths_prioritize_exact_api_and_reached_callees():
@@ -67,6 +67,64 @@ def test_source_context_uses_matching_compiled_ranges_and_keeps_trace_claims_sep
     for invalid in ({**indexed, "file": "other/Parser.java"}, {**indexed, "end_line": 2},
                     {**indexed, "line": True}):
         assert source_context(method, "project", invalid) == {"start_line": 12, "end_line": 12}
+
+
+def test_processing_complexity_comes_from_bound_xml_and_keeps_selected_entry_first(tmp_path):
+    entry, wrapper, parser = "p.Api.<init>()V", "p.Api.accept()V", "p.Api.decode()V"
+    rows = [{"name": name, "file": "Api.java", "line": line, "covered": True}
+            for line, name in enumerate((entry, wrapper, parser), 1)]
+    chain = [{"requirement": {"method": row["name"], "description": "Process input", "citations": ["Api.java:1"]},
+              "status": "covered", "evidence": {"kind": "initial_coverage"}} for row in rows]
+    xml = tmp_path / "coverage.xml"
+    xml.write_text('<report><package name="p"><class name="p/Api">'
+        '<method name="&lt;init&gt;" desc="()V" line="1"/>'
+        '<method name="accept" desc="()V" line="2"><counter type="BRANCH" covered="3" missed="1"/></method>'
+        '<method name="decode" desc="()V" line="3"><counter type="BRANCH" covered="47" missed="21"/></method>'
+        '</class></package></report>')
+    measured = {"xml_sha256": hashlib.sha256(xml.read_bytes()).hexdigest(), "methods": rows}
+    metrics = processing_metrics(xml, measured, chain)
+    assert metrics[parser]["branches_total"] == 68
+    ordered = analysis_queue(rows, [entry], processing_chain=chain, metrics=metrics)
+    assert [item["method"]["name"] for item in ordered] == [entry, parser, wrapper]
+    assert ordered[1]["priority"]["processing_chain"]["position"] == 3
+    assert ordered[1]["priority"]["measured_branches"]["xml_sha256"] == measured["xml_sha256"]
+    assert analysis_queue(rows, [entry], processing_chain=chain, metrics={parser: metrics[parser]}) == \
+           analysis_queue(rows, [entry], processing_chain=chain)
+    assert not processing_metrics(xml, {**measured, "xml_sha256": "0" * 64}, chain)
+    assert not processing_metrics(xml, {**measured, "methods": [{**row, "line": 9} for row in rows]}, chain)
+    xml.write_text(xml.read_text().replace('</class>', '<method name="decode" desc="()V" line="3"/></class>'))
+    assert not processing_metrics(xml, {**measured, "xml_sha256": hashlib.sha256(xml.read_bytes()).hexdigest()}, chain)
+
+
+def test_real_netty_processing_queue_uses_measured_branch_gaps(tmp_path):
+    location = os.environ.get("FBV3_TEST_JVM_COMPLEXITY_RUN")
+    if not location:
+        pytest.skip("set the completed real Netty numeric-property hunt")
+    root = Path(location).resolve()
+    source = json.loads((root / "results/source.json").read_text())
+    assert source["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not source["source_dirty"]
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    runtime_sha = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    chain = json.loads((root / "lg/jvm/processing-chain.json").read_text())
+    graph = json.loads((root / "results/jvm-call-graph.json").read_text())
+    assert chain["complete"] and chain["runtime_sha256"] == graph["runtime_sha256"] == runtime_sha
+    build = json.loads((root / "lg/jvm/campaign.json").read_text())["build"]
+    campaign = root / "shared/fuzz/jvm" / str(build)
+    measured = json.loads((campaign / "coverage-before.json").read_text())
+    entries = ["io.netty.handler.codec.http.HttpServerCodec.<init>()V"]
+    metrics = processing_metrics(campaign / "coverage-before.xml", measured, chain["checks"])
+    previous = analysis_queue(measured["methods"], entries, graph, processing_chain=chain["checks"])
+    updated = analysis_queue(measured["methods"], entries, graph, processing_chain=chain["checks"], metrics=metrics)
+    old, new = ([item["method"]["name"] for item in queue] for queue in (previous, updated))
+    decoder = "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V"
+    assert len(old) == len(new) == len(set(new)) == len(measured["methods"])
+    assert new[:2] == [entries[0], decoder]
+    assert metrics[decoder]["branches_missed"] == 21
+    assert {row["requirement"]["method"] for row in chain["checks"]} == set(new[:len(chain["checks"])])
+    (tmp_path / "control.json").write_text(json.dumps({"source": source, "runtime_sha256": runtime_sha,
+        "methods": len(new), "coverage_xml_sha256": measured["xml_sha256"],
+        "ranks": {name: {"before": old.index(name) + 1, "after": new.index(name) + 1, **value}
+                  for name, value in metrics.items()}, "first": updated[:len(chain["checks"])]}, indent=2) + "\n")
 
 
 def test_actual_netty_finder_context_contains_decoder_range_and_adjacent_components(tmp_path):

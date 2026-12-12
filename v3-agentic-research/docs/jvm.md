@@ -151,6 +151,11 @@ Analysis visits the selected API and its measured required processing steps befo
 configuration helpers. With context guidance enabled, those processing steps also
 seed the compiled call-path ordering. `results/jvm-analysis-queue.json` records
 the execution proof, source-selected order, coverage, and compiled-path priority.
+After the selected API, required processing methods with more uncovered branches
+receive earlier analysis. The counts come from the exact hashed initial JaCoCo
+XML; if any required method lacks matching evidence, the original processing
+order is retained. The source-selected chain position remains visible in every
+priority record.
 The [Netty scheduling control](data/jvm-processing-priority-20261212.json)
 checks all 16,165 methods and brings the actual decoder and aggregator into the
 first seven analyses and the first 100 coverage-frontier locations.

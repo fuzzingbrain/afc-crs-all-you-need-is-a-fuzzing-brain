@@ -20,7 +20,7 @@ from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
 from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
 from fbv3.jvm.project import prompt_inventory
-from fbv3.jvm.priorities import analysis_queue, rank_methods, source_context, selected_method as _selected_method
+from fbv3.jvm.priorities import analysis_queue, processing_metrics, rank_methods, source_context, selected_method as _selected_method
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -1023,19 +1023,21 @@ class Campaign:
             raise ConfigError("JVM processing-chain execution evidence changed before exploration")
         self.jvm_ctx["jvm"]["processing_chain"] = processing_chain
         save(self.ws.path("state/jvm-processing-chain.json"), processing_chain)
-        queued = analysis_queue(before["methods"], entries, graph, processing_chain=processing_chain["checks"])
+        metrics = processing_metrics(campaign / "coverage-before.xml", before, processing_chain["checks"])
+        queued = analysis_queue(before["methods"], entries, graph, processing_chain=processing_chain["checks"],
+                                metrics=metrics)
         methods = [item["method"] for item in queued]
         priorities = {item["method"]["name"]: item["priority"] for item in queued}
         method_context = {method["name"]: source_context(method, self.task.project,
             (graph or {}).get("methods", {}).get(method["name"]), processing_chain["checks"])
             for method in methods}
-        save(self.root / "results/jvm-analysis-queue.json", {"format": "fbv3-jvm-analysis-queue-v2",
+        save(self.root / "results/jvm-analysis-queue.json", {"format": "fbv3-jvm-analysis-queue-v3",
             "runtime_sha256": runtime_hash, "call_graph_sha256": self.jvm_ctx["jvm"].get("call_graph_sha256", ""),
             "entries": entries, "processing_chain": processing_chain,
             "methods": [{"rank": rank, "name": item["method"]["name"],
                 "file": self.task.project + "/" + item["method"]["file"], "line": item["method"]["line"],
                 "priority": item["priority"]} for rank, item in enumerate(queued, 1)],
-            "note": "Compiled paths are scheduling candidates. Measured coverage records actual execution."})
+            "note": "The selected API remains first. Required processing methods use checked uncovered-branch counts when available, then source-chain position. Compiled paths are scheduling candidates; measured coverage records actual execution."})
         del queued, graph
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
