@@ -37,6 +37,7 @@ The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
+The full edge inventory is stored once per runtime; the reply gives its path.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2`, with JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

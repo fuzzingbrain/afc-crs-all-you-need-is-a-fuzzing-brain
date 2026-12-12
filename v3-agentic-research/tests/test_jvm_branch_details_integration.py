@@ -5,7 +5,7 @@ import pytest
 
 from fbv3.config import JvmConfig
 from fbv3.jvm.branch_details import command, compile_command, parse
-from fbv3.jvm.coverage_report import command as report_command
+from fbv3.jvm.coverage_report import command as report_command, selection
 from fbv3.jvm.evidence import coverage_xml
 from fbv3.sandbox import docker
 
@@ -50,7 +50,12 @@ public class BranchFixture {
         recipe = {"project_classes": ["project"]}
         invoke(report_command(recipe, tmp_path, tmp_path, "/out", label))
         measured = coverage_xml(tmp_path / (label + ".xml"), tmp_path)
-        invoke(command(recipe, "/out/analysis", "/out/" + label + ".exec", "/out/" + label + ".tsv"))
+        invoke(command(recipe, "/out/analysis", "/out/" + label + ".exec", "/out/" + label + ".tsv",
+                       report_prefix="/out/combined-" + str(value)))
+        combined = coverage_xml(tmp_path / ("combined-" + str(value) + ".xml"), tmp_path)
+        assert {key: measured[key] for key in ("counters", "methods", "lines")} == {
+            key: combined[key] for key in ("counters", "methods", "lines")}
+        assert selection(tmp_path / ("combined-" + str(value) + "-classfiles.tsv"))["classes"] == 1
         edges = parse(tmp_path / (label + ".tsv"), tmp_path / (label + ".exec"), measured["methods"])["records"]
         conditional = [edge for edge in edges if ".conditional(" in edge["function"]]
         assert {edge["opcode"] for edge in conditional} == {"IF_ICMPGE"}

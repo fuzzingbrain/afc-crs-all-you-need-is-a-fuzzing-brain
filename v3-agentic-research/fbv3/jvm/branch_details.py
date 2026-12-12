@@ -26,6 +26,11 @@ import org.jacoco.cli.internal.core.internal.flow.*;
 import org.jacoco.cli.internal.core.internal.data.CRC64;
 import org.jacoco.cli.internal.core.tools.ExecFileLoader;
 import org.jacoco.cli.internal.core.data.ExecutionData;
+import org.jacoco.cli.internal.core.analysis.Analyzer;
+import org.jacoco.cli.internal.core.analysis.CoverageBuilder;
+import org.jacoco.cli.internal.core.analysis.IClassCoverage;
+import org.jacoco.cli.internal.report.*;
+import org.jacoco.cli.internal.report.xml.XMLFormatter;
 public final class Fbv3BranchDetails {
  static final Field COVERED, CURRENT;
  static {try {
@@ -33,6 +38,8 @@ public final class Fbv3BranchDetails {
   CURRENT=MethodAnalyzer.class.getDeclaredField("currentNode");CURRENT.setAccessible(true);
  } catch(ReflectiveOperationException e){throw new ExceptionInInitializerError(e);}}
  static ExecFileLoader loader=new ExecFileLoader(); static PrintWriter out;
+ static PrintWriter selected;static CoverageBuilder reportCoverage;static Analyzer reportAnalyzer;
+ static int reportClasses=0;static long receiptBytes=0;
  static Map<String,String> seen=new HashMap<>();
  static long bytes=0,edges=0;static Runtime.Version version;
  static String b64(String value){return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));}
@@ -83,8 +90,16 @@ public final class Fbv3BranchDetails {
  static void analyze(InputStream input,String location)throws Exception {
   byte[] data=input.readNBytes(4194305);bytes+=data.length;
   if(data.length>4194304||bytes>536870912||seen.size()>=100000)throw new IOException("class inventory size limit");
+  String sha=hash(data);
+  if(reportAnalyzer!=null){
+   if(++reportClasses>100000)throw new IOException("coverage class inventory size limit");
+   reportAnalyzer.analyzeClass(data,location);
+   String row="C\t"+b64(location)+"\t"+sha;receiptBytes+=row.length()+1;
+   if(location.length()>8192||receiptBytes>67108864)throw new IOException("coverage receipt size limit");
+   selected.println(row);
+  }
   ClassReader reader=new ClassReader(data);if((reader.getAccess()&Opcodes.ACC_MODULE)!=0)return;
-  String owner=reader.getClassName(),sha=hash(data);
+  String owner=reader.getClassName();
   String previous=seen.putIfAbsent(owner,sha);if(previous!=null){if(!previous.equals(sha))throw new IOException("duplicate class bytes: "+owner);return;}
   long id=CRC64.classId(data);ExecutionData execution=loader.getExecutionDataStore().get(id);
   if(execution==null&&loader.getExecutionDataStore().contains(owner))throw new IOException("executed class bytes differ: "+owner);
@@ -128,16 +143,35 @@ public final class Fbv3BranchDetails {
   int target=Integer.parseInt(System.getProperty("fbv3.targetJavaVersion",Integer.toString(Runtime.version().feature())));
   version=Runtime.Version.parse(Integer.toString(Math.min(target,JarFile.runtimeVersion().feature())));
   loader.load(Paths.get(args[0]).toFile());
-  try(var writer=new PrintWriter(Files.newBufferedWriter(Paths.get(args[1])))){
+  int start=2;String xml=null;
+  if(args.length>4&&"--report".equals(args[2])){
+   xml=args[3];selected=new PrintWriter(Files.newBufferedWriter(Paths.get(args[4])));
+   selected.println("V\t"+target+"\t"+version.feature());
+   reportCoverage=new CoverageBuilder();reportAnalyzer=new Analyzer(loader.getExecutionDataStore(),reportCoverage);start=5;
+  }
+  try(var writer=new PrintWriter(Files.newBufferedWriter(Paths.get(args[1])));PrintWriter selectionWriter=selected){
    out=writer;out.println("V\t1\t"+target+"\t"+version.feature());
-   for(int i=2;i<args.length;i++)scan(Paths.get(args[i]));
+   for(int i=start;i<args.length;i++)scan(Paths.get(args[i]));
    out.println("Z\t"+seen.size()+"\t"+edges+"\t"+bytes);
+   if(selected!=null)selected.println("Z\t"+reportClasses+"\t"+bytes);
+  }
+  if(reportCoverage!=null){
+   if(!reportCoverage.getNoMatchClasses().isEmpty())throw new IOException("JaCoCo class bytes differ from the executed JVM: "+
+    reportCoverage.getNoMatchClasses().stream().limit(20).map(IClassCoverage::getName).toList());
+   try(var output=Files.newOutputStream(Paths.get(xml))){
+    IReportVisitor visitor=new XMLFormatter().createVisitor(output);
+    visitor.visitInfo(loader.getSessionInfoStore().getInfos(),loader.getExecutionDataStore().getContents());
+    visitor.visitBundle(reportCoverage.getBundle("FBv3"),new MultiSourceFileLocator(4));visitor.visitEnd();
+   }
   }
  }
 }'''
 
 # Keep earlier independently checked decoder sources accepted across upgrades.
-VALIDATED_SOURCES = frozenset({"1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b"})
+VALIDATED_SOURCES = frozenset({
+    "1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b",
+    "f8afe5eadeb82bcb497915e3280670cf33488636f9a728b2e8d5f5325c00c755",
+})
 
 
 def compile_command(output: Path, guest_output: str) -> list[str]:
@@ -146,9 +180,10 @@ def compile_command(output: Path, guest_output: str) -> list[str]:
                           guest_output + "/Fbv3BranchDetails.java"], tool="javac")
 
 
-def command(recipe: dict, tools_path: str, execution: str, output: str) -> list[str]:
+def command(recipe: dict, tools_path: str, execution: str, output: str, *, report_prefix: str = "") -> list[str]:
     return analysis_java([*jar_view_args(recipe), "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
         "/opt/jazzer/jacococli.jar:" + tools_path + "/classes", MAIN, execution, output,
+        *(["--report", report_prefix + ".xml", report_prefix + "-classfiles.tsv"] if report_prefix else []),
         *("/out/" + path for path in recipe["project_classes"])], target_version=True)
 
 

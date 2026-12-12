@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import zipfile
+import subprocess
 
 import pytest
 
@@ -36,3 +37,45 @@ def test_class_selection_receipt_is_complete_and_hash_bound(tmp_path):
     path.write_text("V\t11\t11\nC\tinvalid\t" + "a" * 64 + "\n")
     with pytest.raises(ValueError, match="incomplete"):
         selection(path)
+
+
+def test_failed_combined_analysis_preserves_partial_files_before_ordinary_report(tmp_path, monkeypatch):
+    from fbv3.jvm import branch_tool, probe
+    from fbv3.jvm.branch_details import MAIN
+    source = tmp_path / "source/p/Parser.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("package p; class Parser { void run() {} }\n")
+    build = tmp_path / "build"
+    (build / "project").mkdir(parents=True)
+    campaign = tmp_path / "shared/fuzz/jvm/1"
+    for name in ("corpus", "crashes"):
+        (campaign / name).mkdir(parents=True)
+    input_file = tmp_path / "input"
+    input_file.write_bytes(b"sample")
+    monkeypatch.setattr(branch_tool, "ensure", lambda *args: (tmp_path / "tools", {}))
+    calls = []
+    def run(argv, **kwargs):
+        root = next((campaign / "probes").iterdir())
+        calls.append(argv)
+        if "/out/fbv3-jvm" in argv:
+            (root / "coverage.exec").write_bytes(b"execution")
+        elif MAIN in argv:
+            for name in ("coverage.xml", "coverage-classfiles.tsv", "branches.tsv"):
+                (root / name).write_text("partial")
+            return subprocess.CompletedProcess(argv, 1, b"", b"decoder failed")
+        else:
+            assert not (root / "coverage-classfiles.tsv").exists()
+            assert (root / "branch-analysis-failed/branches.tsv").read_text() == "partial"
+            (root / "coverage.xml").write_text('<report><package name="p"><class name="p/Parser" sourcefilename="Parser.java">'
+                '<method name="run" desc="()V" line="1"><counter type="METHOD" covered="1" missed="0"/></method>'
+                '<counter type="METHOD" covered="1" missed="0"/></class></package></report>')
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(probe.docker, "run_container", run)
+    ctx = {"ws_root": str(tmp_path / "shared"), "jvm": {"context_guidance": True,
+        "recipe": {"target_class": "Harness", "project_classes": ["project"]}, "campaign": str(campaign),
+        "build_out": str(build), "source": str(tmp_path / "source"), "image": "sha256:" + "a" * 64,
+        "runtime_sha256": "b" * 64, "memory_mb": 1024, "cpus": 1}}
+    result = probe.execute(ctx, input_file, 30)
+    assert len(calls) == 3 and result["coverage"]["covered_methods"] == ["p.Parser.run()V"]
+    assert "decoder failed" in result["branch_analysis_error"]["reason"]
+    assert "bytecode_branches" not in result["coverage"] and "classfile_selection" not in result["coverage"]

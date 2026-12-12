@@ -367,7 +367,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     out = []
     for item in values[:max(1, min(max_seeds, 20))]:
         coverage = item["coverage"]
-        evidence = coverage if include_features else probe_response({"coverage": coverage, "witness": item["witness"]},
+        evidence = coverage if include_features else probe_response({"coverage": coverage, "witness": item["witness"], "runtime_sha256": ledger.identity},
             (server.CTX.get("function") or {}).get("name", ""))["coverage"]
         if not include_features:
             evidence["lines"] = ({selected["file"]: [line for line in coverage["lines"].get(selected["file"], [])

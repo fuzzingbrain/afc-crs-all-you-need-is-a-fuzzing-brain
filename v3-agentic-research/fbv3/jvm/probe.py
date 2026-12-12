@@ -30,6 +30,8 @@ def response(value: dict, method: str = "") -> dict:
     if "bytecode_branches" in coverage:
         summary["bytecode_branches"] = {k: v for k, v in coverage["bytecode_branches"].items()
                                         if k not in ("covered_ids", "tool")}
+        if value.get("runtime_sha256"):
+            summary["bytecode_branches"]["inventory_path"] = "/ws/state/jvm-context/" + value["runtime_sha256"] + "/branches/" + coverage["bytecode_branches"]["inventory_sha256"] + ".json"
     if method:
         summary["requested_method"] = {"name": method, "observed_covered": bool(matching),
             "matching_covered_methods": matching[:20], "matching_method_count": len(matching)}
@@ -72,7 +74,32 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
         shutil.copyfile(root / "input", Path(cfg["campaign"]) / "corpus" / identity)
     if (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
-        cov = run(report_command(recipe, build, root, "/probe", "coverage"))
+        cov, tools_path, manifest = None, None, None
+        if cfg.get("context_guidance"):
+            from fbv3.jvm import branch_details, branch_tool
+            tools_path, manifest = branch_tool.ensure(cfg, run, deadline)
+            if tools_path is None:
+                value["branch_analysis_error"] = manifest
+            else:
+                combined = run(branch_details.command(recipe, "/branch-tools", "/probe/coverage.exec", "/probe/branches.tsv",
+                               report_prefix="/probe/coverage"), [(tools_path, "/branch-tools", "ro")])
+                (root / "branches.log").write_bytes(combined.stdout + combined.stderr)
+                detail = report_error(combined)
+                if not detail and all((root / name).is_file() for name in ("coverage.xml", "coverage-classfiles.tsv", "branches.tsv")):
+                    cov = combined
+                else:
+                    value["branch_analysis_error"] = {"status": "unavailable", "exit_code": combined.returncode,
+                        "reason": detail or "combined analysis did not produce complete coverage files"}
+                    # Preserve partial analysis before falling back to the
+                    # ordinary report; never let a partial receipt look valid.
+                    failed = root / "branch-analysis-failed"
+                    failed.mkdir()
+                    for name in ("coverage.xml", "coverage-classfiles.tsv", "branches.tsv"):
+                        if (root / name).exists():
+                            (root / name).replace(failed / name)
+                    tools_path = None
+        if cov is None:
+            cov = run(report_command(recipe, build, root, "/probe", "coverage"))
         (root / "coverage.log").write_bytes(cov.stdout + cov.stderr)
         reason = report_error(cov)
         if not reason and (root / "coverage.xml").is_file():
@@ -81,30 +108,17 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
             selected = selection(root / "coverage-classfiles.tsv")
             if selected:
                 measured["classfile_selection"] = selected
-            if cfg.get("context_guidance"):
-                from fbv3.jvm import branch_details, branch_tool
-                tools_path, manifest = branch_tool.ensure(cfg, run, deadline)
-                if tools_path is None:
-                    value["branch_analysis_error"] = manifest
-                else:
-                    branches = run(branch_details.command(recipe, "/branch-tools", "/probe/coverage.exec", "/probe/branches.tsv"),
-                                   [(tools_path, "/branch-tools", "ro")])
-                    (root / "branches.log").write_bytes(branches.stdout + branches.stderr)
-                    if branches.returncode:
-                        value["branch_analysis_error"] = {"status": "unavailable", "exit_code": branches.returncode,
-                            "reason": (branches.stdout + branches.stderr).decode(errors="replace")[-2000:]}
-                    else:
-                        decoded = branch_details.parse(root / "branches.tsv", root / "coverage.exec", measured["methods"])
-                        tool = {k: manifest[k] for k in ("source_sha256", "engine_files")}
-                        tool["classes_sha256"] = hashlib.sha256(json.dumps(manifest["classes"], sort_keys=True).encode()).hexdigest()
-                        shutil.copyfile(tools_path / "Fbv3BranchDetails.java", root / "branch-tool.java")
-                        save(root / "branch-analysis.json", tool)
-                        with (root / "branches.tsv").open("rb") as source, (root / "branches.tsv.gz").open("wb") as out:
-                            with gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as compressed:
-                                shutil.copyfileobj(source, compressed)
-                        (root / "branches.tsv").unlink()
-                        save(root / "branches.json", decoded)
-                        measured["bytecode_branches"] = branch_details.compact(decoded, tool)
+            if tools_path is not None:
+                decoded = branch_details.parse(root / "branches.tsv", root / "coverage.exec", measured["methods"])
+                tool = {k: manifest[k] for k in ("source_sha256", "engine_files")}
+                tool["classes_sha256"] = hashlib.sha256(json.dumps(manifest["classes"], sort_keys=True).encode()).hexdigest()
+                shutil.copyfile(tools_path / "Fbv3BranchDetails.java", root / "branch-tool.java")
+                save(root / "branch-analysis.json", tool)
+                with (root / "branches.tsv").open("rb") as source, (root / "branches.tsv.gz").open("wb") as out:
+                    with gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as compressed:
+                        shutil.copyfileobj(source, compressed)
+                (root / "branches.tsv").unlink()
+                measured["bytecode_branches"] = branch_details.compact(decoded, tool)
             save(root / "coverage.json", measured)
             value["coverage"] = {"counters": measured["counters"],
                 "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
