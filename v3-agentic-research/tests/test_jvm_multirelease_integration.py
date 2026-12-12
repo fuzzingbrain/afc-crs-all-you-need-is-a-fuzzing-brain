@@ -5,7 +5,7 @@ import pytest
 
 from fbv3.config import JvmConfig
 from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
-from fbv3.jvm.coverage_report import command as report_command
+from fbv3.jvm.coverage_report import command as report_command, error as report_error
 from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
 from fbv3.sandbox import docker
 
@@ -79,3 +79,11 @@ javac --release 8 -g -cp /out/project.jar -d /out/harness /out/Harness.java'''])
         assert mismatch.returncode != 0
         assert b"class bytes differ from the executed JVM" in mismatch.stderr
         assert not (tmp_path / "mismatch.xml").exists()
+        # The ordinary CLI also needs the guard: unlike the helper it emits a
+        # warning and still exits zero when supplied different class bytes.
+        plain = {"project_classes": ["classes8"]}
+        reported_plain = invoke(image, report_command(plain, tmp_path, tmp_path, "/out", "mismatch"))
+        assert reported_plain.returncode == 0
+        assert "class bytes differ from the executed JVM" in report_error(reported_plain)
+        matched = invoke(image, report_command({"project_classes": ["classes11"]}, tmp_path, tmp_path, "/out", "mismatch"))
+        assert not report_error(matched)

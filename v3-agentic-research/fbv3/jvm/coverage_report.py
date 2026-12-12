@@ -6,6 +6,7 @@ import hashlib
 import re
 import zipfile
 from pathlib import Path
+from subprocess import CompletedProcess
 
 from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
 
@@ -99,6 +100,17 @@ def command(recipe: dict, build: Path, output: Path, guest_output: str, label: s
             guest_output + "/" + label + "-classfiles.tsv", *selected], target_version=True)
     return ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", execution,
             *(arg for path in selected for arg in ("--classfiles", path)), "--xml", xml]
+
+
+def error(result: CompletedProcess) -> str:
+    """The pinned JaCoCo CLI can exit successfully with wrong class bytes."""
+    output = (result.stdout + result.stderr).decode(errors="replace")
+    mismatch = "[WARN] Some classes do not match with execution data." in output
+    if mismatch:
+        return "JaCoCo class bytes differ from the executed JVM:\n" + output[-3000:]
+    if result.returncode:
+        return "JaCoCo report exited " + str(result.returncode) + ":\n" + output[-3000:]
+    return ""
 
 
 def selection(path: Path) -> dict:

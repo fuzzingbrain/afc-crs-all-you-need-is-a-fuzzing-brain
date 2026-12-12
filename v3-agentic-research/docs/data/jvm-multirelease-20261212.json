@@ -88,6 +88,8 @@
     "jackson": "1 passed in 82.12s",
     "component_log": "runs/jvm-controls/multirelease-component-v3.log",
     "unit_log": "runs/jvm-controls/unit-regression-multirelease.log",
-    "component": "5 passed in 60.81s; covers target JDK 8/11, explicit JAR view overrides, disabled multi-release, and mismatched executed class rejection"
+    "component": "5 passed in 60.81s; covers target JDK 8/11, explicit JAR view overrides, disabled multi-release, and mismatched executed class rejection",
+    "ordinary_suite": "1803 passed, 27 skipped, 89 deselected in 238.80s",
+    "ordinary_class_mismatch": "1 passed, 4 deselected in 17.06s; exit-zero JaCoCo warning rejected"
   }
 }

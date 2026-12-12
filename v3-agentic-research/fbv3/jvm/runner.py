@@ -432,12 +432,12 @@ class Campaign:
             corpus = exclude_fatal_input(campaign, label, output, recipe, excluded, logname) if attempt < 32 else None
             if not corpus:
                 raise RuntimeError("Jazzer coverage replay failed: " + output[-2000:])
-        from fbv3.jvm.coverage_report import command as report_command, selection
+        from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         args = report_command(recipe, build / "out", campaign, "/campaign", label)
         result = self.container(args, [(build / "out", "/out", "ro"), (campaign, "/campaign", "")], timeout=120)
         (campaign / (label + "-jacoco.log")).write_bytes(result.stdout + result.stderr)
-        if result.returncode:
-            raise RuntimeError("JaCoCo report failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-3000:])
+        if reason := report_error(result):
+            raise RuntimeError("JaCoCo report failed:\n" + reason)
         from fbv3.jvm.evidence import source_index
         value = coverage_xml(campaign / (label + ".xml"), self.source,
                              sources=source_index(self.source, selected=recipe.get("source_roots", [])))

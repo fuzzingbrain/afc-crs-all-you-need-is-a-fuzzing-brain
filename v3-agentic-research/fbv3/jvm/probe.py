@@ -64,10 +64,11 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     elif result.returncode == 0:
         shutil.copyfile(root / "input", Path(cfg["campaign"]) / "corpus" / identity)
     if (root / "coverage.exec").is_file():
-        from fbv3.jvm.coverage_report import command as report_command, selection
+        from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov = run(report_command(recipe, build, root, "/probe", "coverage"))
         (root / "coverage.log").write_bytes(cov.stdout + cov.stderr)
-        if cov.returncode == 0 and (root / "coverage.xml").is_file():
+        reason = report_error(cov)
+        if not reason and (root / "coverage.xml").is_file():
             measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]),
                 sources=source_index(Path(cfg["source"]), selected=recipe.get("source_roots", [])))
             selected = selection(root / "coverage-classfiles.tsv")
@@ -81,7 +82,7 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
                 value["coverage"]["classfile_selection"] = selected
         else:
             value["coverage_error"] = {"exit_code": cov.returncode,
-                "detail": (cov.stdout + cov.stderr).decode(errors="replace")[-2000:]}
+                "detail": reason or "JaCoCo did not produce coverage.xml"}
     if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed during input execution")
     save(root / "witness.json", value)
