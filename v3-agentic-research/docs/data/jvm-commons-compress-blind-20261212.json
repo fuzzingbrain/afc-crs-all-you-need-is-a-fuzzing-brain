@@ -217,5 +217,16 @@
     "A historical known issue was rediscovered by the Qwen/Jazzer pipeline; this does not isolate model advantage over the fuzzer.",
     "The scan exhausted its whole-run budget during independent triage. No new reportable vulnerability is claimed.",
     "The initial finder hit its turn limit without an assessment; the context session timed out with one context and no mutator. Both outcomes are retained."
-  ]
+  ],
+  "measured_model_speed": {
+    "source": "saved local-server timing counters across this scan",
+    "completed_requests": 261,
+    "decode_tokens": 153308,
+    "decode_seconds": 911.074,
+    "decode_tokens_per_second": 168.27,
+    "prefill_tokens": 830092,
+    "prefill_seconds": 124.364,
+    "prefill_tokens_per_second": 6674.71,
+    "interpretation": "Decode speed includes reasoning tokens; prefill counters are the server-reported evaluated prompt tokens. These are not end-to-end scan throughput."
+  }
 }
