@@ -1797,6 +1797,19 @@ def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
 
 
 @recorded
+def inspect_jvm_build_class(class_name: str, include_private: bool = False) -> dict:
+    """Find actual dependency classes after a failed project build.
+
+    A simple name returns hashed candidates from the recorded build outputs.
+    A fully qualified binary name also resolves the real constructors and
+    methods in the pinned compiler image, without initializing the class.
+    This is available to the integrator after a real build failure.
+    """
+    from fbv3.jvm.build_symbols import inspect
+    return inspect(CTX, class_name, _tool_timeout(180), include_private=include_private)
+
+
+@recorded
 def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False,
                     phase: Literal["return", "entry"] = "return") -> dict:
     """Observe entries or normal returns of exact compiled JVM methods or constructors.
@@ -1840,7 +1853,7 @@ TOOLS = {f.__name__: f for f in (
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_review, jvm_probe, inspect_jvm_class, trace_jvm_calls, submit_jvm_assessment)}
+    submit_jvm_build, submit_jvm_review, jvm_probe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

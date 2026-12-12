@@ -364,6 +364,9 @@ class Campaign:
             "For Bazel, use the project's .bazelversion and --batch; record exact generated/dependency JARs in the runtime. "
             "workspace exec uses the Jazzer image and can have a different JDK. Inspect the recorded tool versions; "
             "do not assume a JDK version. Use exec to inspect source and build descriptors, then submit the recipe. "
+            "After a failed build, inspect_jvm_build_class can search a simple class name and resolve exact "
+            "constructors/method descriptors in that build's genuine dependency JARs. Use those measured "
+            "symbols to repair missing imports or incompatible API versions. "
             "Do not validate a full project build in the analysis workspace: the orchestrator runs it in the pinned "
             "build image with the configured build resources and returns its real failure log for repair. "
             "/opt/jazzer/jazzer_standalone.jar is available for harness compilation. "
@@ -393,8 +396,39 @@ class Campaign:
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
             "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.task.targets]) + ". "
             "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False) +
-            "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
-        return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
+            "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous +
+            "\nBuild-symbol evidence: " + json.dumps(getattr(self, "build_symbol_feedback", {}), ensure_ascii=False))
+        return validate_recipe(json.loads((self.session("integrator", prompt,
+            ("exec", "inspect_jvm_build_class", "submit_jvm_build"), "build",
+            ctx={"jvm_build": getattr(self, "build_symbol_context", None)}) / "jvm-build.json").read_text()))
+
+    def record_build_symbols(self, recipe, directory, output):
+        from fbv3.jvm.build_symbols import FORMAT, candidates, class_path, missing_classes
+        out = directory / "out"
+        paths = class_path(recipe, out)
+        if not paths:
+            return
+        manifest = bundle_manifest(out)
+        identity = {"image": self.build_image, "class_path": paths, "files": manifest}
+        toolchain = self.ws.path("jvm-toolchain")
+        extras = {}
+        if self.build_image != getattr(self, "image", self.build_image) and toolchain.is_dir():
+            extras = {"toolchain_dir": str(toolchain), "toolchain_files": bundle_manifest(toolchain)}
+            identity["toolchain_files"] = extras["toolchain_files"]
+        sha = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        campaign = self.ws.path("jvm-build-diagnostics/" + directory.name)
+        campaign.mkdir(parents=True, exist_ok=True)
+        self.build_symbol_context = {"image": self.build_image, "build_out": str(out),
+            "recipe": {"class_path": paths}, "runtime_files": manifest, "build_sha256": sha,
+            "campaign": str(campaign), "memory_mb": self.task.integrate.build_memory_mb,
+            "cpus": self.task.integrate.build_cpus, **extras}
+        evidence = {"format": FORMAT, "build_sha256": sha, "image": self.build_image,
+            "class_path": paths, **candidates(out, paths, missing_classes(output, recipe), deadline=self.deadline)}
+        save(directory / "class-symbols.json", evidence)
+        save(campaign / "class-symbols.json", evidence)
+        self.build_symbol_feedback = {"round": int(directory.name),
+            "witness": self.ws.to_container(campaign / "class-symbols.json"),
+            **{key: evidence[key] for key in ("requests", "candidates", "truncated", "warnings", "note")}}
 
     def build(self, recipe, number):
         from fbv3.jvm.properties import API_CLASS, API_DIR, compile_api, install_api, verify_saved_api
@@ -489,7 +523,12 @@ class Campaign:
             cpus=self.task.integrate.build_cpus, image=self.build_image, build=True)
         (directory / "build.log").write_bytes(result.stdout + result.stderr)
         if result.returncode:
-            raise RuntimeError("JVM build failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-10000:])
+            output = (result.stdout + result.stderr).decode(errors="replace")
+            try:
+                self.record_build_symbols(recipe, directory, output)
+            except (ConfigError, OSError, ValueError) as exc:
+                log.warning("JVM build-symbol inventory unavailable: %s", exc)
+            raise RuntimeError("JVM build failed:\n" + output[-10000:])
         for relative, expected in originals.items():
             p = work / "project" / relative
             if not p.is_file() or digest(p) != expected:

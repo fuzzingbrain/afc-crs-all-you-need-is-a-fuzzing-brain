@@ -1,0 +1,112 @@
+{
+  "format": "fbv3-jvm-build-symbols-control-v1",
+  "evaluation": "Resolve actual dependency names and erased public signatures from the unchanged Petclinic model run's failed Maven outputs. Both the Spring MVC wrong-package import and Spring Boot web-server package migration are identified using real JAR bytes. Separate compiler-image and Jazzer API identities are retained; failed-build class inspections are exported as diagnostics and do not establish a successful harness or security finding.",
+  "source": {
+    "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+    "source_dirty": false,
+    "source_repository": "spring-projects/spring-petclinic",
+    "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+    "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "build_image": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+  "controls": [
+    {
+      "build_sha256": "2d785f133ced1daf299008d918fc4e57beedcd086d885dcf4ab1689d7356b690",
+      "missing": [
+        "org.springframework.ui.support.ExtendedModelMap",
+        "org.springframework.web.servlet.support.RedirectAttributesModelMap"
+      ],
+      "candidates": [
+        {
+          "class_name": "org.springframework.ui.ExtendedModelMap",
+          "class_path": "lib/spring-context-7.1.0.jar",
+          "entry": "org/springframework/ui/ExtendedModelMap.class",
+          "class_sha256": "07bf6fc0df6f6f259a9b9ae024786eeee2e65ca7eae3f0607d12f33a434cf0c5",
+          "container_sha256": "f55ed294901b43de40a74742dd3c900241540bbcd729c561c3679f76735ddc33"
+        },
+        {
+          "class_name": "org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap",
+          "class_path": "lib/spring-webmvc-7.1.0.jar",
+          "entry": "org/springframework/web/servlet/mvc/support/RedirectAttributesModelMap.class",
+          "class_sha256": "f4c0edf1c6a75ea8a08610709759cffb690ac9abd34e13f08c41eafe6fc16932",
+          "container_sha256": "0bff1971b95adae9a26d8f292a717912a4f9a3e0b077349f9aae7b23449255ee"
+        }
+      ],
+      "resolved_class": "org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap",
+      "resolved_class_sha256": "f4c0edf1c6a75ea8a08610709759cffb690ac9abd34e13f08c41eafe6fc16932",
+      "java_version": 17,
+      "member_count": 61,
+      "exported_diagnostic_files": 9
+    },
+    {
+      "build_sha256": "4e757837d991791d81ebac42072e1a3ca584575013a1ac25c902e11ba2a5ef82",
+      "missing": [
+        "org.springframework.boot.web.context.WebServerApplicationContext"
+      ],
+      "candidates": [
+        {
+          "class_name": "org.springframework.boot.web.server.context.WebServerApplicationContext",
+          "class_path": "lib/spring-boot-web-server-4.2.0.jar",
+          "entry": "org/springframework/boot/web/server/context/WebServerApplicationContext.class",
+          "class_sha256": "31626543016ff7efdb4dce4b79a323b7bb94c3302f4692fba9a818b953ab664a",
+          "container_sha256": "38f2cfe620bc71a7bccc830427cb49d1e668503702f84c7aa29a3bc21bf3b1bf"
+        }
+      ],
+      "resolved_class": "org.springframework.boot.web.server.context.WebServerApplicationContext",
+      "resolved_class_sha256": "31626543016ff7efdb4dce4b79a323b7bb94c3302f4692fba9a818b953ab664a",
+      "java_version": 17,
+      "member_count": 54,
+      "exported_diagnostic_files": 9
+    }
+  ],
+  "acceptance": {
+    "real": "4 passed, 2 deselected in 8.19s",
+    "log": "runs/jvm-controls/jvm-build-symbols-final-v2.log"
+  },
+  "compiler_jdks": [
+    {
+      "java_version": 8,
+      "image": "sha256:99e6e71dc404a26eefc3443eb7a205a77f0a33e0351c8f770f585f5158c68b95",
+      "source": {
+        "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+        "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "class_name": "com.google.json.JsonSanitizer",
+      "class_sha256": "ae154adace68a94c02703351be0c900a1d53a3eee8f133976af5b1250246cfde"
+    },
+    {
+      "java_version": 27,
+      "image": "sha256:2b8df20ddcd06466538d189124189daab08ebfab02ad9e47851e01706e00d2d2",
+      "source": {
+        "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+        "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "class_name": "com.google.json.JsonSanitizer",
+      "class_sha256": "446bf8cc8e709640c1e1f01b80443dc9ab9fbbf3682d6568aef3742d5b5d32cc"
+    }
+  ]
+}

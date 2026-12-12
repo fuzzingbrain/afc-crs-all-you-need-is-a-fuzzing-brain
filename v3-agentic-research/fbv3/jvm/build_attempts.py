@@ -11,7 +11,7 @@ from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
 
 MAX_FILE = 16 * 1024 * 1024
 MAX_ATTEMPT = 64 * 1024 * 1024
-FILES = ("build.sh", "build.log", "runtime.json", "review.json", *EXCEPTION_EVIDENCE,
+FILES = ("build.sh", "build.log", "runtime.json", "review.json", "class-symbols.json", *EXCEPTION_EVIDENCE,
          *ENTRY_EVIDENCE, "property-contracts.json", "property-api-build.log")
 
 
@@ -44,6 +44,12 @@ def publish(root: Path):
         _inside(root, target)
         paths = [(root / "recipes" / f"{number}.json", "recipe.json")]
         paths.extend((build / name, name) for name in FILES)
+        inspections = root / "shared/jvm-build-diagnostics" / str(number) / "class-inspections"
+        _inside(root, inspections)
+        if inspections.is_dir():
+            paths.extend((p, "class-inspections/" + p.relative_to(inspections).as_posix())
+                         for p in sorted(inspections.rglob("*")) if p.is_file() and not p.is_symlink()
+                         and p.name in ("witness.json", "stdout.tsv", "stderr.log", "compile.log", "run.sh", "Fbv3ClassInfo.java"))
         harness = build / "harness"
         _inside(root, harness)
         if harness.is_dir():

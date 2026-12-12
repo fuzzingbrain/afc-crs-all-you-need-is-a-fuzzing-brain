@@ -117,7 +117,7 @@ def launcher(recipe: dict, class_path: list[str], class_name: str, visibility: s
     return "\n".join(lines) + "\n"
 
 
-def execute(ctx: dict, class_name: str, timeout: int, *, include_private: bool = False) -> dict:
+def execute(ctx: dict, class_name: str, timeout: int, *, include_private: bool = False, build: bool = False) -> dict:
     from fbv3.budget import remaining_timeout
     from fbv3.jvm.evidence import bundle_manifest, save
     from fbv3.jvm.java_tools import command
@@ -127,22 +127,32 @@ def execute(ctx: dict, class_name: str, timeout: int, *, include_private: bool =
             or not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", class_name) or class_name == "fbv3.inspect.Fbv3ClassInfo"):
         raise ValueError("select a fully qualified JVM binary class name")
     deadline = time.monotonic() + timeout
-    cfg, visibility = ctx["jvm"], "declared" if include_private else "public"
-    build, workspace = Path(cfg["build_out"]), Path(ctx["ws_root"])
-    if bundle_manifest(build) != cfg["runtime_files"]:
+    cfg, visibility = ctx["jvm_build" if build else "jvm"], "declared" if include_private else "public"
+    identity_key = "build_sha256" if build else "runtime_sha256"
+    output, workspace = Path(cfg["build_out"]), Path(ctx["ws_root"])
+    if bundle_manifest(output) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before class inspection")
+    toolchain_mount = []
+    if build and cfg.get("toolchain_dir"):
+        toolchain = Path(cfg["toolchain_dir"])
+        if bundle_manifest(toolchain) != cfg["toolchain_files"]:
+            raise ValueError("JVM compiler API changed before class inspection")
+        toolchain_mount = docker.bind_mount(toolchain, "/opt/jazzer", "ro")
     root = Path(cfg["campaign"]) / "class-inspections" / uuid.uuid4().hex
     root.mkdir(parents=True)
+    (root / "classes").mkdir()
     (root / "Fbv3ClassInfo.java").write_text(SOURCE, encoding="utf-8")
-    class_path = resolve_class_path(cfg["recipe"], build)
+    class_path = resolve_class_path(cfg["recipe"], output)
     (root / "run.sh").write_text(launcher(cfg["recipe"], class_path, class_name, visibility), encoding="utf-8")
     def run(args):
         return docker.run_container(["docker", "run", "--rm", *docker.label_args(ctx.get("run_id", ""), "jvm-class-info"),
             "--network", "none", "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--entrypoint", args[0],
-            *docker.resource_args(cfg["memory_mb"], cfg["cpus"]), *docker.bind_mount(build, "/out", "ro"),
-            *docker.bind_mount(root, "/inspection"), cfg["image"], *args[1:]],
+            *docker.resource_args(cfg["memory_mb"], cfg["cpus"]), *docker.bind_mount(output, "/out", "ro"),
+            *docker.bind_mount(root, "/inspection"), *toolchain_mount, cfg["image"], *args[1:]],
             timeout=remaining_timeout(90, deadline))
-    compiled = run(command(["--release", "8", "-g", "-d", "/inspection/classes", "/inspection/Fbv3ClassInfo.java"], tool="javac"))
+    compile_args = ["-g", "-d", "/inspection/classes", "/inspection/Fbv3ClassInfo.java"]
+    compiled = run(["javac", "-source", "8", "-target", "8", *compile_args] if build else
+                   command(["--release", "8", *compile_args], tool="javac"))
     (root / "compile.log").write_bytes(compiled.stdout + compiled.stderr)
     if compiled.returncode:
         raise RuntimeError("JVM class inspector compilation failed: " + compiled.stderr.decode(errors="replace")[-2000:])
@@ -157,9 +167,12 @@ def execute(ctx: dict, class_name: str, timeout: int, *, include_private: bool =
         info = parse(result.stdout, class_name, visibility)
     except (ValueError, UnicodeError) as exc:
         error = str(exc)
-    if bundle_manifest(build) != cfg["runtime_files"]:
+    if bundle_manifest(output) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed during class inspection")
-    witness = {"format": FORMAT, "runtime_sha256": cfg["runtime_sha256"], "image": cfg["image"],
+    if toolchain_mount and bundle_manifest(toolchain) != cfg["toolchain_files"]:
+        raise ValueError("JVM compiler API changed during class inspection")
+    witness = {"format": FORMAT, identity_key: cfg[identity_key], "image": cfg["image"],
+        **({"purpose": "failed-build-repair"} if build else {}),
         "class_path": class_path, "request": {"class_name": class_name, "visibility": visibility},
         "status": "available" if not error else "unavailable", "error": error, "inspection": info,
         "helper_sha256": hashlib.sha256(SOURCE.encode()).hexdigest(),
@@ -170,4 +183,5 @@ def execute(ctx: dict, class_name: str, timeout: int, *, include_private: bool =
     return {"ok": not error, "error": error, "witness": visible,
         **{key: value for key, value in info.items() if key != "members"},
         "members": members[:80], "member_count": len(members), "members_truncated": len(members) > 80,
-        "note": "Signatures were resolved without initializing the selected class. This is not an execution or security-impact witness."}
+        "note": ("Signatures were resolved in the recorded build image; the final runtime is not established. " if build else "")
+            + "Signatures were resolved without initializing the selected class. This is not an execution or security-impact witness."}
