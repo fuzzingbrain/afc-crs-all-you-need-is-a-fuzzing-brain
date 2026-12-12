@@ -143,6 +143,12 @@ hash receipt. If a triager later omits an already matched production reproductio
 ID, `submit_triage` identifies the saved IDs and requests a corrected submission.
 The [actual Commons Compress submission replay](data/triage-reproduction-id-20261212.json)
 checks that the omission is caught within the session and the explicit ID is accepted.
+If an interrupted retriage hid an older successful reproduction, the next
+triager can recover its independently reviewed bundle through at most 32 finding
+revisions. The input, source archive, complete bundle hash, and original review
+must match; the new session still verifies the production application again.
+The [retained Commons Compress history](data/triage-reviewed-history-20261212.json)
+checks this against the actual earlier reviewed bundle.
 The field manifest now holds repeated paths, sizes and hashes; the starting
 index retains its hash, field directory and names. Security advisories also keep
 a bounded description excerpt, because a generic title cannot support a negative

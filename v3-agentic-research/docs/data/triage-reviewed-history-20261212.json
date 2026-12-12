@@ -1,0 +1,20 @@
+{
+  "format": "fbv3-reviewed-reproducer-history-acceptance-v1",
+  "classification": "read-only recovery of the real independently reviewed Commons Compress reproduction after an incomplete 16K retriage; no production verification status is reused",
+  "frozen_revision": "7d3039a",
+  "wheel_sha256": "a3b9efecd6e4d2666c179f2051f96397612a9002950708d78d785e2b9e9925ed",
+  "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-commons-compress-qwen-120-v2",
+  "first_triage_sha256": "f12f99ed2b24917bb37629bb4324217eccaa13fa65a4540e85202200a4766063",
+  "first_revision": "results/history/jvm-049cc28dff2dd11a-c26b3b375933",
+  "recovered": {
+    "revision": "results/history/jvm-049cc28dff2dd11a-f0769c09712a",
+    "bundle_sha256": "5832ef93fdb577f035e65c31d53b804aac40059e6ab9fb0d21676953ee9f3937",
+    "input_sha256": "5fbffb17499ffe76bbec0962c867b54bb091bf970b844506298a93ca6e0a228f",
+    "source_sha256": "ba0f6a415e0c3c020585bc2ba7d099a0303e654c701469d5b9bb858bcea2d0ae"
+  },
+  "control": {
+    "path": "runs/jvm-controls/commons-reviewed-reproducer-history-7d3039a/test_real_interrupted_triage_r0/control.json",
+    "sha256": "c386b8bdb8da4ae5cc58dbbe55a3ffb9a9b9444b7f230f18b1bcc7a53b04ebc7"
+  },
+  "tests": "26 focused triage tests plus 2 installed unit/real-history tests passed"
+}
