@@ -292,6 +292,12 @@ class Campaign:
             "using -Dspring.devtools.restart.enabled=false so it does not relaunch Jazzer's main class. "
             "Use jvm_args/runtime_env for module openings, properties, and native-library paths; {runtime} "
             "expands to the pinned runtime directory. "
+            "For JNI, compile the actual native sources with the matching Clang sanitizer runtime and "
+            "-fsanitize=fuzzer-no-link,address (or undefined with -fno-sanitize-recover=all). "
+            "Retain the real shared libraries in runtime_files, select native_sanitizers, and use "
+            "-Djava.library.path={runtime}/... when the application loads those libraries. "
+            "A build image with Clang does not guarantee the runtime image has matching sanitizer libraries. "
+            "Use a recorded older JDK such as $JAVA17_HOME for legacy generators only when it exists. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
             "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False) +
@@ -720,7 +726,7 @@ class Campaign:
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             from fbv3.jvm.project import inspect as inspect_project
             self.project_inventory = inspect_project(self.source)
-            detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done; if command -v ant >/dev/null 2>&1; then ant -version; fi; if command -v bazelisk >/dev/null 2>&1; then bazelisk bazeliskVersion; elif command -v bazel >/dev/null 2>&1; then bazel --version; fi"],
+            detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle clang-18 clang cmake; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done; if [ -n \"${JAVA17_HOME:-}\" ] && [ -x \"$JAVA17_HOME/bin/java\" ]; then \"$JAVA17_HOME/bin/java\" -version; fi; if command -v ant >/dev/null 2>&1; then ant -version; fi; if command -v bazelisk >/dev/null 2>&1; then bazelisk bazeliskVersion; elif command -v bazel >/dev/null 2>&1; then bazel --version; fi"],
                 [], timeout=60, image=self.build_image)
             self.project_inventory["build_environment"] = {"image": self.build_image,
                 "exit_code": detected.returncode, "tools": (detected.stdout + detected.stderr).decode(errors="replace")[-12000:]}

@@ -10,13 +10,14 @@ from pathlib import Path
 SKIP = {".git", ".gradle", ".m2", ".idea", "node_modules", "target", "build", "out"}
 DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts": "gradle",
     "settings.gradle": "gradle", "settings.gradle.kts": "gradle", "build.xml": "ant",
-    "BUILD": "bazel", "BUILD.bazel": "bazel", "WORKSPACE": "bazel", "MODULE.bazel": "bazel"}
+    "BUILD": "bazel", "BUILD.bazel": "bazel", "WORKSPACE": "bazel", "MODULE.bazel": "bazel",
+    "CMakeLists.txt": "cmake"}
 
 
 def inspect(source: Path) -> dict:
     source = source.resolve(strict=True)
     modules, entries, jdks, versions, wrappers, errors = [], [], [], [], [], []
-    count = 0
+    count, native_count, native_examples, native_entries = 0, 0, [], []
     def files():
         for directory, children, names in os.walk(source, followlinks=False):
             children[:] = sorted(name for name in children if name not in SKIP and not (Path(directory) / name).is_symlink())
@@ -26,6 +27,10 @@ def inspect(source: Path) -> dict:
         rel = path.relative_to(source)
         if any(part in SKIP for part in rel.parts) or path.is_symlink() or not path.is_file():
             continue
+        if path.suffix in (".c", ".cc", ".cpp", ".cxx"):
+            native_count += 1
+            if len(native_examples) < 40:
+                native_examples.append(rel.as_posix())
         if (path.name in ("mvnw", "mvnw.cmd", "gradlew", "gradlew.bat")
                 or rel.as_posix() in ("tools/bazel", "tools/bazelisk")
                 or path.name == "bootstrap.sh" and (path.parent / "build.xml").is_file()):
@@ -94,6 +99,8 @@ def inspect(source: Path) -> dict:
         count += 1
         with path.open(errors="replace") as stream:
             text = stream.read(2_000_000)
+        for match in re.finditer(r"\bSystem\s*\.\s*(?:loadLibrary|load)\s*\(|\bnative\s+[\w.$<>\[\]]+\s+[\w$]+\s*\(", text):
+            native_entries.append({"file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
         for kind, pattern in (("main", r"\bstatic\s+void\s+main\s*\("),
                               ("jazzer", r"\bfuzzerTestOneInput\s*\("),
                               ("junit_fuzz", r"@(?:[\w.]+\.)?FuzzTest\b"),
@@ -101,6 +108,7 @@ def inspect(source: Path) -> dict:
             for match in re.finditer(pattern, text):
                 entries.append({"kind": kind, "file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
     return {"format": "fbv3-jvm-project-v1", "source": str(source), "java_source_files": count,
+        "native_source_files": native_count, "native_source_examples": native_examples, "native_entry_candidates": native_entries,
         "build_systems": sorted({m["build_system"] for m in modules}) or (["javac"] if count else []),
         "modules": modules, "jdk_requirements": jdks, "build_versions": versions, "entry_candidates": entries,
         "wrappers": wrappers, "errors": errors}
@@ -110,8 +118,10 @@ def prompt_inventory(value: dict, *, targeted: bool = False) -> dict:
     """Keep discovery prompts bounded while retaining the complete inventory."""
     result = dict(value)
     omitted = {}
-    limits = (("modules", 40), ("jdk_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20), ("errors", 5)) if targeted else (
-        ("modules", 80), ("jdk_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120), ("errors", 10))
+    limits = (("modules", 40), ("jdk_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20),
+              ("native_source_examples", 10), ("native_entry_candidates", 20), ("errors", 5)) if targeted else (
+        ("modules", 80), ("jdk_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120),
+        ("native_source_examples", 40), ("native_entry_candidates", 60), ("errors", 10))
     for key, limit in limits:
         rows = value.get(key, [])
         if key == "entry_candidates":

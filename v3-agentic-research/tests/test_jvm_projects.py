@@ -52,6 +52,16 @@ def test_project_inventory_records_ant_bazel_and_nested_wrapper_requirements(tmp
     assert any(item.get("default_target") == "jars" for item in result["modules"])
 
 
+def test_project_inventory_identifies_real_jni_build_requirements(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text("project(example LANGUAGES C CXX)")
+    (tmp_path / "native.c").write_text("#include <jni.h>\n")
+    (tmp_path / "Bridge.java").write_text('class Bridge { static { System.loadLibrary("real"); } native int read(byte[] data); }')
+    result = inspect(tmp_path)
+    assert result["build_systems"] == ["cmake"] and result["native_source_files"] == 1
+    assert result["native_source_examples"] == ["native.c"]
+    assert len(result["native_entry_candidates"]) == 2
+
+
 def test_selected_source_roots_resolve_duplicate_modules(tmp_path):
     for module in ("a", "b"):
         p = tmp_path / module / "src/main/java/org/example/Parser.java"
@@ -97,6 +107,12 @@ def test_launcher_retains_literal_properties_and_required_vm_limits():
     assert script.index("-Xmx9g") < script.index("-Xmx128m")
     assert "--target_method=parse" in script and 'bash "$here/fbv3-jvm-setup.sh"' in script
     assert set(sources(value)) == {"fuzz/Entry.java", "fuzz/Helper.java"}
+
+
+def test_explicit_gc_replaces_jazzer_default_without_selecting_two_collectors():
+    script = launcher(validate_recipe({**recipe(), "jvm_args": ["-XX:+UseG1GC"]}), 512, 1)
+    assert r"-XX\:-UseParallelGC" in script and r"-XX\:+UseG1GC" in script
+    assert "UseSerialGC" not in script
 
 
 @pytest.mark.skipif(not shutil.which("javac"), reason="needs a real JDK")

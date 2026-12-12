@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shlex
+import re
 
 from fbv3.config import ConfigError
 from fbv3.jvm.evidence import vm_options
@@ -36,9 +37,13 @@ def resolve_class_path(recipe, output):
 
 def launcher(recipe, rss_limit_mb, cpus, *, class_path=None):
     cp = ":".join('"$here"/' + shlex.quote(p) for p in (class_path or recipe["class_path"]))
+    user_vm = list(recipe.get("jvm_args", []))
+    collectors = [arg for arg in user_vm if re.fullmatch(r"-XX:\+Use\w+GC", arg)]
+    if collectors and "-XX:+UseParallelGC" not in collectors:
+        user_vm.insert(0, "-XX:-UseParallelGC")
     args = ["--target_class=" + recipe["target_class"],
             "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
-            "--jvm_args=" + (separated(recipe.get("jvm_args", [])) + ":" if recipe.get("jvm_args") else "") + vm_options(rss_limit_mb, cpus)]
+            "--jvm_args=" + (separated(user_vm) + ":" if user_vm else "") + vm_options(rss_limit_mb, cpus, gc_configured=bool(collectors))]
     if recipe.get("target_method"):
         args.append("--target_method=" + recipe["target_method"])
     if recipe.get("target_args"):

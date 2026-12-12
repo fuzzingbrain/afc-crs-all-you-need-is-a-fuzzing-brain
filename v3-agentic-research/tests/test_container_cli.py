@@ -100,6 +100,23 @@ def test_jvm_inventory_maps_windows_source_path(monkeypatch):
     assert seen == ["/workspace/java-project"]
 
 
+def test_optional_jni_toolchain_is_explicit_and_packaged(monkeypatch):
+    import subprocess
+    from fbv3.jvm import toolchain
+    calls = []
+    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
+    monkeypatch.setattr(toolchain, "ensure_builder_image", lambda: calls.append("builder"))
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
+        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert container_cli.main(["setup", "--language", "jvm", "--native-libraries"]) == 0
+    argv, options = calls[-1]
+    assert argv[-3:] == ["-t", toolchain.NATIVE_IMAGE, "-"]
+    assert "libclang-rt-18-dev" in options["input"] and "ASAN_SYMBOLIZER_PATH=" in options["input"]
+    assert container_cli.main(["setup", "--native-libraries"]) == 2
+
+
 def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
     import subprocess
     from fbv3.jvm import toolchain

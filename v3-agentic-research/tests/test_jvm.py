@@ -559,8 +559,8 @@ def test_jacoco_guidance_never_invents_branch_sides():
 def test_small_jvm_heap_leaves_space_for_instrumentation():
     from fbv3.jvm.evidence import vm_options
     assert "-Xmx128m" in vm_options(512, 1)
-    assert "-XX:+UseSerialGC" in vm_options(512, 1)
-    assert "-XX:ActiveProcessorCount=2" in vm_options(2048, 1.5)
+    assert r"-XX\:+UseSerialGC" in vm_options(512, 1)
+    assert r"-XX\:ActiveProcessorCount=2" in vm_options(2048, 1.5)
 
 
 def test_java_analysis_can_distinguish_public_overloads(tmp_path):

@@ -65,6 +65,10 @@ The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
 the [integration tests](../tests/test_jvm_build_system_integration.py).
+For JNI projects, `setup --language jvm --native-libraries` installs
+`fbv3-jazzer-native:0.30.0-clang18-v1`. Select it with `--set jvm.image=IMAGE`.
+It includes Clang 18 ASan/UBSan, native build tools, and JDK 17 for older
+generators through `$JAVA17_HOME`; the default runtime remains JDK 21.
 Production review can retain exact, hash-checked third-party JARs with
 `verify_reproducer(runtime_dependencies=[...])`. The project is rebuilt from
 its unchanged sources; reproduction stays offline.

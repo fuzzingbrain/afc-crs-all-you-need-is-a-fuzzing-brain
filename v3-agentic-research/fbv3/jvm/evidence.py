@@ -32,14 +32,19 @@ def read_input(path: Path) -> bytes:
         return data
 
 
-def vm_options(rss_limit_mb: int, cpus: float) -> str:
+def vm_options(rss_limit_mb: int, cpus: float, *, gc_configured: bool = False) -> str:
     """Leave room for Jazzer, class metadata, code cache and JVM native stacks."""
     heap = max(64, min(int(rss_limit_mb * .65), rss_limit_mb - 384))
     options = ["-Xms16m", f"-Xmx{heap}m", f"-XX:ActiveProcessorCount={max(1, math.ceil(cpus))}",
                "-XX:-OmitStackTraceInFastThrow"]
     if rss_limit_mb < 1024:
-        options += ["-XX:+UseSerialGC", "-XX:ReservedCodeCacheSize=96m"]
-    return ":".join(options)
+        if not gc_configured:
+            # Jazzer enables ParallelGC before user options.
+            options += ["-XX:-UseParallelGC", "-XX:+UseSerialGC"]
+        options += ["-XX:ReservedCodeCacheSize=96m"]
+    # Jazzer's native launcher splits on unescaped colons. A bare -XX: flag
+    # is silently split at startup and breaks its ASan subprocess relaunch.
+    return ":".join(option.replace("\\", "\\\\").replace(":", "\\:") for option in options)
 
 
 def save(path: Path, value) -> None:
