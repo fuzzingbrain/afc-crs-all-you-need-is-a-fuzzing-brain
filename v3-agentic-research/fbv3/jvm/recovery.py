@@ -196,7 +196,8 @@ def recover_progress(root: Path, store, *, previous=None):
             raise ConfigError("saved JVM context ledger contains a symlink")
         from fbv3.jvm.guidance import Ledger
         ledger = Ledger({"ws_root": str(root / "shared"),
-                         "jvm": {"runtime_sha256": identity, "source": str(root / "source")}})
+                         "jvm": {"runtime_sha256": identity, "source": str(root / "source"),
+                                 "recipe": runtime["recipe"]}})
         ledger.require()
         guidance = ledger.publish(root / "results/context/jvm", guidance)
     crashes, vhs = store.crashes("jvm"), store.vhs("jvm")
