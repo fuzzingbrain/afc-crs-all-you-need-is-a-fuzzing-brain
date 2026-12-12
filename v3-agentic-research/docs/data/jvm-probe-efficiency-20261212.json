@@ -1,0 +1,271 @@
+{
+  "format": "fbv3-jvm-probe-efficiency-v1",
+  "evaluation": "Same real Jackson Core 2.18.2 input and immutable JDK25 runtime. Each clean-code run has one cold and two warm samples. Existing Qwen work and other bounded checks ran concurrently; these are practical host measurements, not an isolated benchmark.",
+  "measurements": [
+    {
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "7e7339476b13c432d9fa51e68ec260079fe710d2fd44f93f6cededf074c14ea8",
+        "code_revision": "443beef5ced92e3473a122fe6f161a62a2a7d154",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+      "records": [
+        {
+          "iteration": 0,
+          "seconds": 14.206629,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-4220a520/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 14926759
+        },
+        {
+          "iteration": 1,
+          "seconds": 10.515381,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-6b8bdd9b/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 14926760
+        },
+        {
+          "iteration": 2,
+          "seconds": 10.876179,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-dd5a6016/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 14926760
+        }
+      ],
+      "cold_seconds": 14.206629,
+      "warm_mean_seconds": 10.69578
+    },
+    {
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "03104d526a4a83ac7d346c628f00d5b027ee68b377b9cda08319f6c283d09633",
+        "code_revision": "2bf2e3680dec106a9fb6fef1b819ed4ca711f2d4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+      "records": [
+        {
+          "iteration": 0,
+          "seconds": 12.683407,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-89098b52/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 9260509
+        },
+        {
+          "iteration": 1,
+          "seconds": 9.53588,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-b094cd56/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 9260509
+        },
+        {
+          "iteration": 2,
+          "seconds": 9.059894,
+          "witness": "/ws/fuzz/jvm/1/probes/8d0b4798022b409d-65d255a2/witness.json",
+          "coverage": {
+            "METHOD": {
+              "covered": 215,
+              "total": 2688
+            },
+            "LINE": {
+              "covered": 1055,
+              "total": 18189
+            },
+            "BRANCH": {
+              "covered": 292,
+              "total": 10209
+            },
+            "INSTRUCTION": {
+              "covered": 4545,
+              "total": 81384
+            }
+          },
+          "raw_edges": 11630,
+          "covered_edges": 292,
+          "inventory_sha256": "d9fe4ad51a85ae512399349a1ddb3b86cd2bc31cbe125186ffc455df82041768",
+          "retained_bytes": 9260509
+        }
+      ],
+      "cold_seconds": 12.683407,
+      "warm_mean_seconds": 9.297887
+    }
+  ],
+  "warm_time_reduction_fraction": 0.13069575103452014,
+  "retained_size_reduction_fraction": 0.379603502675966,
+  "same_execution_data_control": {
+    "helper_sha256": "f8afe5eadeb82bcb497915e3280670cf33488636f9a728b2e8d5f5325c00c755",
+    "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+    "seconds": 1.7981063000042923,
+    "source_coverage": {
+      "METHOD": {
+        "covered": 215,
+        "total": 2688
+      },
+      "LINE": {
+        "covered": 1055,
+        "total": 18189
+      },
+      "BRANCH": {
+        "covered": 292,
+        "total": 10209
+      },
+      "INSTRUCTION": {
+        "covered": 4545,
+        "total": 81384
+      }
+    },
+    "branches": {
+      "format": "fbv3-jvm-bytecode-edges-v1",
+      "raw_sha256": "58586b8d44ddf432ac15f61cacd00220ee0838aac4ab2e7ad3fc6035ff5517a9",
+      "exec_sha256": "09fbcf0367cc5c725337ebd6fd237f541e70f136e718e635594dc164d664704e",
+      "target_java": 25,
+      "jar_version": 25,
+      "classes": 210,
+      "raw_edges": 11630,
+      "covered_edges": 292,
+      "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."
+    },
+    "classfile_selection": {
+      "format": "fbv3-jvm-class-selection-v1",
+      "target_java": 25,
+      "jar_version": 25,
+      "classes": 211,
+      "class_bytes": 1087193,
+      "sha256": "0478484c2b034434ae94e16e34a76a2a98a1ee06eb044518d85482fc69de90ca"
+    },
+    "identical_previous_measurement": true
+  },
+  "validation": {
+    "ordinary_java_switch_control": "1 passed in 16.72s",
+    "focused": "55 passed in 3.79s",
+    "previous_real_ledger_restore": {
+      "seeds": 3,
+      "contexts": 5,
+      "mutators": 3,
+      "trials": 5,
+      "features": 196
+    }
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/jvm-probe-efficiency-v1.tar.gz",
+    "sha256": "823374ce802c09fbc4a1c3eb9ffdd77e3e0de08be982928234c4b0a7ce706d11",
+    "bytes": 1709761
+  }
+}
