@@ -91,7 +91,7 @@ def _citation(source: Path, value: str, *, encoding: str = "utf-8") -> tuple[str
 
 
 def validate(value: dict, source: Path, max_candidates: int, *, require_public_contract: bool = False,
-             language: str = "c") -> dict:
+             language: str = "c", require_jvm_entry_setup: bool = False) -> dict:
     """Reject invented locations and require evidence for each selected API."""
     if not isinstance(value, dict):
         raise ValueError("analysis must be an object")
@@ -148,7 +148,17 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
         function = description(item, "function")
         symbol_pattern = (r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+(?:\((?:[\w.$\[\], ?<>]|\.\.\.)*\))?" if language in ("java", "jvm") else
                           r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))")
-        if not re.fullmatch(symbol_pattern, function):
+        valid_symbol = bool(re.fullmatch(symbol_pattern, function))
+        if not valid_symbol and language in ("java", "jvm") and "(" in function:
+            from fbv3.jvm.call_trace import _descriptor
+            head, descriptor = function.split("(", 1)
+            if re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+", head):
+                try:
+                    _descriptor("(" + descriptor)
+                    valid_symbol = True
+                except ValueError:
+                    pass
+        if not valid_symbol:
             raise ValueError(f"{function}: function must be the exact source symbol; put filenames and explanations in citations or description")
         if function in seen:
             raise ValueError(f"duplicate candidate: {function}")
@@ -185,6 +195,9 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
         for constraint in constraints:
             description(constraint, "constraint")
         item["api_constraints"] = constraints
+        if language in ("java", "jvm") and (item.get("jvm_entry_setup") is not None or require_jvm_entry_setup):
+            from fbv3.jvm.entry_setup import validate as validate_setup
+            item["jvm_entry_setup"] = validate_setup(item.get("jvm_entry_setup"), source)
         item["rank"] = rank
     allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
     if "language" in value and value["language"] not in allowed_languages:

@@ -57,6 +57,10 @@ the pinned target JDK, including named modules. Its retained witness identifies
 the loaded class resource. Use it to resolve reflective argument types. The
 [signature and PoC control](data/jvm-class-signatures-20261212.json) covers five
 JDKs, named modules, and the previous blind run's actual argument-type failure.
+New source analysis records each entry's documented constructor or factory.
+`entry-setup.json` resolves the actual harness receiver against compiled classes;
+a known replacement with a restricted configuration is rejected. Independent
+review also checks unresolved receivers, setters and input flow before approval.
 Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)

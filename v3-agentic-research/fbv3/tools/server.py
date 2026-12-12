@@ -231,6 +231,14 @@ class PublicApiConstraint(BaseModel):
     citations: list[SourceCitation] = Field(min_length=1)
 
 
+class JvmEntrySetup(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["default", "required", "requested", "static"]
+    receiver_call: str = Field(default="", description="Exact constructor/factory JVM symbol and descriptor; empty only for a static API. Example: p.Parser.<init>()V")
+    description: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1, max_length=16)
+
+
 class ExistingFuzzerEvidence(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     citations: list[SourceCitation] = Field(min_length=1)
@@ -256,6 +264,7 @@ class ProgramCandidate(BaseModel):
     citations: list[SourceCitation] = Field(min_length=1)
     public_contract: PublicEntryContract
     api_constraints: list[PublicApiConstraint] = Field(default_factory=list, max_length=12)
+    jvm_entry_setup: JvmEntrySetup | None = None
 
 
 class ProgramAnalysisSubmission(BaseModel):
@@ -1338,7 +1347,8 @@ def submit_program_analysis(analysis: ProgramAnalysisSubmission) -> dict:
         if isinstance(analysis, ProgramAnalysisSubmission):
             analysis = analysis.model_dump(exclude_unset=True)
         value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)),
-                         require_public_contract=True, language=CTX.get("language", "c"))
+                         require_public_contract=True, language=CTX.get("language", "c"),
+                         require_jvm_entry_setup=bool(CTX.get("require_jvm_entry_setup")))
     except (ValueError, TypeError, OSError) as exc:
         return {"ok": False, "error": str(exc),
                 "retry": "Submit the entire corrected analysis object, including all previously supplied fields.",
@@ -1738,15 +1748,18 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
 
 
 @recorded
-def submit_jvm_review(approved: bool, evidence: str, citations: list[str]) -> dict:
+def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry_setup_preserved: bool = False) -> dict:
     """Record an independent, source-cited JVM harness review."""
     if not evidence.strip() or not citations:
         raise ValueError("JVM review needs evidence and source citations")
+    if approved and CTX.get("require_jvm_entry_setup_review") and not entry_setup_preserved:
+        return {"ok": False, "error": "compare the selected entry setup with the actual input-processing receiver; approve only after setting entry_setup_preserved=true"}
     from fbv3.program_analysis import _citation
     from fbv3.jvm.source_encoding import source as encoding
     citations = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
     from fbv3.jvm.evidence import save
-    save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations))
+    save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations,
+                                         entry_setup_preserved=entry_setup_preserved))
     return {"ok": True, "recorded": True}
 
 

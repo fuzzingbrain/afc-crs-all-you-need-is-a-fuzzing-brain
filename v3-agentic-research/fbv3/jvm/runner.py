@@ -17,6 +17,7 @@ from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
 from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
+from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
 from fbv3.jvm.project import prompt_inventory
 from fbv3.jvm.priorities import analysis_queue, rank_methods, selected_method as _selected_method
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
@@ -207,28 +208,35 @@ class Campaign:
             "build_notes, components [{name,responsibility,citations}], input_surfaces "
             "[{name,input,trust_boundary,citations}], existing_fuzzers, and ranked candidates. Each candidate needs "
             "function (fully qualified Java class.method), description, input, call_path, prerequisites, "
-            "selection_reason, citations, and public_contract {description,citations}. Cite actual /src/...:line "
+            "selection_reason, citations, and public_contract {description,citations}. Each candidate also needs "
+            "jvm_entry_setup {kind,receiver_call,description,citations}. Use kind=default and the exact documented "
+            "default constructor/factory JVM descriptor, or kind=required for necessary initialization when there is no "
+            "usable default. Static APIs use kind=static and an empty receiver_call. Use kind=requested only for a "
+            "configuration explicitly requested by the task. Do not replace the normal API configuration with a "
+            "safe/restricted variant merely to avoid findings. Cite actual /src/...:line "
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
             "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
             f"Return at most {candidate_limit} candidates, with each function named once. When entries are explicitly requested, "
-            "return those entries; describe alternative configurations in their prerequisites rather than duplicate candidates. "
+            "return those entries, preserving any requested JVM method descriptor exactly; describe alternative configurations "
+            "in their prerequisites rather than duplicate candidates. "
             "Inspect only the source needed to establish their public contracts, "
             "prerequisites, and call paths. Submit once that evidence is sufficient. "
-            f"Requested entries: {[t.function for t in self.task.targets]}. "
+            "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.task.targets]) + ". "
             "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False))
         prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
                  Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
         saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
         same_source = (saved.get("source_version") or {}).get("source_content_sha256") == source_fingerprint(self.source, deadline=self.deadline)
-        if saved.get("status") == "completed" and same_source and self.task.analysis.reuse_completed_analysis:
+        if (saved.get("status") == "completed" and same_source and self.task.analysis.reuse_completed_analysis
+                and all(c.get("jvm_entry_setup") for c in saved.get("analysis", {}).get("candidates", []))):
             from fbv3.program_analysis import validate
             self.analysis = validate(saved["analysis"], self.ws.path("src"),
-                self.task.analysis.max_candidates, require_public_contract=True, language="jvm")
+                self.task.analysis.max_candidates, require_public_contract=True, language="jvm", require_jvm_entry_setup=True)
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
-                               ctx={"analysis_max_candidates": candidate_limit})
+                               ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True})
             self.analysis = json.loads((out / "program_analysis.json").read_text())
         from fbv3.program_analysis import select
         value = {"status": "completed", "analysis": self.analysis,
@@ -321,7 +329,10 @@ class Campaign:
             "imports and implementation throw statements do not establish this contract. "
             "Tests that expect or tolerate an unchecked exception are insufficient. Do not swallow generic "
             "Exception, RuntimeException, Throwable, Error, or undocumented bounds/null/cast exceptions. "
-            "Use genuine APIs and API preconditions. Keep the target source unchanged. "
+            "Use genuine APIs and API preconditions. Keep the target source unchanged. Preserve every source-selected "
+            "jvm_entry_setup exactly. Do not substitute a hardened constructor, factory, allowlist, feature disablement, "
+            "or tighter parser policy merely to avoid failures. Put resource limits in the execution environment unless "
+            "the requested public configuration requires them. "
             "For a documented security-relevant output invariant, declare semantic_properties with a stable id, "
             "description, non-test public-contract citations, and check={kind:forbidden_bytes,value_base64:...,ascii_case_insensitive:...}. "
             "Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API return value; "
@@ -369,7 +380,7 @@ class Campaign:
             "A build image with Clang does not guarantee the runtime image has matching sanitizer libraries. "
             "Use a recorded older JDK such as $JAVA17_HOME for legacy generators only when it exists. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
-            f"Requested entries: {[t.function for t in self.task.targets]}. "
+            "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.task.targets]) + ". "
             "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False) +
             "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
         return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
@@ -389,12 +400,13 @@ class Campaign:
             shutil.copytree(old / "out/address", directory / "out")
             shutil.copytree(old / "harness", directory / "harness")
             shutil.copy2(old / "build.sh", directory / "build.sh")
-            for name in EXCEPTION_EVIDENCE:
+            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE):
                 if (old / name).is_file():
                     shutil.copy2(old / name, directory / name)
             if (old / "property-contracts.json").is_file():
                 shutil.copy2(old / "property-contracts.json", directory / "property-contracts.json")
             save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": saved["files"]})
+            self.check_entry_setup(recipe, directory)
             return directory
         work, out, harness = directory / "work", directory / "out", directory / "harness"
         work.mkdir(parents=True)
@@ -537,7 +549,36 @@ class Campaign:
         if not manifest:
             raise RuntimeError("JVM build produced no runtime files")
         save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": manifest})
+        self.check_entry_setup(recipe, directory)
         return directory
+
+    def check_entry_setup(self, recipe, directory):
+        from fbv3.jvm import entry_setup
+        from fbv3.jvm.java_tools import command as analysis_java
+        from fbv3.jvm.launch import sources, resolve_analysis_class_path
+        from fbv3.jvm.source_encoding import harness as harness_encoding
+        required = entry_setup.requirements(self.analysis, self.task.targets)
+        if required:
+            validation, harness, out = directory / "validation", directory / "harness", directory / "out"
+            validation.mkdir(exist_ok=True)
+            (validation / "Fbv3EntrySetup.java").write_text(entry_setup.SOURCE, encoding="utf-8")
+            (validation / "entry-methods.txt").write_text("".join(row["entry"] + "\n" for row in required), encoding="utf-8")
+            classpath = ":".join([*("/out/" + name for name in resolve_analysis_class_path(recipe, out)),
+                                  "/opt/jazzer/jazzer_standalone.jar"])
+            inspected = self.container(analysis_java(["/validation/Fbv3EntrySetup.java", "/validation/entry-methods.txt",
+                classpath, harness_encoding(recipe), *("/harness/" + name for name in sources(recipe))]),
+                [(validation, "/validation", "ro"), (harness, "/harness", "ro"), (out, "/out", "ro")],
+                timeout=120, memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+            (directory / "entry-setup.log").write_bytes(inspected.stdout + inspected.stderr)
+            if inspected.returncode:
+                raise RuntimeError("could not independently inspect JVM entry configuration: "
+                                   + inspected.stderr.decode(errors="replace")[-2000:])
+            checks = entry_setup.assess(required, entry_setup.inventory(inspected.stdout.decode()))
+            save(directory / "entry-setup.json", {"format": entry_setup.FORMAT, "image": self.image,
+                 "helper_sha256": hashlib.sha256(entry_setup.SOURCE.encode()).hexdigest(),
+                 "harness_files": bundle_manifest(harness), "runtime_files": bundle_manifest(out), "checks": checks})
+            if any(row["status"] == "mismatch" for row in checks):
+                raise ConfigError("JVM harness changed the selected public API receiver configuration: " + json.dumps(checks))
 
     def jazzer(self, recipe):
         # The hashed launcher fixes classpath, instrumentation and VM settings.
@@ -598,6 +639,10 @@ class Campaign:
             visible_api.mkdir(parents=True, exist_ok=True)
             shutil.copy2(build / "out" / API_DIR / "PropertyChecks.java", visible_api / "PropertyChecks.java")
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
+            "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
+            "source_analysis": self.analysis,
+            "entry_setup": json.loads((build / "entry-setup.json").read_text())
+                if (build / "entry-setup.json").is_file() else {"status": "legacy or supplied runtime"},
             "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
                 if (build / "exception-contracts.json").is_file() else {"status": "legacy runtime; inspect all catch clauses"},
             "semantic_properties": json.loads((build / "property-contracts.json").read_text())
@@ -611,6 +656,11 @@ class Campaign:
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
+            "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
+            "method name. Reject substitutions of safe constructors, restricted factories, disabled features or artificial "
+            "parser limits unless explicitly requested or required by the public contract. The entry_setup receipt proves "
+            "only resolved source expressions; inspect unknown paths and confirm that the configured receiver processes "
+            "the fuzz input. Set entry_setup_preserved=true only when this comparison succeeds. Verify handling "
             "of documented exceptions, and whether failures would represent project defects. Independently inspect "
             "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
             "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
@@ -618,7 +668,8 @@ class Campaign:
             "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
             "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
             "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
-            ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
+            ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
+            ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates"))}) / "jvm-review.json"
         value = json.loads(path.read_text())
         save(build / "review.json", value)
         if value.get("approved") is not True:
@@ -1058,7 +1109,7 @@ class Campaign:
             copy_runtime_bundle(build / "out", group_root / "out/address", "fbv3-jvm")
             shutil.copytree(build / "harness", group_root / "harness", dirs_exist_ok=True)
             shutil.copy2(build / "build.sh", group_root / "build.sh")
-            for name in EXCEPTION_EVIDENCE:
+            for name in (*EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE):
                 if (build / name).is_file():
                     shutil.copy2(build / name, group_root / name)
             if (build / "property-contracts.json").is_file():
@@ -1075,7 +1126,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, "property-contracts.json", "property-api-build.log"):
+            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment

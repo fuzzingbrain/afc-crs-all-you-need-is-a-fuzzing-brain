@@ -1,0 +1,114 @@
+import json
+import os
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fbv3.config import ConfigError, Target
+from fbv3.jvm.entry_setup import assess, requirements, validate
+
+ENTRY = "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;"
+RECEIVER = "org.yaml.snakeyaml.Yaml.<init>()V"
+
+
+def test_entry_setup_retains_source_selected_receiver_and_exact_overload(tmp_path):
+    (tmp_path / "Api.java").write_text("public class Api { public Api() {} public void read() {} }\n")
+    value = validate({"kind": "default", "receiver_call": "Api.<init>()V", "description": "public default constructor",
+                      "citations": ["Api.java:1"]}, tmp_path)
+    selected = requirements({"candidates": [{"function": "Api.read", "jvm_entry_setup": value}]},
+                            [Target(function="Api.read()V")])
+    assert selected[0]["entry"] == "Api.read()V"
+    for origins, expected in ((["Api.<init>()V"], "matched"), (["Api.<init>(I)V"], "mismatch"), (["?"], "unknown"), ([], "unknown")):
+        calls = [{"entry": "Api.read()V", "receiver_call": origin} for origin in origins]
+        assert assess(selected, calls)[0]["status"] == expected
+    with pytest.raises(ValueError, match="descriptor"):
+        validate({**value, "receiver_call": "Api.<init>"}, tmp_path)
+
+
+def test_entry_setup_keeps_each_requested_overload_separate():
+    setup = {"kind": "static", "receiver_call": "", "description": "static entry", "citations": ["Api.java:1"]}
+    targets = [Target(function="p.Api.read()V"), Target(function="p.Api.read(I)V")]
+    rows = requirements({"candidates": [{"function": "p.Api.read", "jvm_entry_setup": setup}]}, targets)
+    assert [row["entry"] for row in rows] == [target.function for target in targets]
+    exact = requirements({"candidates": [{"function": "p.Api.read(I)V", "jvm_entry_setup": setup}]}, targets)
+    assert [row["entry"] for row in exact] == ["p.Api.read(I)V"]
+    assert assess(exact, [{"entry": "p.Api.read(I)V", "receiver_call": "static"}])[0]["status"] == "matched"
+
+
+def test_source_analysis_accepts_the_actual_requested_jvm_descriptor(tmp_path):
+    from fbv3.program_analysis import validate as validate_analysis
+    (tmp_path / "Api.java").write_text("package p; public class Api { public static void read(String value) {} }\n")
+    citation = ["Api.java:1"]
+    candidate = {"function": "p.Api.read(Ljava/lang/String;)V", "description": "Read text", "input": "text",
+        "call_path": "read", "prerequisites": "none", "selection_reason": "public entry", "citations": citation,
+        "public_contract": {"description": "Public static API", "citations": citation},
+        "jvm_entry_setup": {"kind": "static", "description": "static entry", "citations": citation}}
+    value = {"overview": "Text API", "build_notes": "javac", "existing_fuzzers": [],
+        "components": [{"name": "API", "responsibility": "read", "citations": citation}],
+        "input_surfaces": [{"name": "read", "input": "text", "trust_boundary": "caller", "citations": citation}],
+        "candidates": [candidate]}
+    checked = validate_analysis(value, tmp_path, 1, language="jvm", require_public_contract=True,
+                                require_jvm_entry_setup=True)
+    assert checked["candidates"][0]["function"] == candidate["function"]
+    assert checked["candidates"][0]["jvm_entry_setup"]["receiver_call"] == ""
+    candidate["function"] += "invented"
+    with pytest.raises(ValueError, match="source symbol"):
+        validate_analysis(value, tmp_path, 1, language="jvm")
+
+
+def test_entry_review_must_explicitly_compare_the_actual_receiver(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    src, out = tmp_path / "src", tmp_path / "out"
+    src.mkdir()
+    out.mkdir()
+    (src / "Api.java").write_text("public class Api {}\n")
+    monkeypatch.setattr(server, "CTX", {"require_jvm_entry_setup_review": True})
+    monkeypatch.setattr(server, "_ws_root", lambda: tmp_path)
+    monkeypatch.setattr(server, "_out", lambda: out)
+    review = server.submit_jvm_review.__wrapped__
+    assert not review(True, "Public API", ["Api.java:1"])["ok"]
+    assert not (out / "jvm-review.json").exists()
+    assert review(True, "Actual receiver uses the selected constructor", ["Api.java:1"], True)["ok"]
+    assert json.loads((out / "jvm-review.json").read_text())["entry_setup_preserved"] is True
+
+
+@pytest.mark.docker
+def test_real_snakeyaml_hardened_receiver_cannot_replace_default_entry(tmp_path):
+    from fbv3.jvm.runner import Campaign
+    from fbv3.sandbox import docker
+    locations = [os.environ.get(key) for key in ("FBV3_TEST_JVM_ENTRY_DEFAULT_RUN", "FBV3_TEST_JVM_ENTRY_SAFE_RUN")]
+    if not all(locations):
+        pytest.skip("set the actual default and SafeConstructor SnakeYAML runs")
+    results = {}
+    for label, location in zip(("default", "safe"), locations):
+        prior = Path(location).resolve()
+        metadata = json.loads((prior / "results/source.json").read_text())
+        assert metadata["source_commit"] == "7f5106920d7754ecab734725ba577083e55c7204" and not metadata["source_dirty"]
+        runtime = json.loads((prior / "lg/jvm/jvm-runtime.json").read_text())
+        build = tmp_path / label
+        shutil.copytree(prior / "lg/jvm/out/address", build / "out")
+        shutil.copytree(prior / "lg/jvm/harness", build / "harness")
+        subject = Campaign.__new__(Campaign)
+        subject.image = runtime["image"]
+        subject.task = SimpleNamespace(targets=[Target(function=ENTRY)],
+                                       integrate=SimpleNamespace(build_memory_mb=1024, build_cpus=1))
+        subject.analysis = {"candidates": [{"function": "org.yaml.snakeyaml.Yaml.load", "jvm_entry_setup": {
+            "kind": "default", "receiver_call": RECEIVER, "description": "documented default constructor",
+            "citations": ["snakeyaml/src/main/java/org/yaml/snakeyaml/Yaml.java:63-65"]}}]}
+        def container(args, mounts, *, timeout, memory, cpus):
+            return docker.run_container(["docker", "run", "--rm", "--network", "none", "--user", docker.uid_gid(),
+                "-e", "HOME=/tmp", "--entrypoint", args[0], *docker.resource_args(memory, cpus, 128),
+                *(value for host, guest, mode in mounts for value in docker.bind_mount(host, guest, mode)),
+                runtime["image"], *args[1:]], timeout=timeout)
+        subject.container = container
+        if label == "safe":
+            with pytest.raises(ConfigError, match="receiver configuration"):
+                subject.check_entry_setup(runtime["recipe"], build)
+        else:
+            subject.check_entry_setup(runtime["recipe"], build)
+        value = json.loads((build / "entry-setup.json").read_text())
+        assert value["checks"][0]["status"] == ("matched" if label == "default" else "mismatch")
+        results[label] = value
+    (tmp_path / "result.json").write_text(json.dumps(results, indent=2) + "\n")
