@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.evidence import bundle_manifest, digest, fault, fault_format, save
+from fbv3.jvm.evidence import bundle_manifest, digest, fault, fault_format, save, unclassified_exception
 from fbv3.jvm.poc_evidence import checked_probe
 from fbv3.jvm.probe import execute
 
@@ -44,6 +44,52 @@ def test_fault_only_probe_is_fresh_and_retains_usable_execution_evidence(tmp_pat
     assert digest(campaign / "crashes" / ("crash-" + first["input_sha256"])) == first["input_sha256"]
     execute(ctx, input_path, 30)
     assert "--coverage_dump=/probe/coverage.exec" in calls[-1]
+
+
+def test_stackless_probe_retains_the_input_without_promoting_a_fault(tmp_path, monkeypatch):
+    from fbv3.sandbox import docker
+    workspace, build = tmp_path / "shared", tmp_path / "runtime"
+    campaign = workspace / "fuzz/jvm/1"
+    campaign.mkdir(parents=True); build.mkdir()
+    (build / "fbv3-jvm").write_bytes(b"pinned launcher")
+    input_path = tmp_path / "input"
+    input_path.write_bytes(b"stackless candidate")
+    output = b"== Java Exception: library.StacklessException\n\tat library.Parser.parse(Unknown Source)\n"
+    cfg = {"recipe": {"target_class": "fuzz.Target"}, "image": "sha256:image", "runtime_sha256": "a" * 64,
+        "runtime_files": bundle_manifest(build), "build_out": str(build), "campaign": str(campaign),
+        "memory_mb": 1024, "cpus": 1}
+    monkeypatch.setattr(docker, "run_container", lambda args, **kwargs: subprocess.CompletedProcess(args, 77, output, b""))
+    value = execute({"ws_root": str(workspace), "jvm": cfg}, input_path, 30, measure_coverage=False)
+    assert value["fault"] is None and value["unclassified_exception"] == unclassified_exception(output.decode(), 77)
+    assert digest(campaign / "crashes" / ("crash-" + value["input_sha256"])) == value["input_sha256"]
+    assert value["execution_complete"] and value["coverage_status"] == "not_requested"
+
+
+@pytest.mark.docker
+def test_real_netty_stackless_probe_preserves_the_actual_input(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_STACKLESS_RUN")
+    if not selected:
+        pytest.skip("set a retained Netty run with stackless Java exceptions")
+    from fbv3.jvm.recovery import accepted_campaign
+    from fbv3.jvm.replay import artifacts, records
+    previous = Path(selected).resolve()
+    old, runtime, identity = accepted_campaign(previous)
+    item = next(row for row in records(old) if row["status"] == "not_reproduced" and all(
+        unclassified_exception((old / replay["path"]).read_text(errors="replace"), replay["exit_code"])
+        for replay in row["replays"]))
+    workspace = tmp_path / "shared"
+    campaign = workspace / "fuzz/jvm/1"
+    campaign.mkdir(parents=True)
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_sha256": identity,
+        "runtime_files": runtime["files"], "build_out": str(previous / "lg/jvm/out/address"),
+        "campaign": str(campaign), "source": str(previous / "source"), "memory_mb": 2048, "cpus": 1}
+    value = execute({"ws_root": str(workspace), "jvm": cfg}, artifacts(old)[item["input_sha256"]],
+                    120, measure_coverage=False)
+    assert value["fault"] is None and value["input_sha256"] == item["input_sha256"]
+    assert value["unclassified_exception"]["class"] == "io.netty.channel.StacklessClosedChannelException"
+    assert digest(campaign / "crashes" / ("crash-" + value["input_sha256"])) == value["input_sha256"]
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "runtime_sha256": identity, "probe": value})
 
 
 @pytest.mark.docker

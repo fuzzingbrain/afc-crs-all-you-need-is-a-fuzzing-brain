@@ -208,7 +208,7 @@ _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^()
 def unclassified_exception(output: str, exit_code: int) -> dict | None:
     """Retain a reported Jazzer exception without inventing a source signature."""
     from fbv3.fuzz.replay_status import failure_reason
-    if not exit_code or failure_reason(output, exit_code):
+    if type(exit_code) is not int or not exit_code or failure_reason(output, exit_code):
         return None
     headers = list(re.finditer(r"^== Java Exception:[ \t]*([^\r\n]*)", output, re.M))
     if not headers:

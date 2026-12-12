@@ -12,7 +12,7 @@ import uuid
 from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, fault_format, input_coverage, read_input, recipe_sources, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, fault_format, input_coverage, read_input, recipe_sources, save, unclassified_exception
 from fbv3.jvm.probe import execute, publish_input, response as probe_response
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
@@ -139,14 +139,18 @@ class Ledger:
         from fbv3.jvm.seeding import _read
         witness = json.loads(_read(self.root, saved, 4 * 1024 * 1024))
         output = _read(self.root, saved.parent / "execution.log", 32 * 1024 * 1024)
+        decoded = fault(output.decode(errors="replace"), cfg.get("recipe", {}).get("target_class", ""),
+                        format=fault_format(cfg.get("recipe", {})))
+        unknown = unclassified_exception(output.decode(errors="replace"), witness.get("exit_code")) if not decoded else None
         if (witness.get("runtime_sha256") != self.identity or witness.get("input_sha256") != identifier
                 or hashlib.sha256(output).hexdigest() != witness.get("log_sha256")
                 or type(witness.get("exit_code")) is not int or value.get("exit_code") != witness["exit_code"]
                 or value.get("coverage") != witness.get("coverage") or value.get("fault") != witness.get("fault")
-                or value.get("fault") != fault(output.decode(errors="replace"), cfg.get("recipe", {}).get("target_class", ""),
-                                              format=fault_format(cfg.get("recipe", {})))):
+                or value.get("fault") != decoded
+                or value.get("unclassified_exception") != witness.get("unclassified_exception")
+                or "unclassified_exception" in witness and witness["unclassified_exception"] != unknown):
             raise ValueError("retained JVM execution observation changed")
-        return value
+        return {**value, **({"unclassified_exception": unknown} if unknown else {})}
 
     def get(self, table, identifier):
         column = "hash" if table == "seeds" else "id"
@@ -170,6 +174,7 @@ class Ledger:
                     or digest(saved.parent / "execution.log") != witness["log_sha256"]
                     or digest(saved.parent / "coverage.xml") != witness["coverage"]["xml_sha256"]
                     or witness.get("branch_analysis_error") != value.get("branch_analysis_error")
+                    or witness.get("unclassified_exception") != value.get("unclassified_exception")
                     or witness["coverage"] != value["coverage"]
                     or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml", witness["coverage"].get("format", ""))):
                 raise ValueError("retained JVM guidance witness changed")
@@ -359,6 +364,8 @@ class Ledger:
                     "coverage": coverage, "fault": saved.get("fault"), "exit_code": saved["exit_code"]}
             if "branch_analysis_error" in saved:
                 body["branch_analysis_error"] = saved["branch_analysis_error"]
+            if "unclassified_exception" in saved:
+                body["unclassified_exception"] = saved["unclassified_exception"]
             db.execute("INSERT INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
             before = db.total_changes
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", [(f,) for f in sorted(features(coverage))])
@@ -477,7 +484,8 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             witness = execute(server.CTX, path, server._tool_timeout(180))
             measured, _ = ledger.measured(witness)
         else:
-            publish_input(server.CTX["jvm"], data, identifier, measured["fault"], measured["exit_code"])
+            publish_input(server.CTX["jvm"], data, identifier,
+                          measured["fault"] or measured.get("unclassified_exception"), measured["exit_code"])
         values = [measured]
     else:
         values = ledger.records("seeds", limit=4000)
@@ -501,6 +509,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
                         "total": len(all_records), "truncated": len(all_records) > 128}
         out.append({"sha256": item["sha256"], "size": item["size"], "input_path": server._to_container(ledger.input(item["sha256"])),
             "witness": item["witness"], "evidence": evidence,
+            **({"unclassified_exception": item["unclassified_exception"]} if item.get("unclassified_exception") else {}),
             **({"branch_analysis_error": item["branch_analysis_error"]} if "branch_analysis_error" in item else {}),
             **({"target_branches": branches} if branches is not None else {}),
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
@@ -593,9 +602,12 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         else:
             added = 0
             trial["measurement_reused"] = True
-            publish_input(ctx["jvm"], output_data, output_sha, measured["fault"], measured["exit_code"])
+            publish_input(ctx["jvm"], output_data, output_sha,
+                          measured["fault"] or measured.get("unclassified_exception"), measured["exit_code"])
         trial.update(output_sha256=measured["sha256"], witness=measured["witness"], new_features=added,
                      fault=measured["fault"], status="measured")
+        if measured.get("unclassified_exception"):
+            trial["unclassified_exception"] = measured["unclassified_exception"]
         context = ledger.get("contexts", mutator["context_id"])
         if "branch_goal" in context:
             trial["target_branch"] = mutation_observation(ledger, context, parent, measured["sha256"])

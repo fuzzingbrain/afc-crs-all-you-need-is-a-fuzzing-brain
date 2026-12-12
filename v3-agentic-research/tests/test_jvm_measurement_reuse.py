@@ -89,6 +89,30 @@ def test_reused_measurement_does_not_trust_a_changed_cached_fault(tmp_path):
         ledger.find_seed(seed["sha256"])
 
 
+def test_legacy_stackless_measurement_is_redecoded_and_preserved(tmp_path, monkeypatch):
+    ledger, seed = measured_ledger(tmp_path)
+    retained = ledger.root / "evidence" / seed["sha256"]
+    output = b"== Java Exception: library.StacklessException\n\tat library.Parser.parse(Unknown Source)\n"
+    (retained / "execution.log").write_bytes(output)
+    witness = json.loads((retained / "witness.json").read_text())
+    save(retained / "witness.json", {**witness, "exit_code": 77, "log_sha256": digest(retained / "execution.log")})
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps({**seed, "exit_code": 77}), seed["sha256"]))
+    result = ledger.find_seed(seed["sha256"])
+    assert result["fault"] is None and result["unclassified_exception"]["class"] == "library.StacklessException"
+    server = SimpleNamespace(CTX=ledger.ctx, _to_host=lambda value: ledger.workspace / value.removeprefix("/ws/"),
+        _to_container=lambda path: "/ws/" + path.relative_to(ledger.workspace).as_posix(), _tool_timeout=lambda value: value)
+    monkeypatch.setattr(guidance, "execute", lambda *args: pytest.fail("intact retained input was executed again"))
+    response = guidance.read_seed_cov(server, input_path=seed["witness"].rsplit("/", 1)[0] + "/input")
+    assert response["seeds"][0]["unclassified_exception"] == result["unclassified_exception"]
+    assert digest(Path(ledger.ctx["jvm"]["campaign"]) / "crashes" / ("crash-" + seed["sha256"])) == seed["sha256"]
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps({**result,
+            "unclassified_exception": {"class": "invented"}}), seed["sha256"]))
+    with pytest.raises(ValueError, match="witness changed"):
+        ledger.find_seed(seed["sha256"])
+
+
 @pytest.mark.parametrize("script_seconds,expected_probe_timeout", [(0.75, 14), (11.25, 3), (15.0, None)])
 def test_mutation_gives_measurement_the_actual_remaining_budget(tmp_path, monkeypatch, script_seconds, expected_probe_timeout):
     ledger, seed = measured_ledger(tmp_path)

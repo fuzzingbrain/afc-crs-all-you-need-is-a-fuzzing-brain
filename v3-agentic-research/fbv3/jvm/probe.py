@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from fbv3.files import atomic_bytes
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, recipe_sources, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, recipe_sources, save, unclassified_exception
 from fbv3.sandbox import docker
 
 
@@ -84,12 +84,15 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     atomic_bytes(root / "execution.log", output)
     from fbv3.jvm.evidence import fault_format
     finding = fault(output.decode(errors="replace"), recipe["target_class"], format=fault_format(recipe))
+    unclassified = unclassified_exception(output.decode(errors="replace"), result.returncode) if not finding else None
     from fbv3.jvm.poc_evidence import PROBE_FORMAT
     value = {"format": PROBE_FORMAT, "session_id": ctx.get("session_id", ""), "role": ctx.get("role", ""),
              "expected_signature": ctx.get("jvm_poc_signature", ""),
              "input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
              "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
              "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}
+    if unclassified:
+        value["unclassified_exception"] = unclassified
     if not measure_coverage:
         value["coverage_status"] = "not_requested"
     from fbv3.jvm.detectors import observe
@@ -97,7 +100,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     if finding and finding.get("property_id"):
         from fbv3.jvm.properties import binding
         value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
-    publish_input(cfg, data, identity, finding, result.returncode)
+    publish_input(cfg, data, identity, finding or unclassified, result.returncode)
     if measure_coverage and (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov, tools_path, manifest = None, None, None
