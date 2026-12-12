@@ -636,6 +636,9 @@ Jazzer security signals come first, followed by JVM heap/stack exhaustion and
 then ordinary unchecked exceptions. The
 [real queue replay](data/jvm-triage-priority-20261212.json) records this ordering;
 the production, security and upstream checks still decide reportability.
+The [retained Commons Compress queue](data/jvm-resource-priority-20261212.json)
+moves its two stable heap-exhaustion groups from positions 10 and 14 to 1 and 2,
+with the same 16 findings and unchanged review evidence.
 For a Jazzer path-traversal finding, `production_oracle` can verify an actual
 file created outside the application's permitted output directory. Its content
 hash, original input, fault identity and fresh execution are checked; independent

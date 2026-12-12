@@ -1,0 +1,369 @@
+{
+  "format": "fbv3-jvm-resource-priority-acceptance-v1",
+  "classification": "read-only ordering control of real saved blind-run findings; no new discovery or reportability claim",
+  "frozen_revision": "deec1ef",
+  "wheel_sha256": "f587bf298340e651763b3e548c670309fea26cebafb2cb3081e1fc27616b8b09",
+  "artifacts": {
+    "before": {
+      "path": "runs/jvm-controls/jvm-resource-priority-v1/before.json",
+      "sha256": "33a5ba0cd9aada54a00aede484a96a118062e49e756390ab64b3ceeff8d82dc3"
+    },
+    "after": {
+      "path": "runs/jvm-controls/jvm-resource-priority-v1/after.json",
+      "sha256": "9daa65fc3cc37e774bfb122afb654e1d059fbfc44a26b43e5a56d2799f1b223a"
+    }
+  },
+  "unchanged": {
+    "source": {
+      "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+      "source_dirty": false,
+      "source_repository": "apache/commons-compress",
+      "source_repository_url": "https://github.com/apache/commons-compress.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+      "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "result_sha256": "b0f31358d60c2718ca5198c15ebd1bb280c664cea02334491c5b91e0dc2ef408",
+    "crashes_sha256": "f8b71409fb39debe3f6b89f352a5ccb52a722973478cdf45d15b5c3760210a22",
+    "triages_sha256": "8108d30803c661a67975a2ad93d2979ee256ff03b6824b96873815ea63c55b0c"
+  },
+  "groups": 16,
+  "resource_group_ranks": {
+    "jvm-049cc28dff2dd11a": {
+      "before": 10,
+      "after": 1
+    },
+    "jvm-47c9ffe546f76167": {
+      "before": 14,
+      "after": 2
+    }
+  },
+  "before": [
+    {
+      "id": "jvm-bad4a6ffdebc418b",
+      "crash_class": "java.lang.NegativeArraySizeException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-15d5c2aceb57b807",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-ec73e3fe419da49c",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-926caadb2e010671",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-f9ab9bd88b07b02c",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-8d9ed9296ff0b395",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-e02d04e37f58db96",
+      "crash_class": "java.lang.NegativeArraySizeException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-af71007c74a8f6c2",
+      "crash_class": "java.lang.StringIndexOutOfBoundsException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-c7770ab6fd7e549f",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-049cc28dff2dd11a",
+      "crash_class": "java.lang.OutOfMemoryError",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-1c10c74de0b2f803",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-0b1255ee08603d4a",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-6a2d44d42ee8426c",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-47c9ffe546f76167",
+      "crash_class": "java.lang.OutOfMemoryError",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-bb89298c8f77ee60",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-c63397f70c4bf1e8",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    }
+  ],
+  "after": [
+    {
+      "id": "jvm-049cc28dff2dd11a",
+      "crash_class": "java.lang.OutOfMemoryError",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-47c9ffe546f76167",
+      "crash_class": "java.lang.OutOfMemoryError",
+      "priority": [
+        1,
+        2,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-bad4a6ffdebc418b",
+      "crash_class": "java.lang.NegativeArraySizeException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-15d5c2aceb57b807",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-ec73e3fe419da49c",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-926caadb2e010671",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-f9ab9bd88b07b02c",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-8d9ed9296ff0b395",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-e02d04e37f58db96",
+      "crash_class": "java.lang.NegativeArraySizeException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-af71007c74a8f6c2",
+      "crash_class": "java.lang.StringIndexOutOfBoundsException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-c7770ab6fd7e549f",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-1c10c74de0b2f803",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-0b1255ee08603d4a",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-6a2d44d42ee8426c",
+      "crash_class": "java.lang.NullPointerException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-bb89298c8f77ee60",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    },
+    {
+      "id": "jvm-c63397f70c4bf1e8",
+      "crash_class": "java.lang.NumberFormatException",
+      "priority": [
+        1,
+        3,
+        1
+      ],
+      "inputs": 1
+    }
+  ]
+}
