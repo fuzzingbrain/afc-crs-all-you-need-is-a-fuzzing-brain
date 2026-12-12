@@ -1,0 +1,434 @@
+{
+  "format": "fbv3-jvm-semantic-property-control-v1",
+  "evaluation": "Supplied real CVE-2021-23899 input on unchanged releases; not blind discovery.",
+  "repository": "https://github.com/OWASP/json-sanitizer.git",
+  "advisory": "https://osv.dev/vulnerability/CVE-2021-23899",
+  "source_fix": "https://github.com/OWASP/json-sanitizer/commit/89d91f328bd3eb46bee6b8ee78a5fce1e3a11c18",
+  "public_regression_tests": "https://github.com/OWASP/json-sanitizer/commit/a37f594f7378a1c76b3283e0dab9e1ab1dc0247e",
+  "code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "8b96ae7da496a6fb07390252ac7734a64674b6050ba5cafa485e6810178e2108",
+    "code_revision": "82230d7630baa56d582ec11621ac119f6b0d2bf3",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+  "property_api": {
+    "format": "fbv3-jvm-property-api-v1",
+    "properties": [
+      {
+        "id": "html_script_embedding",
+        "description": "Public sanitizer output cannot contain a case-insensitive HTML script end tag",
+        "citations": [
+          "json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:50-70"
+        ],
+        "check": {
+          "kind": "forbidden_bytes",
+          "value_base64": "PC9zY3JpcHQ=",
+          "ascii_case_insensitive": true
+        }
+      }
+    ],
+    "implementation_sha256": "5d5f46cfd918788e6458b2cb5a24df0123a9ffc0f2be282d74952ff158e8215a",
+    "source_sha256": "b2bc6bcffff692385b29c9e5be3ae42b04a9fc3a744ae79983d3841bd1832dee",
+    "files": {
+      "PropertyChecks.java": "b2bc6bcffff692385b29c9e5be3ae42b04a9fc3a744ae79983d3841bd1832dee",
+      "fbv3/api/PropertyChecks$1.class": "55be959ac0ac7da8b6afa606258194610d550d53af4e4ee5290f78c14e6153eb",
+      "fbv3/api/PropertyChecks$Rule.class": "a5d518ce495f755aa2a948f5140ae65727056a1a40ba65469663d11c7e0ce24f",
+      "fbv3/api/PropertyChecks$Violation.class": "102d4cadddd7ebd2672644d16f66f94ca74f58e47db20ff67032106aa2d5a4ca",
+      "fbv3/api/PropertyChecks.class": "194f8fcaa3a70119ebdb22a0d610c2204c1eae29ee939046b0fb211ca5ee37fc"
+    }
+  },
+  "controls": [
+    {
+      "version": "1.2.1",
+      "source": {
+        "source_commit": "b3ebd8beb0f56d06e9ccd30f0eda605e243b5359",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "d48b5a1ae5578f73e0795ca6805d8ed1e08a15f68ece6cd9e0adc74595835034",
+        "source_portable_content_sha256": "057a347cd6dc90123526a199b571f42f1ad65e29f7085c34037aad346d7558ad",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 25,
+          "total": 28
+        },
+        "LINE": {
+          "covered": 412,
+          "total": 458
+        },
+        "BRANCH": {
+          "covered": 404,
+          "total": 480
+        },
+        "INSTRUCTION": {
+          "covered": 1976,
+          "total": 2213
+        }
+      },
+      "findings": [
+        {
+          "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+          "stable_replay": true,
+          "fault": {
+            "class": "jvm-property:html_script_embedding",
+            "frames": [
+              [
+                "fbv3.api.PropertyChecks.check",
+                "PropertyChecks.java",
+                37
+              ],
+              [
+                "fbv3.api.PropertyChecks.check",
+                "PropertyChecks.java",
+                33
+              ]
+            ],
+            "source_frames": [
+              [
+                "fbv3.api.PropertyChecks.check",
+                "PropertyChecks.java",
+                37
+              ],
+              [
+                "fbv3.api.PropertyChecks.check",
+                "PropertyChecks.java",
+                33
+              ]
+            ],
+            "signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java",
+            "property_id": "html_script_embedding",
+            "exception_class": "fbv3.api.PropertyChecks$Violation",
+            "signature_short": "4a48c0d63b126a3c"
+          }
+        }
+      ],
+      "ordinary_java": [
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/ordinary-1.2.1-0",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "property_output",
+            "path": "result.bin",
+            "property_id": "html_script_embedding",
+            "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+            "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+            "matched": true,
+            "requires_source_review": true,
+            "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "size": 12,
+            "sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "property_check": {
+              "ascii_case_insensitive": true,
+              "kind": "forbidden_bytes",
+              "value_base64": "PC9zY3JpcHQ="
+            },
+            "property_violated": true
+          }
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/ordinary-1.2.1-1",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "property_output",
+            "path": "result.bin",
+            "property_id": "html_script_embedding",
+            "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+            "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+            "matched": true,
+            "requires_source_review": true,
+            "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "size": 12,
+            "sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "property_check": {
+              "ascii_case_insensitive": true,
+              "kind": "forbidden_bytes",
+              "value_base64": "PC9zY3JpcHQ="
+            },
+            "property_violated": true
+          }
+        }
+      ],
+      "archive": {
+        "path": "runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/semantic-1.2.1.tar.gz",
+        "sha256": "965e0ac0b1217970e1e35de4c2be8c37f6b024d87b794a616ed5e4b9ffaa6066",
+        "verification": {
+          "ok": true,
+          "run_id": "c8ea2a5f236f47e7910fd4e512d00511",
+          "files": 111
+        }
+      }
+    },
+    {
+      "version": "1.2.2",
+      "source": {
+        "source_commit": "c999c7f93096f927273c87bf439d7a992e3a39dc",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "bc086648f95b7b4d8f1636c7974588f446eca8965a85e5084f1b813b878914b9",
+        "source_portable_content_sha256": "9d8ce5e0f7be662beea61275a84bf4b1541ea009bf66b3f04dfb3c5da7a31dea",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 30,
+          "total": 33
+        },
+        "LINE": {
+          "covered": 516,
+          "total": 552
+        },
+        "BRANCH": {
+          "covered": 470,
+          "total": 535
+        },
+        "INSTRUCTION": {
+          "covered": 2427,
+          "total": 2639
+        }
+      },
+      "findings": [],
+      "ordinary_java": [
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/ordinary-1.2.2-0",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "property_output",
+            "path": "result.bin",
+            "property_id": "html_script_embedding",
+            "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+            "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+            "matched": false,
+            "requires_source_review": true,
+            "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "size": 17,
+            "sha256": "f35dbf9f0ab2a0a4746129bed604f0c653996c4ec2602d750936293b2f68f655",
+            "property_check": {
+              "ascii_case_insensitive": true,
+              "kind": "forbidden_bytes",
+              "value_base64": "PC9zY3JpcHQ="
+            },
+            "property_violated": false,
+            "reason": "ordinary API output does not match the bound property violation"
+          }
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/ordinary-1.2.2-1",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "property_output",
+            "path": "result.bin",
+            "property_id": "html_script_embedding",
+            "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+            "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+            "matched": false,
+            "requires_source_review": true,
+            "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+            "size": 17,
+            "sha256": "f35dbf9f0ab2a0a4746129bed604f0c653996c4ec2602d750936293b2f68f655",
+            "property_check": {
+              "ascii_case_insensitive": true,
+              "kind": "forbidden_bytes",
+              "value_base64": "PC9zY3JpcHQ="
+            },
+            "property_violated": false,
+            "reason": "ordinary API output does not match the bound property violation"
+          }
+        }
+      ],
+      "archive": {
+        "path": "runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/semantic-1.2.2.tar.gz",
+        "sha256": "fa8bd660b3b012910868391a22b67591e34147d184f444b23312ae2353586b78",
+        "verification": {
+          "ok": true,
+          "run_id": "7aacb75c6c8842c4bcb84459095cef17",
+          "files": 62
+        }
+      }
+    }
+  ],
+  "continued": {
+    "code": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "8b96ae7da496a6fb07390252ac7734a64674b6050ba5cafa485e6810178e2108",
+      "code_revision": "82230d7630baa56d582ec11621ac119f6b0d2bf3",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "findings": [
+      {
+        "input": "shared/fuzz/jvm/1/crashes/crash-7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+        "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+        "stable_replay": true,
+        "replays": [
+          {
+            "path": "replay-7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae-0.log",
+            "sha256": "08967122a78cae75860b69b98a5abe18136367109b49931808751d5a6cda17b2",
+            "exit_code": 77
+          },
+          {
+            "path": "replay-7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae-1.log",
+            "sha256": "5ea8680150db115ef2788e252743f6392d4e8972e6294e60108ae4cc3b4455bb",
+            "exit_code": 77
+          }
+        ],
+        "fault": {
+          "class": "jvm-property:html_script_embedding",
+          "frames": [
+            [
+              "fbv3.api.PropertyChecks.check",
+              "PropertyChecks.java",
+              37
+            ],
+            [
+              "fbv3.api.PropertyChecks.check",
+              "PropertyChecks.java",
+              33
+            ]
+          ],
+          "source_frames": [
+            [
+              "fbv3.api.PropertyChecks.check",
+              "PropertyChecks.java",
+              37
+            ],
+            [
+              "fbv3.api.PropertyChecks.check",
+              "PropertyChecks.java",
+              33
+            ]
+          ],
+          "signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java",
+          "property_id": "html_script_embedding",
+          "exception_class": "fbv3.api.PropertyChecks$Violation",
+          "signature_short": "4a48c0d63b126a3c"
+        },
+        "status": "needs_review",
+        "reportable": false,
+        "blockers": [
+          "independent production reproduction",
+          "security impact",
+          "upstream status"
+        ]
+      }
+    ]
+  },
+  "exported_production": {
+    "archive": "runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/semantic-production.tar.gz",
+    "sha256": "902bcf31c463b71f190123649dec01eeb9174e89aaca3b40199fc10ca716b8e0",
+    "verification": {
+      "ok": true,
+      "run_id": "c8ea2a5f236f47e7910fd4e512d00511",
+      "files": 121
+    },
+    "result": {
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/exported-production",
+      "production_oracle": {
+        "format": "fbv3-production-oracle-v1",
+        "kind": "property_output",
+        "path": "result.bin",
+        "property_id": "html_script_embedding",
+        "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+        "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+        "matched": true,
+        "requires_source_review": true,
+        "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+        "size": 12,
+        "sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+        "property_check": {
+          "ascii_case_insensitive": true,
+          "kind": "forbidden_bytes",
+          "value_base64": "PC9zY3JpcHQ="
+        },
+        "property_violated": true
+      }
+    }
+  },
+  "acceptance": {
+    "test": "tests/test_jvm_semantic_integration.py::test_real_json_sanitizer_property_replays_and_fixed_output_satisfies_contract",
+    "log": "runs/jvm-controls/semantic-82230d7-real.log",
+    "passed": 1,
+    "seconds": 113.43,
+    "archive": "runs/acceptance-evidence/test_real_json_sanitizer_property_replays_and_fixed_output_satisfies_contract-9e76ce9773ca.tar.gz",
+    "sha256": "ded0e7ee4b3894ce11bb9d0f9a57aa14f3d8d7ab178f3dfbd645a26bef0ebd5e"
+  },
+  "ordinary_tests": {
+    "log": "runs/jvm-controls/unit-regression-semantic-82230d7.log",
+    "passed": 1819,
+    "skipped": 27,
+    "deselected": 93,
+    "seconds": 235.83
+  },
+  "retained_test_environment_failure": {
+    "log": "runs/jvm-controls/unit-regression-semantic-v1.log",
+    "ordinary_passed": 1819,
+    "optional_browser_failed": 4,
+    "reason": "The installed Playwright package has no Chromium headless-shell executable; the command had overridden the repository default marker selection."
+  }
+}

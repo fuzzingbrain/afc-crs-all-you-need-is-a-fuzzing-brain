@@ -169,8 +169,10 @@ Compile the harness with `$FBV3_PROPERTY_CLASSPATH` and call
 FBv3 pins the generated checker and contract, then independently reviews the
 source citation and input-to-output path. Production reproduction writes the
 ordinary API result to a file and uses a `property_output` oracle; the verifier
-checks its hash and the original predicate. See the
-[unchanged json-sanitizer defect/fix control](../tests/test_jvm_semantic_integration.py).
+checks its hash and the original predicate. The
+[json-sanitizer control](data/jvm-semantic-properties-20261212.json)
+reproduces CVE-2021-23899 in unchanged 1.2.1, checks 1.2.2, then verifies
+continuation and an exported ordinary-Java replay.
 
 `{runtime}` expands to the retained runtime directory. Each initialized execution
 gets a fresh temporary working directory. Missing build tools, services, credentials
