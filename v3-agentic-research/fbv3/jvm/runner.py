@@ -953,7 +953,8 @@ class Campaign:
                     seeded = self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
                         ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
                         "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
-                        "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
+                        "The frozen project is /src/" + self.task.project + ". Harness /ws/harness/" +
+                        recipe["harness_path"] + ":\n" + recipe["harness_code"],
                         ("exec", "create_seed", "jvm_probe", "inspect_jvm_class", "submit_report", *guidance_tools), "seeds",
                         deadline=min(deadline, time.monotonic() + max(30, min(180, (deadline - time.monotonic()) * .4))))
                     self.exploration["seed_session_completed"] = True
@@ -1009,7 +1010,8 @@ class Campaign:
                     + json.dumps(history) + ". Read the full snapshot when a related hypothesis matters. "
                     "Avoid submitting the same root cause again only because it is reachable through a different caller. "
                     "A distinct root cause or new measured consequence still deserves its own hypothesis; cite the related ID "
-                    "and explain the difference. Recheck earlier conclusions when new evidence contradicts them. Harness:\n" + recipe["harness_code"])
+                    "and explain the difference. Recheck earlier conclusions when new evidence contradicts them. Harness /ws/harness/" +
+                    recipe["harness_path"] + ":\n" + recipe["harness_code"])
                 try:
                     out = self.session("finder", prompt, ("exec", "create_seed", "jvm_probe", "inspect_jvm_class", "submit_vh", "submit_jvm_assessment", *guidance_tools),
                                        method["name"], ctx={"function": function}, deadline=deadline,
@@ -1126,7 +1128,7 @@ class Campaign:
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
             ". Requested targets: " + json.dumps(requested) + ". Measured processing chain: " + json.dumps(chain) +
             ". Frontier: " + json.dumps(frontier[:100]) +
-            "\nHarness:\n" + recipe["harness_code"],
+            "\nHarness /ws/harness/" + recipe["harness_path"] + ":\n" + recipe["harness_code"],
             ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
