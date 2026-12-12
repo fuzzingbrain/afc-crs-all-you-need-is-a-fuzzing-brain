@@ -1,0 +1,44 @@
+{
+  "format": "fbv3-jvm-hypothesis-recovery-control-v1",
+  "evaluation": "Recover an original tool-accepted lead after a private database copy is rolled back to the pre-ingestion boundary. Existing verification remains intact and repeated recovery is idempotent.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "fb3288d9e9cde81c44d3d298562dcb1d16b7e3ebb6f2250a194f9272148f4244",
+    "code_revision": "bf31f553cd28d7d2d0cbaf12382c9b784e526b7e",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source_run": "runs/jvm-commons-compress-qwen-120-v2",
+  "control": {
+    "path": "runs/jvm-controls/commons-hypothesis-recovery-v1/test_real_commons_compress_sub0/control.json",
+    "sha256": "ddfbc32ccd22353007237faadd033e9fb88c79a6a5dc9842f42cd3fdc6829169"
+  },
+  "runtime_sha256": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+  "source_file": "src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java",
+  "source_file_sha256": "bd3cd7d9ed07de16633042bbb202f60148b1560f20f6d3f843374349b9488d8c",
+  "original_vh_id": "ad53c8fd9a2f",
+  "original_status": "poc_generated",
+  "recovered": {
+    "session_id": "e2b2522806004db1aeb2c5340ac25427",
+    "local_id": "09e433c8a603",
+    "vh_id": "112392dd4e63",
+    "created": true,
+    "context_sha256": "9c31087c2d41fe2324d496d15df0c824431ac6fbf5404a492269599549a1602b",
+    "submissions_sha256": "92e3f1b91fa6598e406e50cc15d49ad40874aaf97a563fab40f8a4d48cadd26b"
+  },
+  "recovered_status": "pending_verify",
+  "idempotent": true,
+  "scope": "Replay of an original accepted Commons Compress lead; checkpoint deletion occurs only in a private database copy.",
+  "validation": {
+    "related_regressions": "222 passed, 4 deselected in 25.33s",
+    "original_commons_compress": "1 passed, 9 deselected in 0.49s"
+  },
+  "limitation": "Recovery preserves unverified work; it does not independently establish a vulnerability or make a finding reportable."
+}

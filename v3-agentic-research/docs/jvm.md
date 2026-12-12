@@ -514,3 +514,10 @@ orchestrator could update its analysis checkpoint. The
 restores one completed assessment after checking its run, runtime, method, and
 citations against the unchanged source. Repeating recovery does not count it
 twice, and the interrupted scan remains visibly incomplete.
+Finder hypotheses that reached the tool's submission log before the database
+checkpoint are recovered as unverified work. Their session/local identities and
+database rows commit together, so a repeated recovery keeps the existing
+verification state. A truncated final JSONL record does not discard earlier
+complete submissions. The [Commons Compress recovery control](data/jvm-hypothesis-recovery-20261212.json)
+checks this boundary using the original accepted hypothesis and a private copy
+of its run database.
