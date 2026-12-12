@@ -115,6 +115,12 @@ Analysis visits the selected API and its measured required processing steps befo
 configuration helpers. With context guidance enabled, those processing steps also
 seed the compiled call-path ordering. `results/jvm-analysis-queue.json` records
 the execution proof, source-selected order, coverage, and compiled-path priority.
+The [Netty scheduling control](data/jvm-processing-priority-20261212.json)
+checks all 16,165 methods and brings the actual decoder and aggregator into the
+first seven analyses and the first 100 coverage-frontier locations.
+The earlier [Qwen processing-chain run](data/qwen-netty-processing-20261212.json)
+covered all ten selected methods but still missed the known framing defect;
+its stable documented exception was correctly retained as a harness issue.
 Later function analyses receive related saved hypotheses and their verification
 status. The full `/ws/state/jvm-hypotheses.json` snapshot retains failed PoCs;
 distinct root causes and new measured consequences remain independently reportable.

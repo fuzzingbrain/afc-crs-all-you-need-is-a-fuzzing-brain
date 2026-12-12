@@ -124,5 +124,12 @@
       "run_id": "008e8dc9ed584ad090cad1b4cc1efdd4",
       "files": 365
     }
+  },
+  "processing_chain": {
+    "path": "runs/jvm-netty-http-qwen-f4dd3ec/results/jvm/processing-chain.json",
+    "sha256": "7e0c7ccea3321ab1f8655fdc4a77191064c733318ffbb0c4ed34bd8130b7c337",
+    "complete": true,
+    "checks": 10,
+    "covered": 10
   }
 }
