@@ -386,6 +386,9 @@ The graph is bound to the retained runtime; dynamic reachability still requires
 an execution witness. `queue_condition` retains recursive caller/callee work
 across continuation. Its worker remeasures accepted mutations against the
 original context; Java line transitions remain explicitly unproven conditions.
+Condition sessions require at least 40 seconds of their assigned window before
+taking a queue lease, and recheck that minimum after waiting for a model slot.
+Short remaining windows leave the task pending for continuation.
 An assigned session's explicit-input `read_seed_cov` also records the original
 exact bytecode edge. Once that edge changes from untaken to taken, undispatched
 tasks for the same root are retired while accepted and active work remain.

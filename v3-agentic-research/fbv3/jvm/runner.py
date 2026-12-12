@@ -30,6 +30,7 @@ from fbv3.store import Store
 
 log = logging.getLogger(__name__)
 MIN_FINDER_SECONDS = 40
+MIN_CONDITION_SECONDS = 40
 MAX_CONSECUTIVE_FINDER_FAILURES = 3
 
 
@@ -1184,7 +1185,7 @@ class Campaign:
 
     def condition_turn(self, ledger, deadline):
         from fbv3.directed.conditions import ConditionQueue, task_prompt
-        if time.monotonic() >= deadline - 15 or self.pool.stopped.is_set():
+        if time.monotonic() >= deadline - MIN_CONDITION_SECONDS or self.pool.stopped.is_set():
             return False
         queue = ConditionQueue(ledger.path, ledger.identity).initialize()
         item = queue.claim(min(self.task.directed.breaker_slice_s, deadline - time.monotonic()) + 30)
@@ -1196,7 +1197,8 @@ class Campaign:
                  "guidance_status", "submit_report", *prompts.CONDITION_TOOLS), "condition/" + item["id"][:12],
                 ctx={"condition_task_id": item["id"], "condition_kind": item["kind"],
                      "condition_lease_token": item["lease_token"]},
-                deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s), min_runtime=15)
+                deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s),
+                min_runtime=MIN_CONDITION_SECONDS)
             queue.release(item["id"], item["lease_token"], "condition session ended without the required submission")
             self.store.emit("condition_work", lg="jvm", task=item["id"], state=queue.get(item["id"])["state"])
         except BaseException as exc:
