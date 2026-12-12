@@ -1,0 +1,2129 @@
+{
+  "format": "fbv3-jvm-utf8-toolchain-v1",
+  "evaluation": "Versioned UTF-8 defaults, tested on unchanged real projects. Existing image IDs and saved source mappings remain reproducible. These are supplied compatibility and known-defect controls, not blind discovery.",
+  "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+  "images": {
+    "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8": {
+      "id": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "bytes": 831254294,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8-jdk8": {
+      "id": "sha256:36b98d913419a6c99652232d5be436540945afd44bf4e4952fe3578d18ecb55c",
+      "bytes": 1042274040,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8-jdk11": {
+      "id": "sha256:74e9eae23267636a59da193854d9d76186d6029ed0bcaeb9c52e41fbe9c8d625",
+      "bytes": 1260943768,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8-jdk17": {
+      "id": "sha256:b7bd2e16ac21c29533a6d75451778f0a2d98d0d8fd438cf69c352a01292cbe07",
+      "bytes": 1262855358,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8-jdk25": {
+      "id": "sha256:193a1c83031ce0f1350e4345735f1113b22e013f3dcffb9b0a5bb3358e3abca5",
+      "bytes": 1190130073,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-java-builder:jdk21-v3": {
+      "id": "sha256:5768f5eac560ff2b3f85de60675d0a4c352bc38ca7b83a11b3f433559106c347",
+      "bytes": 1553199482,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3": {
+      "id": "sha256:e7b29e73bcfe5f69c36224dc8abbcc062b73f80da17fe7a85a7bedd82cc1c40e",
+      "bytes": 2616370439,
+      "locale": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8"
+      ]
+    },
+    "fbv3-toolbox:local": {
+      "id": "sha256:0ca8277f9b70d3b537a9e3df40f43c8bf3a7a7f3f2d177eef9558e9d229b53e7",
+      "bytes": 2018583152,
+      "locale": []
+    }
+  },
+  "toolbox_source_revision": "0102c2104fb91302970a08e9581d389c3d1b339f",
+  "installed_package": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "2036fc4087c544f2cbb63f8c40e0300ab0d4732da5542e573f3e4c94c891930e",
+    "python": "3.11.2",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.7",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "jdk_controls": [
+    {
+      "jdk": 8,
+      "controls": [
+        {
+          "version": "old",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/old",
+          "status": "completed",
+          "source": {
+            "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+            "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:36b98d913419a6c99652232d5be436540945afd44bf4e4952fe3578d18ecb55c",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 15,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 133,
+              "total": 558
+            },
+            "BRANCH": {
+              "covered": 95,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 759,
+              "total": 2728
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 25,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 445,
+              "total": 558
+            },
+            "BRANCH": {
+              "covered": 384,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 2127,
+              "total": 2728
+            }
+          },
+          "findings": [
+            {
+              "input_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            },
+            {
+              "input_sha256": "67f108e38e708a22e1ffc364d2bfc3656f44201ecffcd2d996af4a2283ee74cb",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            }
+          ],
+          "classfile_major": 52
+        },
+        {
+          "version": "fixed",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/fixed",
+          "status": "completed",
+          "source": {
+            "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+            "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:36b98d913419a6c99652232d5be436540945afd44bf4e4952fe3578d18ecb55c",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 16,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 146,
+              "total": 603
+            },
+            "BRANCH": {
+              "covered": 103,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 808,
+              "total": 2894
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 30,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 493,
+              "total": 603
+            },
+            "BRANCH": {
+              "covered": 412,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 2312,
+              "total": 2894
+            }
+          },
+          "findings": [],
+          "classfile_major": 52
+        }
+      ],
+      "starting_corpus_coverage_matches_original_images": true,
+      "original_acceptance_archive_sha256": "8aa868e4db1c8cd6a43efeca033bc0b5a3d880e4af0b6e6c11b0dc128225b50a",
+      "coverage_comparison_note": "Compare the identical supplied starting corpus; subsequent one-second fuzzing is stochastic.",
+      "ordinary_replays": {
+        "production-fixed-0": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/production-fixed-0"
+        },
+        "production-fixed-1": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/production-fixed-1"
+        },
+        "production-old-0": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/production-old-0"
+        },
+        "production-old-1": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/production-old-1"
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c0/old.tar.gz",
+        "sha256": "4844e316dbf76b6505a88ae59db2d5d0b339b7e04ea2ed37a0cc8c508f95416b",
+        "bytes": 538171,
+        "verification": {
+          "ok": true,
+          "run_id": "1efe7c66776840e1962d5138ce6422bb",
+          "files": 98
+        }
+      }
+    },
+    {
+      "jdk": 11,
+      "controls": [
+        {
+          "version": "old",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/old",
+          "status": "completed",
+          "source": {
+            "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+            "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:74e9eae23267636a59da193854d9d76186d6029ed0bcaeb9c52e41fbe9c8d625",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 15,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 134,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 95,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 758,
+              "total": 2707
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 27,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 440,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 376,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 2075,
+              "total": 2707
+            }
+          },
+          "findings": [
+            {
+              "input_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            },
+            {
+              "input_sha256": "261e197168545c235a4b854a225a5a8c4d0d518e39a86ec15e8d84c3093fc7a4",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            }
+          ],
+          "classfile_major": 55
+        },
+        {
+          "version": "fixed",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/fixed",
+          "status": "completed",
+          "source": {
+            "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+            "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:74e9eae23267636a59da193854d9d76186d6029ed0bcaeb9c52e41fbe9c8d625",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 16,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 147,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 103,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 807,
+              "total": 2873
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 30,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 506,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 413,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 2382,
+              "total": 2873
+            }
+          },
+          "findings": [],
+          "classfile_major": 55
+        }
+      ],
+      "starting_corpus_coverage_matches_original_images": true,
+      "original_acceptance_archive_sha256": "b09739369a157a358267c10eca84c1f9208bb381afbc5b0c4456a4c275168fb2",
+      "coverage_comparison_note": "Compare the identical supplied starting corpus; subsequent one-second fuzzing is stochastic.",
+      "ordinary_replays": {
+        "production-fixed-0": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/production-fixed-0"
+        },
+        "production-fixed-1": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/production-fixed-1"
+        },
+        "production-old-0": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/production-old-0"
+        },
+        "production-old-1": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/production-old-1"
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c1/old.tar.gz",
+        "sha256": "1e7078c166880a1bbc170ee6adba73bd9e65e46b140bdaf7e7dbf615f1ac7b8e",
+        "bytes": 537782,
+        "verification": {
+          "ok": true,
+          "run_id": "f5886148c2b54bb9927dfbed303c69f1",
+          "files": 98
+        }
+      }
+    },
+    {
+      "jdk": 17,
+      "controls": [
+        {
+          "version": "old",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/old",
+          "status": "completed",
+          "source": {
+            "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+            "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:b7bd2e16ac21c29533a6d75451778f0a2d98d0d8fd438cf69c352a01292cbe07",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 15,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 134,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 95,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 725,
+              "total": 2674
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 30,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 446,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 373,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 2101,
+              "total": 2674
+            }
+          },
+          "findings": [
+            {
+              "input_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            },
+            {
+              "input_sha256": "7ead5e4e571b975f183b63e945b4943295e2930a2215afc2b68801a25d5fd493",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            }
+          ],
+          "classfile_major": 61
+        },
+        {
+          "version": "fixed",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/fixed",
+          "status": "completed",
+          "source": {
+            "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+            "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:b7bd2e16ac21c29533a6d75451778f0a2d98d0d8fd438cf69c352a01292cbe07",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 16,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 147,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 103,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 774,
+              "total": 2840
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 30,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 496,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 409,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 2297,
+              "total": 2840
+            }
+          },
+          "findings": [],
+          "classfile_major": 61
+        }
+      ],
+      "starting_corpus_coverage_matches_original_images": true,
+      "original_acceptance_archive_sha256": "6fce8d430fc8bf234823e1444d4cbda1997d07467e767bb04790ea101073c3c1",
+      "coverage_comparison_note": "Compare the identical supplied starting corpus; subsequent one-second fuzzing is stochastic.",
+      "ordinary_replays": {
+        "production-fixed-0": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/production-fixed-0"
+        },
+        "production-fixed-1": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/production-fixed-1"
+        },
+        "production-old-0": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/production-old-0"
+        },
+        "production-old-1": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/production-old-1"
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c2/old.tar.gz",
+        "sha256": "e54f9bd2ff4436ed8a98b712db51e1695ec7b06a320591ee980276f9090999e6",
+        "bytes": 538126,
+        "verification": {
+          "ok": true,
+          "run_id": "af405c3de9e84e25bac6b7a2bda2055d",
+          "files": 98
+        }
+      }
+    },
+    {
+      "jdk": 21,
+      "controls": [
+        {
+          "version": "old",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/old",
+          "status": "completed",
+          "source": {
+            "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+            "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 15,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 134,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 95,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 717,
+              "total": 2666
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 28,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 468,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 390,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 2169,
+              "total": 2666
+            }
+          },
+          "findings": [
+            {
+              "input_sha256": "b051f2981f320fa7c2fc369eda0862769b0f7ce138bdc3cc04d389e287568a74",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            },
+            {
+              "input_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            }
+          ],
+          "classfile_major": 65
+        },
+        {
+          "version": "fixed",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/fixed",
+          "status": "completed",
+          "source": {
+            "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+            "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 16,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 147,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 103,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 766,
+              "total": 2832
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 30,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 469,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 382,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 2156,
+              "total": 2832
+            }
+          },
+          "findings": [],
+          "classfile_major": 65
+        }
+      ],
+      "starting_corpus_coverage_matches_original_images": true,
+      "original_acceptance_archive_sha256": "48228c2239448402bd18c9a08ddb7f0ab1e8079526f74b872b1d10993000051c",
+      "coverage_comparison_note": "Compare the identical supplied starting corpus; subsequent one-second fuzzing is stochastic.",
+      "ordinary_replays": {
+        "production-fixed-0": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/production-fixed-0"
+        },
+        "production-fixed-1": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/production-fixed-1"
+        },
+        "production-old-0": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/production-old-0"
+        },
+        "production-old-1": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/production-old-1"
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c3/old.tar.gz",
+        "sha256": "31d03a3942c4885ff21d1d07889dac1b3e452a59878814574aba560ce23cd75e",
+        "bytes": 540301,
+        "verification": {
+          "ok": true,
+          "run_id": "98399a5ed2b5461eaed16506250c603d",
+          "files": 96
+        }
+      }
+    },
+    {
+      "jdk": 25,
+      "controls": [
+        {
+          "version": "old",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/old",
+          "status": "completed",
+          "source": {
+            "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+            "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:193a1c83031ce0f1350e4345735f1113b22e013f3dcffb9b0a5bb3358e3abca5",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 15,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 134,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 95,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 717,
+              "total": 2666
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 25,
+              "total": 34
+            },
+            "LINE": {
+              "covered": 413,
+              "total": 559
+            },
+            "BRANCH": {
+              "covered": 346,
+              "total": 541
+            },
+            "INSTRUCTION": {
+              "covered": 1925,
+              "total": 2666
+            }
+          },
+          "findings": [
+            {
+              "input_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            },
+            {
+              "input_sha256": "1245388cdd6b177b6ea9bd869cf81ad45bea5cf533cfa588faf64d7c6987def9",
+              "stable_replay": true,
+              "fault": {
+                "class": "java.lang.ArrayIndexOutOfBoundsException",
+                "frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "source_frames": [
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    258
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    124
+                  ],
+                  [
+                    "com.google.json.JsonSanitizer.sanitize",
+                    "JsonSanitizer.java",
+                    111
+                  ]
+                ],
+                "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+                "signature_short": "89ffac44ed4a1773"
+              }
+            }
+          ],
+          "classfile_major": 69
+        },
+        {
+          "version": "fixed",
+          "run": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/fixed",
+          "status": "completed",
+          "source": {
+            "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+            "source_dirty": false,
+            "source_repository": "owasp/json-sanitizer",
+            "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+            "source_dependencies": [],
+            "missing_submodules": [],
+            "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+            "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+            "source_portable_content_format": "fbv3-source-bytes-v1",
+            "requested_revision": "",
+            "recorded_from": "initial_source_snapshot"
+          },
+          "tool": {
+            "name": "FBv3",
+            "version": "0.1.0",
+            "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+            "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+            "code_dirty": false,
+            "python": "3.12.3",
+            "platform": "linux",
+            "machine": "x86_64",
+            "dependencies": {
+              "fastmcp": "4.2.8",
+              "PyYAML": "6.0.4"
+            }
+          },
+          "image": "sha256:193a1c83031ce0f1350e4345735f1113b22e013f3dcffb9b0a5bb3358e3abca5",
+          "coverage_before": {
+            "METHOD": {
+              "covered": 16,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 147,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 103,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 766,
+              "total": 2832
+            }
+          },
+          "coverage": {
+            "METHOD": {
+              "covered": 32,
+              "total": 42
+            },
+            "LINE": {
+              "covered": 527,
+              "total": 604
+            },
+            "BRANCH": {
+              "covered": 448,
+              "total": 558
+            },
+            "INSTRUCTION": {
+              "covered": 2435,
+              "total": 2832
+            }
+          },
+          "findings": [],
+          "classfile_major": 69
+        }
+      ],
+      "starting_corpus_coverage_matches_original_images": true,
+      "original_acceptance_archive_sha256": "ff399f604ef1c65bcea5bda5e9125e63b89f75b26623bb0af2270db566087aba",
+      "coverage_comparison_note": "Compare the identical supplied starting corpus; subsequent one-second fuzzing is stochastic.",
+      "ordinary_replays": {
+        "production-fixed-0": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/production-fixed-0"
+        },
+        "production-fixed-1": {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown",
+          "top_frames": [],
+          "output_tail": "",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/production-fixed-1"
+        },
+        "production-old-0": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/production-old-0"
+        },
+        "production-old-1": {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java",
+          "top_frames": [
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              258
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              124
+            ],
+            [
+              "com.google.json.JsonSanitizer.sanitize",
+              "JsonSanitizer.java",
+              111
+            ]
+          ],
+          "output_tail": "Exception in thread \"main\" java.lang.ArrayIndexOutOfBoundsException: Index 64 out of bounds for length 64\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:258)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:124)\n\tat com.google.json.JsonSanitizer.sanitize(JsonSanitizer.java:111)\n\tat App.main(App.java:6)\n",
+          "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/production-old-1"
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-jdk-matrix/test_real_java_versions_keep_c4/old.tar.gz",
+        "sha256": "fee40f85d68f3413a77ffc8c32975cf4acce7a5a5c238fd613d873a1364abed3",
+        "bytes": 539117,
+        "verification": {
+          "ok": true,
+          "run_id": "23879c542dca4bc890fe2280698cd333",
+          "files": 96
+        }
+      }
+    }
+  ],
+  "real_builds": [
+    {
+      "project": "ant",
+      "run": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_ant_build_and_select0/ant",
+      "status": "completed",
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+        "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 16,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 159,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 79,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 550,
+          "total": 232425
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 17,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 265,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 180,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 985,
+          "total": 232425
+        }
+      },
+      "findings": [],
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_ant_build_and_select0/ant.tar.gz",
+        "sha256": "cc675ab505f62c6a88d9ff1929267321ca5709e14bde612e3a2db6cc9d9a6121",
+        "bytes": 15292300,
+        "verification": {
+          "ok": true,
+          "run_id": "a1b9daee215a450aab4d223f9e72f011",
+          "files": 47
+        }
+      }
+    },
+    {
+      "project": "closure",
+      "run": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_bazel_closure_compil0/closure",
+      "status": "completed",
+      "source": {
+        "source_commit": "6dbacebc05f4de80dbc9d2afd0b3927453df76ea",
+        "source_dirty": false,
+        "source_repository": "google/closure-compiler",
+        "source_repository_url": "https://github.com/google/closure-compiler.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "fb41c5344b11c277dad9b58fc5e1521fde832d9f3bda01230b416073ce09c66e",
+        "source_portable_content_sha256": "328e2f25c01261fa5526f04f6422e768bbf509ac5e49110c59d188c7ca5a657b",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+        "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 720,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 4517,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 657,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 19500,
+          "total": 392951
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 720,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 4517,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 657,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 19500,
+          "total": 392951
+        }
+      },
+      "findings": [],
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_bazel_closure_compil0/closure.tar.gz",
+        "sha256": "f29c44ac8fdf836b85c86b22372608f262c1526962bff39d9a862b9043833141",
+        "bytes": 33182744,
+        "verification": {
+          "ok": true,
+          "run_id": "0919a24917c64462bf05c56905034385",
+          "files": 48
+        }
+      }
+    },
+    {
+      "project": "lz4-1.8.0",
+      "run": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.0",
+      "status": "completed",
+      "source": {
+        "source_commit": "78eae489e8163e4df56735a79dd8ef9c4f4ec056",
+        "source_dirty": false,
+        "source_repository": "lz4/lz4-java",
+        "source_repository_url": "https://github.com/lz4/lz4-java.git",
+        "source_dependencies": [
+          {
+            "path": "src/lz4",
+            "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+            "source_dirty": false,
+            "source_repository": "lz4/lz4",
+            "source_repository_url": "https://github.com/lz4/lz4.git"
+          }
+        ],
+        "missing_submodules": [],
+        "source_content_sha256": "d43782bcee0974e60739ded49eea5e3ec4df05024041c6575f3c38383e47752b",
+        "source_portable_content_sha256": "5149eea76f299a24b68b0101fb96a499f9783a827c3bd177a11820f870f1637e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+        "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:e7b29e73bcfe5f69c36224dc8abbcc062b73f80da17fe7a85a7bedd82cc1c40e",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 40,
+          "total": 377
+        },
+        "LINE": {
+          "covered": 129,
+          "total": 1620
+        },
+        "BRANCH": {
+          "covered": 39,
+          "total": 726
+        },
+        "INSTRUCTION": {
+          "covered": 649,
+          "total": 7911
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 40,
+          "total": 377
+        },
+        "LINE": {
+          "covered": 129,
+          "total": 1620
+        },
+        "BRANCH": {
+          "covered": 39,
+          "total": 726
+        },
+        "INSTRUCTION": {
+          "covered": 649,
+          "total": 7911
+        }
+      },
+      "findings": [
+        {
+          "input_sha256": "78c7d0db161ffada06da6fadcb123bf13061f75ffbae6da9e84a1f41c0f21ff2",
+          "stable_replay": true,
+          "fault": {
+            "class": "heap-buffer-overflow",
+            "frames": [
+              [
+                "LZ4_decompress_generic",
+                "lz4.c",
+                2038
+              ],
+              [
+                "LZ4_decompress_fast",
+                "lz4.c",
+                2190
+              ],
+              [
+                "Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast",
+                "net_jpountz_lz4_LZ4JNI.c",
+                169
+              ]
+            ],
+            "source_frames": [
+              [
+                "LZ4_decompress_generic",
+                "lz4.c",
+                2038
+              ],
+              [
+                "LZ4_decompress_fast",
+                "lz4.c",
+                2190
+              ],
+              [
+                "Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast",
+                "net_jpountz_lz4_LZ4JNI.c",
+                169
+              ]
+            ],
+            "signature": "heap-buffer-overflow|LZ4_decompress_generic@lz4.c:2038|LZ4_decompress_fast@lz4.c|Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast@net_jpountz_lz4_LZ4JNI.c",
+            "signature_short": "2f0a2db0e11bd9c3"
+          }
+        }
+      ],
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.0.tar.gz",
+        "sha256": "f9c20bbd6d7b415419abdff51908b6043d1ffda812b7bc0b1ff4ae2fff28a020",
+        "bytes": 7276907,
+        "verification": {
+          "ok": true,
+          "run_id": "1e8da642ff05449a8c12d22d5d712422",
+          "files": 263
+        }
+      }
+    },
+    {
+      "project": "lz4-1.8.1",
+      "run": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.1",
+      "status": "completed",
+      "source": {
+        "source_commit": "d041c28d3d4cd734d7c238206a27fd4768abb21d",
+        "source_dirty": false,
+        "source_repository": "yawkat/lz4-java",
+        "source_repository_url": "https://github.com/yawkat/lz4-java.git",
+        "source_dependencies": [
+          {
+            "path": "src/lz4",
+            "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+            "source_dirty": false,
+            "source_repository": "lz4/lz4",
+            "source_repository_url": "https://github.com/lz4/lz4.git"
+          }
+        ],
+        "missing_submodules": [],
+        "source_content_sha256": "efd812e2c15178aeb4bf0367114cc8c9011e7a12c91324024c571002f3d9c604",
+        "source_portable_content_sha256": "0429911006b51c2cb779992a3f973c81b4e830b5954ac553b1d1235a4f7b29d7",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "584455b7574c64deee925559483fe37e9aa3a758747b4b5706540313d3fd4671",
+        "code_revision": "3766f15fca418d67df942fd2b2c53da8be5961a7",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "image": "sha256:e7b29e73bcfe5f69c36224dc8abbcc062b73f80da17fe7a85a7bedd82cc1c40e",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 47,
+          "total": 379
+        },
+        "LINE": {
+          "covered": 137,
+          "total": 1628
+        },
+        "BRANCH": {
+          "covered": 40,
+          "total": 732
+        },
+        "INSTRUCTION": {
+          "covered": 686,
+          "total": 7935
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 47,
+          "total": 379
+        },
+        "LINE": {
+          "covered": 137,
+          "total": 1628
+        },
+        "BRANCH": {
+          "covered": 40,
+          "total": 732
+        },
+        "INSTRUCTION": {
+          "covered": 686,
+          "total": 7935
+        }
+      },
+      "findings": [
+        {
+          "input_sha256": "78c7d0db161ffada06da6fadcb123bf13061f75ffbae6da9e84a1f41c0f21ff2",
+          "stable_replay": true,
+          "fault": {
+            "class": "java.lang.IndexOutOfBoundsException",
+            "frames": [
+              [
+                "net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy",
+                "LZ4ByteBufferUtils.java",
+                133
+              ],
+              [
+                "net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress",
+                "LZ4JavaSafeFastDecompressor.java",
+                158
+              ]
+            ],
+            "source_frames": [
+              [
+                "net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy",
+                "LZ4ByteBufferUtils.java",
+                133
+              ],
+              [
+                "net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress",
+                "LZ4JavaSafeFastDecompressor.java",
+                158
+              ]
+            ],
+            "signature": "java.lang.IndexOutOfBoundsException|net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy@LZ4ByteBufferUtils.java:133|net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress@LZ4JavaSafeFastDecompressor.java",
+            "signature_short": "3308079a99b56d1b"
+          }
+        }
+      ],
+      "archive": {
+        "path": "runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.1.tar.gz",
+        "sha256": "f87f64212a3509541b88037b384fcd126d946c74e6a228be5cbad6fea23de63d",
+        "bytes": 7398130,
+        "verification": {
+          "ok": true,
+          "run_id": "6adc3a54c84c49f690530564b118c876",
+          "files": 259
+        }
+      }
+    }
+  ],
+  "regression": {
+    "unicode_and_real_jdk_matrix": "10 passed in 402.06s",
+    "ant_closure_native_lz4": "4 passed in 356.77s",
+    "ordinary": "1867 passed, 27 skipped, 106 deselected in 229.53s"
+  }
+}

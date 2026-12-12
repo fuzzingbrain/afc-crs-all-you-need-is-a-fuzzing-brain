@@ -73,6 +73,8 @@ The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-utf8`, with a UTF-8 loca
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
 coverage IDs and retains the initial empty-input coverage. The first setup needs
 about 4 GiB of build memory; existing saved runs keep their original image IDs.
+The [UTF-8 acceptance](data/jvm-utf8-toolchains-20261212.json) repeats the five-JDK
+defect/fix matrix plus real Ant, Closure and LZ4 JNI builds.
 The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
 same real corpus with ordinary Java and JaCoCo; all four coverage counters agree.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
