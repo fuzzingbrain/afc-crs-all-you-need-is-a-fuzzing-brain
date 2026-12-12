@@ -47,6 +47,21 @@ def test_execution_control_rejects_new_fault_and_changed_failure_signature(monke
     assert not trace._control({"exit_code": 124, "fault": {"signature": "old"}}, "old", 124, "target")["matched"]
 
 
+def test_entry_observation_cannot_claim_a_return(tmp_path):
+    plan = {"format": trace.ENTRY_FORMAT, "methods": [{"method": "p.C.fill([B)V", "argument_count": 1}]}
+    argument = "bytes|2|2|" + base64.b64encode(b"[B").decode() + "|AAA="
+    lines = ["H\t" + trace.ENTRY_FORMAT + "\t" + trace.key(plan),
+             "C\t1\t1\t0\t1\t\t1\t1\t" + argument + "\tnull|0|0||\t0\t0", "Z\t1\t0"]
+    path = tmp_path / "calls.tsv"
+    path.write_text("\n".join(lines) + "\n")
+    event = trace.parse(path, plan)["events"][0]
+    assert event["outcome"] == "entered" and "return_value" not in event
+    assert base64.b64decode(event["arguments"][0]["data_base64"]) == b"\0\0"
+    path.write_text("\n".join(lines).replace("\tnull|0|0||\t", "\tbytes|0|0||\t"))
+    with pytest.raises(ValueError, match="cannot contain a return"):
+        trace.parse(path, plan)
+
+
 def test_jvm_context_call_reference_routes_only_to_jvm(monkeypatch):
     from fbv3.jvm import guidance
     from fbv3.tools import server

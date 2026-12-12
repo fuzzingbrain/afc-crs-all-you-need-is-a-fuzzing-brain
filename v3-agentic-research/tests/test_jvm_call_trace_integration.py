@@ -123,7 +123,12 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     assert bundle_manifest(tools[0]) == cached
     independent = execute(ctx, measured["sha256"], [PRIVATE], 180)
     assert independent["ok"] and independent["event_count"] >= 1
-    assert len(list((ledger.root / "call-tools").glob("*/manifest.json"))) == 2
+    entered = execute(ctx, measured["sha256"], [PUBLIC], 180, phase="entry")
+    assert entered["ok"] and entered["events"][0]["outcome"] == "entered"
+    assert "return_value" not in entered["events"][0]
+    entry_again = execute(ctx, measured["sha256"], [PUBLIC], 180, phase="entry")
+    assert entry_again["cached"] and entry_again["trace_id"] == entered["trace_id"]
+    assert len(list((ledger.root / "call-tools").glob("*/manifest.json"))) == 3
     assert list((ledger.root / "call-graphs").glob("*.json")) == [ledger.root / "call-graphs" / (digest(graph) + ".json")]
     assert not list((ledger.root / "call-tools").glob("*/call-graph.json"))
     event = next(event for event in observed["events"] if event["declared_method"] == PUBLIC)
@@ -139,9 +144,14 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
         "condition": "public sanitizer returns", "description": "observed normal return",
         "condition_status": "unproven", "kind": "path", "call_path": [],
         "citations": [method["file"] + ":" + str(method["line"])], "parent_context_id": ""})
+    entry_binding = context_evidence(ledger, measured["sha256"],
+        {"trace_id": entered["trace_id"], "sequence": entered["events"][0]["sequence"]})
+    assert entry_binding["outcome"] == "entered"
+    entry_context = ledger.put("contexts", {**{k: v for k, v in ledger.get("contexts", context_id).items() if k != "id"},
+        "jvm_call": entry_binding, "condition": "public sanitizer receives input", "description": "observed callsite entry"})
     publication = tmp_path / "run/results/context/jvm"
     published = ledger.publish(publication, {"worker_seconds": 1.5, "call_observations": 999})
-    assert published["call_observations"] == 3 and published["worker_seconds"] == 1.5
+    assert published["call_observations"] == 4 and published["worker_seconds"] == 1.5
     assert published["evidence"] == "results/context/jvm"
     assert json.loads((publication / "summary.json").read_text()) == published
     published_manifest = bundle_manifest(publication)
@@ -158,7 +168,8 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     restored = Ledger({**ctx, "ws_root": str(tmp_path / "delivered/shared")})
     restored.initialize(runtime, previous=tmp_path / "report-only")
     assert restored.get("contexts", context_id)["jvm_call"] == binding
-    assert verify_all(restored) == {"call_observations": 3, "available_call_observations": 3}
+    assert restored.get("contexts", entry_context)["jvm_call"] == entry_binding
+    assert verify_all(restored) == {"call_observations": 4, "available_call_observations": 4}
     retained = restored.root / "call-traces" / observed["trace_id"] / "calls.tsv"
     data = retained.read_bytes()
     retained.write_bytes(data + b"changed\n")
@@ -182,5 +193,6 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     save(tmp_path / "result.json", {"runtime_sha256": identity, "image": runtime["image"],
         "first": observed, "second": again, "context_id": context_id, "context_call": binding,
         "published": published, "changed_source_preserved_previous_publication": True,
-        "restored": verify_all(restored), "legacy_restored": legacy_result, "shared_graphs": 1, "observers": 2,
+        "restored": verify_all(restored), "legacy_restored": legacy_result, "shared_graphs": 1, "observers": 3,
+        "entry": entered, "entry_context": entry_context, "entry_binding": entry_binding,
         "cache_reused": True, "changed_raw_trace_rejected": True, "changed_call_graph_rejected": True})

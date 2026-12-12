@@ -71,7 +71,7 @@ class JvmBranchGoal(BaseModel):
 class JvmCallObservation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     trace_id: str = Field(pattern=r"^[0-9a-f]{64}$", description="Exact trace_id returned by trace_jvm_calls.")
-    sequence: int = Field(ge=1, le=128, description="Sequence of an observed normal return in that trace.")
+    sequence: int = Field(ge=1, le=128, description="Sequence of an observed entry or normal return in that trace.")
 
 
 class ConditionPath(BaseModel):
@@ -1764,17 +1764,20 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") 
 
 
 @recorded
-def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False) -> dict:
-    """Observe normal returns of one to eight exact compiled JVM methods.
+def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False,
+                    phase: Literal["return", "entry"] = "return") -> dict:
+    """Observe entries or normal returns of exact compiled JVM methods.
 
     Select descriptors from query_call_graph and a measured seed hash from
     jvm_probe or read_seed_cov. The retained witness contains bounded actual
-    arguments, return values, receiver types and caller stacks. Unobserved
+    arguments, return values, receiver types and caller stacks. Use phase=entry
+    to capture mutable arguments before the call changes them. Entry and return
+    observations are separate controlled executions, not paired invocations. Unobserved
     calls and exceptional exits remain unproven. Verified observations are
     reused unless refresh is true.
     """
     from fbv3.jvm.call_trace import execute
-    return execute(CTX, seed_sha256, methods, _tool_timeout(180), refresh=refresh)
+    return execute(CTX, seed_sha256, methods, _tool_timeout(180), refresh=refresh, phase=phase)
 
 
 @recorded

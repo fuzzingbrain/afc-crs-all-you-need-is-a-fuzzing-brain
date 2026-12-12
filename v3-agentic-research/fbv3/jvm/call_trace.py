@@ -1,4 +1,4 @@
-"""Bounded observations of successful calls in a pinned Jazzer execution."""
+"""Bounded callsite observations in a pinned Jazzer execution."""
 from __future__ import annotations
 
 import base64
@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 FORMAT = "fbv3-jvm-call-trace-v1"
+ENTRY_FORMAT = "fbv3-jvm-call-entry-v1"
 HOOK_CLASS = "fbv3.trace.CallHooks"
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -80,15 +81,30 @@ __HOOKS__
 }'''
 
 # Add a template only after an ordinary-Java execution comparison has passed.
-VALIDATED_IMPLEMENTATIONS = {"f104d14a3dd0090293d66f6016d212bfeb97a26aec65b3cfed0edc465e2e8997"}
+VALIDATED_IMPLEMENTATIONS = {"f104d14a3dd0090293d66f6016d212bfeb97a26aec65b3cfed0edc465e2e8997",
+                             "ee96c5174501349c27ad5dbca7677a6230178c4961d47574440ae4ee92e4a313"}
 
 
 def key(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def implementation_sha256() -> str:
-    value = hashlib.sha256(SOURCE.encode()).hexdigest()
+def _template(format: str) -> str:
+    if format == FORMAT:
+        return SOURCE
+    if format == ENTRY_FORMAT:
+        return SOURCE.replace(FORMAT, ENTRY_FORMAT)
+    raise ValueError("unsupported JVM call observation format")
+
+
+def _phase(value: dict) -> str:
+    format = value.get("format", FORMAT)
+    _template(format)
+    return "entry" if format == ENTRY_FORMAT else "return"
+
+
+def implementation_sha256(format: str = FORMAT) -> str:
+    value = hashlib.sha256(_template(format).encode()).hexdigest()
     if value not in VALIDATED_IMPLEMENTATIONS:
         raise ValueError("JVM call observer needs an independent execution control before deployment")
     return value
@@ -139,11 +155,13 @@ def _descriptor(value: str) -> int:
     return count
 
 
-def plan(cfg: dict, methods: list[str]) -> dict:
-    return _plan(load_graph(cfg), cfg, methods)
+def plan(cfg: dict, methods: list[str], *, phase: str = "return") -> dict:
+    return _plan(load_graph(cfg), cfg, methods, phase=phase)
 
 
-def _plan(graph: dict, cfg: dict, methods: list[str]) -> dict:
+def _plan(graph: dict, cfg: dict, methods: list[str], *, phase: str = "return") -> dict:
+    if phase not in ("entry", "return"):
+        raise ValueError("select JVM call observation phase entry or return")
     if (not isinstance(methods, list) or not 1 <= len(methods) <= 8
             or any(not isinstance(name, str) for name in methods) or len(set(methods)) != len(methods)):
         raise ValueError("select one to eight distinct compiled JVM methods")
@@ -166,20 +184,23 @@ def _plan(graph: dict, cfg: dict, methods: list[str]) -> dict:
         selected.append({"method": name, "owner": owner, "member": member, "descriptor": descriptor,
             "argument_count": _descriptor(descriptor), "file": row["file"], "line": row["line"],
             "additional_callers": additional[:128], "additional_callers_truncated": len(additional) > 128})
-    return {"format": FORMAT, "runtime_sha256": cfg["runtime_sha256"], "target_class": cfg["recipe"]["target_class"],
+    return {"format": ENTRY_FORMAT if phase == "entry" else FORMAT,
+            "runtime_sha256": cfg["runtime_sha256"], "target_class": cfg["recipe"]["target_class"],
             "call_graph_sha256": cfg["call_graph_sha256"], "methods": selected}
 
 
 def source(value: dict) -> str:
     lines = []
+    entry = _phase(value) == "entry"
     for index, row in enumerate(value["methods"]):
         strings = lambda values: ",".join(json.dumps(v, ensure_ascii=True) for v in values)
-        lines += [" @MethodHook(type=HookType.AFTER,targetClassName=" + json.dumps(row["owner"])
+        lines += [" @MethodHook(type=HookType." + ("BEFORE" if entry else "AFTER") + ",targetClassName=" + json.dumps(row["owner"])
             + ",targetMethod=" + json.dumps(row["member"]) + ",targetMethodDescriptor=" + json.dumps(row["descriptor"])
             + ",additionalClassesToHook={" + strings(row["additional_callers"]) + "})",
-            " public static void call" + str(index) + "(MethodHandle m,Object receiver,Object[] args,int id,Object result){record("
-            + str(index) + ",receiver,args,result,id);}"]
-    return SOURCE.replace("__PLAN__", key(value)).replace("__HOOKS__", "\n".join(lines))
+            " public static void call" + str(index) + "(MethodHandle m,Object receiver,Object[] args,int id"
+            + ("" if entry else ",Object result") + "){record("
+            + str(index) + ",receiver,args," + ("null" if entry else "result") + ",id);}"]
+    return _template(value.get("format", FORMAT)).replace("__PLAN__", key(value)).replace("__HOOKS__", "\n".join(lines))
 
 
 def _text(value: str) -> str:
@@ -211,7 +232,8 @@ def parse(path: Path, value: dict) -> dict:
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
         raise ValueError("JVM call trace is missing or oversized")
     lines = path.read_text(encoding="ascii").splitlines()
-    if not lines or lines[0] != "H\t" + FORMAT + "\t" + key(value):
+    entry = _phase(value) == "entry"
+    if not lines or lines[0] != "H\t" + value.get("format", FORMAT) + "\t" + key(value):
         raise ValueError("JVM call trace belongs to a different observation plan")
     events = []
     for line in lines[1:-1]:
@@ -226,6 +248,8 @@ def parse(path: Path, value: dict) -> dict:
             raise ValueError("JVM call trace method or sequence changed")
         pos = 8 + kept
         args, result = [_value(item) for item in fields[8:pos]], _value(fields[pos])
+        if entry and fields[pos] != "null|0|0||":
+            raise ValueError("entry observation cannot contain a return value")
         stack_total, stack_kept = map(int, fields[pos + 1:pos + 3])
         if stack_total < 0 or stack_kept != min(stack_total, 24) or len(fields) != pos + 3 + stack_kept:
             raise ValueError("invalid bounded JVM call stack")
@@ -235,12 +259,14 @@ def parse(path: Path, value: dict) -> dict:
             stack.append({"class": _text(owner), "method": _text(member), "file": _text(file), "line": int(number)})
         events.append({"sequence": sequence, "thread_id": thread, "declared_method": value["methods"][selected]["method"],
             "hook_id": hook, "receiver_class": _text(fields[5]), "arguments": args,
-            "argument_count": argc, "arguments_truncated": kept != argc, "return_value": result,
-            "stack": stack, "stack_truncated": stack_kept != stack_total, "outcome": "returned"})
+            "argument_count": argc, "arguments_truncated": kept != argc,
+            **({} if entry else {"return_value": result}),
+            "stack": stack, "stack_truncated": stack_kept != stack_total, "outcome": "entered" if entry else "returned"})
     if (len(lines) < 2 or lines[-1] not in ("Z\t" + str(len(events)) + "\t0", "Z\t" + str(len(events)) + "\t1")):
         raise ValueError("JVM call observer did not finish")
     return {"events": events, "event_count": len(events), "truncated": lines[-1].endswith("\t1"),
-            "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."}
+            "note": ("Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+                     if entry else "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence.")}
 
 
 def _files(directory: Path, excluded: str) -> dict:
@@ -251,7 +277,7 @@ def _files(directory: Path, excluded: str) -> dict:
 def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict:
     from fbv3.jvm.branch_tool import VALIDATED_FILES
     receipt = json.loads((directory / "manifest.json").read_text())
-    implementation = hashlib.sha256(SOURCE.encode()).hexdigest()
+    implementation = hashlib.sha256(_template(value.get("format", FORMAT)).encode()).hexdigest()
     version = receipt.get("format")
     if version not in ("fbv3-jvm-call-tool-v1", "fbv3-jvm-call-tool-v2"):
         raise ValueError("unsupported saved JVM call observer")
@@ -266,7 +292,7 @@ def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict
         if cache_key not in graphs:
             graphs[cache_key] = load_graph(cfg)
         graph_value = graphs[cache_key]
-    checked_plan = _plan(graph_value, cfg, [row["method"] for row in value["methods"]])
+    checked_plan = _plan(graph_value, cfg, [row["method"] for row in value["methods"]], phase=_phase(value))
     if (directory.is_symlink() or checked_plan != value
             or receipt.get("plan") != value
             or receipt.get("image") != image or implementation not in VALIDATED_IMPLEMENTATIONS
@@ -308,7 +334,7 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
     image = cfg["image"]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("JVM call observation requires an immutable runtime image")
-    implementation = implementation_sha256()
+    implementation = implementation_sha256(value["format"])
     identity = key([implementation, image, value])
     parent, destination = ledger.root / "call-tools", ledger.root / "call-tools" / identity
     with file_lock(parent / (identity + ".lock"), "compile JVM call observer", wait_s=max(0, min(90, deadline - time.monotonic()))):
@@ -354,7 +380,8 @@ def _control(seed: dict, output: str, code: int, target: str) -> dict:
             "original_fault": expected, "fault": actual}
 
 
-def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, refresh: bool = False) -> dict:
+def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, refresh: bool = False,
+            phase: str = "return") -> dict:
     from fbv3.budget import remaining_timeout
     from fbv3.jvm.evidence import bundle_manifest, digest, save
     from fbv3.jvm.guidance import Ledger
@@ -362,7 +389,7 @@ def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, re
     from fbv3.sandbox import docker
     deadline = time.monotonic() + timeout
     cfg, ledger = ctx["jvm"], Ledger(ctx).require()
-    seed, value = ledger.get("seeds", seed_sha256), plan(cfg, methods)
+    seed, value = ledger.get("seeds", seed_sha256), plan(cfg, methods, phase=phase)
     build = Path(cfg["build_out"])
     if bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before call observation")
@@ -402,7 +429,7 @@ def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, re
             error = str(exc)
         if bundle_manifest(build) != cfg["runtime_files"]:
             raise ValueError("JVM runtime changed during call observation")
-        witness = {"format": FORMAT, "runtime_sha256": ledger.identity, "input_sha256": seed_sha256,
+        witness = {"format": value["format"], "runtime_sha256": ledger.identity, "input_sha256": seed_sha256,
             "plan": value, "tool": tool.name, "tool_manifest_sha256": digest(tool / "manifest.json"),
             "image": cfg["image"], "control": control, "observed": observed,
             "status": "available" if not error and control["matched"] else "unavailable",
@@ -422,7 +449,8 @@ def verify(ledger, directory: Path, *, _graphs=None) -> dict:
     tool_id = value.get("tool", "")
     if (directory.is_symlink() or not re.fullmatch(r"[0-9a-f]{64}", identifier) or directory.name != identifier
             or key({k: v for k, v in value.items() if k != "id"}) != identifier
-            or value.get("format") != FORMAT or value.get("runtime_sha256") != ledger.identity
+            or value.get("format") not in (FORMAT, ENTRY_FORMAT) or value.get("runtime_sha256") != ledger.identity
+            or value.get("plan", {}).get("format") != value.get("format")
             or value.get("plan", {}).get("runtime_sha256") != ledger.identity
             or not re.fullmatch(r"[0-9a-f]{64}", tool_id)
             or value.get("files") != _files(directory, "witness.json")
@@ -459,19 +487,19 @@ def verify_all(ledger) -> dict:
 
 
 def context_evidence(ledger, seed_sha256: str, reference: dict) -> dict:
-    """Bind one observed return to the exact measured context input."""
+    """Bind one observed callsite event to the exact measured context input."""
     identifier, sequence = reference.get("trace_id", ""), reference.get("sequence")
     if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{64}", identifier)
             or type(sequence) is not int or not 1 <= sequence <= 128):
-        raise ValueError("select an exact JVM trace_id and returned event sequence")
+        raise ValueError("select an exact JVM trace_id and observed event sequence")
     value = verify(ledger, ledger.root / "call-traces" / identifier)
     if value["status"] != "available" or value["input_sha256"] != seed_sha256:
         raise ValueError("JVM call evidence belongs to a different measured input or is unavailable")
     event = next((row for row in value["observed"]["events"] if row["sequence"] == sequence), None)
     if event is None:
-        raise ValueError("selected JVM return event was not observed")
+        raise ValueError("selected JVM call event was not observed")
     return {"trace_id": identifier, "sequence": sequence,
-            "declared_method": event["declared_method"], "outcome": "returned"}
+            "declared_method": event["declared_method"], "outcome": event["outcome"]}
 
 
 def response(value: dict) -> dict:

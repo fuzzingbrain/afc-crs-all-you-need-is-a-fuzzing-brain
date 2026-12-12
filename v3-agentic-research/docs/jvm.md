@@ -48,6 +48,8 @@ the same input with `submit_context(jvm_call={"trace_id":"...","sequence":1})`. 
 output and project coverage with ordinary Java, and checks portable restoration
 and changed-evidence rejection. Observers share one hash-checked compiled call
 graph per runtime. Missing calls and exceptional paths remain unproven.
+Use `phase="entry"` to observe mutable arguments before the method changes them.
+Entry and return traces are separate executions; they do not prove invocation pairing.
 Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)
@@ -240,6 +242,8 @@ After the real build, javac resolves both sides against the compiled classpath;
 same-named exceptions from different packages cannot authorize each other.
 The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
 eight real library versions and repeats the Commons Text defect/fix replay.
+The [compiled-type control](data/jvm-resolved-exceptions-20261212.json) also checks
+package-name collisions and named Java module continuation.
 Crash replay prioritizes saved Jazzer security signals and reserves time for
 reviewing stable findings. Unfinished inputs stay pending and can be processed
 with `fbv3 collect-crashes RUN --budget 20`.
