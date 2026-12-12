@@ -27,7 +27,8 @@ def publish(workspace, value: dict) -> dict:
         atomic_bytes(path, data)
         fields[name] = {"path": workspace.to_container(path), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
     manifest = {"format": "fbv3-triage-evidence-fields-v1", "complete_sha256": identity, "fields": fields}
-    atomic_bytes(root / "index.json", _bytes(manifest))
+    manifest_bytes = _bytes(manifest)
+    atomic_bytes(root / "index.json", manifest_bytes)
     # Retain naturally small fields such as input paths, accepted runtime
     # manifests and previous bundle locations. Every omitted field remains
     # independently readable and hash-bound in the index.
@@ -66,9 +67,12 @@ def publish(workspace, value: dict) -> dict:
     if isinstance(value.get("previous_triage_sessions"), list):
         result["previous_triage_sessions"] = [{key: row[key] for key in ("id", "status", "directory") if key in row}
                                                for row in value["previous_triage_sessions"]]
-    result.update(format="fbv3-triage-evidence-index-v1", complete_evidence_path=workspace.to_container(root / "complete.json"),
-        complete_evidence_sha256=identity, evidence_index_path=workspace.to_container(root / "index.json"), detail_files=fields,
-        evidence_instruction="Read the relevant complete field files before deciding. Read all active security rules, "
+    result.update(format="fbv3-triage-evidence-index-v2", complete_evidence_path=workspace.to_container(root / "complete.json"),
+        complete_evidence_sha256=identity, evidence_index_path=workspace.to_container(root / "index.json"),
+        evidence_index_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
+        detail_directory=workspace.to_container(root / "fields"), detail_fields=sorted(fields),
+        evidence_instruction="Read the relevant complete field files at detail_directory/<field>.json before deciding. "
+            "The hashed evidence_index_path records every field's path, size and hash. Read all active security rules, "
             "maintainer feedback, previous reproduction work and upstream candidates; the summaries are only an index. "
             "No omitted or shortened evidence establishes a negative result.")
     return result
@@ -89,9 +93,14 @@ def retain(workspace, index: dict, destination: Path) -> dict:
         return path.read_bytes()
     complete, manifest = read("complete.json"), read("index.json")
     value, details = json.loads(complete), json.loads(manifest)
-    if (hashlib.sha256(complete).hexdigest() != identity
+    if index.get("format") == "fbv3-triage-evidence-index-v2":
+        index_valid = (hashlib.sha256(manifest).hexdigest() == index.get("evidence_index_sha256")
+                       and index.get("detail_directory") == workspace.to_container(source / "fields")
+                       and index.get("detail_fields") == sorted(details.get("fields", {})))
+    else:
+        index_valid = details.get("fields") == index.get("detail_files")
+    if (hashlib.sha256(complete).hexdigest() != identity or not index_valid
             or details.get("complete_sha256") != identity
-            or details.get("fields") != index.get("detail_files")
             or set(details["fields"]) != set(value)):
         raise ValueError("triage context manifest changed")
     files = {"complete.json": complete, "index.json": manifest}

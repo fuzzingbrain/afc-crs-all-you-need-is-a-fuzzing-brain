@@ -34,7 +34,12 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
     complete = tmp_path / first["complete_evidence_path"].removeprefix("/ws/")
     assert json.loads(complete.read_text()) == original
     assert hashlib.sha256(complete.read_bytes()).hexdigest() == first["complete_evidence_sha256"]
-    for name, item in first["detail_files"].items():
+    manifest = tmp_path / first["evidence_index_path"].removeprefix("/ws/")
+    assert hashlib.sha256(manifest.read_bytes()).hexdigest() == first["evidence_index_sha256"]
+    fields = json.loads(manifest.read_text())["fields"]
+    assert first["detail_fields"] == sorted(fields) and "detail_files" not in first
+    for name, item in fields.items():
+        assert item["path"] == first["detail_directory"] + "/" + name + ".json"
         raw = (tmp_path / item["path"].removeprefix("/ws/")).read_bytes()
         assert hashlib.sha256(raw).hexdigest() == item["sha256"] and len(raw) == item["bytes"]
         assert json.loads(raw) == original[name]
@@ -57,8 +62,17 @@ def test_portable_triage_context_rechecks_every_field_before_copying(tmp_path):
     saved = tmp_path / "finding" / receipt["directory"]
     assert json.loads((saved / "complete.json").read_text()) == value
     assert all(hashlib.sha256((saved / name).read_bytes()).hexdigest() == sha for name, sha in receipt["files"].items())
-    original = tmp_path / "shared" / index["detail_files"]["input"]["path"].removeprefix("/ws/")
+    original = tmp_path / "shared" / index["detail_directory"].removeprefix("/ws/") / "input.json"
     original.write_text('"changed"\n')
     with pytest.raises(ValueError, match="field changed"):
         retain(ws, index, tmp_path / "other/model-context")
     assert not (tmp_path / "other").exists()
+
+
+def test_portable_triage_context_rejects_changed_index_receipt(tmp_path):
+    from fbv3.triage_context import retain
+    ws = workspace(tmp_path / "shared")
+    index = _model_evidence(ws, "finding", "triage", {"input": "/ws/input"}, compact_fields=True)
+    index["evidence_index_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="manifest changed"):
+        retain(ws, index, tmp_path / "finding/model-context")

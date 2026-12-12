@@ -1295,7 +1295,7 @@ class TriageStage:
             checkpoint()
             model_evidence = _model_evidence(ws, fid, "triage", evidence,
                 compact_fields=self.task.agents.roles["triager"].backend == "local")
-            if model_evidence.get("format") == "fbv3-triage-evidence-index-v1":
+            if model_evidence.get("format") in ("fbv3-triage-evidence-index-v1", "fbv3-triage-evidence-index-v2"):
                 from fbv3.triage_context import retain as retain_context
                 rec.setdefault("model_contexts", []).append(retain_context(ws, model_evidence, dest / "model-context"))
                 checkpoint()
