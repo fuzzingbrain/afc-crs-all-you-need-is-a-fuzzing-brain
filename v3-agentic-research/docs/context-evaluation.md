@@ -36,6 +36,12 @@ from 0 to 1. The two sessions completed 36 requests and generated 30,710
 tokens at a measured server decode rate of 169.09 tokens/s. The preceding
 invalid control input is retained: it already reached that branch. This
 checks continuation and truthful branch accounting, not a discovery advantage.
+The [macro-callsite replay](data/yyjson-macro-callsite-20261212.json) then
+exposed a query gap in that unchanged writer: LLVM stores `unlikely` branch
+counts in nested header expansions. Caller-line queries now recover the exact
+compiled instances. Lines 10036 and 10044 retain distinct expansion IDs 47 and
+52 and their original 1/0 and 0/1 counts. Independent queries at the macro
+definition agree; no source or coverage binary was changed.
 
 ## Fixed Qwen4 comparison
 

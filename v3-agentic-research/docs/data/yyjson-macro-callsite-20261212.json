@@ -1,0 +1,156 @@
+{
+  "format": "fbv3-native-macro-callsite-control-v1",
+  "classification": "read-only replay of genuine retained LLVM coverage; no target rebuild and no new discovery claim",
+  "before_revision": "a4b2626",
+  "code_revision": "a587ceb599bbd445ee232042dd1e726a0d947dd5",
+  "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+  "source_dirty": false,
+  "source_files": {
+    "src/yyjson.c": "d2d58ef0a3b2267862dc363832c4f3185fd375aea933d5d3419d1a940d6ece2e",
+    "src/yyjson.h": "ef803cda5c06b8962face6dfa39c3284b3bcf3e73f4d7317664690cc779679ca"
+  },
+  "input_sha256": "bc81e8cfe870834f9c5dfd0d1bcf20f79ab6a6a6087d4f2e795ab300da7936b2",
+  "coverage_export": "runs/context-controls/yyjson-recursive-v2/initial/run/results/context/yyjson_mut_write_opts/exports/bc81e8cfe870834f9c5dfd0d1bcf20f79ab6a6a6087d4f2e795ab300da7936b2.json.gz",
+  "coverage_export_sha256": "9f2e477da863f4d68e7656a540bbf5017f0983e24141984075d9eaea1703253c",
+  "controls": [
+    {
+      "callsite": {
+        "file": "src/yyjson.c",
+        "line": 10036
+      },
+      "before": {
+        "file": "src/yyjson.c",
+        "line": 10036,
+        "complete": true,
+        "records": []
+      },
+      "after": {
+        "file": "src/yyjson.c",
+        "line": 10036,
+        "complete": true,
+        "records": [
+          {
+            "function": "yyjson.c:mut_write_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 1,
+            "false_count": 0,
+            "file_id": 47,
+            "expanded_file_id": 0,
+            "file": "src/yyjson.h",
+            "expansion_at": {
+              "file": "src/yyjson.c",
+              "start": [
+                10036,
+                17
+              ],
+              "end": [
+                10036,
+                25
+              ]
+            },
+            "source_expression": "__builtin_expect(!!(expr), 0)",
+            "source_expression_complete": true
+          }
+        ]
+      },
+      "independent_macro_definition_observation": {
+        "goal": {
+          "function": "yyjson.c:mut_write_root_minify",
+          "start": [
+            297,
+            38
+          ],
+          "end": [
+            297,
+            67
+          ],
+          "side": "true",
+          "file_id": 47,
+          "expanded_file_id": 0
+        },
+        "true_count": 1,
+        "false_count": 0,
+        "count": 1,
+        "taken": true
+      }
+    },
+    {
+      "callsite": {
+        "file": "src/yyjson.c",
+        "line": 10044
+      },
+      "before": {
+        "file": "src/yyjson.c",
+        "line": 10044,
+        "complete": true,
+        "records": []
+      },
+      "after": {
+        "file": "src/yyjson.c",
+        "line": 10044,
+        "complete": true,
+        "records": [
+          {
+            "function": "yyjson.c:mut_write_root_minify",
+            "start": [
+              297,
+              38
+            ],
+            "end": [
+              297,
+              67
+            ],
+            "true_count": 0,
+            "false_count": 1,
+            "file_id": 52,
+            "expanded_file_id": 0,
+            "file": "src/yyjson.h",
+            "expansion_at": {
+              "file": "src/yyjson.c",
+              "start": [
+                10044,
+                13
+              ],
+              "end": [
+                10044,
+                21
+              ]
+            },
+            "source_expression": "__builtin_expect(!!(expr), 0)",
+            "source_expression_complete": true
+          }
+        ]
+      },
+      "independent_macro_definition_observation": {
+        "goal": {
+          "function": "yyjson.c:mut_write_root_minify",
+          "start": [
+            297,
+            38
+          ],
+          "end": [
+            297,
+            67
+          ],
+          "side": "true",
+          "file_id": 52,
+          "expanded_file_id": 0
+        },
+        "true_count": 0,
+        "false_count": 1,
+        "count": 0,
+        "taken": false
+      }
+    }
+  ],
+  "validation": "136 focused context, source expression, condition queue, and delegation tests passed",
+  "control_result": "runs/context-controls/yyjson-macro-callsite-v1/control.json",
+  "control_result_sha256": "994291d76e65ebc6a5265e49f9f9b5db8fb797bd28e83b54b8002c3a43c449a4"
+}
