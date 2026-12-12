@@ -292,5 +292,174 @@
     "focused_tests": "30 passed, 1 skipped, 1 deselected in 1.98s",
     "retained_netty": "1 passed, 7 deselected in 0.75s"
   },
-  "limitation": "Unclassified exceptions are retained observations, not stable source-located crash signatures or reportable vulnerabilities."
+  "limitation": "Unclassified exceptions are retained observations, not stable source-located crash signatures or reportable vulnerabilities.",
+  "fresh_probe_control": {
+    "implementation_commit": "f21cb08",
+    "path": "runs/jvm-controls/netty-stackless-probe-v1/test_real_netty_stackless_probcurrent/control.json",
+    "sha256": "ce5ceb3b718e7f1ff15ebf333a093a22f8da5436ba34b5606ed2cdcc4aa239ea",
+    "result": "1 passed, 3 deselected in 12.16s",
+    "control": {
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "probe": {
+        "format": "fbv3-jvm-input-probe-v2",
+        "session_id": "",
+        "role": "",
+        "expected_signature": "",
+        "input_sha256": "385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2",
+        "exit_code": 77,
+        "fault": null,
+        "vh_id": "",
+        "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+        "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+        "log_sha256": "54e099e8b906f56947d4a6e2fb9f23f41a3c30d32bd10197bcf746bb11b8b78a",
+        "execution_complete": true,
+        "unclassified_exception": {
+          "class": "io.netty.channel.StacklessClosedChannelException",
+          "exception_class_status": "runtime",
+          "reason": "no source-located fault signature",
+          "exception_chain": [
+            "io.netty.channel.StacklessClosedChannelException"
+          ],
+          "exception_chain_complete": true
+        },
+        "coverage_status": "not_requested",
+        "detectors": {
+          "format": "fbv3-jvm-detectors-v1",
+          "status": "observed",
+          "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+          "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "log_sha256": "54e099e8b906f56947d4a6e2fb9f23f41a3c30d32bd10197bcf746bb11b8b78a",
+          "loaded_hooks": [
+            {
+              "class": "com.code_intelligence.jazzer.runtime.JazzerApiHooks",
+              "count": 5
+            },
+            {
+              "class": "com.code_intelligence.jazzer.runtime.NativeLibHooks",
+              "count": 4
+            },
+            {
+              "class": "com.code_intelligence.jazzer.runtime.TraceCmpHooks",
+              "count": 792
+            },
+            {
+              "class": "com.code_intelligence.jazzer.runtime.TraceDivHooks",
+              "count": 5
+            },
+            {
+              "class": "com.code_intelligence.jazzer.runtime.TraceIndirHooks",
+              "count": 2
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.BigDecimal",
+              "count": 1
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.ClojureLangHooks",
+              "count": 2
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.Deserialization",
+              "count": 5
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.ExpressionLanguageInjection",
+              "count": 24
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.FilePathTraversal",
+              "count": 31
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.LdapInjection",
+              "count": 70
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.NamingContextLookup",
+              "count": 46
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.OsCommandInjection",
+              "count": 1
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.ReflectiveCall",
+              "count": 48
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.RegexInjection",
+              "count": 8
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.RegexRoadblocks",
+              "count": 16
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.ScriptEngineInjection",
+              "count": 12
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.ServerSideRequestForgery",
+              "count": 3
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.SqlInjection",
+              "count": 19
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.TemplateInjection",
+              "count": 1
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.UnsafeSanitizer",
+              "count": 63
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.XPathInjection",
+              "count": 6
+            },
+            {
+              "class": "com.code_intelligence.jazzer.sanitizers.XmlParserSsrfGuidance",
+              "count": 20
+            }
+          ],
+          "security_detectors": [
+            "BigDecimal",
+            "ClojureLangHooks",
+            "Deserialization",
+            "ExpressionLanguageInjection",
+            "FilePathTraversal",
+            "LdapInjection",
+            "NamingContextLookup",
+            "OsCommandInjection",
+            "ReflectiveCall",
+            "RegexInjection",
+            "RegexRoadblocks",
+            "ScriptEngineInjection",
+            "ServerSideRequestForgery",
+            "SqlInjection",
+            "TemplateInjection",
+            "UnsafeSanitizer",
+            "XPathInjection",
+            "XmlParserSsrfGuidance"
+          ],
+          "limitation": "Hook loading does not establish target reachability or a production vulnerability."
+        },
+        "witness": "/ws/fuzz/jvm/1/probes/385e3a15373fbbdf-29d861b9/witness.json"
+      }
+    }
+  }
 }

@@ -438,6 +438,14 @@ independent review. The [Netty feedback control](data/jvm-harness-feedback-20261
 preserves the real incomplete-request close input and its P1 exception-contract
 audit. `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
+The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
+used the same unchanged Netty source and accepted runtime. The last completed
+all nine saved inputs in 18 minutes 30 seconds, after the earlier run left two
+replays pending. All three retained zero reportable vulnerabilities. The last
+production replay also confirmed that a normal pipeline handles the documented
+channel-close event and exits cleanly. JVM crash-path P1 review now explicitly
+checks documented ordinary exceptions escaping missing or overly narrow harness
+catches, including cleanup paths.
 Completed seed exploration is also reusable when its source session, report, and
 every submitted input remain intact in the resumed corpus. The retained
 `results/jvm-seeding.json` receipt records the original session and input hashes.

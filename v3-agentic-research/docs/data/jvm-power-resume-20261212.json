@@ -1,0 +1,869 @@
+{
+  "format": "fbv3-jvm-power-resume-comparison-v1",
+  "date": "2026-12-12",
+  "evaluation": "Three serial local-Qwen continuations of the same power-interrupted Netty run, source and accepted runtime. Each used a frozen installed wheel, a 20-minute budget, and one model session at a time. No supplied defect trigger or upstream patch was given to these scans.",
+  "runs": [
+    {
+      "summary_path": "runs/jvm-controls/netty-power-resume-d07b87f-summary.json",
+      "summary_sha256": "3f9a9ace8af0bc49c278976ad9a9af92a8738bce1478aa16dba472709540f5db",
+      "run": "runs/jvm-netty-http-power-resume-d07b87f",
+      "run_id": "13d980fd51cf4db699bc46e8606d4f7e",
+      "parent_run_id": "2230146a073240da93fd2db350ee85dd",
+      "implementation_commit": "d07b87f",
+      "wheel_sha256": "dc73ea4ecb932f75dab24ab2437a7b5704205a1b2f57ab0318b1b2c1344ff103",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "85f2ba3c4d4866c2d434b948e780d83550eb43cf1442f6f72495135e34138336",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "runtime_image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "budget_seconds": 1200,
+      "max_sessions": 1,
+      "elapsed_seconds": 1011.36,
+      "status": "completed",
+      "end_reason": "",
+      "coverage": {
+        "before": {
+          "METHOD": {
+            "covered": 1590,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6034,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 1991,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23739,
+            "total": 298923
+          }
+        },
+        "after": {
+          "METHOD": {
+            "covered": 1602,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6084,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 2013,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23938,
+            "total": 298923
+          }
+        }
+      },
+      "analysis": {
+        "status": "budget_exhausted",
+        "queued": 16165,
+        "reused_assessments": 1,
+        "methods": [
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+            "status": "complete"
+          }
+        ],
+        "hypotheses": [
+          "36d1acbd7202",
+          "cd99743793b0"
+        ],
+        "seed_session_completed": true,
+        "seed_session_receipt_sha256": "",
+        "context_guidance": {
+          "seeds": 43,
+          "features": 8830,
+          "contexts": 3,
+          "mutators": 2,
+          "trials": 25,
+          "call_observations": 0,
+          "available_call_observations": 0,
+          "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "attempts": 25,
+          "gains": 7,
+          "mutation_errors": 5,
+          "mutators_paused": 1,
+          "engine_scheduling": "jazzer_corpus",
+          "condition_queue": {
+            "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+            "states": {},
+            "observations": 0,
+            "limits": {
+              "depth": 5,
+              "tasks": 256,
+              "children": 8,
+              "attempts": 3
+            }
+          },
+          "worker_seconds": 159.51,
+          "worker_wall_share": 0.25,
+          "worker_stopped": true,
+          "measurement_errors": 0,
+          "error": "",
+          "evidence": "results/context/jvm"
+        }
+      },
+      "replay_summary": {
+        "attempted": 6,
+        "replayed": 6,
+        "pending": 0
+      },
+      "raw_crashes": {
+        "total": 6,
+        "pending": 0
+      },
+      "findings": [
+        {
+          "id": "jvm-ddcda7031b928416",
+          "status": "harness_issue",
+          "crash_class": "io.netty.handler.codec.PrematureChannelClosureException",
+          "reason": "Crash-path audit failed P1",
+          "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "report": "results/findings/jvm-ddcda7031b928416/report.md"
+        }
+      ],
+      "confirmed_bugs": 0,
+      "reportable_bugs": 0,
+      "sessions": [
+        {
+          "role": "reviewer",
+          "subject": "harness-review",
+          "status": "completed",
+          "seconds": 101.42,
+          "turns": 24
+        },
+        {
+          "role": "seed",
+          "subject": "seeds",
+          "status": "completed",
+          "seconds": 59.94,
+          "turns": 9
+        },
+        {
+          "role": "breaker",
+          "subject": "coverage-context",
+          "status": "completed",
+          "seconds": 146.41,
+          "turns": 24
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "status": "completed",
+          "seconds": 27.05,
+          "turns": 6
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+          "status": "completed",
+          "seconds": 63.19,
+          "turns": 11
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 92.25,
+          "turns": 15
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 108.32,
+          "turns": 17
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 42.53,
+          "turns": 9
+        },
+        {
+          "role": "crash_auditor",
+          "subject": "jvm-ddcda7031b928416",
+          "status": "completed",
+          "seconds": 157.24,
+          "turns": 17
+        }
+      ],
+      "tools": {
+        "condition_status": {
+          "calls": 1,
+          "seconds": 0.015
+        },
+        "create_seed": {
+          "calls": 1,
+          "seconds": 0.253
+        },
+        "exec": {
+          "calls": 67,
+          "seconds": 15.309
+        },
+        "guidance_status": {
+          "calls": 2,
+          "seconds": 0.032
+        },
+        "jvm_probe": {
+          "calls": 21,
+          "seconds": 135.896
+        },
+        "read_seed_cov": {
+          "calls": 2,
+          "seconds": 17.597
+        },
+        "submit_context": {
+          "calls": 1,
+          "seconds": 0.432
+        },
+        "submit_jvm_assessment": {
+          "calls": 13,
+          "seconds": 0.116
+        },
+        "submit_jvm_review": {
+          "calls": 2,
+          "seconds": 0.33
+        },
+        "submit_mutator": {
+          "calls": 1,
+          "seconds": 8.127
+        },
+        "submit_report": {
+          "calls": 2,
+          "seconds": 0.014
+        },
+        "submit_vh": {
+          "calls": 2,
+          "seconds": 0.014
+        }
+      },
+      "artifacts": {
+        "result.json": "1572a29ae7453470f9116b9fa22e727b057d107518522d93b49bb23f17d181a1",
+        "results/jvm.json": "5657073bb29d489b08b63ff27fe60457083052eaaedcf43be8c5e4bf61544ed1",
+        "results/jvm-analysis.json": "aee69046d4ea2f326652e351fbe221c09fb6357024650aa3f464e941979f9f0f",
+        "results/jvm-analysis-queue.json": "b65ea38f1c26b8d96b7aae22069508270ad4001db0606e35f69b2eb30074ca44",
+        "lg/jvm/jvm-runtime.json": "e0ae67610fb63e6792b6c2e3d40275a608c0d5d7be29779af0ac1a1acaa10180"
+      }
+    },
+    {
+      "summary_path": "runs/jvm-controls/netty-power-resume-798ec74-summary.json",
+      "summary_sha256": "6e88515d387a7da13e3d52efe9cff9f1afab55afc0e3aa635f0d52a607bcb1ba",
+      "run": "runs/jvm-netty-http-power-resume-798ec74",
+      "run_id": "4d7ea3c07fc345418677463894c3cd11",
+      "parent_run_id": "2230146a073240da93fd2db350ee85dd",
+      "implementation_commit": "798ec74",
+      "wheel_sha256": "fe18a6d044a2f9dc11fc0fe06d18efeb67dbd5f1a27e0e2e49b47b9209d5d568",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "e0caf6b2a049495f979fc2e5eb1413d7793dc4563807f97bb22b64169848ae34",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "runtime_image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "budget_seconds": 1200,
+      "max_sessions": 1,
+      "elapsed_seconds": 1015.05,
+      "status": "incomplete",
+      "end_reason": "one or more JVM crash replays did not finish",
+      "coverage": {
+        "before": {
+          "METHOD": {
+            "covered": 1590,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6034,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 1991,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23739,
+            "total": 298923
+          }
+        },
+        "after": {
+          "METHOD": {
+            "covered": 1602,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6085,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 2012,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23943,
+            "total": 298923
+          }
+        }
+      },
+      "analysis": {
+        "status": "budget_exhausted",
+        "queued": 16165,
+        "reused_assessments": 1,
+        "methods": [
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+            "status": "complete"
+          }
+        ],
+        "hypotheses": [],
+        "seed_session_completed": true,
+        "seed_session_receipt_sha256": "fdeebc847a06ddc3a13560ea6abebc656831429553146888693e7c8f8774fa57",
+        "context_guidance": {
+          "seeds": 38,
+          "features": 8968,
+          "contexts": 3,
+          "mutators": 2,
+          "trials": 24,
+          "call_observations": 0,
+          "available_call_observations": 0,
+          "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "attempts": 24,
+          "gains": 5,
+          "mutation_errors": 5,
+          "mutators_paused": 1,
+          "engine_scheduling": "jazzer_corpus",
+          "condition_queue": {
+            "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+            "states": {},
+            "observations": 0,
+            "limits": {
+              "depth": 5,
+              "tasks": 256,
+              "children": 8,
+              "attempts": 3
+            }
+          },
+          "worker_seconds": 151.8,
+          "worker_wall_share": 0.25,
+          "worker_stopped": true,
+          "measurement_errors": 0,
+          "error": "",
+          "evidence": "results/context/jvm"
+        }
+      },
+      "replay_summary": {
+        "attempted": 10,
+        "replayed": 9,
+        "pending": 2
+      },
+      "raw_crashes": {
+        "total": 11,
+        "pending": 2
+      },
+      "findings": [
+        {
+          "id": "jvm-ddcda7031b928416",
+          "status": "harness_issue",
+          "crash_class": "io.netty.handler.codec.PrematureChannelClosureException",
+          "reason": "Crash-path audit failed P1",
+          "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "report": "results/findings/jvm-ddcda7031b928416/report.md"
+        }
+      ],
+      "confirmed_bugs": 0,
+      "reportable_bugs": 0,
+      "sessions": [
+        {
+          "role": "reviewer",
+          "subject": "harness-review",
+          "status": "completed",
+          "seconds": 119.9,
+          "turns": 29
+        },
+        {
+          "role": "breaker",
+          "subject": "coverage-context",
+          "status": "completed",
+          "seconds": 143.98,
+          "turns": 19
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "status": "completed",
+          "seconds": 49.63,
+          "turns": 8
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+          "status": "completed",
+          "seconds": 65.25,
+          "turns": 8
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 151.75,
+          "turns": 25
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 86.39,
+          "turns": 14
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 42.81,
+          "turns": 8
+        },
+        {
+          "role": "crash_auditor",
+          "subject": "jvm-ddcda7031b928416",
+          "status": "completed",
+          "seconds": 74.87,
+          "turns": 8
+        }
+      ],
+      "tools": {
+        "condition_status": {
+          "calls": 1,
+          "seconds": 0.025
+        },
+        "exec": {
+          "calls": 76,
+          "seconds": 19.102
+        },
+        "guidance_status": {
+          "calls": 1,
+          "seconds": 0.028
+        },
+        "jvm_probe": {
+          "calls": 16,
+          "seconds": 121.17
+        },
+        "query_call_graph": {
+          "calls": 1,
+          "seconds": 0.652
+        },
+        "read_seed_cov": {
+          "calls": 2,
+          "seconds": 16.516
+        },
+        "submit_context": {
+          "calls": 1,
+          "seconds": 0.483
+        },
+        "submit_jvm_assessment": {
+          "calls": 8,
+          "seconds": 0.185
+        },
+        "submit_jvm_review": {
+          "calls": 2,
+          "seconds": 0.345
+        },
+        "submit_mutator": {
+          "calls": 2,
+          "seconds": 8.699
+        },
+        "submit_report": {
+          "calls": 1,
+          "seconds": 0.022
+        }
+      },
+      "artifacts": {
+        "result.json": "aac1fb1b7aca12fd51f4d7cac88c55cde2789e2a2aaa899529282d485812ee45",
+        "results/jvm.json": "cc2c0d3f543487efd8c07a75df827436bb2a90176f2db644df6c0c608a6af8a8",
+        "results/jvm-analysis.json": "4ff97d24160c0024d299d476c7d368186ff67b9a5dc4dc82814b3b14babd9975",
+        "results/jvm-analysis-queue.json": "218c272290bccdac5f6fcc046d3fa0b994a8942427737e8dfec32a42f745cc9b",
+        "lg/jvm/jvm-runtime.json": "e0ae67610fb63e6792b6c2e3d40275a608c0d5d7be29779af0ac1a1acaa10180"
+      }
+    },
+    {
+      "summary_path": "runs/jvm-controls/netty-power-resume-3704112-summary.json",
+      "summary_sha256": "8c593a39593a90053e6b4fa0f8f4e8b5d9ff2c80c221634e462661b06d21b8ae",
+      "run": "runs/jvm-netty-http-power-resume-3704112",
+      "run_id": "7211042374f54c6791ab104b7e26e3c3",
+      "parent_run_id": "2230146a073240da93fd2db350ee85dd",
+      "implementation_commit": "3704112",
+      "wheel_sha256": "fc779b1087bf26549e5281333e5117e631919f4b742e300b886c81d6e76528eb",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "5af7e4c0f5dc6bd0913890615150ab005823895b6d69fdb03d2892619bc6ef22",
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "runtime_image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "budget_seconds": 1200,
+      "max_sessions": 1,
+      "elapsed_seconds": 1110.4,
+      "status": "completed",
+      "end_reason": "",
+      "coverage": {
+        "before": {
+          "METHOD": {
+            "covered": 1590,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6034,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 1991,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23739,
+            "total": 298923
+          }
+        },
+        "after": {
+          "METHOD": {
+            "covered": 1602,
+            "total": 16165
+          },
+          "LINE": {
+            "covered": 6084,
+            "total": 67202
+          },
+          "BRANCH": {
+            "covered": 2011,
+            "total": 28697
+          },
+          "INSTRUCTION": {
+            "covered": 23938,
+            "total": 298923
+          }
+        }
+      },
+      "analysis": {
+        "status": "budget_exhausted",
+        "queued": 16165,
+        "reused_assessments": 1,
+        "methods": [
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+            "status": "complete"
+          },
+          {
+            "name": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+            "status": "complete"
+          }
+        ],
+        "hypotheses": [
+          "6ff2ffae387c"
+        ],
+        "seed_session_completed": true,
+        "seed_session_receipt_sha256": "fdeebc847a06ddc3a13560ea6abebc656831429553146888693e7c8f8774fa57",
+        "context_guidance": {
+          "seeds": 36,
+          "features": 8960,
+          "contexts": 2,
+          "mutators": 2,
+          "trials": 26,
+          "call_observations": 0,
+          "available_call_observations": 0,
+          "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+          "attempts": 26,
+          "gains": 4,
+          "mutation_errors": 0,
+          "mutation_measurement_errors": 1,
+          "mutators_paused": 0,
+          "engine_scheduling": "jazzer_corpus",
+          "condition_queue": {
+            "identity": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+            "states": {},
+            "observations": 0,
+            "limits": {
+              "depth": 5,
+              "tasks": 256,
+              "children": 8,
+              "attempts": 3
+            }
+          },
+          "worker_seconds": 145.31,
+          "worker_wall_share": 0.25,
+          "worker_stopped": true,
+          "measurement_errors": 0,
+          "error": "",
+          "evidence": "results/context/jvm"
+        }
+      },
+      "replay_summary": {
+        "attempted": 9,
+        "replayed": 9,
+        "pending": 0
+      },
+      "raw_crashes": {
+        "total": 9,
+        "pending": 0
+      },
+      "findings": [
+        {
+          "id": "jvm-ddcda7031b928416",
+          "status": "harness_issue",
+          "crash_class": "io.netty.handler.codec.PrematureChannelClosureException",
+          "reason": "Production route exercised: minimal standalone Java application (App.java) using only shipped public API - EmbeddedChannel with HttpServerCodec() default constructor + HttpObjectAggregator(1024) + a tail exceptionCaught consumer - fed with the exact fuzz input bytes from $FBV3_INPUT and closed via finishAndReleaseAll(). Build used the project's own recorded recipe artifacts (netty jars built unchanged from source at commit 6416031822ea659beb0a684b16f15680b9282c78, module set common/buffer/transport/resolver/codec-base/codec-compression/transport-native-unix-common/handler/codec-http per jvm-runtime.json). Output: \"exceptionCaught: io.netty.handler.codec.PrematureChannelClosureException: Channel closed while still aggregating message ... OK: channel closed cleanly, no uncaught exception, no leak detected\", exit 0. This confirms the event is intended, delivered through the normal Netty error path, and harmless when a pipeline handles exceptions as real servers do.",
+          "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "report": "results/findings/jvm-ddcda7031b928416/report.md"
+        }
+      ],
+      "confirmed_bugs": 0,
+      "reportable_bugs": 0,
+      "sessions": [
+        {
+          "role": "reviewer",
+          "subject": "harness-review",
+          "status": "completed",
+          "seconds": 114.88,
+          "turns": 24
+        },
+        {
+          "role": "breaker",
+          "subject": "coverage-context",
+          "status": "completed",
+          "seconds": 84.49,
+          "turns": 11
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "status": "completed",
+          "seconds": 69.52,
+          "turns": 10
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+          "status": "completed",
+          "seconds": 102.07,
+          "turns": 15
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 95.98,
+          "turns": 10
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 96.33,
+          "turns": 13
+        },
+        {
+          "role": "finder",
+          "subject": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+          "status": "completed",
+          "seconds": 75.01,
+          "turns": 9
+        },
+        {
+          "role": "crash_auditor",
+          "subject": "jvm-ddcda7031b928416",
+          "status": "completed",
+          "seconds": 92.02,
+          "turns": 15
+        },
+        {
+          "role": "triager",
+          "subject": "jvm-ddcda7031b928416",
+          "status": "completed",
+          "seconds": 67.13,
+          "turns": 10
+        }
+      ],
+      "tools": {
+        "condition_status": {
+          "calls": 1,
+          "seconds": 0.023
+        },
+        "exec": {
+          "calls": 59,
+          "seconds": 16.719
+        },
+        "guidance_status": {
+          "calls": 1,
+          "seconds": 0.036
+        },
+        "jvm_probe": {
+          "calls": 15,
+          "seconds": 107.821
+        },
+        "read_seed_cov": {
+          "calls": 1,
+          "seconds": 0.652
+        },
+        "submit_jvm_assessment": {
+          "calls": 8,
+          "seconds": 0.16
+        },
+        "submit_jvm_review": {
+          "calls": 2,
+          "seconds": 0.374
+        },
+        "submit_mutator": {
+          "calls": 1,
+          "seconds": 9.629
+        },
+        "submit_report": {
+          "calls": 1,
+          "seconds": 0.021
+        },
+        "submit_vh": {
+          "calls": 1,
+          "seconds": 0.016
+        },
+        "trace_jvm_calls": {
+          "calls": 2,
+          "seconds": 1.484
+        }
+      },
+      "artifacts": {
+        "result.json": "db70e1ae90d5ec5e6aed1e7d28fb86cdb5fcaeac523a22a90168812313cd4fe4",
+        "results/jvm.json": "c877559ea3db39de99fb4377cc1788fc0d8c862f2cce06f842762e680acafd99",
+        "results/jvm-analysis.json": "8dd468485930efe3a44ac5b4f72db9ef0c839677b4f1dbe307f9108c32307b51",
+        "results/jvm-analysis-queue.json": "51dbdb2c1e5a2af975d4e581117ded62251e31f36e2b39dcb3bfde0528b34950",
+        "lg/jvm/jvm-runtime.json": "e0ae67610fb63e6792b6c2e3d40275a608c0d5d7be29779af0ac1a1acaa10180"
+      }
+    }
+  ],
+  "observations": [
+    "All three continued the original completed constructor assessment and reached the real HTTP decoder and aggregator methods.",
+    "The middle run stopped with two deferred crash inputs. The third completed every saved input within its original budget. The separate replay-reserve control isolates the scheduling change.",
+    "Mutation measurement failures were 5, 5, and 1; verified coverage gains were 7, 5, and 4. These stochastic runs do not isolate individual performance changes.",
+    "All runs kept zero confirmed and zero reportable vulnerabilities. The one crash group was a documented channel-close event escaping a narrow harness catch.",
+    "In the third run, the path auditor described that documented ordinary exception but passed P1, causing unnecessary production reproduction. Commit 27a3618 explicitly includes JVM ordinary-exception handling in P1. Production reproduction independently handled the event and exited 0."
+  ]
+}
