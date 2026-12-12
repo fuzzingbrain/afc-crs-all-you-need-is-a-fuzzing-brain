@@ -173,6 +173,23 @@ def test_every_call_is_logged_with_its_result(ctx):
     assert "duration_s" in calls[0]
 
 
+def test_interrupted_terminal_submission_preserves_the_last_complete_result(ctx, monkeypatch):
+    from fbv3 import files
+    target = ctx["session"] / "out/verdict.json"
+    original = {"score": 0.25, "evidence": "previous complete verdict"}
+    target.write_text(json.dumps(original))
+    replace = files.os.replace
+    def interrupted(source, destination):
+        if Path(destination) == target:
+            raise OSError("interrupted verdict publication")
+        return replace(source, destination)
+    monkeypatch.setattr(files.os, "replace", interrupted)
+    result = server.submit_verdict(0.9, "new evidence", "checked source", "next input")
+    assert not result["ok"] and "interrupted verdict publication" in result["error"]
+    assert json.loads(target.read_text()) == original
+    assert not list(target.parent.glob(".fbv3-write-*"))
+
+
 def test_integration_draft_survives_an_interrupted_build(ctx, monkeypatch):
     from fbv3.build import workspace_build
     server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"), base_image="builder")

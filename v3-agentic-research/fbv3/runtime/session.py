@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Callable
 
 from fbv3.runtime import auth
+from fbv3.files import atomic_text
 
 logger = logging.getLogger(__name__)
 PROGRESS_INTERVAL_S = 60.0
@@ -148,8 +149,8 @@ class Session:
         d = self.dir
         (d / "work").mkdir(parents=True, exist_ok=True)
         (d / "out").mkdir(parents=True, exist_ok=True)
-        (d / "system.md").write_text(self.system_prompt)
-        (d / "prompt.md").write_text(self.budgeted_task())
+        atomic_text(d / "system.md", self.system_prompt)
+        atomic_text(d / "prompt.md", self.budgeted_task())
         ctx = {
             **self.ctx,
             "role": self.role,
@@ -164,11 +165,11 @@ class Session:
             "session_deadline": min(float(self.ctx.get("session_deadline") or float("inf")), time.monotonic() + self.timeout_s),
         }
         ctx_path = d / "ctx.json"
-        ctx_path.write_text(json.dumps(ctx, indent=2, default=str) + "\n")
+        atomic_text(ctx_path, json.dumps(ctx, indent=2, default=str) + "\n")
         mcp = {"mcpServers": {"fb": {"command": str(self.tool_python),
                                      "args": [str(SERVER_SCRIPT), "--ctx", str(ctx_path)]}}}
         mcp_path = d / "mcp.json"
-        mcp_path.write_text(json.dumps(mcp, indent=2) + "\n")
+        atomic_text(mcp_path, json.dumps(mcp, indent=2) + "\n")
         return ctx_path, mcp_path
 
     # -- command lines ----------------------------------------------------------
@@ -224,7 +225,7 @@ class Session:
             argv = [str(self.tool_python), str(V3_ROOT / "fbv3/runtime/local_worker.py"), "--ctx", str(ctx_path)]
         else:
             raise ValueError(f"unknown backend {self.backend!r}")
-        (self.dir / "cmd.json").write_text(json.dumps(
+        atomic_text(self.dir / "cmd.json", json.dumps(
             {"backend": self.backend, "argv": argv, "cwd": str(self.dir / "work"),
              "env_removed": [name for name in auth.API_ENV_VARS
                              if self.backend != "local" or name != auth.LOCAL_API_KEY_ENV]}, indent=2) + "\n")
@@ -232,7 +233,7 @@ class Session:
         result = self._spawn(argv)
         result.duration_s = round(time.monotonic() - started, 2)
         result.session_dir = str(self.dir)
-        (self.dir / "result.json").write_text(json.dumps(result.to_dict(), indent=2) + "\n")
+        atomic_text(self.dir / "result.json", json.dumps(result.to_dict(), indent=2) + "\n")
         return result
 
     def _spawn(self, argv: list[str]) -> SessionResult:

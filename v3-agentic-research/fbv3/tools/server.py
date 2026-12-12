@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fbv3.fuzz import signature as sigmod  # noqa: E402
+from fbv3.files import atomic_text  # noqa: E402
 from fbv3.sandbox import docker  # noqa: E402
 
 OUTPUT_CAP = 20000
@@ -1033,7 +1034,7 @@ def submit_assessment(status: Literal["complete", "incomplete"], evidence: str, 
                          harness=_ws_root() / "harness")
     except (ValueError, TypeError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
-    (_out() / "finder_assessment.json").write_text(json.dumps(value, indent=2) + "\n")
+    atomic_text(_out() / "finder_assessment.json", json.dumps(value, indent=2) + "\n")
     return {"ok": True, "recorded": True, "status": value["status"]}
 
 
@@ -1052,7 +1053,7 @@ def submit_verdict(score: float, evidence: str, verification_notes: str, poc_gui
     """
     if poc_signature and not re.fullmatch(r"[0-9a-f]{16}", poc_signature):
         return {"ok": False, "error": "poc_signature must be the exact 16-character crash signature returned by a target run"}
-    (_out() / "verdict.json").write_text(json.dumps({
+    atomic_text(_out() / "verdict.json", json.dumps({
         "ts": _now(), "vh_id": CTX.get("vh_id", ""), "score": max(0.0, min(1.0, float(score))),
         "evidence": evidence, "verification_notes": verification_notes, "poc_guidance": poc_guidance,
         "description": description, "important_controlflow": important_controlflow,
@@ -1095,7 +1096,7 @@ def create_poc(generator_code: str) -> dict:
 @recorded
 def submit_poc(status: str, summary: str, blob: str = "") -> dict:
     """Finish the PoC session. status: "crashed" (give the crashing blob path) or "failed"."""
-    (_out() / "poc_result.json").write_text(json.dumps({
+    atomic_text(_out() / "poc_result.json", json.dumps({
         "ts": _now(), "vh_id": CTX.get("vh_id", ""), "status": status, "summary": summary, "blob": blob},
         indent=2) + "\n")
     return {"ok": True, "recorded": True}
@@ -1187,7 +1188,7 @@ def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
     if res.ok:
         rec["binary_container"] = _to_container(Path(res.out_dir) / res.binary)
         (bdir / "source").write_text(code)
-        (_out() / "last_build.json").write_text(json.dumps({**integration_draft, **rec, "code": code}, indent=2) + "\n")
+        atomic_text(_out() / "last_build.json", json.dumps({**integration_draft, **rec, "code": code}, indent=2) + "\n")
     _append(_out() / "builds.jsonl", rec)
     reply = {"ok": res.ok, "binary": res.binary, "error": res.error, "principle_checks": findings}
     if not res.ok:
@@ -1218,7 +1219,7 @@ def smoke_test(seconds: int = 0) -> dict:
                                harness_names=CTX.get("harness_names") or [last["binary"]],
                                memory_mb=CTX.get("probe_memory_mb"), rss_limit_mb=CTX.get("smoke_rss_limit_mb"),
                                seed_corpus=_to_container(Path(CTX["seed_corpus"])) if CTX.get("seed_corpus") else "")}
-    (_out() / "last_smoke.json").write_text(json.dumps({**out, "build": last["n"]}, indent=2) + "\n")
+    atomic_text(_out() / "last_smoke.json", json.dumps({**out, "build": last["n"]}, indent=2) + "\n")
     return out
 
 
@@ -1242,7 +1243,7 @@ def submit_harness(notes: str = "") -> dict:
     if not last.get("ok"):
         return {"ok": False, "error": "nothing to submit: no successful build (call build_harness)"}
     smoke = json.loads((_out() / "last_smoke.json").read_text()) if (_out() / "last_smoke.json").is_file() else {}
-    (_out() / "harness.json").write_text(json.dumps({
+    atomic_text(_out() / "harness.json", json.dumps({
         "ts": _now(), "overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
         "code": last["code"], "findings": last["findings"], "smoke": smoke if smoke.get("build") == last["n"] else {},
         **({"build_sh": last["build_sh"]} if last.get("build_sh") else {}),
@@ -1284,7 +1285,7 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
     write_json(_out() / "build_attempt.json", {**attempt, **rec, "status": "built" if res.ok else "failed",
                                                "build_log_excerpt": res.log_excerpt})
     if res.ok:
-        (_out() / "last_build.json").write_text(json.dumps(
+        atomic_text(_out() / "last_build.json", json.dumps(
             {**rec, "build_sh": build_sh, "harness_code": harness_code}, indent=2) + "\n")
     _append(_out() / "builds.jsonl", rec)
     reply = {"ok": res.ok, "binary": res.binary, "fuzz_targets_found": res.binaries, "error": res.error}
@@ -1311,7 +1312,7 @@ def submit_build(notes: str = "", entry_function: str = "") -> dict:
     last = _last_integrate_build()
     if not last.get("ok"):
         return {"ok": False, "error": "nothing to submit: no successful build yet (call build_project)"}
-    (_out() / "build.json").write_text(json.dumps({**last, "notes": notes, "entry_function": entry_function}, indent=2) + "\n")
+    atomic_text(_out() / "build.json", json.dumps({**last, "notes": notes, "entry_function": entry_function}, indent=2) + "\n")
     return {"ok": True, "submitted": last["binary"], "harness_path": last["harness_path"]}
 
 
@@ -1332,7 +1333,7 @@ def submit_review(verdict: str, violations: list[dict], feedback: str, probes: s
     """
     if verdict not in ("accept", "request_fix"):
         return {"ok": False, "error": 'verdict must be "accept" or "request_fix"'}
-    (_out() / "review.json").write_text(json.dumps({
+    atomic_text(_out() / "review.json", json.dumps({
         "ts": _now(), "verdict": verdict, "violations": violations or [], "feedback": feedback,
         "probes": probes}, indent=2) + "\n")
     return {"ok": True, "recorded": True}
@@ -1343,7 +1344,7 @@ def submit_report(report: str) -> dict:
     """Submit the API research report (markdown) for the harness generator."""
     if len(report.strip()) < 200:
         return {"ok": False, "error": "the report is too short to be useful; cover every section asked for"}
-    (_out() / "report.md").write_text(report)
+    atomic_text(_out() / "report.md", report)
     return {"ok": True, "recorded": True, "chars": len(report)}
 
 
@@ -1370,7 +1371,7 @@ def submit_program_analysis(analysis: ProgramAnalysisSubmission) -> dict:
                     "prerequisites": "nonempty string", "selection_reason": "nonempty string",
                     "citations": "nonempty list of real file:line or file:start-end strings; ranges <= 100 lines",
                     "public_contract": "object with nonempty description and source citations for this public entry"}}
-    (_out() / "program_analysis.json").write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+    atomic_text(_out() / "program_analysis.json", json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]],
             **({"excluded_candidates": value["excluded_candidates"]} if value.get("excluded_candidates") else {})}
 
@@ -1418,7 +1419,7 @@ def submit_policy_candidates(rules: list[dict], notes: str) -> dict:
     rejected = _validate_policy_candidates(rules)
     if rejected:
         return {"ok": False, "rejected": rejected}
-    (_out() / "policy_candidates.json").write_text(json.dumps({"rules": rules, "notes": notes}, indent=2) + "\n")
+    atomic_text(_out() / "policy_candidates.json", json.dumps({"rules": rules, "notes": notes}, indent=2) + "\n")
     return {"ok": True, "proposed": [r["id"] for r in rules], "requires_human_review": True}
 
 
@@ -1472,7 +1473,7 @@ def submit_path_audit(principles: PathPrinciples, call_path: str, entry_point: s
                 return {"ok": False, "error": str(exc)}
     data = {"principles": principles, "call_path": call_path, "entry_point": entry_point,
             "policy_candidates": policy_candidates or []}
-    (_out() / "path_audit.json").write_text(json.dumps(data, indent=2) + "\n")
+    atomic_text(_out() / "path_audit.json", json.dumps(data, indent=2) + "\n")
     return {"ok": True, "passed": all(p["verdict"] == "pass" for p in principles.values())}
 
 
@@ -1507,7 +1508,7 @@ def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict
     if passed and cited != {0, 1}:
         return {"ok": False, "error": "a passing review must cite both the original target source and the reproducer bundle"}
     data = {"checks": checks, "entry_point": entry_point}
-    (_out() / "production_review.json").write_text(json.dumps(data, indent=2) + "\n")
+    atomic_text(_out() / "production_review.json", json.dumps(data, indent=2) + "\n")
     return {"ok": True, "passed": passed}
 
 
@@ -1536,7 +1537,7 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
             raise ValueError("a positive review must cite both the original target source and production bundle")
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
-    (_out() / "security_impact.json").write_text(json.dumps(data, indent=2) + "\n")
+    atomic_text(_out() / "security_impact.json", json.dumps(data, indent=2) + "\n")
     return {"ok": True, "passed": passed(data)}
 
 
@@ -1679,7 +1680,7 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
             "feature_validity": feature_validity, "security_assessment": assessment,
             "policy_candidates": policy_candidates or [], "production_exhausted": production_exhausted,
             "feedback_response": feedback_response, "feedback_responses": responses, "existing_issues": issue_assessments}
-    (_out() / "triage.json").write_text(json.dumps(data, indent=2) + "\n")
+    atomic_text(_out() / "triage.json", json.dumps(data, indent=2) + "\n")
     return {"ok": True, "recorded": True}
 
 
