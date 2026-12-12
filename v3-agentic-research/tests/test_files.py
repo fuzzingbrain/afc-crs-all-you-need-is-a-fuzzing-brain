@@ -1,4 +1,6 @@
 import os
+import errno
+import stat
 
 import pytest
 
@@ -62,3 +64,55 @@ def test_immutable_publication_is_exclusive_and_never_exposes_partial_text(tmp_p
         files.atomic_create_text(target, "replacement")
     assert target.read_text(encoding="utf-8") == "complete 中文\n"
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="directory fsync is a POSIX operation")
+@pytest.mark.parametrize("create", [False, True])
+def test_atomic_publication_syncs_the_published_name_before_returning(tmp_path, monkeypatch, create):
+    target = tmp_path / "checkpoint.json"
+    if not create:
+        target.write_text("previous")
+    sync = files.os.fsync
+    observed = []
+    def fsync(descriptor):
+        directory = stat.S_ISDIR(os.fstat(descriptor).st_mode)
+        observed.append("directory" if directory else "file")
+        if directory:
+            assert target.read_text() == "complete"
+        sync(descriptor)
+    monkeypatch.setattr(files.os, "fsync", fsync)
+    (files.atomic_create_text if create else files.atomic_text)(target, "complete")
+    assert observed == ["file", "directory"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="directory fsync is a POSIX operation")
+@pytest.mark.parametrize("failure", [errno.EINVAL, errno.ENOTSUP, errno.EIO])
+def test_directory_sync_distinguishes_unsupported_filesystems_from_io_failure(tmp_path, monkeypatch, failure):
+    target = tmp_path / "checkpoint.json"
+    sync = files.os.fsync
+    def fsync(descriptor):
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError(failure, "controlled directory sync result")
+        sync(descriptor)
+    monkeypatch.setattr(files.os, "fsync", fsync)
+    if failure == errno.EIO:
+        with pytest.raises(OSError) as error:
+            files.atomic_text(target, "complete")
+        assert error.value.errno == errno.EIO
+    else:
+        files.atomic_text(target, "complete")
+    assert target.read_text() == "complete"
+    assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="directory fsync is a POSIX operation")
+def test_publication_still_works_in_a_writable_but_unreadable_directory(tmp_path, monkeypatch):
+    target = tmp_path / "checkpoint.json"
+    original = files.os.open
+    def open_directory(path, flags, *args, **kwargs):
+        if os.fspath(path) == os.fspath(tmp_path):
+            raise PermissionError(errno.EACCES, "directory has write/search access only")
+        return original(path, flags, *args, **kwargs)
+    monkeypatch.setattr(files.os, "open", open_directory)
+    files.atomic_text(target, "complete")
+    assert target.read_text() == "complete"

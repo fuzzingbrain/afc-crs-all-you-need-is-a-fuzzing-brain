@@ -146,6 +146,28 @@ def atomic_create_text(path: Path, text: str) -> None:
     _publish(path, text, overwrite=False)
 
 
+def _sync_directory(path: Path) -> None:
+    """Persist a published name on filesystems that support directory fsync."""
+    if os.name != "posix":
+        return
+    try:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError as exc:
+        # A writable/searchable directory need not grant read access. Do not
+        # turn an otherwise permitted atomic publication into a failure.
+        if exc.errno in (errno.EACCES, errno.EINVAL, errno.ENOTSUP):
+            return
+        raise
+    try:
+        try:
+            os.fsync(descriptor)
+        except OSError as exc:
+            if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                raise
+    finally:
+        os.close(descriptor)
+
+
 def _publish(path: Path, text: str, *, overwrite: bool) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -165,5 +187,6 @@ def _publish(path: Path, text: str, *, overwrite: bool) -> None:
             os.replace(temporary, path)
         else:
             os.link(temporary, path)
+        _sync_directory(path.parent)
     finally:
         Path(temporary).unlink(missing_ok=True)
