@@ -325,7 +325,8 @@ def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
     """Create a fresh reproduction package from explicitly submitted source text."""
     if not build_sh.strip() or not run_sh.strip():
         raise ValueError("provide both build_sh and run_sh")
-    reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py", ".fbv3-reproducer.json"}
+    reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
+                ".fbv3-default-generator.py", ".fbv3-reproducer.json"}
     sources = {}
     for name, content in (files or {}).items():
         path = PurePosixPath(name)
@@ -397,15 +398,24 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
         return False
     shutil.copy2(artifact, bundle / "poc.bin")
     generator = bundle / "generate_poc.py"
+    default_generator = ("#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
+        "data = pathlib.Path(__file__).with_name('poc.bin').read_bytes()\n"
+        f"if hashlib.sha256(data).hexdigest() != {sha256(artifact)!r}: raise SystemExit('PoC SHA-256 mismatch')\n"
+        "pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'input.bin').write_bytes(data)\n")
+    atomic_text(bundle / ".fbv3-default-generator.py", default_generator)
     if not generator.is_file():
-        atomic_text(generator, "#!/usr/bin/env python3\nimport hashlib, pathlib, sys\n"
-            "data = pathlib.Path(__file__).with_name('poc.bin').read_bytes()\n"
-            f"if hashlib.sha256(data).hexdigest() != {sha256(artifact)!r}: raise SystemExit('PoC SHA-256 mismatch')\n"
-            "pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'input.bin').write_bytes(data)\n")
+        atomic_text(generator, default_generator)
     script = bundle / "reproduce.sh"
     atomic_text(script, '#!/usr/bin/env bash\nset -euo pipefail\n'
         'printf "input\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'
-        'python3 "$FBV3_BUNDLE/generate_poc.py" "$FBV3_OUTPUT/input.bin"\n'
+        'if command -v python3 >/dev/null 2>&1; then\n'
+        '  python3 "$FBV3_BUNDLE/generate_poc.py" "$FBV3_OUTPUT/input.bin"\n'
+        'elif cmp -s -- "$FBV3_BUNDLE/generate_poc.py" "$FBV3_BUNDLE/.fbv3-default-generator.py"; then\n'
+        '  cp -- "$FBV3_BUNDLE/poc.bin" "$FBV3_OUTPUT/input.bin"\n'
+        'else\n'
+        '  printf "Custom PoC generator requires python3 in the reproduction image.\\n" >&2\n'
+        '  exit 127\n'
+        'fi\n'
         'cmp -- "$FBV3_INPUT" "$FBV3_OUTPUT/input.bin"\n'
         'export FBV3_INPUT="$FBV3_OUTPUT/input.bin"\n'
         'printf "build\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n'

@@ -326,6 +326,35 @@ def test_split_reproducer_regenerates_exact_input_before_build_and_run(tmp_path)
     assert (output / ".fbv3-phase").read_text().strip() == "input"
 
 
+def test_default_reproducer_runs_without_python_but_custom_generator_is_required(tmp_path):
+    import os
+    import shutil
+    bundle, output, programs = tmp_path / "bundle", tmp_path / "output", tmp_path / "bin"
+    output.mkdir()
+    programs.mkdir()
+    for command in ("bash", "cp", "cmp"):
+        (programs / command).symlink_to(shutil.which(command))
+    artifact = tmp_path / "original"
+    artifact.write_bytes(bytes(range(256)))
+    triage.write_reproducer_sources(bundle, 'printf built > "$FBV3_OUTPUT/built"',
+                                    'cmp -- "$FBV3_INPUT" "$FBV3_BUNDLE/poc.bin"')
+    assert triage.prepare_reproducer_bundle(bundle, artifact)
+    env = {**os.environ, "PATH": str(programs), "FBV3_SOURCE": str(tmp_path), "FBV3_INPUT": str(artifact),
+           "FBV3_BUNDLE": str(bundle), "FBV3_OUTPUT": str(output)}
+    def execute():
+        return subprocess.run([str(programs / "bash"), str(bundle / "reproduce.sh")], env=env, capture_output=True)
+    assert execute().returncode == 0
+    assert (output / "input.bin").read_bytes() == artifact.read_bytes()
+    (output / "built").unlink()
+    (bundle / "poc.bin").write_bytes(b"changed")
+    assert execute().returncode != 0 and not (output / "built").exists()
+    (bundle / "poc.bin").write_bytes(artifact.read_bytes())
+    (bundle / "generate_poc.py").write_text("raise SystemExit('custom generator')\n")
+    failed = execute()
+    assert failed.returncode == 127 and b"Custom PoC generator requires python3" in failed.stderr
+    assert not (output / "built").exists()
+
+
 @pytest.mark.parametrize("phase,trace,code,matched,incomplete", [
     ("build", TRACE, 1, False, True), ("input", "", 1, False, True),
     ("run", TRACE, 1, True, False), ("run", "", 137, False, True),
