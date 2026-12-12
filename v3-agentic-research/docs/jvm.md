@@ -136,6 +136,10 @@ The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
 the [integration tests](../tests/test_jvm_build_system_integration.py).
+The [Okio control](data/jvm-kotlin-20261212.json) covers Java APIs implemented
+in Kotlin, exact source selection, Kotlin fault frames, report recovery, and
+verified export. Its call observations match ordinary Java output and preserve
+project coverage. Saved recipes without `source_languages` retain Java-only mapping.
 The [packaged-image regression](data/jvm-packaged-toolchains-20261212.json)
 repeats Ant, Closure and LZ4 against the current coverage-correct images.
 For JNI projects, `setup --language jvm --native-libraries` installs

@@ -1,0 +1,141 @@
+{
+  "format": "fbv3-jvm-kotlin-control-v1",
+  "evaluation": "Unchanged Okio 3.9.1 rebuilt by its Gradle wrapper; a separately compiled Java harness invokes Kotlin implementation methods. This tests compatibility and retained evidence, not blind bug discovery.",
+  "source": {
+    "source_commit": "8b870e8eaacecb1c1ceffbbb47246112604a1f92",
+    "source_dirty": false,
+    "source_repository": "square/okio",
+    "source_repository_url": "https://github.com/square/okio.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "e1072cb6766116f79e204415f308933b86680e14ac0542b2b9b6145700c7f174",
+    "source_portable_content_sha256": "ad5a56b0b68721993fd8cf10877486848b1d8a75a4cc0d39136ee575d70dce9f",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "bc3f8f8501709f4d312d64b632cd2935cf078d954b5776cad35cff8570e4d69a",
+    "code_revision": "23bb1f45fd282a8ca3105cbb2c3dacaac6212ca5",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "initial_build": {
+    "run": "runs/jvm-controls/okio-kotlin-acceptance-v1/test_real_java_api_of_kotlin_l0/okio",
+    "log_sha256": "823fa1201326baeea6657f0bea683707a64481153c0dc83d8d8ed61e1ee609fa",
+    "result_status": "completed",
+    "limitation": "The first acceptance assertion expected the generated static forwarding method in JaCoCo; the actual covered implementation is ByteString$Companion.decodeHex. The run itself completed. The assertion was corrected and the verified runtime was reused."
+  },
+  "clean_run": "runs/jvm-controls/okio-kotlin-23bb1f4-real/test_real_java_api_of_kotlin_l0/okio",
+  "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+  "runtime_files": {
+    "deps/kotlin-stdlib.jar": "f9cdcdbff1f5de85380ae526977e683726c2aa42db1ed6e6e50ae89e496e95fd",
+    "fbv3-jvm": "114bb82507c71fe9ed7c208116e426a0f95208a4284b99f5d74068e702771f16",
+    "fbv3-jvm.runtime.json": "df118c6b42e3e4ec0e3c14d6874d45ed4c8c7329c4b12370701ed91bd34d8a39",
+    "harness/fuzz/OkioFuzzer.class": "8bf5b216aec50f283b022ebbf68d9dd625cabca014581b47e2624c2585e23cbb",
+    "project/okio.jar": "bfc3f3a15f1a048e3f0a50190d0d07f195d8204a1fdbc7ea96f4842371809bec"
+  },
+  "source_selection": {
+    "source_languages": [
+      "java",
+      "kotlin"
+    ],
+    "source_roots": [
+      "okio/src/jvmMain/kotlin",
+      "okio/src/commonMain/kotlin/okio/internal"
+    ]
+  },
+  "result": {
+    "status": "completed",
+    "crashes": 0,
+    "coverage": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "covered_decode_methods": [
+      {
+        "name": "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;",
+        "file": "okio/src/jvmMain/kotlin/okio/ByteString.kt",
+        "line": 262,
+        "covered": true
+      },
+      {
+        "name": "okio.internal.-ByteString.decodeHexDigit(C)I",
+        "file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+        "line": 312,
+        "covered": true
+      }
+    ]
+  },
+  "ordinary_java_invalid_hex": {
+    "log_sha256": "78a908acc81bc7c9b0ee6b988de8f3d1f18640de1c3a257ee9d94ad125c52e60",
+    "expected_class": "java.lang.IllegalArgumentException"
+  },
+  "archive": {
+    "path": "runs/jvm-controls/okio-kotlin-23bb1f4-real/test_real_java_api_of_kotlin_l0/okio.tar.gz",
+    "sha256": "75f902a85c875d5cc260b05d3bcb073cfb5bb2c1a2f0e99e3f07d70821879a23",
+    "bytes": 4614315,
+    "verification": {
+      "ok": true,
+      "run_id": "f1e35561f33c499e902d9eaa2f72bc2c",
+      "files": 47
+    }
+  },
+  "call_observation": {
+    "result": "runs/jvm-controls/okio-call-trace-v2/test_real_kotlin_static_bridge0/comparison.json",
+    "sha256": "65c8f65a853d464a58f796514074d41247784d95daf45d52809cedade9e68d1d",
+    "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "observed_methods": [
+      "okio.ByteString.hex()Ljava/lang/String;",
+      "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;"
+    ],
+    "ordinary_output_sha256": "04fe58352660b50aad5f3d38eba6088ec6d67a18282122a678dca7c879e3d36a",
+    "coverage": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "project_coverage_identical": true,
+    "independent_decode_events": 1
+  },
+  "regression": {
+    "focused": "211 passed, 35 deselected in 11.89s",
+    "clean_real": "1 passed in 25.68s"
+  }
+}

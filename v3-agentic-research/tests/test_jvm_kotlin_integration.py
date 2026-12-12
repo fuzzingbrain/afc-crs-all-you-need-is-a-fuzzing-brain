@@ -1,5 +1,6 @@
 """Unchanged Okio: Java API, Kotlin implementation, source coverage and replay."""
 import json
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 
 from fbv3.bundles import export_bundle, verify_bundle
 from fbv3.config import JvmConfig, Task
-from fbv3.jvm.evidence import coverage_xml, fault, recipe_sources, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, recipe_sources, save
 from fbv3.jvm.runner import run
 from fbv3.recovery import recover
 from fbv3.sandbox import docker
@@ -98,3 +99,84 @@ def test_real_java_api_of_kotlin_library_has_measured_sources_and_portable_evide
     assert ordinary.returncode == 1 and actual["class"] == "java.lang.IllegalArgumentException", output
     assert any(frame[1].endswith(".kt") for frame in actual["source_frames"])
     assert verify_bundle(export_bundle(root, tmp_path / "okio.tar.gz"))["ok"]
+
+
+def test_real_kotlin_static_bridge_preserves_observed_calls_and_coverage(tmp_path):
+    from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
+    from fbv3.jvm.call_trace import parse, plan, source as observer_source
+    from fbv3.jvm.coverage_report import command as report_command
+    from fbv3.jvm.java_tools import command, jar_view_args
+    from fbv3.jvm.launch import resolve_class_path
+    location = os.environ.get("FBV3_TEST_OKIO_RUN")
+    if not location:
+        pytest.skip("set a completed unchanged Okio JVM run")
+    root = Path(location).resolve()
+    metadata = json.loads((root / "result.json").read_text())["source"]
+    assert metadata["source_commit"] == COMMIT and not metadata["source_dirty"]
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    value, image = runtime["recipe"], runtime["image"]
+    build = root / "lg/jvm/out/address"
+    assert bundle_manifest(build) == runtime["files"]
+    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    measured = json.loads((root / "results/jvm.json").read_text())["after"]
+    (tmp_path / "Fbv3CallGraph.java").write_text(INVENTORY_SOURCE)
+    (tmp_path / "methods.txt").write_text("".join(row["name"] + "\n" for row in measured["methods"]
+        if row.get("file") and row.get("line", 0) > 0))
+    def invoke(args):
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            "--user", docker.uid_gid(), "--entrypoint", args[0], *docker.resource_args(1024, 1, 128),
+            *docker.bind_mount(tmp_path, "/trace"), *docker.bind_mount(build, "/out", "ro"),
+            image, *args[1:]], timeout=90)
+        assert result.returncode == 0, (result.stdout + result.stderr).decode(errors="replace")[-3000:]
+        return result
+    inspected = invoke(command([*jar_view_args(value), "-Xmx768m", "-cp", "/opt/jazzer/jacococli.jar",
+        "/trace/Fbv3CallGraph.java", "/trace/methods.txt", *("/out/" + name for name in value["project_classes"])], target_version=True))
+    graph = tmp_path / "graph.json"
+    save(graph, build_graph(inspected.stdout.decode(), measured, identity, "okio"))
+    hexadecimal = "okio.ByteString.hex()Ljava/lang/String;"
+    decode = "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;"
+    selected = plan({"runtime_sha256": identity, "recipe": value, "call_graph": str(graph),
+                     "call_graph_sha256": digest(graph)}, [hexadecimal, decode])
+    (tmp_path / "CallHooks.java").write_text(observer_source(selected))
+    invoke(command(["--release", "8", "-g", "-cp", "/opt/jazzer/jazzer_standalone.jar", "-d", "/trace/hooks", "/trace/CallHooks.java"], tool="javac"))
+    invoke(["jar", "cf", "/trace/hooks.jar", "-C", "/trace/hooks", "."])
+    cp = ":".join("/out/" + name for name in resolve_class_path(value, build))
+    (tmp_path / "Ordinary.java").write_text('''import java.nio.file.*;import java.nio.charset.StandardCharsets;
+public class Ordinary {public static void main(String[] args)throws Exception{
+ String hex=okio.ByteString.of(Files.readAllBytes(Paths.get(args[0]))).hex();
+ okio.ByteString.decodeHex(hex);Files.write(Paths.get(args[1]),hex.getBytes(StandardCharsets.US_ASCII));
+}}''')
+    invoke(["javac", "-g", "-cp", cp, "-d", "/trace/ordinary", "/trace/Ordinary.java"])
+    original = b"ordinary Java\x00\xff"
+    (tmp_path / "input").write_bytes(original)
+    invoke(["java", "-cp", cp + ":/trace/ordinary", "Ordinary", "/trace/input", "/trace/result.bin"])
+    assert (tmp_path / "result.bin").read_text() == original.hex()
+    for label, extra in (("ordinary", []), ("traced", ["--cp=" + cp + ":/trace/hooks.jar", "--custom_hooks=fbv3.trace.CallHooks"])):
+        execution = invoke(["/out/fbv3-jvm", *extra, "--coverage_dump=/trace/" + label + ".exec", "--keep_going=1", "-runs=1", "/trace/input"])
+        (tmp_path / (label + ".log")).write_bytes(execution.stdout + execution.stderr)
+        invoke(report_command(value, build, tmp_path, "/trace", label))
+    calls = parse(tmp_path / "calls.tsv", selected)
+    events = {event["declared_method"]: event for event in calls["events"]}
+    assert events[hexadecimal]["return_value"]["text"] == original.hex()
+    assert events[decode]["arguments"][0]["text"] == original.hex()
+    assert events[decode]["return_value"]["runtime_type"] == "okio.ByteString"
+    index = recipe_sources(root / "source", value)
+    plain = coverage_xml(tmp_path / "ordinary.xml", root / "source", sources=index)
+    traced = coverage_xml(tmp_path / "traced.xml", root / "source", sources=index)
+    assert plain["methods"] == traced["methods"] and plain["lines"] == traced["lines"]
+    assert plain["counters"] == traced["counters"]
+    # A second hook must not accidentally make the forwarding class visible.
+    (tmp_path / "calls.tsv").rename(tmp_path / "combined-calls.tsv")
+    only_decode = plan({"runtime_sha256": identity, "recipe": value, "call_graph": str(graph),
+                        "call_graph_sha256": digest(graph)}, [decode])
+    (tmp_path / "CallHooks.java").write_text(observer_source(only_decode))
+    invoke(command(["--release", "8", "-g", "-cp", "/opt/jazzer/jazzer_standalone.jar", "-d", "/trace/only-hooks", "/trace/CallHooks.java"], tool="javac"))
+    invoke(["jar", "cf", "/trace/only-hooks.jar", "-C", "/trace/only-hooks", "."])
+    invoke(["/out/fbv3-jvm", "--cp=" + cp + ":/trace/only-hooks.jar", "--custom_hooks=fbv3.trace.CallHooks", "--keep_going=1", "-runs=1", "/trace/input"])
+    alone = parse(tmp_path / "calls.tsv", only_decode)
+    assert any(event["declared_method"] == decode and event["arguments"][0]["text"] == original.hex()
+               for event in alone["events"])
+    save(tmp_path / "comparison.json", {"runtime_sha256": identity, "image": image,
+        "observed_methods": list(events), "ordinary_output_sha256": digest(tmp_path / "result.bin"),
+        "coverage": plain["counters"], "project_coverage_identical": True,
+        "independent_decode_events": alone["event_count"]})
