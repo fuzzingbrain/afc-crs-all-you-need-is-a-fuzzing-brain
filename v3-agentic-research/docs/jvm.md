@@ -585,6 +585,12 @@ The [first blind continuation](data/jvm-numeric-hunt-20261212.json) completed
 four method assessments and ten context-mutation trials, gained one measured
 branch, and retained zero findings. Its seven model sessions all completed;
 the result does not establish discovery of the separately known framing defect.
+The [branch-priority continuation](data/jvm-branch-priority-hunt-20261212.json)
+then reused those four assessments and completed fresh analyses of
+`HttpObjectDecoder.decode` and `MessageAggregator.decode`. Its 28 context-mutation
+attempts included one useful attempt, while final measured coverage remained at
+2,062 branches and no finding was retained. Two short condition sessions timed
+out; their actual receipts informed the later scheduling-budget correction.
 Reviewers start with `jvm-review.json`, also available as `jvm-review-index.json`.
 Its hashed field files retain the complete recipe, source analysis, prior
 reviews and independently measured coverage. Each context and full coverage

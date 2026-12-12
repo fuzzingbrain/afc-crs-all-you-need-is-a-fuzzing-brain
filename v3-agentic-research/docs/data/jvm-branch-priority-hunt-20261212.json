@@ -1,0 +1,250 @@
+{
+  "format": "fbv3-jvm-netty-branch-priority-hunt-v1",
+  "classification": "real blind continuation; measured processing-method priority; no new vulnerability claim",
+  "frozen_revision": "ac22312",
+  "wheel_sha256": "6af9b903afee1ebc8bb60bc2b95fa8b162592806e0bd0949ee720735935c64ed",
+  "run": "runs/jvm-netty-http-branch-priority-ac22312",
+  "run_id": "94d6d038360a42f6be01209446448f7a",
+  "parent_run_id": "c7cb9ace59b943b993ee138def6ad20a",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "status": "completed",
+  "elapsed_minutes": 13.43,
+  "coverage_before": {
+    "METHOD": {
+      "covered": 1647,
+      "total": 16165
+    },
+    "LINE": {
+      "covered": 6211,
+      "total": 67202
+    },
+    "BRANCH": {
+      "covered": 2062,
+      "total": 28697
+    },
+    "INSTRUCTION": {
+      "covered": 24482,
+      "total": 298923
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 1647,
+      "total": 16165
+    },
+    "LINE": {
+      "covered": 6211,
+      "total": 67202
+    },
+    "BRANCH": {
+      "covered": 2062,
+      "total": 28697
+    },
+    "INSTRUCTION": {
+      "covered": 24482,
+      "total": 298923
+    }
+  },
+  "function_analysis": {
+    "status": "budget_exhausted",
+    "assessments": 6,
+    "reused_assessments": 4,
+    "hypotheses": 0,
+    "queued": 16165,
+    "new_methods": [
+      "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+      "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V"
+    ]
+  },
+  "context_guidance": {
+    "seeds": 27,
+    "features": 11176,
+    "contexts": 6,
+    "mutators": 4,
+    "trials": 28,
+    "call_observations": 0,
+    "available_call_observations": 0,
+    "identity": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "attempts": 28,
+    "gains": 1,
+    "mutation_errors": 0,
+    "mutation_measurement_errors": 1,
+    "mutators_paused": 1,
+    "engine_scheduling": "jazzer_corpus",
+    "condition_queue": {
+      "identity": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "states": {
+        "complete": 3,
+        "pending": 2
+      },
+      "observations": 2,
+      "limits": {
+        "depth": 5,
+        "tasks": 256,
+        "children": 8,
+        "attempts": 3
+      }
+    },
+    "worker_seconds": 136.51,
+    "worker_wall_share": 0.25,
+    "worker_stopped": true,
+    "measurement_errors": 0,
+    "error": "",
+    "evidence": "results/context/jvm"
+  },
+  "findings": 0,
+  "reportable_bugs": 0,
+  "sessions": [
+    {
+      "id": "12c04b1c08a84822a56b9802d2d129ea",
+      "role": "reviewer",
+      "status": "completed",
+      "turns": 38,
+      "duration_s": 192.6,
+      "subject": "harness-review"
+    },
+    {
+      "id": "360950a3ab6c477f85f0027091cc1b29",
+      "role": "breaker",
+      "status": "completed",
+      "turns": 10,
+      "duration_s": 55.43,
+      "subject": "coverage-context"
+    },
+    {
+      "id": "37c75dde839846278387308d58f0a91b",
+      "role": "breaker",
+      "status": "completed",
+      "turns": 25,
+      "duration_s": 152.43,
+      "subject": "condition/b379bbdf9f0e"
+    },
+    {
+      "id": "c1786a3058904b0f8a9bb7ea0447e047",
+      "role": "breaker",
+      "status": "timeout",
+      "turns": 3,
+      "duration_s": 32.96,
+      "subject": "condition/177a3442663b"
+    },
+    {
+      "id": "ebe5c0943398480abef64aeda2d82bd7",
+      "role": "finder",
+      "status": "completed",
+      "turns": 19,
+      "duration_s": 93.67,
+      "subject": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V"
+    },
+    {
+      "id": "2b5babfc2dc146cc9b3e0540ff294d60",
+      "role": "breaker",
+      "status": "completed",
+      "turns": 9,
+      "duration_s": 37.09,
+      "subject": "condition/177a3442663b"
+    },
+    {
+      "id": "1fd04e03e25044279ff5e8c7c3b6e803",
+      "role": "finder",
+      "status": "completed",
+      "turns": 7,
+      "duration_s": 67.6,
+      "subject": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V"
+    },
+    {
+      "id": "54e2015bc1844ec5b421fddb9e1a5074",
+      "role": "breaker",
+      "status": "completed",
+      "turns": 4,
+      "duration_s": 18.24,
+      "subject": "condition/1562de17bd74"
+    },
+    {
+      "id": "65d1cff975bd424594de0ba424907c9b",
+      "role": "breaker",
+      "status": "timeout",
+      "turns": 3,
+      "duration_s": 16.13,
+      "subject": "condition/e32f58f6a03f"
+    }
+  ],
+  "session_summary": {
+    "total": 9,
+    "by_backend": {
+      "local": 9
+    },
+    "by_role": {
+      "breaker": 6,
+      "finder": 2,
+      "reviewer": 1
+    },
+    "by_status": {
+      "completed": 7,
+      "timeout": 2
+    },
+    "agent_minutes": 11.1,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 119,
+        "request_seconds": 503.423,
+        "first_token_requests": 119,
+        "first_token_seconds": 37.047,
+        "measured_output_tokens": 75693,
+        "output_seconds": 503.423,
+        "server_generation_tokens": 75693,
+        "server_generation_seconds": 466.376,
+        "server_prompt_tokens": 168270,
+        "server_prompt_seconds": 32.274,
+        "tool_results_shortened": 10,
+        "tool_result_original_chars": 195863,
+        "tool_result_context_chars": 52242,
+        "end_to_end_tokens_per_second": 150.357,
+        "server_generation_tokens_per_second": 162.3,
+        "server_prompt_tokens_per_second": 5213.777,
+        "mean_first_token_seconds": 0.311
+      }
+    ],
+    "active": []
+  },
+  "artifacts": {
+    "result.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/result.json",
+      "sha256": "3113b0f7a38cc74265c3a891d6f40db1ff91fe8f39e83797e23d5777924a35e5"
+    },
+    "results/jvm.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/results/jvm.json",
+      "sha256": "7a19785d001d3602a39bf1689d3ca125d5cdf205aa2cda00d558d8e9a183eec8"
+    },
+    "results/jvm-analysis.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/results/jvm-analysis.json",
+      "sha256": "5d2890af0591d7e459ce7bc59afc2403e5b79d5ebcdb06a579206fa155db5a50"
+    },
+    "results/source.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/results/source.json",
+      "sha256": "5914a65b96e147689b4c9819b95f3e83bd4351d435140cac2038d846a392d396"
+    },
+    "results/jvm-analysis-queue.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/results/jvm-analysis-queue.json",
+      "sha256": "ed57ca801862ad6bbe471dc78da46749ccf9f908f323f73c4cac53c507818d06"
+    },
+    "builds/1/review.json": {
+      "path": "runs/jvm-netty-http-branch-priority-ac22312/builds/1/review.json",
+      "sha256": "785d5dca9c700eb15c3c7bc99bd642b0d195f1bf28952a60f16c38518c866580"
+    }
+  }
+}
