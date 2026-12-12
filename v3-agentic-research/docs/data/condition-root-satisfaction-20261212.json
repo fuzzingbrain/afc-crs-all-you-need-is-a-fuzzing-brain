@@ -1,0 +1,179 @@
+{
+  "format": "fbv3-condition-root-satisfaction-control-v1",
+  "classification": "checked scheduling replay on a genuine live-run snapshot; no new discovery claim",
+  "code_revision": "6627b02",
+  "wheel_sha256": "89806e4285d59ab60024a0b329072b33aef27c23cd5be515d4d3528c7ef0a247",
+  "artifact": {
+    "path": "runs/context-controls/yyjson-satisfied-v1/control.json",
+    "sha256": "001d2782f1f14acb34c8192e878ad3a22661725692b1d5cb9376750346d649d5"
+  },
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "mut_write_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "coverage": {
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+      }
+    }
+  },
+  "runtime_identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+  "snapshot_sha256": "ea62614d2180d3e574a87342b9d536213066fc06333dfad77ed8dd3f5c1070e3",
+  "before_states": {
+    "complete": 4,
+    "running": 1,
+    "pending": 4
+  },
+  "after_states": {
+    "complete": 4,
+    "running": 1,
+    "satisfied": 4
+  },
+  "retired_tasks": [
+    {
+      "id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "kind": "mutate",
+      "depth": 1,
+      "function": {
+        "end_line": 9084,
+        "file": "/src/src/yyjson.c",
+        "line": 8871,
+        "name": "write_str"
+      },
+      "state": "satisfied",
+      "attempts": 0
+    },
+    {
+      "id": "e5ebe7aa5674ec8f140f093bd9b13227d452e3a22a7d7caafce2e75f2cd7e2a4",
+      "kind": "mutate",
+      "depth": 1,
+      "function": {
+        "end_line": 9084,
+        "file": "/src/src/yyjson.c",
+        "line": 8871,
+        "name": "write_str"
+      },
+      "state": "satisfied",
+      "attempts": 0
+    },
+    {
+      "id": "7bf37659c620874d0ece7337ef8ff1d7d7ff4a12fdddaaa3d482b9b52cfe6b06",
+      "kind": "mutate",
+      "depth": 1,
+      "function": {
+        "end_line": 9084,
+        "file": "/src/src/yyjson.c",
+        "line": 8871,
+        "name": "write_str"
+      },
+      "state": "satisfied",
+      "attempts": 0
+    },
+    {
+      "id": "0dddcabbf6f6f2c5e83e42a4e6d7bf07a3562941d978e27983a5741af7122d5c",
+      "kind": "mutate",
+      "depth": 1,
+      "function": {
+        "end_line": 9084,
+        "file": "/src/src/yyjson.c",
+        "line": 8871,
+        "name": "write_str"
+      },
+      "state": "satisfied",
+      "attempts": 0
+    }
+  ],
+  "measured_root_transitions": [
+    {
+      "child_count": 1,
+      "goal": {
+        "end": [
+          297,
+          67
+        ],
+        "expanded_file_id": 0,
+        "file_id": 47,
+        "function": "yyjson.c:mut_write_root_minify",
+        "side": "true",
+        "start": [
+          297,
+          38
+        ]
+      },
+      "kind": "llvm_branch",
+      "parent_count": 0,
+      "parent_seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+      "seed_sha256": "3aa9bdaf332d6dadd1bb376c6dab32f3b49461e30022e40e7fdc95cc1c3988dd",
+      "task_id": "400a3197e16a3bf40e829c6667e6272f71b631f34f4dab2f47ddc2559f96bd6a",
+      "transition": true
+    },
+    {
+      "child_count": 1,
+      "goal": {
+        "end": [
+          297,
+          67
+        ],
+        "expanded_file_id": 0,
+        "file_id": 47,
+        "function": "yyjson.c:mut_write_root_minify",
+        "side": "true",
+        "start": [
+          297,
+          38
+        ]
+      },
+      "kind": "llvm_branch",
+      "parent_count": 0,
+      "parent_seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+      "seed_sha256": "39abbc2e01bab2d2fc35565a5f7e8fb485597e94531c8f370b5e1d2f860981d7",
+      "task_id": "400a3197e16a3bf40e829c6667e6272f71b631f34f4dab2f47ddc2559f96bd6a",
+      "transition": true
+    },
+    {
+      "child_count": 1,
+      "goal": {
+        "end": [
+          297,
+          67
+        ],
+        "expanded_file_id": 0,
+        "file_id": 47,
+        "function": "yyjson.c:mut_write_root_minify",
+        "side": "true",
+        "start": [
+          297,
+          38
+        ]
+      },
+      "kind": "llvm_branch",
+      "parent_count": 0,
+      "parent_seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+      "seed_sha256": "4e3c74cc5af803fb02d96da5372c0f21b45d283fa4f6d49a04900b594103f408",
+      "task_id": "2c822cd5214971c065e878075097372e007be0005f3119468ac56ece7c12c2fc",
+      "transition": true
+    }
+  ],
+  "restored_sha256": "aa759744eedca9ac4a8bc6ec67606a133127514cd0cc5e2dc52c91c1ac871f39",
+  "validation": {
+    "focused_tests_passed": 142,
+    "checked_private_snapshot": true,
+    "published_and_restored": true
+  },
+  "limitation": "The four skipped dispatches are observed on a real preserved snapshot. Model time savings and broader discovery effectiveness require matched campaigns."
+}

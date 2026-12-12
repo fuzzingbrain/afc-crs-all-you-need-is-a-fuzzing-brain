@@ -54,6 +54,13 @@ input, but timed out after 17 rejected decomposition submissions. The model
 put its predicate into `target` and omitted `condition`. The condition tool now
 publishes separate, required fields for leaf and callee paths and requires an
 exact source location. The failed acceptance remains recorded.
+The subsequent real run reached its original branch, then kept dispatching
+descendants for the same goal. A [checked live-ledger snapshot](data/condition-root-satisfaction-20261212.json)
+retains four completed tasks, one active task, and four pending tasks at that
+point. The scheduler now retires those four pending tasks after verifying an
+exact root-branch transition; active and accepted work remain intact. Export
+and continuation recheck the original LLVM evidence. This proves the avoided
+dispatches on that snapshot, not a broader discovery or wall-time advantage.
 The [native mutator-window review](data/native-mutator-window-20261212.json)
 examined 80 retained ledgers and 31 distinct scripts. One productive script
 first gained coverage on trial eight; a six-trial cutoff would lose that script
