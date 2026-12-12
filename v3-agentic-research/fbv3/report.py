@@ -202,7 +202,10 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         except (OSError, ValueError):
             retained = []
         if isinstance(retained, list):
-            raw_inputs.extend(row for row in retained if isinstance(row, dict))
+            # Jazzer and an independent probe can save the same bytes under
+            # different original names; collection identifies inputs by SHA-256.
+            raw_inputs.extend({row["sha256"]: row for row in retained
+                               if isinstance(row, dict) and isinstance(row.get("sha256"), str)}.values())
     return {
         "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),

@@ -67,6 +67,22 @@ def test_jvm_retains_resource_inputs_without_promoting_them(tmp_path):
     assert all("reportable" not in item for item in saved)
 
 
+def test_jvm_raw_summary_counts_distinct_inputs(tmp_path):
+    from fbv3 import report
+    from fbv3.jvm.evidence import save
+    from fbv3.store import Store
+    store = Store(tmp_path)
+    try:
+        store.start_run("java", {"language": "jvm"})
+        save(tmp_path / "results/jvm/inputs.json", [
+            {"name": "crash-original", "sha256": "a" * 64, "state": "replayed"},
+            {"name": "crash-probe", "sha256": "a" * 64, "state": "replayed"},
+            {"name": "timeout-slow", "sha256": "b" * 64, "state": "pending"}])
+        assert report.summarize(store)["raw_crashes"] == {"total": 2, "pending": 1}
+    finally:
+        store.close()
+
+
 def test_jvm_low_score_is_closed_without_spending_a_verifier_session(tmp_path):
     from fbv3.config import Task
     from fbv3.jvm.runner import Campaign
@@ -141,6 +157,54 @@ def test_jvm_exploration_retains_partial_hypotheses_at_real_deadline(tmp_path, m
             assert len(hypotheses) == 1 and hypotheses[0]["status"] == "pending_verify"
             assert hypotheses[0]["function_name"] == before["methods"][0]["name"]
             assert saved["hypotheses"] == [hypotheses[0]["id"]]
+    finally:
+        subject.store.close()
+
+
+@pytest.mark.parametrize("left,expected", [(600, 90), (40, 40)])
+def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monkeypatch, left, expected):
+    from threading import Event
+    from types import SimpleNamespace
+    from fbv3.config import Task
+    from fbv3.jvm import runner, worker
+    from fbv3.jvm.evidence import save
+    from fbv3.provenance import source_fingerprint
+    from fbv3.runtime.session import SessionResult
+
+    now = 1000.0
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now)
+    task = Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": [],
+        "directed": {"context_guidance": True, "duration_seconds": 600,
+                     "context_wall_share": .01, "breaker_slice_s": 90}})
+    subject = runner.Campaign(task, tmp_path, "installed-image", 2000)
+    subject.source.mkdir()
+    save(tmp_path / "lg/jvm/jvm-runtime.json", {
+        "files": {}, "source_sha256": source_fingerprint(subject.source)})
+    build = tmp_path / "build"
+    (build / "harness").mkdir(parents=True)
+    campaign = subject.ws.path("fuzz/jvm/1")
+    (campaign / "corpus").mkdir(parents=True)
+    calls, workers = [], []
+    class MeasurementWorker:
+        def __init__(self, ledger, workspace, cfg, deadline, stopped):
+            workers.append((cfg.context_wall_share, deadline))
+            self.ledger = ledger
+        def start(self):
+            pass
+        def finish(self):
+            return self.ledger.summary()
+    monkeypatch.setattr(worker, "RuntimeGuidance", MeasurementWorker)
+    def run(role, **kwargs):
+        calls.append((role, kwargs["deadline"]))
+        directory = tmp_path / "sessions" / role
+        (directory / "out").mkdir(parents=True)
+        return SessionResult(role, role, "local", "completed", session_dir=str(directory))
+    subject.pool = SimpleNamespace(run=run, stopped=Event())
+    try:
+        subject.explore(recipe(), build, campaign, {"methods": [], "lines": {}}, now + left)
+        assert workers == [(.01, now + left)]
+        assert next(deadline for role, deadline in calls if role == "breaker") == now + expected
+        assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
     finally:
         subject.store.close()
 

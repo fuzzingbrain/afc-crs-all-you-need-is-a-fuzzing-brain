@@ -124,7 +124,14 @@ def accepted_campaign(root: Path):
         if (marker.get("format") != "fbv3-jvm-campaign-v1" or marker.get("runtime_sha256") != identity
                 or type(marker.get("build")) is not int or marker["build"] < 1):
             raise ConfigError("saved JVM campaign identity changed")
-        numbers = [str(marker["build"])]
+        campaign = root / "shared/fuzz/jvm" / str(marker["build"])
+        for path in (campaign / "crashes", campaign / "corpus"):
+            _inside(root, path)
+        if campaign.is_dir():
+            # The accepted runtime is independently verified above. Its build
+            # scratch directory may already have been archived or cleaned up.
+            return campaign, runtime, identity
+        raise ConfigError("the accepted JVM campaign directory is missing")
     else:
         # Runs predating campaign.json retained the accepted build's exact hashes.
         numbers = sorted((p.name for p in (root / "builds").glob("*")

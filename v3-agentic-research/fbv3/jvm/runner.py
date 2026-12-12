@@ -459,14 +459,17 @@ class Campaign:
                 self.exploration["status"] = "completed"
                 return
             if guidance and self.task.directed.breaker and available():
-                # Give context analysis its configured share after initial seed work.
-                guidance_deadline = min(deadline, time.monotonic() + max(1, self.task.directed.duration_seconds * self.task.directed.context_wall_share))
+                # context_wall_share bounds the extra measurement worker. Model
+                # exploration uses the same explicit session ceiling as native.
+                guidance_deadline = min(deadline, time.monotonic() + self.task.directed.breaker_slice_s)
                 try:
                     self.guide(before, recipe, guidance_deadline)
                 except RuntimeError as exc:
                     if self.pool.stopped.is_set():
                         raise
                     self.exploration["context_session_error"] = str(exc)
+                finally:
+                    save(state, self.exploration)
             selected = [m for m in methods if m["name"] not in completed][:limit]
             for method in selected:
                 if not available(MIN_FINDER_SECONDS):
@@ -521,6 +524,7 @@ class Campaign:
         frontier.sort(key=lambda line: (line["file"] not in reached_files,
             not line["instructions_covered"], not line["branches_missed"], line["file"], line["line"]))
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
+            "Start with guidance_status and finish or repair useful saved contexts and scripts. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
             "then submit_context and submit_mutator with source-cited byte dataflow. The mutator must be "
             "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "

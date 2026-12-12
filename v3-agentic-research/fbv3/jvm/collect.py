@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.budget import remaining_timeout
+from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.recovery import accepted_campaign, publish_campaign, recover_progress
@@ -45,10 +45,15 @@ def collect(root, store, task, old, *, deadline, stopped, workers, retry_all, op
         raise ConfigError("no accepted JVM runtime to replay; resume --restart to finish building")
     campaign, runtime, _ = resolved
     _restore_inputs(root, campaign)
-    image = resolve_image({"id": runtime["image"], "reference": runtime["image"]}, runtime["image"],
-                          deadline=deadline)["reference"]
+    try:
+        image = resolve_image({"id": runtime["image"], "reference": runtime["image"]}, runtime["image"],
+                              deadline=deadline)["reference"]
+    except BudgetExpired:
+        image = ""
     build = root / "lg/jvm/out/address"
     def execute(args, name, timeout):
+        if not image:
+            raise BudgetExpired("JVM image resolution exceeded the collection budget")
         result = docker.run_container(["docker", "run", "--rm", *docker.label_args(store.run_id, "jvm-collect"),
             "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none", "--entrypoint", "/out/fbv3-jvm",
             "-w", "/campaign", *docker.resource_args(task.directed.fuzzer_memory_mb, task.directed.fuzzer_cpus),

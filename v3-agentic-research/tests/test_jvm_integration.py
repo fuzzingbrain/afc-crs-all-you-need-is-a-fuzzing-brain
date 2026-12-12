@@ -117,6 +117,13 @@ def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
             save(marker, {**saved_marker, "runtime_sha256": "0" * 64})
             with pytest.raises(ConfigError, match="campaign identity changed"):
                 accepted_campaign(root)
+            save(marker, saved_marker)
+            retired = tmp_path / "retired-build"
+            (root / "builds/1").rename(retired)
+            try:
+                assert accepted_campaign(root)[0] == campaign
+            finally:
+                retired.rename(root / "builds/1")
             # Force the legacy campaign lookup, then repair the finished report.
             marker.unlink()
             assert recover(root, refresh_reports=True)["report_repaired"]
