@@ -26,8 +26,13 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
     store = Store(root)
     try:
         rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
-        if not rows or rows[0]["status"] == "running":
-            raise ConfigError("resume requires a finished run; stop the active scan first")
+        if not rows:
+            raise ConfigError(f"no run found in {root}")
+        if rows[0]["status"] == "running":
+            from fbv3.display import absolute_path, cli_command
+            recover = cli_command("recover", absolute_path(root))
+            raise ConfigError("resume requires a finished run; stop the active scan first. "
+                              "If its orchestrator exited or the host restarted, run " + recover + " before resuming")
         data = json.loads(rows[0]["task"])
         original = Task.from_dict(data)
         if original.language in ("java", "jvm"):
