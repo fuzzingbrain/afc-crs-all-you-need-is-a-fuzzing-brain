@@ -599,6 +599,10 @@ completed session and its source/runtime/review hashes remain the authority;
 `results/jvm-review-reuse.json` names that origin explicitly. Any missing or changed
 receipt triggers a fresh review. Set `jvm.reuse_completed_review=false` to require
 a new independent reviewer even for an identical continuation.
+The [real same-version Netty continuation](data/jvm-review-reuse-20261212.json)
+retains the exact independently approved review bytes and newly proves all
+processing steps. It completes in 0.67 minutes with no new model session,
+compared with 3.73 minutes and a 186-second reviewer in its fresh-review parent.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
