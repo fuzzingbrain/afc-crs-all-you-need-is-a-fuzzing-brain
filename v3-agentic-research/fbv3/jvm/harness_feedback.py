@@ -16,8 +16,18 @@ FORMAT = "fbv3-jvm-harness-feedback-v1"
 
 def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) -> dict:
     """Read finished audit evidence; never turn its conclusions into approval."""
+    result = _previous(root, parent_id, source_sha256, workspace, frozenset())
+    if result["issues"]:
+        save(workspace / "state/prior-harness-feedback.json", result)
+    return result
+
+
+def _previous(root, parent_id, source_sha256, workspace, seen):
     result = {"format": FORMAT, "origin_run_id": parent_id, "source_sha256": source_sha256, "issues": []}
     root = root.resolve()
+    if root in seen or len(seen) >= 8:
+        return result
+    seen = seen | {root}
     try:
         from fbv3.jvm.recovery import accepted_campaign
         from fbv3.jvm.replay import complete, records
@@ -82,6 +92,7 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                 destination = workspace / "state/prior-harness-inputs" / sha
                 atomic_bytes(destination, data)
                 result["issues"].append({"finding_id": identifier, "runtime_sha256": identity,
+                    "origin_run_id": parent_id,
                     "prior_harness_root": "/ws/state/prior-harnesses/" + identity,
                     "input_sha256": sha, "input_path": "/ws/" + destination.relative_to(workspace).as_posix(),
                     "fault": witness["fault"], "reason": str(record.get("reason", ""))[:1000],
@@ -91,6 +102,16 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                 continue
     except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error):
         return result
-    if result["issues"]:
-        save(workspace / "state/prior-harness-feedback.json", result)
+    # A repaired harness can have no new located finding. Keep older verified
+    # regression inputs across another rebuild by re-reading the actual parent
+    # audit, rather than trusting a copied summary of its conclusion.
+    ancestor, ancestor_id = task.get("parent_run_dir"), task.get("parent_run_id")
+    if isinstance(ancestor, str) and ancestor and isinstance(ancestor_id, str) and ancestor_id and len(result["issues"]) < 16:
+        prior = _previous(Path(ancestor), ancestor_id, source_sha256, workspace, seen)
+        present = {(row["runtime_sha256"], row["input_sha256"], row["finding_id"]) for row in result["issues"]}
+        for row in prior["issues"]:
+            key = (row["runtime_sha256"], row["input_sha256"], row["finding_id"])
+            if key not in present and len(result["issues"]) < 16:
+                result["issues"].append(row)
+                present.add(key)
     return result

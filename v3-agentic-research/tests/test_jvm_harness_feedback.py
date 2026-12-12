@@ -76,6 +76,28 @@ def test_changed_harness_feedback_is_not_reused(previous_review, changed):
     assert harness_feedback.previous(parent, run_id, source_sha, workspace)["issues"] == []
 
 
+def test_repaired_run_retains_checked_ancestor_regressions_and_stops_cycles(previous_review):
+    parent, run_id, source_sha, workspace, directory = previous_review
+    child = parent.parent / "repaired"
+    task = Task(name="repaired", project="library", language="jvm",
+                parent_run_id=run_id, parent_run_dir=str(parent))
+    store = Store(child)
+    child_id = store.start_run(task.name, task.to_dict())
+    store.end_run("completed", "")
+    store.close()
+    # Even a malformed cyclic history is bounded; the actual ancestor audit
+    # still has to pass its original input, source and replay checks.
+    with sqlite3.connect(parent / "fbv3.sqlite") as db:
+        old = json.loads(db.execute("SELECT task FROM runs WHERE id=?", (run_id,)).fetchone()[0])
+        old.update(parent_run_id=child_id, parent_run_dir=str(child))
+        db.execute("UPDATE runs SET task=? WHERE id=?", (json.dumps(old), run_id))
+    value = harness_feedback.previous(child, child_id, source_sha, workspace)
+    assert value["origin_run_id"] == child_id and len(value["issues"]) == 1
+    assert value["issues"][0]["origin_run_id"] == run_id
+    (directory / "path_audit.json").write_bytes(b"changed")
+    assert not harness_feedback.previous(child, child_id, source_sha, workspace)["issues"]
+
+
 @pytest.mark.docker
 def test_real_netty_harness_audit_is_available_to_a_same_source_rebuild(tmp_path):
     selected = os.environ.get("FBV3_TEST_JVM_HARNESS_FEEDBACK_RUN")
