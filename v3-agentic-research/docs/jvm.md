@@ -29,9 +29,12 @@ guidance adds source-cited conditions and bounded Python mutations whose outputs
 are independently executed. A bounded worker keeps measuring new corpus inputs
 and applying accepted mutations throughout the hunt. JaCoCo supplies method, line,
 and branch counts. The worker skips a script's own no-progress outputs and
-already-taken edge goals, pauses scripts after 16 unproductive trials, and keeps
-an older script active until its replacement executes successfully. See the
-[real scheduling replay](data/jvm-mutation-scheduling-20261212.json).
+already-taken edge goals, pauses unproven scripts after six measured trial inputs,
+and gives previously productive scripts 16 measured trials without progress.
+An older script stays active until its replacement executes successfully. The
+[real scheduling replay](data/jvm-mutation-scheduling-20261212.json) and
+[retained-trial comparison](data/jvm-pending-mutators-20261212.json) record these
+limits and their observed effects.
 `directed.libfuzzer_max_len` sets an explicit mutation limit. Its default `0`
 includes the largest initial seed and increases the limit when later corpus
 inputs require it. Controlled restarts retain each execution log and Jazzer
@@ -187,8 +190,9 @@ The [Netty mutation-budget control](data/jvm-mutation-budget-20261212.json)
 records five coverage-report failures from a completed run; three had incorrectly
 paused a script that had already produced four coverage gains. Coverage failures
 now retain their output hash and probe witness, are counted separately from
-script failures, and do not trigger the three-broken-script limit. Sixteen
-consecutive trials without verified progress still pause unproductive work.
+script failures, and do not trigger the three-broken-script limit or consume the
+measured-trial window. Sixteen consecutive measurement failures still pause the
+script so a broken coverage service cannot consume the entire run.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
