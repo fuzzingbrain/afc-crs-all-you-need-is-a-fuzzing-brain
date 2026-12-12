@@ -202,6 +202,12 @@ also checks the shipped legacy-hook engines on JDK 25 and 27 against ordinary
 JaCoCo, including all 54,142 Lucene bytecode edges. Their exact tool hashes now
 enable precise branch guidance. An ordinary request through the retained Netty
 runtime independently yields 1,311 covered edges from a 30,694-edge inventory.
+Repeated checks of the same retained measurement reuse a bounded compact
+branch summary after rehashing its raw execution, branch receipt, decoder,
+metadata, and associated source files. The full inventory is decoded when it
+must be published. The [Netty cache control](data/jvm-branch-cache-20261212.json)
+reduces repeated-read median time from 1.21 to 0.107 seconds while retaining
+changed-evidence rejection.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
 Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or

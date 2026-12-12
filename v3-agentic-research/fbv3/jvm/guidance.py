@@ -19,6 +19,7 @@ from fbv3.sandbox.workspace import container_to_host
 from fbv3.tools.container.mutator_runner import validate_code
 
 MAX_CACHED_COVERAGE_BYTES = 16 * 1024 * 1024
+MAX_CACHED_BRANCH_BYTES = 16 * 1024 * 1024
 
 
 def key(value):
@@ -49,6 +50,7 @@ class Ledger:
         self.canonical_root = self.root
         self.path = self.root / "evidence.sqlite3"
         self._coverage_cache = None
+        self._branch_cache = None
 
     @cached_property
     def sources(self):
@@ -188,7 +190,37 @@ class Ledger:
                 raise ValueError("saved JVM context call evidence changed")
         return value
 
-    def _measurement(self, xml, measurement_format=""):
+    def _branch_measurement(self, directory, methods, coverage_key, *, include_records):
+        """Reuse only the compact result of byte-identical retained evidence."""
+        from fbv3.jvm.branch_details import retained
+        if not (directory / "branch-analysis.json").is_file():
+            self._branch_cache = None
+            return None
+        source = Path(self.ctx["jvm"]["source"]).resolve()
+        filenames = sorted({row["file"] for row in methods if row.get("file")})
+        encoding = self.ctx["jvm"].get("recipe", {}).get("source_encoding", "utf-8")
+        def receipt_identity():
+            files = []
+            for name in filenames:
+                path = (source / name).resolve()
+                files.append((name, digest(path) if path.is_relative_to(source) and path.is_file() else None))
+            return (coverage_key, encoding, key(files), *(digest(directory / name) for name in
+                ("coverage.exec", "branches.tsv.gz", "branch-analysis.json", "branch-tool.java")))
+        identity = receipt_identity()
+        cached = self._branch_cache
+        if not include_records and cached and cached[0] == identity:
+            return json.loads(cached[1]), None
+        branches = retained(directory, methods, source_root=source, source_encoding=encoding)
+        if branches:
+            if receipt_identity() != identity:
+                raise ValueError("JVM branch evidence changed during measurement")
+            raw = json.dumps(branches[0], separators=(",", ":")).encode()
+            self._branch_cache = (identity, raw) if len(raw) <= MAX_CACHED_BRANCH_BYTES else None
+        else:
+            self._branch_cache = None
+        return branches
+
+    def _measurement(self, xml, measurement_format="", *, include_records=True):
         from fbv3.jvm.coverage_report import selection
         # Repeated context queries often validate the same input. Re-hash the
         # XML on every read, but reuse its independently decoded content. Keep
@@ -208,15 +240,13 @@ class Ledger:
             self._coverage_cache = (cache_key, raw) if len(raw) <= MAX_CACHED_COVERAGE_BYTES else None
         if selected := selection(xml.parent / "coverage-classfiles.tsv"):
             coverage["classfile_selection"] = selected
-        from fbv3.jvm.branch_details import retained
         records = None
-        if branches := retained(xml.parent, methods, source_root=Path(self.ctx["jvm"]["source"]),
-                                source_encoding=self.ctx["jvm"].get("recipe", {}).get("source_encoding", "utf-8")):
+        if branches := self._branch_measurement(xml.parent, methods, cache_key, include_records=include_records):
             coverage["bytecode_branches"], records = branches
         return coverage, records
 
     def measured_coverage(self, xml, measurement_format=""):
-        return self._measurement(xml, measurement_format)[0]
+        return self._measurement(xml, measurement_format, include_records=False)[0]
 
     def branch_inventory(self, coverage):
         from fbv3.jvm.branch_details import inventory_bytes

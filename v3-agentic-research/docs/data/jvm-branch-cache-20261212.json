@@ -1,0 +1,53 @@
+{
+  "format": "fbv3-jvm-branch-cache-control-v1",
+  "date": "2026-12-12",
+  "evaluation": "Repeated reads of real, independently validated Netty branch evidence. Both paths rehash source and raw evidence. The cached path returns the previously decoded compact summary without reconstructing the full branch inventory. No vulnerability claim.",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-branch-cache-v1/comparison.json",
+    "sha256": "946e8d5a2d98c0439ddae391d78c8c80e02b03e980623439f5bda7f25d44d0cb"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+    "input_sha256": "c363be307b84f4389cf123e97d68f066600c0964d3ae4d1d9b2b67e2e69238f8",
+    "evidence_path": "runs/jvm-controls/netty-precise-edges-v1/test_real_netty_retained_engin0/shared/fuzz/jvm/1/probes/c363be307b84f438-411376b0",
+    "execution_sha256": "ca60532ec10edd581fc715ddab0eead86a59832d12e7cabc9bb9b1bdeb03475f",
+    "branches_gzip_sha256": "fd0e9cedcb5e9ad4774eb7676f326e338dd9fb3b9c03aa9a57427a6b3c2140fa",
+    "covered_edges": 1311,
+    "compact_cache_bytes": 89091,
+    "measurements": {
+      "redecoded": {
+        "seconds": [
+          1.2185429150003984,
+          1.2392113389996666,
+          1.1951991659998384,
+          1.2049200460005522
+        ],
+        "median_seconds": 1.2117314805004753
+      },
+      "cached": {
+        "seconds": [
+          0.10765224500028125,
+          0.1083270180006366,
+          0.10510918100044364,
+          0.10614332299974194
+        ],
+        "median_seconds": 0.1068977840000116
+      }
+    },
+    "rehashes_source_and_all_retained_evidence": true
+  },
+  "regression": "23 passed, 3 deselected; changed source bytes with preserved mtime, raw branch receipt, execution data, tool metadata, decoder source, concurrent mutation, mutable returned objects, full-inventory requests, and cache size bound."
+}
