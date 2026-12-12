@@ -18,6 +18,8 @@ from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
 from fbv3.tools.container.mutator_runner import validate_code
 
+MAX_CACHED_COVERAGE_BYTES = 16 * 1024 * 1024
+
 
 def key(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -46,6 +48,7 @@ class Ledger:
         self.root = self.workspace / "state/jvm-context" / self.identity
         self.canonical_root = self.root
         self.path = self.root / "evidence.sqlite3"
+        self._coverage_cache = None
 
     @cached_property
     def sources(self):
@@ -158,15 +161,30 @@ class Ledger:
 
     def _measurement(self, xml, measurement_format=""):
         from fbv3.jvm.coverage_report import selection
-        measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
+        # Repeated context queries often validate the same input. Re-hash the
+        # XML on every read, but reuse its independently decoded content. Keep
+        # only one bounded serialized value so callers cannot mutate the cache.
+        sha = digest(xml)
+        cache_key = (sha, measurement_format)
+        cached = self._coverage_cache
+        if cached and cached[0] == cache_key:
+            coverage, methods = json.loads(cached[1])
+        else:
+            measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
+            if measured["xml_sha256"] != sha:
+                raise ValueError("JVM coverage XML changed during measurement")
+            coverage = input_coverage(measured, measurement_format=measurement_format)
+            methods = [{"name": row["name"], "file": row["file"]} for row in measured["methods"]]
+            raw = json.dumps((coverage, methods), separators=(",", ":")).encode()
+            self._coverage_cache = (cache_key, raw) if len(raw) <= MAX_CACHED_COVERAGE_BYTES else None
         if selected := selection(xml.parent / "coverage-classfiles.tsv"):
-            measured["classfile_selection"] = selected
+            coverage["classfile_selection"] = selected
         from fbv3.jvm.branch_details import retained
         records = None
-        if branches := retained(xml.parent, measured["methods"], source_root=Path(self.ctx["jvm"]["source"]),
+        if branches := retained(xml.parent, methods, source_root=Path(self.ctx["jvm"]["source"]),
                                 source_encoding=self.ctx["jvm"].get("recipe", {}).get("source_encoding", "utf-8")):
-            measured["bytecode_branches"], records = branches
-        return input_coverage(measured, measurement_format=measurement_format), records
+            coverage["bytecode_branches"], records = branches
+        return coverage, records
 
     def measured_coverage(self, xml, measurement_format=""):
         return self._measurement(xml, measurement_format)[0]
