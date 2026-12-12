@@ -379,7 +379,9 @@ versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 Portable reports include bounded build logs, recipes, harness sources, and review
-receipts under `results/jvm-build-attempts`; omitted large files are listed.
+receipts under `results/jvm-build-attempts`. Rejected builds also retain initial
+coverage and probe inputs/logs/XML, prioritized within the 64 MiB diagnostic limit;
+omitted large files are listed. These diagnostics do not include a runnable binary.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,
 raw inputs, and context evidence. It can also repair an interrupted report export
 without running the model again.

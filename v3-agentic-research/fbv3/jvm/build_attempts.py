@@ -14,6 +14,8 @@ MAX_FILE = 16 * 1024 * 1024
 MAX_ATTEMPT = 64 * 1024 * 1024
 FILES = ("build.sh", "build.log", "runtime.json", "review.json", "class-symbols.json", *EXCEPTION_EVIDENCE,
          *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log")
+MEASUREMENT_FILES = ("coverage-before.xml", "coverage-before.exec", "coverage-before.log")
+PROBE_FILES = ("witness.json", "input", "execution.log", "coverage.xml", "coverage.exec")
 
 
 def publish(root: Path):
@@ -45,6 +47,29 @@ def publish(root: Path):
         _inside(root, target)
         paths = [(root / "recipes" / f"{number}.json", "recipe.json")]
         paths.extend((build / name, name) for name in FILES)
+        # A completed build may fail independent review before it becomes a
+        # saved runtime. Keep its actual measurements available in the failure
+        # report, subject to the same bounded diagnostic export limits.
+        if number != accepted:
+            execution = root / "shared/fuzz/jvm" / str(number)
+            _inside(root, execution)
+            paths.extend((execution / name, "execution/" + name) for name in MEASUREMENT_FILES)
+            probes = execution / "probes"
+            _inside(root, probes)
+            selected_probes = []
+            for probe in sorted(probes.glob("*")):
+                if probe.is_symlink() or not probe.is_dir():
+                    continue
+                selected_probes.append(probe)
+                paths.extend((probe / name, "execution/probes/" + probe.name + "/" + name)
+                             for name in PROBE_FILES)
+            # Decoded inventories can be substantially larger than the XML
+            # proof. Prioritize intact inputs/logs/XML across all probes.
+            paths.extend((execution / name, "execution/" + name) for name in
+                         ("coverage-before.json", "coverage-before-jacoco.log", "coverage-before-classfiles.tsv"))
+            for probe in selected_probes:
+                paths.extend((probe / name, "execution/probes/" + probe.name + "/" + name)
+                             for name in ("coverage.json", "coverage.log", "coverage-classfiles.tsv"))
         inspections = root / "shared/jvm-build-diagnostics" / str(number) / "class-inspections"
         _inside(root, inspections)
         if inspections.is_dir():
