@@ -918,7 +918,7 @@ class Campaign:
             ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
-    def replay(self, recipe, build, campaign, *, deadline=None):
+    def replay(self, recipe, build, campaign, *, deadline=None, retry_all=True, stop_when=None):
         from fbv3.jvm.replay import replay
         deadline = self.deadline if deadline is None else min(deadline, self.deadline) if self.deadline is not None else deadline
         return replay(self.root, campaign, recipe, self.store,
@@ -926,7 +926,26 @@ class Campaign:
                 [f"-timeout={self.task.directed.per_input_timeout_s}",
                  f"-rss_limit_mb={self.task.directed.rss_limit_mb}", *args], name, timeout),
             attempts=self.task.triage.replay_attempts, timeout_s=self.task.triage.reproduce_timeout_s,
-            deadline=deadline, stopped=self.pool.stopped)
+            deadline=deadline, stopped=self.pool.stopped, retry_all=retry_all, stop_when=stop_when)
+
+    def collect_replays(self, recipe, build, campaign, reserve):
+        deadline = self.deadline
+        if deadline is not None and reserve:
+            left = max(0.0, deadline - time.monotonic())
+            deadline -= min(reserve, left * .65)
+        result = self.replay(recipe, build, campaign, deadline=deadline)
+        # A review reserve is useful only once a stable finding exists. Use
+        # otherwise idle time to finish partial replays, leaving finalization
+        # room and yielding immediately when there is something to review.
+        if (result["pending"] and reserve and self.deadline is not None
+                and not self.store.crashes("jvm") and time.monotonic() < self.deadline - 31):
+            self.store.emit("jvm_replay_reserve_reclaimed", pending=result["pending"])
+            extra = self.replay(recipe, build, campaign, deadline=self.deadline - 30,
+                retry_all=False, stop_when=lambda: bool(self.store.crashes("jvm")))
+            extra["attempted"] += result["attempted"]
+            extra["replayed"] += result["replayed"]
+            result = extra
+        return result
 
     def retain_inputs(self):
         """Deliver every saved input, including resource verdicts and unfinished replays."""
@@ -1211,14 +1230,7 @@ class Campaign:
                                        + ":\n" + fuzz_output[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
             self.publish_progress(after, campaign)
-            replay_deadline = self.deadline
-            if replay_deadline is not None and reserve:
-                # Coverage and engine shutdown can take longer than estimated.
-                # Keep some time for stable replay even if they used the original
-                # collection allowance, then review the findings already proved.
-                left = max(0.0, replay_deadline - time.monotonic())
-                replay_deadline -= min(reserve, left * .65)
-            replay_result = self.replay(recipe, build, campaign, deadline=replay_deadline)
+            replay_result = self.collect_replays(recipe, build, campaign, reserve)
             findings = replay_result["records"]
             if replay_result["pending"]:
                 self.store.emit("jvm_replays_deferred", pending=replay_result["pending"],

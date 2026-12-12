@@ -1,9 +1,11 @@
 import subprocess
+import json
 from types import SimpleNamespace
 
 from fbv3 import budget
 from fbv3.jvm import replay as replay_module
 from fbv3.jvm.runner import Campaign
+from fbv3.jvm.evidence import digest
 
 
 def test_security_hint_gets_stable_replay_before_budget_and_resume_preserves_it(tmp_path, monkeypatch):
@@ -93,3 +95,69 @@ def test_saved_input_does_not_hide_a_later_engine_start_failure(tmp_path):
     assert replay_module.recorded_artifact(tmp_path, "ERROR: could not load target class\n") is None
     assert replay_module.recorded_artifact(tmp_path, "Test unit written to /campaign/crashes/timeout-abc\n") == old
     assert replay_module.recorded_artifact(tmp_path, "Test unit written to /campaign/crashes/timeout-missing\n") is None
+
+
+def test_partial_replay_reuses_only_intact_distinct_completed_logs(tmp_path):
+    campaign = tmp_path / "campaign"
+    (campaign / "crashes").mkdir(parents=True)
+    artifact = campaign / "crashes/timeout-a"
+    artifact.write_bytes(b"original resource input")
+    sha = digest(artifact)
+    calls = []
+    def execute(args, name, timeout):
+        calls.append(name)
+        code = 124 if len(calls) == 2 else 70
+        output = b"execution interrupted\n" if code == 124 else b"SUMMARY: libFuzzer: timeout\n"
+        (campaign / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, code, output, b"")
+    first = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+        attempts=3, timeout_s=60)
+    original = {row["path"]: (campaign / row["path"]).read_bytes() for row in first["records"][0]["replays"]}
+    assert first["pending"] == 1 and len(calls) == 2
+    second = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+        attempts=3, timeout_s=60, retry_all=False)
+    assert second["pending"] == 0 and len(calls) == 4
+    assert second["records"][0]["status"] == "resource_limit"
+    assert second["records"][0]["replays"][0] == first["records"][0]["replays"][0]
+    assert calls[2] == f"replay-{sha}-1-retry-1.log"
+    assert all((campaign / name).read_bytes() == data for name, data in original.items())
+    saved = second["records"][0]
+    saved["replays"][1] = dict(saved["replays"][0])
+    (campaign / "findings.json").write_text(json.dumps([saved]))
+    assert not replay_module.complete(saved, campaign, 3, "fuzz.Target")
+    third = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+        attempts=3, timeout_s=60, retry_all=False)
+    assert third["pending"] == 0 and len(calls) == 6
+    assert len({row["path"] for row in third["records"][0]["replays"]}) == 3
+    # A changed first log invalidates the entire completed prefix.
+    (campaign / third["records"][0]["replays"][0]["path"]).write_bytes(b"changed bytes")
+    fourth = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+        attempts=3, timeout_s=60, retry_all=False)
+    assert fourth["pending"] == 0 and len(calls) == 9
+
+
+def test_unused_review_reserve_finishes_replays_until_first_stable_crash(monkeypatch):
+    from fbv3.jvm import runner as runner_module
+    monkeypatch.setattr(runner_module.time, "monotonic", lambda: 100)
+    calls, events, crashes = [], [], []
+    runner = object.__new__(Campaign)
+    runner.deadline = 400
+    runner.store = SimpleNamespace(crashes=lambda group: crashes,
+                                   emit=lambda event, **kw: events.append((event, kw)))
+    def invoke(recipe, build, campaign, **kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            return {"pending": 2, "attempted": 3, "replayed": 1, "records": []}
+        assert not kw["stop_when"]()
+        crashes.append("stable")
+        assert kw["stop_when"]()
+        return {"pending": 1, "attempted": 1, "replayed": 1, "records": ["retained"]}
+    runner.replay = invoke
+    result = runner.collect_replays({}, None, None, 180)
+    assert calls[0] == {"deadline": 220}
+    assert calls[1]["deadline"] == 370 and calls[1]["retry_all"] is False
+    assert result == {"pending": 1, "attempted": 4, "replayed": 2, "records": ["retained"]}
+    assert events == [("jvm_replay_reserve_reclaimed", {"pending": 2})]
+    calls.clear()
+    runner.collect_replays({}, None, None, 180)
+    assert len(calls) == 1

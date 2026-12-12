@@ -1,0 +1,70 @@
+{
+  "format": "fbv3-jvm-partial-replay-control-v1",
+  "evaluation": "Resume the independently discovered Lucene resource-timeout input. The original complete timeout execution is verified and reused; only two additional real Jazzer executions are needed. The interrupted execution log and original successful log remain unchanged. Reclaim an otherwise unused triage reserve until a stable crash becomes available.",
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+  "input_sha256": "611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c",
+  "original_replays": [
+    {
+      "path": "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-0.log",
+      "sha256": "9516aa11fe74066cde0841b9f7f4f637868db4075bc63944abe49fa1dcd9ce7a",
+      "exit_code": 70
+    },
+    {
+      "path": "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-1.log",
+      "sha256": "e844004c1046b3c3597872c7209bad9d2b23e9f013b51d6ccd9bfd4e950e2bb6",
+      "exit_code": 124,
+      "incomplete_reason": "replay timed out"
+    }
+  ],
+  "new_executions": [
+    "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-1-retry-1.log",
+    "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-2.log"
+  ],
+  "resumed": {
+    "attempted": 1,
+    "replayed": 1,
+    "pending": 0
+  },
+  "finding": {
+    "status": "resource_limit",
+    "resource_verdict": "timeout",
+    "stable_replay": false,
+    "reportable": false,
+    "replays": [
+      {
+        "path": "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-0.log",
+        "sha256": "9516aa11fe74066cde0841b9f7f4f637868db4075bc63944abe49fa1dcd9ce7a",
+        "exit_code": 70
+      },
+      {
+        "path": "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-1-retry-1.log",
+        "sha256": "d0c5c1dbd1a19096a03de79a2126adb4e5498441832148e4eee8eee4449b0474",
+        "exit_code": 70
+      },
+      {
+        "path": "replay-611de03be105305650dfbe8f39b5e8ec327fe403659c5e1f8515be5d5c91232c-2.log",
+        "sha256": "0fe55baf28a8669dccf8362b150f996e98e00832b28f72b9f41537efbc86a650",
+        "exit_code": 70
+      }
+    ]
+  },
+  "acceptance": {
+    "real": "1 passed in 61.00s",
+    "log": "runs/jvm-controls/lucene-partial-replay-v1.log",
+    "ordinary": "1984 passed, 32 skipped, 149 deselected in 212.03s",
+    "ordinary_log": "runs/jvm-controls/jvm-partial-replay-ordinary.log"
+  }
+}

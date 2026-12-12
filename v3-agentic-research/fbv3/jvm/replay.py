@@ -26,26 +26,47 @@ def records(campaign):
         return []
 
 
+def observation(row, campaign, target_class, format):
+    """Read a completed execution only if its saved bytes still match."""
+    try:
+        name = row["path"]
+        if (not isinstance(name, str) or Path(name).name != name or name in ("", ".", "..")
+                or (campaign / name).is_symlink() or type(row["exit_code"]) is not int
+                or row.get("incomplete_reason") or digest(campaign / name) != row["sha256"]):
+            return None
+        output = (campaign / name).read_text(errors="replace")
+        finding = fault(output, target_class, format=format)
+        if not finding and failure_reason(output, row["exit_code"]):
+            return None
+        return finding, resource_verdict(output) if row["exit_code"] and not finding else ""
+    except (OSError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def unused_log(campaign, sha, index):
+    """Never overwrite diagnostics from a previous or interrupted execution."""
+    base = f"replay-{sha}-{index}"
+    name, attempt = base + ".log", 0
+    while (campaign / name).exists() or (campaign / name).is_symlink():
+        attempt += 1
+        name = f"{base}-retry-{attempt}.log"
+    return name
+
+
 def complete(item, campaign, attempts, target_class="", format=FAULT_V1):
     if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced", "resource_limit")
             or not isinstance(item.get("replays"), list) or len(item["replays"]) != attempts):
         return False
     try:
-        intact = all(isinstance(row.get("path"), str) and Path(row["path"]).name == row["path"]
-                   and not (campaign / row["path"]).is_symlink()
-                   and digest(campaign / row["path"]) == row["sha256"]
-                   and type(row["exit_code"]) is int and not row.get("incomplete_reason")
-                   for row in item["replays"])
-        if not intact:
-            return False
-        observed, resources = [], []
+        observed, resources, paths = [], [], set()
         for row in item["replays"]:
-            output = (campaign / row["path"]).read_text(errors="replace")
-            finding = fault(output, target_class, format=format)
-            if not finding and failure_reason(output, row["exit_code"]):
+            saved = observation(row, campaign, target_class, format)
+            if saved is None or row["path"] in paths:
                 return False
+            paths.add(row["path"])
+            finding, resource = saved
             observed.append(finding)
-            resources.append(resource_verdict(output) if row["exit_code"] and not finding else "")
+            resources.append(resource)
         stable = bool(observed[0]) and all(f and f["signature"] == observed[0]["signature"] for f in observed)
         resource = resources[0] if resources[0] and all(r == resources[0] for r in resources) else ""
         expected_status = "needs_review" if stable else "resource_limit" if resource else "not_reproduced"
@@ -96,7 +117,7 @@ def priorities(campaign):
 
 
 def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadline=None,
-           stopped=None, workers=1, retry_all=True, on_progress=None):
+           stopped=None, workers=1, retry_all=True, on_progress=None, stop_when=None):
     witnesses = {}
     from fbv3.jvm.poc_evidence import checked_probe
     try:
@@ -131,18 +152,29 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
     pending = sorted(((sha, path) for sha, path in inputs.items() if retry_all or not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"], format)),
                      key=lambda pair: (hints.get(pair[1].name, 4), pair[0] not in witnesses, pair[1].name))
     def available():
-        return not (stopped and stopped.is_set()) and (deadline is None or time.monotonic() < deadline - 1)
+        return (not (stopped and stopped.is_set()) and not (stop_when and stop_when())
+                and (deadline is None or time.monotonic() < deadline - 1))
     def one(sha, art):
         if digest(art) != sha:
             raise ConfigError("JVM replay input changed: " + art.name)
         item = {"input": str(art.relative_to(root)), "input_sha256": sha, "stable_replay": False,
             "replays": [], "fault": None, "status": "pending_replay", "reportable": False,
             "blockers": ["independent production reproduction", "security impact", "upstream status"]}
-        faults, resources = [], []
-        for index in range(attempts):
+        faults, resources, paths = [], [], set()
+        previous = saved.get(sha, {}).get("replays", []) if not retry_all else []
+        if isinstance(previous, list):
+            for row in previous[:attempts]:
+                seen = observation(row, campaign, recipe["target_class"], format)
+                if seen is None or row["path"] in paths:
+                    break
+                paths.add(row["path"])
+                item["replays"].append(dict(row))
+                faults.append(seen[0])
+                resources.append(seen[1])
+        for index in range(len(faults), attempts):
             if not available():
                 break
-            name = f"replay-{sha}-{index}.log"
+            name = unused_log(campaign, sha, index)
             try:
                 result = execute(["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name,
                                  remaining_timeout(timeout_s, deadline, stopped))
