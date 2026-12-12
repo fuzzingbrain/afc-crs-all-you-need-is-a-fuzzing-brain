@@ -48,6 +48,36 @@ def _settings(task: dict, kind: str) -> dict:
     return value
 
 
+def _retained_source(root: Path, task: dict) -> Path:
+    return root / ("source" if task.get("language") in ("java", "jvm") else "shared/src")
+
+
+def _accepted_harness(run: dict) -> bool:
+    """A JVM uses one retained runtime and independently measured JaCoCo data."""
+    summary, task, root = run["summary"], run["task"], run["root"]
+    jvm = task.get("language") in ("java", "jvm")
+    required = {"address"} if jvm else {"address", "coverage"}
+    if not any(item.get("status") == "accepted" and set(item.get("builds", [])) >= required
+               for item in summary.get("harnesses", [])):
+        return False
+    if not jvm:
+        return True
+    from fbv3.jvm.recovery import accepted_campaign
+    from fbv3.jvm.evidence import digest
+    try:
+        accepted = accepted_campaign(root)
+        if not accepted:
+            return False
+        campaign, runtime, _ = accepted
+        measured = read(root / "results/jvm.json")
+        return (read(root / "results/jvm/review.json").get("approved") is True
+                and {**measured["runtime"], "source_sha256": measured["source_sha256"]} == runtime
+                and all(digest(campaign / ("coverage-" + label + ".xml")) == measured[label]["xml_sha256"]
+                        for label in ("before", "after")))
+    except (ConfigError, OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def _run(spec: dict, base: Path, kind: str) -> dict:
     if not isinstance(spec, dict) or not isinstance(spec.get("run"), str):
         raise ConfigError("each quality run needs a run-directory path")
@@ -178,22 +208,25 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
             check(backend + ":published_reports", not report.pending_refresh(run["root"]) and all(
                 (run["root"] / name).is_file() for name in ("report.md", "report.html", "summary.html", "results.sarif")))
             from fbv3.provenance import source_fingerprint
-            source = run["root"] / "shared/src"
+            source = _retained_source(run["root"], task)
             source_key = ("source", str(source))
             if source_key not in digest_cache:
                 digest_cache[source_key] = source_fingerprint(source, deadline=deadline) if source.is_dir() else ""
             check(backend + ":retained_source_integrity", digest_cache[source_key] == case.get("source_content_sha256"))
             if kind == "discovery":
                 check(backend + ":fresh_discovery", not task.get("parent_run_id") and not task.get("prebuilt")
-                      and not (task.get("directed") or {}).get("corpus_dirs") and run["operation"] is None)
+                      and not (task.get("directed") or {}).get("corpus_dirs")
+                      and not (task.get("analysis") or {}).get("initial_analysis")
+                      and not (task.get("integrate") or {}).get("initial_build")
+                      and not any((task.get("jvm") or {}).get(key) for key in ("initial_build", "initial_runtime"))
+                      and run["operation"] is None)
                 check(backend + ":all_stages", set(summary.get("stages", [])) >=
                       {"analysis", "integrate", "harness", "directed", "triage"})
                 entries = set(case.get("public_entries") or [])
                 selected = ((summary.get("program_analysis") or {}).get("selection") or {}).get("targets", [])
                 check(backend + ":public_entry", bool(entries) and bool(selected) and all(
                     item.get("function") in entries for item in selected))
-                check(backend + ":accepted_harness", any(item.get("status") == "accepted" and
-                    set(item.get("builds", [])) >= {"address", "coverage"} for item in summary.get("harnesses", [])))
+                check(backend + ":accepted_harness", _accepted_harness(run))
                 check(backend + ":measured_analysis", any(item.get("functions_analysed", 0) > 0 and
                     (item.get("coverage_final") or {}).get("functions_covered", 0) > 0
                     for item in summary.get("logic_groups", [])))

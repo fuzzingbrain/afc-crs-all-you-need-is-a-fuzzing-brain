@@ -18,6 +18,11 @@ Compare completed source-cited analyses and reproducible findings alongside
 latency, history drops, output-limit responses, and repair attempts. Keep the
 model's allocated context and output limits fixed within each comparison;
 changing them is a separate experimental arm.
+Fresh discovery cases must also start without supplied source analysis, build
+recipes, or saved JVM runtimes. JVM evidence is checked against the run's frozen
+`source/` tree, accepted runtime manifest, independent harness review, and the
+original hashed JaCoCo reports. Java uses one runtime for both fuzzing and
+coverage measurement, so a separate native coverage binary is not required.
 
 After reviewing the results, make a JSON manifest outside the checkout:
 
