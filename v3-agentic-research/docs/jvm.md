@@ -238,6 +238,9 @@ a documented public exception type, or non-test API documentation. Imports,
 private implementation details and historical tests are insufficient.
 The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
 eight real library versions and repeats the Commons Text defect/fix replay.
+Crash replay prioritizes saved Jazzer security signals and reserves time for
+reviewing stable findings. Unfinished inputs stay pending and can be processed
+with `fbv3 collect-crashes RUN --budget 20`.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,

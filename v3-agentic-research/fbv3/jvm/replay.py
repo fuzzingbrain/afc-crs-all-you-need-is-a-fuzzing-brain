@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from fbv3.budget import BudgetExpired
+from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.jvm.evidence import digest, fault, save
@@ -57,6 +58,26 @@ def artifacts(campaign):
     return result
 
 
+def priorities(campaign):
+    """Use saved engine diagnostics only for scheduling, never as replay proof."""
+    result, current = {}, 4
+    try:
+        with (campaign / "fuzzer.log").open(errors="replace") as stream:
+            for line in stream:
+                if "== Java Exception:" in line:
+                    current = (0 if "FuzzerSecurityIssueCritical" in line else
+                               1 if "FuzzerSecurityIssueHigh" in line else
+                               2 if "FuzzerSecurityIssueMedium" in line else 3)
+                match = re.search(r"Test unit written to /campaign/crashes/([A-Za-z0-9_.-]+)", line)
+                if match:
+                    name = match[1]
+                    result[name] = min(current, result.get(name, 4))
+                    current = 4
+    except OSError:
+        pass
+    return result
+
+
 def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadline=None,
            stopped=None, workers=1, retry_all=True, on_progress=None):
     witnesses = {}
@@ -72,8 +93,9 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
     inputs = artifacts(campaign)
     saved = {item["input_sha256"]: item for item in records(campaign) if isinstance(item, dict)
              and isinstance(item.get("input_sha256"), str)}
+    hints = priorities(campaign)
     pending = sorted(((sha, path) for sha, path in inputs.items() if retry_all or not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"])),
-                     key=lambda pair: (pair[0] not in witnesses, pair[1].name))
+                     key=lambda pair: (hints.get(pair[1].name, 4), pair[0] not in witnesses, pair[1].name))
     def available():
         return not (stopped and stopped.is_set()) and (deadline is None or time.monotonic() < deadline - 1)
     def one(sha, art):
@@ -88,7 +110,8 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
                 break
             name = f"replay-{sha}-{index}.log"
             try:
-                result = execute(["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name, timeout_s)
+                result = execute(["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name,
+                                 remaining_timeout(timeout_s, deadline, stopped))
             except BudgetExpired:
                 break
             output = (result.stdout + result.stderr).decode(errors="replace")

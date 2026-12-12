@@ -783,18 +783,15 @@ class Campaign:
             ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 
-    def replay(self, recipe, build, campaign):
-        from fbv3.budget import BudgetExpired
+    def replay(self, recipe, build, campaign, *, deadline=None):
         from fbv3.jvm.replay import replay
-        result = replay(self.root, campaign, recipe, self.store,
+        deadline = self.deadline if deadline is None else min(deadline, self.deadline) if self.deadline is not None else deadline
+        return replay(self.root, campaign, recipe, self.store,
             lambda args, name, timeout: self.execute(recipe, build, campaign,
                 [f"-timeout={self.task.directed.per_input_timeout_s}",
                  f"-rss_limit_mb={self.task.directed.rss_limit_mb}", *args], name, timeout),
             attempts=self.task.triage.replay_attempts, timeout_s=self.task.triage.reproduce_timeout_s,
-            deadline=self.deadline, stopped=self.pool.stopped)
-        if result["pending"]:
-            raise BudgetExpired("one or more JVM crash replays did not finish")
-        return result["records"]
+            deadline=deadline, stopped=self.pool.stopped)
 
     def retain_inputs(self):
         """Deliver every saved input, including resource verdicts and unfinished replays."""
@@ -1057,7 +1054,18 @@ class Campaign:
                 raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
             self.publish_progress(after, campaign)
-            findings = self.replay(recipe, build, campaign)
+            replay_deadline = self.deadline
+            if replay_deadline is not None and reserve:
+                # Coverage and engine shutdown can take longer than estimated.
+                # Keep some time for stable replay even if they used the original
+                # collection allowance, then review the findings already proved.
+                left = max(0.0, replay_deadline - time.monotonic())
+                replay_deadline -= min(reserve, left * .65)
+            replay_result = self.replay(recipe, build, campaign, deadline=replay_deadline)
+            findings = replay_result["records"]
+            if replay_result["pending"]:
+                self.store.emit("jvm_replays_deferred", pending=replay_result["pending"],
+                                replayed=replay_result["replayed"])
             triage_interrupted = False
             if self.task.triage.enabled and self.store.crashes("jvm"):
                 stage("triage")
@@ -1072,7 +1080,9 @@ class Campaign:
             if bundle_manifest(build / "out") != manifest["files"]:
                 raise RuntimeError("compiled JVM runtime changed during the campaign")
             measured = {"image": self.image, "source_sha256": source_hash, "runtime": manifest,
-                "before": before, "after": after, "findings": findings, "fuzzer_exit_code": fuzz.returncode,
+                "before": before, "after": after, "findings": findings,
+                "replay_summary": {key: value for key, value in replay_result.items() if key != "records"},
+                "fuzzer_exit_code": fuzz.returncode,
                 "fuzzer_log_sha256": digest(campaign / "fuzzer.log")}
             save(self.root / "results/jvm.json", measured)
             self.groups.append({"lg": "jvm", "binary": lg.binary, "jvm_target_class": recipe["target_class"], "status": "completed",
@@ -1085,6 +1095,8 @@ class Campaign:
                 "crashes": len(self.store.crashes("jvm"))})
             if triage_interrupted:
                 status, reason = "incomplete", "one or more report triages did not finish"
+            elif replay_result["pending"]:
+                status, reason = "incomplete", "one or more JVM crash replays did not finish"
             elif self.exploration["status"] == "incomplete":
                 status, reason = "incomplete", "JVM exploration did not finish: " + self.exploration.get("reason", "")
             else:
