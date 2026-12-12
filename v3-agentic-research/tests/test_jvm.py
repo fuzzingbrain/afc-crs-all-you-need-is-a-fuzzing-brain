@@ -438,6 +438,35 @@ def test_java_exception_filters_need_a_public_contract(tmp_path):
         validate_filters(value, inventory("12\tArrayIndexOutOfBoundsException\n"), source, "project")
 
 
+def test_jvm_build_mcp_contract_rejects_decorated_citations_before_submission(tmp_path, monkeypatch):
+    import asyncio
+    from fastmcp import Client, FastMCP
+    from jsonschema import ValidationError, validate
+    from fbv3.tools import server
+    session = tmp_path / "session"
+    session.mkdir()
+    monkeypatch.setattr(server, "CTX", {"session_dir": str(session)})
+    api = FastMCP("jvm-build-schema-test")
+    api.tool(server.submit_jvm_build)
+    good = {**recipe(), "expected_exceptions": [{"exception": "p.ParseException",
+        "reason": "documented malformed-input rejection", "citations": ["project/Parser.java:3-4"]}]}
+    async def exercise():
+        async with Client(api) as client:
+            schema = (await client.list_tools())[0].input_schema
+            validate(good, schema)
+            bad = {**good, "expected_exceptions": [{**good["expected_exceptions"][0],
+                "citations": ["project/Parser.java:3-4 (public API)"]}]}
+            with pytest.raises(ValidationError):
+                validate(bad, schema)
+            assert not (session / "out/jvm-build.json").exists()
+            result = await client.call_tool("submit_jvm_build", good)
+            assert result.structured_content["ok"]
+    asyncio.run(exercise())
+    assert json.loads((session / "out/jvm-build.json").read_text())["expected_exceptions"] == good["expected_exceptions"]
+    row = json.loads((session / "mcp_calls.jsonl").read_text().splitlines()[-1])
+    assert row["args"]["expected_exceptions"] == good["expected_exceptions"]
+
+
 def test_jvm_container_uses_valid_writable_mount_mode(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from fbv3.jvm.runner import Campaign
