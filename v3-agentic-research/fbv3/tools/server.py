@@ -154,7 +154,7 @@ class JvmExpectedException(BaseModel):
     exception: str = Field(pattern=r"^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$",
                            description="Specific exception class named by the public rejection contract.")
     reason: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1, max_length=128)
 
 
 class JvmForbiddenBytes(BaseModel):
@@ -1669,7 +1669,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      class_path: Annotated[list[str], Field(description="Exact paths relative to OUT for the full runtime classpath, including the separately compiled harness directory or JAR.")],
                      project_classes: Annotated[list[str], Field(description="Exact paths relative to OUT containing only upstream project classes for measured coverage; exclude the harness.")],
                      instrumentation_includes: list[str], notes: str = "",
-                     expected_exceptions: list[JvmExpectedException] | None = None,
+                     expected_exceptions: Annotated[list[JvmExpectedException], Field(max_length=64)] | None = None,
                      semantic_properties: list[JvmSemanticProperty] | None = None,
                      harness_sources: dict[str, str] | None = None,
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
@@ -1693,7 +1693,9 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     when needed; source_roots and source_excludes disambiguate compiled modules
     and platform variants. Exclusions are exact source-relative files/directories.
     Every catch clause needs expected_exceptions=[{exception, reason, citations}].
-    Cite the public rejection contract naming that specific exception. Tests
+    Cite a public/protected Java throws clause, @throws Javadoc, documented
+    public exception type, or non-test API documentation. Imports, implementation
+    throw statements, and tests
     expecting a runtime failure alone do not authorize swallowing it.
     Optional semantic_properties declare source-cited forbidden output bytes.
     Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API

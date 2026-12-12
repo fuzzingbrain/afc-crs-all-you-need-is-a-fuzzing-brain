@@ -594,7 +594,11 @@ def test_java_exception_filters_need_a_public_contract(tmp_path):
     catches = inventory("8\tp.ParseException\n")
     value = {"expected_exceptions": [{"exception": "ParseException", "reason": "malformed input",
         "citations": ["/src/project/src/main/java/p/Parser.java:3-4"]}]}
-    assert validate_filters(value, catches, source, "project")[0]["line"] == 8
+    proof = {("src/main/java/p/Parser.java", "ParseException"):
+             [{"start": 3, "end": 3, "kind": "javadoc_throws"}]}
+    assert validate_filters(value, catches, source, "project", public_inventory=proof)[0]["line"] == 8
+    with pytest.raises(ConfigError, match="public API contract"):
+        validate_filters(value, catches, source, "project")
     with pytest.raises(ConfigError, match="without a source-backed"):
         validate_filters({}, catches, source, "project")
     value["expected_exceptions"] = [{"exception": "ArrayIndexOutOfBoundsException", "reason": "test expects it",

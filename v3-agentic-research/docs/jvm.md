@@ -225,9 +225,10 @@ build and found a stable argument-file exception; ordinary-Java reproduction
 passed after the JDK-only reproducer fix. Independent security review marked
 it `out_of_scope`. Both scans retain zero reportable vulnerabilities.
 
-Java catch clauses are independently inventoried with javac. Each filtered
-exception needs a source-cited public rejection contract; a historical test
-expecting an unchecked exception is insufficient.
+Java catch clauses and cited public declarations are independently inventoried
+with javac. Filters need a public/protected `throws` clause, `@throws` Javadoc,
+a documented public exception type, or non-test API documentation. Imports,
+private implementation details and historical tests are insufficient.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,

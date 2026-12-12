@@ -312,6 +312,8 @@ class Campaign:
             "not the upstream library class it invokes. For example, fuzz.ParserFuzzer for fuzz/ParserFuzzer.java. "
             "Catch only input-validation exceptions explicitly named in the public API contract. For each catch, "
             "submit expected_exceptions [{exception,reason,citations}] citing non-test API documentation or declarations. "
+            "Java citations must identify a public/protected throws clause, @throws Javadoc, or documented public exception type; "
+            "imports and implementation throw statements do not establish this contract. "
             "Tests that expect or tolerate an unchecked exception are insufficient. Do not swallow generic "
             "Exception, RuntimeException, Throwable, Error, or undocumented bounds/null/cast exceptions. "
             "Use genuine APIs and API preconditions. Keep the target source unchanged. "
@@ -419,7 +421,23 @@ class Campaign:
             if inspected.returncode:
                 raise RuntimeError("could not independently inspect Java catch clauses: " + inspected.stderr.decode(errors="replace")[-2000:])
             catches.extend({**item, "file": name} for item in inventory(inspected.stdout.decode()))
-        contracts = validate_filters(recipe, catches, self.source, self.task.project)
+        from fbv3.jvm import exception_contracts
+        requested = exception_contracts.requests(recipe, self.source, self.task.project)
+        public_inventory = {}
+        if requested:
+            (validation / "Fbv3ExceptionContracts.java").write_text(exception_contracts.SOURCE, encoding="utf-8")
+            (validation / "exception-contracts.tsv").write_text(requested, encoding="utf-8")
+            inspected = self.container(analysis_java(["/validation/Fbv3ExceptionContracts.java", "/source",
+                "/validation/exception-contracts.tsv"]),
+                [(validation, "/validation", "ro"), (self.source, "/source", "ro")], timeout=120,
+                memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+            (directory / "exception-contract-inventory.log").write_bytes(inspected.stdout + inspected.stderr)
+            if inspected.returncode:
+                raise RuntimeError("could not independently inspect public Java exception contracts: "
+                    + inspected.stderr.decode(errors="replace")[-2000:])
+            public_inventory = exception_contracts.inventory(inspected.stdout.decode())
+        contracts = validate_filters(recipe, catches, self.source, self.task.project,
+                                     public_inventory=public_inventory)
         save(directory / "exception-contracts.json", {"catches": contracts})
         property_api = compile_api(recipe, directory, self.source, self.task.project,
             lambda argv, mounts: self.container(argv, mounts, timeout=120,
@@ -999,7 +1017,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log", "property-contracts.json", "property-api-build.log"):
+            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log", "exception-contract-inventory.log", "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment

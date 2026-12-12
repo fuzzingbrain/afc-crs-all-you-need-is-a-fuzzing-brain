@@ -122,7 +122,8 @@ def _test_only(name: str) -> bool:
                 for n in range(len(lowered) - 1)))
 
 
-def validate_filters(recipe: dict, catches: list[dict], source: Path, project: str) -> list[dict]:
+def validate_filters(recipe: dict, catches: list[dict], source: Path, project: str,
+                     *, public_inventory: dict | None = None) -> list[dict]:
     """Tests describe observed behavior, but cannot authorize exception suppression."""
     declared = recipe.get("expected_exceptions") or []
     if not isinstance(declared, list):
@@ -139,7 +140,7 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
         citations = item.get("citations")
         if not isinstance(citations, list) or not citations:
             raise ConfigError(kind + " needs public API contract citations")
-        checked = []
+        checked, evidence = [], []
         for citation in citations:
             name = str(citation).removeprefix("/src/")
             if name.startswith(project + "/"):
@@ -148,12 +149,22 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
                 normalized, text = _citation(source, name)
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
-            if not _test_only(normalized.rsplit(":", 1)[0]) and re.search(r"\b" + re.escape(kind) + r"\b", text):
-                checked.append(project + "/" + normalized)
+            file = normalized.rsplit(":", 1)[0]
+            if _test_only(file) or not re.search(r"\b" + re.escape(kind) + r"\b", text):
+                continue
+            if Path(file).suffix == ".java":
+                from fbv3.jvm.exception_contracts import matching
+                proofs = matching(public_inventory or {}, normalized, kind)
+                if not proofs:
+                    continue
+            else:
+                proofs = [{"kind": "source_documentation"}]
+            checked.append(project + "/" + normalized)
+            evidence.extend({"citation": project + "/" + normalized, **proof} for proof in proofs)
         if not checked:
             raise ConfigError(kind + " is supported only by test/implementation behavior or uncited claims; "
                 "cite a non-test public API contract that names this exception, or allow it to propagate")
-        contracts[kind] = {**item, "citations": checked}
+        contracts[kind] = {**item, "citations": checked, "evidence": evidence}
     actual = {item["exception"].rsplit(".", 1)[-1] for item in catches}
     if missing := actual - contracts.keys():
         raise ConfigError("harness catches exceptions without a source-backed public rejection contract: " +
