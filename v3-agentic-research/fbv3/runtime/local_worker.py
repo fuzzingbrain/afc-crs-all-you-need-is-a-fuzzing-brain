@@ -58,6 +58,14 @@ def terminal_submission_tools(role: str, language: str = "", condition_kind: str
     return {expected[0]} if expected else set()
 
 
+def finalization_tools(role: str, language: str = "", condition_kind: str = "") -> set[str]:
+    tools = terminal_submission_tools(role, language, condition_kind)
+    # A triager can reach the closing turns with a real reproducer that still
+    # needs one file correction and an independent verification. Those tools
+    # do not count as terminal submissions and retain the original turn limit.
+    return tools | ({"exec", "verify_reproducer"} if role == "triager" else set())
+
+
 def accepted_submission(role: str, name: str, content: str, root: Path, *, language: str = "",
                         condition_kind: str = "", condition_task_id: str = "") -> bool:
     expected = terminal_submission(role, language, condition_kind)
@@ -267,6 +275,7 @@ async def run(ctx_path: Path) -> int:
     condition_kind = ctx.get("condition_kind", "") if ctx.get("condition_task_id") else ""
     required = terminal_submission(ctx["role"], ctx.get("language", ""), condition_kind)
     submission_tools = terminal_submission_tools(ctx["role"], ctx.get("language", ""), condition_kind)
+    closing_tools = finalization_tools(ctx["role"], ctx.get("language", ""), condition_kind)
     finalization_started = False
     repeated_calls = {}
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
@@ -293,10 +302,12 @@ async def run(ctx_path: Path) -> int:
                 finalization_started = True
                 messages.append({"role": "user", "content":
                     f"The final {remaining_turns} turns are reserved for {required[0]} and corrections to its validation errors. "
+                    + ("Use exec and verify_reproducer only to finish or repair the production reproducer if needed. "
+                       if ctx["role"] == "triager" else "") +
                     "Submit the source-backed result now. Every evidence requirement still applies; "
                     "missing evidence must remain explicit and cannot justify a positive verdict."})
                 event("local.context", action="reserve_submission_turns", tool=required[0], turns=remaining_turns)
-            request_tools = [t for t in tools if not closing or t["function"]["name"] in submission_tools]
+            request_tools = [t for t in tools if not closing or t["function"]["name"] in closing_tools]
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
             payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
@@ -383,7 +394,7 @@ async def run(ctx_path: Path) -> int:
                 try:
                     if name not in allowed:
                         raise ValueError(f"tool {name!r} is not available to this role")
-                    if closing and name not in submission_tools:
+                    if closing and name not in closing_tools:
                         raise ValueError(f"the remaining turns are reserved for {required[0]}; no additional execution was performed")
                     args = parse_tool_arguments(call["function"]["arguments"])
                     identity = (name, hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest())

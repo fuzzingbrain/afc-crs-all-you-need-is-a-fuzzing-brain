@@ -103,6 +103,18 @@ def model_server():
                     else {"recipe_file": "/ws/complete.json"})
                 chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "jvm-file-call",
                     "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
+            elif any("TRIAGE_FINALIZATION_TEST" in str(m.get("content", "")) for m in body["messages"]):
+                names = {item["function"]["name"] for item in body["tools"]}
+                if "submit_functions" in names:
+                    tool, arguments = "submit_functions", {"functions": [{"name": "parse", "reason": "Public parser"}]}
+                elif not any(item.get("name") == "verify_reproducer" for item in previous):
+                    tool, arguments = "verify_reproducer", {"bundle_dir": "missing"}
+                else:
+                    tool, arguments = "submit_triage", {"verdict": "needs_review", "title": "Pending",
+                        "summary": "The production bundle is missing.", "root_cause": "", "harness_review": "Pending",
+                        "impact": "Unknown", "suggested_fix": "", "production_notes": "Verification failed."}
+                chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "triage-closing-call",
+                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("LOOPING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 names = {item["function"]["name"] for item in body["tools"]}
                 tool = "submit_functions" if "submit_functions" in names else "submit_report"
@@ -306,6 +318,23 @@ def test_jvm_integrator_can_submit_complete_recipe_during_finalization(tmp_path,
     assert json.loads((result.out_dir / "jvm-build.json").read_text())["harness_code"] == value["harness_code"]
     assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_jvm_build", "submit_jvm_build_file"}
     assert "FBv3 accepted submit_jvm_build_file" in result.final_text
+
+
+def test_triager_can_finish_production_verification_during_finalization(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="triager", backend="local", session_root=tmp_path / "sessions",
+        system_prompt="Triage the saved crash.", task_prompt="TRIAGE_FINALIZATION_TEST",
+        tools=("submit_functions", "exec", "verify_reproducer", "submit_triage"),
+        ctx={"ws_root": str(tmp_path)}, tool_python=Path(sys.executable),
+        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 8, result.error
+    assert result.usage["local_submission_finalizations"] == 1
+    assert json.loads((result.out_dir / "triage.json").read_text())["verdict"] == "needs_review"
+    assert all({t["function"]["name"] for t in p["tools"]} ==
+               {"exec", "verify_reproducer", "submit_triage"} for p in requests[-2:])
+    previous = [m for m in requests[-1]["messages"] if m["role"] == "tool"]
+    assert previous[-1]["name"] == "verify_reproducer" and not json.loads(previous[-1]["content"])["ok"]
 
 
 def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tmp_path, model_server):

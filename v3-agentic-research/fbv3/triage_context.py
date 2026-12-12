@@ -61,6 +61,9 @@ def publish(workspace, value: dict) -> dict:
             item.update(title=str(row.get("title", ""))[:200], context_truncated=True)
             if isinstance(row.get("advisory"), dict):
                 item["advisory"] = {key: row["advisory"][key] for key in ("ghsa_id", "cve_id") if key in row["advisory"]}
+                description = str(row.get("body", ""))
+                item["description_excerpt"] = description[:800]
+                item["description_truncated"] = len(description) > 800
             candidates.append(item)
         result["upstream_lookup"] = {**{key: lookup[key] for key in ("repository", "error", "disabled") if key in lookup},
                                      "context_index_only": True, "candidates": candidates}

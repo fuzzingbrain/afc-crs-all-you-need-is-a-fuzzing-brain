@@ -24,13 +24,19 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
         "security_proxy": {"active_rules": [{"id": "TB-1", "statement": "full binding rule " * 1000}], "inactive_rules": []},
         "upstream_feedback": [{"id": "feedback-1", "decision": "needs_info", "body": "maintainer statement " * 1000}],
         "upstream_lookup": {"repository": "o/r", "candidates": [{"url": "https://github.com/o/r/issues/1",
-            "title": "Parser issue", "body": "full discussion " * 10000}]},
+            "title": "Parser issue", "body": "full discussion " * 10000},
+            {"url": "https://github.com/advisories/GHSA-xqfj-vm6h-2x34", "title": "Length inconsistency",
+             "body": "A small TAR archive causes unbounded memory allocation.",
+             "advisory": {"cve_id": "CVE-2021-35517"}}]},
         "upstream_evidence_path": "/ws/upstream.json"}
     first = _model_evidence(ws, "finding", "triage", original, compact_fields=True)
     assert len(json.dumps(first)) < 10000
     assert first["security_proxy"]["active_rule_ids"] == ["TB-1"]
     assert first["upstream_feedback"][0]["id"] == "feedback-1"
     assert first["stable_replay"] == {"passed": True, "attempt_count": 3}
+    advisory = first["upstream_lookup"]["candidates"][1]
+    assert advisory["description_excerpt"] == original["upstream_lookup"]["candidates"][1]["body"]
+    assert advisory["description_truncated"] is False
     complete = tmp_path / first["complete_evidence_path"].removeprefix("/ws/")
     assert json.loads(complete.read_text()) == original
     assert hashlib.sha256(complete.read_bytes()).hexdigest() == first["complete_evidence_sha256"]
