@@ -121,6 +121,55 @@ class ImpactChecks(BaseModel):
     feasibility: ReviewCheck
 
 
+SourceCitation = Annotated[str, Field(pattern=r"^[^\r\n]+:[1-9]\d*(?:-[1-9]\d*)?$",
+    description="Exact source file:line or file:start-end; no parenthetical explanation. Ranges are limited to 100 lines.")]
+
+
+class ProgramComponent(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    name: str = Field(min_length=1)
+    responsibility: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+
+
+class ProgramInputSurface(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    name: str = Field(min_length=1)
+    input: str = Field(min_length=1)
+    trust_boundary: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+
+
+class PublicEntryContract(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    description: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+    supported: bool = True
+
+
+class ProgramCandidate(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    function: str = Field(min_length=1, description="Unique exact source symbol; fully qualified class.method for Java. Do not repeat a function for different configurations.")
+    description: str = Field(min_length=1)
+    input: str = Field(min_length=1)
+    call_path: str | list[str]
+    prerequisites: str = Field(min_length=1)
+    selection_reason: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+    public_contract: PublicEntryContract
+
+
+class ProgramAnalysisSubmission(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    overview: str = Field(min_length=1)
+    build_notes: str = Field(min_length=1)
+    components: list[ProgramComponent] = Field(min_length=1)
+    input_surfaces: list[ProgramInputSurface] = Field(min_length=1)
+    candidates: list[ProgramCandidate] = Field(min_length=1, description="Ranked entries. The field name is candidates.")
+    existing_fuzzers: list[dict] = Field(default_factory=list)
+    excluded_candidates: list[dict] = Field(default_factory=list)
+
+
 # -- plumbing -------------------------------------------------------------------------
 
 
@@ -140,7 +189,8 @@ def _now() -> str:
 
 def _append(path: Path, rec: dict) -> None:
     with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(rec, default=str) + "\n")
+        fh.write(json.dumps(rec, default=lambda value: value.model_dump(mode="json", exclude_unset=True)
+                            if isinstance(value, BaseModel) else str(value)) + "\n")
 
 
 def _with_remaining_time(result):
@@ -1137,10 +1187,12 @@ def submit_report(report: str) -> dict:
 
 
 @recorded
-def submit_program_analysis(analysis: dict) -> dict:
+def submit_program_analysis(analysis: ProgramAnalysisSubmission) -> dict:
     """Save architecture, input surfaces, build notes, and source-cited ranked entry points."""
     from fbv3.program_analysis import validate
     try:
+        if isinstance(analysis, ProgramAnalysisSubmission):
+            analysis = analysis.model_dump(exclude_unset=True)
         value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)),
                          require_public_contract=True, language=CTX.get("language", "c"))
     except (ValueError, TypeError, OSError) as exc:

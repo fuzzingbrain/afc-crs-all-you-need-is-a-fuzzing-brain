@@ -345,3 +345,34 @@ def test_analysis_tool_rejects_bad_evidence_before_saving(tmp_path, monkeypatch)
     assert not (session / "out/program_analysis.json").exists()
     assert server.submit_program_analysis(submission())["ok"]
     assert json.loads((session / "out/program_analysis.json").read_text())["candidates"][0]["function"] == "parse_bytes"
+
+
+def test_analysis_mcp_schema_names_required_fields_and_keeps_structured_audit(tmp_path, monkeypatch):
+    import asyncio
+    from fastmcp import Client, FastMCP
+    from jsonschema import ValidationError, validate
+    ws = tmp_path / "ws"
+    source(ws / "src")
+    session = ws / "sessions/a"
+    (session / "out").mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(ws), "session_dir": str(session), "session_id": "a"})
+    api = FastMCP("analysis-schema-test")
+    api.tool(server.submit_program_analysis)
+    async def exercise():
+        async with Client(api) as client:
+            schema = (await client.list_tools())[0].input_schema
+            good = {"analysis": submission()}
+            validate(good, schema)
+            bad = submission()
+            bad["ranked_candidates"] = bad.pop("candidates")
+            with pytest.raises(ValidationError):
+                validate({"analysis": bad}, schema)
+            bad = submission()
+            bad["candidates"][0]["citations"] = ["api.h:1 (public API)"]
+            with pytest.raises(ValidationError):
+                validate({"analysis": bad}, schema)
+            result = await client.call_tool("submit_program_analysis", good)
+            assert result.structured_content["ok"]
+    asyncio.run(exercise())
+    row = json.loads((session / "mcp_calls.jsonl").read_text().splitlines()[-1])
+    assert row["args"]["analysis"]["candidates"][0]["function"] == "parse_bytes"

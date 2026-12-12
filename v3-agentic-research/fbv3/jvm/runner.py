@@ -158,6 +158,7 @@ class Campaign:
         return submitted
 
     def analyze(self):
+        candidate_limit = min(self.task.analysis.max_candidates, len(self.task.targets)) if self.task.targets else self.task.analysis.max_candidates
         prompt = (f"Read the actual JVM project under /src/{self.task.project}. Submit_program_analysis with overview, "
             "build_notes, components [{name,responsibility,citations}], input_surfaces "
             "[{name,input,trust_boundary,citations}], existing_fuzzers, and ranked candidates. Each candidate needs "
@@ -166,8 +167,9 @@ class Campaign:
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
             "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
-            f"Return at most {self.task.analysis.max_candidates} candidates. When entries are explicitly requested, "
-            "prioritize those entries and inspect only the source needed to establish their public contracts, "
+            f"Return at most {candidate_limit} candidates, with each function named once. When entries are explicitly requested, "
+            "return those entries; describe alternative configurations in their prerequisites rather than duplicate candidates. "
+            "Inspect only the source needed to establish their public contracts, "
             "prerequisites, and call paths. Submit once that evidence is sufficient. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
             "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False))
@@ -182,7 +184,7 @@ class Campaign:
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
-                               ctx={"analysis_max_candidates": self.task.analysis.max_candidates})
+                               ctx={"analysis_max_candidates": candidate_limit})
             self.analysis = json.loads((out / "program_analysis.json").read_text())
         from fbv3.program_analysis import select
         value = {"status": "completed", "analysis": self.analysis,
