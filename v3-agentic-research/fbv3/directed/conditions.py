@@ -44,6 +44,17 @@ def checked(text, expected):
     return value
 
 
+def branch_reached(value):
+    """A line hit alone does not satisfy a necessary condition."""
+    if value.get("transition") is not True or not isinstance(value.get("goal"), dict):
+        return False
+    if value.get("kind") == "llvm_branch":
+        return (type(value.get("parent_count")) is int and value["parent_count"] == 0
+                and type(value.get("child_count")) is int and value["child_count"] > 0)
+    return (value.get("kind") == "jvm_bytecode" and value.get("before") is False
+            and value.get("after") is True)
+
+
 def validate_resolution(task, value):
     if task["kind"] == "analyze":
         paths = value.get("paths")
@@ -143,6 +154,33 @@ class ConditionQueue:
             result["resolution"] = checked(resolution["body"], resolution["sha256"])
         return result
 
+    def _retire_satisfied(self, db):
+        """Keep accepted work; retire only undispatched work for a reached branch."""
+        pending = db.execute("SELECT id,body FROM condition_tasks WHERE state='pending'").fetchall()
+        if not pending:
+            return
+        roots = {}
+        for task_id, task_text, seed, text, sha in db.execute(
+                "SELECT t.id,t.body,o.seed,o.body,o.sha256 FROM condition_observations o "
+                "JOIN condition_tasks t ON t.id=o.task WHERE o.body LIKE '%\"transition\":true%'"):
+            value = checked(text, sha)
+            task = checked(task_text, task_id)
+            if (branch_reached(value) and value.get("task_id") == task_id
+                    and value.get("seed_sha256") == seed
+                    and value.get("parent_seed_sha256") == task["seed_sha256"]):
+                roots.setdefault(task["root_context_id"], seed)
+        for key, text in pending:
+            root = checked(text, key)["root_context_id"]
+            if root in roots:
+                db.execute("UPDATE condition_tasks SET state='satisfied',owner='',lease_until=0,last_error=? "
+                           "WHERE id=? AND state='pending'",
+                           ("original measured root branch reached by input " + roots[root], key))
+
+    def retire_satisfied(self):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._retire_satisfied(db)
+
     def pending(self):
         with self.connect() as db:
             return db.execute("SELECT 1 FROM condition_tasks WHERE state='pending' OR "
@@ -162,6 +200,7 @@ class ConditionQueue:
             db.execute("UPDATE condition_tasks SET state=CASE WHEN attempts>=? THEN 'blocked' ELSE 'pending' END,"
                        "owner='',lease_until=0,last_error='previous condition session lease expired' "
                        "WHERE state='running' AND lease_until<?", (MAX_ATTEMPTS, now))
+            self._retire_satisfied(db)
             row = db.execute("SELECT id FROM condition_tasks WHERE state='pending' "
                              "ORDER BY CASE WHEN kind='mutate' THEN 0 ELSE 1 END,created LIMIT 1").fetchone()
             if row is None:
@@ -192,20 +231,25 @@ class ConditionQueue:
             body = {**resolution, "task_id": key, "children": child_ids}
             db.execute("INSERT INTO condition_resolutions VALUES (?,?,?,?)", (key, canonical(body), identifier(body), time.time()))
             db.execute("UPDATE condition_tasks SET state='complete',owner='',lease_until=0,last_error='' WHERE id=?", (key,))
+            self._retire_satisfied(db)
         return {"task_id": key, "children": child_ids, "state": "complete"}
 
     def release(self, key, token, error):
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE condition_tasks SET state=CASE WHEN attempts>=? THEN 'blocked' ELSE 'pending' END,"
                        "owner='',lease_until=0,last_error=? WHERE id=? AND state='running' AND owner=?",
                        (MAX_ATTEMPTS, str(error)[-2000:], key, token))
+            self._retire_satisfied(db)
 
     def observe(self, key, seed, observation):
         self.get(key)
         body = {**observation, "task_id": key, "seed_sha256": seed}
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT OR IGNORE INTO condition_observations VALUES (?,?,?,?,?)",
                        (key, seed, canonical(body), identifier(body), time.time()))
+            self._retire_satisfied(db)
         return body
 
     def summary(self):
@@ -226,7 +270,7 @@ def verify(db, identity, contexts, seeds, mutators):
         body = checked(text, key)
         if (queue.definition(**{name: body[name] for name in ("context_id", "root_context_id", "function",
                 "necessary_condition", "seed_sha256", "kind", "parent_id", "depth")}) != body
-                or kind != body["kind"] or state not in ("pending", "running", "complete", "blocked")
+                or kind != body["kind"] or state not in ("pending", "running", "complete", "blocked", "satisfied")
                 or type(attempts) is not int or not 0 <= attempts <= MAX_ATTEMPTS
                 or body["context_id"] not in contexts or body["root_context_id"] not in contexts
                 or body["seed_sha256"] not in seeds
@@ -262,17 +306,25 @@ def verify(db, identity, contexts, seeds, mutators):
         elif body["depth"] or body["kind"] != "analyze" or body["root_context_id"] != body["context_id"]:
             raise ValueError("saved root condition task is invalid")
     observations = []
+    satisfied = set()
     for task, seed, text, sha in db.execute("SELECT task,seed,body,sha256 FROM condition_observations"):
         value = checked(text, sha)
         if task not in tasks or seed not in seeds or value.get("task_id") != task or value.get("seed_sha256") != seed:
             raise ValueError("saved condition observation lacks its measured input")
         observations.append((tasks[task][0], value))
+        root = tasks[task][0]["root_context_id"]
+        if (branch_reached(value) and value.get("parent_seed_sha256") == contexts[root].get("seed_sha256")
+                and value.get("goal") == contexts[root].get("branch_goal")):
+            satisfied.add(root)
+    if any(state == "satisfied" and body["root_context_id"] not in satisfied for body, state in tasks.values()):
+        raise ValueError("saved satisfied condition task lacks its measured root branch")
     return observations
 
 
 def reconcile(ledger, *, jvm=False, limit=128):
     """Recheck completed child mutations against the original measured root goal."""
     queue = ConditionQueue(ledger.path, ledger.identity).initialize()
+    queue.retire_satisfied()
     with queue.connect() as db:
         resolutions = [(row[0], checked(row[1], row[2])) for row in db.execute(
             "SELECT task,body,sha256 FROM condition_resolutions")]

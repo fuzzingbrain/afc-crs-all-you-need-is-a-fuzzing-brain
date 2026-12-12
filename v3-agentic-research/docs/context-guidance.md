@@ -165,7 +165,13 @@ uses the configured model slots and whole-run deadline.
 
 The worker independently measures child inputs against the root's original
 LLVM branch goal. A completed queue task means its work was accepted; it
-does not prove that the condition is satisfied. These mechanisms do not
+does not prove that the condition is satisfied. Once an exact root branch
+changes from untaken to taken, undispatched work for that root is marked
+`satisfied`. Active sessions may finish normally, and accepted analyses,
+mutators, and observations remain intact. Restoring or exporting that state
+requires the original checked branch evidence. A source-line hit does not
+retire tasks, and reaching the branch does not prove a vulnerability.
+These mechanisms do not
 establish the CtxFuzz paper's reported effectiveness for FBv3. Acceptance
 requires a real blocked caller/callee case,
 interrupted continuation, an independently observed parent-branch transition,

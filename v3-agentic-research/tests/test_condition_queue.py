@@ -62,3 +62,55 @@ def test_depth_and_parent_evidence_are_enforced_transactionally(tmp_path):
         q.finish(root, claimed["lease_token"], {"kind": "analysis", "paths": [{"kind": "callee"}]}, [wrong])
     assert q.get(root)["state"] == "running"
     assert q.summary()["states"] == {"running": 1}
+
+
+@pytest.mark.parametrize("measured", [
+    {"kind": "llvm_branch", "parent_count": 0, "child_count": 1},
+    {"kind": "jvm_bytecode", "before": False, "after": True},
+])
+def test_reached_root_retires_only_undispatched_descendants_with_a_checked_receipt(tmp_path, measured):
+    q = queue(tmp_path)
+    root = q.add(definition(q))
+    lease = q.claim()
+    children = [definition(q, context_id="d" * 64, parent_id=root, kind="mutate"),
+                definition(q, context_id="e" * 64, parent_id=root, depth=1),
+                definition(q, context_id="4" * 64, parent_id=root, depth=1)]
+    initial = q.finish(root, lease["lease_token"],
+        {"kind": "analysis", "paths": [{"kind": "leaf"}, {"kind": "callee"}, {"kind": "callee"}]}, children)
+    mutation = q.claim()
+    q.finish(mutation["id"], mutation["lease_token"], {"kind": "mutation", "mutator_id": "f" * 64})
+    active = q.claim()
+    unrelated = q.add(definition(q, context_id="1" * 64, root_context_id="1" * 64))
+    goal = {"physical_edge": "unchanged"}
+    q.observe(mutation["id"], "2" * 64, {**measured, "goal": goal, "transition": True,
+                                           "parent_seed_sha256": "c" * 64})
+    assert q.get(active["id"])["state"] == "running"
+    assert q.get(initial["children"][2])["state"] == "satisfied"
+    result = q.finish(active["id"], active["lease_token"],
+        {"kind": "analysis", "paths": [{"kind": "leaf"}]},
+        [definition(q, context_id="3" * 64, parent_id=active["id"], kind="mutate", depth=1)])
+    retired = result["children"][0]
+    assert q.get(retired)["state"] == "satisfied" and "resolution" not in q.get(retired)
+    assert q.get(unrelated)["state"] == "pending"
+    assert q.claim()["id"] == unrelated
+    contexts = {key: {"seed_sha256": "c" * 64, "branch_goal": goal}
+                for key in ("b" * 64, "d" * 64, "e" * 64, "4" * 64, "1" * 64, "3" * 64)}
+    with q.connect() as db:
+        assert len(verify(db, q.identity, contexts, {"c" * 64, "2" * 64}, {"f" * 64: "d" * 64})) == 1
+        db.execute("DELETE FROM condition_observations")
+        with pytest.raises(ValueError, match="measured root branch"):
+            verify(db, q.identity, contexts, {"c" * 64, "2" * 64}, {"f" * 64: "d" * 64})
+
+
+def test_source_line_or_nontransition_observation_does_not_retire_condition_work(tmp_path):
+    q = queue(tmp_path)
+    root = q.add(definition(q))
+    lease = q.claim()
+    child = q.finish(root, lease["lease_token"], {"kind": "analysis", "paths": [{"kind": "callee"}]},
+                     [definition(q, context_id="d" * 64, parent_id=root, depth=1)])["children"][0]
+    q.observe(root, "e" * 64, {"kind": "jacoco_line", "before": False, "after": True,
+        "transition": True, "parent_seed_sha256": "c" * 64})
+    q.observe(root, "f" * 64, {"kind": "llvm_branch", "goal": {"edge": 1}, "parent_count": 1,
+        "child_count": 1, "transition": False, "parent_seed_sha256": "c" * 64})
+    assert q.pending() and q.get(child)["state"] == "pending"
+    assert q.claim()["id"] == child
