@@ -52,6 +52,8 @@ Use `phase="entry"` to observe mutable arguments before the method changes them.
 Entry and return traces are separate executions; they do not prove invocation pairing.
 Exact `<init>(...)V` descriptors are supported too. A constructor return observation
 records the initialized receiver type; a constructor entry does not prove completion.
+The [Lucene constructor control](data/jvm-constructors-20261212.json) checks exact
+overloads, constructor references, ordinary Java output and unchanged coverage.
 The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
 Java output, identical project coverage, five JDKs and saved-report restoration.
 `inspect_jvm_class(class_name)` resolves constructors and method descriptors in
@@ -63,6 +65,8 @@ JDKs, named modules, and the previous blind run's actual argument-type failure.
 bound to the runtime and log hashes. Analysis and PoC sessions receive the initial
 receipt. A loaded detector or engine honeypot is a lead; ordinary production
 reproduction must still establish the security consequence.
+The [detector control](data/jvm-detectors-20261212.json) distinguishes a real
+SnakeYAML SSRF signal from an unrelated reflective argument error.
 New source analysis records each entry's documented constructor or factory.
 Public constructors can themselves be entries: use `package.Class.<init>(...)V`.
 Analysis and harness inspection preserve the selected overload, including Java
@@ -328,10 +332,10 @@ discovery through 1.33's default loader, checks 2.0 twice, and replays the expor
 The [blind Qwen run](data/qwen-snakeyaml-blind-20261212.json) independently found
 the known deserialization mechanism and a real Jazzer reflection signal. Its
 production RCE proof was insufficient; the report remains `harness_only`.
-The [128k follow-ups](data/qwen-snakeyaml-followups-20261212.json) retain a failed
-reflective-constructor PoC and a separate scan that silently chose a restricted
-loader. Neither produced a confirmed finding; the latter motivated independent
-entry-configuration checks.
+The [128k follow-ups](data/qwen-snakeyaml-followups-20261212.json) retain the failed
+reflective-constructor PoC, restricted-loader substitution and detector-capability
+misjudgment. None produced a confirmed finding. They motivated independent
+entry-configuration checks and measured detector receipts.
 The [ZT Zip acceptance](data/jvm-zip-slip-20261212.json) reproduces the public
 CVE-2018-1002201 with a supplied ZIP: ordinary Java writes outside the extraction
 directory in 1.12 and rejects it in 1.13. Qwen completed all four review roles,

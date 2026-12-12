@@ -1,0 +1,373 @@
+{
+  "format": "fbv3-jvm-constructor-control-v1",
+  "evaluation": "Source-selected public RegExp(String) in unchanged Lucene. Exact overload and constructor reference are independently attributed; real coverage and constructor arguments/returns are compared with ordinary Java. No vulnerability-discovery claim.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "6adce06693a714282c5e7690c5782242f296e589b0a0e6fb02c744f91f87be63",
+    "code_revision": "d8c3c80578dc8bc2f86a505c7094b1ea4642bafd",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+  "checks": {
+    "selected": [
+      {
+        "requirement": {
+          "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "kind": "constructor",
+          "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "description": "Public regular-expression parser constructor",
+          "citations": [
+            "lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:502-511"
+          ]
+        },
+        "status": "matched",
+        "observed_calls": [
+          {
+            "file": "/harness/fuzz/LuceneFuzzer.java",
+            "line": 11,
+            "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+            "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V"
+          }
+        ]
+      }
+    ],
+    "wrong-overload": [
+      {
+        "requirement": {
+          "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "kind": "constructor",
+          "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "description": "Public regular-expression parser constructor",
+          "citations": [
+            "lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:502-511"
+          ]
+        },
+        "status": "mismatch",
+        "observed_calls": [
+          {
+            "file": "/harness/fuzz/LuceneFuzzer.java",
+            "line": 11,
+            "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;I)V",
+            "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;I)V"
+          }
+        ]
+      }
+    ],
+    "constructor-reference": [
+      {
+        "requirement": {
+          "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "kind": "constructor",
+          "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+          "description": "Public regular-expression parser constructor",
+          "citations": [
+            "lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:502-511"
+          ]
+        },
+        "status": "matched",
+        "observed_calls": [
+          {
+            "file": "/harness/fuzz/LuceneFuzzer.java",
+            "line": 11,
+            "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+            "receiver_call": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V"
+          }
+        ]
+      }
+    ]
+  },
+  "probe": {
+    "image": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+    "runtime_sha256": "74530a56401bfc9929e29a9e69e00249d626edb908640300604243b265d09721",
+    "input_sha256": "be369d88c6c736e59d275505a64c4349323bf39cfffef2addd16118306e51bf7",
+    "fault": null,
+    "log_sha256": "7237e9c06a357665d4fab817bd5b420ddc2c0f9b498ea0428018a0d061cc95d2"
+  },
+  "coverage": {
+    "METHOD": {
+      "covered": 178,
+      "total": 18865
+    },
+    "LINE": {
+      "covered": 1118,
+      "total": 99050
+    },
+    "BRANCH": {
+      "covered": 418,
+      "total": 47334
+    },
+    "INSTRUCTION": {
+      "covered": 5152,
+      "total": 497234
+    }
+  },
+  "call_observation": {
+    "source": {
+      "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+      "source_dirty": false,
+      "source_repository": "apache/lucene",
+      "source_repository_url": "https://github.com/apache/lucene.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+      "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "image": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+    "runtime_sha256": "cbc5b62387e900f1cf9a1818cc7cdcecd2feb55089fe9dca557d58651ce93049",
+    "ordinary_result": [
+      "FBV3_RESULT=((\"ab\"|\"cd\")){1,}([\\0-\\9])?"
+    ],
+    "observations": {
+      "entry": {
+        "events": [
+          {
+            "sequence": 1,
+            "thread_id": 3,
+            "declared_method": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+            "hook_id": 1299113428,
+            "receiver_class": "",
+            "arguments": [
+              {
+                "kind": "string_utf16be",
+                "runtime_type": "java.lang.String",
+                "length": 14,
+                "prefix_length": 14,
+                "data_base64": "ACgAYQBiAHwAYwBkACkAKwBbADAALQA5AF0APw==",
+                "truncated": false,
+                "text": "(ab|cd)+[0-9]?"
+              }
+            ],
+            "argument_count": 1,
+            "arguments_truncated": false,
+            "stack": [
+              {
+                "class": "java.lang.Thread",
+                "method": "getStackTrace",
+                "file": "Thread.java",
+                "line": 2193
+              },
+              {
+                "class": "fbv3.trace.CallHooks",
+                "method": "record",
+                "file": "CallHooks.java",
+                "line": 55
+              },
+              {
+                "class": "fbv3.trace.CallHooks",
+                "method": "call0",
+                "file": "CallHooks.java",
+                "line": 63
+              },
+              {
+                "class": "fuzz.ConstructorArguments",
+                "method": "fuzzerTestOneInput",
+                "file": "ConstructorArguments.java",
+                "line": 7
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "runOne",
+                "file": "FuzzTargetRunner.java",
+                "line": 238
+              },
+              {
+                "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunnerNatives.java",
+                "line": -2
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunner.java",
+                "line": 573
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunner.java",
+                "line": 463
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.Driver",
+                "method": "start",
+                "file": "Driver.java",
+                "line": 181
+              },
+              {
+                "class": "com.code_intelligence.jazzer.Jazzer",
+                "method": "start",
+                "file": "Jazzer.java",
+                "line": 118
+              },
+              {
+                "class": "com.code_intelligence.jazzer.Jazzer",
+                "method": "main",
+                "file": "Jazzer.java",
+                "line": 77
+              }
+            ],
+            "stack_truncated": false,
+            "outcome": "entered"
+          }
+        ],
+        "event_count": 1,
+        "truncated": false,
+        "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+      },
+      "return": {
+        "events": [
+          {
+            "sequence": 1,
+            "thread_id": 3,
+            "declared_method": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+            "hook_id": 1299113428,
+            "receiver_class": "org.apache.lucene.util.automaton.RegExp",
+            "arguments": [
+              {
+                "kind": "string_utf16be",
+                "runtime_type": "java.lang.String",
+                "length": 14,
+                "prefix_length": 14,
+                "data_base64": "ACgAYQBiAHwAYwBkACkAKwBbADAALQA5AF0APw==",
+                "truncated": false,
+                "text": "(ab|cd)+[0-9]?"
+              }
+            ],
+            "argument_count": 1,
+            "arguments_truncated": false,
+            "return_value": {
+              "kind": "null",
+              "runtime_type": "",
+              "length": 0,
+              "prefix_length": 0,
+              "data_base64": "",
+              "truncated": false
+            },
+            "stack": [
+              {
+                "class": "java.lang.Thread",
+                "method": "getStackTrace",
+                "file": "Thread.java",
+                "line": 2193
+              },
+              {
+                "class": "fbv3.trace.CallHooks",
+                "method": "record",
+                "file": "CallHooks.java",
+                "line": 55
+              },
+              {
+                "class": "fbv3.trace.CallHooks",
+                "method": "call0",
+                "file": "CallHooks.java",
+                "line": 63
+              },
+              {
+                "class": "fuzz.ConstructorArguments",
+                "method": "fuzzerTestOneInput",
+                "file": "ConstructorArguments.java",
+                "line": 7
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "runOne",
+                "file": "FuzzTargetRunner.java",
+                "line": 238
+              },
+              {
+                "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunnerNatives.java",
+                "line": -2
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunner.java",
+                "line": 573
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                "method": "startLibFuzzer",
+                "file": "FuzzTargetRunner.java",
+                "line": 463
+              },
+              {
+                "class": "com.code_intelligence.jazzer.driver.Driver",
+                "method": "start",
+                "file": "Driver.java",
+                "line": 181
+              },
+              {
+                "class": "com.code_intelligence.jazzer.Jazzer",
+                "method": "start",
+                "file": "Jazzer.java",
+                "line": 118
+              },
+              {
+                "class": "com.code_intelligence.jazzer.Jazzer",
+                "method": "main",
+                "file": "Jazzer.java",
+                "line": 77
+              }
+            ],
+            "stack_truncated": false,
+            "outcome": "returned"
+          }
+        ],
+        "event_count": 1,
+        "truncated": false,
+        "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+      }
+    },
+    "coverage": {
+      "METHOD": {
+        "covered": 62,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 322,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 115,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 1508,
+        "total": 497234
+      }
+    },
+    "project_coverage_identical": true
+  },
+  "validation": {
+    "clean_real": "2 passed in 48.07s",
+    "ordinary_dc0d43f": "1948 passed, 32 skipped, 134 deselected in 215.93s",
+    "legacy_receiver_controls": "2 passed in 6.04s"
+  }
+}

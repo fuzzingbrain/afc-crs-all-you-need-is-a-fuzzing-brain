@@ -1,0 +1,605 @@
+{
+  "format": "fbv3-jvm-detector-control-v1",
+  "evaluation": "Actual unchanged SnakeYAML 1.33. Wrong reflective constructor arguments remain distinct from a real Jazzer SSRF signal; retained startup log and runtime hashes identify the loaded detectors. Supplied regression inputs, not blind discovery.",
+  "code_revision": "8a230e7743fedf06cd2360853af4296a21aeaece",
+  "source": {
+    "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+    "source_dirty": false,
+    "source_repository": "",
+    "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+    "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime_sha256": "0da596be7447b4c49e1d1ab76d66c761ff90f6d3e529aae033b81810d54e77a7",
+  "observations": {
+    "wrong-constructor": {
+      "input_sha256": "d7be7e462596f774d635ddc896414a72360c3ad94da72b2f5bb9060f4b25d551",
+      "exit_code": 77,
+      "fault": {
+        "class": "java.lang.ClassCastException",
+        "frames": [
+          [
+            "java.lang.Class.cast",
+            "Class.java",
+            4069
+          ],
+          [
+            "jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance",
+            "DirectConstructorHandleAccessor.java",
+            62
+          ]
+        ],
+        "source_frames": [
+          [
+            "java.lang.Class.cast",
+            "Class.java",
+            4069
+          ],
+          [
+            "jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance",
+            "DirectConstructorHandleAccessor.java",
+            62
+          ]
+        ],
+        "signature": "java.lang.ClassCastException|java.lang.Class.cast@Class.java:4069|jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance@DirectConstructorHandleAccessor.java",
+        "signature_short": "8a4d8b1b5e8a312d"
+      },
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "runtime_sha256": "0da596be7447b4c49e1d1ab76d66c761ff90f6d3e529aae033b81810d54e77a7",
+      "log_sha256": "c4f84254b0d655a79d9bc8f7264611db60ce358020decca0adea7283c79089bd",
+      "detectors": {
+        "format": "fbv3-jvm-detectors-v1",
+        "status": "observed",
+        "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+        "runtime_sha256": "0da596be7447b4c49e1d1ab76d66c761ff90f6d3e529aae033b81810d54e77a7",
+        "log_sha256": "c4f84254b0d655a79d9bc8f7264611db60ce358020decca0adea7283c79089bd",
+        "loaded_hooks": [
+          {
+            "class": "com.code_intelligence.jazzer.runtime.JazzerApiHooks",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.NativeLibHooks",
+            "count": 4
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceCmpHooks",
+            "count": 724
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceDivHooks",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceIndirHooks",
+            "count": 2
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.BigDecimal",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ClojureLangHooks",
+            "count": 2
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.Deserialization",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ExpressionLanguageInjection",
+            "count": 24
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.FilePathTraversal",
+            "count": 31
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.LdapInjection",
+            "count": 70
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.NamingContextLookup",
+            "count": 46
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.OsCommandInjection",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ReflectiveCall",
+            "count": 48
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.RegexInjection",
+            "count": 8
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.RegexRoadblocks",
+            "count": 16
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ScriptEngineInjection",
+            "count": 12
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ServerSideRequestForgery",
+            "count": 3
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.SqlInjection",
+            "count": 19
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.TemplateInjection",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.UnsafeSanitizer",
+            "count": 63
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.XPathInjection",
+            "count": 6
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.XmlParserSsrfGuidance",
+            "count": 20
+          }
+        ],
+        "security_detectors": [
+          "BigDecimal",
+          "ClojureLangHooks",
+          "Deserialization",
+          "ExpressionLanguageInjection",
+          "FilePathTraversal",
+          "LdapInjection",
+          "NamingContextLookup",
+          "OsCommandInjection",
+          "ReflectiveCall",
+          "RegexInjection",
+          "RegexRoadblocks",
+          "ScriptEngineInjection",
+          "ServerSideRequestForgery",
+          "SqlInjection",
+          "TemplateInjection",
+          "UnsafeSanitizer",
+          "XPathInjection",
+          "XmlParserSsrfGuidance"
+        ],
+        "limitation": "Hook loading does not establish target reachability or a production vulnerability."
+      }
+    },
+    "actual-loader": {
+      "input_sha256": "d78ff80051de1dbcdd5a5aff3a84f0a98b1f60b9f7b89f305e74fda49c718591",
+      "exit_code": 77,
+      "fault": {
+        "class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium",
+        "frames": [
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct",
+            "Constructor.java",
+            592
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+            "Constructor.java",
+            358
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck",
+            "BaseConstructor.java",
+            270
+          ]
+        ],
+        "source_frames": [
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct",
+            "Constructor.java",
+            592
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+            "Constructor.java",
+            358
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck",
+            "BaseConstructor.java",
+            270
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructObject",
+            "BaseConstructor.java",
+            253
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructDocument",
+            "BaseConstructor.java",
+            207
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData",
+            "BaseConstructor.java",
+            191
+          ],
+          [
+            "org.yaml.snakeyaml.Yaml.loadFromReader",
+            "Yaml.java",
+            477
+          ],
+          [
+            "org.yaml.snakeyaml.Yaml.load",
+            "Yaml.java",
+            406
+          ]
+        ],
+        "signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct@Constructor.java:592|org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct@Constructor.java|org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck@BaseConstructor.java",
+        "signature_short": "b964dce9a0f2c4e9"
+      },
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "runtime_sha256": "0da596be7447b4c49e1d1ab76d66c761ff90f6d3e529aae033b81810d54e77a7",
+      "log_sha256": "392a2b2a83f56d3a85c26498facbc0c5b5d74b7c6b4c3835b2e78a81bccf875a",
+      "detectors": {
+        "format": "fbv3-jvm-detectors-v1",
+        "status": "observed",
+        "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+        "runtime_sha256": "0da596be7447b4c49e1d1ab76d66c761ff90f6d3e529aae033b81810d54e77a7",
+        "log_sha256": "392a2b2a83f56d3a85c26498facbc0c5b5d74b7c6b4c3835b2e78a81bccf875a",
+        "loaded_hooks": [
+          {
+            "class": "com.code_intelligence.jazzer.runtime.JazzerApiHooks",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.NativeLibHooks",
+            "count": 4
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceCmpHooks",
+            "count": 724
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceDivHooks",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.runtime.TraceIndirHooks",
+            "count": 2
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.BigDecimal",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ClojureLangHooks",
+            "count": 2
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.Deserialization",
+            "count": 5
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ExpressionLanguageInjection",
+            "count": 24
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.FilePathTraversal",
+            "count": 31
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.LdapInjection",
+            "count": 70
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.NamingContextLookup",
+            "count": 46
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.OsCommandInjection",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ReflectiveCall",
+            "count": 48
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.RegexInjection",
+            "count": 8
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.RegexRoadblocks",
+            "count": 16
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ScriptEngineInjection",
+            "count": 12
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.ServerSideRequestForgery",
+            "count": 3
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.SqlInjection",
+            "count": 19
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.TemplateInjection",
+            "count": 1
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.UnsafeSanitizer",
+            "count": 63
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.XPathInjection",
+            "count": 6
+          },
+          {
+            "class": "com.code_intelligence.jazzer.sanitizers.XmlParserSsrfGuidance",
+            "count": 20
+          }
+        ],
+        "security_detectors": [
+          "BigDecimal",
+          "ClojureLangHooks",
+          "Deserialization",
+          "ExpressionLanguageInjection",
+          "FilePathTraversal",
+          "LdapInjection",
+          "NamingContextLookup",
+          "OsCommandInjection",
+          "ReflectiveCall",
+          "RegexInjection",
+          "RegexRoadblocks",
+          "ScriptEngineInjection",
+          "ServerSideRequestForgery",
+          "SqlInjection",
+          "TemplateInjection",
+          "UnsafeSanitizer",
+          "XPathInjection",
+          "XmlParserSsrfGuidance"
+        ],
+        "limitation": "Hook loading does not establish target reachability or a production vulnerability."
+      }
+    }
+  },
+  "replay": {
+    "records": [
+      {
+        "input": "shared/fuzz/jvm/1/crashes/crash-d78ff80051de1dbcdd5a5aff3a84f0a98b1f60b9f7b89f305e74fda49c718591",
+        "input_sha256": "d78ff80051de1dbcdd5a5aff3a84f0a98b1f60b9f7b89f305e74fda49c718591",
+        "stable_replay": true,
+        "replays": [
+          {
+            "path": "replay-d78ff80051de1dbcdd5a5aff3a84f0a98b1f60b9f7b89f305e74fda49c718591-0.log",
+            "sha256": "b1a465ddedc46f2a25e770653ea440b67deb4a935bee009901f0822ca4603c1d",
+            "exit_code": 77
+          },
+          {
+            "path": "replay-d78ff80051de1dbcdd5a5aff3a84f0a98b1f60b9f7b89f305e74fda49c718591-1.log",
+            "sha256": "c9d78045e967699188e0b8669ef16b7ee4f84d2e7a0d7af02b5cd80190d40f57",
+            "exit_code": 77
+          }
+        ],
+        "fault": {
+          "class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium",
+          "frames": [
+            [
+              "org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct",
+              "Constructor.java",
+              592
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+              "Constructor.java",
+              358
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck",
+              "BaseConstructor.java",
+              270
+            ]
+          ],
+          "source_frames": [
+            [
+              "org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct",
+              "Constructor.java",
+              592
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+              "Constructor.java",
+              358
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck",
+              "BaseConstructor.java",
+              270
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.BaseConstructor.constructObject",
+              "BaseConstructor.java",
+              253
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.BaseConstructor.constructDocument",
+              "BaseConstructor.java",
+              207
+            ],
+            [
+              "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData",
+              "BaseConstructor.java",
+              191
+            ],
+            [
+              "org.yaml.snakeyaml.Yaml.loadFromReader",
+              "Yaml.java",
+              477
+            ],
+            [
+              "org.yaml.snakeyaml.Yaml.load",
+              "Yaml.java",
+              406
+            ]
+          ],
+          "signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct@Constructor.java:592|org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct@Constructor.java|org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck@BaseConstructor.java",
+          "signature_short": "b964dce9a0f2c4e9"
+        },
+        "status": "needs_review",
+        "reportable": false,
+        "blockers": [
+          "independent production reproduction",
+          "security impact",
+          "upstream status"
+        ]
+      },
+      {
+        "input": "shared/fuzz/jvm/1/crashes/crash-d7be7e462596f774d635ddc896414a72360c3ad94da72b2f5bb9060f4b25d551",
+        "input_sha256": "d7be7e462596f774d635ddc896414a72360c3ad94da72b2f5bb9060f4b25d551",
+        "stable_replay": true,
+        "replays": [
+          {
+            "path": "replay-d7be7e462596f774d635ddc896414a72360c3ad94da72b2f5bb9060f4b25d551-0.log",
+            "sha256": "b0a5d22e1dcc3ea5206778755f89ff7c0bb59400108cf95ab0bd1f21121ceb6e",
+            "exit_code": 77
+          },
+          {
+            "path": "replay-d7be7e462596f774d635ddc896414a72360c3ad94da72b2f5bb9060f4b25d551-1.log",
+            "sha256": "1c9c7d150d0a38ee86cfe3c00941afdf37e28b1a29304731835a08bdc6e5119b",
+            "exit_code": 77
+          }
+        ],
+        "fault": {
+          "class": "java.lang.ClassCastException",
+          "frames": [
+            [
+              "java.lang.Class.cast",
+              "Class.java",
+              4069
+            ],
+            [
+              "jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance",
+              "DirectConstructorHandleAccessor.java",
+              62
+            ],
+            [
+              "sun.nio.fs.UnixException.translateToIOException",
+              "UnixException.java",
+              90
+            ]
+          ],
+          "source_frames": [
+            [
+              "java.lang.Class.cast",
+              "Class.java",
+              4069
+            ],
+            [
+              "jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance",
+              "DirectConstructorHandleAccessor.java",
+              62
+            ],
+            [
+              "sun.nio.fs.UnixException.translateToIOException",
+              "UnixException.java",
+              90
+            ],
+            [
+              "sun.nio.fs.UnixException.rethrowAsIOException",
+              "UnixException.java",
+              106
+            ],
+            [
+              "sun.nio.fs.UnixException.rethrowAsIOException",
+              "UnixException.java",
+              111
+            ],
+            [
+              "sun.nio.fs.UnixFileSystemProvider.newByteChannel",
+              "UnixFileSystemProvider.java",
+              261
+            ],
+            [
+              "java.nio.file.spi.FileSystemProvider.newOutputStream",
+              "FileSystemProvider.java",
+              482
+            ],
+            [
+              "java.nio.file.Files.newOutputStream",
+              "Files.java",
+              228
+            ],
+            [
+              "java.nio.file.Files.write",
+              "Files.java",
+              3505
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.ReproducerTemplate.dumpReproducer",
+              "ReproducerTemplate.java",
+              68
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.FuzzTargetRunner.dumpReproducer",
+              "FuzzTargetRunner.java",
+              536
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.FuzzTargetRunner.runOne",
+              "FuzzTargetRunner.java",
+              348
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.FuzzTargetRunner.startLibFuzzer",
+              "FuzzTargetRunner.java",
+              573
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.FuzzTargetRunner.startLibFuzzer",
+              "FuzzTargetRunner.java",
+              463
+            ],
+            [
+              "com.code_intelligence.jazzer.driver.Driver.start",
+              "Driver.java",
+              181
+            ],
+            [
+              "com.code_intelligence.jazzer.Jazzer.start",
+              "Jazzer.java",
+              118
+            ],
+            [
+              "com.code_intelligence.jazzer.Jazzer.main",
+              "Jazzer.java",
+              77
+            ]
+          ],
+          "signature": "java.lang.ClassCastException|java.lang.Class.cast@Class.java:4069|jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance@DirectConstructorHandleAccessor.java|sun.nio.fs.UnixException.translateToIOException@UnixException.java",
+          "signature_short": "583a9b5d15775b80"
+        },
+        "status": "needs_review",
+        "reportable": false,
+        "blockers": [
+          "independent production reproduction",
+          "security impact",
+          "upstream status"
+        ]
+      }
+    ],
+    "attempted": 2,
+    "replayed": 2,
+    "pending": 0
+  },
+  "hypothesis": {
+    "id": "61b23d6d400e",
+    "status": "poc_generated"
+  },
+  "validation": "1 passed in 32.66s"
+}
