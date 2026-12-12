@@ -730,9 +730,15 @@ def _cached_issue_search(proxy: Path, repository: str, query: str, limit: int, *
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
                          deadline: float | None = None, source: Path | None = None) -> dict:
+    from fbv3 import upstream_repositories
+    if not repository and source is not None:
+        from fbv3.source import git_metadata
+        repository = upstream_repositories.identity(git_metadata(source, deadline=deadline).get("source_repository_url", ""))
+    else:
+        repository = upstream_repositories.identity(repository) or repository
     result = _find_existing_issues(proxy, repository, crash, limit=limit,
         cache_seconds=cache_seconds, refresh=refresh, deadline=deadline)
-    if source is not None and github_repository("https://github.com/" + (repository or "")):
+    if source is not None and upstream_repositories.identity(repository):
         from fbv3.upstream_advisories import augment
         result = augment(proxy, repository, source, result, limit=limit, cache_seconds=cache_seconds,
                          refresh=refresh, deadline=deadline)
@@ -748,8 +754,8 @@ def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: i
     result = {"repository": repository, "queries": [], "candidates": [], "error": ""}
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or "") or not github_repository(
             "https://github.com/" + (repository or "")):
-        result["error"] = ("The selected upstream repository cannot be searched by the GitHub issue lookup. "
-            "Configure its GitHub owner/repository in the Security Proxy, or explicitly disable "
+        result["error"] = ("The selected upstream repository's issue and pull-request service is not supported. "
+            "Use its actual upstream repository in the Security Proxy, or explicitly disable "
             "triage.upstream_lookup after checking upstream reports manually.")
         return result
     terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []

@@ -105,6 +105,10 @@ shaded JAR, single-input measurements, and verified export.
 The [Commons Text review](data/qwen-commons-text-review-recovered-20261212.json)
 records a complete local-Qwen security review, known-CVE disposition, offline
 production replay, and measured decode speed.
+Public Maven advisories are bound to the source repository and exact package
+version, including projects hosted outside GitHub. Bitbucket and GitLab.com fix
+references retain immutable commit IDs and available patches. Unsupported issue
+searches remain pending upstream work.
 For original Jazzer script/command-injection findings, `verify_reproducer` can
 retain a fresh, hash-checked `code_execution_file` witness. The
 [Commons Text control](data/jvm-code-execution-20261212.json) verifies actual
@@ -229,6 +233,8 @@ Java catch clauses and cited public declarations are independently inventoried
 with javac. Filters need a public/protected `throws` clause, `@throws` Javadoc,
 a documented public exception type, or non-test API documentation. Imports,
 private implementation details and historical tests are insufficient.
+The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
+eight real library versions and repeats the Commons Text defect/fix replay.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,

@@ -11,25 +11,18 @@ from fbv3 import policy
 from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 from fbv3.jvm.packages import maven_packages
+from fbv3 import upstream_repositories as repositories
 
 GHSA = r"GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}"
 SHA = r"(?:[0-9a-f]{40}|[0-9a-f]{64})"
 
 
 def _repo_reference(url, repository: str) -> bool:
-    if not isinstance(url, str):
-        return False
-    parsed = urllib.parse.urlsplit(url)
-    return (parsed.scheme == "https" and parsed.netloc == "github.com" and not parsed.query
-            and parsed.path.rstrip("/").lower().startswith("/" + repository.lower() + "/"))
+    return repositories.reference(url, repository)
 
 
 def _commit_sha(url: str, repository: str) -> str:
-    if not _repo_reference(url, repository):
-        return ""
-    parsed = urllib.parse.urlsplit(url)
-    match = re.fullmatch("/" + re.escape(repository) + r"/commit/(" + SHA + r")", parsed.path, re.I)
-    return match[1].lower() if match and not parsed.fragment else ""
+    return repositories.commit_sha(url, repository)
 
 
 def _digest(value) -> str:
@@ -53,9 +46,13 @@ def _cached(proxy: Path, category: str, identity, fetch, *, cache_seconds: int, 
 
 
 def _commit(proxy: Path, url: str, repository: str, *, cache_seconds: int, refresh: bool, deadline):
+    repository = repositories.identity(repository) or repository
     sha = _commit_sha(url, repository)
     if not sha:
         raise ConfigError("fix commit must belong to the selected upstream repository")
+    if repositories.url(repository).split("/", 3)[2] != "github.com":
+        return _cached(proxy, "commit", [2, repositories.identity(repository), sha],
+            lambda: repositories.commit(repository, url, deadline), cache_seconds=cache_seconds, refresh=refresh)
     def fetch():
         data = policy._fetch_github(f"repos/{repository}/commits/{sha}?per_page=100", deadline)
         if not isinstance(data, dict) or data.get("sha") != sha or _commit_sha(data.get("html_url", ""), repository) != sha:
@@ -88,7 +85,9 @@ def _candidate(item, repository: str, packages: list[dict]) -> dict | None:
         raise ConfigError("public advisory response has an invalid identity")
     references = [entry for entry in item.get("references") or [] if isinstance(entry, str)]
     source = item.get("source_code_location") or ""
-    if policy.github_repository(source) != repository.lower() and not any(_repo_reference(link, repository) for link in references):
+    selected_repository = repositories.identity(repository)
+    if not selected_repository or (repositories.identity(source) != selected_repository
+            and not any(_repo_reference(link, repository) for link in references)):
         return None
     names = {package["name"] for package in packages}
     affected = [row for row in item.get("vulnerabilities") or [] if isinstance(row, dict)
@@ -130,7 +129,7 @@ def augment(proxy: Path, repository: str, source: Path, lookup: dict, *, limit: 
             context["queries"].append(selectors)
             endpoint = "advisories?" + urllib.parse.urlencode({"type": "reviewed", "ecosystem": "maven",
                 "affects": ",".join(selectors), "per_page": 100})
-            rows = _cached(proxy, "advisory-query", [1, repository.lower(), selectors],
+            rows = _cached(proxy, "advisory-query", [2, repositories.identity(repository), selectors],
                 lambda: policy._fetch_github(endpoint, deadline), cache_seconds=cache_seconds, refresh=refresh)
             if not isinstance(rows, list):
                 raise ConfigError("public advisory response is not a list")
