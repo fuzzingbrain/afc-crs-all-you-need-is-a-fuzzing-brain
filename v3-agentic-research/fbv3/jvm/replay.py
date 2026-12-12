@@ -112,10 +112,16 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
         if not item["stable_replay"]:
             return
         finding = item["fault"]
+        property_context = {}
+        if finding.get("property_id"):
+            from fbv3.jvm.properties import binding
+            runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+            property_context["semantic_property"] = binding(recipe, finding, runtime["files"])
         matched = [w for w in witnesses.get(item["input_sha256"], []) if w["fault"]["signature"] == finding["signature"]]
         crash_id, _ = store.add_crash("jvm", finding["signature"], finding["signature_short"],
             crash_class=finding["class"], source="jazzer", artifact=str(root / item["input"]),
             top_frames=finding["frames"], vh_id=matched[0]["vh_id"] if matched else "",
+            source_frames=finding["source_frames"], **property_context,
             output_tail=(campaign / item["replays"][0]["path"]).read_text(errors="replace"))
         for witness in matched:
             store.update_vh(witness["vh_id"], crash_id=crash_id, poc_status="crashed")

@@ -36,7 +36,9 @@ def _resolve_jars(paths, directories, output):
 
 
 def resolve_class_path(recipe, output):
-    return _resolve_jars(recipe["class_path"], recipe.get("class_path_dirs", []), output)
+    from fbv3.jvm.properties import API_DIR
+    return _resolve_jars(([API_DIR] if recipe.get("semantic_properties") else []) + recipe["class_path"],
+                         recipe.get("class_path_dirs", []), output)
 
 
 def resolve_build_dependencies(recipe, output):
@@ -50,6 +52,9 @@ def resolve_build_dependencies(recipe, output):
 
 
 def launcher(recipe, rss_limit_mb, cpus, *, class_path=None):
+    if class_path is None and recipe.get("semantic_properties"):
+        from fbv3.jvm.properties import API_DIR
+        class_path = [API_DIR, *recipe["class_path"]]
     cp = ":".join('"$here"/' + shlex.quote(p) for p in (class_path or recipe["class_path"]))
     user_vm = list(recipe.get("jvm_args", []))
     collectors = [arg for arg in user_vm if re.fullmatch(r"-XX:\+Use\w+GC", arg)]

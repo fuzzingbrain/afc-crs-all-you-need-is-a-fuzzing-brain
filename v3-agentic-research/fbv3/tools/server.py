@@ -151,6 +151,21 @@ class JvmExpectedException(BaseModel):
     citations: list[SourceCitation] = Field(min_length=1)
 
 
+class JvmForbiddenBytes(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["forbidden_bytes"]
+    value_base64: str = Field(min_length=4, max_length=344, description="Canonical Base64 of 1..256 bytes forbidden by the public output contract.")
+    ascii_case_insensitive: bool
+
+
+class JvmSemanticProperty(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    description: str = Field(min_length=1, max_length=2048)
+    citations: list[SourceCitation] = Field(min_length=1, max_length=16)
+    check: JvmForbiddenBytes
+
+
 class ProductionFileOracle(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["file_created"]
@@ -172,6 +187,14 @@ class ProductionCodeExecutionOracle(BaseModel):
     kind: Literal["code_execution_file"]
     path: str = Field(min_length=1, description="Fresh file created by the injected code, relative to FBV3_OUTPUT.")
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the expected file contents.")
+
+
+class ProductionPropertyOracle(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["property_output"]
+    property_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$", description="The exact semantic property from the original JVM finding.")
+    path: str = Field(min_length=1, description="Fresh file containing the actual public API output, relative to FBV3_OUTPUT.")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the exact observed output bytes.")
 
 
 class ProgramComponent(BaseModel):
@@ -1488,7 +1511,7 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
                       files: dict[str, str] | None = None,
                       runtime_dependencies: list[str] | None = None,
-                      production_oracle: ProductionFileOracle | ProductionHttpOracle | ProductionCodeExecutionOracle | None = None) -> dict:
+                      production_oracle: ProductionFileOracle | ProductionHttpOracle | ProductionCodeExecutionOracle | ProductionPropertyOracle | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
@@ -1510,7 +1533,9 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     real request on 127.0.0.1 inside the offline container. For an original
     script-engine or OS-command-injection finding, code_execution_file observes
     a fresh, hash-checked file produced by the injected code. The reproducer
-    itself must not create that witness. Independent source review remains required."""
+    itself must not create that witness. For an original declared JVM semantic
+    property, property_output checks a fresh file containing the ordinary public
+    API's real output against the same pinned predicate. Independent source review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1631,6 +1656,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      project_classes: Annotated[list[str], Field(description="Exact paths relative to OUT containing only upstream project classes for measured coverage; exclude the harness.")],
                      instrumentation_includes: list[str], notes: str = "",
                      expected_exceptions: list[JvmExpectedException] | None = None,
+                     semantic_properties: list[JvmSemanticProperty] | None = None,
                      harness_sources: dict[str, str] | None = None,
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
                      class_path_dirs: list[str] | None = None,
@@ -1649,6 +1675,10 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     Every catch clause needs expected_exceptions=[{exception, reason, citations}].
     Cite the public rejection contract naming that specific exception. Tests
     expecting a runtime failure alone do not authorize swallowing it.
+    Optional semantic_properties declare source-cited forbidden output bytes.
+    Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API
+    result and compile the harness with $FBV3_PROPERTY_CLASSPATH. FBv3 pins and
+    adds that checker to the runtime automatically; do not list it in class_path.
     The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
     JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
     Optional runtime_files/workdir_files retain real configuration, resources and
@@ -1665,6 +1695,8 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
         project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes,
         expected_exceptions=[JvmExpectedException.model_validate(item).model_dump()
                              for item in expected_exceptions or []], harness_sources=harness_sources or {},
+        semantic_properties=[JvmSemanticProperty.model_validate(item).model_dump()
+                             for item in semantic_properties or []],
         runtime_files=runtime_files or [], source_roots=source_roots or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
         build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
         target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,

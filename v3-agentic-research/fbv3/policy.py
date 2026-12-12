@@ -300,6 +300,14 @@ def eligible(rule: dict, crash: dict) -> bool:
         for prefix in ("/src/", "/source/"):
             if path.startswith(prefix):
                 files.add(path[len(prefix):])
+    if crash.get("semantic_property"):
+        from fbv3.jvm.properties import PROPERTY_CLASS, validate_binding
+        property = validate_binding(crash["semantic_property"])
+        if crash.get("crash_class") != PROPERTY_CLASS + property["id"]:
+            raise ConfigError("policy semantic property differs from its fault")
+        for citation in property["citations"]:
+            path = citation.rsplit(":", 1)[0].replace("\\", "/").removeprefix("/src/")
+            files.update((path, path.rsplit("/", 1)[-1]))
     values = {"crash_classes": [crash.get("crash_class", "")],
               "functions": [f[0] for f in frames], "files": files}
     return all(any(fnmatch.fnmatchcase(value, pattern) for value in values[key] for pattern in patterns)
@@ -536,6 +544,17 @@ def _issue_search_term(crash: dict) -> str:
 
 def _issue_behavior_terms(crash: dict) -> list[str]:
     kind = crash.get("crash_class", "")
+    if isinstance(kind, str) and kind.startswith("jvm-property:") and crash.get("semantic_property"):
+        import base64
+        from fbv3.jvm.properties import validate_binding
+        property = validate_binding(crash["semantic_property"])
+        if kind != "jvm-property:" + property["id"]:
+            raise ConfigError("upstream lookup semantic property differs from its fault")
+        terms = [property["id"].replace("_", " ")]
+        needle = base64.b64decode(property["check"]["value_base64"]).decode("utf-8", errors="replace")
+        if re.fullmatch(r"[A-Za-z0-9_.:/<> -]{2,100}", needle):
+            terms.append(needle)
+        return list(dict.fromkeys(terms))
     if isinstance(kind, str) and kind in MEMORY_SAFETY | {"stack-overflow"}:
         return [kind.replace("-", " ")]
     if kind in ("java.lang.OutOfMemoryError", "java.lang.StackOverflowError"):
@@ -735,7 +754,19 @@ def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: i
         return result
     terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
                                if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
-    if any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".scala"))
+    if crash.get("semantic_property"):
+        from fbv3.jvm.properties import validate_binding
+        property = validate_binding(crash["semantic_property"])
+        # The checking API throws after the public target returns. Its own
+        # frame is not a useful upstream symbol and must not be invented into
+        # an upstream call path. Search the actual cited contract files.
+        terms = []
+        for citation in property["citations"]:
+            name = citation.rsplit(":", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
+            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|scala)", name):
+                terms.extend((name, name.rsplit(".", 1)[0]))
+        terms = list(dict.fromkeys(terms))[:6] or [property["id"].replace("_", " ")]
+    elif any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".scala"))
            for frame in crash.get("top_frames") or []):
         # Public JVM entry methods often sit just below the three identity
         # frames; their names are more likely to appear in upstream reports.

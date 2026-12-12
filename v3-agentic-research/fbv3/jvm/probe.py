@@ -70,6 +70,9 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     value = {"input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
              "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
              "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}
+    if finding and finding.get("property_id"):
+        from fbv3.jvm.properties import binding
+        value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
     if finding:
         shutil.copyfile(root / "input", Path(cfg["campaign"]) / "crashes" / ("crash-" + identity))
     elif result.returncode == 0:

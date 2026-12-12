@@ -127,12 +127,20 @@ def validate_recipe(value: dict) -> dict:
         raise ConfigError("original_harness_path must be a relative path")
     if value.get("original_harness_path"):
         relative(value["original_harness_path"])
+    from fbv3.jvm.properties import API_DIR, declarations
+    if declarations(value):
+        if any(name == API_DIR or name.startswith(API_DIR + "/") for name in normalized):
+            raise ConfigError(API_DIR + " is reserved for the checked JVM property API source")
+        for key in ("class_path", "project_classes", "runtime_files", "workdir_files", "class_path_dirs"):
+            if any(name == API_DIR or name.startswith(API_DIR + "/") for name in value.get(key, [])):
+                raise ConfigError(API_DIR + " is provided by FBv3; omit it from " + key)
     return value
 
 
 def build_script(recipe: dict) -> str:
     return ("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\n"
-            "cd \"$SRC\"\n" + recipe["build_sh"] + "\n")
+            + ("export FBV3_PROPERTY_CLASSPATH=/fbv3-property-api\n" if recipe.get("semantic_properties") else "")
+            + "cd \"$SRC\"\n" + recipe["build_sh"] + "\n")
 
 
 def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
@@ -184,6 +192,13 @@ def fault(output: str, target_class: str = "") -> dict | None:
         return None
     kind = matches[-1].group(1)
     frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
+    from fbv3.jvm.properties import API_CLASS, PROPERTY_CLASS, violation
+    property_id = violation(kind, output[matches[-1].start():])
+    exception_class = kind
+    if property_id and frames and frames[0][:2] == [API_CLASS + ".check", "PropertyChecks.java"]:
+        kind = PROPERTY_CLASS + property_id
+    else:
+        property_id = ""
     project = [f for f in frames if not f[0].startswith(("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + "."))]
     located = project or frames
     chosen = located[:3]
@@ -192,6 +207,7 @@ def fault(output: str, target_class: str = "") -> dict | None:
     from fbv3.fuzz.signature import CrashSignature
     signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
+            **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),
             "signature_short": signature.short}
 
 

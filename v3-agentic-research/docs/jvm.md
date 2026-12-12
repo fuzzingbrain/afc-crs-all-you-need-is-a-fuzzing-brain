@@ -160,6 +160,17 @@ original context; Java line transitions remain explicitly unproven conditions.
 | `jvm_args`, `target_args`, `runtime_env` | JVM properties, module options and initialization arguments |
 | `runtime_files`, `workdir_files`, `runtime_setup_sh` | Retain real resources and initialize local application dependencies |
 | `native_sanitizers` | Request `address` or `undefined` instrumentation for compatible JNI builds |
+| `semantic_properties` | Source-cited public output contracts checked against real API results |
+
+For a documented output invariant, declare a property such as
+`{id:"html_script_embedding",description:"...",citations:["project/file.java:50-70"],check:{kind:"forbidden_bytes",value_base64:"PC9zY3JpcHQ=",ascii_case_insensitive:true}}`.
+Compile the harness with `$FBV3_PROPERTY_CLASSPATH` and call
+`fbv3.api.PropertyChecks.check("html_script_embedding", actualResult)`.
+FBv3 pins the generated checker and contract, then independently reviews the
+source citation and input-to-output path. Production reproduction writes the
+ordinary API result to a file and uses a `property_output` oracle; the verifier
+checks its hash and the original predicate. See the
+[unchanged json-sanitizer defect/fix control](../tests/test_jvm_semantic_integration.py).
 
 `{runtime}` expands to the retained runtime directory. Each initialized execution
 gets a fresh temporary working directory. Missing build tools, services, credentials

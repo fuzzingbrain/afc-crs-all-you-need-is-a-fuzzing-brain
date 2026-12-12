@@ -606,6 +606,7 @@ def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
             "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
             "signatures": [c["signature"] for c in crashes],
             "crash_class": crashes[0].get("crash_class", ""),
+            **({"semantic_property": crashes[0]["semantic_property"]} if crashes[0].get("semantic_property") else {}),
             "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
             "recursion_locations": sorted({location for c in crashes for location in recursion_locations(c)}),
             "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
@@ -726,6 +727,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     data = record.get("analysis") or {}
     _json(dest / "crash.json", {**{key: crash.get(key) for key in
           ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")},
+          **({"semantic_property": crash["semantic_property"]} if crash.get("semantic_property") else {}),
           "recursion_locations": sorted(recursion_locations(crash))})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
     basic = "TP" if record.get("basic_verified") else "FP"
@@ -1123,6 +1125,16 @@ class TriageStage:
             evidence = {"crash": agent_crash, "language": self.task.language, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + name for name in lg.harness_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
+            if expected.get("semantic_property"):
+                from fbv3.jvm.properties import API_DIR, validate_binding
+                property = validate_binding(expected["semantic_property"])
+                api_source = dest / "runtime" / API_DIR / "PropertyChecks.java"
+                if sha256(api_source) != property["api_source_sha256"]:
+                    raise ConfigError("preserved JVM property checker source changed")
+                visible_api = ws.path("harness") / API_DIR
+                visible_api.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(api_source, visible_api / "PropertyChecks.java")
+                evidence["property_api_source"] = "/ws/harness/" + API_DIR + "/PropertyChecks.java"
             if ws.path("state/jvm-runtime-dependencies.json").is_file():
                 evidence["runtime_dependencies"] = "/ws/state/jvm-runtime-dependencies.json"
             if previous_dir is not None:

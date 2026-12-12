@@ -457,6 +457,42 @@ def test_jvm_sanitizer_lookup_keeps_source_symbols_and_searches_known_behavior(c
         "output_tail": "Java Exception: java.lang.RuntimeException: OS Command Injection"})
 
 
+def test_jvm_property_lookup_uses_the_real_contract_and_bound_predicate(contract, monkeypatch):
+    import base64
+    import hashlib
+    from fbv3.jvm.evidence import fault
+    from fbv3.jvm.properties import API_DIR, API_EXCEPTION, api_source, binding
+    _, path, _ = contract
+    item = {"id": "html_script_embedding", "description": "Output cannot close a script element",
+        "citations": ["project/src/main/java/p/Parser.java:10-14"], "check": {"kind": "forbidden_bytes",
+        "value_base64": base64.b64encode(b"</script").decode(), "ascii_case_insensitive": True}}
+    recipe = {"semantic_properties": [item]}
+    trace = "Java Exception: " + API_EXCEPTION + ": FBV3_PROPERTY:html_script_embedding\n" + \
+        "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:39)\n"
+    found = fault(trace)
+    property = binding(recipe, found, {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
+        API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64})
+    known, queries = "https://github.com/owner/lib/issues/9", []
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            queries.append(query)
+            return {"items": [{"html_url": known, "title": "Escape script element endings"}] if 'is:issue "</script"' in query else []}
+        return {"html_url": known, "body": "The public parser output can terminate an HTML script element.", "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    crash = {"crash_class": found["class"], "top_frames": found["frames"],
+             "output_tail": trace, "semantic_property": property}
+    result = policy.find_existing_issues(path, "owner/lib", crash)
+    assert not result["error"] and [item["url"] for item in result["candidates"]] == [known]
+    assert any('"Parser.java"' in query for query in queries)
+    assert any('"html script embedding"' in query for query in queries)
+    assert not any("PropertyChecks" in query for query in queries)
+    assert policy.eligible({"match": {"files": ["Parser.java"]}}, crash)
+    assert not policy.eligible({"match": {"functions": ["p.Parser.parse"]}}, crash)
+    with pytest.raises(ConfigError, match="differs from its fault"):
+        policy.eligible({"match": {"files": ["Parser.java"]}}, {**crash, "crash_class": "other"})
+
+
 def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contract, monkeypatch):
     source, path, rule = contract
     clock = [1000]

@@ -42,6 +42,44 @@ def setup(tmp_path):
     return bundle, artifact, expected, spec
 
 
+def test_property_output_oracle_retains_the_original_predicate_and_real_output(tmp_path):
+    from fbv3.jvm.evidence import fault
+    from fbv3.jvm.properties import API_DIR, API_EXCEPTION, api_source, binding
+    import base64
+    bundle, artifact, _, _ = setup(tmp_path)
+    declaration = {"id": "html_script_embedding", "description": "Public output must not close a script element",
+        "citations": ["project/README.md:1"], "check": {"kind": "forbidden_bytes",
+        "value_base64": base64.b64encode(b"</script").decode(), "ascii_case_insensitive": True}}
+    recipe = {"semantic_properties": [declaration]}
+    trace = "== Java Exception: " + API_EXCEPTION + ": FBV3_PROPERTY:html_script_embedding\n" + \
+        "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:39)\n\tat fuzz.Target.fuzzerTestOneInput(Target.java:8)\n"
+    found = fault(trace, "fuzz.Target")
+    property = binding(recipe, found, {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
+                                      API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64})
+    expected = {"crash_class": found["class"], "top_frames": found["frames"], "output_tail": trace, "semantic_property": property}
+    content = b'"x</ScRiPt>"'
+    spec = {"kind": "property_output", "property_id": property["id"], "path": "result.bin", "sha256": hashlib.sha256(content).hexdigest()}
+    data = oracle.configure(bundle, artifact, expected, spec)
+    assert oracle.read(bundle, artifact, expected) == data
+    work = tmp_path / "work"
+    work.mkdir()
+    checked = subprocess.run(["bash", "-c", oracle.guard(data)], env={**os.environ, "FBV3_OUTPUT": str(work)}, capture_output=True)
+    assert checked.returncode == 0
+    (work / spec["path"]).write_bytes(content)
+    observed = oracle.observe(work, data, phase="run", exit_code=0)
+    assert observed["matched"] and observed["property_violated"]
+    (work / spec["path"]).write_bytes(b'"x\\u003c/script>"')
+    assert not oracle.observe(work, data, phase="run", exit_code=0)["matched"]
+    for changed in ({**expected, "semantic_property": None}, {**expected, "output_tail": TRACE},
+                    {**expected, "top_frames": [["unrelated", "Else.java", 1]]}):
+        with pytest.raises(ConfigError):
+            oracle.configure(bundle, artifact, changed, spec)
+    altered = {**data, "semantic_property": {**property, "check": {**property["check"], "ascii_case_insensitive": False}}}
+    (bundle / oracle.NAME).write_text(json.dumps(altered))
+    with pytest.raises(ConfigError, match="property changed"):
+        oracle.read(bundle, artifact, expected)
+
+
 def test_oracle_binds_exact_input_and_original_located_detector(tmp_path):
     bundle, artifact, expected, spec = setup(tmp_path)
     data = oracle.configure(bundle, artifact, expected, spec)

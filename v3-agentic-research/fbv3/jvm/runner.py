@@ -263,7 +263,12 @@ class Campaign:
             "submit expected_exceptions [{exception,reason,citations}] citing non-test API documentation or declarations. "
             "Tests that expect or tolerate an unchecked exception are insufficient. Do not swallow generic "
             "Exception, RuntimeException, Throwable, Error, or undocumented bounds/null/cast exceptions. "
-            "Use genuine APIs and API preconditions. Keep the target source unchanged. The build receives "
+            "Use genuine APIs and API preconditions. Keep the target source unchanged. "
+            "For a documented security-relevant output invariant, declare semantic_properties with a stable id, "
+            "description, non-test public-contract citations, and check={kind:forbidden_bytes,value_base64:...,ascii_case_insensitive:...}. "
+            "Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API return value; "
+            "compile the harness with $FBV3_PROPERTY_CLASSPATH. The independently generated checker is added "
+            "to the runtime automatically. Do not invent properties or fabricate the checked output. The build receives "
             "SRC=/work/project (writable copy), HARNESS=/harness (your separate harness tree), OUT=/out, "
             "and JAZZER_HOME=/opt/jazzer. Its working directory is $SRC. "
             "Compile project classes from this checkout with debug line information. Put every runtime dependency "
@@ -307,6 +312,7 @@ class Campaign:
         return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
 
     def build(self, recipe, number):
+        from fbv3.jvm.properties import API_CLASS, API_DIR, compile_api, install_api, verify_saved_api
         directory = self.root / "builds" / str(number)
         if self.task.jvm.initial_runtime:
             old = Path(self.task.jvm.initial_runtime)
@@ -315,12 +321,15 @@ class Campaign:
                     saved["source_sha256"] != source_fingerprint(self.source, deadline=self.deadline) or
                     saved["files"] != bundle_manifest(old / "out/address") or not recipe_artifacts_match(old, recipe)):
                 raise ConfigError("saved JVM runtime does not match its recipe, source, image, or hashes")
+            verify_saved_api(recipe, old / "out/address", old / "property-contracts.json", self.source, self.task.project)
             directory.mkdir(parents=True)
             shutil.copytree(old / "out/address", directory / "out")
             shutil.copytree(old / "harness", directory / "harness")
             shutil.copy2(old / "build.sh", directory / "build.sh")
             if (old / "exception-contracts.json").is_file():
                 shutil.copy2(old / "exception-contracts.json", directory / "exception-contracts.json")
+            if (old / "property-contracts.json").is_file():
+                shutil.copy2(old / "property-contracts.json", directory / "property-contracts.json")
             save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": saved["files"]})
             return directory
         work, out, harness = directory / "work", directory / "out", directory / "harness"
@@ -358,12 +367,17 @@ class Campaign:
             catches.extend({**item, "file": name} for item in inventory(inspected.stdout.decode()))
         contracts = validate_filters(recipe, catches, self.source, self.task.project)
         save(directory / "exception-contracts.json", {"catches": contracts})
+        property_api = compile_api(recipe, directory, self.source, self.task.project,
+            lambda argv, mounts: self.container(argv, mounts, timeout=120,
+                memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus))
         # Hash original Java sources independently; build products may be added,
         # but the recipe must not patch the code being evaluated.
         originals = {p.relative_to(self.source).as_posix(): digest(p) for p in self.source.rglob("*")
                      if p.is_file() and ".git" not in p.parts}
         mounts = [(work, "/work", ""), (out, "/out", ""),
             (harness, "/harness", "ro"), (script, "/build.sh", "ro")]
+        if property_api is not None:
+            mounts.append((property_api, "/fbv3-property-api", "ro"))
         if self.build_image != self.image:
             mounts.append((self.ws.path("jvm-toolchain"), "/opt/jazzer", "ro"))
         result = self.container(["bash", "/build.sh"], mounts, timeout=self.task.integrate.build_timeout_s,
@@ -376,11 +390,15 @@ class Campaign:
             p = work / "project" / relative
             if not p.is_file() or digest(p) != expected:
                 raise RuntimeError("build modified upstream source: " + relative)
+        install_api(property_api, out)
         for value in [*recipe["class_path"], *recipe["project_classes"], *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]:
             path = out / value
             if not path.exists() or not path.resolve().is_relative_to(out.resolve()):
                 raise RuntimeError("missing or escaping JVM build output: " + value)
         resolved_class_path = resolve_class_path(recipe, out)
+        if property_api is not None and any(contains_class(out / name, API_CLASS)
+                                            for name in resolved_class_path if name != API_DIR):
+            raise ConfigError("project or harness classpath shadows the pinned JVM property API")
         build_dependencies = resolve_build_dependencies(recipe, out)
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
@@ -394,6 +412,8 @@ class Campaign:
                                        class_path=resolved_class_path))
         executable.chmod(0o755)
         assets = [*recipe["class_path"], *recipe["project_classes"], *recipe.get("class_path_dirs", []), *build_dependencies, *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]
+        if property_api is not None:
+            assets.append(API_DIR)
         if recipe.get("runtime_setup_sh"):
             (out / "fbv3-jvm-setup.sh").write_text("#!/bin/bash\nset -euo pipefail\n" + recipe["runtime_setup_sh"] + "\n")
             assets.append("fbv3-jvm-setup.sh")
@@ -457,9 +477,17 @@ class Campaign:
             "files": bundle_manifest(build / "out")}
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
+        if recipe.get("semantic_properties"):
+            from fbv3.jvm.properties import API_DIR
+            visible_api = self.ws.path("harness") / API_DIR
+            visible_api.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(build / "out" / API_DIR / "PropertyChecks.java", visible_api / "PropertyChecks.java")
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
                 if (build / "exception-contracts.json").is_file() else {"status": "legacy runtime; inspect all catch clauses"},
+            "semantic_properties": json.loads((build / "property-contracts.json").read_text())
+                if (build / "property-contracts.json").is_file() else {"properties": []},
+            **({"property_api_source": "/ws/harness/fbv3-property-api/PropertyChecks.java"} if recipe.get("semantic_properties") else {}),
             "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
                 if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
@@ -470,7 +498,9 @@ class Campaign:
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
             "of documented exceptions, and whether failures would represent project defects. Independently inspect "
             "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
-            "exception is not sufficient authorization to hide it; reject that harness. Use jvm_probe "
+            "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
+            "verify the cited public output contract, the exact byte predicate, and that PropertyChecks receives "
+            "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
             "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
             "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
             ("exec", "jvm_probe", "submit_jvm_review"), "harness-review", ctx=ctx) / "jvm-review.json"
@@ -893,6 +923,8 @@ class Campaign:
             shutil.copy2(build / "build.sh", group_root / "build.sh")
             if (build / "exception-contracts.json").is_file():
                 shutil.copy2(build / "exception-contracts.json", group_root / "exception-contracts.json")
+            if (build / "property-contracts.json").is_file():
+                shutil.copy2(build / "property-contracts.json", group_root / "property-contracts.json")
             save(group_root / "jvm-build.json", recipe)
             runtime = {"image": self.image, "recipe": recipe,
                 "source_sha256": source_hash, "files": bundle_manifest(group_root / "out/address")}
@@ -905,7 +937,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log"):
+            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log", "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment
