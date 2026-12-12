@@ -140,6 +140,13 @@ raw inputs, and portable report. The Commons Compress resource regression uses
 run `pytest -m docker -q tests/test_jvm_resource_integration.py`.
 It reproduces CVE-2021-35517 through the unchanged public TAR API and verifies
 the same input against ordinary Java and the fixed release.
+For unchanged Ant/Bazel acceptance, install `setup --language jvm --build-tools`,
+set `FBV3_TEST_ANT_SOURCE` to Apache Ant commit
+`92fe5ca29625d30b98704806d6379fe9acb001e3` and `FBV3_TEST_CLOSURE_SOURCE` to
+Closure Compiler commit `6dbacebc05f4de80dbc9d2afd0b3927453df76ea`, then run
+`pytest -m docker -q tests/test_jvm_build_system_integration.py`.
+Both projects must build, reach their real public APIs, measure source coverage,
+and produce a verified portable report.
 The toolbox CI also invokes the installed CLI with its output on an actual
 32 MiB Docker tmpfs. The scan must reject that filesystem before checking
 provider logins or preparing images, preserve existing customer files, and

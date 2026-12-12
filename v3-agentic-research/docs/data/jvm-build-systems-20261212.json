@@ -1,0 +1,158 @@
+{
+  "format": "fbv3-jvm-build-system-acceptance-v1",
+  "evaluation": "Supplied-recipe acceptance against unchanged public source releases; no claim of blind discovery.",
+  "projects": [
+    {
+      "name": "ant",
+      "scope": "Apache Ant 1.10.15 built by its unchanged Ant build; public SelectorUtils API",
+      "status": "completed",
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "12fcb8e5d251ee0cdd0b848988b7ea86c2321e3a53cf9e5552722b2ac288aecf",
+        "code_revision": "5571fd627ea10b466b4838ef77b7902df822632c",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6",
+          "id": "sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6",
+          "digests": [
+            "fbv3-java-builder@sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6"
+          ],
+          "content_sha256": "7ed017a65be77b0951d2c022804e5b23d1538208a3638437f6a362a94a1af915",
+          "reference": "fbv3-java-builder@sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 10,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 212,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 166,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 825,
+          "total": 232425
+        }
+      },
+      "archive": "runs/jvm-controls/build-system-integration-v1/test_real_ant_build_and_select0/ant.tar.gz",
+      "archive_sha256": "2ac8042feba1786e97e1ce4cd8fdf1422b1482074677e0cf2d0298d41e42de4a",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    },
+    {
+      "name": "closure",
+      "scope": "Closure Compiler 20240317 built by its pinned Bazel 5.3.0, including real generated sources and dependency uberjar",
+      "status": "completed",
+      "source": {
+        "source_commit": "6dbacebc05f4de80dbc9d2afd0b3927453df76ea",
+        "source_dirty": false,
+        "source_repository": "google/closure-compiler",
+        "source_repository_url": "https://github.com/google/closure-compiler.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "fb41c5344b11c277dad9b58fc5e1521fde832d9f3bda01230b416073ce09c66e",
+        "source_portable_content_sha256": "328e2f25c01261fa5526f04f6422e768bbf509ac5e49110c59d188c7ca5a657b",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "12fcb8e5d251ee0cdd0b848988b7ea86c2321e3a53cf9e5552722b2ac288aecf",
+        "code_revision": "5571fd627ea10b466b4838ef77b7902df822632c",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6",
+          "id": "sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6",
+          "digests": [
+            "fbv3-java-builder@sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6"
+          ],
+          "content_sha256": "7ed017a65be77b0951d2c022804e5b23d1538208a3638437f6a362a94a1af915",
+          "reference": "fbv3-java-builder@sha256:0a134ce1bd3941c2d55fee818f13ea41725cd524b40fda67d5e3e1fe33306af6"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 807,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 3291,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 1323,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 12841,
+          "total": 392951
+        }
+      },
+      "archive": "runs/jvm-controls/build-system-integration-v1/test_real_bazel_closure_compil0/closure.tar.gz",
+      "archive_sha256": "bdc074ff285c9983595ccd1d724928871ea130aad41e6d50d110c1dd1f61cc22",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    }
+  ]
+}

@@ -61,6 +61,10 @@ For Ant or Bazel projects, install the optional JDK 21 builder:
 
 It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
 `.bazelversion` selects its build version.
+The [real build-system acceptance](data/jvm-build-systems-20261212.json)
+records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
+measured source coverage and verified report exports. Complete recipes are in
+the [integration tests](../tests/test_jvm_build_system_integration.py).
 Production review can retain exact, hash-checked third-party JARs with
 `verify_reproducer(runtime_dependencies=[...])`. The project is rebuilt from
 its unchanged sources; reproduction stays offline.
