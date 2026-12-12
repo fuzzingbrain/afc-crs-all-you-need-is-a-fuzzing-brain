@@ -1,0 +1,359 @@
+{
+  "format": "fbv3-yyjson-recursive-delegation-acceptance-v1",
+  "classification": "targeted real-model recursive condition and interrupted-continuation control; no blind discovery claim",
+  "code_revision": "9474def635232b64edb194383c098439f02bc359",
+  "wheel_sha256": "b0dfb7a39c8ea7ba133c9cd12a0ec1aed69a28897681e240c884d684bb6096df",
+  "artifact": {
+    "path": "runs/context-controls/yyjson-delegation-v2/result.json",
+    "sha256": "a30b977a620e6a7b0161be7956697856e2a2ea3ef5885634b530b43ea8963e30"
+  },
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "mut_write_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "coverage": {
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+      }
+    }
+  },
+  "runtime_identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+  "root_task": "acf01d9b2f02960785d8c8cd7e344ffbb26ceee5c9623df9094f1b47971fd928",
+  "root_context": {
+    "branch_goal": {
+      "end": [
+        297,
+        67
+      ],
+      "expanded_file_id": 0,
+      "file_id": 47,
+      "function": "yyjson.c:mut_write_root_minify",
+      "side": "true",
+      "start": [
+        297,
+        38
+      ]
+    },
+    "call_path": [
+      {
+        "file": "src/yyjson.c",
+        "line": 10034
+      },
+      {
+        "file": "src/yyjson.c",
+        "line": 10036
+      }
+    ],
+    "citations": [
+      "src/yyjson.c:10025-10039"
+    ],
+    "condition": "The string-writing operation returns NULL, so the minified mutable-document writer takes its fail_str path.",
+    "condition_status": "unproven",
+    "description": "Find the source-backed sufficient input condition through the real writer call graph. Keep the exact originally untaken compiled branch as the goal.",
+    "kind": "key_condition",
+    "location": {
+      "file": "src/yyjson.c",
+      "line": 10036
+    },
+    "origin": {
+      "model_identity": {
+        "backend": "acceptance",
+        "requested_model": "none"
+      },
+      "run_id": "9033721cf388454fabf6925ee3b0fbcc",
+      "session_id": "control"
+    },
+    "parent_context_id": "",
+    "seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+    "vh_id": ""
+  },
+  "phase_states": {
+    "initial": {
+      "complete": 1,
+      "pending": 2
+    },
+    "continued": {
+      "complete": 9
+    }
+  },
+  "callee_delegations": [
+    {
+      "id": "2e9a9cbf181610a75e528f5f7d16cedf32c0f3946e8c7d55cc85e20ea587b9d6",
+      "depth": 1,
+      "function": {
+        "end_line": 9084,
+        "file": "/src/src/yyjson.c",
+        "line": 8871,
+        "name": "write_str"
+      },
+      "state": "complete"
+    }
+  ],
+  "independently_checked_transitions": [
+    {
+      "task_id": "400a3197e16a3bf40e829c6667e6272f71b631f34f4dab2f47ddc2559f96bd6a",
+      "input_sha256": "3aa9bdaf332d6dadd1bb376c6dab32f3b49461e30022e40e7fdc95cc1c3988dd",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "400a3197e16a3bf40e829c6667e6272f71b631f34f4dab2f47ddc2559f96bd6a",
+      "input_sha256": "39abbc2e01bab2d2fc35565a5f7e8fb485597e94531c8f370b5e1d2f860981d7",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "2c822cd5214971c065e878075097372e007be0005f3119468ac56ece7c12c2fc",
+      "input_sha256": "4e3c74cc5af803fb02d96da5372c0f21b45d283fa4f6d49a04900b594103f408",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f0acde0f77ac495a7433cecabf0a3a650ee8a2644fd6b7d390c470db27918593",
+      "input_sha256": "6dcab9a950c171491c0e002fb8d8af87cfbbd04d95782e26055dec7b0032c821",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "400a3197e16a3bf40e829c6667e6272f71b631f34f4dab2f47ddc2559f96bd6a",
+      "input_sha256": "9851d6ede15335de68f8eb0ba7d6026e4440b03f6879f6119a6ebe5a0ea0e5fc",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "b4103bd7d1e8172d76e3031cf282ce9b074fa24e974a61392e81cdfccd4385bd",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "e7603c61e4cdded16d6c0154b0f853c795b5667418cb8e39648cbeafe959d883",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "6aaf29c7ff268571cbde6ace5776ffc8c37a40ca524829994babe88325e24211",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "9079d2b554aed902c6fde01fb048adf19379f47013fbf2244ecef2752732cb5a",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "e5ebe7aa5674ec8f140f093bd9b13227d452e3a22a7d7caafce2e75f2cd7e2a4",
+      "input_sha256": "77b8da13d6dad2f12ac3e26244efd5e5e105355e36b5d1e9cfaa7e261f537e9b",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "e5ebe7aa5674ec8f140f093bd9b13227d452e3a22a7d7caafce2e75f2cd7e2a4",
+      "input_sha256": "cb61e7dec5248924bc6c2660d27598c8245e348ace6e6a3555a6924ae553ea58",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "5b38e59be802c44e2a78c7ebc41c24e3a34e79c42e6825f374356f1aae59bb6a",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "7bf37659c620874d0ece7337ef8ff1d7d7ff4a12fdddaaa3d482b9b52cfe6b06",
+      "input_sha256": "ed4628d93ce894d2b6d2007b42af4b66fd7c37c3831bd46674466307e772a70b",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "7bf37659c620874d0ece7337ef8ff1d7d7ff4a12fdddaaa3d482b9b52cfe6b06",
+      "input_sha256": "e00f9720e016fa6dbaa41249f6b6ec902d414687cdc7810696aee8539749257d",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "f211eea0ca76c165fe977e3b2d0dd04abe9bfe207ec97c253cd22211fb62e8f8",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "7bf37659c620874d0ece7337ef8ff1d7d7ff4a12fdddaaa3d482b9b52cfe6b06",
+      "input_sha256": "3fdfe695fcf607b9ed8dff1071a59f81752f703d630beb50d18f45da1c79594a",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "be055e928148769c4428b13689e9477e10771f70c9692b405d97878de9ce1afb",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+      "input_sha256": "253f8fd13c64ebcb61a04a7434a40f09c5bc60fb53a34ad9851ff2b7f14007df",
+      "parent_count": 0,
+      "child_count": 1
+    },
+    {
+      "task_id": "0dddcabbf6f6f2c5e83e42a4e6d7bf07a3562941d978e27983a5741af7122d5c",
+      "input_sha256": "299e788193feefa5259544e58cad83459ab60697e09287835966cd640a5831e7",
+      "parent_count": 0,
+      "child_count": 1
+    }
+  ],
+  "sessions": [
+    {
+      "id": "e79cba6145024c1d8f04546ffde6f7a1",
+      "phase": "initial",
+      "status": "completed",
+      "duration_seconds": 58.01,
+      "mcp_calls": 14,
+      "requests": 14,
+      "output_tokens": 7812,
+      "request_seconds": 51.800159,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "ba93ce2971af4e6c9d444bf2d9d3975f",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 72.28,
+      "mcp_calls": 14,
+      "requests": 14,
+      "output_tokens": 10199,
+      "request_seconds": 65.531305,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "43a59fecf8104f029a4bf0ce2a9cf9a6",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 143.3,
+      "mcp_calls": 24,
+      "requests": 24,
+      "output_tokens": 20527,
+      "request_seconds": 133.548502,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "56e8dbbbc05440bdb6f687488bbdf34b",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 114.46,
+      "mcp_calls": 17,
+      "requests": 17,
+      "output_tokens": 15926,
+      "request_seconds": 105.857565,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "6514cc6b2c154d52b03a5ae50d08ebb0",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 71.85,
+      "mcp_calls": 15,
+      "requests": 15,
+      "output_tokens": 9868,
+      "request_seconds": 64.690515,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "b83768418a744337bdafa502f712e878",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 137.49,
+      "mcp_calls": 30,
+      "requests": 30,
+      "output_tokens": 19476,
+      "request_seconds": 123.817108,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "f2843da032344901b71ebe2a46cf3799",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 49.72,
+      "mcp_calls": 10,
+      "requests": 10,
+      "output_tokens": 6973,
+      "request_seconds": 44.167861,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "0058d8fa75f542b5bb0dd9ec913ce8a4",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 56.27,
+      "mcp_calls": 12,
+      "requests": 12,
+      "output_tokens": 8086,
+      "request_seconds": 51.01343,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    },
+    {
+      "id": "795f3007734a41f5beaea9e5d46d0329",
+      "phase": "continued",
+      "status": "completed",
+      "duration_seconds": 86.49,
+      "mcp_calls": 17,
+      "requests": 17,
+      "output_tokens": 12485,
+      "request_seconds": 78.226702,
+      "accepted_condition_submissions": 1,
+      "calls_after_accepted_submission": 0,
+      "tool_errors": 0
+    }
+  ],
+  "limitations": [
+    "Targeted caller/callee acceptance with an assigned initially untaken branch; no blind discovery claim.",
+    "The frozen run predates root-goal retirement, so it deliberately retains the later redundant dispatches."
+  ],
+  "control_receipt": {
+    "path": "runs/context-controls/yyjson-delegation-v2/control.json",
+    "sha256": "6efd508cc8d42aed0cd2ba82edaa46b9b5661f7bcbccfa636158bcb5e7991267"
+  },
+  "totals": {
+    "duration_seconds": 789.87,
+    "requests": 153,
+    "output_tokens": 111352,
+    "request_seconds": 718.653147,
+    "accepted_condition_submissions": 9,
+    "calls_after_accepted_submission": 0,
+    "tool_errors": 0
+  }
+}

@@ -239,5 +239,35 @@
     },
     "restored_sha256": "6f8222edd276cdb00bd8ff849db9a9694964ef4daec0bd301f9df52cffb828eb",
     "focused_tests_passed": 153
+  },
+  "later_original_dispatches": {
+    "sessions": [
+      {
+        "task_id": "f09da46de42dda9c133bd924ee98d22c6f0fd3d7f51c0862ea4d850ef22eacbc",
+        "session_id": "b83768418a744337bdafa502f712e878",
+        "status": "completed",
+        "duration_seconds": 137.49
+      },
+      {
+        "task_id": "e5ebe7aa5674ec8f140f093bd9b13227d452e3a22a7d7caafce2e75f2cd7e2a4",
+        "session_id": "f2843da032344901b71ebe2a46cf3799",
+        "status": "completed",
+        "duration_seconds": 49.72
+      },
+      {
+        "task_id": "7bf37659c620874d0ece7337ef8ff1d7d7ff4a12fdddaaa3d482b9b52cfe6b06",
+        "session_id": "0058d8fa75f542b5bb0dd9ec913ce8a4",
+        "status": "completed",
+        "duration_seconds": 56.27
+      },
+      {
+        "task_id": "0dddcabbf6f6f2c5e83e42a4e6d7bf07a3562941d978e27983a5741af7122d5c",
+        "session_id": "795f3007734a41f5beaea9e5d46d0329",
+        "status": "completed",
+        "duration_seconds": 86.49
+      }
+    ],
+    "session_seconds": 329.97,
+    "classification": "Actual old-scheduler sessions for the four tasks retired in the checked snapshot; this is counterfactual avoided work, not a matched elapsed-time benchmark."
   }
 }

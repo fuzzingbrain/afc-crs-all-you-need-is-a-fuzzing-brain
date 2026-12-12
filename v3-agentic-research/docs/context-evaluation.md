@@ -18,13 +18,12 @@ authorized eight-hour deadline.
 | --- | --- | --- |
 | jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |
 | inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
-| yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, a verified caller/callee branch target, and [persistent condition continuation](data/yyjson-condition-queue-20261212.json). | No new crash; targeted branch controls are not blind discoveries. The queue control selected a leaf without callee delegation. |
+| yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, and [recursive caller/callee continuation](data/yyjson-recursive-delegation-20261212.json) with 19 checked root-branch transitions. | No new crash; targeted branch controls are not blind discoveries. |
 | Java/Jazzer | [Unchanged regression acceptance](data/jvm-acceptance-20261211.json) and [ordinary-seed discovery](data/jvm-ordinary-discovery-20261211.json) of json-sanitizer's known defect, with production/fix controls, context mutation, continuation, and report replay. | Blind model effectiveness is still being evaluated. |
-| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. A bounded recursive condition queue is available for native and JVM targets. | Recursive effectiveness acceptance is still in progress. LibAFL remains unimplemented. |
+| Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. A bounded recursive condition queue is available for native and JVM targets. | Recursive workflow acceptance passes; its benefit in matched harder-target campaigns remains unproven. LibAFL remains unimplemented. |
 
-The next effectiveness priority is autonomous callee-delegation acceptance
-for the recursive scheduler, followed by longer matched comparisons
-on harder targets. Existing Qwen4 has
+The next effectiveness priority is longer matched comparisons of the recursive
+scheduler on harder targets. Existing Qwen4 has
 real-run evidence; Kimi and MiniMax still need acceptance against actual
 user-provided endpoints before making comparable quality claims.
 
@@ -54,6 +53,14 @@ input, but timed out after 17 rejected decomposition submissions. The model
 put its predicate into `target` and omitted `condition`. The condition tool now
 publishes separate, required fields for leaf and callee paths and requires an
 exact source location. The failed acceptance remains recorded.
+The [repeated real-model acceptance](data/yyjson-recursive-delegation-20261212.json)
+then completed all nine tasks, including the indexed call from
+`mut_write_root_minify` at line 10034 to `write_str`, its depth-one analysis,
+and the interrupted continuation. Independent saved LLVM exports confirm
+19 child observations changing the original branch from 0 to 1. All nine
+submissions succeeded, with no tool errors or tool calls after acceptance.
+The run used 153 model requests and 111,352 generated tokens; it is targeted
+workflow acceptance, not blind discovery evidence.
 The subsequent real run reached its original branch, then kept dispatching
 descendants for the same goal. A [checked live-ledger snapshot](data/condition-root-satisfaction-20261212.json)
 retains four completed tasks, one active task, and four pending tasks at that
@@ -61,6 +68,8 @@ point. The scheduler now retires those four pending tasks after verifying an
 exact root-branch transition; active and accepted work remain intact. Export
 and continuation recheck the original LLVM evidence. This proves the avoided
 dispatches on that snapshot, not a broader discovery or wall-time advantage.
+Those four tasks later consumed 329.97 seconds of actual model-session time
+under the frozen old scheduler.
 The same control also replays the model's earlier explicit-input coverage
 query from the completed first phase. Its exact input already changed the
 root branch from 0 to 1. Recording that observation immediately retires both
