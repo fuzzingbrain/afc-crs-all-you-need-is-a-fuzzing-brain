@@ -27,8 +27,9 @@ hypothesis verification, PoC attempts, crash replay, production reproduction,
 security review, upstream checks, reports, and continuation.
 The [final retained Netty continuation](data/jvm-final-continuation-20261212.json)
 reused six assessments, completed a seventh, and independently verified one
-hypothesis. Its PoC timed out after starting with only 24 seconds left; newer
-runs leave verifier/PoC work queued unless at least 40 seconds remain. The
+hypothesis. Its PoC timed out after starting with only 24 seconds left; the
+[retained timeout and scheduling regression](data/jvm-hypothesis-budget-20261212.json)
+leave verifier/PoC work queued unless at least 40 seconds remain. The
 candidate still needs a successful PoC and normal production triage.
 `jvm_observe` may omit both input arguments for a self-contained Java program;
 FBv3 supplies and records an empty file. The

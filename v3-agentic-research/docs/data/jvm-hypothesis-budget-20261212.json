@@ -1,0 +1,43 @@
+{
+  "format": "fbv3-jvm-hypothesis-budget-control-v1",
+  "classification": "real retained 24-second PoC timeout plus deterministic scheduling regression; a fresh PoC is still required",
+  "frozen_revision": "d236279",
+  "wheel_sha256": "31eda6df818d9bd8508897a531a82e3325b5a8ebcbfb98f56672c653214334fd",
+  "run": "runs/jvm-netty-http-final-bb6e5f8",
+  "run_id": "3215f3d674294ddbb396f21de9507b08",
+  "vh_id": "9a5dcefde908",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "original_sessions": [
+    {
+      "id": "fed1f89c1e184190b2b03d0ea2c82c8b",
+      "role": "verifier",
+      "status": "completed",
+      "turns": 7,
+      "duration_s": 35.04,
+      "error": "",
+      "result": {
+        "path": "runs/jvm-netty-http-final-bb6e5f8/shared/sessions/verifier-fed1f89c1e18/result.json",
+        "sha256": "3e4bb59a27956a28b429938e2617b3de89800321aada37b62e60f7f907016185"
+      }
+    },
+    {
+      "id": "9ec3a12c05fc479db4e9902476e05614",
+      "role": "poc",
+      "status": "timeout",
+      "turns": 2,
+      "duration_s": 24.19,
+      "error": "session exceeded 24s",
+      "result": {
+        "path": "runs/jvm-netty-http-final-bb6e5f8/shared/sessions/poc-9ec3a12c05fc/result.json",
+        "sha256": "d239078227ae79255e9245e8d1f319172596f5342f37068339085556e4318051"
+      }
+    }
+  ],
+  "minimum_remaining_seconds": 40,
+  "regression": {
+    "24_seconds": "pending_verify, no session launched",
+    "59_seconds_with_35_second_verifier": "pending_poc, accepted verification retained"
+  },
+  "tradeoff": "A potentially fast verifier or PoC can be deferred; the next continuation retains the hypothesis instead of spending the last few seconds on an incomplete session.",
+  "tests": "28 JVM PoC, hypothesis-recovery and finder-recovery tests passed"
+}

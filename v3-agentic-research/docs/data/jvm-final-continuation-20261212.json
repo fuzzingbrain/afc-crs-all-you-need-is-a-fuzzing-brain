@@ -249,5 +249,10 @@
   "control": {
     "path": "runs/jvm-controls/netty-final-bb6e5f8-result.json",
     "sha256": "6a696e7490b6ee481f95f1c041d0f361ca1633b1399aa423056204bc3489a6a7"
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/netty-final-bb6e5f8.tar.gz",
+    "sha256": "affc019f8057361c555f28bdbc953adac6ecde70b136fd5c377decfe02fefd97",
+    "verified_entries": 729
   }
 }
