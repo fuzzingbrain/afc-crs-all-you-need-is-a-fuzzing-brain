@@ -1,0 +1,70 @@
+{
+  "format": "fbv3-jvm-rejected-review-control-v1",
+  "code_revision": "cab81e8946af4385fec09c9d0a6f6cc1298fc725",
+  "classification": "recovery of genuine independent rejected-build evidence; prior conclusions remain subject to recheck",
+  "control_result": "runs/jvm-controls/netty-rejected-review-v2/test_real_netty_rejected_revie0/control.json",
+  "control_result_sha256": "2b5862f02552ec25c32a6c627d4e152a5ef6b883b3d864c9925ea096846b7a14",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "reviews": [
+    {
+      "origin_run_id": "418e98499a9f479fabf0f390839635df",
+      "review_session_id": "a7d67884212e4c13b78e3e9a528ae745",
+      "build_round": 1,
+      "runtime_sha256": "f0765382b18d457b91f25f5c94ccd08fc2b0893587e850802baa23c3a4199c34",
+      "review_sha256": "53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a",
+      "failed_probes": [
+        {
+          "input_sha256": "911bd525e3892ffbb2fcda4e22dcb2c63a4c10007e654919b3dc87f6de3a559f",
+          "input_path": "/ws/state/prior-build-probes/f0765382b18d457b91f25f5c94ccd08fc2b0893587e850802baa23c3a4199c34/911bd525e3892ffb-9ac7b3b5/input",
+          "witness_path": "/ws/state/prior-build-probes/f0765382b18d457b91f25f5c94ccd08fc2b0893587e850802baa23c3a4199c34/911bd525e3892ffb-9ac7b3b5/witness.json",
+          "witness_sha256": "d31530e37000b8a7c8b691fe2a94ee4f71f14c3bfc790a52f0f3ead89c67a164",
+          "exit_code": 77,
+          "fault": null,
+          "unclassified_exception": {
+            "class": "io.netty.channel.StacklessClosedChannelException",
+            "exception_class_status": "runtime",
+            "reason": "no source-located fault signature",
+            "exception_chain": [
+              "io.netty.channel.StacklessClosedChannelException"
+            ],
+            "exception_chain_complete": true
+          }
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "focused_tests_passed": 17,
+    "real_retained_netty_test_passed": 1
+  },
+  "intermediate_build_only_run": {
+    "run": "runs/jvm-netty-http-contract-rebuild-25c2539",
+    "run_id": "179807e92d25433c87d9d5705cf635be",
+    "frozen_revision": "25c2539",
+    "wheel_sha256": "90dcbaf09ec38c106795145342fd9c1474428b2c82a8a825220b0faee73968f7",
+    "status": "completed",
+    "elapsed_seconds": 444.92,
+    "result_sha256": "a2182828424595d90639b963eb9d0ae6b85c755dd462f88c7e05eb730048ade1",
+    "review_sha256": "3977bb411627b44aa8cd551a8e4e2a6fb7a40002f2762855e19dce2f14084171",
+    "file_submission_receipts": [
+      {
+        "path": "runs/jvm-netty-http-contract-rebuild-25c2539/shared/sessions/integrator-b3d7709ef537/out/jvm-build-inputs.json",
+        "sha256": "c709dd8ea4a1f1742266e92053a7456ddebffb964e65ade5923d6e061740a2fb"
+      }
+    ],
+    "api_observation_calls": 0,
+    "limit": "The reviewer approved the earlier exception regression and unsupported-property clarification, but had not received the immediately preceding rejected review or its stackless failure input. This run does not establish that the later harness defect is repaired."
+  }
+}

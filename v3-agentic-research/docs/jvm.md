@@ -487,7 +487,9 @@ retained issue identifies the original audited run. Completed independent build
 rejections are also recovered under `shared/state/prior-rejected-reviews.json`,
 with the original reviewed harness, checked source citations, runtime identity,
 and intact failed reviewer probes. Their conclusions must be rechecked against
-the current harness and supported property API before repair or approval.
+the current harness and supported property API before repair or approval. The
+[rejected-review control](data/jvm-rejected-reviews-20261212.json) retains the
+actual Netty stackless close failure and the intermediate review that missed it.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
