@@ -83,7 +83,9 @@ It retains the complete workflow and its review/coverage requirements.
 With context guidance enabled, `query_call_graph` reads exact compiled method
 descriptors, source lines, lambda handles and virtual-dispatch candidates.
 The graph is bound to the retained runtime; dynamic reachability still requires
-an execution witness.
+an execution witness. `queue_condition` retains recursive caller/callee work
+across continuation. Its worker remeasures accepted mutations against the
+original context; Java line transitions remain explicitly unproven conditions.
 
 | Recipe fields | Use |
 | --- | --- |

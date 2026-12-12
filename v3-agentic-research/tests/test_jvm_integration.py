@@ -319,6 +319,24 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
             "context_guidance": True, "memory_mb": 1024, "cpus": 1}}
     ledger = Ledger(ctx)
     ledger.initialize(runtime)
+    from fbv3.jvm.call_graph import INVENTORY_SOURCE as CALL_INVENTORY, build_graph
+    from fbv3.directed.conditions import ConditionQueue, reconcile
+    graph_work = ws.path("jvm-call-graph")
+    graph_work.mkdir()
+    (graph_work / "Fbv3CallGraph.java").write_text(CALL_INVENTORY)
+    baseline = json.loads((old / "results/jvm.json").read_text())["before"]
+    (graph_work / "methods.txt").write_text("".join(row["name"] + "\n" for row in baseline["methods"]))
+    parsed = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "java",
+        *docker.resource_args(1024, 1), *docker.bind_mount(graph_work, "/analysis", "ro"),
+        *docker.bind_mount(old / "lg/jvm/out/address", "/out", "ro"), image,
+        "-Xmx768m", "-cp", "/opt/jazzer/jacococli.jar", "/analysis/Fbv3CallGraph.java",
+        "/analysis/methods.txt", "/out/project"], timeout=60)
+    (graph_work / "inventory.tsv").write_bytes(parsed.stdout)
+    (graph_work / "inventory.log").write_bytes(parsed.stderr)
+    assert parsed.returncode == 0
+    graph_path = graph_work / "graph.json"
+    save(graph_path, build_graph(parsed.stdout.decode(), baseline, identity, "json-sanitizer"))
+    ctx["jvm"].update(call_graph=str(graph_path), call_graph_sha256=hashlib.sha256(graph_path.read_bytes()).hexdigest())
     # An interrupted publication has no seed row. A real remeasurement must
     # retain the unfinished bytes and publish one complete, valid witness.
     ordinary_sha = hashlib.sha256(b"{}").hexdigest()
@@ -331,17 +349,43 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
         measured = server.read_seed_cov(input_path="/ws/coverage/ordinary.json")
         seed = measured["seeds"][0]["sha256"]
         assert seed == ordinary_sha and len(list((ledger.root / "orphans").iterdir())) == 2
-        context = server.submit_context(target="/src/json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:263",
-            condition="More than 64 opening brackets reach the default-depth array boundary",
+        source_file = "json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java"
+        context = server.submit_context(target=source_file + ":124",
+            condition="The instance sanitizer encounters more opening brackets than its configured nesting depth",
             description="Known upstream nesting-limit regression control", seed_sha256=seed, call_path=[],
-            citations=["/src/json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:250-266"])
-        mutation = server.submit_mutator(context["context_id"],
+            citations=[source_file + ":122-125", source_file + ":250-266"])
+        queue = ConditionQueue(ledger.path, identity)
+        root_task = server.queue_condition(context["context_id"],
+            "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;I)Ljava/lang/String;", source_file)["condition_task_id"]
+        def assigned():
+            item = queue.claim()
+            ctx.update(condition_task_id=item["id"], condition_lease_token=item["lease_token"])
+            return item
+        assert assigned()["id"] == root_task
+        server.submit_condition_analysis(root_task, [{"kind": "callee", "description": "the public API invokes the instance parser",
+            "condition": "bracketDepth reaches maximumNestingDepth before another opening bracket",
+            "target": source_file + ":263", "callee": "com.google.json.JsonSanitizer.sanitize()V",
+            "callee_file": source_file, "callsite": source_file + ":124", "citations": [source_file + ":122-125", source_file + ":250-266"]}])
+        child_task = assigned()
+        server.submit_condition_analysis(child_task["id"], [{"kind": "leaf", "description": "opening brackets increment the depth",
+            "condition": "65 opening brackets exceed the default limit", "target": source_file + ":263",
+            "citations": [source_file + ":250-266"]}])
+        leaf_task = assigned()
+        mutation = server.submit_mutator(leaf_task["context_id"],
             "def mutate(seed):\n    return b'[' * 65 + b'0' + b']' * 65\n",
             [{"function": "fuzz.JsonSanitizerFuzzer.fuzzerTestOneInput", "variable": "data",
               "source": "UTF-8 text supplied to the public sanitizer API", "citation": "/ws/harness/fuzz/JsonSanitizerFuzzer.java:6"},
              {"function": "com.google.json.JsonSanitizer.sanitize", "variable": "bracketDepth",
               "source": "opening bracket bytes increment the nesting depth", "citation": "/src/json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:250-266"}])
         assert mutation["ok"] and mutation["trial"]["fault"]["class"] == crashes[0]["crash_class"]
+        server.submit_condition_mutator(leaf_task["id"], mutation["mutator_id"])
+        assert reconcile(ledger, jvm=True) == 1
+        with queue.connect() as db:
+            observed = json.loads(db.execute("SELECT body FROM condition_observations").fetchone()[0])
+        assert observed["kind"] == "jacoco_line" and observed["condition_status"] == "unproven"
+        # The exception exits the invoked method before JaCoCo's next probe;
+        # that lost caller line must not become a claimed condition success.
+        assert observed["before"] and not observed["after"] and not observed["transition"]
         assert ledger.summary()["trials"] == 1
         # The runtime worker keeps measuring real corpus additions and applies
         # the accepted script to new measured parents in later scheduling ticks.
@@ -366,6 +410,9 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     restored.initialize(runtime, tmp_path / "guidance-run")
     assert restored.get("seeds", seed)["sha256"] == seed
     assert restored.summary()["trials"] == trial_count
+    restored_queue = ConditionQueue(restored.path, identity)
+    assert restored_queue.get(root_task)["state"] == "complete"
+    assert restored_queue.get(leaf_task["id"])["resolution"]["mutator_id"] == mutation["mutator_id"]
     portable = tmp_path / "portable-guidance"
     shutil.copytree(ledger.root, portable / "results/context/jvm")
     with sqlite3.connect(portable / "results/context/jvm/evidence.sqlite3") as db:
