@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -35,7 +36,22 @@ def inspect(source: Path) -> dict:
                 or rel.as_posix() in ("tools/bazel", "tools/bazelisk")
                 or path.name == "bootstrap.sh" and (path.parent / "build.xml").is_file()):
             wrappers.append(rel.as_posix())
-        if path.name in (".bazelversion", ".bazelrc", "gradle-wrapper.properties", "maven-wrapper.properties"):
+        if path.name.endswith(".versions.toml"):
+            try:
+                with path.open(errors="replace") as stream:
+                    catalog = tomllib.loads(stream.read(2_000_000))
+                java_keys = {"java", "jdk", "minjava", "minimumjava", "minjdk", "minimumjdk",
+                             "javaversion", "jdkversion", "minimumjavaversion", "minimumjdkversion"}
+                for name, declared in catalog.get("versions", {}).items():
+                    if re.sub(r"[^a-z0-9]", "", name.lower()) not in java_keys:
+                        continue
+                    value = (next((declared[k] for k in ("strictly", "require", "prefer") if k in declared), "")
+                             if isinstance(declared, dict) else declared)
+                    if isinstance(value, str) and value.strip():
+                        jdks.append({"file": rel.as_posix(), "property": "versions." + name, "value": value.strip()})
+            except (tomllib.TOMLDecodeError, AttributeError) as exc:
+                errors.append({"file": rel.as_posix(), "error": str(exc)})
+        if path.name in (".bazelversion", ".bazelrc", "gradle-wrapper.properties", "maven-wrapper.properties", "gradle-daemon-jvm.properties"):
             with path.open(errors="replace") as stream:
                 settings = stream.read(100_000)
             if path.name == ".bazelversion":
@@ -45,6 +61,10 @@ def inspect(source: Path) -> dict:
             elif path.name == ".bazelrc":
                 for match in re.finditer(r"--((?:tool_)?java_(?:language|runtime)_version)=([^\s#]+)", settings):
                     jdks.append({"file": rel.as_posix(), "property": match[1], "value": match[2]})
+            elif path.name == "gradle-daemon-jvm.properties":
+                match = re.search(r"^\s*toolchainVersion\s*=\s*(\S+)", settings, re.M)
+                if match:
+                    jdks.append({"file": rel.as_posix(), "property": "gradle.daemon.java", "value": match[1]})
             else:
                 match = re.search(r"^\s*distributionUrl\s*=\s*(.+)$", settings, re.M)
                 if match:
@@ -59,10 +79,32 @@ def inspect(source: Path) -> dict:
                     root = ET.fromstring(text)
                     row["modules"] = [e.text.strip() for e in root.findall("./{*}modules/{*}module") if e.text]
                     row["packaging"] = root.findtext("./{*}packaging", "jar")
+                    props = {node.tag.rsplit("}", 1)[-1]: node.text.strip() for node in root.findall("./{*}properties/*")
+                             if node.text}
+                    def expanded(value):
+                        for _ in range(8):
+                            changed = re.sub(r"\$\{([^}]+)\}", lambda m: props.get(m[1], m[0]), value)
+                            if changed == value:
+                                break
+                            value = changed
+                        return value
                     for node in root.iter():
                         name = node.tag.rsplit("}", 1)[-1]
                         if name in ("maven.compiler.release", "maven.compiler.source", "java.version") and node.text:
-                            jdks.append({"file": rel.as_posix(), "property": name, "value": node.text.strip()})
+                            jdks.append({"file": rel.as_posix(), "property": name, "value": expanded(node.text.strip())})
+                        if name == "requireJavaVersion":
+                            value = node.findtext("./{*}version")
+                            if value:
+                                jdks.append({"file": rel.as_posix(), "property": "maven.enforcer.java", "value": expanded(value.strip())})
+                    for plugin in root.iter():
+                        if (plugin.tag.rsplit("}", 1)[-1] != "plugin"
+                                or plugin.findtext("./{*}artifactId") != "maven-compiler-plugin"):
+                            continue
+                        for name in ("release", "source", "target"):
+                            value = plugin.findtext("./{*}configuration/{*}" + name)
+                            if value:
+                                jdks.append({"file": rel.as_posix(), "property": "maven.compiler." + name,
+                                             "value": expanded(value.strip())})
                 except ET.ParseError as exc:
                     errors.append({"file": rel.as_posix(), "error": str(exc)})
             elif row["build_system"] == "gradle":

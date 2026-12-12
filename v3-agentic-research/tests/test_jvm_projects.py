@@ -52,6 +52,27 @@ def test_project_inventory_records_ant_bazel_and_nested_wrapper_requirements(tmp
     assert any(item.get("default_target") == "jars" for item in result["modules"])
 
 
+def test_project_inventory_resolves_declared_maven_and_gradle_jdks(tmp_path):
+    (tmp_path / "gradle").mkdir()
+    (tmp_path / "gradle/libs.versions.toml").write_text(
+        '[versions]\nminJava = "25"\njava-tooling = "1.2.3"\njdk-version = { strictly = "21" }\n')
+    (tmp_path / "gradle/gradle-daemon-jvm.properties").write_text("toolchainVersion=25\n")
+    (tmp_path / "pom.xml").write_text('''<project xmlns="http://maven.apache.org/POM/4.0.0">
+      <properties><target.jdk>17</target.jdk><maven.compiler.release>${target.jdk}</maven.compiler.release></properties>
+      <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId>
+        <configuration><release>${maven.compiler.release}</release></configuration></plugin>
+        <plugin><artifactId>maven-enforcer-plugin</artifactId><configuration><rules>
+          <requireJavaVersion><version>[${target.jdk},)</version></requireJavaVersion>
+        </rules></configuration></plugin></plugins></build></project>''')
+    result = inspect(tmp_path)
+    requirements = {(row["property"], row["value"]) for row in result["jdk_requirements"]}
+    assert {("versions.minJava", "25"), ("versions.jdk-version", "21"),
+            ("gradle.daemon.java", "25"), ("maven.compiler.release", "17"),
+            ("maven.enforcer.java", "[17,)")} <= requirements
+    assert not any("tooling" in key for key, _ in requirements)
+    assert not result["errors"]
+
+
 def test_project_inventory_identifies_real_jni_build_requirements(tmp_path):
     (tmp_path / "CMakeLists.txt").write_text("project(example LANGUAGES C CXX)")
     (tmp_path / "native.c").write_text("#include <jni.h>\n")
