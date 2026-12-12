@@ -480,3 +480,10 @@ during triage, so it retains zero reportable findings and can be continued.
 The [20-minute continuation](data/jvm-commons-compress-continuation-20261212.json)
 completed all seven model sessions and 39 input replays. It reached 274/6647
 branches; its five context-mutation trials added no new coverage.
+The [finder recovery control](data/jvm-finder-recovery-20261212.json) replays
+the original turn-limited finder and a later completed session. A missing final
+assessment now preserves submitted hypotheses and allows the next method to run
+when time remains. Three consecutive incomplete finder sessions stop the queue;
+an accepted assessment resets that limit. Cancellation, provider refusal, and
+other nonrecoverable session failures still stop immediately. The report keeps
+the missing method incomplete instead of claiming it was analysed.
