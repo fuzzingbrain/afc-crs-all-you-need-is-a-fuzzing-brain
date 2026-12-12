@@ -15,7 +15,8 @@ RUNTIME_RESOURCES = ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile",
                      "jvm/java-builder.Dockerfile", "jvm/native-builder.Dockerfile",
                      "jvm/coverage-fix.Dockerfile", "jvm/coverage-counters.patch", "jvm/runtime-jdk.Dockerfile",
                      "jvm/utf8.Dockerfile", "jvm/coverage-java27.Dockerfile", "jvm/java27-dependencies.patch",
-                     "jvm/runtime-engine.Dockerfile", "jvm/fault-types.Dockerfile", "jvm/fault-types.patch")
+                     "jvm/runtime-engine.Dockerfile", "jvm/fault-types.Dockerfile", "jvm/fault-types.patch",
+                     "jvm/unsafe-widths.Dockerfile", "jvm/unsafe-widths.patch")
 
 def source_web_links(info: dict) -> dict[str, str]:
     """Link recorded source identities without guessing a forge or revision."""

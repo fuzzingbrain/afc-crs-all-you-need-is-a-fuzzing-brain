@@ -17,12 +17,14 @@ from fbv3.sandbox import docker
 UPSTREAM_IMAGE = "fbv3-jazzer:0.30.0"
 COVERAGE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2"
 UTF8_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8"
+FAULT_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8"
 JAVA27_BASE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-utf8"
-JAVA27_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-utf8"
-LEGACY_BUILDER_IMAGE = "fbv3-java-builder:jdk21-v3"
-BUILDER_IMAGE = "fbv3-java-builder:jdk21-v4"
-LEGACY_NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3"
-NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-clang18-v4"
+JAVA27_FAULT_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-utf8"
+JAVA27_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-unsafe1-utf8"
+LEGACY_BUILDER_IMAGE = "fbv3-java-builder:jdk21-v4"
+BUILDER_IMAGE = "fbv3-java-builder:jdk21-v5"
+LEGACY_NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-clang18-v4"
+NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-unsafe1-clang18-v5"
 
 
 def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = (),
@@ -55,7 +57,7 @@ def ensure_image() -> str:
     target = JvmConfig().image
     if docker.image_exists(target):
         return target
-    if not docker.image_exists(UTF8_IMAGE):
+    if not docker.image_exists(FAULT_IMAGE) and not docker.image_exists(UTF8_IMAGE):
         if not docker.image_exists(COVERAGE_IMAGE):
             if docker.effective_limits(4096, 2.0)[0] < 4096:
                 raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
@@ -63,7 +65,9 @@ def ensure_image() -> str:
             _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
             _ensure(COVERAGE_IMAGE, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
         _ensure(UTF8_IMAGE, "utf8.Dockerfile", build_args={"BASE_IMAGE": COVERAGE_IMAGE})
-    return _ensure(target, "fault-types.Dockerfile", context=("fault-types.patch",), build_args={"BASE_IMAGE": UTF8_IMAGE})
+    _ensure(FAULT_IMAGE, "fault-types.Dockerfile", context=("fault-types.patch",), build_args={"BASE_IMAGE": UTF8_IMAGE})
+    return _ensure(target, "unsafe-widths.Dockerfile", context=("unsafe-widths.patch",),
+                   build_args={"BASE_IMAGE": FAULT_IMAGE})
 
 
 def ensure_builder_image() -> str:
@@ -79,15 +83,17 @@ def ensure_java27_image() -> str:
     """Keep the established engine for older JDKs and opt into newer bytecode."""
     if docker.image_exists(JAVA27_IMAGE):
         return JAVA27_IMAGE
-    if not docker.image_exists(JAVA27_BASE_IMAGE):
+    if not docker.image_exists(JAVA27_FAULT_IMAGE) and not docker.image_exists(JAVA27_BASE_IMAGE):
         if docker.effective_limits(4096, 2.0)[0] < 4096:
             raise ConfigError("building the Java 27 coverage engine requires a 4096 MiB container limit; "
                               "run 'fbv3 --profile standard setup --language jvm --jdk 27'")
         ensure_image()
         _ensure(JAVA27_BASE_IMAGE, "coverage-java27.Dockerfile",
                 context=("coverage-counters.patch", "java27-dependencies.patch"))
-    return _ensure(JAVA27_IMAGE, "fault-types.Dockerfile", context=("fault-types.patch",),
-                   build_args={"BASE_IMAGE": JAVA27_BASE_IMAGE})
+    _ensure(JAVA27_FAULT_IMAGE, "fault-types.Dockerfile", context=("fault-types.patch",),
+            build_args={"BASE_IMAGE": JAVA27_BASE_IMAGE})
+    return _ensure(JAVA27_IMAGE, "unsafe-widths.Dockerfile", context=("unsafe-widths.patch",),
+                   build_args={"BASE_IMAGE": JAVA27_FAULT_IMAGE})
 
 
 def ensure_native_image() -> str:
