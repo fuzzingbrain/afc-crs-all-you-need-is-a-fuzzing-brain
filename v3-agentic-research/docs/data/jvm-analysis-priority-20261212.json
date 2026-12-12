@@ -1,0 +1,539 @@
+{
+  "format": "fbv3-jvm-analysis-priority-control-v1",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "dbf6f7da62e87dd9615dd455aa87d9489df7828950006b98287e4742983680c0",
+    "code_revision": "ec2bfda594b41f1233869b485a7032cef500b9d3",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "snakeyaml": {
+    "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-snakeyaml-blind-qwen-2de749c",
+    "source": {
+      "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+      "source_dirty": false,
+      "source_repository": "",
+      "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+      "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "graph_sha256": "3f4f84b4fbe8ca5a96ff1b0708f8c750dd632ec64e533bf9b6d76b2c2d6cd735",
+    "runtime_sha256": "a55b21e53bc563ded080d946b4793d3cd8dfc36dfd71a81679d9bbe1ae6e5528",
+    "methods": 1103,
+    "seconds": 0.0062000390025787055,
+    "prior_first": [
+      "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+      "org.yaml.snakeyaml.DumperOptions.<init>()V",
+      "org.yaml.snakeyaml.DumperOptions$ScalarStyle.<clinit>()V",
+      "org.yaml.snakeyaml.DumperOptions$ScalarStyle.<init>(Ljava/lang/String;ILjava/lang/Character;)V",
+      "org.yaml.snakeyaml.DumperOptions$FlowStyle.<clinit>()V",
+      "org.yaml.snakeyaml.DumperOptions$FlowStyle.<init>(Ljava/lang/String;ILjava/lang/Boolean;)V",
+      "org.yaml.snakeyaml.DumperOptions$LineBreak.<clinit>()V",
+      "org.yaml.snakeyaml.DumperOptions$LineBreak.<init>(Ljava/lang/String;ILjava/lang/String;)V",
+      "org.yaml.snakeyaml.DumperOptions$NonPrintableStyle.<clinit>()V",
+      "org.yaml.snakeyaml.DumperOptions.getDefaultScalarStyle()Lorg/yaml/snakeyaml/DumperOptions$ScalarStyle;",
+      "org.yaml.snakeyaml.DumperOptions.setDefaultScalarStyle(Lorg/yaml/snakeyaml/DumperOptions$ScalarStyle;)V",
+      "org.yaml.snakeyaml.DumperOptions.getIndent()I"
+    ],
+    "current_first": [
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+          "file": "src/main/java/org/yaml/snakeyaml/Yaml.java",
+          "line": 406,
+          "covered": true
+        },
+        "priority": {
+          "category": "selected_api",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.Yaml.loadFromReader(Lorg/yaml/snakeyaml/reader/StreamReader;Ljava/lang/Class;)Ljava/lang/Object;",
+          "file": "src/main/java/org/yaml/snakeyaml/Yaml.java",
+          "line": 474,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 1,
+            "hops": 1,
+            "predecessor": "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.reader.StreamReader.<init>(Ljava/lang/String;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/reader/StreamReader.java",
+          "line": 56,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 1,
+            "hops": 1,
+            "predecessor": "org.yaml.snakeyaml.Yaml.load(Ljava/lang/String;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.composer.Composer.<init>(Lorg/yaml/snakeyaml/parser/Parser;Lorg/yaml/snakeyaml/resolver/Resolver;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/composer/Composer.java",
+          "line": 62,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "org.yaml.snakeyaml.Yaml.loadFromReader(Lorg/yaml/snakeyaml/reader/StreamReader;Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.constructor.BaseConstructor.setComposer(Lorg/yaml/snakeyaml/composer/Composer;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/constructor/BaseConstructor.java",
+          "line": 145,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "org.yaml.snakeyaml.Yaml.loadFromReader(Lorg/yaml/snakeyaml/reader/StreamReader;Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+          "file": "src/main/java/org/yaml/snakeyaml/constructor/BaseConstructor.java",
+          "line": 184,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "org.yaml.snakeyaml.Yaml.loadFromReader(Lorg/yaml/snakeyaml/reader/StreamReader;Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.parser.ParserImpl.<init>(Lorg/yaml/snakeyaml/reader/StreamReader;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/parser/ParserImpl.java",
+          "line": 159,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "org.yaml.snakeyaml.Yaml.loadFromReader(Lorg/yaml/snakeyaml/reader/StreamReader;Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.reader.StreamReader.<init>(Ljava/io/Reader;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/reader/StreamReader.java",
+          "line": 45,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "org.yaml.snakeyaml.reader.StreamReader.<init>(Ljava/lang/String;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.LoaderOptions.getNestingDepthLimit()I",
+          "file": "src/main/java/org/yaml/snakeyaml/LoaderOptions.java",
+          "line": 162,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.composer.Composer.<init>(Lorg/yaml/snakeyaml/parser/Parser;Lorg/yaml/snakeyaml/resolver/Resolver;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.comments.CommentEventsCollector.<init>(Lorg/yaml/snakeyaml/parser/Parser;[Lorg/yaml/snakeyaml/comments/CommentType;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/comments/CommentEventsCollector.java",
+          "line": 42,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.composer.Composer.<init>(Lorg/yaml/snakeyaml/parser/Parser;Lorg/yaml/snakeyaml/resolver/Resolver;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.composer.Composer.getSingleNode()Lorg/yaml/snakeyaml/nodes/Node;",
+          "file": "src/main/java/org/yaml/snakeyaml/composer/Composer.java",
+          "line": 156,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.constructor.BaseConstructor.constructDocument(Lorg/yaml/snakeyaml/nodes/Node;)Ljava/lang/Object;",
+          "file": "src/main/java/org/yaml/snakeyaml/constructor/BaseConstructor.java",
+          "line": 207,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.nodes.Node.getTag()Lorg/yaml/snakeyaml/nodes/Tag;",
+          "file": "src/main/java/org/yaml/snakeyaml/nodes/Node.java",
+          "line": 72,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.nodes.Node.setTag(Lorg/yaml/snakeyaml/nodes/Tag;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/nodes/Node.java",
+          "line": 92,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.nodes.Tag.<init>(Ljava/lang/Class;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/nodes/Tag.java",
+          "line": 77,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.nodes.Tag.equals(Ljava/lang/Object;)Z",
+          "file": "src/main/java/org/yaml/snakeyaml/nodes/Tag.java",
+          "line": 124,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData(Ljava/lang/Class;)Ljava/lang/Object;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.parser.ParserImpl.<init>(Lorg/yaml/snakeyaml/scanner/Scanner;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/parser/ParserImpl.java",
+          "line": 162,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.parser.ParserImpl.<init>(Lorg/yaml/snakeyaml/reader/StreamReader;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.scanner.ScannerImpl.<init>(Lorg/yaml/snakeyaml/reader/StreamReader;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/scanner/ScannerImpl.java",
+          "line": 160,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 3,
+            "hops": 3,
+            "predecessor": "org.yaml.snakeyaml.parser.ParserImpl.<init>(Lorg/yaml/snakeyaml/reader/StreamReader;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.LoaderOptions.isProcessComments()Z",
+          "file": "src/main/java/org/yaml/snakeyaml/LoaderOptions.java",
+          "line": 134,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 4,
+            "hops": 4,
+            "predecessor": "org.yaml.snakeyaml.scanner.ScannerImpl.<init>(Lorg/yaml/snakeyaml/reader/StreamReader;Lorg/yaml/snakeyaml/LoaderOptions;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "org.yaml.snakeyaml.comments.CommentEventsCollector$1.<init>(Lorg/yaml/snakeyaml/comments/CommentEventsCollector;Lorg/yaml/snakeyaml/parser/Parser;)V",
+          "file": "src/main/java/org/yaml/snakeyaml/comments/CommentEventsCollector.java",
+          "line": 43,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 4,
+            "hops": 4,
+            "predecessor": "org.yaml.snakeyaml.comments.CommentEventsCollector.<init>(Lorg/yaml/snakeyaml/parser/Parser;[Lorg/yaml/snakeyaml/comments/CommentType;)V",
+            "edge_kind": "bytecode"
+          }
+        }
+      }
+    ],
+    "decoder_rank": {
+      "previous": 41,
+      "current": 2
+    },
+    "unrelated_initializer_rank": {
+      "previous": 2,
+      "current": 554
+    },
+    "categories": {
+      "selected_api": 1,
+      "reached_callee": 159,
+      "candidate_callee": 393,
+      "reached_method": 132,
+      "reached_class": 215,
+      "remaining_method": 203
+    }
+  },
+  "closure": {
+    "graph": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/real-call-graphs-v1/closure/results/jvm-call-graph.json",
+    "graph_sha256": "db5706c3e2875bd00ad3dc053851baccbac3de546bcaf3ceb03b179c753fb45c",
+    "runtime_sha256": "74f2bcfb8098eceb96dd783f2407c2e5b1212878df463dfd57714d3334035ee7",
+    "methods": 14375,
+    "edges": 87666,
+    "entry": "com.google.javascript.jscomp.Compiler.compile(Lcom/google/javascript/jscomp/SourceFile;Lcom/google/javascript/jscomp/SourceFile;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+    "seconds": 0.11070382100297138,
+    "first": [
+      {
+        "method": {
+          "name": "com.google.javascript.jscomp.Compiler.compile(Lcom/google/javascript/jscomp/SourceFile;Lcom/google/javascript/jscomp/SourceFile;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+          "file": "closure/src/com/google/javascript/jscomp/Compiler.java",
+          "line": 878,
+          "covered": false
+        },
+        "priority": {
+          "category": "selected_api",
+          "measured_covered": false,
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "com.google.javascript.jscomp.Compiler.init(Ljava/util/List;Ljava/util/List;Lcom/google/javascript/jscomp/CompilerOptions;)V",
+          "file": "closure/src/com/google/javascript/jscomp/Compiler.java",
+          "line": 711,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "com.google.javascript.jscomp.Compiler.compile(Ljava/util/List;Ljava/util/List;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "com.google.javascript.jscomp.Compiler.performPostCompilationTasks()V",
+          "file": "closure/src/com/google/javascript/jscomp/Compiler.java",
+          "line": 1099,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "com.google.javascript.jscomp.Compiler.compile(Ljava/util/List;Ljava/util/List;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "com.google.javascript.jscomp.Compiler.parseForCompilation()V",
+          "file": "closure/src/com/google/javascript/jscomp/Compiler.java",
+          "line": 1170,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "com.google.javascript.jscomp.Compiler.compile(Ljava/util/List;Ljava/util/List;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+            "edge_kind": "bytecode"
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "com.google.javascript.jscomp.Compiler.getResult()Lcom/google/javascript/jscomp/Result;",
+          "file": "closure/src/com/google/javascript/jscomp/Compiler.java",
+          "line": 1536,
+          "covered": true
+        },
+        "priority": {
+          "category": "reached_callee",
+          "measured_covered": true,
+          "compiled_path": {
+            "cost": 2,
+            "hops": 2,
+            "predecessor": "com.google.javascript.jscomp.Compiler.compile(Ljava/util/List;Ljava/util/List;Lcom/google/javascript/jscomp/CompilerOptions;)Lcom/google/javascript/jscomp/Result;",
+            "edge_kind": "bytecode"
+          }
+        }
+      }
+    ]
+  },
+  "evaluation": "Scheduling replay over unchanged retained SnakeYAML and Closure Compiler bytecode graphs. All measured methods remain in the queue. Static descendants are candidates, not proof of runtime reachability or increased bug-discovery recall.",
+  "artifact": {
+    "path": "runs/jvm-controls/jvm-analysis-priority-ec2bfda.json",
+    "sha256": "c4504cff664ad0a0b97ab72807f14c50c238ba5a9e1de0a10469bf67dddb7729"
+  },
+  "ordinary_regression": {
+    "passed": 1932,
+    "skipped": 32,
+    "deselected": 121,
+    "seconds": 208.54,
+    "log": "runs/jvm-controls/jvm-analysis-priority-ec2bfda-ordinary.log",
+    "log_sha256": "f5d5b4f26e11ed8bf10dfa44c431680599c5ff4256fd14e52378abf144308d34"
+  }
+}
