@@ -1,0 +1,29 @@
+{
+  "format": "fbv3-real-review-citation-acceptance-v1",
+  "classification": "unchanged actual rejected security-review submission replayed against the original source, production bundle and recorded replay evidence",
+  "before_revision": "bb6e5f8",
+  "frozen_revision": "400bdb9",
+  "wheel_sha256": "b8e3249a11ca1376c29254e2ca723ced72668e5ad38c31b7df38cdbb1d3fea31",
+  "source_session": "/home/ze/fbv3/v3-agentic-research/runs/jvm-commons-compress-qwen-120-v2/triage/jvm/sessions/security_reviewer-a2b752f4b5d0",
+  "arguments_sha256": "ecae3a19faae508170352874f8e828cd92a7916484411618e2329cec4ffec83b",
+  "before_result": {
+    "ok": false,
+    "error": "citation does not resolve in the allowed source or evidence: /ws/state/jvm-049cc28dff2dd11a-security-impact-evidence-b5c618d5.json:75-75"
+  },
+  "after_result": {
+    "ok": true,
+    "passed": true
+  },
+  "original_files_unchanged": true,
+  "controls": {
+    "before": {
+      "path": "runs/jvm-controls/security-review-evidence-before.json",
+      "sha256": "5079e1ca51585dc81f8431258ca820075b311b193b4833dba7bbb5a7eb284cac"
+    },
+    "after": {
+      "path": "runs/jvm-controls/security-review-evidence-after.json",
+      "sha256": "f04e2d2bfa157a8cb9b180d3377dbd339dc5305ab389bdaf22b17075805ca732"
+    }
+  },
+  "tests": "114 triage, context, history and evidence tests passed (one opt-in skipped); eight focused review-tool tests passed"
+}

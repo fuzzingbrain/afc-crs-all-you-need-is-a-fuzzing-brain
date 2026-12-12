@@ -154,6 +154,13 @@ completed its 73-turn triager, standalone reproduction, independent production
 review and security-impact review. Its final state is `needs_review` because
 GitHub's advisory lookup was rate-limited; the 755-entry exported report verifies
 intact. This is a historical known-defect control, not a new-discovery result.
+Independent production and security reviewers can also cite their exact,
+hash-bound replay evidence file. The report retains that file, and offline
+verification checks its hash; a positive review still needs citations into both
+the original source and reproducer. Replaying the
+[actual rejected security-review submission](data/review-evidence-citations-20261212.json)
+now accepts its valid replay-log citation without changing the submitted arguments
+or any original evidence.
 If an interrupted retriage hid an older successful reproduction, the next
 triager can recover its independently reviewed bundle through at most 32 finding
 revisions. The input, source archive, complete bundle hash, and original review
