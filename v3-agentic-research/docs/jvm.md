@@ -99,6 +99,8 @@ The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
 the [integration tests](../tests/test_jvm_build_system_integration.py).
+The [packaged-image regression](data/jvm-packaged-toolchains-20261212.json)
+repeats Ant, Closure and LZ4 against the current coverage-correct images.
 For JNI projects, `setup --language jvm --native-libraries` installs
 `fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2`. Select it with `--set jvm.image=IMAGE`.
 It includes Clang 18 ASan/UBSan, native build tools, and JDK 17 for older

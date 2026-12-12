@@ -1,0 +1,167 @@
+{
+  "format": "fbv3-jvm-packaged-toolchain-v2",
+  "source_commit": "8276fff23047e6cc5075a27184643a059148d1bb",
+  "images": {
+    "jazzer": {
+      "id": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+      "bytes": 831254127
+    },
+    "fbv3-java-builder:jdk21-v2": {
+      "id": "sha256:ac921ccf2efddf934a57ddc03bf73034f3c96200f7765843c8bde59d0b3a09e6",
+      "bytes": 1553191109
+    },
+    "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2": {
+      "id": "sha256:b817a816bce7a97a62a3f65f350874cc8ab4f671bccdfa59bd6139ada44d6dc0",
+      "bytes": 2616358105
+    },
+    "fbv3-toolbox:local": {
+      "id": "sha256:86b7b77487d67a300620aa34e6e4e35a47f390383d2ab444b7d4c01592777ae1",
+      "bytes": 2017804309
+    }
+  },
+  "installed_package": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "de78bb512341cd8255e86144047e84aae7b655e30ef724f3ea8814f8cab222b0",
+    "python": "3.11.2",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.7",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "real_builds": [
+    {
+      "project": "ant",
+      "run": "runs/jvm-controls/toolchain-v2-integration/test_real_ant_build_and_select0/ant",
+      "status": "completed",
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "de78bb512341cd8255e86144047e84aae7b655e30ef724f3ea8814f8cab222b0",
+        "code_revision": "4ce0607c1de3b8d6b2af1300d9ae5d69888d407e",
+        "code_dirty": true,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 17,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 265,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 179,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 985,
+          "total": 232425
+        }
+      },
+      "findings": 0,
+      "archive": {
+        "path": "runs/acceptance-evidence/ant-toolchain-v2.tar.gz",
+        "sha256": "c89afaf0287ab852ad46d1ee317328186211c351d541aac026b8bfaae43566e3",
+        "verification": {
+          "ok": true,
+          "run_id": "aa1134910f504cb9adb9fb249f2b804c",
+          "files": 47
+        }
+      }
+    },
+    {
+      "project": "closure",
+      "run": "runs/jvm-controls/toolchain-v2-integration/test_real_bazel_closure_compil0/closure",
+      "status": "completed",
+      "source": {
+        "source_commit": "6dbacebc05f4de80dbc9d2afd0b3927453df76ea",
+        "source_dirty": false,
+        "source_repository": "google/closure-compiler",
+        "source_repository_url": "https://github.com/google/closure-compiler.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "fb41c5344b11c277dad9b58fc5e1521fde832d9f3bda01230b416073ce09c66e",
+        "source_portable_content_sha256": "328e2f25c01261fa5526f04f6422e768bbf509ac5e49110c59d188c7ca5a657b",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "de78bb512341cd8255e86144047e84aae7b655e30ef724f3ea8814f8cab222b0",
+        "code_revision": "4ce0607c1de3b8d6b2af1300d9ae5d69888d407e",
+        "code_dirty": true,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 720,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 4517,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 657,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 19500,
+          "total": 392951
+        }
+      },
+      "findings": 0,
+      "archive": {
+        "path": "runs/acceptance-evidence/closure-toolchain-v2.tar.gz",
+        "sha256": "0ebbe75880b94e16df5a8c686ddac997ba7e3ee1fcb6a31242b738c5f683135d",
+        "verification": {
+          "ok": true,
+          "run_id": "69a8a9902c7c4b0a835141ae297cc50e",
+          "files": 48
+        }
+      }
+    }
+  ],
+  "jni_control": {
+    "run": "runs/jvm-controls/toolchain-v2-integration/test_real_jni_overread_is_rebu0",
+    "result": "JVM resource limits survive ASan relaunch; CVE-2025-12183 reproduces twice in ordinary Java and fixed public API avoids the native overread.",
+    "archive": {
+      "path": "runs/acceptance-evidence/test_real_jni_overread_is_rebuilt_offline_and_fixed_public_api_is_safe-707783a82446.tar.gz",
+      "sha256": "2041fffa98ebd6a330ff9341b50609004aa69933732034dcba4df89b131f07a2",
+      "bytes": 64758501
+    }
+  },
+  "validation": "4 passed in 377.78s; sequential real Ant, Bazel, native-sanitizer startup, and LZ4 defect/fix tests",
+  "log": "runs/jvm-controls/toolchain-v2-integration.log"
+}
