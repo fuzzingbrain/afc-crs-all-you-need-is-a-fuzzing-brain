@@ -18,15 +18,24 @@ authorized eight-hour deadline.
 | --- | --- | --- |
 | jsmn fixed comparisons | Complete source-to-report workflow; 172/178 branches in the second nine-run comparison. | No demonstrated discovery or coverage advantage. |
 | inih r62 | Blind discovery, independent production reproduction, upstream-fix check, and complete recovery of 4,531 retained inputs. | One already-known issue; no new reportable finding. |
-| yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, and a verified caller/callee branch target. | No new crash; targeted branch controls are not blind discoveries. |
+| yyjson 0.13.0 | Reader, writer, and JSON Patch exploration; measured runtime mutations, automatic failed-mutator replacement, a verified caller/callee branch target, and [persistent condition continuation](data/yyjson-condition-queue-20261212.json). | No new crash; targeted branch controls are not blind discoveries. The queue control selected a leaf without callee delegation. |
 | Java/Jazzer | [Unchanged regression acceptance](data/jvm-acceptance-20261211.json) and [ordinary-seed discovery](data/jvm-ordinary-discovery-20261211.json) of json-sanitizer's known defect, with production/fix controls, context mutation, continuation, and report replay. | Blind model effectiveness is still being evaluated. |
 | Engines and delivery | Real libFuzzer, AFL++, ASan/MSan, export/restore, and reproduction checks retain source, runtime, input, and execution identities. A bounded recursive condition queue is available for native and JVM targets. | Recursive effectiveness acceptance is still in progress. LibAFL remains unimplemented. |
 
-The next effectiveness priority is real caller/callee and continuation
-acceptance for the recursive scheduler, followed by longer matched comparisons
+The next effectiveness priority is autonomous callee-delegation acceptance
+for the recursive scheduler, followed by longer matched comparisons
 on harder targets. Existing Qwen4 has
 real-run evidence; Kimi and MiniMax still need acceptance against actual
 user-provided endpoints before making comparable quality claims.
+
+The [2026-12-12 queue control](data/yyjson-condition-queue-20261212.json)
+used the unchanged yyjson writer and Qwen4. Its first session saved a leaf
+task; a separate continuation accepted the mutation, and independent LLVM
+replay observed the original `write_f64_raw_fixed` branch at line 8209 change
+from 0 to 1. The two sessions completed 36 requests and generated 30,710
+tokens at a measured server decode rate of 169.09 tokens/s. The preceding
+invalid control input is retained: it already reached that branch. This
+checks continuation and truthful branch accounting, not a discovery advantage.
 
 ## Fixed Qwen4 comparison
 

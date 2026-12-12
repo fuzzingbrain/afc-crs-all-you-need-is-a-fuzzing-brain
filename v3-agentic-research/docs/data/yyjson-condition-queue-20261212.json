@@ -1,0 +1,201 @@
+{
+  "format": "fbv3-condition-queue-acceptance-v1",
+  "classification": "targeted real-model work-queue continuation and exact-parent-branch control; no blind discovery claim",
+  "code_revision": "25f8d3ab0375c4ce745bff6f3664f2d23118aad5",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": {
+    "format": "fbv3-target-runtime-v1",
+    "binary": "mut_write_fuzzer",
+    "builds": {
+      "address": {
+        "binary_sha256": "a008eb1c82d197a080778206a15e5877a6c013a0d28e2de59114b72e9abfd48c",
+        "runtime_sha256": "d25c5a9ab2a847edfe2d5cd5cec00f95d07ce15dac086de648c25f772b6e1dd7"
+      },
+      "coverage": {
+        "binary_sha256": "e1baef86f8ff7b05db0b2b8455a305b6a56c3395c71540819d50184da6e9012f",
+        "runtime_sha256": "801b3004ec026136fb641f086e4f80f1afdb1140f7100d7394d3c76b9a4470dc"
+      }
+    }
+  },
+  "original_result_sha256": "301ff6434914b0d700da5e0514363429ec22826ef5bc32e07e63a7fb660c948f",
+  "control_result": "runs/context-controls/yyjson-recursive-v2/result.json",
+  "control_result_sha256": "3fba4f55db56a39834112ef7916b044ffbca4a7306d3794d76789374a97a0ce4",
+  "root_task": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+  "phases": [
+    {
+      "phase": "initial",
+      "queue": {
+        "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+        "states": {
+          "complete": 1,
+          "pending": 1
+        },
+        "observations": 0,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "sessions": [
+        {
+          "role": "breaker",
+          "status": "completed",
+          "subject": "yyjson_mut_write_opts/condition/e67effb3a4b2",
+          "duration_s": 135.79,
+          "requests": 19,
+          "output_tokens": 20503,
+          "generation_seconds": 122.39288499999999
+        }
+      ],
+      "tasks": [
+        {
+          "id": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+          "kind": "analyze",
+          "depth": 0,
+          "function": {
+            "end_line": 8292,
+            "file": "/src/src/yyjson.c",
+            "line": 8152,
+            "name": "write_f64_raw_fixed"
+          },
+          "state": "complete",
+          "parent_id": "",
+          "context_id": "75e7ca955a1aeb2ee54ce89402da0dd5ad9bff5ca8b832428fbb2d258c65fe33",
+          "attempts": 1
+        },
+        {
+          "id": "be5f73e5ef6efdc8bcda63a9c41c9be26ae10724ca9bb5152f5c799304bfb8cd",
+          "kind": "mutate",
+          "depth": 0,
+          "function": {
+            "end_line": 8292,
+            "file": "/src/src/yyjson.c",
+            "line": 8152,
+            "name": "write_f64_raw_fixed"
+          },
+          "state": "pending",
+          "parent_id": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+          "context_id": "c109a163ac5d4e7f9a80b5185c4063f772d0c3b031eb6a86080bcc07ef224a88",
+          "attempts": 0
+        }
+      ],
+      "observations": []
+    },
+    {
+      "phase": "continued",
+      "queue": {
+        "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+        "states": {
+          "complete": 2
+        },
+        "observations": 1,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "sessions": [
+        {
+          "role": "breaker",
+          "status": "completed",
+          "subject": "yyjson_mut_write_opts/condition/be5f73e5ef6e",
+          "duration_s": 71.36,
+          "requests": 17,
+          "output_tokens": 10207,
+          "generation_seconds": 59.22333400000001
+        }
+      ],
+      "tasks": [
+        {
+          "id": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+          "kind": "analyze",
+          "depth": 0,
+          "function": {
+            "end_line": 8292,
+            "file": "/src/src/yyjson.c",
+            "line": 8152,
+            "name": "write_f64_raw_fixed"
+          },
+          "state": "complete",
+          "parent_id": "",
+          "context_id": "75e7ca955a1aeb2ee54ce89402da0dd5ad9bff5ca8b832428fbb2d258c65fe33",
+          "attempts": 1
+        },
+        {
+          "id": "be5f73e5ef6efdc8bcda63a9c41c9be26ae10724ca9bb5152f5c799304bfb8cd",
+          "kind": "mutate",
+          "depth": 0,
+          "function": {
+            "end_line": 8292,
+            "file": "/src/src/yyjson.c",
+            "line": 8152,
+            "name": "write_f64_raw_fixed"
+          },
+          "state": "complete",
+          "parent_id": "e67effb3a4b2624b0b6f9020192deaf7693323ef8290a90f43132d5f6df22b85",
+          "context_id": "c109a163ac5d4e7f9a80b5185c4063f772d0c3b031eb6a86080bcc07ef224a88",
+          "attempts": 1
+        }
+      ],
+      "observations": [
+        {
+          "child_count": 1,
+          "goal": {
+            "end": [
+              8209,
+              42
+            ],
+            "expanded_file_id": 0,
+            "file_id": 0,
+            "function": "yyjson.c:write_f64_raw_fixed",
+            "side": "true",
+            "start": [
+              8209,
+              21
+            ]
+          },
+          "kind": "llvm_branch",
+          "parent_count": 0,
+          "parent_seed_sha256": "bc81e8cfe870834f9c5dfd0d1bcf20f79ab6a6a6087d4f2e795ab300da7936b2",
+          "seed_sha256": "ca4576dd1ee04d56242b69330ca648dda26542bdbdc420eb101f672594c51d75",
+          "task_id": "be5f73e5ef6efdc8bcda63a9c41c9be26ae10724ca9bb5152f5c799304bfb8cd",
+          "transition": true
+        }
+      ]
+    }
+  ],
+  "model": {
+    "id": "qwen4-35b-a3b-q4_k_m",
+    "context_tokens": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "requests": 36,
+    "tokens": 30710,
+    "generation_seconds": 181.616219,
+    "decode_tokens_per_second": 169.09
+  },
+  "parent_branch_transition": true,
+  "limitations": [
+    "The model selected a locally testable leaf. This control does not establish autonomous callee delegation or an advantage in blind discovery."
+  ],
+  "retained_failures": [
+    {
+      "run": "runs/context-controls/yyjson-recursive-v1",
+      "reason": "The initial JSON input already took the desired branch because the existing harness also constructs a double from body bytes. The control stopped before the model."
+    }
+  ]
+}
