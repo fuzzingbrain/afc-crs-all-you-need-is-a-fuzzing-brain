@@ -1,0 +1,128 @@
+{
+  "format": "fbv3-qwen-netty-processing-evaluation-v1",
+  "evaluation": "Follow-up on unchanged Netty 4.2.21.Final using the prior blind Qwen source analysis and generated fourth harness. Compiled descriptor and public exception contract fixes are applied. No known exploit input or upstream advisory was supplied.",
+  "code_commit": "f4dd3ec",
+  "run": "runs/jvm-netty-http-qwen-f4dd3ec",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "status": "completed",
+  "end_reason": "",
+  "budget_minutes": 20,
+  "elapsed_minutes": 15.01,
+  "coverage": {
+    "METHOD": {
+      "covered": 1586,
+      "total": 16165
+    },
+    "LINE": {
+      "covered": 6022,
+      "total": 67202
+    },
+    "BRANCH": {
+      "covered": 1978,
+      "total": 28697
+    },
+    "INSTRUCTION": {
+      "covered": 23669,
+      "total": 298923
+    }
+  },
+  "counts": {
+    "hypotheses": 0,
+    "pocs": 0,
+    "crash_groups": 1,
+    "confirmed": 0,
+    "reportable": 0
+  },
+  "findings": [
+    {
+      "id": "jvm-ddcda7031b928416",
+      "title": "PrematureChannelClosureException from HttpObjectAggregator on close during aggregation is documented behavior; fuzzer harness catch(DecoderException) is too narrow",
+      "status": "harness_issue",
+      "reason": "Netty is a library without a single production CLI. The supported public-API route was exercised directly: EmbeddedChannel with new HttpServerCodec() + new HttpObjectAggregator(1024), writeInbound(bytes), finishAndReleaseAll() \u2014 the same pipeline composition a real server builds. A minimal standalone Java application reproducing this is submitted via verify_reproducer; it demonstrates that the only outcome is the documented PrematureChannelClosureException delivered through the normal exceptionCaught path, which a correctly written application catches (CodecException family) \u2014 confirming there is no unhandled-fault condition in production usage.",
+      "reportable": false
+    }
+  ],
+  "model": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 145,
+      "request_seconds": 447.756,
+      "first_token_requests": 145,
+      "first_token_seconds": 43.388,
+      "measured_output_tokens": 71725,
+      "output_seconds": 447.756,
+      "server_generation_tokens": 71725,
+      "server_generation_seconds": 404.563,
+      "server_prompt_tokens": 220601,
+      "server_prompt_seconds": 38.409,
+      "tool_results_shortened": 4,
+      "tool_result_original_chars": 72531,
+      "tool_result_context_chars": 8480,
+      "end_to_end_tokens_per_second": 160.188,
+      "server_generation_tokens_per_second": 177.29,
+      "server_prompt_tokens_per_second": 5743.546,
+      "mean_first_token_seconds": 0.299
+    }
+  ],
+  "exploration": {
+    "analysed": 11,
+    "planned": 16165,
+    "context_guidance": {
+      "seeds": 23,
+      "features": 8562,
+      "contexts": 1,
+      "mutators": 1,
+      "trials": 12,
+      "call_observations": 0,
+      "available_call_observations": 0,
+      "identity": "3b2c49a5606d2960c9d7c92fa4fef1379dd74a73033ddc1378ed5bcf28770588",
+      "attempts": 12,
+      "gains": 0,
+      "mutation_errors": 1,
+      "mutators_paused": 0,
+      "engine_scheduling": "jazzer_corpus",
+      "condition_queue": {
+        "identity": "3b2c49a5606d2960c9d7c92fa4fef1379dd74a73033ddc1378ed5bcf28770588",
+        "states": {},
+        "observations": 0,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "worker_seconds": 144.09,
+      "worker_wall_share": 0.25,
+      "worker_stopped": true,
+      "measurement_errors": 0,
+      "error": "",
+      "evidence": "results/context/jvm"
+    }
+  },
+  "known_defect_control": "docs/data/jvm-netty-framing-20261212.json",
+  "known_defect_outcome": "missed",
+  "limitation": "All ten source-selected processing methods were exercised, but the source-derived HTTP framing/output invariant was still not discovered. The old constructor-based queue spent its analysis budget on configuration helpers.",
+  "archive": {
+    "path": "runs/jvm-controls/netty-http-qwen-f4dd3ec.tar.gz",
+    "sha256": "fa6bfa9df87b5d3a072d4047960100acec47bcc68e21303999b107db60dca056",
+    "verification": {
+      "ok": true,
+      "run_id": "008e8dc9ed584ad090cad1b4cc1efdd4",
+      "files": 365
+    }
+  }
+}
