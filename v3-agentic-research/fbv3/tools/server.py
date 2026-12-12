@@ -1580,9 +1580,14 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str]) -> di
 
 
 @recorded
-def jvm_probe(input_path: str = "", generator_code: str = "") -> dict:
-    """Execute one saved/generated input with Jazzer and return its retained fault and measured JVM coverage."""
-    from fbv3.jvm.probe import execute
+def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") -> dict:
+    """Execute one input with Jazzer and return its fault and measured coverage.
+
+    Optionally select an exact compiled method or fully qualified class.method.
+    The response gives counters, bounded method names, and the complete coverage.json
+    and witness paths. Inspect those files with exec for all methods and source lines.
+    """
+    from fbv3.jvm.probe import execute, response
     resolved, error = _resolve_input(input_path, generator_code, "jvm-probe")
     if error:
         return {"ok": False, "error": error}
@@ -1591,7 +1596,7 @@ def jvm_probe(input_path: str = "", generator_code: str = "") -> dict:
         from fbv3.jvm.guidance import Ledger
         seed, added = Ledger(CTX).require().measured(value)
         value["context_seed"] = {"sha256": seed["sha256"], "new_features": added}
-    return value
+    return response(value, method or (CTX.get("function") or {}).get("name", ""))
 
 
 @recorded

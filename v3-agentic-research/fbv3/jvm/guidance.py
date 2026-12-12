@@ -13,7 +13,7 @@ from functools import cached_property
 from pathlib import Path
 
 from fbv3.jvm.evidence import coverage_xml, digest, save, source_index
-from fbv3.jvm.probe import execute
+from fbv3.jvm.probe import execute, response as probe_response
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
 from fbv3.tools.container.mutator_runner import validate_code
@@ -278,13 +278,18 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
     out = []
     for item in values[:max(1, min(max_seeds, 20))]:
         coverage = item["coverage"]
+        evidence = coverage if include_features else probe_response({"coverage": coverage, "witness": item["witness"]},
+            (server.CTX.get("function") or {}).get("name", ""))["coverage"]
+        if not include_features:
+            evidence["lines"] = ({selected["file"]: [line for line in coverage["lines"].get(selected["file"], [])
+                if abs(line["line"] - selected["line"]) <= 5]} if selected else {})
         out.append({"sha256": item["sha256"], "size": item["size"], "input_path": server._to_container(ledger.input(item["sha256"])),
-            "witness": item["witness"], "evidence": coverage if include_features else {
-                "counters": coverage["counters"], "covered_methods": coverage["covered_methods"],
-                "lines": {selected["file"]: coverage["lines"].get(selected["file"], [])} if selected else {}},
+            "witness": item["witness"], "evidence": evidence,
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
     return {"ok": True, "identity": ledger.identity, "seeds": out,
-            "note": "JaCoCo supplies actual line and branch counts; it does not identify true/false branch sides or prove call order."}
+            "note": "Default evidence includes bounded method names and source lines within five lines of the target. "
+                    "Use include_features=true or read the retained coverage_json for complete measured evidence. "
+                    "JaCoCo does not identify true/false branch sides or prove call order."}
 
 
 def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind,

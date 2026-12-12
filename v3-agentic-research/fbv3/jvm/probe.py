@@ -11,6 +11,24 @@ from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, read
 from fbv3.sandbox import docker
 
 
+def response(value: dict, method: str = "") -> dict:
+    """Bound model context without changing the independently retained witness."""
+    if not value.get("coverage"):
+        return value
+    coverage = value["coverage"]
+    methods = coverage.get("covered_methods", [])
+    matching = [name for name in methods if method and (name == method or name.split("(", 1)[0] == method)]
+    selected = list(dict.fromkeys([*matching, *methods]))[:40]
+    summary = {"counters": coverage["counters"], "xml_sha256": coverage["xml_sha256"],
+        "covered_methods": selected, "covered_method_count": len(methods),
+        "covered_methods_truncated": len(selected) < len(methods),
+        "coverage_json": value["witness"].rsplit("/", 1)[0] + "/coverage.json"}
+    if method:
+        summary["requested_method"] = {"name": method, "observed_covered": bool(matching),
+            "matching_covered_methods": matching[:20], "matching_method_count": len(matching)}
+    return {**value, "coverage": summary}
+
+
 def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     deadline = time.monotonic() + timeout
     cfg = ctx["jvm"]

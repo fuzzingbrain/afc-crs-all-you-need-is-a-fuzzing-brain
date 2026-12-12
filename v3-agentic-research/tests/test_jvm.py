@@ -42,6 +42,46 @@ def test_jvm_probe_reads_only_bounded_regular_files(tmp_path):
         read_input(value)
 
 
+def test_jvm_probe_response_keeps_full_witness_and_prioritizes_requested_method():
+    from fbv3.jvm.probe import response
+    methods = [f"project.Other.method{i}()V" for i in range(100)] + ["project.Parser.parse([B)V"]
+    value = {"fault": {"kind": "exception"}, "witness": "/ws/fuzz/probes/abc/witness.json",
+        "coverage": {"counters": {"METHOD": {"covered": 101, "total": 200}},
+            "covered_methods": methods, "lines": {"Parser.java": [{"line": 9}]}, "xml_sha256": "a" * 64}}
+    before = json.dumps(value, sort_keys=True)
+    result = response(value, "project.Parser.parse")
+    assert json.dumps(value, sort_keys=True) == before
+    assert result["fault"] == value["fault"]
+    summary = result["coverage"]
+    assert summary["counters"] == value["coverage"]["counters"]
+    assert summary["covered_methods"][0] == methods[-1]
+    assert len(summary["covered_methods"]) == 40 and summary["covered_method_count"] == 101
+    assert summary["covered_methods_truncated"] and "lines" not in summary
+    assert summary["coverage_json"] == "/ws/fuzz/probes/abc/coverage.json"
+    assert summary["requested_method"]["observed_covered"]
+    assert not response(value, "project.Parser.missing")["coverage"]["requested_method"]["observed_covered"]
+
+
+def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fbv3.jvm import guidance
+    source = tmp_path / "src/project/Parser.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("// source\n" * 200)
+    coverage = {"counters": {}, "xml_sha256": "a" * 64, "covered_methods": [f"p.C.m{i}()V" for i in range(100)],
+        "lines": {"Parser.java": [{"line": n, "instructions_covered": 1} for n in range(1, 201)]}}
+    item = {"sha256": "b" * 64, "size": 2, "witness": "/ws/context/evidence/abc/witness.json", "coverage": coverage}
+    ledger = SimpleNamespace(identity="runtime", records=lambda *args, **kwargs: [item], input=lambda _: Path("input"))
+    monkeypatch.setattr(guidance, "Ledger", lambda _: SimpleNamespace(require=lambda: ledger))
+    server = SimpleNamespace(CTX={"ws_root": str(tmp_path), "jvm": {"project": "project"}}, _to_container=str)
+    result = guidance.read_seed_cov(server, target="project/Parser.java:100")
+    seed = result["seeds"][0]
+    assert seed["target_line_reached"] and len(seed["evidence"]["covered_methods"]) == 40
+    assert [line["line"] for line in seed["evidence"]["lines"]["Parser.java"]] == list(range(95, 106))
+    assert guidance.read_seed_cov(server, include_features=True)["seeds"][0]["evidence"] == coverage
+    assert len(coverage["lines"]["Parser.java"]) == 200
+
+
 def test_jvm_recipe_names_the_generated_entry_class():
     value = recipe()
     value["target_class"] = "org.example.Parser"
