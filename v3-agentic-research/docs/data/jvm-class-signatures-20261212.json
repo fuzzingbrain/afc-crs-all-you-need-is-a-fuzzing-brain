@@ -1,0 +1,179 @@
+{
+  "format": "fbv3-jvm-class-signatures-v1",
+  "evaluation": "Actual unchanged dependency and JDK signatures; workflow evidence controls, not vulnerability discovery.",
+  "code_revision": "b4e783bdbbde801e812de0dd50d508c411da5f5e",
+  "toolchain_matrix": [
+    {
+      "jdk": 8,
+      "image": "sha256:36b98d913419a6c99652232d5be436540945afd44bf4e4952fe3578d18ecb55c",
+      "runtime_sha256": "f1a62abc75c0570297c24457127ff3b7225c32749cdc592fea9d4ad7f09fd4ae",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 8,
+          "module_name": "",
+          "resource_sha256": "4257f9d26f380f5960c81278a4cea5c8e9f2c950d93d82a478929fff8f41525b",
+          "member_count": 22
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 8,
+          "module_name": "",
+          "resource_sha256": "b0a6db684a7862c5be43938f913916a2b38f571bb6289bd240e680816c38f8a0",
+          "member_count": 31
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 8,
+          "module_name": "",
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "member_count": 66
+        }
+      }
+    },
+    {
+      "jdk": 11,
+      "image": "sha256:74e9eae23267636a59da193854d9d76186d6029ed0bcaeb9c52e41fbe9c8d625",
+      "runtime_sha256": "89b5e027edef93997926fc5e8c8cf6503fc407d19282b2cb9badcdac7605ae7c",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 11,
+          "module_name": "java.scripting",
+          "resource_sha256": "8f5d9646b421c31d75a9df9c1d24bdb68de654b5cce5691c93106a9b50620a39",
+          "member_count": 22
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 11,
+          "module_name": "java.base",
+          "resource_sha256": "912f2aad9c73a9a40f2fe5c87422e5284a50e076a76ba9ae7d9e7b66b71d3707",
+          "member_count": 40
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 11,
+          "module_name": "",
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "member_count": 66
+        }
+      }
+    },
+    {
+      "jdk": 17,
+      "image": "sha256:b7bd2e16ac21c29533a6d75451778f0a2d98d0d8fd438cf69c352a01292cbe07",
+      "runtime_sha256": "95170105022dd29aff1e51ad0ceb7540b4bfa3d5a3dc6c82c12815e2e5027a71",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 17,
+          "module_name": "java.scripting",
+          "resource_sha256": "e8540483e89317c1f3d162706b5de9709598ef57f241281001f0471da2e98484",
+          "member_count": 22
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 17,
+          "module_name": "java.base",
+          "resource_sha256": "3deb268e9eb5fa38497c3623e7a2adcae47917c9c8f12f7b2fc5e5e9ce9613c3",
+          "member_count": 40
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 17,
+          "module_name": "",
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "member_count": 66
+        }
+      }
+    },
+    {
+      "jdk": 21,
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "runtime_sha256": "71a0c21abcf45bf7d8531a60becec216fc4ea60c813b3a2db81b1aab19ff7b67",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 21,
+          "module_name": "java.scripting",
+          "resource_sha256": "4b1a2444d446e3881434f1d6cc2067fac68f9dc06e37640ece88e8700e9ab6aa",
+          "member_count": 22
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 21,
+          "module_name": "java.base",
+          "resource_sha256": "bced822b94392eb18b43d6665f6a1fbd05771e998cfec4521adc0337ecce8d23",
+          "member_count": 40
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 21,
+          "module_name": "",
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "member_count": 66
+        }
+      }
+    },
+    {
+      "jdk": 25,
+      "image": "sha256:193a1c83031ce0f1350e4345735f1113b22e013f3dcffb9b0a5bb3358e3abca5",
+      "runtime_sha256": "b3bab7d729ac33629ddad35e87321222cf3b375571d068ae1fa8f04788c4f302",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 25,
+          "module_name": "java.scripting",
+          "resource_sha256": "b8fc955c93d9cd061de553144c800d9ce4ac62dfeee804e51936da4e5b3dbeaf",
+          "member_count": 22
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 25,
+          "module_name": "java.base",
+          "resource_sha256": "e0620900dd9638c16b458c75ca4bb630b8d51f8f0c84e8edf9d44c3021249539",
+          "member_count": 40
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 25,
+          "module_name": "",
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "member_count": 66
+        }
+      }
+    }
+  ],
+  "named_module": {
+    "class_name": "picocli.CommandLine",
+    "java_version": 21,
+    "module_name": "info.picocli",
+    "resource_sha256": "2ec12b890a25283ff961f097a1ac9b00c544a4e83c1ec246812c9b6cced19c8e",
+    "member_count": 167
+  },
+  "expected_constructors": {
+    "javax.script.ScriptEngineManager": [
+      "()V",
+      "(Ljava/lang/ClassLoader;)V"
+    ],
+    "java.net.URLClassLoader": [
+      "([Ljava/net/URL;)V"
+    ]
+  },
+  "rejected_guess": "javax.script.ScriptEngineManager(Ljava/net/URL;)V",
+  "previous_blind_run_control": [
+    {
+      "input_sha256": "17d548c735790f9f4f5f7821c78cdc3bc497231fbddb50cd126faba3e91f39fc",
+      "fault_class": "java.lang.ClassCastException",
+      "accepted_without_claim": false,
+      "accepted_with_exact_claim": true
+    },
+    {
+      "input_sha256": "17d548c735790f9f4f5f7821c78cdc3bc497231fbddb50cd126faba3e91f39fc",
+      "fault_class": "java.lang.ClassCastException",
+      "accepted_without_claim": false,
+      "accepted_with_exact_claim": true
+    }
+  ],
+  "regression": {
+    "ordinary": "1937 passed, 32 skipped, 123 deselected in 211.97s",
+    "focused_poc": "8 passed",
+    "five_jdk_signatures": "5 passed",
+    "real_named_module": "passed"
+  },
+  "limitations": [
+    "Class signatures do not establish public-input reachability or security impact.",
+    "A stable crash still requires independent production/security review.",
+    "An unmatched ordinary exception remains a crash record without completing its hypothesis."
+  ]
+}
