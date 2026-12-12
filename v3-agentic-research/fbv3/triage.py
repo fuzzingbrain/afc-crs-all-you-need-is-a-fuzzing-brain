@@ -1020,6 +1020,61 @@ def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[
     return saved
 
 
+def previous_reviewed_reproducer(run_dir: Path, first: Path, finding: str, input_sha256: str,
+                                 source_sha256: str, *, limit=32, deadline=None):
+    """Find intact prior production work through this finding's revision chain."""
+    if not all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+               for value in (input_sha256, source_sha256)):
+        return None
+    run_dir = Path(run_dir).resolve()
+    history = (run_dir / "results/history").resolve()
+    if not history.is_relative_to(run_dir):
+        return None
+    path, seen = first, set()
+    for _ in range(max(0, min(limit, 128))):
+        remaining_timeout(1, deadline)
+        try:
+            resolved = path.resolve()
+        except (OSError, RuntimeError):
+            break
+        if (path.is_symlink() or not resolved.is_relative_to(history) or resolved in seen
+                or not path.is_dir()):
+            break
+        seen.add(resolved)
+        if (path / "triage.json").is_symlink():
+            break
+        record = _read(path / "triage.json")
+        if record.get("id") != finding:
+            break
+        bundle = path / "reproducer"
+        review = record.get("production_review")
+        review = review if isinstance(review, dict) else {}
+        fingerprint = review.get("bundle_sha256", "")
+        environment = record.get("verification_environment")
+        environment = environment if isinstance(environment, dict) else {}
+        replay = record.get("production_replay")
+        replay = replay if isinstance(replay, dict) else {}
+        if (record.get("input_sha256") == input_sha256
+                and environment.get("source_sha256") == source_sha256
+                and record.get("production_verified") is True
+                and replay.get("matched") is True
+                and production_review_passed(review) and isinstance(fingerprint, str)
+                and re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+                and bundle.is_dir() and not bundle.is_symlink()
+                and (bundle / "reproduce.sh").is_file()
+                and not any(p.is_symlink() for p in bundle.rglob("*"))
+                and (bundle / "poc.bin").is_file()
+                and sha256(bundle / "poc.bin", deadline=deadline) == input_sha256
+                and bundle_fingerprint(bundle, deadline=deadline) == fingerprint):
+            return bundle, {"revision": resolved.relative_to(run_dir.resolve()).as_posix(),
+                "bundle_sha256": fingerprint, "input_sha256": input_sha256, "source_sha256": source_sha256}
+        parent = record.get("previous_version", "")
+        if not isinstance(parent, str) or not parent:
+            break
+        path = run_dir / parent
+    return None
+
+
 class TriageStage:
     def __init__(self, task, store, pool, *, run_id: str, run_dir: Path, source: Path,
                  deadline: float | None = None):
@@ -1194,10 +1249,16 @@ class TriageStage:
                     _json(saved_audit, {"source_sha256": env["source_sha256"], "input_sha256": rec["input_sha256"],
                                         "audit": previous["path_audit"]})
                     evidence["previous_path_audit_path"] = ws.to_container(saved_audit)
-                if (previous_dir / "reproducer/reproduce.sh").is_file():
+                reviewed_previous = previous_reviewed_reproducer(self.run_dir, previous_dir, fid,
+                    rec.get("input_sha256", ""), env.get("source_sha256", ""), deadline=self.deadline)
+                previous_bundle = reviewed_previous[0] if reviewed_previous else previous_dir / "reproducer"
+                if (previous_bundle / "reproduce.sh").is_file():
                     saved = ws.path("state") / f"{fid}-previous-{uuid.uuid4().hex[:8]}"
-                    shutil.copytree(previous_dir / "reproducer", saved)
+                    snapshot_bundle(previous_bundle, saved)
                     evidence["previous_reproducer"] = ws.to_container(saved)
+                    if reviewed_previous:
+                        rec["previous_reproducer_origin"] = reviewed_previous[1]
+                        evidence["previous_reproducer_origin"] = reviewed_previous[1]
             prior_sessions = previous_triage_sessions(self.store, ws, fid)
             if prior_sessions:
                 evidence["previous_triage_sessions"] = prior_sessions
