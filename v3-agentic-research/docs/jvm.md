@@ -38,6 +38,10 @@ checks direct and recursive mutation, portable restore, and exported replay.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 The full edge inventory is stored once per runtime; the reply gives its path.
+Per-input ledger rows retain covered lines and exact edges; the complete source
+inventory remains in the saved JaCoCo XML and `coverage.json`.
+The [Jackson measurement](data/jvm-probe-efficiency-20261212.json) records the
+combined analyzer's equivalent evidence, timings, and retained sizes.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2`, with JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

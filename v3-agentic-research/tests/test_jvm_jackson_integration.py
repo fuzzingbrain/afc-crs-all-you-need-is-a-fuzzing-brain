@@ -88,7 +88,8 @@ def test_real_jackson_maven_multirelease_jar_retains_measured_coverage(tmp_path)
     selected = [base64.b64decode(line.split("\t")[1]).decode() for line in receipt.read_text().splitlines() if line.startswith("C\t")]
     assert any("!/META-INF/versions/21/" in name or "!/META-INF/versions/22/" in name for name in selected)
     # Single-input context evidence must retain the same class-selection proof.
-    from fbv3.jvm.guidance import Ledger
+    from fbv3.jvm.guidance import Ledger, features
+    from fbv3.jvm.evidence import INPUT_COVERAGE_FORMAT
     from fbv3.jvm.probe import execute
     runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
     ctx = {"ws_root": str(root / "shared"), "jvm": {"context_guidance": True, "project": "jackson-core",
@@ -101,6 +102,10 @@ def test_real_jackson_maven_multirelease_jar_retains_measured_coverage(tmp_path)
     ledger = Ledger(ctx)
     ledger.initialize(runtime)
     saved, _ = ledger.measured(witness)
+    assert saved["coverage"]["format"] == INPUT_COVERAGE_FORMAT
+    legacy = ledger.measured_coverage(ledger.root / "evidence" / saved["sha256"] / "coverage.xml")
+    assert features(legacy) == features(saved["coverage"])
+    assert sum(map(len, saved["coverage"]["lines"].values())) < sum(map(len, legacy["lines"].values()))
     assert ledger.get("seeds", saved["sha256"])["coverage"]["classfile_selection"] == witness["coverage"]["classfile_selection"]
     assert (ledger.root / "evidence" / saved["sha256"] / "coverage-classfiles.tsv").is_file()
     shutil.copytree(ledger.root, root / "results/context/jvm")

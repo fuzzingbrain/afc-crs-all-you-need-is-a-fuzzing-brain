@@ -62,6 +62,28 @@ def test_jvm_probe_response_keeps_full_witness_and_prioritizes_requested_method(
     assert not response(value, "project.Parser.missing")["coverage"]["requested_method"]["observed_covered"]
 
 
+def test_sparse_jvm_input_coverage_preserves_all_covered_features_and_legacy_format():
+    from fbv3.jvm.evidence import INPUT_COVERAGE_FORMAT, input_coverage
+    from fbv3.jvm.guidance import features
+    def line(number, instructions=0, branches=0):
+        return {"line": number, "instructions_covered": instructions, "instructions_missed": 2,
+                "branches_covered": branches, "branches_missed": 2}
+    measured = {"counters": {"LINE": {"covered": 1, "total": 4}}, "xml_sha256": "a" * 64,
+        "methods": [{"name": "p.C.run()V", "covered": True}, {"name": "p.C.idle()V", "covered": False}],
+        "lines": {"C.java": [line(1), line(2, 1, 1), line(3, branches=1)], "Idle.java": [line(1)]},
+        "bytecode_branches": {"covered_ids": ["b" * 64]}, "classfile_selection": {"sha256": "c" * 64}}
+    before = json.dumps(measured, sort_keys=True)
+    sparse = input_coverage(measured)
+    legacy = input_coverage(measured, measurement_format="")
+    assert sparse["format"] == INPUT_COVERAGE_FORMAT and "format" not in legacy
+    assert sparse["lines"] == {"C.java": measured["lines"]["C.java"][1:]}
+    assert features(sparse) == features(legacy)
+    assert sparse["counters"] == legacy["counters"] and sparse["classfile_selection"] == legacy["classfile_selection"]
+    assert json.dumps(measured, sort_keys=True) == before
+    with pytest.raises(ValueError, match="unsupported"):
+        input_coverage(measured, measurement_format="unknown")
+
+
 def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from fbv3.jvm import guidance

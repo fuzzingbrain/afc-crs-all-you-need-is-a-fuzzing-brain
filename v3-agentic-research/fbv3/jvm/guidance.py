@@ -12,7 +12,7 @@ import uuid
 from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import coverage_xml, digest, save, source_index
+from fbv3.jvm.evidence import coverage_xml, digest, input_coverage, save, source_index
 from fbv3.jvm.probe import execute, response as probe_response
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
@@ -142,7 +142,7 @@ class Ledger:
                     or digest(saved.parent / "coverage.xml") != witness["coverage"]["xml_sha256"]
                     or witness.get("branch_analysis_error") != value.get("branch_analysis_error")
                     or witness["coverage"] != value["coverage"]
-                    or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml")):
+                    or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml", witness["coverage"].get("format", ""))):
                 raise ValueError("retained JVM guidance witness changed")
             if "bytecode_branches" in value["coverage"]:
                 self.branch_inventory(value["coverage"])
@@ -150,18 +150,19 @@ class Ledger:
             raise ValueError("saved JVM guidance record changed")
         return value
 
-    def measured_coverage(self, xml):
+    def _measurement(self, xml, measurement_format=""):
         from fbv3.jvm.coverage_report import selection
         measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
-        value = {"counters": measured["counters"],
-            "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
-            "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
         if selected := selection(xml.parent / "coverage-classfiles.tsv"):
-            value["classfile_selection"] = selected
+            measured["classfile_selection"] = selected
         from fbv3.jvm.branch_details import retained
+        records = None
         if branches := retained(xml.parent, measured["methods"]):
-            value["bytecode_branches"] = branches[0]
-        return value
+            measured["bytecode_branches"], records = branches
+        return input_coverage(measured, measurement_format=measurement_format), records
+
+    def measured_coverage(self, xml, measurement_format=""):
+        return self._measurement(xml, measurement_format)[0]
 
     def branch_inventory(self, coverage):
         from fbv3.jvm.branch_details import inventory_bytes
@@ -240,12 +241,13 @@ class Ledger:
         if digest(path.parent / "input") != sha or digest(path.parent / "execution.log") != saved["log_sha256"]:
             raise ValueError("JVM probe input or execution log changed")
         coverage = saved.get("coverage")
-        if not coverage or coverage != self.measured_coverage(path.parent / "coverage.xml"):
+        if not coverage:
             raise ValueError("JVM probe has no intact JaCoCo coverage")
-        if "bytecode_branches" in coverage:
-            from fbv3.jvm.branch_details import inventory_bytes, retained as retained_branches
-            measured_methods = coverage_xml(path.parent / "coverage.xml", Path(self.ctx["jvm"]["source"]), sources=self.sources)["methods"]
-            _, records = retained_branches(path.parent, measured_methods)
+        verified, records = self._measurement(path.parent / "coverage.xml", coverage.get("format", ""))
+        if coverage != verified:
+            raise ValueError("JVM probe has no intact JaCoCo coverage")
+        if records is not None:
+            from fbv3.jvm.branch_details import inventory_bytes
             inventory_path = self.root / "branches" / (coverage["bytecode_branches"]["inventory_sha256"] + ".json")
             from fbv3.files import atomic_create_text
             inventory_path.parent.mkdir(exist_ok=True)
@@ -385,8 +387,8 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             **({"target_branches": branches} if branches is not None else {}),
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
     return {"ok": True, "identity": ledger.identity, "seeds": out,
-            "note": "Default evidence includes bounded method names and source lines within five lines of the target. "
-                    "Use include_features=true or read the retained coverage_json for complete measured evidence. "
+            "note": "Default evidence includes bounded method names and covered source lines within five lines of the target. "
+                    "Use include_features=true for all covered features or read the retained coverage_json for the complete source inventory. "
                     "Validated engines also expose exact outgoing bytecode edge IDs in target_branches. "
                     "Source-level true/false polarity and call order remain unproven."}
 

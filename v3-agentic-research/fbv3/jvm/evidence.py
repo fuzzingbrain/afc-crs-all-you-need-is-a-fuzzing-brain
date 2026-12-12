@@ -244,3 +244,25 @@ def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
                           "total": sum(len(value) for value in lines.values())}
     return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
             "methods": methods, "lines": lines}
+
+
+INPUT_COVERAGE_FORMAT = "fbv3-jvm-input-coverage-v2"
+
+
+def input_coverage(measured: dict, *, measurement_format: str = INPUT_COVERAGE_FORMAT) -> dict:
+    """Keep complete covered features while sharing the unexecuted inventory."""
+    if measurement_format not in ("", INPUT_COVERAGE_FORMAT):
+        raise ValueError("unsupported JVM input coverage format")
+    lines = measured["lines"]
+    if measurement_format:
+        lines = {file: covered for file, rows in lines.items()
+                 if (covered := [row for row in rows if row["instructions_covered"] or row["branches_covered"]])}
+    value = {"counters": measured["counters"],
+        "covered_methods": [row["name"] for row in measured["methods"] if row["covered"]],
+        "lines": lines, "xml_sha256": measured["xml_sha256"]}
+    if measurement_format:
+        value["format"] = measurement_format
+    for field in ("classfile_selection", "bytecode_branches"):
+        if field in measured:
+            value[field] = measured[field]
+    return value

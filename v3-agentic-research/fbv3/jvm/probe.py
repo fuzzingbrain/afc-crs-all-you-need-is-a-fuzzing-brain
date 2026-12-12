@@ -9,7 +9,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, read_input, save, source_index
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, save, source_index
 from fbv3.sandbox import docker
 
 
@@ -25,6 +25,8 @@ def response(value: dict, method: str = "") -> dict:
         "covered_methods": selected, "covered_method_count": len(methods),
         "covered_methods_truncated": len(selected) < len(methods),
         "coverage_json": value["witness"].rsplit("/", 1)[0] + "/coverage.json"}
+    if "format" in coverage:
+        summary["format"] = coverage["format"]
     if "classfile_selection" in coverage:
         summary["classfile_selection"] = coverage["classfile_selection"]
     if "bytecode_branches" in coverage:
@@ -120,13 +122,7 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
                 (root / "branches.tsv").unlink()
                 measured["bytecode_branches"] = branch_details.compact(decoded, tool)
             save(root / "coverage.json", measured)
-            value["coverage"] = {"counters": measured["counters"],
-                "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
-                "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
-            if selected:
-                value["coverage"]["classfile_selection"] = selected
-            if "bytecode_branches" in measured:
-                value["coverage"]["bytecode_branches"] = measured["bytecode_branches"]
+            value["coverage"] = input_coverage(measured)
         else:
             value["coverage_error"] = {"exit_code": cov.returncode,
                 "detail": reason or "JaCoCo did not produce coverage.xml"}
