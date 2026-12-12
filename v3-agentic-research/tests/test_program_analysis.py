@@ -371,6 +371,10 @@ def test_analysis_mcp_schema_names_required_fields_and_keeps_structured_audit(tm
             bad["candidates"][0]["citations"] = ["api.h:1 (public API)"]
             with pytest.raises(ValidationError):
                 validate({"analysis": bad}, schema)
+            bad = submission()
+            bad["excluded_candidates"] = [{"function": "internal", "reason": "not public"}]
+            with pytest.raises(ValidationError):
+                validate({"analysis": bad}, schema)
             result = await client.call_tool("submit_program_analysis", good)
             assert result.structured_content["ok"]
     asyncio.run(exercise())

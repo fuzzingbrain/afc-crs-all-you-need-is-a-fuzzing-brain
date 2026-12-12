@@ -147,6 +147,26 @@ class PublicEntryContract(BaseModel):
     supported: bool = True
 
 
+class PublicApiConstraint(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    constraint: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+
+
+class ExistingFuzzerEvidence(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    citations: list[SourceCitation] = Field(min_length=1)
+    path: str = ""
+    coverage_notes: str = ""
+
+
+class ExcludedProgramCandidate(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    function: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+    citations: list[SourceCitation] = Field(min_length=1)
+
+
 class ProgramCandidate(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     function: str = Field(min_length=1, description="Unique exact source symbol; fully qualified class.method for Java. Do not repeat a function for different configurations.")
@@ -157,6 +177,7 @@ class ProgramCandidate(BaseModel):
     selection_reason: str = Field(min_length=1)
     citations: list[SourceCitation] = Field(min_length=1)
     public_contract: PublicEntryContract
+    api_constraints: list[PublicApiConstraint] = Field(default_factory=list, max_length=12)
 
 
 class ProgramAnalysisSubmission(BaseModel):
@@ -166,8 +187,8 @@ class ProgramAnalysisSubmission(BaseModel):
     components: list[ProgramComponent] = Field(min_length=1)
     input_surfaces: list[ProgramInputSurface] = Field(min_length=1)
     candidates: list[ProgramCandidate] = Field(min_length=1, description="Ranked entries. The field name is candidates.")
-    existing_fuzzers: list[dict] = Field(default_factory=list)
-    excluded_candidates: list[dict] = Field(default_factory=list)
+    existing_fuzzers: list[ExistingFuzzerEvidence] = Field(default_factory=list)
+    excluded_candidates: list[ExcludedProgramCandidate] = Field(default_factory=list)
 
 
 # -- plumbing -------------------------------------------------------------------------
