@@ -59,6 +59,9 @@ Multi-release JAR coverage selects the classes used by the target JDK, honors
 explicit JAR-version properties, and retains selected class hashes. The
 [Jackson control](data/jvm-multirelease-20261212.json) covers a real Maven-built
 shaded JAR, single-input measurements, and verified export.
+The [Commons Text review](data/qwen-commons-text-review-recovered-20261212.json)
+records a complete local-Qwen security review, known-CVE disposition, offline
+production replay, and measured decode speed.
 For a project that needs a different compiler, select an existing build image:
 
 ```sh

@@ -1,0 +1,131 @@
+{
+  "format": "fbv3-qwen-real-review-v1",
+  "evaluation": "Independent local-model review of a supplied real Commons Text CVE input; not blind vulnerability discovery or an isolated inference benchmark. Resource-bounded toolchain builds and ordinary tests ran concurrently.",
+  "run": "runs/jvm-controls/commons-text-ssrf-integration-v1/test_real_text_lookup_sends_ht0/1.9",
+  "operation_id": "34d078ed6d944f61ab2fae235bc1d585",
+  "finding_id": "jvm-24d97d4050bdd3a2",
+  "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+  "review_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "cd59f48f8ce0efe0ba06ea789246aab513492cdaafddcd6a5c934a1f5fa76315",
+    "code_revision": "22a93185375a9dcfb6a6773a3dd8de7e4d0e658e",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "original_evidence_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "e9f168c9f63f903880cdcd3170e692fab3e42e6e47ee42bb903b36052fcae788",
+    "code_revision": "321d5c3f82ee7e07092dfc14f65d73561f6afbdd",
+    "code_dirty": true,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "model_config": {
+    "model": "qwen4-35b-a3b-q4_k_m",
+    "context_window": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "sessions": 1,
+    "budget_minutes": 20
+  },
+  "roles": [
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "id": "eddfd43891154ab482ab8635e465946d"
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "id": "566640a9fb184499a37949eaedba4df0"
+    },
+    {
+      "role": "production_reviewer",
+      "status": "completed",
+      "id": "f8c1ff40d67041b3a61c5652c108e186"
+    },
+    {
+      "role": "security_reviewer",
+      "status": "completed",
+      "id": "271cf78e805a4e0b9ebb127057c23821"
+    }
+  ],
+  "inference": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 30,
+      "request_seconds": 148.479,
+      "first_token_requests": 30,
+      "first_token_seconds": 15.253,
+      "measured_output_tokens": 18118,
+      "output_seconds": 148.479,
+      "server_generation_tokens": 18118,
+      "server_generation_seconds": 133.679,
+      "server_prompt_tokens": 67620,
+      "server_prompt_seconds": 13.427,
+      "end_to_end_tokens_per_second": 122.024,
+      "server_generation_tokens_per_second": 135.534,
+      "server_prompt_tokens_per_second": 5036.029,
+      "mean_first_token_seconds": 0.508
+    }
+  ],
+  "result": {
+    "status": "confirmed",
+    "reason": "Independent review establishes a feasible attacker-controlled security impact.",
+    "production_matched": true,
+    "production_exit_code": 0,
+    "security_decision": "demonstrated",
+    "upstream_status": "known_issue",
+    "existing_issue_gate": {
+      "matched": [
+        {
+          "url": "https://github.com/advisories/GHSA-599f-7c49-w659",
+          "title": "Arbitrary code execution in Apache Commons Text",
+          "body_sha256": "80f7853c03067bd14caed2b070ca1ebc8adb662849b5b8b82e29226d5e3e2f7d",
+          "evidence": "Identical root cause and operation: the advisory states that for commons-text 1.5 through 1.9 the default StringLookup instances 'included interpolators that could result in arbitrary code execution or contact with remote servers', fixed in 1.10.0 (vulnerable_version_range '>= 1.5, < 1.10.0', first_patched_version '1.10.0'). This finding reproduces exactly the 'contact with remote servers' half of that defect via the default 'url' lookup: UrlStringLookup.java:79 URL.openStream() reached through StringSubstitutor.createInterpolator() on attacker-supplied template text, on commons-text 1.9 (pom.xml:26). Same affected operation (interpolator URL lookup performing an outbound request) and same fix scope."
+        }
+      ],
+      "unresolved": []
+    },
+    "reportable_findings": 0
+  },
+  "archive": {
+    "path": "runs/jvm-controls/commons-text-ssrf-clean-22a9318.tar.gz",
+    "sha256": "faad50be0a773d5056a9df7a668d748da63301fb9f30b666704a14637dc48ef8",
+    "bytes": 11101940,
+    "verification": {
+      "ok": true,
+      "run_id": "993aa48f09734fcb9869069447cf391d",
+      "files": 1520
+    }
+  },
+  "exported_production_replay": {
+    "matched": true,
+    "exit_code": 0,
+    "incomplete_reason": "",
+    "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-text-ssrf-clean-exported-22a9318"
+  },
+  "retained_previous_attempt": {
+    "path": "docs/data/qwen-commons-text-review-20261212.json",
+    "limitation": "The clean 571de40 review completed all roles but retained a GitHub search quota error and therefore remained needs_review."
+  },
+  "upstream_quota_recovery": {
+    "log": "runs/jvm-controls/commons-text-ssrf-triage-clean-22a9318.log",
+    "wait_seconds": 29.3,
+    "lookup_complete": true
+  }
+}
