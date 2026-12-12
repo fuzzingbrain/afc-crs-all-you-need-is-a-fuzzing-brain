@@ -1,0 +1,456 @@
+{
+  "format": "fbv3-jvm-processing-complexity-acceptance-v1",
+  "classification": "same-source read-only replay of complete real method queue; no new discovery claim",
+  "frozen_revision": "ac22312",
+  "wheel_sha256": "6af9b903afee1ebc8bb60bc2b95fa8b162592806e0bd0949ee720735935c64ed",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-processing-complexity-v1/test_real_netty_processing_que0/control.json",
+    "sha256": "e851ceffe06d03dc18c7ee222ac427d3e2447f9690dcfefaf3b6c5386f4763d4"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "methods": 16165,
+    "coverage_xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+    "ranks": {
+      "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V": {
+        "before": 3,
+        "after": 3,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 9,
+        "branches_missed": 11,
+        "branches_total": 20
+      },
+      "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V": {
+        "before": 6,
+        "after": 4,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 28,
+        "branches_missed": 8,
+        "branches_total": 36
+      },
+      "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z": {
+        "before": 2,
+        "after": 7,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 3,
+        "branches_missed": 1,
+        "branches_total": 4
+      },
+      "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V": {
+        "before": 7,
+        "after": 9,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 2,
+        "branches_missed": 0,
+        "branches_total": 2
+      },
+      "io.netty.handler.codec.http.HttpServerCodec.<init>()V": {
+        "before": 1,
+        "after": 1,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 0,
+        "branches_missed": 0,
+        "branches_total": 0
+      },
+      "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V": {
+        "before": 5,
+        "after": 2,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 47,
+        "branches_missed": 21,
+        "branches_total": 68
+      },
+      "io.netty.handler.codec.http.HttpObjectEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V": {
+        "before": 9,
+        "after": 6,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 2,
+        "branches_missed": 2,
+        "branches_total": 4
+      },
+      "io.netty.handler.codec.http.HttpObjectEncoder.encodeHeaders(Lio/netty/handler/codec/http/HttpHeaders;Lio/netty/buffer/ByteBuf;)V": {
+        "before": 10,
+        "after": 10,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 2,
+        "branches_missed": 0,
+        "branches_total": 2
+      },
+      "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V": {
+        "before": 4,
+        "after": 8,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 10,
+        "branches_missed": 0,
+        "branches_total": 10
+      },
+      "io.netty.handler.codec.http.HttpServerCodec$HttpServerResponseEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V": {
+        "before": 8,
+        "after": 5,
+        "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+        "branches_covered": 1,
+        "branches_missed": 3,
+        "branches_total": 4
+      }
+    },
+    "first": [
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 96,
+          "covered": true
+        },
+        "priority": {
+          "category": "selected_api",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 1,
+            "observed_covered": true,
+            "description": "Requested default entry: creates the codec with 4096/8192/8192 defaults and wires the internal request decoder and response encoder via init().",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:95-97",
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:193-196"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 0,
+            "branches_missed": 0,
+            "branches_total": 0
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java",
+          "line": 368,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 5,
+            "observed_covered": true,
+            "description": "The genuine HTTP/1.x state machine: parses initial line, headers (with the validateHeaders flag), Content-Length and chunked bodies, enforcing maxInitialLineLength/maxHeaderSize/maxChunkSize.",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:367-380"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 47,
+            "branches_missed": 21,
+            "branches_total": 68
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.ByteToMessageDecoder.channelRead(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;)V",
+          "file": "codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java",
+          "line": 287,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 3,
+            "observed_covered": true,
+            "description": "Accumulates inbound bytes and invokes the decoder state machine; the indispensable entry for all HTTP byte processing.",
+            "citations": [
+              "netty/codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java:286",
+              "netty/codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java:464"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 9,
+            "branches_missed": 11,
+            "branches_total": 20
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.MessageAggregator.decode(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Ljava/util/List;)V",
+          "file": "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java",
+          "line": 207,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 6,
+            "observed_covered": true,
+            "description": "Required aggregator step when HttpObjectAggregator is installed: merges decoded message/content and handles oversized messages against maxContentLength.",
+            "citations": [
+              "netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206",
+              "netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:395-414"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 28,
+            "branches_missed": 8,
+            "branches_total": 36
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerResponseEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 309,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 8,
+            "observed_covered": true,
+            "description": "Outbound entry: attaches the CLOSE listener to the first response when mustCloseAfterResponse is set (pipeline-depth overflow or chunked+Content-Length request), preserving the documented closing behavior.",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:303-320"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 1,
+            "branches_missed": 3,
+            "branches_total": 4
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpObjectEncoder.write(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Object;Lio/netty/channel/ChannelPromise;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java",
+          "line": 104,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 9,
+            "observed_covered": true,
+            "description": "Base outbound write: encodes the HttpObject, requires at least one produced message (EncoderException otherwise) and releases inputs on failure; indispensable downstream encode step.",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:102-122"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 2,
+            "branches_missed": 2,
+            "branches_total": 4
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "file": "transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java",
+          "line": 363,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 2,
+            "observed_covered": true,
+            "description": "Feeds untrusted bytes into the pipeline in-process, running channel initialization, handler activation and exception capture (checkException) exactly as a real channel would.",
+            "citations": [
+              "netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:362-370"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 3,
+            "branches_missed": 1,
+            "branches_total": 4
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpServerCodec$HttpServerRequestDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java",
+          "line": 270,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 4,
+            "observed_covered": true,
+            "description": "Server-side decode wrapper enforcing maxPipelineDepth: on overflow it releases produced messages, sets discard mode and forces close-after-response; also flags chunked+Content-Length conflicts for close-after-response.",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:261-301"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 10,
+            "branches_missed": 0,
+            "branches_total": 10
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpObjectAggregator.aggregate(Lio/netty/handler/codec/http/FullHttpMessage;Lio/netty/handler/codec/http/HttpContent;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java",
+          "line": 220,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 7,
+            "observed_covered": true,
+            "description": "Aggregator merge callback combining the start message with accumulated content into a FullHttpMessage (the actual aggregator implementation named in the task).",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:219"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 2,
+            "branches_missed": 0,
+            "branches_total": 2
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      },
+      {
+        "method": {
+          "name": "io.netty.handler.codec.http.HttpObjectEncoder.encodeHeaders(Lio/netty/handler/codec/http/HttpHeaders;Lio/netty/buffer/ByteBuf;)V",
+          "file": "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java",
+          "line": 559,
+          "covered": true
+        },
+        "priority": {
+          "category": "required_processing_step",
+          "measured_covered": true,
+          "processing_chain": {
+            "position": 10,
+            "observed_covered": true,
+            "description": "Serializes headers into the response ByteBuf; the point where validation/sanitization settings affect output bytes (CWE-113 contract derived from source, including CONNECT-success header stripping in HttpServerResponseEncoder.sanitizeHeadersBeforeEncode).",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:558",
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:317-320"
+            ],
+            "evidence": {
+              "kind": "initial_coverage",
+              "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4"
+            }
+          },
+          "measured_branches": {
+            "xml_sha256": "7d58e37139671e712162d9f380b67a78116f8dd2d07b1c383b21c8f60d674ec4",
+            "branches_covered": 2,
+            "branches_missed": 0,
+            "branches_total": 2
+          },
+          "compiled_path": {
+            "cost": 0,
+            "hops": 0
+          }
+        }
+      }
+    ]
+  }
+}

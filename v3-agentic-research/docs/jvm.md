@@ -156,6 +156,10 @@ receive earlier analysis. The counts come from the exact hashed initial JaCoCo
 XML; if any required method lacks matching evidence, the original processing
 order is retained. The source-selected chain position remains visible in every
 priority record.
+The [real Netty queue replay](data/jvm-processing-complexity-20261212.json)
+retains all 16,165 methods and advances the measured HTTP decoder from fifth
+to second, using its 21 uncovered branches. This ordering result does not claim
+that the new analysis has found a defect.
 The [Netty scheduling control](data/jvm-processing-priority-20261212.json)
 checks all 16,165 methods and brings the actual decoder and aggregator into the
 first seven analyses and the first 100 coverage-frontier locations.
