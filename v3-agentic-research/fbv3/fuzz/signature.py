@@ -129,6 +129,7 @@ class CrashSignature:
 
     crash_class: str
     frames: tuple = field(default_factory=tuple)  # (func, file, line) innermost first
+    exact_locations: bool = False  # versioned JVM recursion identities retain every callsite
 
     @property
     def key(self) -> str:
@@ -144,7 +145,7 @@ class CrashSignature:
         """
         parts = [self.crash_class or "unknown"]
         for i, (fn, fl, ln) in enumerate(self.frames):
-            parts.append(f"{fn}@{fl}:{ln}" if i == 0 and ln > 0 else f"{fn}@{fl}")
+            parts.append(f"{fn}@{fl}:{ln}" if (i == 0 or self.exact_locations) and ln > 0 else f"{fn}@{fl}")
         return "|".join(parts)
 
     @property
@@ -364,6 +365,8 @@ def compute_signature(
         if java:
             frames = [tuple(f) for f in java["frames"] if not any(
                 f[0].startswith(name + ".") or f[1] == name or f[1] == name + ".java" for name in harness_names)]
+            if java.get("recursion_cycle"):
+                return CrashSignature(java["class"], tuple(frames), exact_locations=True)
             return CrashSignature(java["class"], tuple(frames[:max(1, frame_depth)]))
     frames: List[tuple] = []
     for func, path, line in _frames(output):

@@ -1,0 +1,280 @@
+{
+  "format": "fbv3-jvm-recursion-identity-control-v1",
+  "evaluation": "The original clean Qwen/Lucene run independently produced this input. All three original Jazzer replays threw StackOverflowError at different points in the same recursive call cycle; the previous signature rejected it. Two fresh replays of unchanged bytecode and ordinary Java agree on the full source-located cycle. Security impact and upstream disposition remain independent review requirements.",
+  "validation": "1 passed in 10.45s",
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+  "input_sha256": "1d1bf0a03f4f8f598d72baf34fc468c5f1fc5e028958c76a8da5dc0e3a6af178",
+  "original_status": "not_reproduced",
+  "legacy_signatures": [
+    "java.lang.StackOverflowError|org.apache.lucene.util.automaton.RegExp.parseUnionExp@RegExp.java:1231|org.apache.lucene.util.automaton.RegExp.parseSimpleExp@RegExp.java|org.apache.lucene.util.automaton.RegExp.parseCharClassExp@RegExp.java",
+    "java.lang.StackOverflowError|org.apache.lucene.util.automaton.RegExp.parseCharClassExp@RegExp.java:1300|org.apache.lucene.util.automaton.RegExp.parseComplExp@RegExp.java|org.apache.lucene.util.automaton.RegExp.parseRepeatExp@RegExp.java",
+    "java.lang.StackOverflowError|org.apache.lucene.util.automaton.RegExp.match@RegExp.java:1208|org.apache.lucene.util.automaton.RegExp.parseCharClassExp@RegExp.java|org.apache.lucene.util.automaton.RegExp.parseComplExp@RegExp.java"
+  ],
+  "signature": "java.lang.StackOverflowError|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseConcatExp@RegExp.java:1240|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseInterExp@RegExp.java:1235|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseUnionExp@RegExp.java:1231|org.apache.lucene.util.automaton.RegExp.parseSimpleExp@RegExp.java:1459|org.apache.lucene.util.automaton.RegExp.parseCharClassExp@RegExp.java:1307|org.apache.lucene.util.automaton.RegExp.parseComplExp@RegExp.java:1296|org.apache.lucene.util.automaton.RegExp.parseRepeatExp@RegExp.java:1267",
+  "recursion_cycle": [
+    [
+      "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+      "RegExp.java",
+      1258
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseConcatExp",
+      "RegExp.java",
+      1240
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+      "RegExp.java",
+      1258
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseInterExp",
+      "RegExp.java",
+      1235
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+      "RegExp.java",
+      1258
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseUnionExp",
+      "RegExp.java",
+      1231
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseSimpleExp",
+      "RegExp.java",
+      1459
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseCharClassExp",
+      "RegExp.java",
+      1307
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseComplExp",
+      "RegExp.java",
+      1296
+    ],
+    [
+      "org.apache.lucene.util.automaton.RegExp.parseRepeatExp",
+      "RegExp.java",
+      1267
+    ]
+  ],
+  "jazzer": [
+    {
+      "log": "jazzer-0.log",
+      "sha256": "2a04a75bb54813ade255d4e98a9be97a680a4e43cfe6fd1470d138ad4d92870c",
+      "exit_code": 77
+    },
+    {
+      "log": "jazzer-1.log",
+      "sha256": "66b1e4192f74f332776c02c5adffed818588965dac744b167439b0b8469bdbaf",
+      "exit_code": 77
+    }
+  ],
+  "ordinary_java": {
+    "exit_code": 1,
+    "log_sha256": "bb73729e6b96cdba5af232cec2022930e019315e4ebf0ee802ef04f1b9a996d3"
+  },
+  "workflow": {
+    "validation": "1 passed in 158.44s",
+    "source": {
+      "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+      "source_dirty": false,
+      "source_repository": "apache/lucene",
+      "source_repository_url": "https://github.com/apache/lucene.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+      "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "input_sha256": "1d1bf0a03f4f8f598d72baf34fc468c5f1fc5e028958c76a8da5dc0e3a6af178",
+    "runtime": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+    "status": "completed",
+    "fault": {
+      "crash_class": "java.lang.StackOverflowError",
+      "signature": "java.lang.StackOverflowError|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseConcatExp@RegExp.java:1240|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseInterExp@RegExp.java:1235|org.apache.lucene.util.automaton.RegExp.iterativeParseExp@RegExp.java:1258|org.apache.lucene.util.automaton.RegExp.parseUnionExp@RegExp.java:1231|org.apache.lucene.util.automaton.RegExp.parseSimpleExp@RegExp.java:1459|org.apache.lucene.util.automaton.RegExp.parseCharClassExp@RegExp.java:1307|org.apache.lucene.util.automaton.RegExp.parseComplExp@RegExp.java:1296|org.apache.lucene.util.automaton.RegExp.parseRepeatExp@RegExp.java:1267",
+      "signature_short": "3abd7362a942d1b2",
+      "top_frames": [
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseConcatExp",
+          "RegExp.java",
+          1240
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseInterExp",
+          "RegExp.java",
+          1235
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseUnionExp",
+          "RegExp.java",
+          1231
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseSimpleExp",
+          "RegExp.java",
+          1459
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseCharClassExp",
+          "RegExp.java",
+          1307
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseComplExp",
+          "RegExp.java",
+          1296
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseRepeatExp",
+          "RegExp.java",
+          1267
+        ]
+      ],
+      "cycle": [],
+      "created_at": 1797075575.8616998,
+      "jvm_fault_format": "fbv3-jvm-fault-v4",
+      "jvm_recursion_cycle": [
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseConcatExp",
+          "RegExp.java",
+          1240
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseInterExp",
+          "RegExp.java",
+          1235
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.iterativeParseExp",
+          "RegExp.java",
+          1258
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseUnionExp",
+          "RegExp.java",
+          1231
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseSimpleExp",
+          "RegExp.java",
+          1459
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseCharClassExp",
+          "RegExp.java",
+          1307
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseComplExp",
+          "RegExp.java",
+          1296
+        ],
+        [
+          "org.apache.lucene.util.automaton.RegExp.parseRepeatExp",
+          "RegExp.java",
+          1267
+        ]
+      ],
+      "recursion_locations": []
+    },
+    "reportable_bugs": 0,
+    "archive": {
+      "ok": true,
+      "run_id": "9ecd0edf5d2946b8a50bc4b7c2b72a03",
+      "files": 109
+    },
+    "exported_replay": {
+      "finding_id": "jvm-3abd7362a942d1b2",
+      "mode": "harness",
+      "input_sha256": "1d1bf0a03f4f8f598d72baf34fc468c5f1fc5e028958c76a8da5dc0e3a6af178",
+      "image": {
+        "requested": "fbv3-jazzer@sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+        "id": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+        "digests": [
+          "fbv3-jazzer@sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25"
+        ],
+        "content_sha256": "db79c136e8b2e5cf02a0adf803d835c1203b1f9ca22dcc337795ea70c948ffd7",
+        "reference": "fbv3-jazzer@sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+        "original": {
+          "requested": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+          "id": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+          "digests": [
+            "fbv3-jazzer@sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25"
+          ],
+          "content_sha256": "db79c136e8b2e5cf02a0adf803d835c1203b1f9ca22dcc337795ea70c948ffd7",
+          "reference": "fbv3-jazzer@sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25"
+        },
+        "changed": false
+      },
+      "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/lucene-recursion-workflow-v1/test_real_lucene_recursion_sur0/exported-replay",
+      "matched": true,
+      "fbv3": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "67231f1f5a90ca41b056c77c61b7c9744daab6c5035c7c69882f50af06654003",
+        "code_revision": "040123c1a5eab45a5fe121e6afaacb11edfcb8e0",
+        "code_dirty": true,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "exit_code": 77,
+      "incomplete_reason": ""
+    }
+  },
+  "security_signal_compatibility": {
+    "run": "runs/jvm-snakeyaml-blind-qwen-9b1722a",
+    "validation": "1 passed in 20.99s",
+    "scope": "Actual detector-priority replay and continuation using fault-v4"
+  }
+}

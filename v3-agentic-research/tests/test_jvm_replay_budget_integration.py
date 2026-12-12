@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.evidence import FAULT_V1, FAULT_V2, FAULT_V3, bundle_manifest, digest, save
+from fbv3.jvm.evidence import FAULT_V1, FAULT_V2, FAULT_V3, FAULT_V4, bundle_manifest, digest, save
 from fbv3.jvm.replay import artifacts, priorities, records, replay
 from fbv3.sandbox import docker
 from fbv3.store import Store
@@ -16,7 +16,7 @@ from fbv3.store import Store
 pytestmark = pytest.mark.docker
 
 
-@pytest.mark.parametrize("signature_format", [FAULT_V1, FAULT_V2, FAULT_V3])
+@pytest.mark.parametrize("signature_format", [FAULT_V1, FAULT_V2, FAULT_V3, FAULT_V4])
 def test_real_saved_security_input_replays_first_and_remaining_input_resumes(tmp_path, signature_format):
     selected = os.environ.get("FBV3_TEST_JVM_REPLAY_RUN")
     if not selected:

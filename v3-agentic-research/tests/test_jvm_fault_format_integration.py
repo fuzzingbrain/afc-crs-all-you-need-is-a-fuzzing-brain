@@ -9,7 +9,7 @@ import pytest
 from fbv3 import replay
 from fbv3.bundles import export_bundle, verify_bundle
 from fbv3.config import Task
-from fbv3.jvm.evidence import FAULT_V2, FAULT_V3, UNKNOWN_THROWABLE, bundle_manifest, digest, fault, save
+from fbv3.jvm.evidence import FAULT_V2, FAULT_V3, FAULT_V4, UNKNOWN_THROWABLE, bundle_manifest, digest, fault, save
 from fbv3.jvm.runner import run
 
 pytestmark = pytest.mark.docker
@@ -110,7 +110,7 @@ public final class CanaryFuzzer {
                if json.loads(path.read_text())["crash_class"] == "com.code_intelligence.jazzer.api.FuzzerSecurityIssueHigh"]
     assert len(reports) == 1
     observed = json.loads(reports[0].read_text())
-    assert observed["jvm_fault_format"] == FAULT_V3
+    assert observed["jvm_fault_format"] == FAULT_V4
     assert observed["top_frames"][0][0].startswith("org.yaml.snakeyaml.")
     archive = export_bundle(root, tmp_path / "report.tar.gz")
     assert verify_bundle(archive)["ok"]

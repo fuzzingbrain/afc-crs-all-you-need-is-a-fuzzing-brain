@@ -137,6 +137,11 @@ def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *,
         return allow_unlocated
     if not actual.frames:
         return False
+    if actual.crash_class == "java.lang.StackOverflowError" and (actual.exact_locations or expected.get("jvm_recursion_cycle")):
+        # A rotated exhaustion point is equivalent only when the full measured
+        # recursive call cycle, including every source callsite, is identical.
+        return actual.exact_locations and actual.frames == tuple(tuple(frame) for frame in
+            (expected.get("jvm_recursion_cycle") or frames))
     if actual.crash_class == "stack-overflow":
         cycle = set(expected.get("cycle") or expected.get("recursion_cycle") or [])
         if not cycle:
@@ -254,6 +259,9 @@ def bundle_fingerprint(directory: Path, *, deadline: float | None = None,
 
 
 def same_defect(left: dict, right: dict) -> bool:
+    if left.get("jvm_recursion_cycle") or right.get("jvm_recursion_cycle"):
+        return bool(left.get("jvm_recursion_cycle") == right.get("jvm_recursion_cycle")
+                    and left.get("crash_class") == right.get("crash_class") == "java.lang.StackOverflowError")
     if left.get("recursion_cycle") and right.get("recursion_cycle"):
         return cycles_overlap(left, right)
     shared = set(left.get("signatures", [])) & set(right.get("signatures", []))
@@ -609,6 +617,7 @@ def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
             "signatures": [c["signature"] for c in crashes],
             "crash_class": crashes[0].get("crash_class", ""),
             **({"semantic_property": crashes[0]["semantic_property"]} if crashes[0].get("semantic_property") else {}),
+            **({"jvm_recursion_cycle": crashes[0]["jvm_recursion_cycle"]} if crashes[0].get("jvm_recursion_cycle") else {}),
             "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
             "recursion_locations": sorted({location for c in crashes for location in recursion_locations(c)}),
             "production_verified": False, "analysis": {}, "reason": "Triage did not finish.",
@@ -731,6 +740,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
           ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")},
           **({"semantic_property": crash["semantic_property"]} if crash.get("semantic_property") else {}),
           **({"jvm_fault_format": crash["jvm_fault_format"]} if crash.get("jvm_fault_format") else {}),
+          **({"jvm_recursion_cycle": crash["jvm_recursion_cycle"]} if crash.get("jvm_recursion_cycle") else {}),
           "recursion_locations": sorted(recursion_locations(crash))})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
     basic = "TP" if record.get("basic_verified") else "FP"

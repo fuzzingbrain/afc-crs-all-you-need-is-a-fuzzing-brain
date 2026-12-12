@@ -321,6 +321,11 @@ interrupted batch and its successful continuation.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
 identify the actual project call site. Saved runtimes retain their signature
 version for replay and continuation.
+Version 4 identifies `StackOverflowError` by a dominant, repeatedly observed
+project call cycle. Every callsite remains part of the identity; missing or
+different cycles do not match. The [real Lucene control](data/jvm-recursion-identities-20261212.json)
+checks the original rotated replays, fresh Jazzer executions, ordinary Java,
+a full source build and a verified 109-file report export.
 The packaged engine records actual `Throwable` classes and source frames separately
 from overridable messages. On older engines, hidden types remain
 `jvm.unknown-throwable`, with the original log and located frames.

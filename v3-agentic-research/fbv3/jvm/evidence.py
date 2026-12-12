@@ -18,12 +18,13 @@ MAX_INPUT = 4 * 1024 * 1024
 FAULT_V1 = "fbv3-jvm-fault-v1"
 FAULT_V2 = "fbv3-jvm-fault-v2"
 FAULT_V3 = "fbv3-jvm-fault-v3"
+FAULT_V4 = "fbv3-jvm-fault-v4"
 UNKNOWN_THROWABLE = "jvm.unknown-throwable"
 
 
 def fault_format(recipe: dict) -> str:
     value = recipe.get("fault_format", FAULT_V1)
-    if value not in (FAULT_V1, FAULT_V2, FAULT_V3):
+    if value not in (FAULT_V1, FAULT_V2, FAULT_V3, FAULT_V4):
         raise ConfigError("unsupported JVM fault signature format")
     return value
 
@@ -206,7 +207,8 @@ _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^()
 
 def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dict | None:
     fault_format({"fault_format": format})
-    matches = list((_EXCEPTION_HEADER if format == FAULT_V3 else _EXCEPTION).finditer(output))
+    modern = format in (FAULT_V3, FAULT_V4)
+    matches = list((_EXCEPTION_HEADER if modern else _EXCEPTION).finditer(output))
     if not matches:
         if "Java Exception:" not in output and "Exception in thread" not in output:
             from fbv3.fuzz.signature import compute_signature
@@ -217,11 +219,11 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
                         "signature": native.key, "signature_short": native.short}
         return None
     header = matches[-1].group(1)
-    name = _THROWABLE_NAME.fullmatch(header) if format == FAULT_V3 else None
-    kind = (name.group(1) if name else UNKNOWN_THROWABLE) if format == FAULT_V3 else header
+    name = _THROWABLE_NAME.fullmatch(header) if modern else None
+    kind = (name.group(1) if name else UNKNOWN_THROWABLE) if modern else header
     frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
     structured = None
-    if format == FAULT_V3:
+    if modern:
         from fbv3.jvm.throwable import parse
         structured = parse(output[matches[-1].start():])
         if structured:
@@ -236,17 +238,24 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
     else:
         property_id = ""
     runtime = ("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + ".")
-    canaries = ("jaz.Zer.", "jaz.Ter.") if format in (FAULT_V2, FAULT_V3) else ()
+    canaries = ("jaz.Zer.", "jaz.Ter.") if format in (FAULT_V2, FAULT_V3, FAULT_V4) else ()
     project = [f for f in frames if not f[0].startswith((*runtime, *canaries))]
     located = project or [f for f in frames if not canaries or not f[0].startswith(canaries)]
     chosen = located[:3]
+    recursive = []
+    if format == FAULT_V4 and kind == "java.lang.StackOverflowError":
+        from fbv3.jvm.recursion import cycle
+        recursive = cycle(project)
+        if recursive:
+            chosen = recursive
     if not chosen:
         return None
     from fbv3.fuzz.signature import CrashSignature
-    signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
+    signature = CrashSignature(kind, tuple(tuple(f) for f in chosen), exact_locations=bool(recursive))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
             **({"fault_format": format} if format != FAULT_V1 else {}),
-            **({"exception_class_status": "runtime" if structured else "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if format == FAULT_V3 else {}),
+            **({"exception_class_status": "runtime" if structured else "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if modern else {}),
+            **({"recursion_cycle": recursive} if recursive else {}),
             **({"exception_chain": structured["chain"], "exception_chain_complete": structured["complete"],
                 "exception_frames_status": "runtime" if structured["frames"] else "reported"} if structured else {}),
             **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),

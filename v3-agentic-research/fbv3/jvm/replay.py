@@ -183,6 +183,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             crash_class=finding["class"], source="jazzer", artifact=str(root / item["input"]),
             top_frames=finding["frames"], vh_id=matched[0]["vh_id"] if matched else "",
             source_frames=finding["source_frames"],
+            **({"jvm_recursion_cycle": finding["recursion_cycle"]} if finding.get("recursion_cycle") else {}),
             **({"jvm_fault_format": finding["fault_format"]} if finding.get("fault_format") else {}), **property_context,
             output_tail=(campaign / item["replays"][0]["path"]).read_text(errors="replace"))
         for witness in matched:
