@@ -2002,12 +2002,13 @@ def jvm_observe(java_source: str, input_path: str = "", generator_code: str = ""
     This is diagnostic evidence, not Jazzer coverage or a confirmed finding.
     """
     from fbv3.jvm.observation import execute
-    if not input_path and not generator_code:
+    defaulted = not input_path and not generator_code
+    if defaulted:
         generator_code = "def generate(n):\n    return b''\n"
     resolved, error = _resolve_input(input_path, generator_code, "jvm-observe")
     if error:
         return {"ok": False, "error": error}
-    return execute(CTX, java_source, _to_host(resolved), _tool_timeout(180))
+    return {**execute(CTX, java_source, _to_host(resolved), _tool_timeout(180)), "input_defaulted": defaulted}
 
 
 @recorded

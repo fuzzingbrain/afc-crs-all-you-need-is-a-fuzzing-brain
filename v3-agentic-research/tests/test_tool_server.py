@@ -916,11 +916,13 @@ def test_jvm_self_contained_observation_retains_empty_input(ctx, monkeypatch):
         return {"ok": True, "input_sha256": server.hashlib.sha256(path.read_bytes()).hexdigest()}
     monkeypatch.setattr(observation, "execute", observe)
     source = "package fbv3.observe; public class Observation {}"
-    assert server.jvm_observe(source)["ok"]
+    result = server.jvm_observe(source)
+    assert result["ok"] and result["input_defaulted"]
     assert received[0][:2] == (source, b"") and received[0][2].is_relative_to(ctx["session"])
     assert not server.jvm_observe(source, input_path="/ws/missing")["ok"]
     assert len(received) == 1
-    assert server.jvm_observe(source, generator_code="def generate(n): return b'actual'")["ok"]
+    result = server.jvm_observe(source, generator_code="def generate(n): return b'actual'")
+    assert result["ok"] and not result["input_defaulted"]
     assert received[-1][1] == b"actual"
 
 
