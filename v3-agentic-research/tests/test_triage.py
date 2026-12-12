@@ -620,6 +620,17 @@ def test_report_queue_prioritizes_bound_jvm_properties_and_security_sanitizers()
     assert triage.finding_priority({}, [{"crash_class": "heap-use-after-free"}]) < triage.finding_priority({}, [prop])
 
 
+def test_report_queue_prioritizes_jvm_resource_errors_without_confirming_them():
+    ordinary = [{"crash_class": "java.lang.NumberFormatException"}]
+    critical = [{"crash_class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"}]
+    for kind in ("java.lang.OutOfMemoryError", "java.lang.StackOverflowError"):
+        resource = [{"crash_class": kind}]
+        assert triage.finding_priority({}, critical) < triage.finding_priority({}, resource)
+        assert triage.finding_priority({}, resource) < triage.finding_priority({}, ordinary)
+        assert triage.finding_priority({"upstream_status": "known_issue"}, resource) > triage.finding_priority({}, ordinary)
+        assert triage.finding_priority({"feedback_pending": True}, ordinary) < triage.finding_priority({}, resource)
+
+
 def test_previous_triage_work_is_finding_specific_and_stays_inside_its_workspace(tmp_path):
     from fbv3.sandbox.workspace import Workspace
     root = tmp_path / "run"

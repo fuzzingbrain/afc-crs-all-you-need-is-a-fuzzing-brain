@@ -953,10 +953,15 @@ def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int]:
         impact = 0
     elif _jvm_security_signal(crashes):
         impact = 1
-    elif classes & {"stack-overflow", "timeout", "oom", "out-of-memory", "slow-unit"}:
-        impact = 3
-    else:
+    elif classes & {"java.lang.OutOfMemoryError", "java.lang.StackOverflowError"}:
+        # JVM resource exhaustion can terminate useful work even when ordinary
+        # managed exceptions are contained. This schedules independent review;
+        # it does not establish a production denial of service.
         impact = 2
+    elif classes & {"stack-overflow", "timeout", "oom", "out-of-memory", "slow-unit"}:
+        impact = 4
+    else:
+        impact = 3
     return tier, impact, progress
 
 

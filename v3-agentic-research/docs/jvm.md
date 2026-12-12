@@ -632,7 +632,8 @@ a model login; `--workers N` bounds concurrent replay containers.
 Unexpected exceptions, security-sanitizer findings, and explicit properties can
 produce candidates. A Java exception alone is never a reportable vulnerability.
 Within the same review state, bound output-property failures and high/critical
-Jazzer security signals precede ordinary unchecked exceptions. The
+Jazzer security signals come first, followed by JVM heap/stack exhaustion and
+then ordinary unchecked exceptions. The
 [real queue replay](data/jvm-triage-priority-20261212.json) records this ordering;
 the production, security and upstream checks still decide reportability.
 For a Jazzer path-traversal finding, `production_oracle` can verify an actual
