@@ -70,6 +70,47 @@ def test_branch_inventory_accepts_canonical_and_reformatted_saved_json(tmp_path)
         ledger.verify_branch_inventory(coverage)
 
 
+def test_branch_record_cache_rechecks_inventory_and_is_bounded(tmp_path, monkeypatch):
+    from fbv3.jvm import guidance
+    from fbv3.jvm.branch_details import inventory_bytes
+    rows = [{"id": "a" * 64, "line": 7, "file": "Parser.java"},
+            {"id": "b" * 64, "line": 8, "file": "Parser.java"}]
+    raw = inventory_bytes(rows)
+    identity = hashlib.sha256(raw).hexdigest()
+    ledger = guidance.Ledger.__new__(guidance.Ledger)
+    ledger.root, ledger._branch_edge_cache = tmp_path, None
+    path = tmp_path / "branches" / (identity + ".json")
+    path.parent.mkdir()
+    path.write_bytes(raw)
+    coverage = {"bytecode_branches": {"inventory_sha256": identity}}
+    original, calls = ledger.branch_inventory, []
+    def inventory(value):
+        calls.append(True)
+        return original(value)
+    monkeypatch.setattr(ledger, "branch_inventory", inventory)
+    result = ledger._branch_record(coverage, rows[0]["id"])
+    result["line"] = 99
+    assert ledger._branch_record(coverage, rows[0]["id"]) == rows[0] and len(calls) == 1
+    assert ledger._branch_record(coverage, rows[1]["id"]) == rows[1] and len(calls) == 2
+    path.write_text(json.dumps(rows, indent=2))
+    assert ledger._branch_record(coverage, rows[1]["id"]) == rows[1] and len(calls) == 3
+    path.write_text(json.dumps([{**rows[0], "line": 9}, rows[1]]))
+    with pytest.raises(ValueError, match="inventory changed"):
+        ledger._branch_record(coverage, rows[1]["id"])
+    path.write_bytes(raw)
+    ledger._branch_edge_cache = None
+    monkeypatch.setattr(guidance, "MAX_CACHED_EDGE_BYTES", 1)
+    assert ledger._branch_record(coverage, rows[0]["id"]) == rows[0]
+    assert ledger._branch_edge_cache is None
+    def changing_inventory(value):
+        result = original(value)
+        path.write_text(json.dumps(rows, indent=2))
+        return result
+    monkeypatch.setattr(ledger, "branch_inventory", changing_inventory)
+    with pytest.raises(ValueError, match="changed during lookup"):
+        ledger._branch_record(coverage, rows[0]["id"])
+
+
 def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_window(tmp_path):
     encode = lambda value: base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")
@@ -142,7 +183,7 @@ def test_condition_transitions_use_the_original_source_association_and_stable_ed
     ledger = Ledger.__new__(Ledger)
     ledger.get = lambda table, seed: {"coverage": {"name": seed,
         "bytecode_branches": {"covered_ids": [edge["id"]] if seed == "child" else []}}}
-    ledger.branch_inventory = lambda coverage: [rows[coverage["name"]]]
+    ledger._branch_record = lambda coverage, edge_id: rows[coverage["name"]]
     context = {"seed_sha256": "old", "location": {"file": "A.kt", "line": 11},
         "branch_goal": {"kind": "jvm_bytecode", "edge_id": edge["id"]}}
     assert condition_observation(ledger, context, "child")["transition"]

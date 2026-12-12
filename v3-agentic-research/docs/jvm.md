@@ -220,7 +220,10 @@ must be published. The [Netty cache control](data/jvm-branch-cache-20261212.json
 reduces repeated-read median time from 1.21 to 0.107 seconds while retaining
 changed-evidence rejection. Seed verification hashes the canonical inventory
 without expanding its JSON; the same control reduces that separate check from
-0.203 to 0.015 seconds. Queries needing individual edges still decode it.
+0.203 to 0.015 seconds. Repeated checks of one target edge retain only that
+record, with a 64 KiB limit, and rehash the inventory on every lookup. The same
+control measures 0.207 seconds for a full lookup versus 0.016 seconds for the
+checked cached record.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
 Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or

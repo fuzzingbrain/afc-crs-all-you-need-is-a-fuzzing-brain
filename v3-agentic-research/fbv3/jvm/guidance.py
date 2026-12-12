@@ -20,6 +20,7 @@ from fbv3.tools.container.mutator_runner import validate_code
 
 MAX_CACHED_COVERAGE_BYTES = 16 * 1024 * 1024
 MAX_CACHED_BRANCH_BYTES = 16 * 1024 * 1024
+MAX_CACHED_EDGE_BYTES = 64 * 1024
 
 
 def key(value):
@@ -55,6 +56,7 @@ class Ledger:
         self.path = self.root / "evidence.sqlite3"
         self._coverage_cache = None
         self._branch_cache = None
+        self._branch_edge_cache = None
 
     @cached_property
     def sources(self):
@@ -296,10 +298,27 @@ class Ledger:
                 or not re.fullmatch(r"[0-9a-f]{64}", str(goal.get("edge_id", "")))):
             raise ValueError("JVM branch_goal must copy a measured jvm_bytecode edge_id")
         coverage = self.get("seeds", seed_sha256)["coverage"]
-        row = next((row for row in self.branch_inventory(coverage) if row["id"] == goal["edge_id"]), None)
+        row = self._branch_record(coverage, goal["edge_id"])
         if row is None:
             raise ValueError("JVM branch_goal does not identify a measured edge")
         return {"goal": goal, "record": row, "taken": row["id"] in coverage["bytecode_branches"]["covered_ids"]}
+
+    def _branch_record(self, coverage, edge_id):
+        """Keep one checked edge, without retaining a complete large inventory."""
+        identity = coverage.get("bytecode_branches", {}).get("inventory_sha256", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", identity):
+            raise ValueError("input has no verified JVM bytecode edge inventory")
+        path = self.root / "branches" / (identity + ".json")
+        cache_key = (identity, edge_id, digest(path))
+        cached = self._branch_edge_cache
+        if cached and cached[0] == cache_key:
+            return json.loads(cached[1])
+        row = next((row for row in self.branch_inventory(coverage) if row["id"] == edge_id), None)
+        if digest(path) != cache_key[-1]:
+            raise ValueError("saved JVM branch inventory changed during lookup")
+        raw = json.dumps(row, separators=(",", ":")).encode()
+        self._branch_edge_cache = (cache_key, raw) if len(raw) <= MAX_CACHED_EDGE_BYTES else None
+        return row
 
     def branch_observation(self, seed_sha256, selected, goal):
         observation = self.branch_edge(seed_sha256, goal)
