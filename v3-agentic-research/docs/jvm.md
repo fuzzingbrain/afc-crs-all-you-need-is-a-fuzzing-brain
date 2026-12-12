@@ -697,6 +697,12 @@ when time remains. Three consecutive incomplete finder sessions stop the queue;
 an accepted assessment resets that limit. Cancellation, provider refusal, and
 other nonrecoverable session failures still stop immediately. The report keeps
 the missing method incomplete instead of claiming it was analysed.
+JVM assessments distinguish remaining assigned-method work from optional wider
+follow-ups. A complete submission requires an empty `remaining`; an incomplete
+one must explain the work still needed. The
+[real Netty submission replay](data/jvm-assessment-submission-20261212.json)
+preserves all 15 accepted assessments, gives precise feedback for seven
+completion conflicts, and continues to reject seven invalid source citations.
 Recovery also checks finder outputs that reached disk before an interrupted
 orchestrator could update its analysis checkpoint. The
 [actual power-interrupted Netty control](data/jvm-assessment-recovery-20261212.json)

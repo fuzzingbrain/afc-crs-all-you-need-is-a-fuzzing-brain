@@ -1,0 +1,313 @@
+{
+  "format": "fbv3-jvm-assessment-submission-control-v1",
+  "code_revision": "aaa87ad",
+  "wheel_sha256": "ef99c9db17e93b8723490b019e62e4b2f954e0da715710104843ad983e3f0862",
+  "classification": "replay of actual finder submissions against unchanged source; no new discovery claim",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-assessment-submission-v2/test_real_netty_finder_submiss0/control.json",
+    "sha256": "952c312ba740620f4e2786cb361e3250903c6a0d98afc6f00c4ee260b4823ea5"
+  },
+  "control": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "submissions": [
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "3252d360765f4ccaab476ba6f6611aa1",
+        "timestamp": "2026-12-12T14:15:59Z",
+        "arguments_sha256": "6d59622c5d426114092f351d752e9272aa0cae4cd88d7ff2c451dc61155c6ef8",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "9df4fbad4ba24def940af4570a824e24",
+        "timestamp": "2026-12-12T14:20:10Z",
+        "arguments_sha256": "f91afac475e2d922064998f1dbe08d425bd00148a37c7dbb13c2ed10e7e0bd0c",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "9df4fbad4ba24def940af4570a824e24",
+        "timestamp": "2026-12-12T14:20:18Z",
+        "arguments_sha256": "6f3b3d6ba055105bd29ade74157e3edee0d895984b7b29c53526373787652159",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "9df4fbad4ba24def940af4570a824e24",
+        "timestamp": "2026-12-12T14:20:23Z",
+        "arguments_sha256": "1a20ff60db2c0556b4f404d80e18a34e17ae4ea5c5547f96c87fa432a4da91f7",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:367-540; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:367-540; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "9df4fbad4ba24def940af4570a824e24",
+        "timestamp": "2026-12-12T14:20:29Z",
+        "arguments_sha256": "773f659914c9d04dd0e14b9cd8ca7dcf775849f91f3f85a3d591079368db78d4",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "ad8239ca27bb44d3a3133cef0edef14c",
+        "timestamp": "2026-12-12T14:17:04Z",
+        "arguments_sha256": "eaf735c58a64fbe7bfe09c3fa5ee18fcc6a3a59356c191e58c703332c9dbf8c0",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "d4d2cdc2b31c4c94952224d9b2b364eb",
+        "timestamp": "2026-12-12T14:21:00Z",
+        "arguments_sha256": "6d36037e6d50058e9df6338657209e9b59a8d58918e0a771acf2599fda7fc2d6",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "d4d2cdc2b31c4c94952224d9b2b364eb",
+        "timestamp": "2026-12-12T14:21:04Z",
+        "arguments_sha256": "99689483bb0c2315b164e19a34c100ebe0a64e561240b53f7a3f9cc2f63856ab",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "d4d2cdc2b31c4c94952224d9b2b364eb",
+        "timestamp": "2026-12-12T14:21:10Z",
+        "arguments_sha256": "e3ff4eb7dc6126a467eab82b17f52c4999053ec152b521538b21bbc4afe5ffb3",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-320; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-320; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "d4d2cdc2b31c4c94952224d9b2b364eb",
+        "timestamp": "2026-12-12T14:21:13Z",
+        "arguments_sha256": "e16ee1c9d4d0a03d1c5077b0e9c520322a3744d6f96b0250e470bc31e7e99906",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "f4b8b4ead1174bf3b94db96be73dc6d3",
+        "timestamp": "2026-12-12T14:18:30Z",
+        "arguments_sha256": "2c5bdb40e33823e62cb5e95f7221aab18a74d96e84e97da422f93ab7bff98b1c",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "f4b8b4ead1174bf3b94db96be73dc6d3",
+        "timestamp": "2026-12-12T14:18:35Z",
+        "arguments_sha256": "c54bb2f340b37564699c970da3055b582a791a8f0b3f43d8871f21a91370e6dd",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-d07b87f",
+        "session_id": "f4b8b4ead1174bf3b94db96be73dc6d3",
+        "timestamp": "2026-12-12T14:18:38Z",
+        "arguments_sha256": "9fdc95f179f35da483700aef55504a13450a876938287715f2da2ba92e1c11fa",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "0ae3b2bfc9e34aef99820e895ef43aad",
+        "timestamp": "2026-12-12T14:37:58Z",
+        "arguments_sha256": "c74a7ba59d1274498ff567fe087c8fb68ce404dd89086d8aeea1ca792e9ca98b",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:365-570; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:365-570; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "0ae3b2bfc9e34aef99820e895ef43aad",
+        "timestamp": "2026-12-12T14:38:04Z",
+        "arguments_sha256": "d41c6dd245360211b0e7e739fa42a6b0bbdff900f045d4c8bad3062535f8abb5",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:466-570; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:466-570; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "0ae3b2bfc9e34aef99820e895ef43aad",
+        "timestamp": "2026-12-12T14:38:11Z",
+        "arguments_sha256": "0e04eddaf507acd98f7d1ad6131cc642125c92d12bdacc7a0313589f18b1709a",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "4a38320f5be8420aa9ca63a9b7557ffd",
+        "timestamp": "2026-12-12T14:36:43Z",
+        "arguments_sha256": "26b6920ea19de2985268f1ea7495e00b9ba2824db10d99c0d71d904b267012f8",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "54a3d9bfc07b49c781d472b7bfe24262",
+        "timestamp": "2026-12-12T14:38:50Z",
+        "arguments_sha256": "243ce617c9c2e7b0aba44970cc7fc85380da4fdfb80927b043d669c9dafe1ab6",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-324; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-324; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "54a3d9bfc07b49c781d472b7bfe24262",
+        "timestamp": "2026-12-12T14:38:56Z",
+        "arguments_sha256": "486e1539921ab08ed082875d658e630fc840ca62e141cbae992569aeaf647be2",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "ac351f8e4294417d81e532478870799b",
+        "timestamp": "2026-12-12T14:32:58Z",
+        "arguments_sha256": "95bd25267c2b8e5157877cc99f2481f47c947f22879b837e3519dc5d98558a28",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-798ec74",
+        "session_id": "e1b51d10937d474f827e176754c47869",
+        "timestamp": "2026-12-12T14:34:06Z",
+        "arguments_sha256": "41b990c17b91e1555365cf8c63c849f9f4ba9d41ae20f20b04631cc910d8bf9a",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "a372a33ddeef4a2ab1235e60919daf48",
+        "timestamp": "2026-12-12T14:54:24Z",
+        "arguments_sha256": "6df0adf361f19416e689439db42a374b47a8c79327d3890a2770e75a2089d734",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "adbcc74b14204db294fb9e3341725e4d",
+        "timestamp": "2026-12-12T14:59:20Z",
+        "arguments_sha256": "07f12b9036476ac9843794b57e13963b2a5b78c31ef9cb9ca4f0fefe709bbe4c",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:368-567; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:368-567; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "adbcc74b14204db294fb9e3341725e4d",
+        "timestamp": "2026-12-12T14:59:29Z",
+        "arguments_sha256": "f46f41b67febd8c590464341156c45bea2f18ca1131fa128bb4d92e231113fc0",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "b50ee3cd8ad341ea988be7f5f7b5c67d",
+        "timestamp": "2026-12-12T14:57:49Z",
+        "arguments_sha256": "cd8b0957613f5d7dbce66e9b6d0ff0387bbde778de3f22d87f90228c3c6c2e26",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "d79db53a058243bfa1156f6518f6504c",
+        "timestamp": "2026-12-12T14:56:04Z",
+        "arguments_sha256": "58c489cfe08b4a85574f9f9fca18d463abd87751c6954d9fdd3e02261826a91f",
+        "previous_ok": false,
+        "previous_error": "assessment needs evidence, citations, and an honest completion status",
+        "current_ok": false,
+        "current_error": "remaining must be \"\" for complete; use incomplete if assigned-method work remains, or put optional follow-up observations in evidence"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "d79db53a058243bfa1156f6518f6504c",
+        "timestamp": "2026-12-12T14:56:10Z",
+        "arguments_sha256": "5a905d4d8351cc64d9d19653fd62568728af02aca2f6e3285cc4b80bdfe8077b",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "daafa7e5beeb46daba135ee798a277fa",
+        "timestamp": "2026-12-12T15:00:39Z",
+        "arguments_sha256": "8fc9fd32d09bd72bd6e659c1741a5f5a9293a8e401b56c1e2032021cfc3346bb",
+        "previous_ok": false,
+        "previous_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-324; split it into ranges of at most 101 lines",
+        "current_ok": false,
+        "current_error": "citation has an invalid range: netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:206-324; split it into ranges of at most 101 lines"
+      },
+      {
+        "run": "jvm-netty-http-power-resume-3704112",
+        "session_id": "daafa7e5beeb46daba135ee798a277fa",
+        "timestamp": "2026-12-12T15:00:47Z",
+        "arguments_sha256": "90919e0b8bd3f28a83b4573923754c92605ab9ef205eb932a907347edaa026cb",
+        "previous_ok": true,
+        "previous_error": "",
+        "current_ok": true,
+        "current_error": ""
+      }
+    ],
+    "accepted_preserved": 15,
+    "completion_conflicts_explained": 7,
+    "other_invalid_citations_rejected": 7
+  },
+  "validation": {
+    "focused_tests_passed": 34,
+    "installed_retained_trace_test_passed": 1
+  },
+  "limitation": "The replay establishes precise rejection feedback and preserves all previously accepted submissions. It does not establish a measured reduction in new model retries."
+}
