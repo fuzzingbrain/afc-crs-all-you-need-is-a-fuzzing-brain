@@ -236,6 +236,10 @@ overread. Its separate Java exception remains recorded for review.
 
 A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
 It retains the complete workflow and its review/coverage requirements.
+Failed builds retain bounded dependency-class inventories. The integrator can
+use `inspect_jvm_build_class` to resolve exact methods from that build's real
+JARs. [Petclinic and JDK controls](data/jvm-build-symbols-20261212.json) verify
+the retained compiler evidence and portable inspection results.
 With context guidance enabled, `query_call_graph` reads exact compiled method
 descriptors, source lines, lambda handles and virtual-dispatch candidates.
 The graph is bound to the retained runtime; dynamic reachability still requires
@@ -310,6 +314,10 @@ The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
 eight real library versions and repeats the Commons Text defect/fix replay.
 The [compiled-type control](data/jvm-resolved-exceptions-20261212.json) also checks
 package-name collisions and named Java module continuation.
+Catch-and-rethrow adapters are accepted when javac proves every normal path
+propagates the caught failure or its actual cause. The
+[reflection and Spring control](data/jvm-exception-flow-20261212.json) preserves
+a real Lucene failure and builds Petclinic against its actual Spring/H2 dependencies.
 Crash replay prioritizes saved Jazzer security signals and reserves time for
 reviewing stable findings. Unfinished inputs stay pending and can be processed
 with `fbv3 collect-crashes RUN --budget 20`.
@@ -318,6 +326,11 @@ exceptions need the verifier's exact `poc_signature`; unrelated cast or argument
 errors remain crash evidence and do not complete the hypothesis.
 The [replay control](data/jvm-replay-budget-20261212.json) retains both the
 interrupted batch and its successful continuation.
+The [Lucene blind scan](data/qwen-lucene-constructor-v4-20261212.json) retained
+three stable crash groups at the review deadline. Its independently discovered
+array-bounds input reduces to `#{2}` and reproduces in ordinary Java across
+[six released versions](data/jvm-lucene-arraybounds-20261212.json). Security
+impact remains a separate review gate.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
 identify the actual project call site. Saved runtimes retain their signature
 version for replay and continuation.
