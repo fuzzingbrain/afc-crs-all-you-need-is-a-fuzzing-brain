@@ -1,0 +1,221 @@
+{
+  "format": "fbv3-public-forge-control-v1",
+  "evaluation": "Unchanged SnakeYAML Maven advisory binding and immutable Bitbucket references; anonymous public GitLab project searches, fixed commit and merged-request comparisons. Incomplete issue services remain pending.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b642f5642529e812a663aa0d5828b2cdb315687c841eba86cfddf21492d122dc",
+    "code_revision": "5410abab8b96eeb043f4119561facbcaadc1714c",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "snakeyaml": {
+    "repository": "https://bitbucket.org/snakeyaml/snakeyaml",
+    "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+    "advisory": {
+      "ghsa_id": "GHSA-mjmj-j48q-9wg2",
+      "cve_id": "CVE-2022-1471",
+      "severity": "high",
+      "source_code_location": "https://bitbucket.org/snakeyaml/snakeyaml",
+      "references": [
+        "https://github.com/google/security-research/security/advisories/GHSA-mjmj-j48q-9wg2",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-1471",
+        "https://bitbucket.org/snakeyaml/snakeyaml/issues/561/cve-2022-1471-vulnerability-in#comment-64581479",
+        "https://bitbucket.org/snakeyaml/snakeyaml/issues/561/cve-2022-1471-vulnerability-in#comment-64634374",
+        "https://bitbucket.org/snakeyaml/snakeyaml/wiki/CVE-2022-1471",
+        "https://github.com/mbechler/marshalsec",
+        "https://www.github.com/mbechler/marshalsec/blob/master/marshalsec.pdf?raw=true",
+        "https://bitbucket.org/snakeyaml/snakeyaml/commits/5014df1a36f50aca54405bb8433bc99a8847f758",
+        "https://bitbucket.org/snakeyaml/snakeyaml/commits/acc44099f5f4af26ff86b4e4e4cc1c874e2dc5c4",
+        "https://bitbucket.org/snakeyaml/snakeyaml/issues/561/cve-2022-1471-vulnerability-in#comment-64876314",
+        "https://groups.google.com/g/kubernetes-security-announce/c/mwrakFaEdnc",
+        "http://packetstormsecurity.com/files/175095/PyTorch-Model-Server-Registration-Deserialization-Remote-Code-Execution.html",
+        "http://www.openwall.com/lists/oss-security/2023/11/19/1",
+        "https://security.netapp.com/advisory/ntap-20230818-0015",
+        "https://security.netapp.com/advisory/ntap-20240621-0006",
+        "https://snyk.io/blog/unsafe-deserialization-snakeyaml-java-cve-2022-1471",
+        "https://confluence.atlassian.com/security/cve-2022-1471-snakeyaml-library-rce-vulnerability-in-multiple-products-1296171009.html",
+        "https://infosecwriteups.com/%EF%B8%8F-inside-the-160-comment-fight-to-fix-snakeyamls-rce-default-1a20c5ca4d4c",
+        "https://github.com/advisories/GHSA-mjmj-j48q-9wg2"
+      ],
+      "vulnerabilities": [
+        {
+          "package": {
+            "ecosystem": "maven",
+            "name": "org.yaml:snakeyaml"
+          },
+          "vulnerable_version_range": "<= 1.33",
+          "first_patched_version": "2.0",
+          "vulnerable_functions": []
+        }
+      ],
+      "response_sha256": "2c6bd6bfa274e6a27331c7af16e2887f0260c9f63f6b97486f1bc01de9c57ba6"
+    },
+    "advisory_complete": true,
+    "issue_lookup_completed": false,
+    "issue_lookup_error": "The selected upstream repository's issue and pull-request service cannot be searched by a supported public API. Use its actual upstream repository in the Security Proxy, or explicitly disable triage.upstream_lookup after checking upstream reports manually.",
+    "referenced_commits": [
+      {
+        "sha": "5014df1a36f50aca54405bb8433bc99a8847f758",
+        "files_retained": 1,
+        "files_truncated": false,
+        "files": [
+          {
+            "filename": "src/test/java/org/yaml/snakeyaml/constructor/SafeConstructorTest.java",
+            "patch_sha256": "95698d041c7530284b9e10996fb1b049a70fdc5485136a5754e8928cf77e6853"
+          }
+        ]
+      },
+      {
+        "sha": "acc44099f5f4af26ff86b4e4e4cc1c874e2dc5c4",
+        "files_retained": 1,
+        "files_truncated": false,
+        "files": [
+          {
+            "filename": "src/test/java/org/yaml/snakeyaml/constructor/SafeConstructorTest.java",
+            "patch_sha256": "0b958f27a52529be2d1467cc86ea5a2499cc9dcb00d8a8a1a28a9db0ea268c88"
+          }
+        ]
+      }
+    ],
+    "limitation": "Referenced advisory commits are retained as evidence; their presence alone does not establish a complete production fix."
+  },
+  "gitlab": {
+    "repository": "https://gitlab.com/fdroid/fdroidclient",
+    "commit": {
+      "sha": "bad280d9b8ae5fabfc20ff9631bc47a25b309bf7",
+      "files_retained": 18,
+      "files_truncated": false,
+      "available_patches": 18
+    },
+    "paired_search": {
+      "completed": true,
+      "queries": [
+        "repo:https://gitlab.com/fdroid/fdroidclient is:issue \"Fbv3ExactRegressionNoSuchFunction\"",
+        "repo:https://gitlab.com/fdroid/fdroidclient is:pr \"Fbv3ExactRegressionNoSuchFunction\""
+      ],
+      "forge_lookup": {
+        "format": "fbv3-gitlab-upstream-v1",
+        "project_id": 36189,
+        "project_url": "https://gitlab.com/fdroid/fdroidclient",
+        "query_receipts": [
+          {
+            "query": "repo:https://gitlab.com/fdroid/fdroidclient is:issue \"Fbv3ExactRegressionNoSuchFunction\"",
+            "kind": "issue",
+            "term": "Fbv3ExactRegressionNoSuchFunction",
+            "endpoint": "https://gitlab.com/api/v4/projects/36189/issues?search=Fbv3ExactRegressionNoSuchFunction&scope=all&state=all&in=title%2Cdescription&per_page=100",
+            "result_count": 0,
+            "response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "result_urls": []
+          },
+          {
+            "query": "repo:https://gitlab.com/fdroid/fdroidclient is:pr \"Fbv3ExactRegressionNoSuchFunction\"",
+            "kind": "pr",
+            "term": "Fbv3ExactRegressionNoSuchFunction",
+            "endpoint": "https://gitlab.com/api/v4/projects/36189/merge_requests?search=Fbv3ExactRegressionNoSuchFunction&scope=all&state=all&in=title%2Cdescription&per_page=100",
+            "result_count": 0,
+            "response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "result_urls": []
+          }
+        ],
+        "candidate_receipts": [],
+        "complete": true,
+        "content_sha256": "5173206d7d7b9d4caa5a760de5d8c9b6b059ebdf905d5111574b6bd1d9d303a4"
+      }
+    },
+    "merge_request": {
+      "url": "https://gitlab.com/fdroid/fdroidclient/-/merge_requests/1828",
+      "base_sha": "4bce35bc035a6859a82bdc9e9eea14b88d62452d",
+      "head_sha": "eb6da2bb84295c4dfdeeefeb82d60aedd8f472f2",
+      "start_sha": "4bce35bc035a6859a82bdc9e9eea14b88d62452d",
+      "comparison_source": "gitlab_repository_compare",
+      "comparison_url": "https://gitlab.com/api/v4/projects/36189/repository/compare?from=4bce35bc035a6859a82bdc9e9eea14b88d62452d&to=eb6da2bb84295c4dfdeeefeb82d60aedd8f472f2&straight=true",
+      "comparison_sha256": "28ee71da698651b1e496ce7bd341cdd218cd56e8646576e55adee18805cb2672",
+      "merged": true,
+      "merge_commit_sha": "b94291bafc832897c8029c885c3c3975d3a3ebfe",
+      "changed_files": 3,
+      "comparison_files": 3,
+      "files_retained": 3,
+      "files_truncated": false,
+      "patches_truncated": false,
+      "content_sha256": "f7df75c8260ce55068e18c2d3fe1856f1f0918eef84adce9ea7cd83dd32998eb"
+    },
+    "merge_request_files": [
+      {
+        "filename": "CHANGELOG.md",
+        "patch_sha256": "c111ee8e446f1a8de2ef00ed278249ca33e46b2ec2766360578c05ce20088d57",
+        "patch_available": true
+      },
+      {
+        "filename": "app/build.gradle.kts",
+        "patch_sha256": "d1a861bac0fcb2bf36b427d59ca976235f23be442bd1f95323a09db62f43af74",
+        "patch_available": true
+      },
+      {
+        "filename": "app/src/main/assets/most_downloaded_apps.json",
+        "patch_sha256": "03a32e7c31c69f88bd4c1140269a0410649d2a1b5c0cee0f001f035cd3ebe9b3",
+        "patch_available": true
+      }
+    ]
+  },
+  "validation": {
+    "ordinary": "1924 passed, 31 skipped, 115 deselected in 204.97s",
+    "ordinary_log": {
+      "path": "runs/jvm-controls/forge-lookup-5410aba-ordinary.log",
+      "sha256": "4d8ada41889555ae3d83fee1278218e033bb093b2cb106fc9a20db398e7c4a78"
+    },
+    "real": "26 passed in 3.57s",
+    "real_log": {
+      "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2.log",
+      "sha256": "80fe6595055aba22dcbc3f82c72eca873e34bb2b0e94027e140d8ad1ed0c7770"
+    },
+    "prior_missing_source_environment_failure": {
+      "path": "runs/jvm-controls/forge-lookup-5410aba-real.log",
+      "sha256": "c0ddfcba677ccb1d29c5b5cd622ecafb3e210486d164c797ad42b3a26574e1e1"
+    },
+    "prior_diagnostic_wording_failure": {
+      "path": "runs/jvm-controls/forge-advisories-ce340a9-ordinary.log",
+      "sha256": "65ceb02fa6b26b203b68203a6fcc6fe0d0773fc05809a6fcd2babebd5c81d949"
+    },
+    "results": [
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_fdroid_immuta0/result.json",
+        "sha256": "d23ea84e109bb364d9f3940d195df38ec4c3b74a8edd155e7e2852877b0c1910"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_fdroid_immutacurrent/result.json",
+        "sha256": "d23ea84e109bb364d9f3940d195df38ec4c3b74a8edd155e7e2852877b0c1910"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_merged_reques0/result.json",
+        "sha256": "705e23874be6dfe9a8711bebe7b5ff47fee4d7f46756e0ab6373aaaf6224ee65"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_merged_requescurrent/result.json",
+        "sha256": "705e23874be6dfe9a8711bebe7b5ff47fee4d7f46756e0ab6373aaaf6224ee65"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_public_projec0/result.json",
+        "sha256": "dff5f1fba0c536492a7832dcd961bb16521edd374e6a58fae0e3b53ad4e8b7c6"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_gitlab_public_projeccurrent/result.json",
+        "sha256": "dff5f1fba0c536492a7832dcd961bb16521edd374e6a58fae0e3b53ad4e8b7c6"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_snakeyaml_advisory_m0/result.json",
+        "sha256": "cf92941caeab1b573ffba2dc8c8e30bab02fcb1856126b2fc00ec8df9139b58f"
+      },
+      {
+        "path": "runs/jvm-controls/forge-lookup-5410aba-real-v2/test_real_snakeyaml_advisory_mcurrent/result.json",
+        "sha256": "cf92941caeab1b573ffba2dc8c8e30bab02fcb1856126b2fc00ec8df9139b58f"
+      }
+    ]
+  }
+}
