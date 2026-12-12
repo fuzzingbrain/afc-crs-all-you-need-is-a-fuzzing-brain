@@ -1,0 +1,42 @@
+{
+  "format": "fbv3-jvm-evidence-decoding-control-v1",
+  "evaluation": "Read the same five original Netty witnesses through both implementations; retain every existing cryptographic and independent measurement check.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "c1c86df8730908cf16cb6a664c81b2f12392dcd80543da891bea60aa308cf583",
+    "code_revision": "ce4e7c3546cbdc1e53d5e1ce27156ce7779bf921",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "baseline": {
+    "revision": "d07b87fff250c93ce861866015e2cb14a0a6995d",
+    "package_sha256": "dc73ea4ecb932f75dab24ab2437a7b5704205a1b2f57ab0318b1b2c1344ff103"
+  },
+  "source_run": "runs/jvm-netty-http-qwen-f4dd3ec",
+  "verified_reads": 5,
+  "result_sha256": "6e05b5585afce2ad217ebcdda250d07a8101c086731f023322f4531790762437",
+  "result_bytes": 3046411,
+  "before_seconds": 3.0432900710000013,
+  "after_seconds": 2.8450662479999664,
+  "artifacts": {
+    "before": {
+      "path": "runs/jvm-controls/netty-ledger-read-d07b87f.txt",
+      "sha256": "912ccc7c7a53b127ffb67364f60665d6a2d44d4e759ffe43ed2092184df6c11e"
+    },
+    "after": {
+      "path": "runs/jvm-controls/netty-ledger-read-ce4e7c3.txt",
+      "sha256": "0c61f6b205b4029f175113d629150a1668a765c91169f0e5670bfc32d3d9ee02"
+    }
+  },
+  "validation": {
+    "related_regressions": "120 passed, 1 deselected in 3.91s"
+  },
+  "method": "cProfile over unchanged retained witnesses; a small local decoding measurement, not an end-to-end scan benchmark."
+}

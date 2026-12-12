@@ -152,6 +152,10 @@ The [Jackson measurement](data/jvm-probe-efficiency-20261212.json) records the
 combined analyzer's equivalent evidence, timings, and retained sizes.
 The [sparse-ledger control](data/jvm-sparse-coverage-20261212.json) retains the
 same 1,854 covered features in 163 KB instead of 2.11 MB per input.
+The [Netty evidence-decoding control](data/jvm-evidence-decoding-20261212.json)
+reduces redundant counter conversion and branch-inventory construction. Five
+unchanged witness reads retain the same complete result hash; their local
+profile time falls from 3.04 to 2.85 seconds.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
