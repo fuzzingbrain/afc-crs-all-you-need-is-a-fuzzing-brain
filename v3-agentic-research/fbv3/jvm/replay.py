@@ -12,7 +12,7 @@ from pathlib import Path
 from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.replay_status import failure_reason
-from fbv3.jvm.evidence import FAULT_V1, digest, fault, fault_format, save
+from fbv3.jvm.evidence import FAULT_V1, digest, fault, fault_format, save, unclassified_exception
 from fbv3.jvm.resource_verdict import resource_verdict
 
 KINDS = ("crash", "timeout", "oom", "leak", "slow")
@@ -38,7 +38,10 @@ def observation(row, campaign, target_class, format):
         finding = fault(output, target_class, format=format)
         if not finding and failure_reason(output, row["exit_code"]):
             return None
-        return finding, resource_verdict(output) if row["exit_code"] and not finding else ""
+        unknown = unclassified_exception(output, row["exit_code"]) if not finding else None
+        if "unclassified_exception" in row and row["unclassified_exception"] != unknown:
+            return None
+        return finding, resource_verdict(output) if row["exit_code"] and not finding else "", unknown
     except (OSError, KeyError, TypeError, AttributeError):
         return None
 
@@ -54,26 +57,29 @@ def unused_log(campaign, sha, index):
 
 
 def complete(item, campaign, attempts, target_class="", format=FAULT_V1):
-    if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced", "resource_limit")
+    if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced", "resource_limit", "unclassified_fault")
             or not isinstance(item.get("replays"), list) or len(item["replays"]) != attempts):
         return False
     try:
-        observed, resources, paths = [], [], set()
+        observed, resources, unknowns, paths = [], [], [], set()
         for row in item["replays"]:
             saved = observation(row, campaign, target_class, format)
             if saved is None or row["path"] in paths:
                 return False
             paths.add(row["path"])
-            finding, resource = saved
+            finding, resource, unknown = saved
             observed.append(finding)
             resources.append(resource)
+            if unknown:
+                unknowns.append(unknown)
         stable = bool(observed[0]) and all(f and f["signature"] == observed[0]["signature"] for f in observed)
         resource = resources[0] if resources[0] and all(r == resources[0] for r in resources) else ""
-        expected_status = "needs_review" if stable else "resource_limit" if resource else "not_reproduced"
-        if "resource_verdict" not in item and item.get("status") == "not_reproduced":
+        expected_status = "needs_review" if stable else "resource_limit" if resource else "unclassified_fault" if unknowns else "not_reproduced"
+        if not unknowns and "resource_verdict" not in item and item.get("status") == "not_reproduced":
             expected_status = "not_reproduced"  # Older reports retained a completed negative replay.
         return (item.get("stable_replay") is stable and item.get("fault") == observed[0]
                 and item["status"] == expected_status
+                and item.get("unclassified_exceptions", []) == unknowns
                 and ("resource_verdict" not in item or item["resource_verdict"] == resource))
     except (OSError, KeyError, TypeError, AttributeError):
         return False
@@ -160,7 +166,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
         item = {"input": str(art.relative_to(root)), "input_sha256": sha, "stable_replay": False,
             "replays": [], "fault": None, "status": "pending_replay", "reportable": False,
             "blockers": ["independent production reproduction", "security impact", "upstream status"]}
-        faults, resources, paths = [], [], set()
+        faults, resources, unknowns, paths = [], [], [], set()
         previous = saved.get(sha, {}).get("replays", []) if not retry_all else []
         if isinstance(previous, list):
             for row in previous[:attempts]:
@@ -168,9 +174,11 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
                 if seen is None or row["path"] in paths:
                     break
                 paths.add(row["path"])
-                item["replays"].append(dict(row))
+                item["replays"].append({**row, **({"unclassified_exception": seen[2]} if seen[2] else {})})
                 faults.append(seen[0])
                 resources.append(seen[1])
+                if seen[2]:
+                    unknowns.append(seen[2])
         for index in range(len(faults), attempts):
             if not available():
                 break
@@ -184,6 +192,10 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             finding = fault(output, recipe["target_class"], format=format)
             row = {"path": name, "sha256": digest(campaign / name), "exit_code": result.returncode}
             incomplete = failure_reason(output, result.returncode) if not finding else ""
+            unknown = unclassified_exception(output, result.returncode) if not finding else None
+            if unknown:
+                row["unclassified_exception"] = unknown
+                unknowns.append(unknown)
             if incomplete:
                 row["incomplete_reason"] = incomplete
             item["replays"].append(row)
@@ -192,6 +204,8 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             if incomplete:
                 break
         item["fault"] = faults[0] if faults else None
+        if unknowns:
+            item["unclassified_exceptions"] = unknowns
         if digest(art) != sha:
             raise ConfigError("JVM replay input changed during execution: " + art.name)
         if len(faults) == attempts and not any(row.get("incomplete_reason") for row in item["replays"]):
@@ -199,7 +213,8 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             resource = resources[0] if resources[0] and all(r == resources[0] for r in resources) else ""
             if resource:
                 item["resource_verdict"] = resource
-            item["status"] = "needs_review" if item["stable_replay"] else "resource_limit" if resource else "not_reproduced"
+            item["status"] = ("needs_review" if item["stable_replay"] else "resource_limit" if resource else
+                              "unclassified_fault" if unknowns else "not_reproduced")
         return item
     def register(item, *, retained=False):
         if not item["stable_replay"]:

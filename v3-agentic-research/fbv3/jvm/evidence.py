@@ -205,6 +205,25 @@ _THROWABLE_NAME = re.compile(r"((?:(?:[^\W\d]|\$)[\w$]*\.)+(?:[^\W\d]|\$)[\w$]*|
 _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
 
 
+def unclassified_exception(output: str, exit_code: int) -> dict | None:
+    """Retain a reported Jazzer exception without inventing a source signature."""
+    from fbv3.fuzz.replay_status import failure_reason
+    if not exit_code or failure_reason(output, exit_code):
+        return None
+    headers = list(re.finditer(r"^== Java Exception:[ \t]*([^\r\n]*)", output, re.M))
+    if not headers:
+        return None
+    final = headers[-1]
+    from fbv3.jvm.throwable import parse
+    structured = parse(output[final.start():])
+    name = _THROWABLE_NAME.fullmatch(final.group(1))
+    return {"class": structured["class"] if structured else name.group(1) if name else UNKNOWN_THROWABLE,
+        "exception_class_status": "runtime" if structured else "reported" if name else "unavailable",
+        "reason": "no source-located fault signature",
+        **({"exception_chain": structured["chain"], "exception_chain_complete": structured["complete"]}
+           if structured else {})}
+
+
 def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dict | None:
     fault_format({"fault_format": format})
     modern = format in (FAULT_V3, FAULT_V4)

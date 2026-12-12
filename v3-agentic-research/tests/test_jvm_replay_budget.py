@@ -1,11 +1,16 @@
 import subprocess
 import json
+import os
+import shutil
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from fbv3 import budget
 from fbv3.jvm import replay as replay_module
 from fbv3.jvm.runner import Campaign
-from fbv3.jvm.evidence import digest
+from fbv3.jvm.evidence import digest, save, fault_format, unclassified_exception
 
 
 def test_security_hint_gets_stable_replay_before_budget_and_resume_preserves_it(tmp_path, monkeypatch):
@@ -68,6 +73,74 @@ def test_engine_hint_never_becomes_fault_evidence(tmp_path):
     assert result["pending"] == 0
     assert result["records"][0]["status"] == "not_reproduced"
     assert result["records"][0]["fault"] is None
+
+
+def test_stackless_exception_is_retained_without_a_fabricated_signature(tmp_path):
+    campaign = tmp_path / "campaign"
+    (campaign / "crashes").mkdir(parents=True)
+    (campaign / "crashes/crash-a").write_bytes(b"input")
+    output = b"== Java Exception: library.StacklessException\n\tat library.Parser.parse(Unknown Source)\n"
+    calls = []
+    def execute(args, name, timeout):
+        calls.append(name)
+        (campaign / name).write_bytes(output)
+        return subprocess.CompletedProcess(args, 77, output, b"")
+    result = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+                                 attempts=3, timeout_s=30)
+    item = result["records"][0]
+    assert result["pending"] == 0 and item["status"] == "unclassified_fault"
+    assert item["fault"] is None and not item["stable_replay"] and not item["reportable"]
+    assert [row["class"] for row in item["unclassified_exceptions"]] == ["library.StacklessException"] * 3
+    assert replay_module.complete(item, campaign, 3)
+    old = {k: v for k, v in item.items() if k != "unclassified_exceptions"}
+    old["status"] = "not_reproduced"
+    old["replays"] = [{k: v for k, v in row.items() if k != "unclassified_exception"} for row in old["replays"]]
+    save(campaign / "findings.json", [old])
+    upgraded = replay_module.replay(tmp_path, campaign, {"target_class": "fuzz.Target"}, None, execute,
+                                    attempts=3, timeout_s=30, retry_all=False)
+    assert len(calls) == 3 and upgraded["records"][0] == item
+    assert unclassified_exception(output.decode(), 0) is None
+    assert unclassified_exception(output.decode(), 124) is None
+    item["replays"][0]["unclassified_exception"]["class"] = "invented"
+    assert not replay_module.complete(item, campaign, 3)
+
+
+@pytest.mark.docker
+def test_real_netty_stackless_replays_are_reclassified_from_intact_logs(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_STACKLESS_RUN")
+    if not selected:
+        pytest.skip("set a retained Netty run containing stackless Java exceptions")
+    from fbv3.jvm.recovery import accepted_campaign
+    previous = Path(selected).resolve()
+    old, runtime, identity = accepted_campaign(previous)
+    task = json.loads((previous / "task.json").read_text())
+    candidates = [item for item in replay_module.records(old) if item["status"] == "not_reproduced"
+        and all(unclassified_exception((old / row["path"]).read_text(errors="replace"), row["exit_code"])
+                for row in item["replays"])]
+    assert candidates
+    campaign = tmp_path / "campaign"
+    (campaign / "crashes").mkdir(parents=True)
+    inputs = replay_module.artifacts(old)
+    copied = []
+    for item in candidates:
+        source = inputs[item["input_sha256"]]
+        destination = campaign / "crashes" / source.name
+        shutil.copy2(source, destination)
+        assert digest(destination) == item["input_sha256"]
+        for row in item["replays"]:
+            shutil.copy2(old / row["path"], campaign / row["path"])
+            assert digest(campaign / row["path"]) == row["sha256"]
+        copied.append({**item, "input": str(destination.relative_to(tmp_path))})
+    save(campaign / "findings.json", copied)
+    result = replay_module.replay(tmp_path, campaign, runtime["recipe"], None,
+        lambda *args: pytest.fail("intact completed logs were unnecessarily executed again"),
+        attempts=task["triage"]["replay_attempts"], timeout_s=120, retry_all=False)
+    assert result["pending"] == 0 and len(result["records"]) == len(candidates)
+    assert all(row["status"] == "unclassified_fault" and not row["stable_replay"] for row in result["records"])
+    assert all(replay_module.complete(row, campaign, task["triage"]["replay_attempts"],
+        runtime["recipe"]["target_class"], fault_format(runtime["recipe"])) for row in result["records"])
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "runtime_sha256": identity, "previous_status": "not_reproduced", "reclassified": result})
 
 
 def test_repeated_engine_resource_limit_is_retained_without_crash_promotion(tmp_path):
