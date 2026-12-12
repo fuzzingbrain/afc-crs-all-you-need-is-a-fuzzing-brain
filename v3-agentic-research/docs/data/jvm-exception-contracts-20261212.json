@@ -1,0 +1,647 @@
+{
+  "format": "fbv3-jvm-public-exception-contracts-v1",
+  "evaluation": "Compiler-parsed public/protected declarations and Javadoc independently authorize Java exception filters; imports, private code and implementation throw statements do not. Existing saved runtime receipts remain readable.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "ceb05b2cdfde0a97f611a2c79f15d963dc47c735af5c0cfed5e1882da2c1188d",
+    "code_revision": "20ecf7dea40d7a54bd66f1546c4e4e4dbd1a23bc",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "helper_sha256": "6ea50a49e29bfbff7fc0ba3b9cdfd119043152371c5f78fa6729724f5302a8b8",
+  "retained_controls": {
+    "artifact": {
+      "path": "runs/jvm-controls/exception-contracts-20ecf7d-retained/test_real_retained_library_con0/result.json",
+      "sha256": "5ca89f875e4cbab0f00dfce2068919fc3df39165c4247b0ef35a1cc0f77befa8"
+    },
+    "runs": [
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-text-ssrf-integration-v1/test_real_text_lookup_sends_ht0/1.9",
+        "source": {
+          "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+          "source_dirty": false,
+          "source_repository": "apache/commons-text",
+          "source_repository_url": "https://github.com/apache/commons-text.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+          "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+        "catches": [
+          {
+            "line": 7,
+            "exception": "IllegalArgumentException",
+            "file": "fuzz/TextFuzzer.java",
+            "contract": {
+              "exception": "IllegalArgumentException",
+              "reason": "public replacement rejects invalid lookups",
+              "citations": [
+                "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818",
+                  "start": 809,
+                  "end": 809,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-text-ssrf-integration-v1/test_real_text_lookup_sends_ht0/1.10.0",
+        "source": {
+          "source_commit": "9397c1cdce7e78ffb3f53267d47c857d54c45d1c",
+          "source_dirty": false,
+          "source_repository": "apache/commons-text",
+          "source_repository_url": "https://github.com/apache/commons-text.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "b0714678ecc85b653ba0f97fc73fc980b076341dec137e7c99b52af234e2dd82",
+          "source_portable_content_sha256": "fcb496c47be860fce371d0f301cc5fbd1a988e245bf0fe93db63a582effe9a3b",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+        "catches": [
+          {
+            "line": 7,
+            "exception": "IllegalArgumentException",
+            "file": "fuzz/TextFuzzer.java",
+            "contract": {
+              "exception": "IllegalArgumentException",
+              "reason": "public replacement rejects invalid lookups",
+              "citations": [
+                "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818",
+                  "start": 810,
+                  "end": 810,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jackson-sparse-52a23c8/test_real_jackson_maven_multir0/run",
+        "source": {
+          "source_commit": "fc1bc9382c4405c789b7757dc2dae19c9c3b2317",
+          "source_dirty": false,
+          "source_repository": "fasterxml/jackson-core",
+          "source_repository_url": "https://github.com/FasterXML/jackson-core.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "8e540a3efb94dd091c5974b36abe9f4b83f9d3777f3ba42b9807032161816ba7",
+          "source_portable_content_sha256": "aecc33f0acc3a5d2cf53abeff949f7a16826f9b48bc668c6190cdd13c6de872b",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+        "catches": [
+          {
+            "line": 12,
+            "exception": "IOException",
+            "file": "fuzz/JacksonFuzzer.java",
+            "contract": {
+              "exception": "IOException",
+              "reason": "The public parser API rejects invalid JSON or failed input reads",
+              "citations": [
+                "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonFactory.java:1295-1305",
+                "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonParser.java:1075-1089"
+              ],
+              "evidence": [
+                {
+                  "citation": "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonFactory.java:1295-1305",
+                  "start": 1291,
+                  "end": 1291,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonFactory.java:1295-1305",
+                  "start": 1304,
+                  "end": 1304,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonParser.java:1075-1089",
+                  "start": 1089,
+                  "end": 1089,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "jackson-core/src/main/java/com/fasterxml/jackson/core/JsonParser.java:1075-1089",
+                  "start": 1086,
+                  "end": 1086,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.0",
+        "source": {
+          "source_commit": "78eae489e8163e4df56735a79dd8ef9c4f4ec056",
+          "source_dirty": false,
+          "source_repository": "lz4/lz4-java",
+          "source_repository_url": "https://github.com/lz4/lz4-java.git",
+          "source_dependencies": [
+            {
+              "path": "src/lz4",
+              "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+              "source_dirty": false,
+              "source_repository": "lz4/lz4",
+              "source_repository_url": "https://github.com/lz4/lz4.git"
+            }
+          ],
+          "missing_submodules": [],
+          "source_content_sha256": "d43782bcee0974e60739ded49eea5e3ec4df05024041c6575f3c38383e47752b",
+          "source_portable_content_sha256": "5149eea76f299a24b68b0101fb96a499f9783a827c3bd177a11820f870f1637e",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:e7b29e73bcfe5f69c36224dc8abbcc062b73f80da17fe7a85a7bedd82cc1c40e",
+        "catches": [
+          {
+            "line": 12,
+            "exception": "LZ4Exception",
+            "file": "fuzz/Lz4Fuzzer.java",
+            "contract": {
+              "exception": "net.jpountz.lz4.LZ4Exception",
+              "reason": "The public LZ4Exception type represents compression or decompression errors.",
+              "citations": [
+                "lz4-java/src/java/net/jpountz/lz4/LZ4Exception.java:22"
+              ],
+              "evidence": [
+                {
+                  "citation": "lz4-java/src/java/net/jpountz/lz4/LZ4Exception.java:22",
+                  "start": 20,
+                  "end": 20,
+                  "kind": "documented_exception_type"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/utf8-3766f15-build-systems/test_real_jni_overread_is_rebu0/1.8.1",
+        "source": {
+          "source_commit": "d041c28d3d4cd734d7c238206a27fd4768abb21d",
+          "source_dirty": false,
+          "source_repository": "yawkat/lz4-java",
+          "source_repository_url": "https://github.com/yawkat/lz4-java.git",
+          "source_dependencies": [
+            {
+              "path": "src/lz4",
+              "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+              "source_dirty": false,
+              "source_repository": "lz4/lz4",
+              "source_repository_url": "https://github.com/lz4/lz4.git"
+            }
+          ],
+          "missing_submodules": [],
+          "source_content_sha256": "efd812e2c15178aeb4bf0367114cc8c9011e7a12c91324024c571002f3d9c604",
+          "source_portable_content_sha256": "0429911006b51c2cb779992a3f973c81b4e830b5954ac553b1d1235a4f7b29d7",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:e7b29e73bcfe5f69c36224dc8abbcc062b73f80da17fe7a85a7bedd82cc1c40e",
+        "catches": [
+          {
+            "line": 12,
+            "exception": "LZ4Exception",
+            "file": "fuzz/Lz4Fuzzer.java",
+            "contract": {
+              "exception": "net.jpountz.lz4.LZ4Exception",
+              "reason": "The public LZ4Exception type represents compression or decompression errors.",
+              "citations": [
+                "lz4-java/src/java/net/jpountz/lz4/LZ4Exception.java:22"
+              ],
+              "evidence": [
+                {
+                  "citation": "lz4-java/src/java/net/jpountz/lz4/LZ4Exception.java:22",
+                  "start": 20,
+                  "end": 20,
+                  "kind": "documented_exception_type"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/lucene-coverage2-integration-v1/test_real_lucene_cumulative_co0/run",
+        "source": {
+          "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+          "source_dirty": false,
+          "source_repository": "apache/lucene",
+          "source_repository_url": "https://github.com/apache/lucene.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+          "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:0a9544331e30c97b0fc2c927941e3b5ffdf0704b0233d836ec32c5b3173123b2",
+        "catches": [
+          {
+            "line": 13,
+            "exception": "IllegalArgumentException",
+            "file": "fuzz/LuceneFuzzer.java",
+            "contract": {
+              "exception": "IllegalArgumentException",
+              "reason": "invalid regular expressions and unresolved named automata are rejected by the documented public API",
+              "citations": [
+                "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636"
+              ],
+              "evidence": [
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 509,
+                  "end": 509,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 507,
+                  "end": 507,
+                  "kind": "javadoc_throws"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 520,
+                  "end": 520,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 518,
+                  "end": 518,
+                  "kind": "javadoc_throws"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 532,
+                  "end": 532,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:503-536",
+                  "start": 530,
+                  "end": 530,
+                  "kind": "javadoc_throws"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 624,
+                  "end": 624,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 620,
+                  "end": 620,
+                  "kind": "javadoc_throws"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 636,
+                  "end": 636,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 632,
+                  "end": 632,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          },
+          {
+            "line": 13,
+            "exception": "TooComplexToDeterminizeException",
+            "file": "fuzz/LuceneFuzzer.java",
+            "contract": {
+              "exception": "TooComplexToDeterminizeException",
+              "reason": "the public automaton conversion rejects work beyond its determinization limit",
+              "citations": [
+                "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636"
+              ],
+              "evidence": [
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 624,
+                  "end": 624,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "lucene/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:615-636",
+                  "start": 636,
+                  "end": 636,
+                  "kind": "throws_clause"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-compress-controls/run-1.20",
+        "source": {
+          "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+          "source_dirty": false,
+          "source_repository": "apache/commons-compress",
+          "source_repository_url": "https://github.com/apache/commons-compress.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+          "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+        "catches": [
+          {
+            "line": 12,
+            "exception": "IOException",
+            "contract": {
+              "exception": "java.io.IOException",
+              "reason": "Malformed archive rejection documented by the public stream entry API",
+              "citations": [
+                "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:345-348"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:345-348",
+                  "start": 347,
+                  "end": 347,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:345-348",
+                  "start": 345,
+                  "end": 345,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-compress-controls/run-1.21",
+        "source": {
+          "source_commit": "60e3d9f6bef1e431f8738e881c051d706f81e6cf",
+          "source_dirty": false,
+          "source_repository": "apache/commons-compress",
+          "source_repository_url": "https://github.com/apache/commons-compress.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "d4f27567e214a5566a3996a7e0661a8f2b19538bb9f7dc19723a1f141ff8e432",
+          "source_portable_content_sha256": "8ca2731701feb1cb57d7b2cf32e1484f03f749447a47a844ddc3ae7e44e7e8b6",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+        "catches": [
+          {
+            "line": 12,
+            "exception": "IOException",
+            "contract": {
+              "exception": "java.io.IOException",
+              "reason": "Malformed archive rejection documented by the public stream entry API",
+              "citations": [
+                "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:355-358"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:355-358",
+                  "start": 357,
+                  "end": 357,
+                  "kind": "throws_clause"
+                },
+                {
+                  "citation": "commons-compress/src/main/java/org/apache/commons/compress/archivers/tar/TarArchiveInputStream.java:355-358",
+                  "start": 355,
+                  "end": 355,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "complete_commons_text_control": [
+    {
+      "version": "1.9",
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "status": "completed",
+      "contracts": {
+        "catches": [
+          {
+            "line": 7,
+            "exception": "IllegalArgumentException",
+            "file": "fuzz/TextFuzzer.java",
+            "contract": {
+              "exception": "IllegalArgumentException",
+              "reason": "public replacement rejects invalid lookups",
+              "citations": [
+                "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818",
+                  "start": 809,
+                  "end": 809,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "production": [
+        {
+          "matched": true,
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "requests": [
+              {
+                "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "body_size": 0,
+                "method": "GET",
+                "path": "/fbv3-cve-2022-42889"
+              }
+            ]
+          }
+        },
+        {
+          "matched": true,
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "requests": [
+              {
+                "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "body_size": 0,
+                "method": "GET",
+                "path": "/fbv3-cve-2022-42889"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.10.0",
+      "source": {
+        "source_commit": "9397c1cdce7e78ffb3f53267d47c857d54c45d1c",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "b0714678ecc85b653ba0f97fc73fc980b076341dec137e7c99b52af234e2dd82",
+        "source_portable_content_sha256": "fcb496c47be860fce371d0f301cc5fbd1a988e245bf0fe93db63a582effe9a3b",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "status": "completed",
+      "contracts": {
+        "catches": [
+          {
+            "line": 7,
+            "exception": "IllegalArgumentException",
+            "file": "fuzz/TextFuzzer.java",
+            "contract": {
+              "exception": "IllegalArgumentException",
+              "reason": "public replacement rejects invalid lookups",
+              "citations": [
+                "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818"
+              ],
+              "evidence": [
+                {
+                  "citation": "commons-text/src/main/java/org/apache/commons/text/StringSubstitutor.java:803-818",
+                  "start": 810,
+                  "end": 810,
+                  "kind": "javadoc_throws"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "production": [
+        {
+          "matched": false,
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "requests": [],
+            "reason": "the expected loopback HTTP request was not observed"
+          }
+        },
+        {
+          "matched": false,
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "http_request",
+            "method": "GET",
+            "path": "/fbv3-cve-2022-42889",
+            "port": 18080,
+            "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueMedium|org.apache.commons.text.lookup.UrlStringLookup.lookup@UrlStringLookup.java:79|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "requests": [],
+            "reason": "the expected loopback HTTP request was not observed"
+          }
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "focused": "55 passed, 2 deselected in 3.18s",
+    "real_retained": "3 passed in 13.71s",
+    "real_retained_log": {
+      "path": "runs/jvm-controls/exception-contracts-20ecf7d-retained.log",
+      "sha256": "04381394d0305051071fca170b276e096e3cb7c70d322923e8fa83a1bea31384"
+    },
+    "real_build": "1 passed in 91.83s",
+    "real_build_log": {
+      "path": "runs/jvm-controls/exception-contracts-20ecf7d-build.log",
+      "sha256": "7fb3ba0ec8e84ed812fd9d48008b242411f7ab144f9f97be69b8473ffd468d03"
+    },
+    "ordinary": "1902 passed, 27 skipped, 115 deselected in 215.05s",
+    "ordinary_log": {
+      "path": "runs/jvm-controls/exception-contracts-20ecf7d-ordinary.log",
+      "sha256": "59b1b2f9be127208293432a98ac6b01a980b7d52cbf0ca9a1cd507d627d8563b"
+    }
+  }
+}
