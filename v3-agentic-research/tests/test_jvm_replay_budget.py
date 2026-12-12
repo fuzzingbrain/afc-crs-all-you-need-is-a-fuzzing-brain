@@ -142,6 +142,7 @@ def test_unused_review_reserve_finishes_replays_until_first_stable_crash(monkeyp
     calls, events, crashes = [], [], []
     runner = object.__new__(Campaign)
     runner.deadline = 400
+    runner.task = SimpleNamespace(triage=SimpleNamespace(reuse_completed_replays=True))
     runner.store = SimpleNamespace(crashes=lambda group: crashes,
                                    emit=lambda event, **kw: events.append((event, kw)))
     def invoke(recipe, build, campaign, **kw):
@@ -154,7 +155,7 @@ def test_unused_review_reserve_finishes_replays_until_first_stable_crash(monkeyp
         return {"pending": 1, "attempted": 1, "replayed": 1, "records": ["retained"]}
     runner.replay = invoke
     result = runner.collect_replays({}, None, None, 180)
-    assert calls[0] == {"deadline": 220}
+    assert calls[0] == {"deadline": 220, "retry_all": False}
     assert calls[1]["deadline"] == 370 and calls[1]["retry_all"] is False
     assert result == {"pending": 1, "attempted": 4, "replayed": 2, "records": ["retained"]}
     assert events == [("jvm_replay_reserve_reclaimed", {"pending": 2})]

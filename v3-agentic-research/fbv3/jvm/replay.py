@@ -201,7 +201,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
                 item["resource_verdict"] = resource
             item["status"] = "needs_review" if item["stable_replay"] else "resource_limit" if resource else "not_reproduced"
         return item
-    def register(item):
+    def register(item, *, retained=False):
         if not item["stable_replay"]:
             return
         finding = item["fault"]
@@ -219,8 +219,18 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             **({"jvm_fault_format": finding["fault_format"]} if finding.get("fault_format") else {}), **property_context,
             output_tail=(campaign / item["replays"][0]["path"]).read_text(errors="replace"))
         for witness in matched:
+            if retained and store.get_vh(witness["vh_id"])["status"] in ("rejected", "poc_generated"):
+                continue
             store.update_vh(witness["vh_id"], crash_id=crash_id, poc_status="crashed")
             store.move_vh(witness["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
+    if not retry_all:
+        # A continuation has a fresh store. Re-decode intact evidence before
+        # registering its historical replay; downstream review still runs.
+        for sha, art in inputs.items():
+            item = saved.get(sha, {})
+            if complete(item, campaign, attempts, recipe["target_class"], format):
+                item["input"] = str(art.relative_to(root))
+                register(item, retained=True)
     attempted = replayed = 0
     source, jobs = iter(pending), deque()
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="jvm-replay") as pool:

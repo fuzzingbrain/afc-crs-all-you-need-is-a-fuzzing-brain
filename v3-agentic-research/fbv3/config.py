@@ -309,6 +309,7 @@ class TriageConfig:
     reserve_seconds: int = 600  # replay, production, and security review share (0: disabled)
     max_rounds: int = 3
     replay_attempts: int = 3
+    reuse_completed_replays: bool = True  # identical JVM continuations only
     reproduce_timeout_s: int = 600
     memory_mb: int = 4096
     cpus: float = 2.0

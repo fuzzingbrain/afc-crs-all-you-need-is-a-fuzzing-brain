@@ -1108,7 +1108,8 @@ class Campaign:
         if deadline is not None and reserve:
             left = max(0.0, deadline - time.monotonic())
             deadline -= min(reserve, left * .65)
-        result = self.replay(recipe, build, campaign, deadline=deadline)
+        result = self.replay(recipe, build, campaign, deadline=deadline,
+                             retry_all=not self.task.triage.reuse_completed_replays)
         # A review reserve is useful only once a stable finding exists. Use
         # otherwise idle time to finish partial replays, leaving finalization
         # room and yielding immediately when there is something to review.
@@ -1361,6 +1362,13 @@ class Campaign:
             save(group_root / "campaign.json", {"format": "fbv3-jvm-campaign-v1", "build": number,
                 "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()})
             self.active_campaign = campaign
+            if (self.task.parent_run_dir and self.task.jvm.initial_runtime
+                    and self.task.triage.reuse_completed_replays):
+                from fbv3.jvm.replay_continuation import restore
+                reused = restore(self.root, campaign, self.task, runtime)
+                if reused:
+                    self.store.emit("jvm_replays_continued", parent_run_id=self.task.parent_run_id,
+                                    inputs=reused, attempts=self.task.triage.replay_attempts)
             evidence = self.root / "results/jvm"
             copy_runtime_bundle(group_root / "out/address", evidence / "runtime", "fbv3-jvm")
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)

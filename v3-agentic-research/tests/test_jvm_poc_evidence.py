@@ -104,6 +104,9 @@ def test_stable_replay_registers_unrelated_crash_without_promoting_hypothesis(tm
              "runtime_sha256": cfg["runtime_sha256"], "poc_signature": value["fault"]["signature_short"]})
         replay(tmp_path, campaign, recipe, store, execute, attempts=2, timeout_s=5)
         assert store.get_vh(vid)["status"] == "poc_generated"
+        store.move_vh(vid, "rejected", reason="later independent review")
+        replay(tmp_path, campaign, recipe, store, execute, attempts=2, timeout_s=5, retry_all=False)
+        assert store.get_vh(vid)["status"] == "rejected"
     finally:
         store.close()
 
