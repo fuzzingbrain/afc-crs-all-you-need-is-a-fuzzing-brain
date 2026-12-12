@@ -16,7 +16,9 @@ DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts":
     "CMakeLists.txt": "cmake"}
 
 
-def inspect(source: Path) -> dict:
+def inspect(source: Path, *, deadline: float | None = None, stopped=None) -> dict:
+    from fbv3.budget import remaining_timeout
+    remaining_timeout(1, deadline, stopped)
     source = source.resolve(strict=True)
     modules, entries, jdks, versions, wrappers, errors = [], [], [], [], [], []
     encodings, non_utf8 = [], []
@@ -24,10 +26,12 @@ def inspect(source: Path) -> dict:
     counts, scripts, native_count, native_examples, native_entries = {"java": 0, "kotlin": 0}, 0, 0, [], []
     def files():
         for directory, children, names in os.walk(source, followlinks=False):
+            remaining_timeout(1, deadline, stopped)
             children[:] = sorted(name for name in children if name not in SKIP and not (Path(directory) / name).is_symlink())
             for name in sorted(names):
                 yield Path(directory) / name
     for path in files():
+        remaining_timeout(1, deadline, stopped)
         rel = path.relative_to(source)
         if any(part in SKIP for part in rel.parts) or path.is_symlink() or not path.is_file():
             continue

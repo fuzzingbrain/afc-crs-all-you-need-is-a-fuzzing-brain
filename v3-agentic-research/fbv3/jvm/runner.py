@@ -1023,7 +1023,7 @@ class Campaign:
             record_source(self.root, self.source, requested_revision=self.task.revision, deadline=self.deadline)
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             from fbv3.jvm.project import inspect as inspect_project
-            self.project_inventory = inspect_project(self.source)
+            self.project_inventory = inspect_project(self.source, deadline=self.deadline, stopped=self.pool.stopped)
             from fbv3.jvm.java_tools import command as analysis_java, versions as java_versions
             runtime = self.container(analysis_java(["-XshowSettings:properties", "-version"], target_version=True),
                 [], timeout=30, memory=512, cpus=1)

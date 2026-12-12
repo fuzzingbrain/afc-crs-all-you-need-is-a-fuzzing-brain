@@ -11,6 +11,20 @@ from fbv3.jvm.launch import launcher, sources
 from fbv3.jvm.project import inspect, prompt_inventory
 
 
+def test_project_inventory_respects_the_operation_deadline_and_stop(tmp_path):
+    import time
+    from threading import Event
+    from fbv3.budget import BudgetExpired
+    (tmp_path / "Api.java").write_text("public class Api {}\n")
+    with pytest.raises(BudgetExpired):
+        inspect(tmp_path, deadline=time.monotonic() - 1)
+    stopped = Event()
+    stopped.set()
+    with pytest.raises(BudgetExpired):
+        inspect(tmp_path, stopped=stopped)
+    assert inspect(tmp_path, deadline=time.monotonic() + 30)["java_source_files"] == 1
+
+
 def recipe():
     return {"build_sh": "javac", "target_class": "fuzz.Entry", "harness_path": "fuzz/Entry.java",
             "harness_code": "package fuzz; class Entry {}", "class_path": ["project.jar", "harness"],
