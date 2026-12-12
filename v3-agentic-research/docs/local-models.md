@@ -143,6 +143,12 @@ hash receipt. If a triager later omits an already matched production reproductio
 ID, `submit_triage` identifies the saved IDs and requests a corrected submission.
 The [actual Commons Compress submission replay](data/triage-reproduction-id-20261212.json)
 checks that the omission is caught within the session and the explicit ID is accepted.
+The field manifest now holds repeated paths, sizes and hashes; the starting
+index retains its hash, field directory and names. Security advisories also keep
+a bounded description excerpt, because a generic title cannot support a negative
+root-cause comparison. The [second real 16K control](data/local-triage-context-v2-20261212.json)
+records the first index's 78-turn incomplete reproduction and reduces its exact
+initial request from 11,074 to 8,196 tokens, with the complete evidence unchanged.
 When the service explicitly rejects an oversized conversation, FBv3 removes
 complete old tool exchanges and retries within the same deadline. It preserves
 the original task and latest exchange, and never re-executes an earlier tool.
@@ -150,6 +156,8 @@ Roles that must submit an artifact receive at most two follow-up turns if the
 model stops without an accepted submission. These turns retain the original
 permissions and deadline. A missing submission after those attempts is recorded
 as a session error, so a text-only answer cannot count as completed analysis.
+The triager's final submission turns retain `exec` and `verify_reproducer` for
+finishing the production package; neither tool counts as a completed triage.
 The live page and terminal retain the current role, model activity, remaining
 time, tool execution, and report paths.
 

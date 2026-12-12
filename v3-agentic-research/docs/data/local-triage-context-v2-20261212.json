@@ -1,0 +1,58 @@
+{
+  "format": "fbv3-local-triage-context-v2-acceptance-v1",
+  "classification": "actual first-index 16K failure and same-service tokenizer control; complete evidence is retained, reportability still requires a real successful operation",
+  "before_revision": "2851dde",
+  "frozen_revision": "f530425",
+  "wheel_sha256": "02fc752c3d9ffd8fa8752d63605124f805b25764de07678b0151f046de7ab093",
+  "prior_session": {
+    "id": "aad2f52d92e4466fb126931cb9f92ac8",
+    "status": "completed",
+    "turns": 78,
+    "duration_s": 294.48,
+    "error": ""
+  },
+  "prior_context_events": {
+    "reduce_output_budget": 78,
+    "drop_oldest_exchange": 74,
+    "reserve_submission_turns": 1
+  },
+  "prior_tool_counts": {
+    "exec": 75,
+    "verify_reproducer": 1,
+    "submit_triage": 2
+  },
+  "prior_reproduction_id": "",
+  "prior_advisory_assessment": [
+    {
+      "url": "https://github.com/advisories/GHSA-xqfj-vm6h-2x34",
+      "same_defect": false,
+      "evidence": "CVE-2021-35517 similarly addresses length parameter inconsistency for excessive allocation, not the PAX extended-header parsing path where this crash occurs (readGlobalPaxHeaders -> parsePaxHeaders)."
+    }
+  ],
+  "before_tokens": 11074,
+  "after_tokens": 8196,
+  "before_prompt_bytes": 13630,
+  "after_prompt_bytes": 9863,
+  "all_fields_reconstruct_exactly": true,
+  "system_unchanged": true,
+  "allowed_tools_unchanged": [
+    "exec",
+    "run_target",
+    "submit_triage",
+    "verify_reproducer"
+  ],
+  "control": {
+    "path": "runs/jvm-controls/commons-triage-context-v2-8a3d146/control-frozen.json",
+    "sha256": "232b43318faf4723e6db013536b5209e889840a35d2527877b3e3ef070e34a2b"
+  },
+  "original_evidence": {
+    "path": "runs/jvm-controls/commons-triage-context-v2-8a3d146/original-evidence.json",
+    "sha256": "16a57851d8986f020328f61e94a7ce8f9a338cf997d05f337b63b789d9b0e3d6"
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/commons-compress-triage-16k-2851dde.tar.gz",
+    "sha256": "d75eb7cff4b653035263b4f39f694e7fe8112462362c34fa578a35172e8a6434",
+    "verified_entries": 1369
+  },
+  "tests": "26 focused triage tests and 6 local MCP/context protocol tests passed"
+}
