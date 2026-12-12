@@ -333,6 +333,37 @@ class Ledger:
             engine_scheduling="jazzer_corpus")
         return counts
 
+    def publish(self, destination, summary=None):
+        """Publish a checked, portable ledger after its writers have stopped."""
+        from fbv3.locks import file_lock
+        destination = Path(destination).absolute()
+        evidence = destination.relative_to(self.workspace.parent).as_posix()
+        if (destination.is_symlink() or destination.exists() and not destination.is_dir()
+                or destination.resolve().is_relative_to(self.root.resolve())
+                or self.root.is_symlink() or any(path.is_symlink() for path in self.root.rglob("*"))):
+            raise ValueError("JVM context publication requires separate regular directories")
+        with file_lock(destination.parent / (destination.name + ".publish.lock"), "publish JVM context evidence", wait_s=2):
+            with tempfile.TemporaryDirectory(prefix=".jvm-publish-", dir=destination.parent) as temporary:
+                staged = Path(temporary) / "ledger"
+                shutil.copytree(self.root, staged, ignore=shutil.ignore_patterns("evidence.sqlite3", "evidence.sqlite3-*"))
+                with sqlite3.connect(self.path) as original, sqlite3.connect(staged / "evidence.sqlite3") as saved:
+                    original.backup(saved)
+                verified = Ledger(self.ctx)
+                verified.root, verified.path = staged, staged / "evidence.sqlite3"
+                verified.require().rebuild_features()
+                result = {**(summary or {}), **verified.summary(), "evidence": evidence}
+                save(staged / "summary.json", result)
+                previous = Path(temporary) / "previous"
+                if destination.exists():
+                    destination.replace(previous)
+                try:
+                    staged.replace(destination)
+                except BaseException:
+                    if previous.exists():
+                        previous.replace(destination)
+                    raise
+        return result
+
 
 def location(ctx, value):
     cited = _citation(Path(ctx["ws_root"]) / "src", value)[0]

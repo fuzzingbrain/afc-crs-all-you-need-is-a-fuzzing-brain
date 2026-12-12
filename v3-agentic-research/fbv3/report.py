@@ -27,6 +27,9 @@ def context_summary(context: dict) -> str:
                        ("measurement_retry_exhausted", "exhausted measurement retries")):
         if context.get(key):
             value += f"; {context[key]} {label}"
+    if context.get("call_observations"):
+        value += (f"; {context.get('available_call_observations', 0)} / {context['call_observations']} "
+                  "verified JVM call observations")
     if context.get("error"):
         value += "; error: " + str(context["error"])
     return value

@@ -241,5 +241,34 @@
     "seconds": 218.0,
     "log": "runs/jvm-controls/unit-regression-calls-28c29fc.log",
     "log_sha256": "9c2f948ce42443a36692661b0c659f36e5c4e9b7f8bad4815f527ef3cb66d714"
+  },
+  "report_publication": {
+    "result": "runs/jvm-controls/call-trace-publication-v1/test_real_call_observation_is_0/result.json",
+    "result_sha256": "1c2177e112876f93d4940e1b041294ff1ad199025fe123c6825ad06e4a145ebb",
+    "published": {
+      "worker_seconds": 1.5,
+      "call_observations": 3,
+      "seeds": 1,
+      "features": 347,
+      "contexts": 1,
+      "mutators": 0,
+      "trials": 0,
+      "available_call_observations": 3,
+      "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "attempts": 0,
+      "gains": 0,
+      "mutation_errors": 0,
+      "mutators_paused": 0,
+      "engine_scheduling": "jazzer_corpus",
+      "evidence": "results/context/jvm"
+    },
+    "restored_from_report_only": {
+      "call_observations": 3,
+      "available_call_observations": 3
+    },
+    "changed_source_preserved_previous_publication": true,
+    "focused_tests": 207,
+    "focused_log": "runs/jvm-controls/call-trace-publication-focused-v1.log",
+    "focused_log_sha256": "d15d94ccc699a3cde91c352e14ae8ce0d37b06bcd25f4cf6d043242a04682af0"
   }
 }

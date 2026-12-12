@@ -139,8 +139,24 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
         "condition": "public sanitizer returns", "description": "observed normal return",
         "condition_status": "unproven", "kind": "path", "call_path": [],
         "citations": [method["file"] + ":" + str(method["line"])], "parent_context_id": ""})
+    publication = tmp_path / "run/results/context/jvm"
+    published = ledger.publish(publication, {"worker_seconds": 1.5, "call_observations": 999})
+    assert published["call_observations"] == 3 and published["worker_seconds"] == 1.5
+    assert published["evidence"] == "results/context/jvm"
+    assert json.loads((publication / "summary.json").read_text()) == published
+    published_manifest = bundle_manifest(publication)
+    original_trace = ledger.root / "call-traces" / observed["trace_id"] / "calls.tsv"
+    original_bytes = original_trace.read_bytes()
+    original_trace.write_bytes(original_bytes + b"changed\n")
+    try:
+        with pytest.raises(ValueError, match="observation changed"):
+            ledger.publish(publication)
+        assert bundle_manifest(publication) == published_manifest
+    finally:
+        original_trace.write_bytes(original_bytes)
+    shutil.copytree(publication, tmp_path / "report-only/results/context/jvm")
     restored = Ledger({**ctx, "ws_root": str(tmp_path / "delivered/shared")})
-    restored.initialize(runtime, previous=tmp_path / "run")
+    restored.initialize(runtime, previous=tmp_path / "report-only")
     assert restored.get("contexts", context_id)["jvm_call"] == binding
     assert verify_all(restored) == {"call_observations": 3, "available_call_observations": 3}
     retained = restored.root / "call-traces" / observed["trace_id"] / "calls.tsv"
@@ -165,5 +181,6 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     assert bundle_manifest(Path(ctx["jvm"]["build_out"])) == runtime["files"]
     save(tmp_path / "result.json", {"runtime_sha256": identity, "image": runtime["image"],
         "first": observed, "second": again, "context_id": context_id, "context_call": binding,
+        "published": published, "changed_source_preserved_previous_publication": True,
         "restored": verify_all(restored), "legacy_restored": legacy_result, "shared_graphs": 1, "observers": 2,
         "cache_reused": True, "changed_raw_trace_rejected": True, "changed_call_graph_rejected": True})

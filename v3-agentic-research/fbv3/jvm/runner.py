@@ -651,8 +651,8 @@ class Campaign:
                 save(state, self.exploration)
                 while fuzzing is not None and not fuzzing.done() and available(0):
                     self.pool.stopped.wait(min(.5, max(0, deadline - time.monotonic())))
-                self.exploration["context_guidance"] = guidance_worker.finish() if guidance_worker else guidance.summary()
-                shutil.copytree(guidance.root, self.root / "results/context/jvm", dirs_exist_ok=True)
+                context_summary = guidance_worker.finish() if guidance_worker else guidance.summary()
+                self.exploration["context_guidance"] = guidance.publish(self.root / "results/context/jvm", context_summary)
             save(state, self.exploration)
 
     def condition_turn(self, ledger, deadline):

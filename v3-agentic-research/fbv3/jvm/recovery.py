@@ -197,9 +197,8 @@ def recover_progress(root: Path, store, *, previous=None):
         from fbv3.jvm.guidance import Ledger
         ledger = Ledger({"ws_root": str(root / "shared"),
                          "jvm": {"runtime_sha256": identity, "source": str(root / "source")}})
-        ledger.require().rebuild_features()
-        guidance = {**guidance, **ledger.summary()}
-        shutil.copytree(ledger.root, root / "results/context/jvm", dirs_exist_ok=True)
+        ledger.require()
+        guidance = ledger.publish(root / "results/context/jvm", guidance)
     crashes, vhs = store.crashes("jvm"), store.vhs("jvm")
     value = {**(previous or {}), "lg": "jvm", "binary": "fbv3-jvm", "stage_status": "interrupted",
         "status": "incomplete", "jvm_target_class": runtime["recipe"]["target_class"],
