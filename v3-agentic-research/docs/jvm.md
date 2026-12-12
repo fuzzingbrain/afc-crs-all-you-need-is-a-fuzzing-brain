@@ -507,6 +507,12 @@ available without creating a crash group. The
 [Netty stackless-exception control](data/jvm-stackless-replay-20261212.json)
 reclassifies three previously negative inputs from their intact saved logs,
 without executing them again or inventing source frames.
+When finding review finishes early, its remaining wall-clock budget returns to
+deferred JVM inputs. A newly registered crash group yields to ordinary triage;
+previously reviewed groups are not reviewed a second time in that run. The
+[retained Netty reserve control](data/jvm-replay-reserve-20261212.json) finishes
+two deferred inputs with four fresh JVM executions in 21.37 seconds, leaving no
+pending replay and retaining the same single crash group.
 
 The first [blind Qwen scan of v1.2.3](data/jvm-model-filter-miss-20261211.json)
 missed that defect because its harness swallowed the exception. This retained

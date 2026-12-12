@@ -1,0 +1,149 @@
+{
+  "format": "fbv3-jvm-replay-reserve-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "5b5457f6e93294ca4fcf22c8726703649379177c",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-replay-reserve-v1/test_real_netty_unused_review_0/control.json",
+    "sha256": "d8f3f8c4eabfcdbcad972c9747131f897bc633a0ec2b5e704441cf11ab3dd03c"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+    "original_replay_summary": {
+      "attempted": 10,
+      "replayed": 9,
+      "pending": 2
+    },
+    "initial_pending_after_log_revalidation": 4,
+    "new_executions": 4,
+    "seconds": 21.371109741000055,
+    "crash_groups": 1,
+    "completed_replays": {
+      "attempted": 4,
+      "replayed": 4,
+      "pending": 0
+    },
+    "status_counts": {
+      "needs_review": 8,
+      "unclassified_fault": 3
+    },
+    "inputs": [
+      {
+        "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "64bc16a917113f43392b8c2a3b0b5cd4e61bb66d4b03832212180ed25b415929",
+          "b6431ad1a1bc4f021ea389719e3e2380edf396954dc8707a6b7d81d122c5fadf",
+          "896f1c049ea2cdc660c3918f3e416d3fac24a72cb95b84906612d015130cce21"
+        ]
+      },
+      {
+        "input_sha256": "385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2",
+        "status": "unclassified_fault",
+        "replay_log_hashes": [
+          "4dcf38b9ff0e7327d0656f028eee9a703deaaa9bcd8de3af2cac2e78bd3b5d3b",
+          "b61381aec9ff7fd612581621840504fed93fa887c08a80f404452d243fe759e9",
+          "9e492d380176d7ea28f8b15a0e29f9ca59142ebbb2d801c5a4e27e950733386f"
+        ]
+      },
+      {
+        "input_sha256": "128f0256f469d81bd6e0eb77de65ebc5aff834c681b09e2db9676c8892ad203c",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "86b7881e2e35f61cbb89233fbfc362a5b116364eef064a3e73d61218a8de9800",
+          "b37508acc41e68adda214da410dcec44518a50074591ddc3bc156d22e3a6076d",
+          "163fcd95d24672324c3032110a41d628ca39357cab165b0d41ce635d52613e41"
+        ]
+      },
+      {
+        "input_sha256": "4fda29fc6697ea7e8a91c967b505edd89f5a35fd809a1b20c5b4913e7efa05fc",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "106fe7909155f945165382101e2e003f33430d1d39be9d06eabd7ff795028912",
+          "a29a46940c7ec80f8c6fd9bfb16457ccbeac4881cdf29ad778ab40a5d0c9092f",
+          "05c09ba8ba9de1311a825555b0d17de8687f3dabdb38a88c9f0b08345fb40235"
+        ]
+      },
+      {
+        "input_sha256": "b18b799b05df59095f48b1ae3f5defd005567b80c5b191dd60dac35306d3f95b",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "9f5324c0371cb5fb5cb9b88dff31bb3e15726f73177170d73cbba79f1885ac40",
+          "0e4feb523f0c67d5dfe94676745d25b2b7d8bdcee6c08c6f288045d6c8f812bb",
+          "d323b8e7d245fcc497ffd32c08789987f321169cfb073303af1dc5beabd09ec3"
+        ]
+      },
+      {
+        "input_sha256": "845869d95991770f8d9ad6a7703b381fc13be5f16a50e0551c6a4a224e9ef119",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "11088f3015a3862ca110b1d30acaec92dbed92cc5075991a106e4a6291a9d421",
+          "aa6f0a03aef9a7c6125c4a2bc90199ef55e9a755446b20ddd758975777767299",
+          "5ab07b2d315c976d62a55d345f7e98b68cfcd2dc9edf282d78c3b7b96061a7e9"
+        ]
+      },
+      {
+        "input_sha256": "6db6c404edc5e3a9835af2b319570385a57dc417cec6df259f836b9f8a9a04c9",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "c85cfa2a2d8fdd1400b3a1bdd37cf5b0558c88a5bb09399cfb21e9cf7f1dcef1",
+          "c022f9087fe21ab02ba88758c5ba75dd993605dc9bd307684778be44e2425bc1",
+          "6333c533a42a691921b4ca0394c66df6edb4744e6bdd2609dc1b999dc1acf90d"
+        ]
+      },
+      {
+        "input_sha256": "92f70301ac16b9fc0ba88cd03059c5ff3bb3531852c94e110b1b8a5aabac2650",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "bead1b86d6b306e178b1039728522dfeab2a8391e67a822f55259bfe6f127921",
+          "83e44951931c986caa42bf3e067940bf9c44dba095be850b291b9c2122804249",
+          "cacc444f3ced36fa14c215087559de492ed73a0d25e0cbd86eac4b87ef6d1cbf"
+        ]
+      },
+      {
+        "input_sha256": "ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0",
+        "status": "unclassified_fault",
+        "replay_log_hashes": [
+          "bd574ac5ed7c855136fec7c1b54c5b361796e0e2868cd272a5ad2661403c30c5",
+          "726d2b853f898a43b36f023a38b07492ab5e4ab4bb20ae3fea57b98f260d148a",
+          "7913af15b3ac2420441188ea305ff4664bb51d4cafc0d58702e556fc602bbfb2"
+        ]
+      },
+      {
+        "input_sha256": "ca58c0af8e79c349969621221f217610637ff6dddc6f4795d3b1e2f6348bc543",
+        "status": "unclassified_fault",
+        "replay_log_hashes": [
+          "841ca79536992c96eb431d23cdaa7ae05552725aa29084a063fb30725a42d0b9",
+          "db710d2121b12af9d837c8e01b86ada5b5916f6f6dd0d3863eee6dac7fe934b2",
+          "947e7e7894cc4bd446e1c4078883dfcf68b90f1db1fe3e0c2bcbd4d61de3d4d0"
+        ]
+      },
+      {
+        "input_sha256": "bb8ed781b695fea47cfffd3216f39cfd0f02771bd729dc45fc1f19554c740e86",
+        "status": "needs_review",
+        "replay_log_hashes": [
+          "a545c6547818a5669a0d4574b264b67100af659cbbba0c3c96a5117c8578bf6e",
+          "a0dbf35a36bc1fa5725636132f2c1c6c1ec8f5b1b34c1166039fc166af522707",
+          "16687e72e90ee2502f422096f2adce7cad99636f2aaf895edc0d1797f2111089"
+        ]
+      }
+    ]
+  },
+  "validation": {
+    "focused_tests": "76 passed, 1 skipped, 5 deselected in 5.45s",
+    "retained_netty": "1 passed, 10 deselected in 22.19s"
+  },
+  "limitation": "The control finishes actual deferred input replays in a private campaign. Existing audit conclusions are not promoted, and any newly registered crash group still requires ordinary triage."
+}
