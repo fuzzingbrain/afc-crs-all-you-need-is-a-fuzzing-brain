@@ -24,7 +24,7 @@ def campaign(tmp_path, monkeypatch, methods, run, *, stopped=None):
     (work / "corpus").mkdir(parents=True)
     subject.pool = SimpleNamespace(run=run, stopped=stopped if stopped is not None else Event())
     try:
-        subject.explore({"target_class": "fuzz.Recorded", "harness_code": ""}, build, work,
+        subject.explore({"target_class": "fuzz.Recorded", "harness_path": "fuzz/Recorded.java", "harness_code": ""}, build, work,
                         {"methods": methods}, 2000)
         return json.loads((tmp_path / "results/jvm-analysis.json").read_text()), subject.store.vhs("jvm")
     finally:

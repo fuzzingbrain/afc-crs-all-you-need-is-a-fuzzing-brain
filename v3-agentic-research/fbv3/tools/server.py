@@ -2010,12 +2010,28 @@ def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False,
 @recorded
 def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: str,
                           citations: list[str], remaining: str = "") -> dict:
-    """Finish a source-cited JVM method assessment; complete requires no remaining work."""
+    """Finish this assigned JVM method's source-cited assessment.
+
+    Cite real /src/project/file:line locations, using ranges of at most 100
+    lines. Use complete only when the assigned method's relevant input paths,
+    contracts and hypotheses have been examined, with remaining="". Put optional
+    follow-up observations outside that assigned work in evidence. If evidence
+    or time is missing, use incomplete and explain the remaining work.
+    """
     from fbv3.program_analysis import _citation
     from fbv3.jvm.source_encoding import source as encoding
     from fbv3.jvm.evidence import save
-    if not evidence.strip() or not citations or (status == "complete" and remaining.strip()):
-        return {"ok": False, "error": "assessment needs evidence, citations, and an honest completion status"}
+    if status not in ("complete", "incomplete"):
+        return {"ok": False, "error": "status must be complete or incomplete"}
+    if not evidence.strip():
+        return {"ok": False, "error": "describe the JVM method's input paths, contracts and hypotheses actually examined"}
+    if not citations:
+        return {"ok": False, "error": "a JVM method assessment needs real source citations"}
+    if status == "complete" and remaining.strip():
+        return {"ok": False, "error": 'remaining must be "" for complete; use incomplete if assigned-method work '
+                'remains, or put optional follow-up observations in evidence'}
+    if status == "incomplete" and not remaining.strip():
+        return {"ok": False, "error": "an incomplete assessment must explain the remaining work"}
     try:
         checked = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
     except (ValueError, OSError) as exc:
@@ -2024,7 +2040,7 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
     if assigned and not any(c.rsplit(":", 1)[0] == assigned for c in checked):
         return {"ok": False, "error": "cite the assigned method's source file"}
     save(_out() / "finder_assessment.json", dict(status=status, evidence=evidence, citations=checked, remaining=remaining))
-    return {"ok": True, "recorded": True}
+    return {"ok": True, "recorded": True, "status": status}
 
 
 TOOLS = {f.__name__: f for f in (
