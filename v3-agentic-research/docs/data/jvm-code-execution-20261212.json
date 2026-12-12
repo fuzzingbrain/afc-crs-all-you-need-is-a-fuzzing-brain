@@ -208,6 +208,8 @@
   "validation": {
     "integration": "1 passed in 94.94s",
     "oracle_tests": "38 passed, 45 deselected",
-    "tool_tests": "2 passed, 72 deselected"
+    "tool_tests": "2 passed, 72 deselected",
+    "ordinary_suite": "1806 passed, 27 skipped, 90 deselected in 228.22s",
+    "ordinary_log": "runs/jvm-controls/unit-regression-code-execution.log"
   }
 }
