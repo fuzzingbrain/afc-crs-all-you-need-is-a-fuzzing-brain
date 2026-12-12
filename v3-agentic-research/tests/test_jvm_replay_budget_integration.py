@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.evidence import FAULT_V1, FAULT_V2, bundle_manifest, digest, save
+from fbv3.jvm.evidence import FAULT_V1, FAULT_V2, FAULT_V3, bundle_manifest, digest, save
 from fbv3.jvm.replay import artifacts, priorities, records, replay
 from fbv3.sandbox import docker
 from fbv3.store import Store
@@ -16,7 +16,7 @@ from fbv3.store import Store
 pytestmark = pytest.mark.docker
 
 
-@pytest.mark.parametrize("signature_format", [FAULT_V1, FAULT_V2])
+@pytest.mark.parametrize("signature_format", [FAULT_V1, FAULT_V2, FAULT_V3])
 def test_real_saved_security_input_replays_first_and_remaining_input_resumes(tmp_path, signature_format):
     selected = os.environ.get("FBV3_TEST_JVM_REPLAY_RUN")
     if not selected:
@@ -60,7 +60,7 @@ def test_real_saved_security_input_replays_first_and_remaining_input_resumes(tmp
         assert first["pending"] == 1 and first["replayed"] == 1
         assert calls == ["/campaign/crashes/" + security[1].name] * 2
         top = first["records"][0]["fault"]["frames"][0][0]
-        assert top.startswith("org.yaml.snakeyaml.") if signature_format == FAULT_V2 else top.startswith("jaz.Zer.")
+        assert top.startswith("jaz.Zer.") if signature_format == FAULT_V1 else top.startswith("org.yaml.snakeyaml.")
         stopped.clear()
         second = replay(tmp_path, campaign, recipe, store, execute, attempts=2, timeout_s=60,
             deadline=time.monotonic() + 180, stopped=stopped, retry_all=False)

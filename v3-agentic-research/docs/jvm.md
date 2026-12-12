@@ -303,6 +303,9 @@ interrupted batch and its successful continuation.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
 identify the actual project call site. Saved runtimes retain their signature
 version for replay and continuation.
+New reports also keep pretty-printed exceptions whose `toString()` hides their
+class as `jvm.unknown-throwable`, with the original log and located frames.
+They never infer an exception class from the first word of its message.
 The [signature control](data/jvm-fault-signatures-20261212.json) verifies both
 versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;

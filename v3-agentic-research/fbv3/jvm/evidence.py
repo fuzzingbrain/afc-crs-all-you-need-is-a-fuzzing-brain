@@ -17,11 +17,13 @@ from fbv3.files import atomic_text
 MAX_INPUT = 4 * 1024 * 1024
 FAULT_V1 = "fbv3-jvm-fault-v1"
 FAULT_V2 = "fbv3-jvm-fault-v2"
+FAULT_V3 = "fbv3-jvm-fault-v3"
+UNKNOWN_THROWABLE = "jvm.unknown-throwable"
 
 
 def fault_format(recipe: dict) -> str:
     value = recipe.get("fault_format", FAULT_V1)
-    if value not in (FAULT_V1, FAULT_V2):
+    if value not in (FAULT_V1, FAULT_V2, FAULT_V3):
         raise ConfigError("unsupported JVM fault signature format")
     return value
 
@@ -197,12 +199,14 @@ def contains_class(path: Path, name: str) -> bool:
 
 
 _EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Caused by:)\s*([\w.$]+)(?::[^\n]*)?", re.M)
+_EXCEPTION_HEADER = re.compile(r'(?:Java Exception:|Exception in thread "[^"]+"|^Caused by:)[ \t]*([^\r\n]*)', re.M)
+_THROWABLE_NAME = re.compile(r"((?:[\w$]+\.)+[\w$]+|[A-Z_$][\w$]*)(?::[^\r\n]*)?$")
 _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
 
 
 def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dict | None:
     fault_format({"fault_format": format})
-    matches = list(_EXCEPTION.finditer(output))
+    matches = list((_EXCEPTION_HEADER if format == FAULT_V3 else _EXCEPTION).finditer(output))
     if not matches:
         if "Java Exception:" not in output and "Exception in thread" not in output:
             from fbv3.fuzz.signature import compute_signature
@@ -212,7 +216,9 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
                 return {"class": native.crash_class, "frames": frames, "source_frames": frames,
                         "signature": native.key, "signature_short": native.short}
         return None
-    kind = matches[-1].group(1)
+    header = matches[-1].group(1)
+    name = _THROWABLE_NAME.fullmatch(header) if format == FAULT_V3 else None
+    kind = (name.group(1) if name else UNKNOWN_THROWABLE) if format == FAULT_V3 else header
     frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
     from fbv3.jvm.properties import API_CLASS, PROPERTY_CLASS, violation
     property_id = violation(kind, output[matches[-1].start():])
@@ -222,7 +228,7 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
     else:
         property_id = ""
     runtime = ("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + ".")
-    canaries = ("jaz.Zer.", "jaz.Ter.") if format == FAULT_V2 else ()
+    canaries = ("jaz.Zer.", "jaz.Ter.") if format in (FAULT_V2, FAULT_V3) else ()
     project = [f for f in frames if not f[0].startswith((*runtime, *canaries))]
     located = project or [f for f in frames if not canaries or not f[0].startswith(canaries)]
     chosen = located[:3]
@@ -232,6 +238,7 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
     signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
             **({"fault_format": format} if format != FAULT_V1 else {}),
+            **({"exception_class_status": "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if format == FAULT_V3 else {}),
             **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),
             "signature_short": signature.short}
 
