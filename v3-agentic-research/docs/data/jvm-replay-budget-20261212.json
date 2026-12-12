@@ -1,0 +1,74 @@
+{
+  "format": "fbv3-jvm-replay-budget-control-v1",
+  "evaluation": "Real unchanged SnakeYAML inputs: engine security hint chooses the first stable replay; an interrupted batch retains its other input, and collection resumes without rerunning the completed input. Hints do not establish a fault.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "17376261e9caae0c9c8e343a44de1b41d4cb1bf4be2a1d33b4887bda64b5538b",
+    "code_revision": "5f1274829e67fa3bba09971798764f40cc904d91",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+    "source_dirty": false,
+    "source_repository": "",
+    "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+    "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+  "security_input_sha256": "d0cbae66ae4b2d53cb1f71dd21b3e775543a0dba937bf7b3de80491539a1080d",
+  "ordinary_input_sha256": "7099eae4884fe522706e2d1dba79fcfa83f0d7f6886f50273d75e0489c114a60",
+  "first": {
+    "attempted": 1,
+    "replayed": 1,
+    "pending": 1
+  },
+  "resumed": {
+    "attempted": 1,
+    "replayed": 1,
+    "pending": 0
+  },
+  "actual_invocations": [
+    "/campaign/crashes/crash-2fbc37c804ea7104f5c5d3d0e0c5ada3f1697ce4",
+    "/campaign/crashes/crash-2fbc37c804ea7104f5c5d3d0e0c5ada3f1697ce4",
+    "/campaign/crashes/crash-0136ed3a5c4233f81159561f7d788a6bf26c32f5",
+    "/campaign/crashes/crash-0136ed3a5c4233f81159561f7d788a6bf26c32f5"
+  ],
+  "validation": {
+    "ordinary": "1926 passed, 31 skipped, 116 deselected in 212.42s",
+    "ordinary_log": {
+      "path": "runs/jvm-controls/jvm-replay-budget-5f12748-ordinary.log",
+      "sha256": "b68ba1975e3a8287d70806dff317ddaa46ec6adcaf85d79a9cc2ba90e4de8f07"
+    },
+    "real": "1 passed in 20.27s",
+    "real_log": {
+      "path": "runs/jvm-controls/jvm-replay-budget-5f12748-real.log",
+      "sha256": "302f12340f767ea0ea88c8c21e4a42195f0bd4959e2d28ae2225558ca4fd171c"
+    },
+    "result": {
+      "path": "runs/jvm-controls/jvm-replay-budget-5f12748-real/test_real_saved_security_input0/result.json",
+      "sha256": "dbf5a6b2749f75ca2f340efa71f9ac150f671cdf41eb148de7cc0008e4aadeb7"
+    },
+    "restricted_ipc_timeout_log": {
+      "path": "runs/jvm-controls/jvm-replay-budget-focused-v1.log",
+      "sha256": "36125e733fa37bb1d84c15bd143fd0a25028eeaebf3602345ee3ea4b6399cdca"
+    },
+    "successful_focused_log": {
+      "path": "runs/jvm-controls/jvm-replay-budget-focused-v2.log",
+      "sha256": "c8353adf7890ac0b1f4921e49ed878e98613ab977e1800b6a57acd0080f2fdfd"
+    }
+  }
+}
