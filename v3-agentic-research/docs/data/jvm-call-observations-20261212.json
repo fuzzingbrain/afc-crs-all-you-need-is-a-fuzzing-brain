@@ -232,5 +232,14 @@
       "bytes_avoided_for_two_observers": 45399087
     },
     "closure_result_sha256": "c8950b70606804d0477649fb1a6fbf4b1e896bb2643e1efaeb38e3b0199258cf"
+  },
+  "ordinary_regression": {
+    "revision": "28c29fcfd4a838b553fee856c4fe75cf6584db9f",
+    "passed": 1835,
+    "skipped": 27,
+    "deselected": 96,
+    "seconds": 218.0,
+    "log": "runs/jvm-controls/unit-regression-calls-28c29fc.log",
+    "log_sha256": "9c2f948ce42443a36692661b0c659f36e5c4e9b7f8bad4815f527ef3cb66d714"
   }
 }
