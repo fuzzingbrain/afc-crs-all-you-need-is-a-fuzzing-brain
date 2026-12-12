@@ -806,6 +806,23 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
     assert len(out(ctx, "triage.json")["feedback_responses"]) == 2
 
 
+def test_triager_cannot_drop_an_already_matched_production_attempt(ctx):
+    args = dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="file.c:10",
+                harness_review="public API", impact="crash", suggested_fix="validate input",
+                production_notes="attempted", security_assessment={"attacker_controlled": True,
+                    "evidence": "file.c:10 reads an untrusted file", "rules": []})
+    assert server.submit_triage(**args)["ok"]  # An early checkpoint remains valid.
+    root = ctx["session"] / "out/reproductions"
+    for rid, matched in (("a" * 32, True), ("b" * 32, False)):
+        (root / rid).mkdir(parents=True)
+        (root / rid / "result.json").write_text(json.dumps({"matched": matched}))
+    rejected = server.submit_triage(**args, production_exhausted=True)
+    assert not rejected["ok"] and rejected["matched_reproduction_ids"] == ["a" * 32]
+    assert server.submit_triage(**{**args, "verdict": "needs_review"})["ok"]
+    assert server.submit_triage(**args, reproduction_id="a" * 32)["ok"]
+    assert out(ctx, "triage.json")["reproduction_id"] == "a" * 32
+
+
 def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
     (ctx["ws"] / "src/parser.c").write_text("int parse(void) {\nreturn 0;\n}\n")
     principles = {key: {"verdict": "pass", "evidence": "checked parser contract",

@@ -1669,6 +1669,28 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     return {"ok": True, "reproduction_id": rid, "saved_bundle": _to_container(attempt / "bundle"), **result}
 
 
+def _matched_reproduction_ids() -> list[str]:
+    root = _out() / "reproductions"
+    if not root.is_dir() or root.is_symlink():
+        return []
+    matched = []
+    for path in root.glob("*/result.json"):
+        if (not re.fullmatch(r"[0-9a-f]{32}", path.parent.name) or path.is_symlink()
+                or path.parent.is_symlink() or not path.resolve().is_relative_to(root.resolve())):
+            continue
+        try:
+            if path.stat().st_size > 4 * 1024 * 1024:
+                continue
+            value = json.loads(path.read_text())
+            if isinstance(value, dict) and value.get("matched") is True:
+                matched.append(path.parent.name)
+                if len(matched) >= 16:
+                    break
+        except (OSError, ValueError):
+            continue
+    return sorted(matched)
+
+
 @recorded
 def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review"],
                   title: str, summary: str, root_cause: str, harness_review: str,
@@ -1729,6 +1751,10 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
     if reproduction_id and (not re.fullmatch(r"[0-9a-f]{32}", reproduction_id) or
             not (_out() / "reproductions" / reproduction_id / "result.json").is_file()):
         return {"ok": False, "error": "unknown reproduction_id"}
+    if verdict == "library_bug" and not reproduction_id and (matched := _matched_reproduction_ids()):
+        return {"ok": False, "error": "this session already has matched production reproduction evidence; "
+                "inspect it and pass its reproduction_id, or explain remaining uncertainty with verdict needs_review",
+                "matched_reproduction_ids": matched}
     data = {"verdict": verdict, "title": title, "summary": summary, "root_cause": root_cause,
             "harness_review": harness_review, "impact": impact, "suggested_fix": suggested_fix,
             "production_notes": production_notes, "reproduction_id": reproduction_id,
