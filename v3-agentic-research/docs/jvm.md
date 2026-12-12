@@ -394,7 +394,20 @@ Compile the harness with `$FBV3_PROPERTY_CLASSPATH` and call
 FBv3 pins the generated checker and contract, then independently reviews the
 source citation and input-to-output path. Production reproduction writes the
 ordinary API result to a file and uses a `property_output` oracle; the verifier
-checks its hash and the original predicate. The
+checks its hash and the original predicate. New recipes also support
+`{kind:"integer_range",minimum:0,maximum:1024}` for an inclusive range and
+`{kind:"allowed_integers",values:[100,413,417]}` for a bounded set. Call the
+same `PropertyChecks.check(id, actualLong)` overload on the genuine public API
+result or accessor. The independent review must connect the bound or set to
+the cited public contract and actual configuration. A computed pass/fail value
+is not the API result. Production reproduction encodes the actual signed long
+as exactly eight big-endian bytes, for example with `DataOutputStream.writeLong`;
+the oracle independently applies the original numeric predicate. Saved older
+byte-only checker implementations retain their original identities and behavior.
+The [numeric-output acceptance](data/jvm-integer-properties-20261212.json)
+compares signed boundary values in real Java 8, verifies overload errors, and
+checks genuine lengths and 100/413/417 responses from unchanged Netty.
+The
 [json-sanitizer control](data/jvm-semantic-properties-20261212.json)
 reproduces CVE-2021-23899 in unchanged 1.2.1, checks 1.2.2, then verifies
 continuation and an exported ordinary-Java replay.

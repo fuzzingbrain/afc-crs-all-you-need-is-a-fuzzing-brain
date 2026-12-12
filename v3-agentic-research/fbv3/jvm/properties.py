@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 from pathlib import Path
 
 from fbv3.config import ConfigError
@@ -17,9 +18,23 @@ MARKER = "FBV3_PROPERTY:"
 PROPERTY_CLASS = "jvm-property:"
 FORMAT = "fbv3-jvm-semantic-property-v1"
 ID_PATTERN = r"[a-z][a-z0-9_]{0,63}"
+MIN_INTEGER, MAX_INTEGER = -(1 << 63), (1 << 63) - 1
 
 
 def check_spec(value: dict) -> dict:
+    if isinstance(value, dict) and value.get("kind") == "integer_range":
+        if (set(value) != {"kind", "minimum", "maximum"}
+                or any(type(value.get(key)) is not int or not MIN_INTEGER <= value[key] <= MAX_INTEGER
+                       for key in ("minimum", "maximum")) or value["minimum"] > value["maximum"]):
+            raise ConfigError("integer_range needs ordered signed 64-bit minimum and maximum")
+        return dict(value)
+    if isinstance(value, dict) and value.get("kind") == "allowed_integers":
+        values = value.get("values")
+        if (set(value) != {"kind", "values"} or not isinstance(values, list) or not 1 <= len(values) <= 64
+                or any(type(item) is not int or not MIN_INTEGER <= item <= MAX_INTEGER for item in values)
+                or len(set(values)) != len(values)):
+            raise ConfigError("allowed_integers needs 1..64 distinct signed 64-bit values")
+        return {"kind": "allowed_integers", "values": sorted(values)}
     if (not isinstance(value, dict) or set(value) != {"kind", "value_base64", "ascii_case_insensitive"}
             or value.get("kind") != "forbidden_bytes" or not isinstance(value.get("value_base64"), str)
             or type(value.get("ascii_case_insensitive")) is not bool):
@@ -121,11 +136,51 @@ _API_SOURCE_V2 = _API_SOURCE_V1.replace(
     'check(id,actual==null?(byte[])null:actual.getBytes(StandardCharsets.UTF_8));'
 ).replace('if(rule.matches(actual))throw new Violation(id);',
           'if(actual!=null&&rule.matches(actual))throw new Violation(id);')
-_API_SOURCE = _API_SOURCE_V2
+_API_SOURCE_V3 = _API_SOURCE_V2.replace(
+    'final byte[] bytes;final int[] prefix;final boolean insensitive;',
+    'final byte[] bytes;final int[] prefix;final boolean insensitive;final long minimum,maximum;final long[] allowed;'
+).replace(
+    'this.bytes=Base64.getDecoder().decode(encoded);this.prefix=new int[bytes.length];this.insensitive=insensitive;',
+    'this.bytes=Base64.getDecoder().decode(encoded);this.prefix=new int[bytes.length];this.insensitive=insensitive;'
+    'this.minimum=0;this.maximum=0;this.allowed=null;'
+).replace(
+    '  boolean matches(byte[] actual){',
+    '  Rule(long minimum,long maximum,long[] allowed){this.bytes=null;this.prefix=null;this.insensitive=false;'
+    'this.minimum=minimum;this.maximum=maximum;this.allowed=allowed;}\n'
+    '  boolean matches(long actual){\n'
+    '   if(bytes!=null)throw new IllegalArgumentException("FBv3 property requires byte or string output");\n'
+    '   if(allowed==null)return actual<minimum||actual>maximum;\n'
+    '   for(long value:allowed)if(actual==value)return false;return true;\n'
+    '  }\n'
+    '  boolean matches(byte[] actual){\n'
+    '   if(bytes==null)throw new IllegalArgumentException("FBv3 property requires integer output");'
+).replace(
+    ' public static void check(String id,String actual)',
+    ' public static void check(String id,long actual){\n'
+    '  Rule rule=RULES.get(id);\n'
+    '  if(rule==null)throw new IllegalArgumentException("Unknown FBv3 property: "+id);\n'
+    '  if(rule.matches(actual))throw new Violation(id);\n'
+    ' }\n'
+    ' public static void check(String id,String actual)'
+).replace(
+    'if(actual!=null&&rule.matches(actual))throw new Violation(id);',
+    'if(rule.bytes==null)throw new IllegalArgumentException("FBv3 property requires integer output");\n'
+    '  if(actual!=null&&rule.matches(actual))throw new Violation(id);'
+)
+_API_SOURCE = _API_SOURCE_V3
 VALIDATED_IMPLEMENTATIONS = {
     "498e7695c192461c186f140c602863d173fd503abf50621bc6d4d9360de57c53": _API_SOURCE_V1,
     "5d5f46cfd918788e6458b2cb5a24df0123a9ffc0f2be282d74952ff158e8215a": _API_SOURCE_V2,
+    "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1": _API_SOURCE_V3,
 }
+
+
+def supported_checks(implementation: str = "") -> list[str]:
+    template = VALIDATED_IMPLEMENTATIONS.get(implementation) if implementation else _API_SOURCE
+    if template is None:
+        raise ConfigError("unsupported saved JVM property checker implementation")
+    return (["forbidden_bytes", "integer_range", "allowed_integers"] if template == _API_SOURCE_V3
+            else ["forbidden_bytes"])
 
 
 def implementation_sha256() -> str:
@@ -142,15 +197,30 @@ def api_source(recipe: dict, implementation: str = "") -> str:
     rows = []
     for item in declarations(recipe):
         spec = item["check"]
-        rows.append("  RULES.put(" + json.dumps(item["id"]) + ",new Rule(" + json.dumps(spec["value_base64"])
-                    + "," + str(spec["ascii_case_insensitive"]).lower() + "));")
+        if spec["kind"] == "forbidden_bytes":
+            args = json.dumps(spec["value_base64"]) + "," + str(spec["ascii_case_insensitive"]).lower()
+        else:
+            if template != _API_SOURCE_V3:
+                raise ConfigError("saved JVM property checker does not support integer checks")
+            if spec["kind"] == "integer_range":
+                args = str(spec["minimum"]) + "L," + str(spec["maximum"]) + "L,null"
+            else:
+                args = "0L,0L,new long[]{" + ",".join(str(value) + "L" for value in spec["values"]) + "}"
+        rows.append("  RULES.put(" + json.dumps(item["id"]) + ",new Rule(" + args + "));")
     return template.replace("__RULES__", "\n".join(rows))
 
 
 def runtime_identity(recipe: dict, runtime_files: dict) -> dict:
     source_sha = runtime_files.get(API_DIR + "/PropertyChecks.java", "")
-    implementation = next((sha for sha in VALIDATED_IMPLEMENTATIONS
-                           if hashlib.sha256(api_source(recipe, sha).encode()).hexdigest() == source_sha), "")
+    implementation = ""
+    for sha in VALIDATED_IMPLEMENTATIONS:
+        try:
+            matched = hashlib.sha256(api_source(recipe, sha).encode()).hexdigest() == source_sha
+        except ConfigError:
+            continue
+        if matched:
+            implementation = sha
+            break
     class_sha = runtime_files.get(API_DIR + "/fbv3/api/PropertyChecks.class", "")
     if not implementation or not re.fullmatch(r"[0-9a-f]{64}", class_sha):
         raise ConfigError("JVM property checker is missing from the pinned runtime")
@@ -187,6 +257,8 @@ def validate_binding(value: dict) -> dict:
                    for key in ("api_source_sha256", "api_class_sha256"))):
         raise ConfigError("invalid bound JVM semantic property")
     declarations({"semantic_properties": [{key: value[key] for key in ("id", "description", "citations", "check")}]})
+    if value["check"]["kind"] not in supported_checks(value["api_implementation_sha256"]):
+        raise ConfigError("bound property is unsupported by its saved checking API")
     frame = value["assertion_frame"]
     if (not isinstance(frame, list) or len(frame) != 3 or frame[:2] != [API_CLASS + ".check", "PropertyChecks.java"]
             or type(frame[2]) is not int or frame[2] < 1):
@@ -196,6 +268,12 @@ def validate_binding(value: dict) -> dict:
 
 def matches(spec: dict, content: bytes) -> bool:
     spec = check_spec(spec)
+    if spec["kind"] in ("integer_range", "allowed_integers"):
+        if len(content) != 8:
+            raise ConfigError("integer property output must be exactly eight signed big-endian bytes")
+        actual, = struct.unpack(">q", content)
+        return (not spec["minimum"] <= actual <= spec["maximum"] if spec["kind"] == "integer_range"
+                else actual not in spec["values"])
     needle = base64.b64decode(spec["value_base64"])
     if spec["ascii_case_insensitive"]:
         content, needle = content.lower(), needle.lower()

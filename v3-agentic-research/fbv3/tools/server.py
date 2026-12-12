@@ -165,12 +165,25 @@ class JvmForbiddenBytes(BaseModel):
     ascii_case_insensitive: bool
 
 
+class JvmIntegerRange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["integer_range"]
+    minimum: int = Field(ge=-(1 << 63), le=(1 << 63) - 1)
+    maximum: int = Field(ge=-(1 << 63), le=(1 << 63) - 1)
+
+
+class JvmAllowedIntegers(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["allowed_integers"]
+    values: list[Annotated[int, Field(ge=-(1 << 63), le=(1 << 63) - 1)]] = Field(min_length=1, max_length=64)
+
+
 class JvmSemanticProperty(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
     description: str = Field(min_length=1, max_length=2048)
     citations: list[SourceCitation] = Field(min_length=1, max_length=16)
-    check: JvmForbiddenBytes
+    check: Annotated[JvmForbiddenBytes | JvmIntegerRange | JvmAllowedIntegers, Field(discriminator="kind")]
 
 
 class ProductionFileOracle(BaseModel):
@@ -1583,7 +1596,10 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     a fresh, hash-checked file produced by the injected code. The reproducer
     itself must not create that witness. For an original declared JVM semantic
     property, property_output checks a fresh file containing the ordinary public
-    API's real output against the same pinned predicate. Independent source review remains required."""
+    API's real output against the same pinned predicate. Integer properties
+    encode the genuine signed long as exactly eight big-endian bytes (for
+    example DataOutputStream.writeLong); do not serialize a computed pass/fail
+    predicate. Independent source review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1737,8 +1753,9 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     public exception type, or non-test API documentation. Imports, implementation
     throw statements, and tests
     expecting a runtime failure alone do not authorize swallowing it.
-    Optional semantic_properties declare source-cited forbidden output bytes.
-    Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API
+    Optional semantic_properties declare source-cited forbidden output bytes,
+    an inclusive integer_range, or allowed_integers. Call
+    fbv3.api.PropertyChecks.check(id, actualStringOrBytesOrLong) on the real API
     result and compile the harness with $FBV3_PROPERTY_CLASSPATH. FBv3 pins and
     adds that checker to the runtime automatically; do not list it in class_path.
     The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and

@@ -426,8 +426,12 @@ class Campaign:
             "constructed by the harness does not make the target's decoded messages or events constant. "
             "Use public source contracts, retain legitimate input freedom, and do not manufacture the observed result. "
             "For a documented security-relevant output invariant, declare semantic_properties with a stable id, "
-            "description, non-test public-contract citations, and check={kind:forbidden_bytes,value_base64:...,ascii_case_insensitive:...}. "
-            "Call fbv3.api.PropertyChecks.check(id, actualStringOrBytes) on the real API return value; "
+            "description, non-test public-contract citations, and a check: forbidden_bytes with value_base64 and "
+            "ascii_case_insensitive; integer_range with inclusive signed-64-bit minimum/maximum; or "
+            "allowed_integers with up to 64 distinct signed-64-bit values. Call "
+            "fbv3.api.PropertyChecks.check(id, actualStringOrBytesOrLong) on the genuine API result or public accessor. "
+            "Numeric bounds and allowed values must follow the cited contract and actual selected configuration. "
+            "Never convert a helper-computed boolean into an artificial number or byte string. "
             "compile the harness with $FBV3_PROPERTY_CLASSPATH. The independently generated checker is added "
             "to the runtime automatically. Do not invent properties or fabricate the checked output. The build receives "
             "SRC=/work/project (writable copy), HARNESS=/harness (your separate harness tree), OUT=/out, "
@@ -810,14 +814,16 @@ class Campaign:
         chain = self.processing_chain_config(campaign, measured)
         initial_chain = self.record_processing_chain(build, campaign, chain, runtime_hash)
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
-        from fbv3.jvm.properties import API_DIR, api_source
+        from fbv3.jvm.properties import API_DIR, api_source, runtime_identity, supported_checks
         visible_api = self.ws.path("harness") / API_DIR
         visible_api.mkdir(parents=True, exist_ok=True)
         if recipe.get("semantic_properties"):
             shutil.copy2(build / "out" / API_DIR / "PropertyChecks.java", visible_api / "PropertyChecks.java")
+            property_implementation = runtime_identity(recipe, runtime["files"])["api_implementation_sha256"]
         else:
             from fbv3.files import atomic_text
             atomic_text(visible_api / "PropertyChecks.java", api_source(recipe))
+            property_implementation = ""
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
@@ -833,9 +839,11 @@ class Campaign:
             "semantic_properties": json.loads((build / "property-contracts.json").read_text())
                 if (build / "property-contracts.json").is_file() else {"properties": []},
             "property_api_source": "/ws/harness/fbv3-property-api/PropertyChecks.java",
-            "available_property_checks": {"kinds": ["forbidden_bytes"],
-                "input": "genuine public-API String or byte[] output",
-                "predicate": "contains the declared fixed 1..256-byte sequence, optionally ASCII-case-insensitive"},
+            "available_property_checks": {"kinds": supported_checks(property_implementation),
+                "input": "genuine public-API String, byte[] or signed-long output; inspect the pinned API source",
+                "predicates": {"forbidden_bytes": "contains the declared fixed 1..256-byte sequence, optionally ASCII-case-insensitive",
+                    "integer_range": "outside the declared inclusive signed-64-bit bounds",
+                    "allowed_integers": "outside the declared set of 1..64 signed-64-bit values"}},
             "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
                 if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
@@ -863,7 +871,7 @@ class Campaign:
                 "Verify documented exception handling and whether failures would represent project defects. Independently inspect "
                 "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
                 "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
-                "verify the cited public output contract, the exact byte predicate, and that PropertyChecks receives "
+                "verify the cited public output contract, the exact predicate, and that PropertyChecks receives "
                 "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
                 "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
                 "For stateful or multi-message APIs, check whether the declared source-backed framing, discard, reset, "
@@ -876,8 +884,10 @@ class Campaign:
                 "An empty semantic_properties list does not establish that the requested processing composition "
                 "has no security-relevant output contract. Inspect the public documentation of its actual downstream "
                 "components and the exact property_api_source. available_property_checks lists the supported predicates; "
-                "it currently cannot assert arbitrary booleans, numeric limits, or allowed status sets. Never turn "
-                "a helper-computed predicate into fabricated output bytes to imitate a supported check. "
+                "use only the kinds listed for this actual pinned implementation. Integer checks must receive "
+                "genuine numeric API results or public accessors, with source-backed bounds or allowed values "
+                "matching the actual configuration. Never turn a helper-computed predicate into fabricated "
+                "output bytes or numbers to imitate a supported check. "
                 "If such a contract can fail without an exception and the available PropertyChecks API "
                 "can express a non-vacuous check on genuine output, reject a harness that discards that observation. "
                 "Cite the public contract and describe the concrete check needed for repair. Do not require invented, "

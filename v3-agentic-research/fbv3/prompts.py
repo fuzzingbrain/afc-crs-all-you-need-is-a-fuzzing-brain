@@ -1021,7 +1021,9 @@ advisory and exact fix commit/file when their changes establish the match.
                    "For a declared jvm-property finding, write the ordinary public API's actual return bytes to "
                    "$FBV3_OUTPUT/result.bin and use production_oracle={kind:'property_output',property_id:'<saved id>',"
                    "path:'result.bin',sha256:'<actual output hash>'}. The verifier applies the original pinned predicate. "
-                   "Do not invoke PropertyChecks in the production app or synthesize its output.")
+                   "For integer_range or allowed_integers, encode the genuine signed-long API result as exactly "
+                   "eight big-endian bytes, for example with DataOutputStream.writeLong. Do not encode a "
+                   "computed pass/fail predicate. Do not invoke PropertyChecks in the production app or synthesize its output.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 

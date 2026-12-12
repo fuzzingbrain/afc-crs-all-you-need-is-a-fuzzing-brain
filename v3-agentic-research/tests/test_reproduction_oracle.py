@@ -80,6 +80,41 @@ def test_property_output_oracle_retains_the_original_predicate_and_real_output(t
         oracle.read(bundle, artifact, expected)
 
 
+@pytest.mark.parametrize("check,violating,ordinary", [
+    ({"kind": "integer_range", "minimum": 0, "maximum": 1024}, 1025, 1024),
+    ({"kind": "allowed_integers", "values": [100, 413, 417]}, 200, 413),
+])
+def test_integer_property_oracle_requires_exact_genuine_value_encoding(tmp_path, check, violating, ordinary):
+    import struct
+    from fbv3.jvm.evidence import fault
+    from fbv3.jvm.properties import API_DIR, API_EXCEPTION, api_source, binding, validate_binding
+    bundle, artifact, _, _ = setup(tmp_path)
+    declaration = {"id": "public_result", "description": "Source-backed numeric output contract",
+        "citations": ["project/README.md:1"], "check": check}
+    recipe = {"semantic_properties": [declaration]}
+    trace = "== Java Exception: " + API_EXCEPTION + ": FBV3_PROPERTY:public_result\n" + \
+        "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:55)\n\tat fuzz.Target.fuzzerTestOneInput(Target.java:8)\n"
+    found = fault(trace, "fuzz.Target")
+    property = binding(recipe, found, {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
+                                      API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64})
+    with pytest.raises(ConfigError, match="unsupported by its saved"):
+        validate_binding({**property, "api_implementation_sha256": "5d5f46cfd918788e6458b2cb5a24df0123a9ffc0f2be282d74952ff158e8215a"})
+    expected = {"crash_class": found["class"], "top_frames": found["frames"], "output_tail": trace, "semantic_property": property}
+    for number, content, violation in (("bad", struct.pack(">q", violating), True),
+            ("ordinary", struct.pack(">q", ordinary), False), ("malformed", b"true", False)):
+        spec = {"kind": "property_output", "property_id": property["id"], "path": "result.bin",
+                "sha256": hashlib.sha256(content).hexdigest()}
+        data = oracle.configure(bundle, artifact, expected, spec)
+        work = tmp_path / number; work.mkdir()
+        guard = subprocess.run(["bash", "-c", oracle.guard(data)], env={**os.environ, "FBV3_OUTPUT": str(work)}, capture_output=True)
+        assert guard.returncode == 0
+        (work / "result.bin").write_bytes(content)
+        observed = oracle.observe(work, data, phase="run", exit_code=0)
+        assert observed["matched"] is violation
+        if number == "malformed":
+            assert "exactly eight" in observed["reason"]
+
+
 def test_oracle_binds_exact_input_and_original_located_detector(tmp_path):
     bundle, artifact, expected, spec = setup(tmp_path)
     data = oracle.configure(bundle, artifact, expected, spec)

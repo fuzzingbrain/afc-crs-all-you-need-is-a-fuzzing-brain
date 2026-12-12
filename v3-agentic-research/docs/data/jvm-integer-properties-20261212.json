@@ -1,0 +1,298 @@
+{
+  "format": "fbv3-jvm-integer-properties-control-v1",
+  "classification": "checker and real public-API output acceptance; no new vulnerability or blind discovery claim",
+  "implementation_sha256": "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1",
+  "controls": [
+    {
+      "path": "runs/jvm-controls/integer-property-api-v1/control.json",
+      "sha256": "7a218fa46d9d9e64d2bcf71aff5afac16879fa29d60a2410cd8ab710ab609c4f",
+      "result": {
+        "classification": "independent execution control of the generated Java checker; no target defect claim",
+        "implementation_sha256": "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1",
+        "generated_source_sha256": "ad0f093538894098d131e9d06ccef959adbbc252eff5976a28c768b8b7d08d1e",
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17\nOpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)",
+        "javac": "javac 1.8.0_514",
+        "checks": [
+          {
+            "id": "range",
+            "description": "signed range",
+            "citations": [
+              "README:1"
+            ],
+            "check": {
+              "kind": "integer_range",
+              "minimum": -7,
+              "maximum": 1024
+            }
+          },
+          {
+            "id": "states",
+            "description": "allowed statuses",
+            "citations": [
+              "README:1"
+            ],
+            "check": {
+              "kind": "allowed_integers",
+              "values": [
+                100,
+                413,
+                417
+              ]
+            }
+          },
+          {
+            "id": "extremes",
+            "description": "long boundaries",
+            "citations": [
+              "README:1"
+            ],
+            "check": {
+              "kind": "allowed_integers",
+              "values": [
+                -9223372036854775808,
+                9223372036854775807
+              ]
+            }
+          }
+        ],
+        "cases": [
+          -9223372036854775808,
+          -8,
+          -7,
+          -1,
+          0,
+          99,
+          100,
+          413,
+          417,
+          1024,
+          1025,
+          9223372036854775807
+        ],
+        "comparisons": 36,
+        "observed": [
+          "violation",
+          "violation",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "pass",
+          "pass",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "pass"
+        ]
+      }
+    },
+    {
+      "path": "runs/jvm-controls/integer-property-api-docker-v1/test_generated_java_integer_ch0/control.json",
+      "sha256": "c651111d0a386043021a7cb365af8feb3e966513b3f53112492ceab42aab7ae0",
+      "result": {
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8-jdk8",
+        "implementation_sha256": "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1",
+        "source_sha256": "aa915c75d15c9ff4cfa0c2ee996ff4834245349976112aed2c5796f16c09a33f",
+        "numeric_cases": 48,
+        "type_error_cases": 3,
+        "results": [
+          "violation",
+          "violation",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "pass",
+          "pass",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "pass",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "violation",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "type-error",
+          "type-error",
+          "type-error"
+        ]
+      }
+    },
+    {
+      "path": "runs/jvm-controls/netty-integer-property-v2/test_real_netty_numeric_result0/control.json",
+      "sha256": "b90de2d8f012a68c7119f911e3a54527f7ff02e854e552aa2987beacd59ed388",
+      "result": {
+        "classification": "actual public-API numeric-output acceptance; no target defect claim",
+        "source": {
+          "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+          "source_dirty": false,
+          "source_repository": "netty/netty",
+          "source_repository_url": "https://github.com/netty/netty.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+          "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "runtime_sha256": "178219d5ab2b3098ee2f45f12952e8d8e0ea154d373f6bb8a73ad958d08355d4",
+        "implementation_sha256": "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1",
+        "property_source_sha256": "72bce9734cde6f22722c08c337817904e768141d48d788695ae8e243b11e9273",
+        "observer_source_sha256": "75279d6b193987dd723a734fa5c73002b919abe0f4c30bcef2ae602db8a22626",
+        "checks": [
+          {
+            "id": "aggregated_length",
+            "description": "Delivered full request content respects configured maximum 8",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:109-115"
+            ],
+            "check": {
+              "kind": "integer_range",
+              "minimum": 0,
+              "maximum": 8
+            }
+          },
+          {
+            "id": "aggregation_status",
+            "description": "The documented aggregator emits only its listed response statuses",
+            "citations": [
+              "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:60-78"
+            ],
+            "check": {
+              "kind": "allowed_integers",
+              "values": [
+                100,
+                413,
+                417
+              ]
+            }
+          }
+        ],
+        "cases": [
+          {
+            "case": "ordinary",
+            "input_sha256": "6d961668eef976a60e99c569ea808348889428f41274b06c7af7e0d7caab8bfa",
+            "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "length": [
+              {
+                "value": 3,
+                "sha256": "d5688a52d55a02ec4aea5ec1eadfffe1c9e0ee6a4ddbe2377f98326d42dfc975"
+              }
+            ],
+            "status": []
+          },
+          {
+            "case": "continue",
+            "input_sha256": "d2827785885c774d2e33f90041729cf073d6b1248d642b1c035d88be29b2a8be",
+            "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "length": [
+              {
+                "value": 3,
+                "sha256": "d5688a52d55a02ec4aea5ec1eadfffe1c9e0ee6a4ddbe2377f98326d42dfc975"
+              }
+            ],
+            "status": [
+              {
+                "value": 100,
+                "sha256": "5fcba2633bef1c29420e0eed7b037ced8b00466b0e8f1c5ce1cad2e97e117aad"
+              }
+            ]
+          },
+          {
+            "case": "oversized",
+            "input_sha256": "a15176e579bf671fa0dc8b4b54e79d4641499fb3ea611a56c21a259dc449e1a5",
+            "execution_sha256": "b94aa2beb45b98475a94fb923b63efd2e13bfd864fe3a62682cdd96a4fb0a9b3",
+            "length": [],
+            "status": [
+              {
+                "value": 413,
+                "sha256": "7bd72b1614ec0689c96b5102d4a2fd0eb91d9a04b5bb54a4abf3faabafa4890c"
+              }
+            ]
+          },
+          {
+            "case": "unsupported",
+            "input_sha256": "42a38c7b837f1478bf4cf862cfcbce316c2b817ce1428d1d17c4f7591e38990a",
+            "execution_sha256": "b94aa2beb45b98475a94fb923b63efd2e13bfd864fe3a62682cdd96a4fb0a9b3",
+            "length": [],
+            "status": [
+              {
+                "value": 417,
+                "sha256": "e216add3c65ca4554072507aee6ed6d7adf33c560a8707219f79b32653c6edff"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "initial_netty_control": {
+    "status": "failed",
+    "reason": "The actual oversized-request close raised the publicly documented PrematureChannelClosureException after the response was retained. The second ordinary Java control records that precise close exception.",
+    "log": "runs/jvm-controls/netty-integer-property-v1/test_real_netty_numeric_result0/oversized/execution.log",
+    "log_sha256": "523b6be972c6226bc15d9f0680582284fc2faecedd7bbc0375af0351326eff9b"
+  },
+  "validation": {
+    "focused_non_network_tests_passed": 51,
+    "existing_loopback_oracle_tests_passed": 4,
+    "generated_java_runtime_tests_passed": 2,
+    "real_netty_runtime_tests_passed": 1
+  }
+}

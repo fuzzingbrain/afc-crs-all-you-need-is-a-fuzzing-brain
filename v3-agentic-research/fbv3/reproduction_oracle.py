@@ -244,5 +244,6 @@ def observe(work: Path, data: dict, *, phase: str, exit_code: int) -> dict:
             result["reason"] = ("ordinary API output does not match the bound property violation"
                                 if spec["kind"] == "property_output" else "created file differs from the expected content")
     except (OSError, ValueError, UnicodeError) as exc:
+        result["matched"] = False
         result["reason"] = str(exc)
     return result
