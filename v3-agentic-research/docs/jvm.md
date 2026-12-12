@@ -205,7 +205,8 @@ The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
 same real corpus with ordinary Java and JaCoCo; all four coverage counters agree.
 The [current-engine edge control](data/jvm-current-engine-edges-20261212.json)
 also checks the shipped legacy-hook engines on JDK 25 and 27 against ordinary
-JaCoCo, including all 54,142 Lucene bytecode edges. Their exact tool hashes now
+JaCoCo, including all 54,142 Lucene bytecode edges. It also validates the preceding
+Unsafe-corrected engine still used by a retained Netty run. Their exact tool hashes now
 enable precise branch guidance. An ordinary request through the retained Netty
 runtime independently yields 1,311 covered edges from a 30,694-edge inventory.
 Repeated checks of the same retained measurement reuse a bounded compact

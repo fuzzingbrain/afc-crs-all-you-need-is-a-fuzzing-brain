@@ -162,5 +162,57 @@
       "inventory_sha256": "7f6096b905e394cbbdfcc176b8b22da6cd9f0660c9630f0de1a9ae4ee835e83b",
       "witness": "/ws/fuzz/jvm/1/probes/c363be307b84f438-411376b0/witness.json"
     }
+  },
+  "retained_unsafe_engine_control": {
+    "path": "runs/jvm-controls/unsafe-engine-coverage-jdk25-v1/test_real_lucene_engine_and_ed0/comparison.json",
+    "sha256": "cc3e4a6f83eba23e6b862cfd519d544b4652af6cb695567829dd8407425d9393",
+    "seconds": 22.84,
+    "result": "1 passed, 1 deselected",
+    "control": {
+      "image": "sha256:51a5668002742938d5d8981b2bffc1602cc46a4a3bf5953b77a3bcd0d65a3f2e",
+      "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\nd134cc9bfdbbf92489ab81390ead6d672fc4cb80822c08686b989bbe5d0672d5  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+      "source": {
+        "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+        "source_dirty": false,
+        "source_repository": "apache/lucene",
+        "source_repository_url": "https://github.com/apache/lucene.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+        "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_files": {
+        "build-deps/jacocoagent.jar": "37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33",
+        "fbv3-jvm": "95f459b15481a4b8676284e1c5567855dbfa1c54fbfbae5eed9356f529d90ff3",
+        "fbv3-jvm.runtime.json": "d1d93ead32c5c125699043a083c385063333b7b5e617138583914275f8e4dea3",
+        "harness/fuzz/LuceneFuzzer.class": "13422cc127b35dc56096cddc5a8f9d650aa37441bdca4b05def79b098fec3756",
+        "project/lucene-core.jar": "8f00dcc0678dc093df625cbdc9be97139ef2d9f243a0265da9d9bebb2496a672"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 193,
+          "total": 18865
+        },
+        "LINE": {
+          "covered": 1218,
+          "total": 99050
+        },
+        "BRANCH": {
+          "covered": 473,
+          "total": 47334
+        },
+        "INSTRUCTION": {
+          "covered": 5636,
+          "total": 497234
+        }
+      },
+      "edges": 54142,
+      "covered_edges": 513,
+      "ordinary_jacoco_coverage_identical": true,
+      "ordinary_jacoco_edges_identical": true
+    }
   }
 }
