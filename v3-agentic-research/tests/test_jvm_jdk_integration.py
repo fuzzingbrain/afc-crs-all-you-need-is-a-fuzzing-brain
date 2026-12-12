@@ -24,7 +24,7 @@ COMMITS = ("3c41873bb623d04f103c4c689c4efd44fa1eb03f", "d9b27685daa23ec65a055a2f
 JAVA_SOURCE = "src/main/java/com/google/json/JsonSanitizer.java"
 
 
-@pytest.mark.parametrize("version", (8, 11, 17, 21, 25))
+@pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26))
 def test_real_java_versions_keep_coverage_calls_crash_replay_and_exports(version, tmp_path):
     locations = [os.environ.get(key) for key in ("FBV3_TEST_JVM_SOURCE", "FBV3_TEST_JVM_FIXED_SOURCE")]
     image = JvmConfig().image + ("-jdk" + str(version) if version != 21 else "")

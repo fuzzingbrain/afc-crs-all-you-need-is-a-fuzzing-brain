@@ -159,6 +159,7 @@ It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
 `.bazelversion` selects its build version.
 Combine `--build-tools` or `--native-libraries` with `--jdk VERSION` when those
 tools must run on another target JDK.
+Packaged target versions are 8, 11, 17, 21, 25 and 26.
 The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
