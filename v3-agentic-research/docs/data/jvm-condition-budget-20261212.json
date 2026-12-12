@@ -1,0 +1,39 @@
+{
+  "format": "fbv3-jvm-condition-budget-acceptance-v1",
+  "classification": "replay of an actual timed-out condition session against its retained live queue; no new target execution or discovery claim",
+  "frozen_revision": "d8c5997",
+  "wheel_sha256": "2e3b399c71b2d78c8f885086f35da91cae4975c3061d547ec4942a9c0598d4a2",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-condition-budget-v1/test_real_timed_out_netty_cond0/control.json",
+    "sha256": "ba76d6fe6dc7a9a635de4a62749fa073f884050b6871f55c27e60d85a2ea1045"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "session_id": "c1786a3058904b0f8a9bb7ea0447e047",
+    "original_status": "timeout",
+    "original_timeout_s": 31,
+    "original_duration_s": 32.96,
+    "task_id": "177a3442663b80cfaec33d2d29a721fab49a654f2226ffcb1050b18a5d9e7c85",
+    "snapshot_sha256": "f31046eba2adc3f1c57d3423773cefccd7bc854408137268403ec83c51267df4",
+    "queue_unchanged": true,
+    "new_session_started": false,
+    "source_files": {
+      "ctx.json": "81b125e9faee51b6fa9e45fc96d6c9255d1d83a85e455051266312eee31501a0",
+      "result.json": "b7ecdca7f5ce81479c4a2e019ec85f90e908b60a773d461f0afb4cb1af6f38af",
+      "mcp_calls.jsonl": "497d47f993cd47680fa937baa062672825eaf18eaccc579d63fd72cc77c3483a"
+    }
+  }
+}

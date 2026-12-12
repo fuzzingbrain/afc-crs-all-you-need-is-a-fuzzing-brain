@@ -389,6 +389,9 @@ original context; Java line transitions remain explicitly unproven conditions.
 Condition sessions require at least 40 seconds of their assigned window before
 taking a queue lease, and recheck that minimum after waiting for a model slot.
 Short remaining windows leave the task pending for continuation.
+The [real Netty scheduling replay](data/jvm-condition-budget-20261212.json)
+preserves the queue from a 31-second mutation session that timed out during
+coverage measurement; the updated scheduler leaves that same task unclaimed.
 An assigned session's explicit-input `read_seed_cov` also records the original
 exact bytecode edge. Once that edge changes from untaken to taken, undispatched
 tasks for the same root are retired while accepted and active work remain.
