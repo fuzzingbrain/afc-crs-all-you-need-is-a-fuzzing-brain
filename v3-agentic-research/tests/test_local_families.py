@@ -150,7 +150,7 @@ def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, fa
     def request(base, route, payload, **kwargs):
         seen.append(json.loads(json.dumps(payload)))
         assert payload["stream"] and payload["tool_choice"] == "auto" and not payload["parallel_tool_calls"]
-        if len(seen) == 1:
+        if len(payload["messages"]) == 1:
             delta = {"reasoning_content": "Retain this plan", "reasoning": "Retain this alias too", "tool_calls": [
                 {"index": 0, "id": "ready-id", "function": {"name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]}
             return wire_response([{"choices": [{"delta": delta, "finish_reason": "tool_calls"}]}])
@@ -166,7 +166,35 @@ def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, fa
             local_api.check_local(cfg)
     else:
         assert "streaming round trip" in local_api.check_local(cfg)
-    assert len(seen) == 2
+    assert len(seen) == (4 if bad_result else 2)
     _, options = model_options(model, asdict(cfg))
     for key, value in options.items():
         assert seen[0][key] == seen[1][key] == value
+
+
+@pytest.mark.parametrize("initial_failure", ["tool", "result", "refusal"])
+def test_preflight_retries_one_fresh_exchange_with_the_same_deadline(monkeypatch, initial_failure):
+    monkeypatch.setattr(local_api, "resolve_model", lambda *a, **kw: "qwen-test")
+    monkeypatch.setattr(local_api, "server_info", lambda *a, **kw: {})
+    now, seen = [100.0], []
+    monkeypatch.setattr(local_api.time, "monotonic", lambda: now[0])
+    def completion(base, payload, timeout):
+        seen.append((json.loads(json.dumps(payload)), timeout))
+        now[0] += 2
+        initial = len(seen) == 1
+        if initial and initial_failure in ("tool", "refusal"):
+            return ({"content": "no call", **({"refusal": "declined"} if initial_failure == "refusal" else {})}, "stop", {})
+        if len(payload["messages"]) == 1:
+            return ({"role": "assistant", "tool_calls": [{"id": "ready-id", "type": "function",
+                "function": {"name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]}, "tool_calls", {})
+        token = json.loads(payload["messages"][-1]["content"])["token"]
+        return ({"content": "wrong" if initial_failure == "result" and len(seen) == 2 else token}, "stop", {})
+    monkeypatch.setattr(local_api, "stream_completion", completion)
+    if initial_failure == "refusal":
+        with pytest.raises(RuntimeError, match="attempts=1"):
+            local_api.check_local(LocalModelConfig(), timeout=20)
+        assert len(seen) == 1
+    else:
+        assert "tool calling verified" in local_api.check_local(LocalModelConfig(), timeout=20)
+        assert [len(item[0]["messages"]) for item in seen] == ([1, 1, 3] if initial_failure == "tool" else [1, 3, 1, 3])
+        assert [item[1] for item in seen] == [20 - i * 2 for i in range(len(seen))]

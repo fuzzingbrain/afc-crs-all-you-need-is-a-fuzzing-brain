@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -14,6 +15,8 @@ import urllib.parse
 import urllib.request
 
 from fbv3.runtime.auth import LOCAL_API_KEY_ENV
+
+log = logging.getLogger(__name__)
 
 
 def validate_url(value: str) -> str:
@@ -291,7 +294,7 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
     info = server_info(cfg.base_url, timeout=min(15, remaining()))
     if info.get("context_tokens", cfg.context_tokens) < cfg.context_tokens:
         raise RuntimeError(f"local server provides {info['context_tokens']} context tokens, but agents.local.context_tokens is {cfg.context_tokens}; increase the server --ctx-size or lower the task's context and output limits")
-    if tool_probe:
+    for attempt in range(2 if tool_probe else 0):
         messages = [{"role": "user", "content": "Call fbv3_ready with value ready. "
                      "After receiving its result, reply with exactly the returned token and no other text."}]
         payload = {**cfg.sampling, **options, "model": model, "messages": messages,
@@ -306,14 +309,26 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
                 calls[0]["function"].get("arguments") or "{}").get("value") == "ready"
         except (ValueError, KeyError, AttributeError, TypeError):
             valid = False
-        if not valid or finish not in ("stop", "tool_calls") or message.get("refusal"):
-            raise RuntimeError("local model did not return a valid tool call; check its chat template and tool parser")
-        token = "fbv3-ready-" + secrets.token_hex(12)
-        messages.extend([message, {"role": "tool", "tool_call_id": calls[0]["id"],
-                                  "name": "fbv3_ready", "content": json.dumps({"token": token})}])
-        final, finish, _ = stream_completion(cfg.base_url, payload, remaining())
-        if finish != "stop" or final.get("tool_calls") or final.get("refusal") or (final.get("content") or "").strip() != token:
-            raise RuntimeError("local model failed the tool-result round trip; check reasoning preservation and tool parsing")
+        refused = bool(message.get("refusal"))
+        reason = ""
+        if not valid or finish not in ("stop", "tool_calls") or refused:
+            reason = "local model did not return a valid tool call; check its chat template and tool parser"
+        else:
+            token = "fbv3-ready-" + secrets.token_hex(12)
+            messages.extend([message, {"role": "tool", "tool_call_id": calls[0]["id"],
+                                      "name": "fbv3_ready", "content": json.dumps({"token": token})}])
+            final, finish, _ = stream_completion(cfg.base_url, payload, remaining())
+            refused = bool(final.get("refusal"))
+            if finish != "stop" or final.get("tool_calls") or refused or (final.get("content") or "").strip() != token:
+                reason = "local model failed the tool-result round trip; check reasoning preservation and tool parsing"
+        if not reason:
+            break
+        if refused or attempt:
+            raise RuntimeError(reason + f" (finish_reason={finish!r}, attempts={attempt + 1})")
+        # Stochastic local generation can occasionally miss this exact-output
+        # contract. Start one fresh exchange under the original shared deadline;
+        # success still requires the complete streamed tool round trip.
+        log.warning("%s; retrying the readiness exchange once", reason)
     return (f"{model} at {validate_url(cfg.base_url)}; local inference; {identity['family']} / {identity['reasoning_format']}" +
             (f"; server context {info['context_tokens']} tokens" if info.get("context_tokens") else "") +
             f"; task context {cfg.context_tokens} tokens; output limit {cfg.max_output_tokens} tokens" +
