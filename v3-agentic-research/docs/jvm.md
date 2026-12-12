@@ -615,7 +615,9 @@ completed session and its source/runtime/review hashes remain the authority;
 receipt triggers a fresh review. The exact original reviewer context, completed
 session result, tool identity and policy receipt are retained under
 `results/jvm/review-origin/`, with their hashes in the reuse record and report
-export. Set `jvm.reuse_completed_review=false` to require
+export. Ancestor recovery checks up to `jvm.review_history_limit` finished runs
+(default 32, supported range 1–128), re-reading each original audit or review;
+cycles and changed source stop recovery. Set `jvm.reuse_completed_review=false` to require
 a new independent reviewer even for an identical continuation.
 The [real same-version Netty continuation](data/jvm-review-reuse-20261212.json)
 retains the exact independently approved review bytes and newly proves all

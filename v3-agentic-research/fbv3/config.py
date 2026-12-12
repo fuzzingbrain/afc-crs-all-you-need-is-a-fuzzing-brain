@@ -337,6 +337,7 @@ class JvmConfig:
     initial_build: str = ""
     initial_runtime: str = ""
     reuse_completed_review: bool = True  # identical runtime, implementation and reviewed contract only
+    review_history_limit: int = 32  # checked ancestors; keep long continuation chains bounded
     max_crashes: int = 20
 
 
@@ -442,6 +443,8 @@ class Task:
             raise ConfigError("Jazzer uses libfuzzer; JVM targets do not support AFL")
         if self.jvm.max_crashes < 1:
             raise ConfigError("jvm.max_crashes must be positive")
+        if not 1 <= self.jvm.review_history_limit <= 128:
+            raise ConfigError("jvm.review_history_limit must be between 1 and 128")
         if self.engine not in ENGINES:
             raise ConfigError(f"engine must be one of {ENGINES}")
         if self.repository_url:

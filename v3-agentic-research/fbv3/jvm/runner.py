@@ -1416,11 +1416,12 @@ class Campaign:
                 from fbv3.jvm.harness_feedback import previous as prior_harness_feedback
                 from fbv3.jvm.review_feedback import previous as prior_reviews
                 self.harness_feedback = prior_harness_feedback(Path(self.task.parent_run_dir),
-                    self.task.parent_run_id, source_hash, self.ws.root)
+                    self.task.parent_run_id, source_hash, self.ws.root, history_limit=self.task.jvm.review_history_limit)
                 self.rejected_review_feedback = prior_reviews(Path(self.task.parent_run_dir),
-                    self.task.parent_run_id, source_hash, self.ws.root)
+                    self.task.parent_run_id, source_hash, self.ws.root, history_limit=self.task.jvm.review_history_limit)
                 self.accepted_review_feedback = prior_reviews(Path(self.task.parent_run_dir),
-                    self.task.parent_run_id, source_hash, self.ws.root, approved=True)
+                    self.task.parent_run_id, source_hash, self.ws.root, approved=True,
+                    history_limit=self.task.jvm.review_history_limit)
                 if self.harness_feedback.get("issues"):
                     save(self.root / "results/jvm-prior-harness-feedback.json", self.harness_feedback)
                     self.store.emit("jvm_harness_feedback_continued", parent_run_id=self.task.parent_run_id,

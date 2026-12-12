@@ -53,7 +53,7 @@ def _probes(root, campaign, cfg, session_id, workspace):
     return result
 
 
-def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *, approved=False) -> dict:
+def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *, approved=False, history_limit=32) -> dict:
     """Retain prior review claims without carrying an approval or finding forward."""
     from fbv3.jvm.review_citations import checked as checked_citations, property_api_source
     from fbv3.provenance import source_fingerprint
@@ -61,7 +61,9 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *,
     result = {"format": "fbv3-jvm-accepted-review-feedback-v1" if approved else FORMAT,
               "source_sha256": source_sha256, "reviews": []}
     seen, identities = set(), set()
-    while parent_id and len(seen) < 8 and len(result["reviews"]) < maximum:
+    if type(history_limit) is not int or not 1 <= history_limit <= 128:
+        raise ValueError("review history limit must be between 1 and 128")
+    while parent_id and len(seen) < history_limit and len(result["reviews"]) < maximum:
         root = Path(root).resolve()
         if root in seen:
             break

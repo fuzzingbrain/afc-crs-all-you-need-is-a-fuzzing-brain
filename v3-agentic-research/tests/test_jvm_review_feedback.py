@@ -146,6 +146,26 @@ def test_rejected_review_survives_an_interrupted_descendant_and_stops_cycles(rej
     assert item["origin_run_id"] == run_id
 
 
+def test_long_review_history_keeps_original_receipt_and_honors_limit(rejected):
+    origin, run_id, source_sha, workspace, *_ = rejected
+    parent, parent_id = origin, run_id
+    for index in range(9):
+        child = origin.parent / ("continuation-" + str(index))
+        shutil.copytree(origin / "source", child / "source")
+        task = Task(name="child", project="library", language="jvm",
+                    parent_run_id=parent_id, parent_run_dir=str(parent))
+        store = Store(child)
+        parent_id = store.start_run(task.name, task.to_dict())
+        store.end_run("completed", "")
+        store.close()
+        parent = child
+    assert not review_feedback.previous(parent, parent_id, source_sha, workspace, history_limit=8)["reviews"]
+    item, = review_feedback.previous(parent, parent_id, source_sha, workspace)["reviews"]
+    assert item["origin_run_id"] == run_id
+    (origin / "source/Parser.java").write_text("changed source")
+    assert not review_feedback.previous(parent, parent_id, source_sha, workspace)["reviews"]
+
+
 @pytest.mark.docker
 def test_real_netty_rejected_review_recovers_its_stackless_failure(tmp_path):
     selected = os.environ.get("FBV3_TEST_JVM_REJECTED_REVIEW_RUN")

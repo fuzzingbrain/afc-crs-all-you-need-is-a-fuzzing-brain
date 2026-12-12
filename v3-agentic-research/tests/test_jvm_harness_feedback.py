@@ -116,6 +116,28 @@ def test_interrupted_rebuild_keeps_ancestor_feedback_only_for_intact_source(prev
     assert not harness_feedback.previous(child, child_id, source_sha, workspace)["issues"]
 
 
+def test_long_history_keeps_original_audit_and_honors_explicit_limit(previous_review, monkeypatch):
+    origin, run_id, source_sha, workspace, directory = previous_review
+    accepted = recovery.accepted_campaign
+    monkeypatch.setattr(recovery, "accepted_campaign", lambda root: accepted(root) if root == origin else None)
+    parent, parent_id = origin, run_id
+    for index in range(9):
+        child = origin.parent / ("continuation-" + str(index))
+        shutil.copytree(origin / "source", child / "source")
+        task = Task(name="continued", project="library", language="jvm",
+                    parent_run_id=parent_id, parent_run_dir=str(parent))
+        store = Store(child)
+        parent_id = store.start_run(task.name, task.to_dict())
+        store.end_run("completed", "")
+        store.close()
+        parent = child
+    assert not harness_feedback.previous(parent, parent_id, source_sha, workspace, history_limit=8)["issues"]
+    issue, = harness_feedback.previous(parent, parent_id, source_sha, workspace)["issues"]
+    assert issue["origin_run_id"] == run_id
+    (directory / "path_audit.json").write_bytes(b"changed")
+    assert not harness_feedback.previous(parent, parent_id, source_sha, workspace)["issues"]
+
+
 @pytest.mark.docker
 def test_real_netty_harness_audit_is_available_to_a_same_source_rebuild(tmp_path):
     selected = os.environ.get("FBV3_TEST_JVM_HARNESS_FEEDBACK_RUN")

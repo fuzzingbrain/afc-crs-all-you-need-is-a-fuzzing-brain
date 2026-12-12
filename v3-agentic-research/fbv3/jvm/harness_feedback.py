@@ -14,10 +14,10 @@ from fbv3.jvm.seeding import _inside, _read
 FORMAT = "fbv3-jvm-harness-feedback-v1"
 
 
-def _inherit(result, task, source_sha256, workspace, seen):
+def _inherit(result, task, source_sha256, workspace, seen, history_limit):
     ancestor, ancestor_id = task.get("parent_run_dir"), task.get("parent_run_id")
     if isinstance(ancestor, str) and ancestor and isinstance(ancestor_id, str) and ancestor_id and len(result["issues"]) < 16:
-        prior = _previous(Path(ancestor), ancestor_id, source_sha256, workspace, seen)
+        prior = _previous(Path(ancestor), ancestor_id, source_sha256, workspace, seen, history_limit)
         present = {(row["runtime_sha256"], row["input_sha256"], row["finding_id"]) for row in result["issues"]}
         for row in prior["issues"]:
             key = (row["runtime_sha256"], row["input_sha256"], row["finding_id"])
@@ -27,18 +27,20 @@ def _inherit(result, task, source_sha256, workspace, seen):
     return result
 
 
-def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) -> dict:
+def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *, history_limit=32) -> dict:
     """Read finished audit evidence; never turn its conclusions into approval."""
-    result = _previous(root, parent_id, source_sha256, workspace, frozenset())
+    if type(history_limit) is not int or not 1 <= history_limit <= 128:
+        raise ValueError("review history limit must be between 1 and 128")
+    result = _previous(root, parent_id, source_sha256, workspace, frozenset(), history_limit)
     if result["issues"]:
         save(workspace / "state/prior-harness-feedback.json", result)
     return result
 
 
-def _previous(root, parent_id, source_sha256, workspace, seen):
+def _previous(root, parent_id, source_sha256, workspace, seen, history_limit):
     result = {"format": FORMAT, "origin_run_id": parent_id, "source_sha256": source_sha256, "issues": []}
     root = root.resolve()
-    if root in seen or len(seen) >= 8:
+    if root in seen or len(seen) >= history_limit:
         return result
     seen = seen | {root}
     try:
@@ -56,7 +58,7 @@ def _previous(root, parent_id, source_sha256, workspace, seen):
         if not accepted:
             from fbv3.provenance import source_fingerprint
             if (root / "source").is_dir() and source_fingerprint(root / "source") == source_sha256:
-                return _inherit(result, task, source_sha256, workspace, seen)
+                return _inherit(result, task, source_sha256, workspace, seen, history_limit)
             return result
         if accepted[1].get("source_sha256") != source_sha256:
             return result
@@ -123,4 +125,4 @@ def _previous(root, parent_id, source_sha256, workspace, seen):
     # A repaired harness can have no new located finding. Keep older verified
     # regression inputs across another rebuild by re-reading the actual parent
     # audit, rather than trusting a copied summary of its conclusion.
-    return _inherit(result, task, source_sha256, workspace, seen)
+    return _inherit(result, task, source_sha256, workspace, seen, history_limit)
