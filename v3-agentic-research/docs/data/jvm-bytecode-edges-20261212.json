@@ -1,0 +1,46 @@
+{
+  "format": "fbv3-jvm-bytecode-edge-decoder-v1",
+  "evaluation": "Read-only detailed JaCoCo probe decoding. Source predicates and call ordering remain unproven. Raw bytecode edges may include compiler-generated flow filtered from source coverage.",
+  "helper_sha256": "1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b",
+  "controls": [
+    {
+      "project": "json-sanitizer",
+      "run": "runs/jvm-controls/jdk8-integration-v1/test_real_java_versions_keep_c0/old",
+      "measurement": {
+        "format": "fbv3-jvm-bytecode-edges-v1",
+        "raw_sha256": "f535ff6e8417bdf5ecf3e78526d28bcf46ee2898d878eaf9e27a03668c6e9ee6",
+        "exec_sha256": "28ed3b92770767c8fdb3d54f8bdfcd90a97e55f8827a21ed58ea458125add201",
+        "target_java": 8,
+        "jar_version": 8,
+        "classes": 4,
+        "raw_edges": 549,
+        "covered_edges": 374
+      },
+      "project_edges": 549,
+      "switch_edges": 73
+    },
+    {
+      "project": "jackson",
+      "run": "runs/jvm-controls/jackson-mr-fixed-v2/test_real_jackson_maven_multir0/run",
+      "measurement": {
+        "format": "fbv3-jvm-bytecode-edges-v1",
+        "raw_sha256": "3e20e85d189cf9e7feb9b2af6512461db4741f30bd89d4fd6b1ce7a6847ef978",
+        "exec_sha256": "039078d8fbe7e2edc7a2de6711dbbea30c97671b61a60676f5917956367d0a6b",
+        "target_java": 25,
+        "jar_version": 25,
+        "classes": 210,
+        "raw_edges": 11630,
+        "covered_edges": 718
+      },
+      "project_edges": 10209,
+      "switch_edges": 657
+    }
+  ],
+  "independent_control": "1 passed in 16.17s: ordinary Java outputs versus Jazzer branch edges, including duplicate-target table/lookup switches on JDK 8",
+  "jackson_runtime_view": "All 210 non-module class hashes exactly match the independently retained target-JDK-25 multi-release selection receipt.",
+  "archive": {
+    "path": "runs/acceptance-evidence/jvm-bytecode-edges-v1.tar.gz",
+    "sha256": "c3d448ef7db61bac61c977e0d730ac8f67858bcc4bbc97c0b3c0d3799fa12756",
+    "bytes": 1283312
+  }
+}

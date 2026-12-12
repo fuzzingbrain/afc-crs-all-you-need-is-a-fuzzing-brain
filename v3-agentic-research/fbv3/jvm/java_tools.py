@@ -20,8 +20,10 @@ def jar_view_args(recipe: dict) -> list[str]:
     return [value for value in recipe.get("jvm_args", []) if value.startswith(prefixes)]
 
 
-def command(arguments: list[str], *, target_version: bool = False) -> list[str]:
+def command(arguments: list[str], *, target_version: bool = False, tool: str = "java") -> list[str]:
     """Keep shell data in positional arguments and preserve the target JDK."""
+    if tool not in ("java", "javac") or tool == "javac" and target_version:
+        raise ValueError("unsupported Java analysis tool or launcher properties")
     script = '''set -eu
 feature() {
   value=$("$1" -XshowSettings:properties -version 2>&1 | sed -n 's/^[[:space:]]*java.specification.version = //p')
@@ -52,7 +54,9 @@ if [ "$tools_feature" -lt "$minimum" ]; then
   exit 2
 fi
 '''
-    if target_version:
+    if tool == "javac":
+        script += 'exec "${tools_java%/java}/javac" "$@"\n'
+    elif target_version:
         script += '''exec "$tools_java" "-Dfbv3.targetJavaVersion=$target_feature" "-Djdk.util.jar.version=$target_feature" "$@"
 '''
     else:

@@ -1,0 +1,223 @@
+"""Recover exact outgoing bytecode edges from pinned JaCoCo probe data."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
+
+MAIN = "org.jacoco.cli.internal.core.internal.analysis.Fbv3BranchDetails"
+SOURCE = r'''package org.jacoco.cli.internal.core.internal.analysis;
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.jar.*;
+import java.util.zip.*;
+import org.jacoco.cli.internal.asm.*;
+import org.jacoco.cli.internal.asm.tree.*;
+import org.jacoco.cli.internal.core.internal.flow.*;
+import org.jacoco.cli.internal.core.internal.data.CRC64;
+import org.jacoco.cli.internal.core.tools.ExecFileLoader;
+import org.jacoco.cli.internal.core.data.ExecutionData;
+public final class Fbv3BranchDetails {
+ static final Field COVERED, CURRENT;
+ static {try {
+  COVERED=Instruction.class.getDeclaredField("coveredBranches");COVERED.setAccessible(true);
+  CURRENT=MethodAnalyzer.class.getDeclaredField("currentNode");CURRENT.setAccessible(true);
+ } catch(ReflectiveOperationException e){throw new ExceptionInInitializerError(e);}}
+ static ExecFileLoader loader=new ExecFileLoader(); static PrintWriter out;
+ static Map<String,String> seen=new HashMap<>();
+ static long bytes=0,edges=0;static Runtime.Version version;
+ static String b64(String value){return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));}
+ static String hash(byte[] value)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));}
+ static int target(AbstractInsnNode node,Map<AbstractInsnNode,Integer> offsets){
+  for(AbstractInsnNode n=node;n!=null;n=n.getNext())if(n.getOpcode()>=0)return offsets.getOrDefault(n,-1);
+  return -1;
+ }
+ static final class Edge {
+  final int number,destination;final String kind;boolean defaultCase;final List<Integer> keys=new ArrayList<>();
+  Edge(int n,int d,String k){number=n;destination=d;kind=k;}
+ }
+ static void emit(String owner,String method,MethodNode node,Map<AbstractInsnNode,Instruction> measured,
+                  Map<AbstractInsnNode,Boolean> switches)throws Exception {
+  Map<AbstractInsnNode,Integer> offsets=new IdentityHashMap<>();int next=0;
+  for(AbstractInsnNode operation:node.instructions)if(operation.getOpcode()>=0)offsets.put(operation,next++);
+  for(AbstractInsnNode operation:node.instructions){
+   Instruction status=measured.get(operation);
+   if(status==null||status.getBranchCounter().getTotalCount()<2)continue;
+   int index=offsets.get(operation);List<Edge> outgoing=new ArrayList<>();
+   if(operation instanceof JumpInsnNode jump){
+    outgoing.add(new Edge(0,index+1,"fallthrough"));outgoing.add(new Edge(1,target(jump.label,offsets),"jump"));
+   }else if(operation instanceof TableSwitchInsnNode||operation instanceof LookupSwitchInsnNode){
+    boolean probed=switches.get(operation);LabelNode fallback;List<LabelNode> labels;List<Integer> keys;
+    if(operation instanceof TableSwitchInsnNode table){
+     fallback=table.dflt;labels=table.labels;keys=new ArrayList<>();for(int i=0;i<labels.size();i++)keys.add(table.min+i);
+    }else{LookupSwitchInsnNode lookup=(LookupSwitchInsnNode)operation;fallback=lookup.dflt;labels=lookup.labels;keys=lookup.keys;}
+    Map<LabelNode,Edge> selected=new LinkedHashMap<>();Edge first=new Edge(0,target(fallback,offsets),"switch");first.defaultCase=true;selected.put(fallback,first);
+    for(int i=0;i<labels.size();i++){
+     LabelNode label=labels.get(i);Edge edge=selected.get(label);
+     if(edge==null){edge=new Edge(probed?i+1:selected.size(),target(label,offsets),"switch");selected.put(label,edge);}
+     edge.keys.add(keys.get(i));
+    }
+    outgoing.addAll(selected.values());
+   }else throw new IOException("unknown branching instruction "+operation.getOpcode());
+   BitSet covered=(BitSet)COVERED.get(status);BitSet valid=new BitSet();
+   if(outgoing.size()!=status.getBranchCounter().getTotalCount())throw new IOException("JaCoCo edge inventory differs");
+   for(Edge edge:outgoing){
+    valid.set(edge.number);if(edge.destination<0||++edges>500000)throw new IOException("invalid or oversized edge inventory");
+    String cases=(edge.defaultCase?"default;":"")+String.join(",",edge.keys.stream().map(Object::toString).toList());
+    out.println("B\t"+b64(owner)+"\t"+b64(method)+"\t"+index+"\t"+status.getLine()+"\t"+operation.getOpcode()
+      +"\t"+edge.number+"\t"+edge.destination+"\t"+(covered.get(edge.number)?1:0)+"\t"+edge.kind+"\t"+b64(cases));
+   }
+   BitSet unexpected=(BitSet)covered.clone();unexpected.andNot(valid);
+   if(!unexpected.isEmpty())throw new IOException("JaCoCo covered an unknown edge");
+  }
+ }
+ static void analyze(InputStream input,String location)throws Exception {
+  byte[] data=input.readNBytes(4194305);bytes+=data.length;
+  if(data.length>4194304||bytes>536870912||seen.size()>=100000)throw new IOException("class inventory size limit");
+  ClassReader reader=new ClassReader(data);if((reader.getAccess()&Opcodes.ACC_MODULE)!=0)return;
+  String owner=reader.getClassName(),sha=hash(data);
+  String previous=seen.putIfAbsent(owner,sha);if(previous!=null){if(!previous.equals(sha))throw new IOException("duplicate class bytes: "+owner);return;}
+  long id=CRC64.classId(data);ExecutionData execution=loader.getExecutionDataStore().get(id);
+  if(execution==null&&loader.getExecutionDataStore().contains(owner))throw new IOException("executed class bytes differ: "+owner);
+  boolean[] probes=execution==null?null:execution.getProbes();
+  String[] sourceName={""};reader.accept(new ClassVisitor(Opcodes.ASM9){public void visitSource(String source,String debug){sourceName[0]=source==null?"":source;}},ClassReader.SKIP_CODE|ClassReader.SKIP_FRAMES);
+  out.println("C\t"+b64(owner)+"\t"+sha+"\t"+b64(sourceName[0])+"\t"+b64(location));
+  ClassProbesVisitor visitor=new ClassProbesVisitor(){
+   public void visitTotalProbeCount(int count){if(probes!=null&&probes.length!=count)throw new IllegalStateException("execution probe count differs: "+owner);}
+   public MethodProbesVisitor visitMethod(int access,String name,String desc,String signature,String[] exceptions){
+    InstructionsBuilder builder=new InstructionsBuilder(probes);Map<AbstractInsnNode,Boolean> switches=new IdentityHashMap<>();
+    return new MethodAnalyzer(builder){
+     void mark(boolean probed){try{switches.put((AbstractInsnNode)CURRENT.get(this),probed);}catch(ReflectiveOperationException e){throw new IllegalStateException(e);}}
+     public void visitTableSwitchInsn(int min,int max,Label fallback,Label... labels){mark(false);super.visitTableSwitchInsn(min,max,fallback,labels);}
+     public void visitLookupSwitchInsn(Label fallback,int[] keys,Label[] labels){mark(false);super.visitLookupSwitchInsn(fallback,keys,labels);}
+     public void visitTableSwitchInsnWithProbes(int min,int max,Label fallback,Label[] labels,IFrame frame){mark(true);super.visitTableSwitchInsnWithProbes(min,max,fallback,labels,frame);}
+     public void visitLookupSwitchInsnWithProbes(Label fallback,int[] keys,Label[] labels,IFrame frame){mark(true);super.visitLookupSwitchInsnWithProbes(fallback,keys,labels,frame);}
+     public void accept(MethodNode node,MethodVisitor target){
+      super.accept(node,target);
+      try{emit(owner,name+desc,node,builder.getInstructions(),switches);}catch(Exception e){throw new IllegalStateException(e);}
+     }
+    };
+   }
+  };
+  reader.accept(new ClassProbesAdapter(visitor,false),ClassReader.EXPAND_FRAMES);
+ }
+ static void scan(Path path)throws Exception{
+  if(Files.isDirectory(path)){
+   Path versioned=path.resolve("META-INF/versions");
+   try(var entries=Files.walk(path)){
+    for(Path p:(Iterable<Path>)entries.filter(p->p.toString().endsWith(".class")&&!p.startsWith(versioned))::iterator)
+     if(Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))try(var input=Files.newInputStream(p)){analyze(input,p.toString());}
+   }
+  }else if(path.toString().endsWith(".class")){
+   try(var input=Files.newInputStream(path)){analyze(input,path.toString());}
+  }else try(JarFile jar=new JarFile(path.toFile(),true,ZipFile.OPEN_READ,version)){
+   for(JarEntry entry:(Iterable<JarEntry>)jar.versionedStream().filter(e->!e.isDirectory()&&e.getName().endsWith(".class")&&!e.getName().startsWith("META-INF/versions/"))::iterator)
+    try(var input=jar.getInputStream(entry)){analyze(input,path+"!/"+entry.getRealName());}
+  }
+ }
+ public static void main(String[] args)throws Exception{
+  int target=Integer.parseInt(System.getProperty("fbv3.targetJavaVersion",Integer.toString(Runtime.version().feature())));
+  version=Runtime.Version.parse(Integer.toString(Math.min(target,JarFile.runtimeVersion().feature())));
+  loader.load(Paths.get(args[0]).toFile());
+  try(var writer=new PrintWriter(Files.newBufferedWriter(Paths.get(args[1])))){
+   out=writer;out.println("V\t1\t"+target+"\t"+version.feature());
+   for(int i=2;i<args.length;i++)scan(Paths.get(args[i]));
+   out.println("Z\t"+seen.size()+"\t"+edges+"\t"+bytes);
+  }
+ }
+}'''
+
+
+def compile_command(output: Path, guest_output: str) -> list[str]:
+    (output / "Fbv3BranchDetails.java").write_text(SOURCE, encoding="utf-8")
+    return analysis_java(["--release", "17", "-cp", "/opt/jazzer/jacococli.jar", "-d", guest_output + "/classes",
+                          guest_output + "/Fbv3BranchDetails.java"], tool="javac")
+
+
+def command(recipe: dict, tools_path: str, execution: str, output: str) -> list[str]:
+    return analysis_java([*jar_view_args(recipe), "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
+        "/opt/jazzer/jacococli.jar:" + tools_path + "/classes", MAIN, execution, output,
+        *("/out/" + path for path in recipe["project_classes"])], target_version=True)
+
+
+OPCODES = dict(zip(range(153, 167), ("IFEQ", "IFNE", "IFLT", "IFGE", "IFGT", "IFLE",
+    "IF_ICMPEQ", "IF_ICMPNE", "IF_ICMPLT", "IF_ICMPGE", "IF_ICMPGT", "IF_ICMPLE", "IF_ACMPEQ", "IF_ACMPNE")))
+OPCODES.update({170: "TABLESWITCH", 171: "LOOKUPSWITCH", 198: "IFNULL", 199: "IFNONNULL"})
+
+
+def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
+    """Accept only complete raw receipts; map edges to already matched sources."""
+    with path.open("rb") as stream:
+        raw = stream.read(128 * 1024 * 1024 + 1)
+    if len(raw) > 128 * 1024 * 1024:
+        raise ValueError("JVM branch receipt is too large")
+    lines = raw.decode("ascii").splitlines()
+    if len(lines) < 2 or not re.fullmatch(r"V\t1\t[0-9]+\t[0-9]+", lines[0]):
+        raise ValueError("JVM branch receipt has no supported header")
+    footer = lines[-1].split("\t")
+    if len(footer) != 4 or footer[0] != "Z" or not all(value.isdecimal() for value in footer[1:]):
+        raise ValueError("JVM branch receipt is incomplete")
+    classes, records, identifiers = {}, [], set()
+    selected = {row["name"]: row["file"] for row in methods if row.get("file")}
+    edge_count = 0
+    def decoded(value):
+        result = base64.b64decode(value, validate=True).decode("utf-8")
+        if len(result) > 65536 or "\0" in result:
+            raise ValueError("invalid JVM branch receipt text")
+        return result
+    for line in lines[1:-1]:
+        fields = line.split("\t")
+        if fields[0] == "C" and len(fields) == 5:
+            owner, sha, source, location = decoded(fields[1]), fields[2], decoded(fields[3]), decoded(fields[4])
+            if owner in classes or not owner or not re.fullmatch(r"[0-9a-f]{64}", sha) or not location:
+                raise ValueError("invalid JVM branch class identity")
+            classes[owner] = {"sha256": sha, "source": source}
+            continue
+        if fields[0] != "B" or len(fields) != 11:
+            raise ValueError("invalid JVM branch receipt row")
+        owner, method = decoded(fields[1]), decoded(fields[2])
+        if owner not in classes or not re.fullmatch(r"[0-9]+", fields[3]) or not re.fullmatch(r"-?[0-9]+", fields[4]):
+            raise ValueError("JVM branch has no class or instruction")
+        if not all(value.isdecimal() for value in fields[5:8]) or fields[8] not in ("0", "1"):
+            raise ValueError("invalid JVM branch edge counters")
+        instruction, lineno, opcode, number, destination = map(int, fields[3:8])
+        kind, cases = fields[9], decoded(fields[10])
+        if (opcode not in OPCODES or kind not in ("jump", "fallthrough", "switch")
+                or (opcode in (170, 171)) != (kind == "switch")
+                or kind != "switch" and (number != int(kind == "jump") or cases)
+                or "(" not in method or ")" not in method):
+            raise ValueError("invalid JVM branch edge identity")
+        default = cases.startswith("default;")
+        values = cases.removeprefix("default;")
+        if values and not re.fullmatch(r"-?[0-9]+(?:,-?[0-9]+)*", values):
+            raise ValueError("invalid JVM switch values")
+        name = owner.replace("/", ".") + "." + method
+        identity = hashlib.sha256(json.dumps([classes[owner]["sha256"], name, instruction, number], separators=(",", ":")).encode()).hexdigest()
+        if identity in identifiers:
+            raise ValueError("duplicate JVM branch edge")
+        identifiers.add(identity)
+        edge_count += 1
+        if name in selected and lineno > 0:
+            record = {"id": identity, "function": name, "file": selected[name], "line": lineno,
+                "class_sha256": classes[owner]["sha256"], "instruction": instruction, "opcode": OPCODES[opcode],
+                "edge": number, "destination": destination, "kind": kind, "covered": fields[8] == "1"}
+            if kind == "switch":
+                record.update(default=default, case_values=list(map(int, values.split(","))) if values else [])
+            records.append(record)
+    if len(classes) != int(footer[1]) or edge_count != int(footer[2]):
+        raise ValueError("JVM branch receipt count differs")
+    with execution.open("rb") as stream:
+        exec_sha = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {"format": "fbv3-jvm-bytecode-edges-v1", "raw_sha256": hashlib.sha256(raw).hexdigest(),
+        "exec_sha256": exec_sha, "target_java": int(lines[0].split("\t")[2]),
+        "jar_version": int(lines[0].split("\t")[3]), "classes": len(classes), "raw_edges": edge_count,
+        "covered_edges": sum(record["covered"] for record in records), "records": records,
+        "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."}

@@ -33,6 +33,12 @@ def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):
         env={**os.environ, "JAVA_HOME": str(alternate.parent), "PATH": str(target) + ":/usr/bin:/bin", "FBV3_JAVA_TOOLS_HOME": str(tools)})
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == ["-Dfbv3.targetJavaVersion=11", "-Djdk.util.jar.version=11", "-Djdk.util.jar.version=8", *arguments]
+    compiler = tools / "bin/javac"
+    compiler.write_text("#!/usr/bin/python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n")
+    compiler.chmod(0o755)
+    result = subprocess.run(command(arguments, tool="javac"), text=True, capture_output=True,
+        env={**os.environ, "JAVA_HOME": str(alternate.parent), "FBV3_JAVA_TOOLS_HOME": str(tools)})
+    assert result.returncode == 0 and json.loads(result.stdout) == arguments
 
 
 def test_missing_analysis_jdk_is_an_explicit_failure(tmp_path):
