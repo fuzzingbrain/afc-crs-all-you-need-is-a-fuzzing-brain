@@ -69,7 +69,10 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                             elif citation.startswith("/ws/harness/"):
                                 checked = _citation(root / "lg/jvm/harness", citation.removeprefix("/ws/harness/"),
                                                     encoding=harness_encoding(runtime["recipe"]))[0]
-                                citations.append("/ws/harness/" + checked)
+                                source_file = checked.rsplit(":", 1)[0]
+                                retained = workspace / "state/prior-harnesses" / identity / source_file
+                                atomic_bytes(retained, _read(root, root / "lg/jvm/harness" / source_file, 4 * 1024 * 1024))
+                                citations.append("/ws/state/prior-harnesses/" + identity + "/" + checked)
                         except (OSError, ValueError, TypeError):
                             continue
                     if citations:
@@ -79,6 +82,7 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                 destination = workspace / "state/prior-harness-inputs" / sha
                 atomic_bytes(destination, data)
                 result["issues"].append({"finding_id": identifier, "runtime_sha256": identity,
+                    "prior_harness_root": "/ws/state/prior-harnesses/" + identity,
                     "input_sha256": sha, "input_path": "/ws/" + destination.relative_to(workspace).as_posix(),
                     "fault": witness["fault"], "reason": str(record.get("reason", ""))[:1000],
                     "failed_principles": failed, "triage_sha256": hashlib.sha256(report).hexdigest(),

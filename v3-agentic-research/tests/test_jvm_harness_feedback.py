@@ -59,7 +59,8 @@ def test_same_source_harness_feedback_has_independent_replay_and_checked_citatio
     value = harness_feedback.previous(parent, run_id, source_sha, workspace)
     assert len(value["issues"]) == 1
     issue = value["issues"][0]
-    assert issue["failed_principles"]["P1"]["citations"] == ["/src/library/Parser.java:2", "/ws/harness/Target.java:1"]
+    assert issue["failed_principles"]["P1"]["citations"] == ["/src/library/Parser.java:2", issue["prior_harness_root"] + "/Target.java:1"]
+    assert (workspace / issue["prior_harness_root"].removeprefix("/ws/") / "Target.java").read_bytes() == (parent / "lg/jvm/harness/Target.java").read_bytes()
     assert digest(workspace / issue["input_path"].removeprefix("/ws/")) == issue["input_sha256"]
     assert issue["triage_sha256"] == digest(directory / "triage.json")
     assert harness_feedback.previous(parent, "different", source_sha, workspace)["issues"] == []
