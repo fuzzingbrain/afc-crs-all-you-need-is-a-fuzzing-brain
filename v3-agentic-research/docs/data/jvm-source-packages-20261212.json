@@ -1,0 +1,402 @@
+{
+  "format": "fbv3-jvm-source-package-control-v1",
+  "evaluation": "Unchanged kotlinx.coroutines 1.10.2 is built with its own Gradle wrapper. A Java harness calls the real Kotlin CoroutineName API. This is a source-layout and evidence compatibility control, not blind bug discovery.",
+  "source": {
+    "source_commit": "5f8900478a8e20c073145b1608fbc71fe3d7378b",
+    "source_dirty": false,
+    "source_repository": "kotlin/kotlinx.coroutines",
+    "source_repository_url": "https://github.com/Kotlin/kotlinx.coroutines.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "4470193804ce6a835575cd69a4cd3f088cf01bfedbf24b7753fdb9fc7c623189",
+    "source_portable_content_sha256": "d51abc0dc105f7c1d9d24336ba102dcb527615d51d8a6a5214926a063816805a",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "2009031f712cb1cced154dea66534d589df75c190daf979d97339caf6e07f1e2",
+    "code_revision": "1fd5dd02edfa082da8ac6e5a33a0f2581469b640",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "run": "runs/jvm-controls/coroutines-package-1fd5dd0-real/test_real_flat_kotlin_packages0/run",
+  "initial_build": {
+    "run": "runs/jvm-controls/coroutines-package-acceptance-v1/test_real_flat_kotlin_packages0/run",
+    "result": "1 passed in 278.07s",
+    "retained_failed_standalone_build": "runs/jvm-controls/kotlinx-coroutines-build-v1/build.log",
+    "failure_reason": "The upstream build cannot configure concurrentTest when disable_native_targets is set. The successful unchanged-source build omits that flag."
+  },
+  "runtime_sha256": "f37fc7bcff23ac93184738b805c8ef51c999dd33abd17e21b050cf87df751195",
+  "runtime_files": {
+    "deps/kotlin-stdlib.jar": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f",
+    "fbv3-jvm": "2cea72e6fb66fe20ca6c6809d6f23ff2d50d5d395933f51e868e6c0f526a9147",
+    "fbv3-jvm.runtime.json": "4250ce9de456f5d19b550e39e9d3d6d871f7342c17e86c210626d1a641853142",
+    "harness/fuzz/CoroutineFuzzer.class": "2cc754fbeb55be9262dacd055658a67aaac909f704ff909c1b4783226d65a276",
+    "project/coroutines.jar": "e79742daa26a4cd167b894b0f9a106546706c032906b830b27e8fb66828f6342"
+  },
+  "source_selection": {
+    "source_languages": [
+      "java",
+      "kotlin"
+    ],
+    "source_roots": [
+      "kotlinx-coroutines-core/common/src",
+      "kotlinx-coroutines-core/concurrent/src",
+      "kotlinx-coroutines-core/jvm/src"
+    ],
+    "source_excludes": [
+      "kotlinx-coroutines-core/concurrent/src/Dispatchers.kt"
+    ],
+    "source_mapping": "package-v1"
+  },
+  "result": {
+    "status": "completed",
+    "coverage": {
+      "METHOD": {
+        "covered": 3,
+        "total": 2144
+      },
+      "LINE": {
+        "covered": 4,
+        "total": 7335
+      },
+      "BRANCH": {
+        "covered": 0,
+        "total": 4770
+      },
+      "INSTRUCTION": {
+        "covered": 23,
+        "total": 41788
+      }
+    },
+    "source_mapping": {
+      "format": "fbv3-jvm-source-map-v1",
+      "mapping": "package-v1",
+      "selected_files": 168,
+      "unresolved_headers": 0,
+      "unresolved_files": [],
+      "unresolved_files_truncated": false,
+      "ambiguous_source_groups": 0,
+      "ambiguous_sources": [],
+      "ambiguous_sources_truncated": false
+    },
+    "covered_methods": [
+      {
+        "name": "kotlinx.coroutines.CoroutineName.<init>(Ljava/lang/String;)V",
+        "file": "kotlinx-coroutines-core/common/src/CoroutineName.kt",
+        "line": 10,
+        "covered": true
+      },
+      {
+        "name": "kotlinx.coroutines.CoroutineName.getName()Ljava/lang/String;",
+        "file": "kotlinx-coroutines-core/common/src/CoroutineName.kt",
+        "line": 14,
+        "covered": true
+      },
+      {
+        "name": "kotlinx.coroutines.CoroutineName.toString()Ljava/lang/String;",
+        "file": "kotlinx-coroutines-core/common/src/CoroutineName.kt",
+        "line": 24,
+        "covered": true
+      }
+    ],
+    "legacy_mapped_methods": 0
+  },
+  "archive": {
+    "path": "runs/jvm-controls/coroutines-package-1fd5dd0-real/test_real_flat_kotlin_packages0/coroutines.tar.gz",
+    "sha256": "e8534351d4af663e417ffd4e2406fa710df7310db2172f1e1817df2dd2a4c3c4",
+    "bytes": 18320514,
+    "verification": {
+      "ok": true,
+      "run_id": "f4a9cae0be0748d3b1b1bb273b2fcc8d",
+      "files": 49
+    }
+  },
+  "existing_layout_comparison": [
+    {
+      "project": "ant",
+      "run": "runs/jvm-controls/toolchain-v2-integration/test_real_ant_build_and_select0/ant",
+      "xml_sha256": "b4fbcb1eda8a4e68d08c00975e8cb083f6c9b809b04685d95d48cc1e3c623cf4",
+      "identical": true,
+      "coverage_before": {
+        "METHOD": {
+          "covered": 17,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 265,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 179,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 985,
+          "total": 232425
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 17,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 265,
+          "total": 53722
+        },
+        "BRANCH": {
+          "covered": 179,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 985,
+          "total": 232425
+        }
+      },
+      "source_mapping": {
+        "format": "fbv3-jvm-source-map-v1",
+        "mapping": "package-v1",
+        "selected_files": 926,
+        "unresolved_headers": 0,
+        "unresolved_files": [],
+        "unresolved_files_truncated": false,
+        "ambiguous_source_groups": 0,
+        "ambiguous_sources": [],
+        "ambiguous_sources_truncated": false
+      },
+      "timings": {
+        "path-v1": {
+          "index_seconds": 0.0574,
+          "elapsed_seconds": 0.2583
+        },
+        "package-v1": {
+          "index_seconds": 0.1773,
+          "elapsed_seconds": 0.372
+        }
+      }
+    },
+    {
+      "project": "closure",
+      "run": "runs/jvm-controls/toolchain-v2-integration/test_real_bazel_closure_compil0/closure",
+      "xml_sha256": "cf3b52ca6f16b9de339e2cddc049dd1f96480b4be468ddd5dbd504d63493c359",
+      "identical": true,
+      "coverage_before": {
+        "METHOD": {
+          "covered": 720,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 4517,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 657,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 19500,
+          "total": 392951
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 720,
+          "total": 14375
+        },
+        "LINE": {
+          "covered": 4517,
+          "total": 94423
+        },
+        "BRANCH": {
+          "covered": 657,
+          "total": 56186
+        },
+        "INSTRUCTION": {
+          "covered": 19500,
+          "total": 392951
+        }
+      },
+      "source_mapping": {
+        "format": "fbv3-jvm-source-map-v1",
+        "mapping": "package-v1",
+        "selected_files": 871,
+        "unresolved_headers": 0,
+        "unresolved_files": [],
+        "unresolved_files_truncated": false,
+        "ambiguous_source_groups": 38,
+        "ambiguous_sources": [
+          {
+            "package": "com/google/debugging/sourcemap",
+            "filename": "SourceMapObjectParser.java",
+            "paths": [
+              "src/com/google/debugging/sourcemap/SourceMapObjectParser.java",
+              "src/com/google/debugging/sourcemap/super/com/google/debugging/sourcemap/SourceMapObjectParser.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "CheckConformance.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/CheckConformance.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/CheckConformance.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "CompilerExecutor.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/CompilerExecutor.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/CompilerExecutor.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "Es6RelativizeImportPaths.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/Es6RelativizeImportPaths.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/Es6RelativizeImportPaths.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "JsonErrorReportGenerator.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/JsonErrorReportGenerator.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/JsonErrorReportGenerator.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "JvmMetrics.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/JvmMetrics.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/JvmMetrics.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "Linter.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/Linter.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/Linter.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "LinterMain.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/LinterMain.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/LinterMain.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "LocaleDataPasses.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/LocaleDataPasses.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/LocaleDataPasses.java"
+            ]
+          },
+          {
+            "package": "com/google/javascript/jscomp",
+            "filename": "OutputCharsetEncoder.java",
+            "paths": [
+              "src/com/google/javascript/jscomp/OutputCharsetEncoder.java",
+              "src/com/google/javascript/jscomp/j2clbuild/super/com/google/javascript/jscomp/OutputCharsetEncoder.java"
+            ]
+          }
+        ],
+        "ambiguous_sources_truncated": true
+      },
+      "timings": {
+        "path-v1": {
+          "index_seconds": 0.0503,
+          "elapsed_seconds": 0.3855
+        },
+        "package-v1": {
+          "index_seconds": 0.1442,
+          "elapsed_seconds": 0.4677
+        }
+      }
+    },
+    {
+      "project": "okio",
+      "run": "runs/jvm-controls/okio-kotlin-23bb1f4-real/test_real_java_api_of_kotlin_l0/okio",
+      "xml_sha256": "aa8cc363c38ba4560bda44cb5d4a71c1e135f520b108e0a901c085e36d5f902c",
+      "identical": true,
+      "coverage_before": {
+        "METHOD": {
+          "covered": 12,
+          "total": 940
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 3601
+        },
+        "BRANCH": {
+          "covered": 8,
+          "total": 1193
+        },
+        "INSTRUCTION": {
+          "covered": 148,
+          "total": 14149
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 12,
+          "total": 940
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 3601
+        },
+        "BRANCH": {
+          "covered": 8,
+          "total": 1193
+        },
+        "INSTRUCTION": {
+          "covered": 148,
+          "total": 14149
+        }
+      },
+      "source_mapping": {
+        "format": "fbv3-jvm-source-map-v1",
+        "mapping": "package-v1",
+        "selected_files": 46,
+        "unresolved_headers": 0,
+        "unresolved_files": [],
+        "unresolved_files_truncated": false,
+        "ambiguous_source_groups": 0,
+        "ambiguous_sources": [],
+        "ambiguous_sources_truncated": false
+      },
+      "timings": {
+        "path-v1": {
+          "index_seconds": 0.0025,
+          "elapsed_seconds": 0.0171
+        },
+        "package-v1": {
+          "index_seconds": 0.0074,
+          "elapsed_seconds": 0.0219
+        }
+      }
+    }
+  ],
+  "regression": {
+    "clean_real": "1 passed in 29.92s",
+    "clean_javac_and_guidance": "2 passed, 1 deselected in 30.79s",
+    "clean_ordinary": "1866 passed, 27 skipped, 101 deselected in 212.89s",
+    "revision": "1fd5dd02edfa082da8ac6e5a33a0f2581469b640"
+  }
+}

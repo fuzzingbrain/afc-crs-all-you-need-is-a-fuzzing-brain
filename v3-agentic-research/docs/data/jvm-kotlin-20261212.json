@@ -142,5 +142,182 @@
       "log": "runs/jvm-controls/kotlin-23bb1f4-ordinary.log",
       "result": "1845 passed, 27 skipped, 97 deselected in 211.06s"
     }
+  },
+  "qwen_context_run": {
+    "run": "runs/jvm-okio-kotlin-context-qwen-23bb1f4",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "bc3f8f8501709f4d312d64b632cd2935cf078d954b5776cad35cff8570e4d69a",
+      "code_revision": "23bb1f45fd282a8ca3105cbb2c3dacaac6212ca5",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "status": "completed",
+    "elapsed_minutes": 11.04,
+    "coverage_before": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "coverage_after": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "context_summary": {
+      "seeds": 35,
+      "features": 60,
+      "contexts": 1,
+      "mutators": 1,
+      "trials": 16,
+      "call_observations": 0,
+      "available_call_observations": 0,
+      "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+      "attempts": 16,
+      "gains": 0,
+      "mutation_errors": 0,
+      "mutators_paused": 1,
+      "engine_scheduling": "jazzer_corpus",
+      "condition_queue": {
+        "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+        "states": {},
+        "observations": 0,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "worker_seconds": 212.73,
+      "worker_wall_share": 0.35,
+      "worker_stopped": true,
+      "measurement_errors": 0,
+      "error": "",
+      "evidence": "results/context/jvm"
+    },
+    "contexts": [
+      {
+        "id": "2860da9e6aa21c6ea287d5221e93ef9b2ed9359a0d3a4e2ea1beaf2fa121851c",
+        "location": {
+          "file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+          "line": 315
+        },
+        "condition": "decodeHexDigit's 'A'..'F' branch (line 315) and else-throw (line 316) are never taken: the harness feeds decodeHex only the output of ByteString.hex(), and commonHex (lines 60-71) maps every nibble through HEX_DIGIT_CHARS = [0-9a-f], so characters reaching decodeHexDigit via commonDecodeHex (lines 294-303) are always lowercase or digits. Uppercase/invalid hex digits are unreachable from public input; the measured untaken edges are the IF_ICMPGT/IF_ICMPGE comparisons of the 'A'..'F' range check in okio.internal.-ByteString.decodeHexDigit(C)I.",
+        "description": "Measured blocker: with the empty corpus seed, all six outgoing bytecode edges of decodeHexDigit line 315 are uncovered. The harness's hex() pre-encoding step restricts decodeHex input to lowercase hex, making the uppercase branch structurally unreachable.",
+        "seed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "call_path": [
+          {
+            "file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+            "line": 299
+          },
+          {
+            "file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+            "line": 311
+          },
+          {
+            "file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+            "line": 315
+          }
+        ],
+        "citations": [
+          "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt:60-71",
+          "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt:294-303",
+          "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt:311-318"
+        ],
+        "kind": "key_condition",
+        "condition_status": "unproven",
+        "parent_context_id": "",
+        "branch_goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "0f1430cc83c9bc056f43e2c9e131c117c7e6ea09102b3e9a1cdbab4629dcd5cb"
+        }
+      }
+    ],
+    "sessions": {
+      "total": 5,
+      "by_backend": {
+        "local": 5
+      },
+      "by_role": {
+        "breaker": 1,
+        "finder": 2,
+        "reviewer": 1,
+        "seed": 1
+      },
+      "by_status": {
+        "completed": 5
+      },
+      "agent_minutes": 3.9,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 53,
+          "request_seconds": 165.345,
+          "first_token_requests": 53,
+          "first_token_seconds": 13.722,
+          "measured_output_tokens": 27112,
+          "output_seconds": 165.345,
+          "server_generation_tokens": 27112,
+          "server_generation_seconds": 152.184,
+          "server_prompt_tokens": 58326,
+          "server_prompt_seconds": 11.667,
+          "tool_results_shortened": 1,
+          "tool_result_original_chars": 22010,
+          "tool_result_context_chars": 2199,
+          "end_to_end_tokens_per_second": 163.972,
+          "server_generation_tokens_per_second": 178.153,
+          "server_prompt_tokens_per_second": 4999.059,
+          "mean_first_token_seconds": 0.259
+        }
+      ],
+      "active": []
+    },
+    "findings": 0,
+    "limitations": "The model correctly recorded the lowercase-hex harness constraint, but did not call trace_jvm_calls. The retained branch condition remains unproven; 16 mutation trials gained no new features. The standalone call-observer control above is separate evidence.",
+    "archive": {
+      "path": "runs/jvm-controls/okio-qwen-context-23bb1f4.tar.gz",
+      "sha256": "ba58d4e661ba80344c4e181ad12492f698c0c193a75211e6ab20b6b46a8054b7",
+      "bytes": 16889287,
+      "verification": {
+        "ok": true,
+        "run_id": "dcba40a7a4524616816b1c37a0ebea49",
+        "files": 482
+      }
+    }
   }
 }
