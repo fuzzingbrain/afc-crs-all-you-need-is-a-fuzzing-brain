@@ -1,0 +1,91 @@
+{
+  "format": "fbv3-petclinic-production-review-v1",
+  "code_commit": "a989551",
+  "run": "runs/jvm-petclinic-build-recovery-qwen-7f73ca9",
+  "initial_evaluation": "docs/data/qwen-petclinic-build-recovery-20261212.json",
+  "finding_id": "jvm-e31d31d642cf8e3d",
+  "status": "out_of_scope",
+  "reason": "Independent review establishes that the reproduced event is not security-relevant.",
+  "basic_verified": true,
+  "production_verified": true,
+  "input_sha256": "24ae0d93f1af72addc019182fae1ab44547a1e84758785745f4358373eab1960",
+  "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+  "reproducer_bundle_sha256": "1b0b3c8e42ccd37cc3f62bdacbf1c276d11d1bafe41d60432455c6333c9a7536",
+  "production_checks": {
+    "public_entry": "pass",
+    "api_contract": "pass",
+    "unchanged_target": "pass",
+    "authentic_fault": "pass"
+  },
+  "security_impact": {
+    "decision": "not_security",
+    "impact_types": [],
+    "attacker_input": "HTTP query parameter 'page' on GET /owners (any 32-bit int; PoC page=2147483647, poc.bin bytes 7f ff ff ff). Optional 'lastName' string is bound to the Owner form object; it plays no role in the fault.",
+    "entry_point": "Public @GetMapping(\"/owners\") handler OwnerController.processFindForm(int page, Owner owner, BindingResult, Model, RedirectAttributes) (/src/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:94-95), reached via anonymous HTTP GET /owners?page=<int>; the shipped findOwners.html form issues this request (/src/src/main/resources/templates/owners/findOwners.html:9).",
+    "trust_boundary": "Unauthenticated network client -> embedded Tomcat servlet filter chain -> Spring MVC parameter binding -> Spring Data JPA repository query. The 'page' int crosses the external-input boundary with no server-side validation before PageRequest.of(validatedPage-1, 5) is built (only a lower-bound clamp Math.max(page,1), OwnerController.java:143-144); the totalPages guard runs only after the query (OwnerController.java:107-108).",
+    "preconditions": "Network access to a running PetClinic app (README documents localhost:8080). No authentication, no special configuration: page=2147483647 parses cleanly as an MVC int @RequestParam. Confirmed no @ControllerAdvice/@ExceptionHandler exists anywhere in /src/src/main/java (grep returned no matches) and no server.error overrides in application resources, so Spring Boot defaults apply.",
+    "observed_effect": "For page=2147483647 the pageable offset (2^31-2)*5 overflows int inside Spring Data and PageableUtils.getOffsetAsInteger (PageableUtils.java:42) throws org.springframework.dao.InvalidDataAccessApiUsageException, which escapes the handler and produces HTTP 500 for that request. Reproduced at real HTTP level by the production bundle: App.java boots the unmodified PetClinicApplication on embedded Tomcat and issues GET /owners?page=2147483647&lastName= over HttpURLConnection, observing HTTP_STATUS=500 with the exact recorded signature (replay matched, exit_code 1, poc.bin sha256 24ae0d93... verified). The effect is a single-request error response; the JVM process does not crash \u2014 the replay log shows normal Tomcat graceful shutdown afterwards, and exit 1 comes from the bundle's observer filter rethrowing the observed throwable, not from process failure.",
+    "limitations": "Contained per-request failure, not an availability impact: embedded Tomcat/Spring MVC catch the unhandled exception and return a 500 error response for that one request while the server keeps serving; no process crash, no resource exhaustion, no repeatable state damage. No information disclosure: Spring Boot defaults (server.error.include-stacktrace=never) keep the stack trace out of the HTTP response \u2014 the full trace appears only in server-side logs, not attacker-visible. No memory safety impact: this is a managed JVM exception (CWE-190 arithmetic overflow in a Java int offset), not native memory corruption or an invalid memory access; Spring Data rejects the overflowing offset before building any query. The defect is a genuine robustness/input-validation bug (missing upper-bound clamp before PageRequest.of) worthy of a fix, but it does not evidence any of the claimed security impact categories. No upstream exclusion rules were active (security_proxy.active_rules empty).",
+    "checks": {
+      "attacker_control": {
+        "verdict": "pass",
+        "evidence": "The 'page' value is taken verbatim from the query string via @RequestParam(defaultValue=\"1\") int page on the public @GetMapping(\"/owners\") handler with no authentication; any anonymous client fully controls it. PoC input 7f ff ff ff decodes to 2147483647, and the bundle sends it as a real URL parameter (App.java:15,34-35; poc.bin sha256 matches the crash artifact).",
+        "citations": [
+          "/src/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:94-95",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/App.java:15",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/App.java:34-35"
+        ]
+      },
+      "production_path": {
+        "verdict": "pass",
+        "evidence": "The shipped app's own search form issues GET /owners (findOwners.html:9), README documents running at localhost:8080, and the reproducer drives a genuine HttpURLConnection GET through the real Tomcat filter chain on the unmodified SpringApplication.run(PetClinicApplication.class) context; the replay output_tail shows the exception propagating through ApplicationFilterChain, and no source files were altered (build.sh compiles $FBV3_SOURCE sources directly).",
+        "citations": [
+          "/src/src/main/resources/templates/owners/findOwners.html:9",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/App.java:18-33",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/build.sh:1-4"
+        ]
+      },
+      "security_consequence": {
+        "verdict": "fail",
+        "evidence": "The only observed consequence is a per-request uncaught Java exception rendered as HTTP 500 for that request. Tomcat/Spring MVC contain it: the replay log shows normal graceful shutdown afterwards (no JVM crash), the standalone exit 1 is the observer filter's deliberate rethrow, not process failure. No resource exhaustion or sustained availability loss is evidenced (denial_of_service fails). Spring Boot defaults (no server.error overrides in /src resources; no @ControllerAdvice in /src) keep stack traces out of the response, and the trace appears only in server logs (information_disclosure fails). This is a managed JVM int-overflow exception in pageable offset computation, not native memory corruption or an invalid memory access (memory_corruption/invalid_memory_read fail), and no execution or authorization primitive exists.",
+        "citations": [
+          "/src/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:141-145",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/App.java:39-45"
+        ]
+      },
+      "feasibility": {
+        "verdict": "pass",
+        "evidence": "Trivially feasible: one anonymous GET with page=2147483647 (or any page where (page-1)*5 overflows int, e.g. >= 429496730) triggers it deterministically on every request; verified both in the Jazzer harness (3/3 stable replay on 4-byte input 7fffffff) and independently at HTTP level (replay phase 'run' matched the exact signature with exit_code 1 and HTTP_STATUS=500).",
+        "citations": [
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/reproduce.sh:1-17",
+          "/ws/state/jvm-e31d31d642cf8e3d-production-81ba56e3/App.java:34-38"
+        ]
+      }
+    },
+    "bundle_sha256": "1b0b3c8e42ccd37cc3f62bdacbf1c276d11d1bafe41d60432455c6333c9a7536",
+    "input_sha256": "24ae0d93f1af72addc019182fae1ab44547a1e84758785745f4358373eab1960"
+  },
+  "production_replay": {
+    "matched": true,
+    "phase": "run",
+    "exit_code": 1,
+    "crash_class": "org.springframework.dao.InvalidDataAccessApiUsageException",
+    "signature": "org.springframework.dao.InvalidDataAccessApiUsageException|org.springframework.data.jpa.support.PageableUtils.getOffsetAsInteger@PageableUtils.java:42|org.springframework.data.jpa.repository.query.ParameterBinder.bindAndPrepare@ParameterBinder.java|org.springframework.data.jpa.repository.query.PartTreeJpaQuery$QueryPreparer.invokeBinding@PartTreeJpaQuery.java"
+  },
+  "evidence_sha256": {
+    "triage.json": "1c43b33afa559227357b398f3df95e950e153b18e1d4b6d3c1a8f319ab2e49e6",
+    "production_review.json": "5a9922e2df68a740312f81fab857c3378d115d57e31c16f14e0854f723b6d82a",
+    "security_impact.json": "b88d3f993fe89f48b8f3c0b289b4d55d77db9cc8a3e7c04d67e4ad03dfa1dceb",
+    "path_audit.json": "ca35fcc4b6e611923d81e17de6442e2d8327b35a521822f9d9da1213fe923816",
+    "crash_input.bin": "24ae0d93f1af72addc019182fae1ab44547a1e84758785745f4358373eab1960"
+  },
+  "archive": {
+    "path": "runs/jvm-controls/petclinic-http-reviewed-a989551.tar.gz",
+    "sha256": "0b43ece830aa7f8a58bf03e4a6d4c829c888d8630c3ba516cf32dacd69a2e62b",
+    "verification": {
+      "ok": true,
+      "run_id": "d3628d215ccd4b7ab6ca206af7769147",
+      "files": 1453
+    }
+  }
+}
