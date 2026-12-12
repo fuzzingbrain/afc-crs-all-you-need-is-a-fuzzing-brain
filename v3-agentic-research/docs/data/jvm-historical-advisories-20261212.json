@@ -1,0 +1,113 @@
+{
+  "format": "fbv3-jvm-historical-advisory-binding-v1",
+  "classification": "actual public API response replay against unchanged saved Commons Compress 1.20 source; duplicate-review evidence only",
+  "before_revision": "ed77be3",
+  "frozen_revision": "e6e017e",
+  "wheel_sha256": "b1153cb52ea8cc96aa3659bbe2186ad2d72a515789aa7e23ddda19e4b13cee8e",
+  "source": {
+    "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+    "source_dirty": false,
+    "source_repository": "apache/commons-compress",
+    "source_repository_url": "https://github.com/apache/commons-compress.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+    "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "before_candidate_count": 1,
+  "after_candidate_count": 5,
+  "packages": [
+    {
+      "ecosystem": "maven",
+      "name": "org.apache.commons:commons-compress",
+      "version": "1.20",
+      "coordinate": "org.apache.commons:commons-compress@1.20",
+      "manifest": "pom.xml",
+      "manifest_sha256": "d95678e3af56b17c7db6cff9645efad5eb59be9f3c1caaaf5f0146edf04691d7",
+      "project_url": "https://commons.apache.org/proper/commons-compress/"
+    }
+  ],
+  "candidates": [
+    {
+      "url": "https://github.com/advisories/GHSA-4g9r-vxhx-9pgx",
+      "cve_id": "CVE-2024-25710",
+      "response_sha256": "772441bcc7b92f3755717fea027c40627143b91d7c012cc6edf7102859aa052d",
+      "repository_binding": null
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-mc84-pj99-q6hh",
+      "cve_id": "CVE-2021-36090",
+      "response_sha256": "047a4866f7bf5f3bcbc9b94e0c02450d8a550321849eeb60c17ee40aa64abc93",
+      "repository_binding": {
+        "kind": "declared_maven_project",
+        "repository": "apache/commons-compress",
+        "coordinate": "org.apache.commons:commons-compress@1.20",
+        "manifest": "pom.xml",
+        "manifest_sha256": "d95678e3af56b17c7db6cff9645efad5eb59be9f3c1caaaf5f0146edf04691d7",
+        "project_url": "https://commons.apache.org/proper/commons-compress/",
+        "reference": "https://commons.apache.org/proper/commons-compress/security-reports.html"
+      }
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-xqfj-vm6h-2x34",
+      "cve_id": "CVE-2021-35517",
+      "response_sha256": "58c978293b3ce3091588a98bc1373eef706c536697040c1adb215d51a19d704b",
+      "repository_binding": {
+        "kind": "declared_maven_project",
+        "repository": "apache/commons-compress",
+        "coordinate": "org.apache.commons:commons-compress@1.20",
+        "manifest": "pom.xml",
+        "manifest_sha256": "d95678e3af56b17c7db6cff9645efad5eb59be9f3c1caaaf5f0146edf04691d7",
+        "project_url": "https://commons.apache.org/proper/commons-compress/",
+        "reference": "https://commons.apache.org/proper/commons-compress/security-reports.html"
+      }
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-crv7-7245-f45f",
+      "cve_id": "CVE-2021-35516",
+      "response_sha256": "61d872abc6b0aa9b1ca8c24663f11f416340eb2808c47339e12836e942b36173",
+      "repository_binding": {
+        "kind": "declared_maven_project",
+        "repository": "apache/commons-compress",
+        "coordinate": "org.apache.commons:commons-compress@1.20",
+        "manifest": "pom.xml",
+        "manifest_sha256": "d95678e3af56b17c7db6cff9645efad5eb59be9f3c1caaaf5f0146edf04691d7",
+        "project_url": "https://commons.apache.org/proper/commons-compress/",
+        "reference": "https://commons.apache.org/proper/commons-compress/security-reports.html"
+      }
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-7hfm-57qf-j43q",
+      "cve_id": "CVE-2021-35515",
+      "response_sha256": "79856a8fad48a78eb5a936e99e6ba84235e9e225c23f59cc13fb83094d2ae567",
+      "repository_binding": {
+        "kind": "declared_maven_project",
+        "repository": "apache/commons-compress",
+        "coordinate": "org.apache.commons:commons-compress@1.20",
+        "manifest": "pom.xml",
+        "manifest_sha256": "d95678e3af56b17c7db6cff9645efad5eb59be9f3c1caaaf5f0146edf04691d7",
+        "project_url": "https://commons.apache.org/proper/commons-compress/",
+        "reference": "https://commons.apache.org/proper/commons-compress/security-reports.html"
+      }
+    }
+  ],
+  "artifacts": {
+    "response.json": {
+      "path": "runs/jvm-controls/commons-advisory-binding-ed77be3/response.json",
+      "sha256": "72475c80ee9aaa9dc51020c4413ad7d3a5dcfba8aab329c8d930cc8ab5ee59f1"
+    },
+    "before.json": {
+      "path": "runs/jvm-controls/commons-advisory-binding-ed77be3/before.json",
+      "sha256": "57bbe188dc839ad991c21be4dfc411788d2395bc2d16d10a8bf68334bf2071a7"
+    },
+    "after.json": {
+      "path": "runs/jvm-controls/commons-advisory-binding-ed77be3/after.json",
+      "sha256": "57c16fbac2ab6a8344353a59c107b7e745ec9f02e98872ac393c849a74a14821"
+    }
+  },
+  "upstream_reference": "https://github.com/advisories/GHSA-xqfj-vm6h-2x34",
+  "tests": "109 passed, 2 opt-in skipped"
+}

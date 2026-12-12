@@ -317,6 +317,12 @@ and merge-request searches retain discussion hashes and compare fixed base/head
 commits. Unsupported or incomplete searches remain pending upstream work.
 The [public-forge control](data/jvm-public-forges-20261212.json) records actual
 SnakeYAML advisory and F-Droid issue/MR results.
+Historical advisories without a source-repository URL can also bind through
+the affected package's hash-checked POM and its declared HTTPS project subtree.
+This does not establish a duplicate automatically; the triager still compares
+root causes. The [Commons Compress control](data/jvm-historical-advisories-20261212.json)
+retains the actual API response and restores four omitted 2021 advisories,
+including [CVE-2021-35517](https://github.com/advisories/GHSA-xqfj-vm6h-2x34).
 For original Jazzer script/command-injection findings, `verify_reproducer` can
 retain a fresh, hash-checked `code_execution_file` witness. The
 [Commons Text control](data/jvm-code-execution-20261212.json) verifies actual
