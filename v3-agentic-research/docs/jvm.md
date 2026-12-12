@@ -544,6 +544,11 @@ previously unrepresentable source-backed contracts before compiling the old
 recipe unchanged. A reused older runtime keeps its actual pinned capabilities,
 and every replacement still needs independent review. This build-only result
 makes no discovery claim.
+The subsequent [numeric-check rebuild](data/jvm-numeric-review-20261212.json)
+completed, but its reviewer incorrectly treated undeclared property IDs as
+unsupported predicate kinds. That run is retained as failed semantic acceptance.
+The corrected review context explains normal checker regeneration and permits
+citations to the checked generated API, including its pinned compiled identity.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)

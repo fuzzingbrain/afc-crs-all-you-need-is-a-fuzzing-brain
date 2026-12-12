@@ -1,0 +1,118 @@
+{
+  "format": "fbv3-jvm-netty-numeric-review-v1",
+  "classification": "real model-generated rebuild that completed but failed numeric-property acceptance; no vulnerability claim",
+  "frozen_revision": "3dda9c7",
+  "wheel_sha256": "c4a5f9704ff9355f9873f5374a88ec9658a881ff4bb5f58854e09791972ac1ab",
+  "run": "runs/jvm-netty-http-numeric-rebuild-3dda9c7",
+  "run_id": "69349675203a4321997cfc6c99cd2600",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "status": "completed",
+  "elapsed_seconds": 488.163,
+  "budget_seconds": 1200,
+  "max_sessions": 1,
+  "result_sha256": "b9898b1c8c5efd1dfcb88fccdcae25168bb2401a984083419abe16649279a2d9",
+  "runtime_sha256": "83f579af27d54791ac0e5d5ebfa7f836b22ce9e2060a0a0e1b989e22f8938bbc",
+  "review_session_id": "9d595d62af914674a7871fadaddde820",
+  "review_sha256": "7462ce33bc2d087652c3fbb015c9d2d4493a0b70af4ad675656ce7c2b4858709",
+  "review_approved": true,
+  "numeric_property_acceptance": false,
+  "reason": "The generated recipe declared only the existing forbidden-bytes rule. The reviewer incorrectly classified missing property IDs as an inability to express integer range and set predicates; a normal rebuild regenerates the checker with newly declared IDs.",
+  "semantic_properties": [
+    {
+      "id": "connect_success_response_strips_transfer_encoding",
+      "description": "For a successful (2xx) response to a CONNECT request, the real HttpServerCodec response encoder must strip the Transfer-Encoding header before serializing the response (documented in HttpServerCodec$HttpServerResponseEncoder.sanitizeHeadersBeforeEncode with reference to RFC 7230 section 3.3.1). The harness sets Transfer-Encoding: chunked on the 200 OK response it writes for a decoded CONNECT request, so the encoded response bytes produced by the genuine outbound pipeline must never contain the byte sequence 'Transfer-Encoding' (case-insensitive). The probe runs only when the response is the first encoded response of the connection with no aggregator-emitted response before it and the CONNECT request is the very first inbound message, so the encoder's request-method-flag FIFO (one pollMethod() per encoded non-informational response via HttpServerCodec isContentAlwaysEmpty, one enqueueMethod() per decoded HttpRequest) is guaranteed to pair this response with the CONNECT request.",
+      "citations": [
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:316-327",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:329-341",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:275-292",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:533-539"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "VHJhbnNmZXItRW5jb2Rpbmc=",
+        "ascii_case_insensitive": true
+      }
+    }
+  ],
+  "review_submission_errors": [
+    {
+      "ok": false,
+      "error": "ValueError: citation leaves the source snapshot or names a missing file: fbv3-property-api/PropertyChecks.java:9",
+      "session_seconds_remaining": 765
+    },
+    {
+      "ok": false,
+      "error": "compare the selected entry setup with the actual input-processing receiver; approve only after setting entry_setup_preserved=true",
+      "session_seconds_remaining": 750
+    }
+  ],
+  "logic_groups": [
+    {
+      "lg": "jvm",
+      "binary": "fbv3-jvm",
+      "jvm_target_class": "fuzz.HttpServerCodecFuzzer",
+      "status": "completed",
+      "stage_status": "completed",
+      "coverage_initial": {
+        "functions_covered": 1646,
+        "functions_total": 16165,
+        "branches_covered": 2061,
+        "branches_total": 28697
+      },
+      "coverage_final": {
+        "functions_covered": 1646,
+        "functions_total": 16165,
+        "branches_covered": 2061,
+        "branches_total": 28697
+      },
+      "corpus_inputs": 11130,
+      "crashes": 0
+    }
+  ],
+  "correction": {
+    "code_revision": "ad00c60",
+    "wheel_sha256": "b290ac9bbf06ce95efe40141ed1aea1e7492da7e5fb29daa51ede0f42c10044d",
+    "focused_tests_passed": 30,
+    "retained_checker_control": {
+      "path": "runs/jvm-controls/netty-property-review-citation-v1/test_real_netty_property_api_c0/control.json",
+      "sha256": "2e257b235d1bc88b642849356a98380b7195028e76b6a982f8a6b518ca5cb6d6",
+      "control": {
+        "source": {
+          "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+          "source_dirty": false,
+          "source_repository": "netty/netty",
+          "source_repository_url": "https://github.com/netty/netty.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+          "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "source_run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-numeric-rebuild-3dda9c7",
+        "accepted_citations": [
+          "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:64-78",
+          "/ws/harness/fbv3-property-api/PropertyChecks.java:9"
+        ],
+        "api_implementation_sha256": "d9b3b4c72a1d41c48cba377835996c16ddaead1fb30820e984da8cbfac07a9f1",
+        "api_source_sha256": "5bb0dbb5db75bb4b1dbad33a50f4772eea8a9842ac2f6ddd59ea6616858b6568",
+        "api_class_sha256": "b7c28bc975ad7781dd498a14eca03a92b3fcb8905757953417027af61612d6f5",
+        "changed_class_rejected": true
+      }
+    }
+  },
+  "limitation": "The corrected real rebuild is a separate run; the failure above remains recorded."
+}
