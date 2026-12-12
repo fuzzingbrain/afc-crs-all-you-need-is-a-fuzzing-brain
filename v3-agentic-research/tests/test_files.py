@@ -20,6 +20,41 @@ def test_failed_publication_preserves_previous_complete_file(tmp_path, monkeypat
     assert list(tmp_path.iterdir()) == [target]
 
 
+def test_binary_publication_stages_outside_the_live_corpus(tmp_path, monkeypatch):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    target = corpus / "input"
+    payload = b"\x00\xffcomplete\r\n"
+    original = files.os.link
+    def publish(source, destination):
+        assert list(corpus.iterdir()) == []
+        assert os.path.dirname(source) == str(tmp_path)
+        assert open(source, "rb").read() == payload
+        original(source, destination)
+    monkeypatch.setattr(files.os, "link", publish)
+    files.atomic_create_bytes(target, payload, staging_dir=tmp_path)
+    monkeypatch.setattr(files.os, "link", original)
+    with pytest.raises(FileExistsError):
+        files.atomic_create_bytes(target, b"different", staging_dir=tmp_path)
+    assert target.read_bytes() == payload
+    assert list(tmp_path.iterdir()) == [corpus]
+
+
+def test_failed_binary_replacement_preserves_the_previous_input(tmp_path, monkeypatch):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    target = corpus / "input"
+    target.write_bytes(b"original\x00")
+    def fail(source, destination):
+        assert target.read_bytes() == b"original\x00"
+        raise OSError("interrupted binary publication")
+    monkeypatch.setattr(files.os, "replace", fail)
+    with pytest.raises(OSError, match="interrupted"):
+        files.atomic_bytes(target, b"replacement\xff", staging_dir=tmp_path)
+    assert target.read_bytes() == b"original\x00"
+    assert list(tmp_path.iterdir()) == [corpus]
+
+
 def test_storage_failure_is_reported_when_the_platform_has_no_quota_errno(tmp_path, monkeypatch):
     import errno
 

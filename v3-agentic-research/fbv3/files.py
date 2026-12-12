@@ -1,4 +1,4 @@
-"""Publish complete UTF-8 metadata files even if the process is interrupted."""
+"""Publish complete metadata and input files even if the process is interrupted."""
 
 from __future__ import annotations
 
@@ -146,6 +146,16 @@ def atomic_create_text(path: Path, text: str) -> None:
     _publish(path, text, overwrite=False)
 
 
+def atomic_bytes(path: Path, data: bytes, *, staging_dir: Path | None = None) -> None:
+    """Publish complete bytes, optionally staging outside a live corpus directory."""
+    _publish(path, data, overwrite=True, staging_dir=staging_dir)
+
+
+def atomic_create_bytes(path: Path, data: bytes, *, staging_dir: Path | None = None) -> None:
+    """Publish immutable bytes without exposing a partial destination file."""
+    _publish(path, data, overwrite=False, staging_dir=staging_dir)
+
+
 def _sync_directory(path: Path) -> None:
     """Persist a published name on filesystems that support directory fsync."""
     if os.name != "posix":
@@ -168,19 +178,21 @@ def _sync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _publish(path: Path, text: str, *, overwrite: bool) -> None:
+def _publish(path: Path, content: str | bytes, *, overwrite: bool,
+             staging_dir: Path | None = None) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix=".fbv3-write-", dir=path.parent)
+    descriptor, temporary = tempfile.mkstemp(prefix=".fbv3-write-", dir=staging_dir or path.parent)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
+        options = {"mode": "wb"} if isinstance(content, bytes) else {"mode": "w", "encoding": "utf-8", "newline": ""}
+        with os.fdopen(descriptor, **options) as stream:
             try:
                 previous = path.lstat()
                 if overwrite and stat.S_ISREG(previous.st_mode):
                     os.fchmod(stream.fileno(), stat.S_IMODE(previous.st_mode))
             except (FileNotFoundError, AttributeError):
                 pass
-            stream.write(text)
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
         if overwrite:

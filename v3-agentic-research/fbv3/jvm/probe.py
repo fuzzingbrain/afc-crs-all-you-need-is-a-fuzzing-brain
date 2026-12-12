@@ -9,6 +9,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+from fbv3.files import atomic_bytes
 from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, recipe_sources, save
 from fbv3.sandbox import docker
 
@@ -54,7 +55,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     identity = hashlib.sha256(data).hexdigest()
     root = Path(cfg["campaign"]) / "probes" / (identity[:16] + "-" + uuid.uuid4().hex[:8])
     root.mkdir(parents=True)
-    (root / "input").write_bytes(data)
+    atomic_bytes(root / "input", data)
     build = Path(cfg["build_out"])
     if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before input execution")
@@ -71,7 +72,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
             cfg["image"], *argv[1:]], timeout=max(1, deadline - time.monotonic()))
     result = run(args)
     output = result.stdout + result.stderr
-    (root / "execution.log").write_bytes(output)
+    atomic_bytes(root / "execution.log", output)
     from fbv3.jvm.evidence import fault_format
     finding = fault(output.decode(errors="replace"), recipe["target_class"], format=fault_format(recipe))
     from fbv3.jvm.poc_evidence import PROBE_FORMAT
@@ -88,9 +89,11 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
         from fbv3.jvm.properties import binding
         value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
     if finding:
-        shutil.copyfile(root / "input", Path(cfg["campaign"]) / "crashes" / ("crash-" + identity))
+        atomic_bytes(Path(cfg["campaign"]) / "crashes" / ("crash-" + identity), data,
+                     staging_dir=Path(cfg["campaign"]))
     elif result.returncode == 0:
-        shutil.copyfile(root / "input", Path(cfg["campaign"]) / "corpus" / identity)
+        atomic_bytes(Path(cfg["campaign"]) / "corpus" / identity, data,
+                     staging_dir=Path(cfg["campaign"]))
     if measure_coverage and (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov, tools_path, manifest = None, None, None

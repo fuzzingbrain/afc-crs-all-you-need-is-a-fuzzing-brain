@@ -422,7 +422,7 @@ def _workspace_path(path: Path) -> Path:
     return value
 
 
-def _write_generated(path: Path, data: bytes) -> None:
+def _write_generated(path: Path, data: bytes, *, staging_dir: Path | None = None) -> None:
     """Publish immutable generated input bytes without following an old link."""
     path = Path(path)
     _workspace_path(path)
@@ -430,8 +430,8 @@ def _write_generated(path: Path, data: bytes) -> None:
         raise ValueError("generated input destination is a symlink")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with path.open("xb") as stream:
-            stream.write(data)
+        from fbv3.files import atomic_create_bytes
+        atomic_create_bytes(path, data, staging_dir=staging_dir)
     except FileExistsError:
         if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
             raise ValueError("generated input destination already has different content") from None
@@ -839,8 +839,8 @@ def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
         data = _read_generated(f)
         digest = hashlib.sha1(data).hexdigest()
         name = f"{CTX['role']}-{CTX['session_id'][:8]}-{digest[:16]}"
-        _write_generated(corpus / name, data)
-        _append(_out() / "seeds.jsonl", {"ts": _now(), "sha1": digest, "size": len(data), "corpus": name})
+        _write_generated(corpus / name, data, staging_dir=corpus.parent)
+        _append(_out() / "seeds.jsonl", {"ts": _now(), "sha1": digest, "size": len(data), "corpus": name}, durable=True)
         added.append({"sha1": digest[:16], "size": len(data)})
     if not added:
         return {"ok": False, "error": err or "no inputs produced"}
@@ -1090,7 +1090,8 @@ def create_poc(generator_code: str) -> dict:
         _write_generated(blob, data)
         if poc_corpus is not None:
             poc_corpus.mkdir(parents=True, exist_ok=True)
-            _write_generated(poc_corpus / f"poc-{CTX.get('vh_id', 'x')}-{attempt}-v{i}", data)
+            _write_generated(poc_corpus / f"poc-{CTX.get('vh_id', 'x')}-{attempt}-v{i}", data,
+                             staging_dir=poc_corpus.parent)
         run = _run_input(_to_container(blob))
         _append(_out() / "pocs.jsonl", {"ts": _now(), "attempt": attempt, "variant": i, "blob": str(blob),
                                         "size": blob.stat().st_size, **run})
