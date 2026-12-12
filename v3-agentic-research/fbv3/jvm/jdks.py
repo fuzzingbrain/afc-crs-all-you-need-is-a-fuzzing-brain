@@ -28,7 +28,7 @@ def ensure(version: int, base: str) -> str:
         engine = ensure_java27_image()
         base = (engine if base == JvmConfig().image else _ensure(base + "-coverage3", "runtime-engine.Dockerfile",
                 build_args={"BASE_IMAGE": base, "ENGINE_IMAGE": engine}))
-    tag = ("fbv3-java-builder:jdk" + str(version) + ("-v4" if version == 27 else "-v3")
+    tag = ("fbv3-java-builder:jdk" + str(version) + ("-v5" if version == 27 else "-v4")
            if builder else base + "-jdk" + str(version))
     return _ensure(tag, "runtime-jdk.Dockerfile", build_args={
         "JDK_IMAGE": IMAGES[version], "BASE_IMAGE": base,

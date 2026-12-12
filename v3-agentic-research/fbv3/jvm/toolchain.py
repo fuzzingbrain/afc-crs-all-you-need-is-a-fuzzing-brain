@@ -16,9 +16,13 @@ from fbv3.sandbox import docker
 
 UPSTREAM_IMAGE = "fbv3-jazzer:0.30.0"
 COVERAGE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2"
-JAVA27_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-utf8"
-BUILDER_IMAGE = "fbv3-java-builder:jdk21-v3"
-NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3"
+UTF8_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2-utf8"
+JAVA27_BASE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-utf8"
+JAVA27_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-utf8"
+LEGACY_BUILDER_IMAGE = "fbv3-java-builder:jdk21-v3"
+BUILDER_IMAGE = "fbv3-java-builder:jdk21-v4"
+LEGACY_NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3"
+NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-clang18-v4"
 
 
 def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = (),
@@ -51,35 +55,47 @@ def ensure_image() -> str:
     target = JvmConfig().image
     if docker.image_exists(target):
         return target
-    if not docker.image_exists(COVERAGE_IMAGE):
-        if docker.effective_limits(4096, 2.0)[0] < 4096:
-            raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
-                              "run 'fbv3 --profile standard setup --language jvm' or select an existing compatible jvm.image")
-        _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
-        _ensure(COVERAGE_IMAGE, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
-    return _ensure(target, "utf8.Dockerfile", build_args={"BASE_IMAGE": COVERAGE_IMAGE})
+    if not docker.image_exists(UTF8_IMAGE):
+        if not docker.image_exists(COVERAGE_IMAGE):
+            if docker.effective_limits(4096, 2.0)[0] < 4096:
+                raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
+                                  "run 'fbv3 --profile standard setup --language jvm' or select an existing compatible jvm.image")
+            _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
+            _ensure(COVERAGE_IMAGE, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
+        _ensure(UTF8_IMAGE, "utf8.Dockerfile", build_args={"BASE_IMAGE": COVERAGE_IMAGE})
+    return _ensure(target, "fault-types.Dockerfile", context=("fault-types.patch",), build_args={"BASE_IMAGE": UTF8_IMAGE})
 
 
 def ensure_builder_image() -> str:
     ensure_image()
-    return _ensure(BUILDER_IMAGE, "java-builder.Dockerfile")
+    engine = JvmConfig().image
+    if docker.image_exists(LEGACY_BUILDER_IMAGE):
+        return _ensure(BUILDER_IMAGE, "runtime-engine.Dockerfile",
+                       build_args={"BASE_IMAGE": LEGACY_BUILDER_IMAGE, "ENGINE_IMAGE": engine})
+    return _ensure(BUILDER_IMAGE, "java-builder.Dockerfile", build_args={"BASE_IMAGE": engine})
 
 
 def ensure_java27_image() -> str:
     """Keep the established engine for older JDKs and opt into newer bytecode."""
     if docker.image_exists(JAVA27_IMAGE):
         return JAVA27_IMAGE
-    if docker.effective_limits(4096, 2.0)[0] < 4096:
-        raise ConfigError("building the Java 27 coverage engine requires a 4096 MiB container limit; "
-                          "run 'fbv3 --profile standard setup --language jvm --jdk 27'")
-    ensure_image()
-    return _ensure(JAVA27_IMAGE, "coverage-java27.Dockerfile",
-                   context=("coverage-counters.patch", "java27-dependencies.patch"))
+    if not docker.image_exists(JAVA27_BASE_IMAGE):
+        if docker.effective_limits(4096, 2.0)[0] < 4096:
+            raise ConfigError("building the Java 27 coverage engine requires a 4096 MiB container limit; "
+                              "run 'fbv3 --profile standard setup --language jvm --jdk 27'")
+        ensure_image()
+        _ensure(JAVA27_BASE_IMAGE, "coverage-java27.Dockerfile",
+                context=("coverage-counters.patch", "java27-dependencies.patch"))
+    return _ensure(JAVA27_IMAGE, "fault-types.Dockerfile", context=("fault-types.patch",),
+                   build_args={"BASE_IMAGE": JAVA27_BASE_IMAGE})
 
 
 def ensure_native_image() -> str:
     ensure_builder_image()
-    return _ensure(NATIVE_IMAGE, "native-builder.Dockerfile")
+    if docker.image_exists(LEGACY_NATIVE_IMAGE):
+        return _ensure(NATIVE_IMAGE, "runtime-engine.Dockerfile",
+                       build_args={"BASE_IMAGE": LEGACY_NATIVE_IMAGE, "ENGINE_IMAGE": JvmConfig().image})
+    return _ensure(NATIVE_IMAGE, "native-builder.Dockerfile", build_args={"BASE_IMAGE": BUILDER_IMAGE})
 
 
 def smoke(image: str, *, directory: Path | None = None, timeout_s: int = 180,

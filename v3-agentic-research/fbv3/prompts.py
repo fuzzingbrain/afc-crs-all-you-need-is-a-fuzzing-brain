@@ -987,6 +987,8 @@ advisory and exact fix commit/file when their changes establish the match.
                    "the recorded JVM classpath or explicit build_dependencies; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
                    "Rebuild the project itself from the unchanged source. "
                    "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
+                   "If Throwable.toString() hides the exception type, a catch may print the caught object's "
+                   "getClass().getName() and real stack trace before failing; never hard-code an expected class or stack. "
                    "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "
                    "establish the actual operation and its consequence in production; the hook's exception alone is insufficient. "
                    "jaz.Zer and jaz.Ter are Jazzer's own deserialization/reflection probes. Do not replace them "

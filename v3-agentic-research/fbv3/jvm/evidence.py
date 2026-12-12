@@ -220,6 +220,14 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
     name = _THROWABLE_NAME.fullmatch(header) if format == FAULT_V3 else None
     kind = (name.group(1) if name else UNKNOWN_THROWABLE) if format == FAULT_V3 else header
     frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
+    structured = None
+    if format == FAULT_V3:
+        from fbv3.jvm.throwable import parse
+        structured = parse(output[matches[-1].start():])
+        if structured:
+            kind = structured["class"]
+            if structured["frames"]:
+                frames = structured["frames"]
     from fbv3.jvm.properties import API_CLASS, PROPERTY_CLASS, violation
     property_id = violation(kind, output[matches[-1].start():])
     exception_class = kind
@@ -238,7 +246,9 @@ def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dic
     signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
             **({"fault_format": format} if format != FAULT_V1 else {}),
-            **({"exception_class_status": "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if format == FAULT_V3 else {}),
+            **({"exception_class_status": "runtime" if structured else "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if format == FAULT_V3 else {}),
+            **({"exception_chain": structured["chain"], "exception_chain_complete": structured["complete"],
+                "exception_frames_status": "runtime" if structured["frames"] else "reported"} if structured else {}),
             **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),
             "signature_short": signature.short}
 

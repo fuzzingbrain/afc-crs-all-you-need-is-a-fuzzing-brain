@@ -1,5 +1,5 @@
 ARG JDK_IMAGE
-ARG BASE_IMAGE=fbv3-jazzer:0.30.0-fbv3-coverage2-utf8
+ARG BASE_IMAGE=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8
 FROM ${JDK_IMAGE} AS target_jdk
 FROM ${BASE_IMAGE}
 ARG JAVA_TOOLS_HOME=/usr/lib/jvm/java-21-openjdk-amd64

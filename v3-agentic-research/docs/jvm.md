@@ -109,7 +109,7 @@ combined analyzer's equivalent evidence, timings, and retained sizes.
 The [sparse-ledger control](data/jvm-sparse-coverage-20261212.json) retains the
 same 1,854 covered features in 163 KB instead of 2.11 MB per input.
 
-The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-utf8`, with a UTF-8 locale, JDK 21 and
+The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
 coverage IDs and retains the initial empty-input coverage. The first setup needs
 about 4 GiB of build memory; existing saved runs keep their original image IDs.
@@ -125,7 +125,7 @@ Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or
 ```sh
 ./fbv3.sh setup --language jvm --jdk 8
 ./fbv3.sh scan ./legacy-java-project --language jvm --backend local \
-  --set jvm.image=fbv3-jazzer:0.30.0-fbv3-coverage2-utf8-jdk8 \
+  --set jvm.image=fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk8 \
   --budget 20 -o runs/legacy-java-project
 ```
 
@@ -173,7 +173,7 @@ For Ant or Bazel projects, install the optional JDK 21 builder:
 ```sh
 ./fbv3.sh setup --language jvm --build-tools
 ./fbv3.sh scan ./my-java-project --language jvm --backend local \
-  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v3 \
+  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v4 \
   --budget 20 -o runs/my-java-project
 ```
 
@@ -306,9 +306,10 @@ interrupted batch and its successful continuation.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
 identify the actual project call site. Saved runtimes retain their signature
 version for replay and continuation.
-New reports also keep pretty-printed exceptions whose `toString()` hides their
-class as `jvm.unknown-throwable`, with the original log and located frames.
-They never infer an exception class from the first word of its message.
+The packaged engine records actual `Throwable` classes and source frames separately
+from overridable messages. On older engines, hidden types remain
+`jvm.unknown-throwable`, with the original log and located frames.
+Reports never infer an exception class from the first word of its message.
 The [throwable control](data/jvm-throwable-format-20261212.json) checks the hidden
 type independently with ordinary Java and replays all three signature versions.
 The [signature control](data/jvm-fault-signatures-20261212.json) verifies both

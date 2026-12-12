@@ -1,0 +1,42 @@
+--- a/Log.java
++++ b/Log.java
+@@ -88,6 +88,39 @@
+ 
+   public static void finding(Throwable t) {
+     println("\n== Java Exception: ", null, t);
++    // Throwable.toString() is overridable and need not contain the class name.
++    // Keep the human report, then emit bounded, unambiguous runtime evidence.
++    try {
++      PrintStream err = getErr();
++      java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(
++          new java.util.IdentityHashMap<Throwable, Boolean>());
++      err.println("FBV3_THROWABLE_CHAIN\t1");
++      int depth = 0;
++      boolean complete = true;
++      while (t != null && depth < 32 && seen.add(t)) {
++        err.println("T\t" + depth + "\t" + encodeThrowableField(t.getClass().getName()));
++        StackTraceElement[] frames = t.getStackTrace();
++        int count = Math.min(frames.length, 512);
++        if (count != frames.length) complete = false;
++        for (int i = 0; i < count; i++) {
++          StackTraceElement frame = frames[i];
++          err.println("F\t" + encodeThrowableField(frame.getClassName() + "." + frame.getMethodName())
++              + "\t" + encodeThrowableField(frame.getFileName() == null ? "" : frame.getFileName())
++              + "\t" + frame.getLineNumber());
++        }
++        depth++;
++        t = t.getCause();
++      }
++      if (t != null) complete = false;
++      err.println("FBV3_THROWABLE_END\t" + depth + "\t" + (complete ? "complete" : "truncated"));
++    } catch (Throwable ignored) {
++      // Evidence collection must not replace the original finding.
++    }
++  }
++
++  private static String encodeThrowableField(String value) {
++    return java.util.Base64.getEncoder().encodeToString(
++        value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+   }
+ 
+   private static void println(String prefix, String message, Throwable t) {
