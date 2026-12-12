@@ -72,7 +72,7 @@ def retain_inputs(root: Path, campaign: Path):
 
 def publish_campaign(root: Path, campaign: Path):
     """Exportable logs and raw inputs do not depend on successful triage."""
-    for pattern in ("coverage-*", "fuzzer.log", "findings.json", "replay-*.log"):
+    for pattern in ("coverage-*", "fuzzer*.log", "fuzzer-segments.json", "findings.json", "replay-*.log"):
         for path in campaign.glob(pattern):
             if path.is_file() and not path.is_symlink():
                 _copy(path, root / "results/jvm" / path.name)

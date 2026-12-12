@@ -1,0 +1,47 @@
+{
+  "format": "fbv3-jvm-input-limit-control-v1",
+  "evaluation": "The actual pinned JsonSanitizer runtime receives an ordinary 6003-byte JSON input after fuzzing starts. The owned execution is stopped, its dedup tokens retained, and the next actual engine startup reports a seed corpus containing the complete input. This is an engine/workflow regression, not a bug-discovery claim.",
+  "source": {
+    "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+    "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "image": "sha256:c6a91c0cb0e631a91bc89d3394504bb255677c2be3dbc4aa62ec27ebccc19b31",
+  "late_input_sha256": "29c762fd7657b8bc0cd5f7dfeeb7afcec8436dcfea8df54b61456e0f18959e76",
+  "late_input_bytes": 6003,
+  "engine_exit_code": 0,
+  "receipt": {
+    "format": "fbv3-jvm-fuzzer-segments-v1",
+    "configured_max_len": 0,
+    "segments": [
+      {
+        "log": "fuzzer-part-1.log",
+        "log_sha256": "817efed82f11dff39e21977440800d62ec06c3d5e6833220b3aad7b418c970af",
+        "exit_code": 124,
+        "input_limit": 4096,
+        "largest_observed_input": 6003,
+        "duration_limit_seconds": 29,
+        "dedup_tokens": 1,
+        "restart_reason": "larger corpus input"
+      },
+      {
+        "log": "fuzzer-part-2.log",
+        "log_sha256": "f6189d12e9f7f200498f4f5d6fa8abcc63d36432e1352c6619bac928e10fc8c3",
+        "exit_code": 0,
+        "input_limit": 8192,
+        "largest_observed_input": 6003,
+        "duration_limit_seconds": 24,
+        "dedup_tokens": 1,
+        "restart_reason": ""
+      }
+    ]
+  }
+}

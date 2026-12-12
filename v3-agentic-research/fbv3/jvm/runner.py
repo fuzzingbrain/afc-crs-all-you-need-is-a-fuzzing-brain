@@ -154,7 +154,7 @@ class Campaign:
     def timeout(self, seconds):
         return remaining_timeout(seconds, self.deadline, self.pool.stopped)
 
-    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp", image=None, build=False):
+    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp", image=None, build=False, stopped=None):
         cmd = ["docker", "run", "--rm",
                *docker.label_args(self.run_id, "jvm"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
                "--entrypoint", argv[0], "-w", workdir,
@@ -168,7 +168,8 @@ class Campaign:
                     "-e", f"FBV3_BUILD_MEMORY_MB={actual_memory}"]
         for host, guest, mode in mounts:
             cmd += docker.bind_mount(host, guest, mode or "rw")
-        return docker.run_container([*cmd, image or self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
+        return docker.run_container([*cmd, image or self.image, *argv[1:]], timeout=self.timeout(timeout),
+                                    stopped=stopped if stopped is not None else self.pool.stopped)
 
     def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None, min_runtime=0):
         if role in ("finder", "verifier", "poc", "seed", "breaker", "fp_seed"):
@@ -595,9 +596,9 @@ class Campaign:
         # Resumed and independently reproduced inputs execute that same artifact.
         return ["/out/fbv3-jvm", "-use_value_profile=1"]
 
-    def execute(self, recipe, build, campaign, args, logname, timeout):
+    def execute(self, recipe, build, campaign, args, logname, timeout, *, stopped=None):
         result = self.container([*self.jazzer(recipe), *args], [(build / "out", "/out", "ro"),
-            (campaign, "/campaign", "")], timeout=timeout, workdir="/campaign")
+            (campaign, "/campaign", "")], timeout=timeout, workdir="/campaign", stopped=stopped)
         (campaign / logname).write_bytes(result.stdout + result.stderr)
         return result
 
@@ -1181,15 +1182,22 @@ class Campaign:
             duration = min(self.task.directed.duration_seconds, max(1, int(remaining) - reserve - 120))
             log.info("Jazzer: fuzzing %s for up to %ds", recipe["target_class"], duration)
             fuzz_args = ["--keep_going=" + str(self.task.jvm.max_crashes),
-                "--reproducer_path=/campaign/reproducers", f"-max_total_time={duration}", "-reload=1",
+                "--reproducer_path=/campaign/reproducers", "-reload=1",
                 f"-timeout={self.task.directed.per_input_timeout_s}", f"-rss_limit_mb={self.task.directed.rss_limit_mb}",
                 "-artifact_prefix=/campaign/crashes/", "/campaign/corpus"]
+            from fbv3.jvm.fuzzing import run as run_fuzzer
+            def fuzz_engine():
+                return run_fuzzer(campaign, lambda args, name, timeout, stopped: self.execute(
+                    recipe, build, campaign, args, name, timeout, stopped=stopped), fuzz_args,
+                    duration=duration, configured_max_len=self.task.directed.libfuzzer_max_len,
+                    max_crashes=self.task.jvm.max_crashes, stopped=self.pool.stopped,
+                    on_event=lambda **fields: self.store.emit("jvm_fuzzer_input_limit_increased", **fields))
             if self.task.directed.mode == "baseline":
-                fuzz = self.execute(recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
+                fuzz = fuzz_engine()
             else:
                 stage_deadline = time.monotonic() + duration
                 with ThreadPoolExecutor(max_workers=1) as executor:
-                    running = executor.submit(self.execute, recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
+                    running = executor.submit(fuzz_engine)
                     self.explore(recipe, build, campaign, before, stage_deadline, fuzzing=running)
                     fuzz = running.result()
             from fbv3.fuzz.replay_status import failure_reason

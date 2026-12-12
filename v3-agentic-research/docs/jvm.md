@@ -8,7 +8,7 @@ Jazzer toolchain in the same Docker engine that runs FBv3:
 ./fbv3.sh doctor --language jvm --smoke --backend local
 ./fbv3.sh scan https://github.com/OWASP/json-sanitizer.git \
   --language jvm --backend local --allow-build-network \
-  --budget 45 --duration 900 --set directed.context_guidance=true \
+  --budget 20 --duration 600 --set directed.context_guidance=true \
   -o runs/json-sanitizer
 ./fbv3.sh summary runs/json-sanitizer
 ./fbv3.sh export runs/json-sanitizer -o runs/json-sanitizer.tar.gz
@@ -32,6 +32,12 @@ and branch counts. The worker skips a script's own no-progress outputs and
 already-taken edge goals, pauses scripts after 16 unproductive trials, and keeps
 an older script active until its replacement executes successfully. See the
 [real scheduling replay](data/jvm-mutation-scheduling-20261212.json).
+`directed.libfuzzer_max_len` sets an explicit mutation limit. Its default `0`
+includes the largest initial seed and increases the limit when later corpus
+inputs require it. Controlled restarts retain each execution log and Jazzer
+deduplication token; `fuzzer-segments.json` records the actual limits and exits.
+The [real large-input control](data/jvm-input-limits-20261212.json) verifies the
+complete late-arriving seed against unchanged JsonSanitizer bytecode.
 The validated toolchain also exposes exact outgoing bytecode
 edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
@@ -210,7 +216,7 @@ coordinates, stable edge IDs, and readable older evidence; unknown locations sta
 The [packaged-image regression](data/jvm-packaged-toolchains-20261212.json)
 repeats Ant, Closure and LZ4 against the current coverage-correct images.
 For JNI projects, `setup --language jvm --native-libraries` installs
-`fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3`. Select it with `--set jvm.image=IMAGE`.
+`fbv3-jazzer-native:0.30.0-fbv3-coverage2-faults1-clang18-v4`. Select it with `--set jvm.image=IMAGE`.
 It includes Clang 18 ASan/UBSan, native build tools, and JDK 17 for older
 generators through `$JAVA17_HOME`; the default runtime remains JDK 21.
 Production review can retain exact, hash-checked third-party JARs with
