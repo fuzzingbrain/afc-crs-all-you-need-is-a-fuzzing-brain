@@ -145,6 +145,19 @@ def test_missing_coverage_preserves_the_execution_and_does_not_blame_the_script(
     assert states([mutator], [{**trial, "failure_stage": "mutation", "error": "bad script"}] * 3)[identifier]["failures"] == 3
 
 
+@pytest.mark.parametrize("stdout", ["", "invalid JSON", "[]"])
+def test_invalid_mutator_runner_result_keeps_the_execution_diagnostic(tmp_path, monkeypatch, stdout):
+    ledger, seed = measured_ledger(tmp_path)
+    context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
+    identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return seed\n"})
+    monkeypatch.setattr(guidance, "execute", lambda *args: pytest.fail("invalid runner output was measured"))
+    diagnostic = "python3: can't open file '/opt/fbv3/mutator_runner.py': [Errno 2]"
+    trial = guidance.run_mutation(ledger.ctx, ledger, ledger.get("mutators", identifier), seed["sha256"],
+        lambda *args: {"exit_code": 2, "stdout": stdout, "stderr": diagnostic}, 15)
+    assert trial["status"] == "failed" and trial["failure_stage"] == "mutation"
+    assert "exit 2" in trial["error"] and diagnostic in trial["error"]
+
+
 @pytest.mark.docker
 def test_real_netty_coverage_failures_keep_a_productive_mutator_available(tmp_path):
     selected = os.environ.get("FBV3_TEST_JVM_MUTATION_POLICY_RUN")

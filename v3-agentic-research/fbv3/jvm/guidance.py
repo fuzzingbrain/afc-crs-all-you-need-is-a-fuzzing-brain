@@ -570,8 +570,14 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         result = command(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", to_container(script),
                           to_container(source), to_container(work / "input")], min(12, remaining()))
         trial["runner"] = result
-        info = json.loads(result["stdout"].strip().splitlines()[-1])
-        if result["exit_code"] or not info.get("ok"):
+        try:
+            info = json.loads(result["stdout"].strip().splitlines()[-1])
+            if not isinstance(info, dict):
+                raise ValueError("runner result must be an object")
+        except (ValueError, IndexError):
+            raise RuntimeError("JVM mutator did not return a valid runner result "
+                f"(exit {result.get('exit_code')}): " + str(result.get("stderr", ""))[-500:]) from None
+        if result["exit_code"] or info.get("ok") is not True:
             raise ValueError(str(info.get("error") or result.get("stderr") or "mutator failed"))
         output_data = read_input(work / "input")
         output_sha = hashlib.sha256(output_data).hexdigest()
