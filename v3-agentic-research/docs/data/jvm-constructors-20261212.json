@@ -368,6 +368,929 @@
   "validation": {
     "clean_real": "2 passed in 48.07s",
     "ordinary_dc0d43f": "1948 passed, 32 skipped, 134 deselected in 215.93s",
-    "legacy_receiver_controls": "2 passed in 6.04s"
+    "legacy_receiver_controls": "2 passed in 6.04s",
+    "clean_inner_constructor": "2 passed in 35.16s",
+    "ordinary_03b18ab": "1951 passed, 32 skipped, 137 deselected in 210.98s"
+  },
+  "inner_constructor": {
+    "code_revision": "03b18ab",
+    "entry": {
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "191f76d1dd2bd4fb7e36c3c4a6ca485e51128fc84fee3d69aa9c8e6476592e87",
+      "class_inspection": {
+        "ok": true,
+        "error": "",
+        "witness": "/ws/campaign/class-inspections/4e303586d2c24e0b8758ba8d85c9e06f/witness.json",
+        "class_name": "org.apache.tools.ant.types.Path$PathElement",
+        "java_version": 27,
+        "resource": "jar:file:/out/project/ant.jar!/org/apache/tools/ant/types/Path$PathElement.class",
+        "resource_sha256": "5d74d86ba0faa4a94d50d0e637111fe21d356f5806d1172a3d3fdfb04586f47f",
+        "module_name": "",
+        "visibility": "public",
+        "members": [
+          {
+            "kind": "constructor",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "<init>",
+            "descriptor": "(Lorg/apache/tools/ant/types/Path;)V",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "getClass",
+            "descriptor": "()Ljava/lang/Class;",
+            "modifiers": 273,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "equals",
+            "descriptor": "(Ljava/lang/Object;)Z",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "hashCode",
+            "descriptor": "()I",
+            "modifiers": 257,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "notify",
+            "descriptor": "()V",
+            "modifiers": 273,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "notifyAll",
+            "descriptor": "()V",
+            "modifiers": 273,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "wait",
+            "descriptor": "()V",
+            "modifiers": 17,
+            "throws": [
+              "java.lang.InterruptedException"
+            ]
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "wait",
+            "descriptor": "(J)V",
+            "modifiers": 17,
+            "throws": [
+              "java.lang.InterruptedException"
+            ]
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "wait",
+            "descriptor": "(JI)V",
+            "modifiers": 17,
+            "throws": [
+              "java.lang.InterruptedException"
+            ]
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Object",
+            "name": "toString",
+            "descriptor": "()Ljava/lang/String;",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Iterable",
+            "name": "forEach",
+            "descriptor": "(Ljava/util/function/Consumer;)V",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "java.lang.Iterable",
+            "name": "spliterator",
+            "descriptor": "()Ljava/util/Spliterator;",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "getParts",
+            "descriptor": "()[Ljava/lang/String;",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "isFilesystemOnly",
+            "descriptor": "()Z",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "iterator",
+            "descriptor": "()Ljava/util/Iterator;",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "setLocation",
+            "descriptor": "(Ljava/io/File;)V",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "setPath",
+            "descriptor": "(Ljava/lang/String;)V",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.Path$PathElement",
+            "name": "size",
+            "descriptor": "()I",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.ResourceCollection",
+            "name": "isEmpty",
+            "descriptor": "()Z",
+            "modifiers": 1,
+            "throws": []
+          },
+          {
+            "kind": "method",
+            "owner": "org.apache.tools.ant.types.ResourceCollection",
+            "name": "stream",
+            "descriptor": "()Ljava/util/stream/Stream;",
+            "modifiers": 1,
+            "throws": []
+          }
+        ],
+        "member_count": 20,
+        "members_truncated": false,
+        "note": "Signatures were resolved without initializing the selected class. This is not an execution or security-impact witness."
+      },
+      "checks": [
+        {
+          "requirement": {
+            "entry": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+            "kind": "constructor",
+            "receiver_call": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V"
+          },
+          "status": "matched",
+          "observed_calls": [
+            {
+              "file": "/control/Control.java",
+              "line": 5,
+              "entry": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "receiver_call": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V"
+            }
+          ]
+        },
+        {
+          "requirement": {
+            "entry": "org.apache.tools.ant.types.Path$PathElement.setPath(Ljava/lang/String;)V",
+            "kind": "default",
+            "receiver_call": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V"
+          },
+          "status": "matched",
+          "observed_calls": [
+            {
+              "file": "/control/Control.java",
+              "line": 6,
+              "entry": "org.apache.tools.ant.types.Path$PathElement.setPath(Ljava/lang/String;)V",
+              "receiver_call": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V"
+            }
+          ]
+        }
+      ],
+      "ordinary_output": "1\n"
+    },
+    "call_observation": {
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a",
+      "runtime_sha256": "d2a80fd9cdef3b1d165d4ed2e3bfd350cc2fb6f1d4f6407aa6b56b143efaafa8",
+      "ordinary_result": [
+        "FBV3_RESULT=1"
+      ],
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": -42053555,
+              "receiver_class": "",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "createPathElement",
+                  "file": "Path.java",
+                  "line": 217
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<init>",
+                  "file": "Path.java",
+                  "line": 160
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<clinit>",
+                  "file": "Path.java",
+                  "line": 73
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 6
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            },
+            {
+              "sequence": 2,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": -42053555,
+              "receiver_class": "",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "createPathElement",
+                  "file": "Path.java",
+                  "line": 217
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<init>",
+                  "file": "Path.java",
+                  "line": 160
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<clinit>",
+                  "file": "Path.java",
+                  "line": 81
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 6
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            },
+            {
+              "sequence": 3,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": 1299113428,
+              "receiver_class": "",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 7
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 3,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": -42053555,
+              "receiver_class": "org.apache.tools.ant.types.Path$PathElement",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "null",
+                "runtime_type": "",
+                "length": 0,
+                "prefix_length": 0,
+                "data_base64": "",
+                "truncated": false
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "createPathElement",
+                  "file": "Path.java",
+                  "line": 217
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<init>",
+                  "file": "Path.java",
+                  "line": 160
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<clinit>",
+                  "file": "Path.java",
+                  "line": 73
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 6
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            },
+            {
+              "sequence": 2,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": -42053555,
+              "receiver_class": "org.apache.tools.ant.types.Path$PathElement",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "null",
+                "runtime_type": "",
+                "length": 0,
+                "prefix_length": 0,
+                "data_base64": "",
+                "truncated": false
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "createPathElement",
+                  "file": "Path.java",
+                  "line": 217
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<init>",
+                  "file": "Path.java",
+                  "line": 160
+                },
+                {
+                  "class": "org.apache.tools.ant.types.Path",
+                  "method": "<clinit>",
+                  "file": "Path.java",
+                  "line": 81
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 6
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            },
+            {
+              "sequence": 3,
+              "thread_id": 3,
+              "declared_method": "org.apache.tools.ant.types.Path$PathElement.<init>(Lorg/apache/tools/ant/types/Path;)V",
+              "hook_id": 1299113428,
+              "receiver_class": "org.apache.tools.ant.types.Path$PathElement",
+              "arguments": [
+                {
+                  "kind": "object",
+                  "runtime_type": "org.apache.tools.ant.types.Path",
+                  "length": -1,
+                  "prefix_length": 0,
+                  "data_base64": "",
+                  "truncated": false
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "null",
+                "runtime_type": "",
+                "length": 0,
+                "prefix_length": 0,
+                "data_base64": "",
+                "truncated": false
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2219
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.ConstructorArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "ConstructorArguments.java",
+                  "line": 7
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 3,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 42,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 199,
+          "total": 53724
+        },
+        "BRANCH": {
+          "covered": 60,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 673,
+          "total": 232425
+        }
+      },
+      "project_coverage_identical": true
+    }
   }
 }
