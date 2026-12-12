@@ -62,6 +62,9 @@ bound to the runtime and log hashes. Analysis and PoC sessions receive the initi
 receipt. A loaded detector or engine honeypot is a lead; ordinary production
 reproduction must still establish the security consequence.
 New source analysis records each entry's documented constructor or factory.
+Public constructors can themselves be entries: use `package.Class.<init>(...)V`.
+Analysis and harness inspection preserve the selected overload, including Java
+constructor references.
 `entry-setup.json` resolves the actual harness receiver against compiled classes;
 a known replacement with a restricted configuration is rejected. Independent
 review also checks unresolved receivers, setters and input flow before approval.

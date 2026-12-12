@@ -62,6 +62,29 @@ def test_source_analysis_accepts_the_actual_requested_jvm_descriptor(tmp_path):
         validate_analysis(value, tmp_path, 1, language="jvm")
 
 
+def test_public_constructor_entry_requires_exact_void_descriptor_and_source(tmp_path):
+    from fbv3.program_analysis import validate as validate_analysis
+    (tmp_path / "Api.java").write_text("package p; public class Api { public Api(String value) {} }\n")
+    citation = ["Api.java:1"]
+    entry = "p.Api.<init>(Ljava/lang/String;)V"
+    setup = {"kind": "constructor", "receiver_call": entry, "description": "Public input constructor", "citations": citation}
+    candidate = {"function": entry, "description": "Parse text", "input": "text", "call_path": entry,
+        "prerequisites": "none", "selection_reason": "public constructor", "citations": citation,
+        "public_contract": {"description": "Public constructor", "citations": citation}, "jvm_entry_setup": setup}
+    value = {"overview": "Text API", "build_notes": "javac", "existing_fuzzers": [],
+        "components": [{"name": "API", "responsibility": "parse", "citations": citation}],
+        "input_surfaces": [{"name": "constructor", "input": "text", "trust_boundary": "caller", "citations": citation}],
+        "candidates": [candidate]}
+    assert validate_analysis(value, tmp_path, 1, language="jvm", require_jvm_entry_setup=True)["candidates"][0]["function"] == entry
+    candidate["function"] = entry[:-1] + "Lp/Api;"
+    with pytest.raises(ValueError, match="source symbol"):
+        validate_analysis(value, tmp_path, 1, language="jvm")
+    candidate["function"] = entry
+    candidate["jvm_entry_setup"] = {**setup, "receiver_call": "p.Api.<init>()V"}
+    with pytest.raises(ValueError, match="exact constructor"):
+        validate_analysis(value, tmp_path, 1, language="jvm")
+
+
 def test_entry_review_must_explicitly_compare_the_actual_receiver(tmp_path, monkeypatch):
     from fbv3.tools import server
     src, out = tmp_path / "src", tmp_path / "out"
@@ -157,3 +180,69 @@ public final class EntrySetupControl {
     calls = entry_setup.inventory(result.stdout.decode())
     assert RECEIVER not in {row["receiver_call"] for row in calls}
     assert entry_setup.assess([{"entry": ENTRY, "receiver_call": RECEIVER}], calls)[0]["status"] == "mismatch"
+
+
+@pytest.mark.docker
+def test_real_lucene_public_constructor_is_selected_and_measured(tmp_path):
+    import hashlib
+    from fbv3.jvm.evidence import bundle_manifest, save
+    from fbv3.jvm.probe import execute as execute_probe
+    from fbv3.jvm.runner import Campaign
+    from fbv3.program_analysis import validate as validate_analysis
+    from fbv3.sandbox import docker
+    location = os.environ.get("FBV3_TEST_JVM_ENTRY_LUCENE_RUN")
+    if not location:
+        pytest.skip("set the retained unchanged Lucene run")
+    prior = Path(location).resolve()
+    metadata = json.loads((prior / "results/source.json").read_text())
+    assert metadata["source_commit"] == "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128" and not metadata["source_dirty"]
+    runtime = json.loads((prior / "lg/jvm/jvm-runtime.json").read_text())
+    entry = "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V"
+    citation = ["lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:502-511"]
+    setup = {"kind": "constructor", "receiver_call": entry, "description": "Public regular-expression parser constructor", "citations": citation}
+    candidate = {"function": entry, "description": "Parse regular expressions", "input": "text", "call_path": entry,
+        "prerequisites": "none", "selection_reason": "public parser", "citations": citation,
+        "public_contract": {"description": "Public constructor", "citations": citation}, "jvm_entry_setup": setup}
+    analysis = validate_analysis({"overview": "Lucene automata", "build_notes": "retained unchanged build", "existing_fuzzers": [],
+        "components": [{"name": "automaton", "responsibility": "parse", "citations": citation}],
+        "input_surfaces": [{"name": "RegExp", "input": "text", "trust_boundary": "caller", "citations": citation}],
+        "candidates": [candidate]}, prior / "source", 1, language="jvm", require_public_contract=True, require_jvm_entry_setup=True)
+    build = tmp_path / "build"
+    shutil.copytree(prior / "lg/jvm/out/address", build / "out")
+    shutil.copytree(prior / "lg/jvm/harness", build / "harness")
+    subject = Campaign.__new__(Campaign)
+    subject.image, subject.analysis = runtime["image"], analysis
+    subject.task = SimpleNamespace(targets=[Target(function=entry)],
+                                   integrate=SimpleNamespace(build_memory_mb=1024, build_cpus=1))
+    def container(args, mounts, *, timeout, memory, cpus):
+        return docker.run_container(["docker", "run", "--rm", "--network", "none", "--user", docker.uid_gid(),
+            "-e", "HOME=/tmp", "--entrypoint", args[0], *docker.resource_args(memory, cpus, 128),
+            *(value for host, guest, mode in mounts for value in docker.bind_mount(host, guest, mode)),
+            runtime["image"], *args[1:]], timeout=timeout)
+    subject.container = container
+    path = build / "harness" / runtime["recipe"]["harness_path"]
+    original = path.read_text()
+    checks = {}
+    for label, replacement in (("selected", "new RegExp(pattern)"), ("wrong-overload", "new RegExp(pattern, RegExp.ALL)"),
+                               ("constructor-reference", "((java.util.function.Function<String,RegExp>)RegExp::new).apply(pattern)")):
+        path.write_text(original.replace("new RegExp(pattern)", replacement))
+        if label == "wrong-overload":
+            with pytest.raises(ConfigError, match="receiver configuration"):
+                subject.check_entry_setup(runtime["recipe"], build)
+        else:
+            subject.check_entry_setup(runtime["recipe"], build)
+        checks[label] = json.loads((build / "entry-setup.json").read_text())["checks"]
+        assert checks[label][0]["status"] == ("mismatch" if label == "wrong-overload" else "matched")
+    campaign = tmp_path / "shared/fuzz/jvm/1"
+    for part in ("corpus", "crashes"):
+        (campaign / part).mkdir(parents=True)
+    seed = tmp_path / "input"
+    seed.write_bytes(b"(ab|cd)+[0-9]?\0ab42")
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_files": runtime["files"],
+        "build_out": str(prior / "lg/jvm/out/address"), "source": str(prior / "source"), "campaign": str(campaign),
+        "memory_mb": 2048, "cpus": 1, "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()}
+    observed = execute_probe({"ws_root": str(tmp_path / "shared"), "jvm": cfg}, seed, 120)
+    assert observed["fault"] is None and entry in observed["coverage"]["covered_methods"]
+    assert bundle_manifest(prior / "lg/jvm/out/address") == runtime["files"]
+    save(tmp_path / "result.json", {"source": metadata, "entry": entry, "analysis": analysis, "checks": checks,
+                                   "probe": observed})

@@ -233,7 +233,7 @@ class PublicApiConstraint(BaseModel):
 
 class JvmEntrySetup(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["default", "required", "requested", "static"]
+    kind: Literal["default", "required", "requested", "static", "constructor"]
     receiver_call: str = Field(default="", max_length=4096, description="Exact constructor/factory JVM symbol and descriptor; empty only for a static API. Example: p.Parser.<init>()V")
     description: str = Field(min_length=1)
     citations: list[SourceCitation] = Field(min_length=1, max_length=16)
@@ -255,7 +255,7 @@ class ExcludedProgramCandidate(BaseModel):
 
 class ProgramCandidate(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
-    function: str = Field(min_length=1, description="Unique exact source symbol; fully qualified class.method for Java. Do not repeat a function for different configurations.")
+    function: str = Field(min_length=1, description="Unique exact source symbol; fully qualified class.method or class.<init>(...)V for Java. Do not repeat a function for different configurations.")
     description: str = Field(min_length=1)
     input: str = Field(min_length=1)
     call_path: str | list[str]

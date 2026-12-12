@@ -146,16 +146,17 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
     seen = set()
     for rank, item in enumerate(candidates, 1):
         function = description(item, "function")
+        constructor = language in ("java", "jvm") and ".<init>(" in function
         symbol_pattern = (r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+(?:\((?:[\w.$\[\], ?<>]|\.\.\.)*\))?" if language in ("java", "jvm") else
                           r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))")
         valid_symbol = bool(re.fullmatch(symbol_pattern, function))
         if not valid_symbol and language in ("java", "jvm") and "(" in function:
             from fbv3.jvm.call_trace import _descriptor
             head, descriptor = function.split("(", 1)
-            if re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+", head):
+            if re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\.<init>)?", head) and "." in head:
                 try:
                     _descriptor("(" + descriptor)
-                    valid_symbol = True
+                    valid_symbol = not constructor or descriptor.endswith(")V")
                 except ValueError:
                     pass
         if not valid_symbol:
@@ -170,6 +171,8 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
         for key in ("description", "input", "call_path", "prerequisites", "selection_reason"):
             description(item, key)
         symbol = (function.split("(", 1)[0].rsplit(".", 1)[-1] if language in ("java", "jvm") else function.rsplit("::", 1)[-1])
+        if constructor:
+            symbol = function.split(".<init>(", 1)[0].rsplit(".", 1)[-1].rsplit("$", 1)[-1]
         spelling = (r"operator\s*" + re.escape(symbol[len("operator"):])
                     if symbol.startswith("operator") else re.escape(symbol))
         pattern = re.compile(r"(?<!\w)" + spelling + r"\s*\(")
@@ -198,6 +201,11 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
         if language in ("java", "jvm") and (item.get("jvm_entry_setup") is not None or require_jvm_entry_setup):
             from fbv3.jvm.entry_setup import validate as validate_setup
             item["jvm_entry_setup"] = validate_setup(item.get("jvm_entry_setup"), source)
+            if constructor and (item["jvm_entry_setup"]["kind"] != "constructor"
+                                or item["jvm_entry_setup"]["receiver_call"] != function):
+                raise ValueError(f"{function}: constructor entry setup must select this exact constructor")
+            if not constructor and item["jvm_entry_setup"]["kind"] == "constructor":
+                raise ValueError(f"{function}: constructor setup requires a constructor entry")
         item["rank"] = rank
     allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
     if "language" in value and value["language"] not in allowed_languages:

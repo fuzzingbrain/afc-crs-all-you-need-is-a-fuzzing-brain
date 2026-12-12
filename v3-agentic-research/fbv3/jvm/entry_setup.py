@@ -14,8 +14,8 @@ EVIDENCE_FILES = ("entry-setup.json", "entry-setup.log")
 def validate(value: dict, source: Path) -> dict:
     from fbv3.jvm.call_trace import _descriptor
     from fbv3.program_analysis import _citation
-    if not isinstance(value, dict) or value.get("kind") not in ("default", "required", "requested", "static"):
-        raise ValueError("JVM entry setup needs kind=default, required, requested, or static")
+    if not isinstance(value, dict) or value.get("kind") not in ("default", "required", "requested", "static", "constructor"):
+        raise ValueError("JVM entry setup needs kind=default, required, requested, static, or constructor")
     call = value.get("receiver_call", "")
     if value["kind"] == "static":
         if call:
@@ -29,6 +29,8 @@ def validate(value: dict, source: Path) -> dict:
         _descriptor("(" + descriptor)
         if name.endswith(".<init>") and not descriptor.endswith(")V"):
             raise ValueError("JVM constructor descriptor must return void")
+        if value["kind"] == "constructor" and not name.endswith(".<init>"):
+            raise ValueError("JVM constructor entry needs its exact <init> descriptor")
         if not name.endswith(".<init>") and descriptor.split(")", 1)[1][0] not in "L[":
             raise ValueError("JVM receiver factory descriptor must return a reference")
     if not isinstance(value.get("description"), str) or not value["description"].strip():
@@ -127,17 +129,36 @@ public class Fbv3EntrySetup {
    }.scan(unit,null);
    System.out.println("H\tfbv3-jvm-entry-setup-v1");
    for(CompilationUnitTree unit:units)new TreePathScanner<Void,Void>(){
+    boolean selected(String called){
+     if(called.isEmpty())return false;String head=called.substring(0,called.indexOf('('));
+     return entries.contains(called)||entries.contains(head)||(head.endsWith(".<init>")&&entries.stream().anyMatch(e->e.startsWith(head+"(")));
+    }
+    void record(Tree n,String called,Set<String> found){
+     if(!selected(called))return;
+     long line=unit.getLineMap().getLineNumber(trees.getSourcePositions().getStartPosition(unit,n));
+     for(String origin:found){if(++count>8192)throw new IllegalStateException("entry setup output limit");
+      System.out.println("C\t"+enc(unit.getSourceFile().getName())+"\t"+line+"\t"+enc(called)+"\t"+enc(origin));}
+    }
+    public Void visitNewClass(NewClassTree n,Void ignored){
+     try{String called=method(trees.getElement(getCurrentPath()));if(!called.isEmpty())record(n,called,Set.of(called));}
+     catch(IllegalArgumentException unresolved){}
+     return super.visitNewClass(n,ignored);
+    }
+    public Void visitMemberReference(MemberReferenceTree n,Void ignored){
+     try{Element e=trees.getElement(getCurrentPath());if(e!=null&&e.getKind()==ElementKind.CONSTRUCTOR){String called=method(e);record(n,called,Set.of(called));}}
+     catch(IllegalArgumentException unresolved){}
+     return super.visitMemberReference(n,ignored);
+    }
     public Void visitMethodInvocation(MethodInvocationTree n,Void ignored){
      try{
       Element element=trees.getElement(getCurrentPath());String called=method(element);
-      if(!called.isEmpty()&&(entries.contains(called)||entries.contains(called.substring(0,called.indexOf('('))))){
+      if(selected(called)){
        Set<String> found;
-       if(element.getModifiers().contains(Modifier.STATIC))found=Set.of("static");
+       if(element.getKind()==ElementKind.CONSTRUCTOR)found=Set.of(called);
+       else if(element.getModifiers().contains(Modifier.STATIC))found=Set.of("static");
        else if(n.getMethodSelect() instanceof MemberSelectTree)found=origins(child(getCurrentPath(),((MemberSelectTree)n.getMethodSelect()).getExpression()),new HashSet<>(),0);
        else found=Set.of("?");
-       long line=unit.getLineMap().getLineNumber(trees.getSourcePositions().getStartPosition(unit,n));
-       for(String origin:found){if(++count>8192)throw new IllegalStateException("entry setup output limit");
-        System.out.println("C\t"+enc(unit.getSourceFile().getName())+"\t"+line+"\t"+enc(called)+"\t"+enc(origin));}
+       record(n,called,found);
       }
      }catch(IllegalArgumentException unresolved){}
      return super.visitMethodInvocation(n,ignored);
@@ -175,6 +196,8 @@ def assess(requirements: list[dict], calls: list[dict]) -> list[dict]:
     for required in requirements:
         entry, expected = required["entry"], required["receiver_call"] or "static"
         found = [row for row in calls if row["entry"] == entry or "(" not in entry and row["entry"].split("(", 1)[0] == entry]
+        if not found and required.get("kind") == "constructor":
+            found = [row for row in calls if row["entry"].split("(", 1)[0] == entry.split("(", 1)[0]]
         origins = {row["receiver_call"] for row in found}
         status = ("matched" if origins == {expected} else "unknown"
                   if not origins or "?" in origins or expected in origins else "mismatch")
