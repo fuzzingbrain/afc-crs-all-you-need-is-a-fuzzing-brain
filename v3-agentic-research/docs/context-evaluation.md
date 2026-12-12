@@ -61,6 +61,11 @@ point. The scheduler now retires those four pending tasks after verifying an
 exact root-branch transition; active and accepted work remain intact. Export
 and continuation recheck the original LLVM evidence. This proves the avoided
 dispatches on that snapshot, not a broader discovery or wall-time advantage.
+The same control also replays the model's earlier explicit-input coverage
+query from the completed first phase. Its exact input already changed the
+root branch from 0 to 1. Recording that observation immediately retires both
+pending children, survives export and restoration, and avoids waiting for a
+second model session to submit and rerun a mutation.
 The [native mutator-window review](data/native-mutator-window-20261212.json)
 examined 80 retained ledgers and 31 distinct scripts. One productive script
 first gained coverage on trial eight; a six-trial cutoff would lose that script

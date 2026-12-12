@@ -175,5 +175,69 @@
     "checked_private_snapshot": true,
     "published_and_restored": true
   },
-  "limitation": "The four skipped dispatches are observed on a real preserved snapshot. Model time savings and broader discovery effectiveness require matched campaigns."
+  "limitation": "The four skipped dispatches are observed on a real preserved snapshot. Model time savings and broader discovery effectiveness require matched campaigns.",
+  "explicit_input_control": {
+    "path": "runs/context-controls/yyjson-explicit-observation-v1/control.json",
+    "sha256": "5538f9f618a9affe1487b3cba1ed5c6325764c496eda459a89bbf05ab11dd9a6",
+    "classification": "queue integration of an exact input already measured by the real model; no new discovery claim",
+    "code_revision": "3dda9c7",
+    "wheel_sha256": "c4a5f9704ff9355f9873f5374a88ec9658a881ff4bb5f58854e09791972ac1ab",
+    "original_result_sha256": "4e001b76165c14fcd557af9b2edaa7b8c5ae739719782c40f2e29bf0ab52ca10",
+    "original_session": "e79cba6145024c1d8f04546ffde6f7a1",
+    "original_tool_timestamp": "2026-12-12T16:15:30Z",
+    "input_sha256": "0258cfea753d15ccb0ebf59b76957c748346897dbc313e344345c8c6bb1bb323",
+    "before": {
+      "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+      "states": {
+        "complete": 1,
+        "pending": 2
+      },
+      "observations": 0,
+      "limits": {
+        "depth": 5,
+        "tasks": 256,
+        "children": 8,
+        "attempts": 3
+      }
+    },
+    "after": {
+      "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+      "states": {
+        "complete": 1,
+        "satisfied": 2
+      },
+      "observations": 1,
+      "limits": {
+        "depth": 5,
+        "tasks": 256,
+        "children": 8,
+        "attempts": 3
+      }
+    },
+    "observation": {
+      "parent_seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+      "kind": "llvm_branch",
+      "goal": {
+        "end": [
+          297,
+          67
+        ],
+        "expanded_file_id": 0,
+        "file_id": 47,
+        "function": "yyjson.c:mut_write_root_minify",
+        "side": "true",
+        "start": [
+          297,
+          38
+        ]
+      },
+      "parent_count": 0,
+      "child_count": 1,
+      "transition": true,
+      "task_id": "acf01d9b2f02960785d8c8cd7e344ffbb26ceee5c9623df9094f1b47971fd928",
+      "seed_sha256": "0258cfea753d15ccb0ebf59b76957c748346897dbc313e344345c8c6bb1bb323"
+    },
+    "restored_sha256": "6f8222edd276cdb00bd8ff849db9a9694964ef4daec0bd301f9df52cffb828eb",
+    "focused_tests_passed": 153
+  }
 }
