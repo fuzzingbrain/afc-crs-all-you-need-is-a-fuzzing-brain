@@ -1,0 +1,328 @@
+{
+  "source": {
+    "source_commit": "7f5106920d7754ecab734725ba577083e55c7204",
+    "source_dirty": false,
+    "source_repository": "",
+    "source_repository_url": "https://bitbucket.org/snakeyaml/snakeyaml.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "f668e1dc43efe5875d175dbc84bcc6fedda5d0a2d650c9c45fa2415638933b21",
+    "source_portable_content_sha256": "66a489d06dd9d284bdb6b64da9bad852bcd9db7a36af69fe219a7137f1028aca",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+  "observations": [
+    {
+      "shape": "mapping",
+      "input_sha256": "2fb5a2f2f43bf95414f3f6ee93328db3859970a5b39e294a435fb93c87af9aa1",
+      "exit_code": 0,
+      "fault": null,
+      "witness": "/ws/fuzz/jvm/1/probes/2fb5a2f2f43bf954-fa0887cb/witness.json"
+    },
+    {
+      "shape": "sequence",
+      "input_sha256": "d2c0642b65b7892bfd514e4fc205e652f2ca3c4bebe1b8fe3280af3988fa2190",
+      "exit_code": 77,
+      "fault": {
+        "class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueHigh",
+        "frames": [
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newInstance",
+            "BaseConstructor.java",
+            383
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newInstance",
+            "BaseConstructor.java",
+            349
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newList",
+            "BaseConstructor.java",
+            405
+          ]
+        ],
+        "source_frames": [
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newInstance",
+            "BaseConstructor.java",
+            383
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newInstance",
+            "BaseConstructor.java",
+            349
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.newList",
+            "BaseConstructor.java",
+            405
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructSequence",
+            "BaseConstructor.java",
+            434
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructSequence.construct",
+            "Constructor.java",
+            560
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.Constructor$ConstructYamlObject.construct",
+            "Constructor.java",
+            358
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructObjectNoCheck",
+            "BaseConstructor.java",
+            270
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructObject",
+            "BaseConstructor.java",
+            253
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.constructDocument",
+            "BaseConstructor.java",
+            207
+          ],
+          [
+            "org.yaml.snakeyaml.constructor.BaseConstructor.getSingleData",
+            "BaseConstructor.java",
+            191
+          ],
+          [
+            "org.yaml.snakeyaml.Yaml.loadFromReader",
+            "Yaml.java",
+            477
+          ],
+          [
+            "org.yaml.snakeyaml.Yaml.load",
+            "Yaml.java",
+            406
+          ]
+        ],
+        "signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueHigh|org.yaml.snakeyaml.constructor.BaseConstructor.newInstance@BaseConstructor.java:383|org.yaml.snakeyaml.constructor.BaseConstructor.newInstance@BaseConstructor.java|org.yaml.snakeyaml.constructor.BaseConstructor.newList@BaseConstructor.java",
+        "fault_format": "fbv3-jvm-fault-v3",
+        "exception_class_status": "reported",
+        "signature_short": "df4cd7bc75039965"
+      },
+      "witness": "/ws/fuzz/jvm/1/probes/d2c0642b65b7892b-e940dfe3/witness.json"
+    }
+  ],
+  "inspection": {
+    "class_name": "jaz.Zer",
+    "java_version": 21,
+    "resource": "jar:file:/opt/jazzer/jazzer_standalone.jar!/jaz/Zer.class",
+    "resource_sha256": "1a54afd0f66d5008f1f2951cdb22cef285207e20cca70df05f0efa7a8b11235c",
+    "superclass": "java.lang.Object",
+    "interfaces": [
+      "java.io.Serializable",
+      "java.lang.Cloneable",
+      "java.lang.Comparable",
+      "java.util.Comparator",
+      "java.io.Closeable",
+      "java.io.Flushable",
+      "java.lang.Iterable",
+      "java.util.Iterator",
+      "java.lang.Runnable",
+      "java.util.concurrent.Callable",
+      "java.util.function.Function",
+      "java.util.Collection",
+      "java.util.List"
+    ],
+    "modifiers": 1,
+    "member_count": 78,
+    "witness": "/ws/fuzz/jvm/1/class-inspections/b81ed40f2d37426789d77274c45544ce/witness.json"
+  },
+  "format": "fbv3-jvm-class-hierarchy-control-v1",
+  "evaluation": "Unchanged runtime and generated harness from the blind Qwen run. The mapping input reached class lookup but returned a default collection; the source-compatible sequence actually constructed the existing engine canary. This explains a missed detector witness, not a production exploit.",
+  "cross_jdk": [
+    {
+      "java_version": 8,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk8",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 8,
+          "resource_sha256": "4257f9d26f380f5960c81278a4cea5c8e9f2c950d93d82a478929fff8f41525b",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 8,
+          "resource_sha256": "b0a6db684a7862c5be43938f913916a2b38f571bb6289bd240e680816c38f8a0",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 8,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 11,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk11",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 11,
+          "resource_sha256": "8f5d9646b421c31d75a9df9c1d24bdb68de654b5cce5691c93106a9b50620a39",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 11,
+          "resource_sha256": "912f2aad9c73a9a40f2fe5c87422e5284a50e076a76ba9ae7d9e7b66b71d3707",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 11,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 17,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk17",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 17,
+          "resource_sha256": "e8540483e89317c1f3d162706b5de9709598ef57f241281001f0471da2e98484",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 17,
+          "resource_sha256": "3deb268e9eb5fa38497c3623e7a2adcae47917c9c8f12f7b2fc5e5e9ce9613c3",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 17,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 21,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 21,
+          "resource_sha256": "4b1a2444d446e3881434f1d6cc2067fac68f9dc06e37640ece88e8700e9ab6aa",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 21,
+          "resource_sha256": "bced822b94392eb18b43d6665f6a1fbd05771e998cfec4521adc0337ecce8d23",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 21,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 25,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk25",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 25,
+          "resource_sha256": "b8fc955c93d9cd061de553144c800d9ce4ac62dfeee804e51936da4e5b3dbeaf",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 25,
+          "resource_sha256": "e0620900dd9638c16b458c75ca4bb630b8d51f8f0c84e8edf9d44c3021249539",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 25,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 26,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-utf8-jdk26",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 26,
+          "resource_sha256": "273dc25bb8de323639eb739c36dee4d4bb69c171d7a070c28ad6fdbb25ad35be",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 26,
+          "resource_sha256": "3132ff56033ed2aa941d2e3f8e56cde369725c2995dbd2949ebb13e964a4f446",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 26,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    },
+    {
+      "java_version": 27,
+      "image": "fbv3-jazzer:0.30.0-fbv3-coverage3-faults1-utf8-jdk27",
+      "classes": {
+        "javax.script.ScriptEngineManager": {
+          "java_version": 27,
+          "resource_sha256": "d853e45701753fb4fc63d252ff6dff2b83eca1ab2c9a7eeee73b8ed9362ff868",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        },
+        "java.net.URLClassLoader": {
+          "java_version": 27,
+          "resource_sha256": "9a6729f1342cedbfa9e20c517eb7676b381474d6afbc9c959f1574272fcb22ac",
+          "superclass": "java.security.SecureClassLoader",
+          "interfaces": [
+            "java.io.Closeable"
+          ]
+        },
+        "org.apache.commons.text.StringSubstitutor": {
+          "java_version": 27,
+          "resource_sha256": "37065151a5921ba156b5e7d0ab17a969c4888e1c3cbc6993e19a3ddb01bb219d",
+          "superclass": "java.lang.Object",
+          "interfaces": []
+        }
+      }
+    }
+  ]
+}

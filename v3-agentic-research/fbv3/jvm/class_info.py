@@ -9,7 +9,8 @@ import time
 import uuid
 from pathlib import Path
 
-FORMAT = "fbv3-jvm-class-info-v1"
+LEGACY_FORMAT = "fbv3-jvm-class-info-v1"
+FORMAT = "fbv3-jvm-class-info-v2"
 MAX_OUTPUT = 2 * 1024 * 1024
 SOURCE = r'''package fbv3.inspect;
 import java.io.*;
@@ -46,7 +47,8 @@ public final class Fbv3ClassInfo {
   for(Method member:all?type.getDeclaredMethods():type.getMethods())rows.add(row(member));
   if(rows.size()>8192)throw new IOException("class member count limit");
   Collections.sort(rows);int bytes=0;for(String row:rows){bytes+=row.length()+1;if(row.length()>32768||bytes>1900000)throw new IOException("class member output limit");}
-  System.out.println("H\tfbv3-jvm-class-info-v1\t"+System.getProperty("java.specification.version")+"\t"+enc(type.getName())+"\t"+enc(location==null?"":location.toString())+"\t"+sha+"\t"+args[1]+"\t"+enc(module));
+  Class<?> parent=type.getSuperclass();
+  System.out.println("H\tfbv3-jvm-class-info-v2\t"+System.getProperty("java.specification.version")+"\t"+enc(type.getName())+"\t"+enc(location==null?"":location.toString())+"\t"+sha+"\t"+args[1]+"\t"+enc(module)+"\t"+enc(parent==null?"":parent.getName())+"\t"+enc(names(type.getInterfaces()))+"\t"+type.getModifiers());
   for(String row:rows)System.out.println(row);
   System.out.println("Z\t"+rows.size());
  }
@@ -60,7 +62,9 @@ def parse(output: bytes, class_name: str, visibility: str) -> dict:
     lines = output.decode("ascii").splitlines()
     fields = lines[0].split("\t") if lines else []
     text = lambda value: base64.b64decode(value, validate=True).decode("utf-8")
-    if (len(fields) != 8 or fields[:2] != ["H", FORMAT] or not re.fullmatch(r"(?:1\.)?\d+", fields[2])
+    modern = len(fields) == 11 and fields[:2] == ["H", FORMAT]
+    legacy = len(fields) == 8 and fields[:2] == ["H", LEGACY_FORMAT]
+    if (not (modern or legacy) or not re.fullmatch(r"(?:1\.)?\d+", fields[2])
             or text(fields[3]) != class_name or not re.fullmatch(r"[0-9a-f]{64}", fields[5])
             or fields[6] != visibility):
         raise ValueError("invalid JVM class inspection identity")
@@ -78,9 +82,15 @@ def parse(output: bytes, class_name: str, visibility: str) -> dict:
             "throws": text(parts[5]).split(",") if parts[5] else []})
     if len(members) > 8192 or len(lines) < 2 or lines[-1] != "Z\t" + str(len(members)):
         raise ValueError("JVM class inspection did not finish")
+    hierarchy = {}
+    if modern:
+        if not fields[10].isdecimal():
+            raise ValueError("invalid JVM class modifiers")
+        hierarchy = {"superclass": text(fields[8]), "interfaces": text(fields[9]).split(",") if fields[9] else [],
+                     "modifiers": int(fields[10])}
     return {"class_name": class_name, "java_version": int(fields[2].removeprefix("1.")),
             "resource": text(fields[4]), "resource_sha256": fields[5], "module_name": text(fields[7]),
-            "visibility": visibility, "members": members}
+            "visibility": visibility, **hierarchy, "members": members}
 
 
 def launcher(recipe: dict, class_path: list[str], class_name: str, visibility: str) -> str:

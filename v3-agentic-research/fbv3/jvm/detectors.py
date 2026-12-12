@@ -33,6 +33,9 @@ def guidance(value: dict) -> str:
     if "ReflectiveCall" in names or "Deserialization" in names:
         text += ("For attacker-controlled reflective loading or deserialization, the engine's existing jaz.Zer "
                  "honeypot can provide a fuzzing witness when the public API actually reaches it. "
+                 "Inspect its real class hierarchy and constructors with inspect_jvm_class; select an input shape "
+                 "that makes the target instantiate or use that type. A class-name lookup or a successfully parsed "
+                 "container alone may never execute the canary. "
                  "Do not add that class to the project or production reproducer. ")
     if "ServerSideRequestForgery" in names:
         text += "A correctly typed, source-reachable network operation may produce a Jazzer SSRF finding. "

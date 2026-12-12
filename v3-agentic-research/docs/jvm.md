@@ -56,11 +56,14 @@ The [Lucene constructor control](data/jvm-constructors-20261212.json) checks exa
 overloads, constructor references, ordinary Java output and unchanged coverage.
 The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
 Java output, identical project coverage, five JDKs and saved-report restoration.
-`inspect_jvm_class(class_name)` resolves constructors and method descriptors in
+`inspect_jvm_class(class_name)` resolves superclass, interfaces, constructors and method descriptors in
 the pinned target JDK, including named modules. Its retained witness identifies
 the loaded class resource. Use it to resolve reflective argument types. The
 [signature and PoC control](data/jvm-class-signatures-20261212.json) covers five
 JDKs, named modules, and the previous blind run's actual argument-type failure.
+The [class-hierarchy control](data/jvm-class-hierarchy-20261212.json) explains
+why the blind SnakeYAML run's mapping-shaped canary did not instantiate a List,
+then verifies the correctly typed input against the unchanged runtime.
 `jvm_probe` also returns the security hooks loaded by that exact Jazzer execution,
 bound to the runtime and log hashes. Analysis and PoC sessions receive the initial
 receipt. A loaded detector or engine honeypot is a lead; ordinary production

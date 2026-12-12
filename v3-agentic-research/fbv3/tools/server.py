@@ -1785,7 +1785,7 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") 
 
 @recorded
 def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
-    """Read constructors and erased method descriptors from the pinned target JVM.
+    """Read hierarchy, constructors, and erased descriptors from the pinned target JVM.
 
     Use fully qualified binary names, including $ for nested classes. This
     resolves the actual runtime classpath and JDK without initializing the
