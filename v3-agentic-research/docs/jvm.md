@@ -247,10 +247,6 @@ The [real Netty recovery control](data/jvm-measurement-recovery-20261212.json)
 executes the saved script in its pinned container, restores the actual failed
 measurement from later coverage of identical bytes, and validates the resulting
 ledger while retaining the original run unchanged.
-Repeated branch receipts share a bounded 32 MiB cache of decoded instruction
-windows. Keys include the complete raw window and requested branch identity;
-cached rows are immutable and callers receive fresh objects. Raw receipts,
-execution data and source files still pass the existing content-hash checks.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
