@@ -173,6 +173,9 @@ checks its hash and the original predicate. The
 [json-sanitizer control](data/jvm-semantic-properties-20261212.json)
 reproduces CVE-2021-23899 in unchanged 1.2.1, checks 1.2.2, then verifies
 continuation and an exported ordinary-Java replay.
+The [local Qwen review](data/qwen-jvm-semantic-properties-20261212.json)
+passed all four independent review roles, matched the known advisory, and
+replayed the exported production bundle. Its measured decode rate was 132.44 tokens/s.
 
 `{runtime}` expands to the retained runtime directory. Each initialized execution
 gets a fresh temporary working directory. Missing build tools, services, credentials

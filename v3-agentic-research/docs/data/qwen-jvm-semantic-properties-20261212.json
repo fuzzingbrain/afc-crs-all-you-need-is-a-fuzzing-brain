@@ -1,0 +1,138 @@
+{
+  "format": "fbv3-qwen-real-review-v1",
+  "evaluation": "Independent local-model review of a supplied real CVE-2021-23899 input and source-cited output property; not blind discovery or an isolated inference benchmark.",
+  "run": "runs/jvm-controls/semantic-82230d7-real/test_real_json_sanitizer_prope0/1.2.1",
+  "operation_id": "e33cb78cbedd49ce90d790b76aead693",
+  "finding_id": "jvm-4a48c0d63b126a3c",
+  "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+  "review_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "8b96ae7da496a6fb07390252ac7734a64674b6050ba5cafa485e6810178e2108",
+    "code_revision": "82230d7630baa56d582ec11621ac119f6b0d2bf3",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "model_config": {
+    "base_url": "http://127.0.0.1:8080/v1",
+    "model": "qwen4-35b-a3b-q4_k_m",
+    "family": "auto",
+    "reasoning_format": "auto",
+    "chat_template_kwargs": {},
+    "max_output_tokens": 8192,
+    "context_tokens": 131072,
+    "reasoning_effort": "high",
+    "sampling": {},
+    "sessions": 1,
+    "budget_minutes": 20
+  },
+  "roles": [
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "id": "e5d4efe889404a24941adbc6d54a625d"
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "id": "c80e0128e4214d3ca8a2d08473242426"
+    },
+    {
+      "role": "production_reviewer",
+      "status": "completed",
+      "id": "6270d9ca5cd74e34a047e8d303d49924"
+    },
+    {
+      "role": "security_reviewer",
+      "status": "completed",
+      "id": "cd3d3b9223834a92b99d72c002556a4e"
+    }
+  ],
+  "inference": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 49,
+      "request_seconds": 327.65,
+      "first_token_requests": 49,
+      "first_token_seconds": 18.801,
+      "measured_output_tokens": 40930,
+      "output_seconds": 327.65,
+      "server_generation_tokens": 40930,
+      "server_generation_seconds": 309.046,
+      "server_prompt_tokens": 69641,
+      "server_prompt_seconds": 16.416,
+      "end_to_end_tokens_per_second": 124.92,
+      "server_generation_tokens_per_second": 132.44,
+      "server_prompt_tokens_per_second": 4242.212,
+      "mean_first_token_seconds": 0.384
+    }
+  ],
+  "result": {
+    "status": "confirmed",
+    "reason": "Independent review establishes a feasible attacker-controlled security impact.",
+    "production_matched": true,
+    "production_exit_code": 0,
+    "security_decision": "in_scope",
+    "upstream_status": "known_issue",
+    "existing_issue_gate": {
+      "matched": [
+        {
+          "url": "https://github.com/advisories/GHSA-mm8j-9x84-m9cv",
+          "title": "Arbitrary code injection in json-sanitizer",
+          "body_sha256": "e030dee74d7c011f48ea6e5acdd84f2e9c62e6f1ee57d2751a56cfbe1c7f6a40",
+          "evidence": "Advisory (CVE-2021-23899): 'OWASP json-sanitizer before 1.2.2 may emit closing SCRIPT tags and CDATA section delimiters for crafted input. This allows an attacker to inject arbitrary HTML or XML into embedding documents.' This is exactly the demonstrated defect: crafted input 'x</\\script>' on version 1.2.1 (pom.xml:14, within the '< 1.2.2' range) makes sanitize emit a literal '</script' (JsonSanitizer.java:552-572 adjacency check fails on the backslash-split '</\\sc', escape default at 636-640 re-concatenates it). The captured fix commit a37f594f7378a1c76b3283e0dab9e1ab1dc0247e patch is truncated in the evidence (test files shown), so the exact source hunk could not be diffed, but the advisory's described behavior and affected operation (emitting closing SCRIPT tags for crafted input via the public sanitize API) match the reproduced root cause."
+        }
+      ],
+      "unresolved": []
+    },
+    "reportable_findings": 0
+  },
+  "archive": {
+    "path": "runs/jvm-controls/semantic-qwen-reviewed-82230d7.tar.gz",
+    "sha256": "c1d4bf09d7ba509e41465ec08a05dfb457c0f11725f915eb98b19e53545f1011",
+    "bytes": 707538,
+    "verification": {
+      "ok": true,
+      "run_id": "c8ea2a5f236f47e7910fd4e512d00511",
+      "files": 224
+    }
+  },
+  "exported_production_replay": {
+    "matched": true,
+    "phase": "run",
+    "incomplete_reason": "",
+    "exit_code": 0,
+    "crash_class": "",
+    "signature": "unknown",
+    "top_frames": [],
+    "output_tail": "",
+    "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-qwen-exported-82230d7",
+    "production_oracle": {
+      "format": "fbv3-production-oracle-v1",
+      "kind": "property_output",
+      "path": "result.bin",
+      "property_id": "html_script_embedding",
+      "input_sha256": "7f147b03d45a05eab14c27eaf909078d5788100f2298f7f532725df1c69c74ae",
+      "fault_signature": "jvm-property:html_script_embedding|fbv3.api.PropertyChecks.check@PropertyChecks.java:37|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.ContractFuzzer.fuzzerTestOneInput@ContractFuzzer.java",
+      "matched": true,
+      "requires_source_review": true,
+      "expected_sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+      "size": 12,
+      "sha256": "b0adb363789fbc746d7d18933bb4bb7475288bd030d6fa02107f0d686b670079",
+      "property_check": {
+        "ascii_case_insensitive": true,
+        "kind": "forbidden_bytes",
+        "value_base64": "PC9zY3JpcHQ="
+      },
+      "property_violated": true
+    }
+  },
+  "limitation": "The model matched the upstream advisory correctly, but its captured public regression-test patch was truncated; the separately verified implementation fix is recorded by the defect/fix control."
+}
