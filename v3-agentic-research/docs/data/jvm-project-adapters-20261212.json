@@ -1,0 +1,338 @@
+{
+  "format": "fbv3-jvm-project-adapters-v1",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "9eef58a25565d4924f509234c7c78bf2ff6556e3f3af23ae27c31269c8a345c8",
+    "code_revision": "bda9342b9a06c5363af49b5159e9993341b1b1bc",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "evaluation": "Deterministic adapter acceptance with supplied build recipes; no claim of autonomous model discovery or universal application compatibility.",
+  "projects": [
+    {
+      "name": "cross-jdk",
+      "scope": "JDK 17 build, JDK 21 runtime, real initialization, resources, continuation and export",
+      "status": "completed",
+      "source": {
+        "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+        "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "9eef58a25565d4924f509234c7c78bf2ff6556e3f3af23ae27c31269c8a345c8",
+        "code_revision": "bda9342b9a06c5363af49b5159e9993341b1b1bc",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "id": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "digests": [
+            "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+          ],
+          "content_sha256": "b03adefb4ca094e673ae73e4b9da00e4e73d1ac3fbafe6527cfe0b8fff077e85",
+          "reference": "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 29,
+          "total": 42
+        },
+        "LINE": {
+          "covered": 468,
+          "total": 604
+        },
+        "BRANCH": {
+          "covered": 412,
+          "total": 558
+        },
+        "INSTRUCTION": {
+          "covered": 2049,
+          "total": 2840
+        }
+      },
+      "archive": "runs/jvm-controls/project-adapters/cross-jdk.tar.gz",
+      "archive_sha256": "a5eb1b75912057ddab5e855e1659347b31c10f75c45a35483c085799ef704c3c",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    },
+    {
+      "name": "junit-upstream",
+      "scope": "unchanged upstream JUnit @FuzzTest with real transitive dependencies",
+      "status": "completed",
+      "source": {
+        "source_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+        "source_dirty": false,
+        "source_repository": "codeintelligencetesting/jazzer",
+        "source_repository_url": "https://github.com/CodeIntelligenceTesting/jazzer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "a7ad66250b1e5447d8c9dc3aeabef083301b9a56a3437e0df59d3543b11060b4",
+        "source_portable_content_sha256": "d08597486703e3a1b2e91128286a40bb3d3577036834fee2eee9ef9d71b9ab36",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "9eef58a25565d4924f509234c7c78bf2ff6556e3f3af23ae27c31269c8a345c8",
+        "code_revision": "bda9342b9a06c5363af49b5159e9993341b1b1bc",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "id": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "digests": [
+            "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+          ],
+          "content_sha256": "b03adefb4ca094e673ae73e4b9da00e4e73d1ac3fbafe6527cfe0b8fff077e85",
+          "reference": "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 1,
+          "total": 2
+        },
+        "LINE": {
+          "covered": 2,
+          "total": 4
+        },
+        "BRANCH": {
+          "covered": 3,
+          "total": 4
+        },
+        "INSTRUCTION": {
+          "covered": 13,
+          "total": 21
+        }
+      },
+      "archive": "runs/jvm-controls/project-adapters/junit-upstream.tar.gz",
+      "archive_sha256": "983acbfb55abbb126cd8b1bac1b911eb18a78f903dad0e4177b90fa2bce60f4e",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    },
+    {
+      "name": "picocli-4.7.7",
+      "scope": "upstream Gradle wrapper, multi-module source mapping and real CLI entry",
+      "status": "completed",
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "20a8f0ee7f04629b0bc266818a77e3ae2ac4aa9f8946d333449e89ffd0e9426e",
+        "code_revision": "7e1d14814bad4ae6f12d9f75844e2443e0d0201d",
+        "code_dirty": true,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "id": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "digests": [
+            "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+          ],
+          "content_sha256": "b03adefb4ca094e673ae73e4b9da00e4e73d1ac3fbafe6527cfe0b8fff077e85",
+          "reference": "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 939,
+          "total": 1868
+        },
+        "LINE": {
+          "covered": 3148,
+          "total": 7408
+        },
+        "BRANCH": {
+          "covered": 1617,
+          "total": 5055
+        },
+        "INSTRUCTION": {
+          "covered": 18520,
+          "total": 46960
+        }
+      },
+      "archive": "runs/jvm-controls/project-adapters/picocli-4.7.7.tar.gz",
+      "archive_sha256": "3a5c725979d26ed2ccda2684c3621bcb718015685a969d99353a9b89032f57ba",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    },
+    {
+      "name": "petclinic",
+      "scope": "real Spring application context, initialized H2 database and upstream controller",
+      "status": "completed",
+      "source": {
+        "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+        "source_dirty": false,
+        "source_repository": "spring-projects/spring-petclinic",
+        "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+        "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "297a994533a00851cfbdec85e4a645b649108a3acb5b096f39f773e267078e24",
+        "code_revision": "7e1d14814bad4ae6f12d9f75844e2443e0d0201d",
+        "code_dirty": true,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "id": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "digests": [
+            "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+          ],
+          "content_sha256": "b03adefb4ca094e673ae73e4b9da00e4e73d1ac3fbafe6527cfe0b8fff077e85",
+          "reference": "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 26,
+          "total": 115
+        },
+        "LINE": {
+          "covered": 57,
+          "total": 341
+        },
+        "BRANCH": {
+          "covered": 6,
+          "total": 122
+        },
+        "INSTRUCTION": {
+          "covered": 176,
+          "total": 1398
+        }
+      },
+      "archive": "runs/jvm-controls/project-adapters/petclinic.tar.gz",
+      "archive_sha256": "53e4efc6520f778c29f28d40713d7412543bb84404e9cc7d546b5247255a3c4c",
+      "verified_bundle": true,
+      "reportable_findings": 0
+    }
+  ],
+  "retained_failures": [
+    {
+      "reason": "Picocli upstream mixed-EOL HTML blobs appear dirty despite byte-identical Git objects",
+      "archive": "runs/acceptance-evidence/test_real_gradle_multimodule_cli-fd22ef14f6f7.tar.gz"
+    },
+    {
+      "reason": "Small-profile JVM heap exhausted while scanning real Spring dependencies",
+      "archive": "runs/acceptance-evidence/test_real_spring_application_with_h2_database-20a6c903ac54.tar.gz"
+    },
+    {
+      "reason": "Spring DevTools hot restart relaunched the Jazzer main class; fixed with a pinned JVM system property",
+      "archive": "runs/acceptance-evidence/test_real_spring_application_with_h2_database-98df7d55c402.tar.gz"
+    }
+  ]
+}
