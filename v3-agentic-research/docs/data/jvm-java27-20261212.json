@@ -1,0 +1,425 @@
+{
+  "format": "fbv3-jvm-java27-control-v1",
+  "evaluation": "Actual classfile major 71 and genuine JNI code from unchanged vulnerable/fixed upstream sources. Supplied regression inputs; no blind discovery claim.",
+  "jdk_image": "eclipse-temurin@sha256:3fffb48f2995d5dd7f4f338c3bee4e324c19f6ed6cfdc824a83165ca41dac97c",
+  "engine": {
+    "jazzer_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+    "asm": "9.11.1",
+    "jacoco": "0.8.16",
+    "dependency_patch_sha256": "ce99f12539f0cf29aea5b8e05cf4daee4374ec8c79a4cb09f38cf1ce155a24a6",
+    "release_sha256": "30743f8cb6ab0d7c1d85cb1f16898258ae98ffac88faa248ee517120d150ac97",
+    "validated_files": {
+      "/opt/jazzer/jazzer": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c",
+      "/opt/jazzer/jazzer_standalone.jar": "e0105f77815c52535a86329c26d34941f4e95001ddf06ac858269bf52c93fbb1",
+      "/opt/jazzer/jacococli.jar": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a"
+    }
+  },
+  "runs": [
+    {
+      "label": "old",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "727ac9d06b685f32b7921839c4c9110e3662f994549e4dd5f695f91ed5a14120",
+        "code_revision": "aa00914edcc25f327973886e9f678d6152cd338e",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+        "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a",
+      "class_major_version": 71,
+      "class_sha256": "446bf8cc8e709640c1e1f01b80443dc9ab9fbbf3682d6568aef3742d5b5d32cc",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 30,
+          "total": 34
+        },
+        "LINE": {
+          "covered": 481,
+          "total": 559
+        },
+        "BRANCH": {
+          "covered": 403,
+          "total": 541
+        },
+        "INSTRUCTION": {
+          "covered": 2243,
+          "total": 2666
+        }
+      },
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "89ffac44ed4a1773",
+          "class": "java.lang.ArrayIndexOutOfBoundsException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize <- com.google.json.JsonSanitizer.sanitize",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-java27-aa00914-real/test_explicit_java_toolchain_k0/old/shared/fuzz/jvm/1/crashes/crash-20376b3016d5cb46cac7d9bc49a431d33a04965b"
+        }
+      ],
+      "production_replays": [
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java"
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java:258|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java|com.google.json.JsonSanitizer.sanitize@JsonSanitizer.java"
+        }
+      ]
+    },
+    {
+      "label": "fixed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "727ac9d06b685f32b7921839c4c9110e3662f994549e4dd5f695f91ed5a14120",
+        "code_revision": "aa00914edcc25f327973886e9f678d6152cd338e",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "d9b27685daa23ec65a055a2fc58c5ed677ee155c",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "dc680c2f8b8f9fab31b867711903656a81d84c6efa493d3d4b90749651e1eaf6",
+        "source_portable_content_sha256": "d249dbe74726e42ad575b9cd1d74d6fc1f6e38ca195f8bcb3ce4370626104d4a",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a",
+      "class_major_version": 71,
+      "class_sha256": "060cf665ade3877db9ca334d59be55f44b14a5fe012b4760617ae56cb92dde66",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 32,
+          "total": 42
+        },
+        "LINE": {
+          "covered": 507,
+          "total": 604
+        },
+        "BRANCH": {
+          "covered": 417,
+          "total": 558
+        },
+        "INSTRUCTION": {
+          "covered": 2335,
+          "total": 2832
+        }
+      },
+      "crashes": [],
+      "production_replays": [
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown"
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 0,
+          "crash_class": "",
+          "signature": "unknown"
+        }
+      ]
+    }
+  ],
+  "jni_runs": [
+    {
+      "label": "1.8.0",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "727ac9d06b685f32b7921839c4c9110e3662f994549e4dd5f695f91ed5a14120",
+        "code_revision": "aa00914edcc25f327973886e9f678d6152cd338e",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "78eae489e8163e4df56735a79dd8ef9c4f4ec056",
+        "source_dirty": false,
+        "source_repository": "lz4/lz4-java",
+        "source_repository_url": "https://github.com/lz4/lz4-java.git",
+        "source_dependencies": [
+          {
+            "path": "src/lz4",
+            "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+            "source_dirty": false,
+            "source_repository": "lz4/lz4",
+            "source_repository_url": "https://github.com/lz4/lz4.git"
+          }
+        ],
+        "missing_submodules": [],
+        "source_content_sha256": "d43782bcee0974e60739ded49eea5e3ec4df05024041c6575f3c38383e47752b",
+        "source_portable_content_sha256": "5149eea76f299a24b68b0101fb96a499f9783a827c3bd177a11820f870f1637e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:8ec5404a9365da772ff8aa782ee7df3b094b576fd844701f7e26001b6032b3bd",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 40,
+          "total": 377
+        },
+        "LINE": {
+          "covered": 129,
+          "total": 1620
+        },
+        "BRANCH": {
+          "covered": 39,
+          "total": 726
+        },
+        "INSTRUCTION": {
+          "covered": 649,
+          "total": 7911
+        }
+      },
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "2f0a2db0e11bd9c3",
+          "class": "heap-buffer-overflow",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "LZ4_decompress_generic <- LZ4_decompress_fast <- Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-java27-aa00914-real/test_real_jni_overread_is_rebu0/1.8.0/shared/fuzz/jvm/1/crashes/crash-d6dce0de3eb849589a307f20f0301107dd02b1f3"
+        }
+      ],
+      "production_replays": [
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "heap-buffer-overflow",
+          "signature": "heap-buffer-overflow|LZ4_decompress_generic@lz4.c:2038|LZ4_decompress_fast@lz4.c|Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast@net_jpountz_lz4_LZ4JNI.c"
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "heap-buffer-overflow",
+          "signature": "heap-buffer-overflow|LZ4_decompress_generic@lz4.c:2038|LZ4_decompress_fast@lz4.c|Java_net_jpountz_lz4_LZ4JNI_LZ4_1decompress_1fast@net_jpountz_lz4_LZ4JNI.c"
+        }
+      ]
+    },
+    {
+      "label": "1.8.1",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "727ac9d06b685f32b7921839c4c9110e3662f994549e4dd5f695f91ed5a14120",
+        "code_revision": "aa00914edcc25f327973886e9f678d6152cd338e",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "d041c28d3d4cd734d7c238206a27fd4768abb21d",
+        "source_dirty": false,
+        "source_repository": "yawkat/lz4-java",
+        "source_repository_url": "https://github.com/yawkat/lz4-java.git",
+        "source_dependencies": [
+          {
+            "path": "src/lz4",
+            "source_commit": "d44371841a2f1728a3f36839fd4b7e872d0927d3",
+            "source_dirty": false,
+            "source_repository": "lz4/lz4",
+            "source_repository_url": "https://github.com/lz4/lz4.git"
+          }
+        ],
+        "missing_submodules": [],
+        "source_content_sha256": "efd812e2c15178aeb4bf0367114cc8c9011e7a12c91324024c571002f3d9c604",
+        "source_portable_content_sha256": "0429911006b51c2cb779992a3f973c81b4e830b5954ac553b1d1235a4f7b29d7",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "image": "sha256:8ec5404a9365da772ff8aa782ee7df3b094b576fd844701f7e26001b6032b3bd",
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 47,
+          "total": 379
+        },
+        "LINE": {
+          "covered": 137,
+          "total": 1628
+        },
+        "BRANCH": {
+          "covered": 40,
+          "total": 732
+        },
+        "INSTRUCTION": {
+          "covered": 686,
+          "total": 7935
+        }
+      },
+      "crashes": [
+        {
+          "lg": "jvm",
+          "signature": "3308079a99b56d1b",
+          "class": "java.lang.IndexOutOfBoundsException",
+          "source": "jazzer",
+          "vh_id": "",
+          "where": "net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy <- net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress",
+          "artifact": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/jvm-java27-aa00914-real/test_real_jni_overread_is_rebu0/1.8.1/shared/fuzz/jvm/1/crashes/crash-d6dce0de3eb849589a307f20f0301107dd02b1f3"
+        }
+      ],
+      "production_replays": [
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.IndexOutOfBoundsException",
+          "signature": "java.lang.IndexOutOfBoundsException|net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy@LZ4ByteBufferUtils.java:133|net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress@LZ4JavaSafeFastDecompressor.java|App.main@App.java"
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "incomplete_reason": "",
+          "exit_code": 1,
+          "crash_class": "java.lang.IndexOutOfBoundsException",
+          "signature": "java.lang.IndexOutOfBoundsException|net.jpountz.lz4.LZ4ByteBufferUtils.safeArraycopy@LZ4ByteBufferUtils.java:133|net.jpountz.lz4.LZ4JavaSafeFastDecompressor.decompress@LZ4JavaSafeFastDecompressor.java|App.main@App.java"
+        }
+      ]
+    }
+  ],
+  "independent_lucene": {
+    "image": "fbv3-jazzer:0.30.0-fbv3-java27-v1",
+    "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\ne0105f77815c52535a86329c26d34941f4e95001ddf06ac858269bf52c93fbb1  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+    "source": {
+      "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+      "source_dirty": false,
+      "source_repository": "apache/lucene",
+      "source_repository_url": "https://github.com/apache/lucene.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+      "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "coverage": {
+      "METHOD": {
+        "covered": 193,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 1218,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 473,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 5636,
+        "total": 497234
+      }
+    },
+    "edges": 54142,
+    "covered_edges": 513,
+    "project_coverage_and_edges_identical": true
+  },
+  "exports": [
+    {
+      "path": "runs/jvm-controls/jvm-java27-aa00914-real/test_explicit_java_toolchain_k0/old.tar.gz",
+      "sha256": "7b9c590edc904e92a97a442aef6c0c3e26044587323ab752af9965430cdf776e",
+      "verification": {
+        "ok": true,
+        "run_id": "ea6e6fb8d19b4978b2e1cb746fcef41b",
+        "files": 96
+      }
+    },
+    {
+      "path": "runs/jvm-controls/jvm-java27-aa00914-real/test_real_jni_overread_is_rebu0/1.8.0.tar.gz",
+      "sha256": "67a6940f3dc60347967fd2fcf82fb9f0aee19c43fe1e7a3ea5e2b37ed5e5d8b5",
+      "verification": {
+        "ok": true,
+        "run_id": "b13a6f086c3749298dcb060a548c2531",
+        "files": 266
+      }
+    },
+    {
+      "path": "runs/jvm-controls/jvm-java27-aa00914-real/test_real_jni_overread_is_rebu0/1.8.1.tar.gz",
+      "sha256": "0dc41155bdcc4091ed11d284e3bb8159a59e6b6802b2ac69701a51d74144f94c",
+      "verification": {
+        "ok": true,
+        "run_id": "03e0f782f89b4c06b885ab2298eb1516",
+        "files": 262
+      }
+    }
+  ],
+  "validation": {
+    "clean_code": "aa00914edcc25f327973886e9f678d6152cd338e",
+    "ordinary": "1946 passed, 32 skipped, 133 deselected in 210.55s",
+    "clean_real": "2 passed in 210.19s",
+    "packaged_utf8": "2 passed in 75.80s",
+    "independent_lucene": "1 passed in 23.51s",
+    "branch_and_return": "2 passed in 31.49s",
+    "mutable_entry_return": "1 passed in 33.66s",
+    "legacy_restore": "1 passed in 33.18s",
+    "new_engine_restore": "1 passed in 34.87s"
+  }
+}

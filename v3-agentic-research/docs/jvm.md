@@ -180,6 +180,9 @@ Java 27 runtime. Building that engine requires the standard resource profile
 and a 4 GiB container limit. Saved runs retain their recorded engine.
 The [Java 26 control](data/jvm-jdk26-20261212.json) checks actual classfile
 version 70, vulnerable/fixed coverage, ordinary Java replay and exported evidence.
+The [Java 27 control](data/jvm-java27-20261212.json) repeats those checks for
+classfile version 71 and real LZ4 JNI defects. Its coverage engine also matches
+ordinary JaCoCo on all 54,142 measured Lucene bytecode edges.
 The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in
