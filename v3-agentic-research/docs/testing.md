@@ -133,6 +133,13 @@ set `FBV3_TEST_JVM_SOURCE` to json-sanitizer commit
 `pytest -m docker -q tests/test_jvm_integration.py`. This uses unchanged upstream
 code and checks both versions, continuation, context mutation, ordinary Java
 production reproduction, and exported-report replay.
+It also kills a live Jazzer scan and checks recovery of its measured coverage,
+raw inputs, and portable report. The Commons Compress resource regression uses
+`FBV3_TEST_COMPRESS_SOURCE` at `f7503adfbad8b44eb079d564f2784aeaa034647c` and
+`FBV3_TEST_COMPRESS_FIXED_SOURCE` at `60e3d9f6bef1e431f8738e881c051d706f81e6cf`:
+run `pytest -m docker -q tests/test_jvm_resource_integration.py`.
+It reproduces CVE-2021-35517 through the unchanged public TAR API and verifies
+the same input against ordinary Java and the fixed release.
 The toolbox CI also invokes the installed CLI with its output on an actual
 32 MiB Docker tmpfs. The scan must reject that filesystem before checking
 provider logins or preparing images, preserve existing customer files, and

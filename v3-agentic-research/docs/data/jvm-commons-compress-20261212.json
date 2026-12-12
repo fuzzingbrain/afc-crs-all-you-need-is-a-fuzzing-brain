@@ -1,0 +1,209 @@
+{
+  "format": "fbv3-jvm-resource-acceptance-v1",
+  "repository": "https://github.com/apache/commons-compress",
+  "upstream_security_record": "https://commons.apache.org/proper/commons-compress/security.html",
+  "known_issue": "CVE-2021-35517",
+  "image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "supplied_input": {
+    "path": "runs/jvm-controls/commons-compress-controls/seeds/pax-length.tar",
+    "size": 2048,
+    "sha256": "dabd2ec4965f0735ddec5daac1fe0ec92c81e88b01699f250638f5b09ffb6bbe"
+  },
+  "versions": {
+    "1.20": {
+      "run_dir": "runs/jvm-controls/commons-compress-controls/run-1.20",
+      "source": {
+        "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+        "source_dirty": false,
+        "source_repository": "apache/commons-compress",
+        "source_repository_url": "https://github.com/apache/commons-compress.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+        "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+        "code_revision": "aa7ce60cdc188fb777eff108ffa2a0af2ead2419",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "recipe_sha256": "872e34960d31f9f894780bce271d9ff4324886617a88db5e7fa058d81f237984",
+      "runtime_sha256": "5be2a16abc9c3a90d08505b4c43c0477356b141b7d5f2d211ba990ceaa0d9d52",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 71,
+          "total": 223
+        },
+        "LINE": {
+          "covered": 334,
+          "total": 1163
+        },
+        "BRANCH": {
+          "covered": 150,
+          "total": 639
+        },
+        "INSTRUCTION": {
+          "covered": 1395,
+          "total": 5206
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 76,
+          "total": 223
+        },
+        "LINE": {
+          "covered": 410,
+          "total": 1163
+        },
+        "BRANCH": {
+          "covered": 197,
+          "total": 639
+        },
+        "INSTRUCTION": {
+          "covered": 1690,
+          "total": 5206
+        }
+      },
+      "stable_crash_groups": 3,
+      "crash_classes": [
+        "java.lang.NegativeArraySizeException",
+        "java.lang.NullPointerException",
+        "java.lang.OutOfMemoryError"
+      ],
+      "reportable": 0,
+      "result_sha256": "9d368ddfab6e97368114d458b18001441eab2227b6346239efbf8524a0c1ffb9"
+    },
+    "1.21": {
+      "run_dir": "runs/jvm-controls/commons-compress-controls/run-1.21",
+      "source": {
+        "source_commit": "60e3d9f6bef1e431f8738e881c051d706f81e6cf",
+        "source_dirty": false,
+        "source_repository": "apache/commons-compress",
+        "source_repository_url": "https://github.com/apache/commons-compress.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "d4f27567e214a5566a3996a7e0661a8f2b19538bb9f7dc19723a1f141ff8e432",
+        "source_portable_content_sha256": "8ca2731701feb1cb57d7b2cf32e1484f03f749447a47a844ddc3ae7e44e7e8b6",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "status": "completed",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+        "code_revision": "aa7ce60cdc188fb777eff108ffa2a0af2ead2419",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "recipe_sha256": "88bb78fdd3b97f7be7ec5c3f9c66bcbde8dbefbfeb8e877f8cd0df1306b946b4",
+      "runtime_sha256": "4ef8b3d011cb9256cbd4478f645c421e2c25dc36ce1c999ca95e5ec2555cd1c6",
+      "coverage_before": {
+        "METHOD": {
+          "covered": 82,
+          "total": 245
+        },
+        "LINE": {
+          "covered": 333,
+          "total": 1348
+        },
+        "BRANCH": {
+          "covered": 161,
+          "total": 723
+        },
+        "INSTRUCTION": {
+          "covered": 1361,
+          "total": 5983
+        }
+      },
+      "coverage_after": {
+        "METHOD": {
+          "covered": 91,
+          "total": 245
+        },
+        "LINE": {
+          "covered": 400,
+          "total": 1348
+        },
+        "BRANCH": {
+          "covered": 195,
+          "total": 723
+        },
+        "INSTRUCTION": {
+          "covered": 1642,
+          "total": 5983
+        }
+      },
+      "stable_crash_groups": 0,
+      "crash_classes": [],
+      "reportable": 0,
+      "result_sha256": "b16ca081aa262df4bb41c3277f5c66cc1803f806459e4638b2f328bf8a83a3f1"
+    }
+  },
+  "production": {
+    "expected": {
+      "signature": "java.lang.OutOfMemoryError|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders@TarArchiveInputStream.java:703|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.paxHeaders@TarArchiveInputStream.java|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry@TarArchiveInputStream.java",
+      "signature_short": "47c9ffe546f76167",
+      "crash_class": "java.lang.OutOfMemoryError",
+      "top_frames": [
+        [
+          "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders",
+          "TarArchiveInputStream.java",
+          703
+        ],
+        [
+          "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.paxHeaders",
+          "TarArchiveInputStream.java",
+          555
+        ],
+        [
+          "org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry",
+          "TarArchiveInputStream.java",
+          404
+        ]
+      ]
+    },
+    "result_path": "runs/jvm-controls/commons-compress-controls/production-results.json",
+    "result_sha256": "e70baa10c2b9c5380c5e83ee1d7a4a3d7df211d5f223228773b09f18bd5d4fef",
+    "old_matches": 3,
+    "old_attempts": 3,
+    "fixed_clean_exits": 3,
+    "fixed_attempts": 3
+  },
+  "limits": [
+    "Known upstream defect with a supplied regression input; not blind model discovery.",
+    "Targeted upstream source compilation uses javac --release 8; the separate model scan exercises build selection.",
+    "Additional old-version exceptions remain untriaged; no new reportable vulnerability is claimed.",
+    "Independent Codex crash audit returned a provider refusal; FBv3 stopped that triage and retained needs_review."
+  ],
+  "independent_triage": {
+    "backend": "codex",
+    "finding": "jvm-47c9ffe546f76167",
+    "status": "needs_review",
+    "triage_state": "interrupted",
+    "reason": "provider security refusal: codex / crash_auditor",
+    "log": "runs/jvm-controls/commons-compress-controls/triage-oom-codex.log",
+    "log_sha256": "716f2a91fe8a025b8716056247c501f05ea44dd05387d1a56053e45904c9bd24"
+  }
+}

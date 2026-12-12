@@ -38,6 +38,9 @@ exception needs a source-cited public rejection contract; a historical test
 expecting an unchecked exception is insufficient.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
+After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,
+raw inputs, and context evidence. It can also repair an interrupted report export
+without running the model again.
 
 Unexpected exceptions, security-sanitizer findings, and explicit properties can
 produce candidates. A Java exception alone is never a reportable vulnerability.
@@ -69,3 +72,8 @@ normal exploration deadline as `budget_exhausted`.
 The [real continuation](data/jvm-continuation-20261211.json) completed with the
 same runtime and retained corpus. See the [installed deployment checks](data/jvm-deployment-v2-20261211.json)
 for package tests, Jazzer execution, and the existing Qwen service connection.
+
+The [Commons Compress resource regression](data/jvm-commons-compress-20261212.json)
+uses unchanged 1.20 and 1.21 sources. A supplied 2 KiB TAR reproduces the known
+CVE-2021-35517 heap exhaustion in ordinary Java 3/3 times; the fixed version
+rejects it cleanly 3/3 times. This checks a real resource defect, not blind discovery.
