@@ -838,7 +838,10 @@ class Campaign:
             property_implementation = implementation_sha256()
         from fbv3.jvm.review_citations import retain_property_api
         retain_property_api(build, recipe, property_implementation)
-        save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
+        from fbv3.jvm.review_context import coverage as review_coverage, index as review_index
+        coverage_context = review_coverage(self.ws.path(""), measured, runtime_hash,
+            [t.function for t in self.task.targets] + [item["method"] for item in chain["required_processing_chain"]])
+        review_context = {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
             "prior_harness_issues": getattr(self, "harness_feedback", {}),
@@ -859,8 +862,10 @@ class Campaign:
                 "predicates": {"forbidden_bytes": "contains the declared fixed 1..256-byte sequence, optionally ASCII-case-insensitive",
                     "integer_range": "outside the declared inclusive signed-64-bit bounds",
                     "allowed_integers": "outside the declared set of 1..64 signed-64-bit values"}},
-            "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
-                if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
+            "coverage": coverage_context, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
+                if (build / "build.log").is_file() else "Reusing the verified identical runtime."}
+        save(visible, review_context)
+        save(self.ws.path("jvm-review-index.json"), review_index(review_context, runtime_hash))
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
@@ -869,8 +874,11 @@ class Campaign:
         if measured.get("detectors"):
             ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
         try:
-            path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
-                ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
+            path = self.session("reviewer", "Start with /ws/jvm-review-index.json, then independently review the "
+                "referenced fields in /ws/jvm-review.json against /src/" + self.task.project +
+                ". The coverage field summarizes the selected methods and preserves a hashed coverage_json path "
+                "for the complete measured inventory. Query that file by exact method or source path when more detail "
+                "is needed. Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
                 "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
                 "method name. Reject substitutions of safe constructors, restricted factories, disabled features or artificial "
                 "parser limits unless explicitly requested or required by the public contract. The entry_setup receipt proves "

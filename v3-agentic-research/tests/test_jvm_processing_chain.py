@@ -147,6 +147,9 @@ def test_interrupted_reviewer_retains_new_bound_processing_evidence(tmp_path):
     def interrupted(*args, **kwargs):
         visible = json.loads((workspace / "jvm-review.json").read_text())
         assert visible["processing_chain"]["complete"] is False
+        index = json.loads((workspace / "jvm-review-index.json").read_text())
+        assert index["processing_chain"]["not_observed"] == [METHOD]
+        assert json.loads((workspace / visible["coverage"]["coverage_json"].removeprefix("/ws/")).read_text()) == measured
         cfg = kwargs["ctx"]["jvm"]
         probe = campaign / "probes/real-measurement"
         probe.mkdir(parents=True)

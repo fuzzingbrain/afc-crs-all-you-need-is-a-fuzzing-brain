@@ -549,6 +549,11 @@ completed, but its reviewer incorrectly treated undeclared property IDs as
 unsupported predicate kinds. That run is retained as failed semantic acceptance.
 The corrected review context explains normal checker regeneration and permits
 citations to the checked generated API, including its pinned compiled identity.
+Reviewers start with `jvm-review-index.json`; its detail paths retain the complete
+recipe, source analysis, prior reviews and independently measured coverage.
+The review context includes exact coverage for requested methods and links to
+the hashed full method/line inventory, so large projects do not fill the initial
+model response with millions of unrelated coverage entries.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
