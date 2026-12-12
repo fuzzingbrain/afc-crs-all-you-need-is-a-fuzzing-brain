@@ -430,5 +430,51 @@
     "ordinary_passed": 1819,
     "optional_browser_failed": 4,
     "reason": "The installed Playwright package has no Chromium headless-shell executable; the command had overridden the repository default marker selection."
+  },
+  "interruption_recovery": {
+    "code": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "3604a0d542ae32712cb37cb9acfcc6c6c5dc90367ec6275ee6fe18aa88e39538",
+      "code_revision": "5c30fbe8f986e6cdf952b475a51f724fc71445af",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "log": "runs/jvm-controls/semantic-recovery-lock-clean.log",
+    "passed": 1,
+    "seconds": 27.6,
+    "verified_contract_receipt": true,
+    "tampered_receipt_rejected": true,
+    "model_sessions": 0,
+    "archive": {
+      "path": "runs/jvm-controls/semantic-recovery-lock-clean/test_interrupted_real_property0/recovered-property.tar.gz",
+      "sha256": "105c06d7c1b305a4d37d532f07ec3cac443ba680996c25e9dee358c2151cf3cb",
+      "verification": {
+        "ok": true,
+        "run_id": "3a05656197274f9db9b686edfdbc63eb",
+        "files": 108
+      }
+    },
+    "regression_tests": {
+      "log": "runs/jvm-controls/recovery-owner-lock-unit.log",
+      "passed": 51,
+      "seconds": 10.81
+    },
+    "retained_failures": [
+      {
+        "log": "runs/jvm-controls/semantic-recovery-before.log",
+        "reason": "Recovery omitted property-contracts.json from the exported evidence."
+      },
+      {
+        "log": "runs/jvm-controls/semantic-recovery-51e0e3e.log",
+        "reason": "The killed timeout wrapper exited before its scan owner lock was released."
+      }
+    ]
   }
 }
