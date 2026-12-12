@@ -109,10 +109,10 @@ def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, 
     stamp = raw.stat()
     raw.write_bytes(gzip.compress(receipt.replace("\t4\t1\tfallthrough", "\t4\t0\tfallthrough").encode(), mtime=0))
     os.utime(raw, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-    assert not ledger.measured_coverage(xml)["bytecode_branches"]["covered_ids"] and len(calls) == 4
+    assert not ledger.measured_coverage(xml)["bytecode_branches"]["covered_ids"] and len(calls) == 3
     before = ledger.measured_coverage(xml)["bytecode_branches"]["exec_sha256"]
     execution.write_bytes(execution.read_bytes() + b"changed")
-    assert ledger.measured_coverage(xml)["bytecode_branches"]["exec_sha256"] != before and len(calls) == 5
+    assert ledger.measured_coverage(xml)["bytecode_branches"]["exec_sha256"] != before and len(calls) == 3
     metadata.write_text(json.dumps({**tool, "engine_files": {}}))
     with pytest.raises(ValueError, match="tool changed"):
         ledger.measured_coverage(xml)
@@ -130,8 +130,61 @@ def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, 
         execution.write_bytes(execution.read_bytes() + b"raced")
         return value
     monkeypatch.setattr(branch_details, "retained", changed_during_decode)
+    ledger._branch_receipt_cache = None
     with pytest.raises(ValueError, match="changed during measurement"):
         ledger.measured_coverage(xml)
+
+
+def test_static_receipt_cache_preserves_each_inputs_coverage_and_requires_exact_static_bytes(tmp_path, monkeypatch):
+    from fbv3.jvm import branch_details, branch_tool, branch_receipt_cache
+    ledger, xml = ledger_and_xml(tmp_path)
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    receipt = ("V\t1\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
+        + "\t" + encode("/out/Parser.class") + "\nB\t" + encode("Parser") + "\t" + encode("read(I)I")
+        + "\t3\t1\t153\t0\t4\t1\tfallthrough\t\nZ\t1\t1\t100\n")
+    (xml.parent / "branches.tsv.gz").write_bytes(gzip.compress(receipt.encode(), mtime=0))
+    (xml.parent / "coverage.exec").write_bytes(b"first execution")
+    (xml.parent / "branch-tool.java").write_text(branch_details.SOURCE)
+    (xml.parent / "branch-analysis.json").write_text(json.dumps({"engine_files": branch_tool.VALIDATED_FILES,
+        "source_sha256": hashlib.sha256(branch_details.SOURCE.encode()).hexdigest(), "classes_sha256": "b" * 64}))
+    second = tmp_path / "second"
+    second.mkdir()
+    for name in ("coverage.xml", "branches.tsv.gz", "coverage.exec", "branch-tool.java", "branch-analysis.json"):
+        shutil.copy2(xml.parent / name, second / name)
+    raw2 = receipt.replace("\t4\t1\tfallthrough", "\t4\t0\tfallthrough")
+    (second / "branches.tsv.gz").write_bytes(gzip.compress(raw2.encode(), mtime=0))
+    (second / "coverage.exec").write_bytes(b"second execution")
+    original, calls = branch_details.retained, []
+    def checked(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+    monkeypatch.setattr(branch_details, "retained", checked)
+    first = ledger.measured_coverage(xml)["bytecode_branches"]
+    other = ledger.measured_coverage(second / "coverage.xml")["bytecode_branches"]
+    expected = original(second, [{"name": "Parser.read(I)I", "file": "Parser.java"}], source_root=tmp_path / "source")[0]
+    assert other == expected and len(calls) == 1
+    assert first["covered_ids"] and not other["covered_ids"]
+    assert first["raw_sha256"] != other["raw_sha256"] and first["exec_sha256"] != other["exec_sha256"]
+    assert first["inventory_sha256"] == other["inventory_sha256"]
+    other["tool"]["engine_files"].clear()
+    assert ledger.measured_coverage(second / "coverage.xml")["bytecode_branches"] == expected
+    (second / "branches.tsv.gz").write_bytes(gzip.compress(raw2.replace("\t4\t0\tfallthrough", "\t5\t0\tfallthrough").encode(), mtime=0))
+    changed = ledger.measured_coverage(second / "coverage.xml")["bytecode_branches"]
+    assert changed["inventory_sha256"] != first["inventory_sha256"] and len(calls) == 2
+    (second / "branches.tsv.gz").write_bytes(gzip.compress(raw2.replace("\t4\t0\tfallthrough", "\t4\t2\tfallthrough").encode(), mtime=0))
+    with pytest.raises(ValueError, match="edge counters"):
+        ledger.measured_coverage(second / "coverage.xml")
+    monkeypatch.setattr(branch_receipt_cache, "MAX_CACHE_ENTRIES", 1)
+    source = tmp_path / "source/Parser.java"
+    source.write_text(source.read_text() + "\n")
+    ledger.measured_coverage(xml)
+    assert len(ledger._branch_receipt_cache.entries) == 1
+    assert ledger._branch_receipt_cache.bytes <= branch_receipt_cache.MAX_CACHE_BYTES
+    monkeypatch.setattr(branch_receipt_cache, "MAX_CACHE_BYTES", 1)
+    ledger._branch_receipt_cache = None
+    ledger._branch_cache = None
+    ledger.measured_coverage(xml)
+    assert not ledger._branch_receipt_cache.entries
 
 
 @pytest.mark.docker

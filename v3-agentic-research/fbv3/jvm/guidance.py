@@ -56,6 +56,7 @@ class Ledger:
         self.path = self.root / "evidence.sqlite3"
         self._coverage_cache = None
         self._branch_cache = None
+        self._branch_receipt_cache = None
         self._branch_edge_cache = None
 
     @cached_property
@@ -233,8 +234,23 @@ class Ledger:
         cached = self._branch_cache
         if not include_records and cached and cached[0] == identity:
             return json.loads(cached[1]), None
+        from fbv3.jvm.branch_receipt_cache import ReceiptCache, identity as static_receipt
+        if self._branch_receipt_cache is None:
+            self._branch_receipt_cache = ReceiptCache()
+        receipt = static_receipt(directory / "branches.tsv.gz")
+        static_key = (identity[1], identity[2], key({row["name"]: row["file"] for row in methods if row.get("file")}),
+                      identity[5], identity[6])
+        if not include_records:
+            compact = self._branch_receipt_cache.compact(static_key, receipt, identity[3])
+            if compact is not None:
+                if receipt_identity() != identity:
+                    raise ValueError("JVM branch evidence changed during measurement")
+                raw = json.dumps(compact, separators=(",", ":")).encode()
+                self._branch_cache = (identity, raw) if len(raw) <= MAX_CACHED_BRANCH_BYTES else None
+                return compact, None
         branches = retained(directory, methods, source_root=source, source_encoding=encoding)
         if branches:
+            self._branch_receipt_cache.remember(static_key, receipt, directory / "branches.tsv.gz", *branches)
             if receipt_identity() != identity:
                 raise ValueError("JVM branch evidence changed during measurement")
             raw = json.dumps(branches[0], separators=(",", ":")).encode()
