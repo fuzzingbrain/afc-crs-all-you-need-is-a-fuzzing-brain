@@ -2,10 +2,22 @@
 from __future__ import annotations
 
 import shutil
+import re
+import zipfile
 from pathlib import Path, PurePosixPath
 
 from fbv3.jvm.evidence import contains_class, digest, relative, save
 from fbv3.jvm.launch import resolve_class_path
+
+
+def _class_names(path: Path) -> set[str]:
+    if path.is_dir():
+        names = (p.relative_to(path).as_posix() for p in path.rglob("*.class") if p.is_file())
+    else:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+    return {re.sub(r"^META-INF/versions/[0-9]+/", "", name) for name in names
+            if name.endswith(".class") and not name.endswith("/module-info.class") and name != "module-info.class"}
 
 
 def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
@@ -13,6 +25,7 @@ def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
     recipe = manifest.get("recipe") or {}
     known = manifest.get("files") or {}
     project = [PurePosixPath(name) for name in recipe.get("project_classes", [])]
+    project_names = set().union(*(_class_names(runtime / str(name)) for name in project)) if project else set()
     result = {}
     for name in resolve_class_path(recipe, runtime):
         path = runtime / name
@@ -21,6 +34,8 @@ def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
                 or any(item == parent or parent in item.parents for parent in project)
                 or not path.is_file() or path.is_symlink()
                 or not path.resolve().is_relative_to(runtime.resolve())
+                or not zipfile.is_zipfile(path)
+                or _class_names(path) & project_names
                 or contains_class(path, recipe.get("target_class", ""))):
             continue
         result[name] = known[name]
@@ -29,10 +44,16 @@ def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
 
 def copy_dependencies(bundle: Path, runtime: Path, manifest: dict, names: list[str]) -> dict:
     """Copy only recorded dependency JARs; project and harness must be rebuilt."""
+    names = [relative(name) for name in names]
+    recorded = manifest.get("files") or {}
+    for name in names:
+        path = runtime / name
+        if (path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(runtime.resolve())
+                and recorded.get(name) and digest(path) != recorded[name]):
+            raise ValueError("runtime dependency differs from its recorded SHA-256: " + name)
     known = dependency_inventory(runtime, manifest)
     selected = {}
     for name in names:
-        name = relative(name)
         if name not in known:
             raise ValueError("not a recorded third-party runtime JAR: " + name)
         expected = known.get(name)

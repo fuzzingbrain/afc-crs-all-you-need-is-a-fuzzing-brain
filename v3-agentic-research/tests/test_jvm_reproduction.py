@@ -9,7 +9,7 @@ from fbv3.jvm.reproduction import copy_dependencies
 
 def fixture(tmp_path):
     runtime = tmp_path / "runtime"
-    for name, member in (("deps/api.jar", "vendor/Api.class"), ("project.jar", "app/Parser.class"),
+    for name, member in (("deps/api.jar", "vendor/Api.class"), ("deps/bundled.jar", "app/Parser.class"), ("project.jar", "app/Parser.class"),
                          ("harness.jar", "fuzz/Target.class")):
         path = runtime / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -33,7 +33,7 @@ def test_only_frozen_third_party_jars_enter_offline_reproducer(tmp_path):
     assert (bundle / ".fbv3-runtime-dependencies.json").is_file()
 
 
-@pytest.mark.parametrize("name", ["project.jar", "harness.jar", "../runtime/deps/api.jar", "missing.jar"])
+@pytest.mark.parametrize("name", ["project.jar", "harness.jar", "deps/bundled.jar", "../runtime/deps/api.jar", "missing.jar"])
 def test_project_harness_and_unrecorded_files_are_rejected(tmp_path, name):
     runtime, manifest = fixture(tmp_path)
     with pytest.raises(ValueError):
