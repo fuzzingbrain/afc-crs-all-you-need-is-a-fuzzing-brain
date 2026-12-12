@@ -267,7 +267,7 @@ def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
 def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
     """Only count classes with one selected source in the frozen project."""
     roots = source_index(source) if sources is None else sources
-    from fbv3.jvm.source_map import PACKAGE_MAPPING, SourceIndex
+    from fbv3.jvm.source_map import PACKAGE_MAPPINGS, SourceIndex
     classes, methods, lines = [], [], {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):
@@ -303,7 +303,7 @@ def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
                           "total": sum(len(value) for value in lines.values())}
     return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
             "methods": methods, "lines": lines,
-            **({"source_mapping": roots.summary()} if isinstance(roots, SourceIndex) and roots.mapping == PACKAGE_MAPPING else {})}
+            **({"source_mapping": roots.summary()} if isinstance(roots, SourceIndex) and roots.mapping in PACKAGE_MAPPINGS else {})}
 
 
 INPUT_COVERAGE_FORMAT = "fbv3-jvm-input-coverage-v2"

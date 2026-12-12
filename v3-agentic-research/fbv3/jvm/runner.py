@@ -290,7 +290,7 @@ class Campaign:
             "build image with the configured build resources and returns its real failure log for repair. "
             "/opt/jazzer/jazzer_standalone.jar is available for harness compilation. "
             "For multiple modules or mixed Java/Kotlin code, select source_languages and source_roots so coverage "
-            "maps to unambiguous real sources. New recipes use source_mapping=package-v1 for declared package names, "
+            "maps to unambiguous real sources. New recipes use source_mapping=package-v2 for declared package names, "
             "including files whose directories differ from their package. source_excludes may name exact source-relative files or directories "
             "that are not part of the selected compiled variant, such as Kotlin expect declarations. "
             "Use harness_sources for helper Java files. Reuse an unchanged existing fuzz test through "

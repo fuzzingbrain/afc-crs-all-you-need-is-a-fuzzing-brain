@@ -23,6 +23,13 @@ def test_real_javac_agrees_on_translated_header_packages(tmp_path):
         "Escaped": "package \\uuuu0070; public final class Escaped {}",
         "Literal": r"// \\u000a package fake;" + "\npackage correct; public final class Literal {}",
         "Supplementary": "package p.\\uD835\\uDC00; public final class Supplementary {}",
+        "Currency": "package p.€; public final class Currency {}",
+        "Connector": "package p.‿x; public final class Connector {}",
+        "Format": "package p.a\\u200cb; public final class Format {}",
+        "Control": "package p.a\\u0000b; public final class Control {}",
+        "Carriage": "// comment\rpackage real.cr; public final class Carriage {}",
+        "EscapedCarriage": "// \\u000d package real.escaped; public final class EscapedCarriage {}",
+        "Keyword": "pa\\u0000ckage real.keyword; public final class Keyword {}",
     }
     for name, body in sources.items():
         (tmp_path / (name + ".java")).write_text(body)

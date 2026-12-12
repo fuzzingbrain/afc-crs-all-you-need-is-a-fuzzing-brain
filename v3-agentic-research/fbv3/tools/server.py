@@ -1674,7 +1674,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      harness_sources: dict[str, str] | None = None,
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
                      source_languages: list[Literal["java", "kotlin"]] | None = None,
-                     source_mapping: Literal["path-v1", "package-v1"] = "package-v1",
+                     source_mapping: Literal["path-v1", "package-v1", "package-v2"] = "package-v2",
                      source_excludes: list[str] | None = None,
                      class_path_dirs: list[str] | None = None,
                      build_dependencies: list[str] | None = None, build_dependency_dirs: list[str] | None = None,

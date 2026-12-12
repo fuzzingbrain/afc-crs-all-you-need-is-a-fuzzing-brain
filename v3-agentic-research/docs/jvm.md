@@ -171,7 +171,7 @@ original context; Java line transitions remain explicitly unproven conditions.
 | `harness_sources` | Additional Java helper files |
 | `class_path_dirs`, `source_roots` | Pin dependency JARs and select module sources |
 | `source_languages`, `source_excludes` | Map Java/Kotlin implementations; exclude exact source-relative platform files or directories |
-| `source_mapping` | `package-v1` matches declared packages, including flat source layouts; saved recipes without this field keep `path-v1` |
+| `source_mapping` | `package-v2` matches declared Java/Kotlin packages and Java Unicode identifiers; saved `package-v1` and missing-field `path-v1` mappings stay unchanged |
 | `build_dependencies`, `build_dependency_dirs` | Retain third-party compiler/generator JARs for offline rebuilds |
 | `target_method`, `original_harness_path` | Reuse an unchanged upstream JUnit `@FuzzTest` |
 | `jvm_args`, `target_args`, `runtime_env` | JVM properties, module options and initialization arguments |
