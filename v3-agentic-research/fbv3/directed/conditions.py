@@ -329,8 +329,10 @@ def task_prompt(queue, task, context):
             "paths with submit_condition_analysis: leaf for a locally testable sufficient condition, callee for a "
             "checked callsite whose callee must satisfy a new necessary condition, skip for an irrelevant path, "
             "or blocked for a specific unresolved limitation. A callee needs its exact indexed function, source "
-            "file, callsite, and a condition target inside that function. Finish with submit_report.")
+            "file, callsite, and a condition target inside that function. An accepted "
+            "submit_condition_analysis completes this assigned task; no separate report is required.")
     return common + ("\nTrace controlling bytes from the reviewed harness through the ancestor conditions. "
         "Use submit_mutator for this task's context_id; its script must execute successfully on the measured input. "
         "Then submit_condition_mutator with that exact mutator_id. If no defensible script can be produced, "
-        "submit_condition_mutator with the source-cited blocker instead. Finish with submit_report.")
+        "submit_condition_mutator with the source-cited blocker instead. An accepted "
+        "submit_condition_mutator completes this assigned task; no separate report is required.")

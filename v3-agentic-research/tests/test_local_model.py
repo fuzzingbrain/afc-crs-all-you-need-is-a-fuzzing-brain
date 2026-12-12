@@ -87,6 +87,15 @@ def model_server():
                         "finish_reason": "tool_calls"}])
             elif any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
+            elif any("CONDITION_SUBMISSION_TEST " in str(m.get("content", "")) for m in body["messages"]):
+                names = {item["function"]["name"] for item in body["tools"]}
+                tool = "submit_functions" if "submit_functions" in names else "submit_condition_analysis"
+                assigned = next(json.loads(m["content"].split("CONDITION_SUBMISSION_TEST ", 1)[1])
+                    for m in body["messages"] if "CONDITION_SUBMISSION_TEST " in str(m.get("content", "")))
+                arguments = ({"functions": [{"name": "parse", "reason": "Public parser"}]}
+                    if tool == "submit_functions" else assigned)
+                chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "condition-call",
+                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("JVM_FILE_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 names = {item["function"]["name"] for item in body["tools"]}
                 tool = "submit_functions" if "submit_functions" in names else "submit_jvm_build_file"
@@ -297,6 +306,38 @@ def test_jvm_integrator_can_submit_complete_recipe_during_finalization(tmp_path,
     assert json.loads((result.out_dir / "jvm-build.json").read_text())["harness_code"] == value["harness_code"]
     assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_jvm_build", "submit_jvm_build_file"}
     assert "FBv3 accepted submit_jvm_build_file" in result.final_text
+
+
+def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tmp_path, model_server):
+    from fbv3.directed.conditions import ConditionQueue, identifier
+    from fbv3.directed.context import ContextStore
+    url, requests = model_server
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.c").write_text("int parse(int n) {\n return n;\n}\n")
+    manifest = {"source": "protocol-test"}
+    ledger = ContextStore(tmp_path, identifier(manifest)); ledger.initialize(manifest)
+    context = ledger.add_context({"location": {"file": "a.c", "line": 2}, "condition": "return 4",
+        "seed_sha256": "a" * 64, "call_path": [], "citations": ["a.c:1-3"]})
+    queue = ConditionQueue(ledger.path, ledger.identity).initialize()
+    task_id = queue.add(queue.definition(context_id=context, root_context_id=context,
+        function={"name": "parse", "file": "a.c", "line": 1, "end_line": 3},
+        necessary_condition="return 4", seed_sha256="a" * 64))
+    assigned = queue.claim()
+    arguments = {"task_id": task_id, "paths": [{"kind": "blocked", "description": "needs a measured caller input",
+        "citations": ["a.c:1-3"]}]}
+    session = Session(role="breaker", backend="local", session_root=tmp_path / "sessions",
+        system_prompt="Complete the assigned source condition.", task_prompt="CONDITION_SUBMISSION_TEST " + json.dumps(arguments),
+        tools=("submit_functions", "submit_condition_analysis", "submit_report"),
+        ctx={"ws_root": str(tmp_path), "context_identity": ledger.identity, "language": "c",
+             "condition_kind": "analyze", "condition_task_id": task_id, "condition_lease_token": assigned["lease_token"]},
+        tool_python=Path(sys.executable), local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 7, result.error
+    assert queue.get(task_id)["state"] == "complete"
+    assert json.loads((result.out_dir / "condition-result.json").read_text())["task_id"] == task_id
+    assert not (result.out_dir / "report.md").exists()
+    assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_condition_analysis"}
+    assert "FBv3 accepted submit_condition_analysis" in result.final_text
 
 
 @pytest.mark.parametrize("marker,expected,requests_expected", [

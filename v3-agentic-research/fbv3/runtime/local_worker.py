@@ -42,28 +42,41 @@ JVM_SUBMISSIONS = {
 }
 
 
-def terminal_submission(role: str, language: str = ""):
+def terminal_submission(role: str, language: str = "", condition_kind: str = ""):
+    if role == "breaker" and condition_kind in ("analyze", "mutate"):
+        name = "submit_condition_analysis" if condition_kind == "analyze" else "submit_condition_mutator"
+        return name, "condition-result.json"
     if language in ("java", "jvm") and role in JVM_SUBMISSIONS:
         return JVM_SUBMISSIONS[role]
     return TERMINAL_SUBMISSIONS.get(role)
 
 
-def terminal_submission_tools(role: str, language: str = "") -> set[str]:
-    expected = terminal_submission(role, language)
+def terminal_submission_tools(role: str, language: str = "", condition_kind: str = "") -> set[str]:
+    expected = terminal_submission(role, language, condition_kind)
     if role == "integrator" and language in ("java", "jvm"):
         return {"submit_jvm_build", "submit_jvm_build_file"}
     return {expected[0]} if expected else set()
 
 
-def accepted_submission(role: str, name: str, content: str, root: Path, *, language: str = "") -> bool:
-    expected = terminal_submission(role, language)
-    if not expected or name not in terminal_submission_tools(role, language):
+def accepted_submission(role: str, name: str, content: str, root: Path, *, language: str = "",
+                        condition_kind: str = "", condition_task_id: str = "") -> bool:
+    expected = terminal_submission(role, language, condition_kind)
+    if not expected or name not in terminal_submission_tools(role, language, condition_kind):
         return False
     try:
-        accepted = json.loads(content).get("ok") is True
-    except (ValueError, AttributeError):
+        response = json.loads(content)
+        accepted = response.get("ok") is True
+        artifact = root / "out" / expected[1]
+        if expected[1] == "condition-result.json":
+            receipt = json.loads(artifact.read_text())
+            accepted = (accepted and bool(condition_task_id) and response.get("task_id") == condition_task_id
+                and response.get("state") == "complete" and receipt.get("ok") is True
+                and receipt.get("format") == "fbv3-condition-submission-v1"
+                and receipt.get("submission") == name and receipt.get("task_id") == condition_task_id
+                and receipt.get("state") == "complete")
+    except (OSError, ValueError, AttributeError):
         return False
-    return accepted and (root / "out" / expected[1]).is_file()
+    return accepted and artifact.is_file()
 
 
 def event(kind: str, **fields) -> None:
@@ -251,8 +264,9 @@ async def run(ctx_path: Path) -> int:
     tokenizer_available = None
     truncated_repairs = 0
     missing_submission_repairs = 0
-    required = terminal_submission(ctx["role"], ctx.get("language", ""))
-    submission_tools = terminal_submission_tools(ctx["role"], ctx.get("language", ""))
+    condition_kind = ctx.get("condition_kind", "") if ctx.get("condition_task_id") else ""
+    required = terminal_submission(ctx["role"], ctx.get("language", ""), condition_kind)
+    submission_tools = terminal_submission_tools(ctx["role"], ctx.get("language", ""), condition_kind)
     finalization_started = False
     repeated_calls = {}
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
@@ -378,7 +392,8 @@ async def run(ctx_path: Path) -> int:
                     content = json.dumps(result.structured_content, ensure_ascii=False) if result.structured_content is not None else "\n".join(getattr(c, "text", "") for c in result.content)
                 except (ValueError, KeyError) as exc:
                     content = json.dumps({"ok": False, "error": str(exc)})
-                submitted = accepted_submission(ctx["role"], name, content, root, language=ctx.get("language", ""))
+                submitted = accepted_submission(ctx["role"], name, content, root, language=ctx.get("language", ""),
+                    condition_kind=condition_kind, condition_task_id=ctx.get("condition_task_id", ""))
                 if not submitted:
                     content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])
                     if required:
@@ -395,7 +410,7 @@ async def run(ctx_path: Path) -> int:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 if submitted:
-                    event("local.submission", tool=name, artifact=terminal_submission(ctx["role"], ctx.get("language", ""))[1])
+                    event("local.submission", tool=name, artifact=required[1])
                     event("turn.completed", usage=usage, final=True)
                     return 0
             event("turn.completed", usage=usage)

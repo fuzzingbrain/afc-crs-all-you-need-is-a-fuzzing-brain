@@ -804,15 +804,21 @@ def queue_condition(context_id: str, function: str, source_file: str = "") -> di
 def submit_condition_analysis(task_id: str, paths: list[ConditionPath]) -> dict:
     """Complete the assigned condition-analysis task. Classify source-cited paths as leaf, callee, skip, or blocked. A leaf needs target and a locally testable condition. A callee also needs its exact indexed name, source file, and checked callsite. Child work remains unproven until independently measured."""
     from fbv3.tools import condition_guidance
-    return condition_guidance.submit_condition_analysis(sys.modules[__name__], task_id,
+    result = condition_guidance.submit_condition_analysis(sys.modules[__name__], task_id,
         [ConditionPath.model_validate(path).model_dump() for path in paths])
+    atomic_text(_out() / "condition-result.json", json.dumps({"format": "fbv3-condition-submission-v1",
+        "submission": "submit_condition_analysis", **result}, indent=2) + "\n")
+    return result
 
 
 @recorded
 def submit_condition_mutator(task_id: str, mutator_id: str = "", reason: str = "", citations: ContextCitations | None = None) -> dict:
     """Finish the assigned mutation task with a previously tested submit_mutator ID for that context. If no defensible script is possible, give a source-cited reason. This records accepted work, not a satisfied vulnerability condition."""
     from fbv3.tools import condition_guidance
-    return condition_guidance.submit_condition_mutator(sys.modules[__name__], task_id, mutator_id, reason, citations or [])
+    result = condition_guidance.submit_condition_mutator(sys.modules[__name__], task_id, mutator_id, reason, citations or [])
+    atomic_text(_out() / "condition-result.json", json.dumps({"format": "fbv3-condition-submission-v1",
+        "submission": "submit_condition_mutator", **result}, indent=2) + "\n")
+    return result
 
 
 @recorded

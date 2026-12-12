@@ -197,7 +197,7 @@ class Campaign:
             raise _SessionFailure(result)
         if result.status == "max_turns" or role == "finder":
             from fbv3.runtime.local_worker import terminal_submission
-            expected = terminal_submission(role, "jvm")
+            expected = terminal_submission(role, "jvm", (ctx or {}).get("condition_kind", ""))
             if expected and not (Path(result.session_dir) / "out" / expected[1]).is_file():
                 raise _SessionFailure(result, "required submission missing: " + expected[1])
         return Path(result.session_dir) / "out"
@@ -1122,7 +1122,8 @@ class Campaign:
             self.session("breaker", task_prompt(queue, item, ledger.get("contexts", item["root_context_id"])),
                 ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator",
                  "guidance_status", "submit_report", *prompts.CONDITION_TOOLS), "condition/" + item["id"][:12],
-                ctx={"condition_task_id": item["id"], "condition_lease_token": item["lease_token"]},
+                ctx={"condition_task_id": item["id"], "condition_kind": item["kind"],
+                     "condition_lease_token": item["lease_token"]},
                 deadline=min(deadline, time.monotonic() + self.task.directed.breaker_slice_s), min_runtime=15)
             queue.release(item["id"], item["lease_token"], "condition session ended without the required submission")
             self.store.emit("condition_work", lg="jvm", task=item["id"], state=queue.get(item["id"])["state"])

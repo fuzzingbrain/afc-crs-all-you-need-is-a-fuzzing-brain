@@ -158,7 +158,9 @@ each path as a locally testable leaf, a prerequisite in an indexed callee,
 irrelevant, or blocked. The queue limits depth to 5, children to 8, total
 tasks to 256, and attempts per task to 3. Completed analyses and tested
 mutators remain accepted across continuation; expired unfinished work can
-be retried. Verification and PoC tasks retain priority, and condition work
+be retried. Each assigned local-model session finishes when its matching
+condition submission commits to the queue and saves its receipt; it does not
+spend more turns producing a second report. Verification and PoC tasks retain priority, and condition work
 uses the configured model slots and whole-run deadline.
 
 The worker independently measures child inputs against the root's original

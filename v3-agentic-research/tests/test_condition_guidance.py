@@ -77,6 +77,46 @@ def assign(server, queue):
     return task
 
 
+def test_condition_submission_receipt_matches_the_committed_task(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    from fbv3.runtime.local_worker import accepted_submission
+    store, helper, context, parent, child = setup(tmp_path)
+    root = api.queue_condition(helper, context, "parse", "a.c")["condition_task_id"]
+    queue = ConditionQueue(store.path, store.identity)
+    task = assign(helper, queue)
+    session = tmp_path / "sessions/condition"
+    session.mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {**helper.CTX, "ws_root": str(tmp_path), "session_dir": str(session)})
+    result = server.submit_condition_analysis(root, [{"kind": "blocked", "description": "needs a real callee measurement",
+        "citations": ["a.c:4-6"]}])
+    assert result["ok"] and queue.get(root)["state"] == "complete"
+    for language in ("c", "jvm"):
+        arguments = dict(language=language, condition_kind="analyze", condition_task_id=root)
+        assert accepted_submission("breaker", "submit_condition_analysis", json.dumps(result), session, **arguments)
+        assert not accepted_submission("breaker", "submit_report", '{"ok":true}', session, **arguments)
+        assert not accepted_submission("breaker", "submit_condition_analysis", json.dumps({**result, "task_id": "0" * 64}), session, **arguments)
+    receipt = session / "out/condition-result.json"
+    original = json.loads(receipt.read_text())
+    receipt.write_text(json.dumps({**original, "submission": "submit_condition_mutator"}))
+    assert not accepted_submission("breaker", "submit_condition_analysis", json.dumps(result), session,
+        language="c", condition_kind="analyze", condition_task_id=root)
+    second = queue.add(queue.definition(context_id=context, root_context_id=context,
+        function=task["function"], necessary_condition="return exactly 4", seed_sha256=parent))
+    assigned = queue.claim()
+    assert assigned["id"] == second
+    server.CTX.update(condition_task_id=second, condition_lease_token=assigned["lease_token"])
+    result = server.submit_condition_analysis(second, [{"kind": "leaf", "description": "direct argument comparison",
+        "condition": "n == 4", "target": "a.c:5", "citations": ["a.c:4-6"]}])
+    leaf = queue.claim()
+    assert leaf["id"] in result["children"] and leaf["kind"] == "mutate"
+    server.CTX.update(condition_task_id=leaf["id"], condition_lease_token=leaf["lease_token"])
+    result = server.submit_condition_mutator(leaf["id"], reason="the actual harness input mapping is unavailable",
+        citations=["a.c:4-6"])
+    assert result["ok"] and queue.get(leaf["id"])["resolution"]["kind"] == "no_mutator"
+    assert accepted_submission("breaker", "submit_condition_mutator", json.dumps(result), session,
+        language="jvm", condition_kind="mutate", condition_task_id=leaf["id"])
+
+
 def test_recursive_callee_work_rechecks_original_branch_and_survives_restore(tmp_path):
     store, server, context, parent, child = setup(tmp_path)
     root = api.queue_condition(server, context, "parse", "a.c")["condition_task_id"]

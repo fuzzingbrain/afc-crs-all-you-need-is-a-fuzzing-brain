@@ -1159,7 +1159,8 @@ class DirectedRun:
                     result = self._session("breaker", system=system,
                         task=task_prompt(queue, item, self._context_guidance.store.context(item["root_context_id"])),
                         subject="condition/" + item["id"][:12], session_budget=budget,
-                        condition_task_id=item["id"], condition_lease_token=item["lease_token"])
+                        condition_task_id=item["id"], condition_kind=item["kind"],
+                        condition_lease_token=item["lease_token"])
                     self._record_seeds(result, "breaker")
                     self._harvest_crashes(result)
                     queue.release(item["id"], item["lease_token"], "condition session ended without the required submission: " + result.status)
