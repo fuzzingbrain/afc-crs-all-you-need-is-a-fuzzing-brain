@@ -1,0 +1,758 @@
+{
+  "format": "fbv3-qwen-semantic-discovery-v1",
+  "evaluation": "Blind public-contract discovery and real fuzzing on an unchanged known-defective json-sanitizer release. The initial scan received only an ordinary JSON seed; the model selected the public entry and output properties. It exhausted its 20-minute budget before independent review finished.",
+  "run": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7",
+  "initial_result": "runs/jvm-controls/semantic-blind-initial-82230d7/result.json",
+  "initial_result_sha256": "6d4dca71634eacfa4215fc0d68f609b6b4bf629dcdc88a1288b6394f7fae9add",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "8b96ae7da496a6fb07390252ac7734a64674b6050ba5cafa485e6810178e2108",
+    "code_revision": "82230d7630baa56d582ec11621ac119f6b0d2bf3",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "b3ebd8beb0f56d06e9ccd30f0eda605e243b5359",
+    "source_dirty": false,
+    "source_repository": "owasp/json-sanitizer",
+    "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "d48b5a1ae5578f73e0795ca6805d8ed1e08a15f68ece6cd9e0adc74595835034",
+    "source_portable_content_sha256": "057a347cd6dc90123526a199b571f42f1ad65e29f7085c34037aad346d7558ad",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "initial_model_config": {
+    "backend": "local",
+    "sessions": 1,
+    "budget_minutes": 20,
+    "context_tokens": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high"
+  },
+  "initial_result_summary": {
+    "status": "incomplete",
+    "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted; report generation failed: crash evidence packaging failed: 'recipe'",
+    "elapsed_minutes": 19.98,
+    "raw_crashes": {
+      "total": 7,
+      "pending": 0
+    },
+    "confirmed_bugs": 0,
+    "reportable_bugs": 0
+  },
+  "initial_sessions": {
+    "total": 15,
+    "by_backend": {
+      "local": 15
+    },
+    "by_role": {
+      "breaker": 1,
+      "crash_auditor": 2,
+      "finder": 1,
+      "integrator": 1,
+      "poc": 1,
+      "production_reviewer": 1,
+      "program_analyst": 1,
+      "reviewer": 1,
+      "security_reviewer": 1,
+      "seed": 1,
+      "triager": 2,
+      "verifier": 2
+    },
+    "by_status": {
+      "completed": 13,
+      "timeout": 2
+    },
+    "agent_minutes": 18.0,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 176,
+        "request_seconds": 882.088,
+        "first_token_requests": 176,
+        "first_token_seconds": 49.873,
+        "measured_output_tokens": 136845,
+        "output_seconds": 882.088,
+        "server_generation_tokens": 136845,
+        "server_generation_seconds": 832.994,
+        "server_prompt_tokens": 221728,
+        "server_prompt_seconds": 43.584,
+        "tool_results_shortened": 3,
+        "tool_result_original_chars": 65507,
+        "tool_result_context_chars": 8121,
+        "end_to_end_tokens_per_second": 155.138,
+        "server_generation_tokens_per_second": 164.281,
+        "server_prompt_tokens_per_second": 5087.337,
+        "mean_first_token_seconds": 0.283
+      }
+    ],
+    "active": []
+  },
+  "discovered_properties": [
+    {
+      "id": "sanitize_no_script_substring",
+      "description": "Documented output invariant: the string returned by JsonSanitizer.sanitize will not contain the substring \"</script\" case-insensitively, so it can be embedded inside an HTML script element without further encoding (class javadoc 'Output' property 1). The sanitizer enforces this by escaping '<' to \\u003c before s/c/r sequences (JsonSanitizer.java:552-571).",
+      "citations": [
+        "src/main/java/com/google/json/JsonSanitizer.java:56-60",
+        "src/main/java/com/google/json/JsonSanitizer.java:544-571"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "PC9zY3JpcHQ=",
+        "ascii_case_insensitive": true
+      }
+    },
+    {
+      "id": "sanitize_no_cdata_substring",
+      "description": "Documented output invariant: the string returned by JsonSanitizer.sanitize will not contain the substring \"]]>\" (class javadoc 'Output' property 2), so it can be embedded inside an XML CDATA section without further encoding. The sanitizer escapes ']' to \\u005d before ]]> sequences (JsonSanitizer.java:581-586).",
+      "citations": [
+        "src/main/java/com/google/json/JsonSanitizer.java:61-62",
+        "src/main/java/com/google/json/JsonSanitizer.java:581-586"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "XV0+",
+        "ascii_case_insensitive": false
+      }
+    },
+    {
+      "id": "sanitize_no_u2028",
+      "description": "Documented output invariant: the output contains no string literals with embedded JS newlines; raw U+2028 PARAGRAPH SEPARATOR never appears in the returned string (class javadoc 'Output' property 3, JsonSanitizer.java:65-66). sanitizeString rewrites raw U+2028 to the \\u2028 escape (JsonSanitizer.java:520), and these characters can only occur inside JSON string literals, so the raw UTF-8 byte sequence E2 80 A8 is forbidden anywhere in the output.",
+      "citations": [
+        "src/main/java/com/google/json/JsonSanitizer.java:62-66",
+        "src/main/java/com/google/json/JsonSanitizer.java:520-521"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "4oCo",
+        "ascii_case_insensitive": false
+      }
+    },
+    {
+      "id": "sanitize_no_u2029",
+      "description": "Documented output invariant: the output contains no string literals with embedded JS newlines; raw U+2029 LINE SEPARATOR never appears in the returned string (class javadoc 'Output' property 3, JsonSanitizer.java:65-66). sanitizeString rewrites raw U+2029 to the \\u2029 escape (JsonSanitizer.java:521), and these characters can only occur inside JSON string literals, so the raw UTF-8 byte sequence E2 80 A9 is forbidden anywhere in the output.",
+      "citations": [
+        "src/main/java/com/google/json/JsonSanitizer.java:62-66",
+        "src/main/java/com/google/json/JsonSanitizer.java:520-521"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "4oCp",
+        "ascii_case_insensitive": false
+      }
+    }
+  ],
+  "unique_findings": [
+    {
+      "id": "jvm-77fa0b3bf1d5a6e3",
+      "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+      "artifact": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/shared/fuzz/jvm/1/crashes/crash-4ed616a44e97be9fc744a783fd99993dda0db11cc4ca0b2016ea6fabdfe96d86"
+    },
+    {
+      "id": "jvm-5bc32af48777c496",
+      "crash_class": "jvm-property:sanitize_no_cdata_substring",
+      "artifact": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/shared/fuzz/jvm/1/crashes/crash-07e9252a4febea9f3c728c30c247a3574dc87e7b"
+    },
+    {
+      "id": "jvm-dbe768db91686ed9",
+      "crash_class": "java.lang.IndexOutOfBoundsException",
+      "artifact": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/shared/fuzz/jvm/1/crashes/crash-42ebf125ae3fdaa8c475b7eaa0b178e261d48b34"
+    }
+  ],
+  "ordinary_java_defect_fix_control": {
+    "input_sha256": "0b1ace3170c08e1ae20f6016e0231a923e56f167cbed0b1bde0e2bf59a7d632c",
+    "input_size": 22,
+    "original_fault": {
+      "class": "jvm-property:sanitize_no_cdata_substring",
+      "frames": [
+        [
+          "fbv3.api.PropertyChecks.check",
+          "PropertyChecks.java",
+          40
+        ],
+        [
+          "fbv3.api.PropertyChecks.check",
+          "PropertyChecks.java",
+          36
+        ]
+      ],
+      "source_frames": [
+        [
+          "fbv3.api.PropertyChecks.check",
+          "PropertyChecks.java",
+          40
+        ],
+        [
+          "fbv3.api.PropertyChecks.check",
+          "PropertyChecks.java",
+          36
+        ]
+      ],
+      "signature": "jvm-property:sanitize_no_cdata_substring|fbv3.api.PropertyChecks.check@PropertyChecks.java:40|fbv3.api.PropertyChecks.check@PropertyChecks.java",
+      "property_id": "sanitize_no_cdata_substring",
+      "exception_class": "fbv3.api.PropertyChecks$Violation",
+      "signature_short": "5bc32af48777c496"
+    },
+    "ordinary_app_sha256": "6be1395b376a6c72fb57c6ef6272aeb021cc1bf04cf0f8ad5d81e547403c7367",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "controls": [
+      {
+        "release": "121",
+        "source": {
+          "source_commit": "b3ebd8beb0f56d06e9ccd30f0eda605e243b5359",
+          "source_dirty": false,
+          "source_repository": "owasp/json-sanitizer",
+          "source_repository_url": "https://github.com/OWASP/json-sanitizer.git"
+        },
+        "exit_code": 0,
+        "output_sha256": "2e0806406701e5164c807455cf28f0d5371e7cc837d00963102079ad5bbacf34",
+        "output_base64": "Ilx1MDA1ZF0+XV1dPl1ddTBcdTAwMDBcdTAwMDBcdTAwMDBcdTAwMDAi",
+        "contains_cdata_end": true,
+        "execution_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "release": "122",
+        "source": {
+          "source_commit": "c999c7f93096f927273c87bf439d7a992e3a39dc",
+          "source_dirty": false,
+          "source_repository": "owasp/json-sanitizer",
+          "source_repository_url": "https://github.com/OWASP/json-sanitizer.git"
+        },
+        "exit_code": 0,
+        "output_sha256": "ef4f508a6db3a566c8c891bffcb41876649b67dfc7ba98e930d0a6231c96e0e5",
+        "output_base64": "Ilx1MDA1ZF0+XVx1MDA1ZF0+XV11MFx1MDAwMFx1MDAwMFx1MDAwMFx1MDAwMCI=",
+        "contains_cdata_end": false,
+        "execution_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "report_recovery": {
+    "fix_revision": "c4eff1a10db18c9b62c59cb2637eea575e9d6ff4",
+    "candidate_result": {
+      "recovered": true,
+      "report_repaired": true,
+      "run_id": "cae5d1762cd44d19893d56f1e37b9125",
+      "status": "incomplete",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7",
+      "removed_containers": 0,
+      "processes": [],
+      "findings": [],
+      "reason": "Regenerated the finished run's saved reports."
+    }
+  },
+  "independent_review": {
+    "status": "completed",
+    "finding_id": "jvm-5bc32af48777c496",
+    "code_revision": "c4eff1a10db18c9b62c59cb2637eea575e9d6ff4",
+    "budget_minutes": 20,
+    "sessions": 1,
+    "operation_id": "be87b647976f44bda93e87f919d77e88",
+    "elapsed_seconds": 266.274,
+    "provenance": {
+      "format": "fbv3-operation-provenance-v1",
+      "operation": {
+        "id": "be87b647976f44bda93e87f919d77e88",
+        "kind": "triage",
+        "subject": "jvm-5bc32af48777c496",
+        "status": "completed",
+        "started_at": 1797061150.0607834,
+        "budget_seconds": 1200,
+        "owner": {
+          "pid": 4086914,
+          "group": 4086913,
+          "session": 4086907,
+          "start_ticks": "20315010",
+          "uid": 1000,
+          "boot_id": "a9337d45-be89-4081-82b3-36bcd13b43ae",
+          "pid_namespace": "pid:[4026532255]"
+        },
+        "provenance": "results/operations/be87b647976f44bda93e87f919d77e88.json",
+        "ended_at": 1797061416.3349407
+      },
+      "task": {
+        "name": "json-sanitizer-semantic-blind-qwen",
+        "project": "json-sanitizer",
+        "resource_profile": "small",
+        "parent_run_id": "",
+        "parent_run_dir": "",
+        "builder_image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+        "runner_image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+        "language": "jvm",
+        "engine": "libfuzzer",
+        "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7",
+        "source_dir": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/source",
+        "repository_url": "",
+        "revision": "",
+        "repository_submodules": {},
+        "stages": [
+          "analysis",
+          "integrate",
+          "directed"
+        ],
+        "targets": [
+          {
+            "function": "com.google.json.JsonSanitizer.sanitize(String, int)",
+            "description": "Primary public sanitizer entry: constructs a package-private JsonSanitizer with the given maximum nesting depth (clamped to [1,4096], null input coerced to \"null\"), runs the full character state machine, and returns embed-safe JSON. Fuzzing axis: arbitrary attacker-controlled document text combined with an arbitrary depth parameter; deep nesting beyond the effective depth is known to overflow the isMap[] array and throw ArrayIndexOutOfBoundsException (current behavior tolerated by testMaximumNestingLevel, not a documented rejection contract).\nInput: jsonish: arbitrary String (untrusted JSON-like content); maximumNestingDepth: arbitrary int.\nCall path: com.google.json.JsonSanitizer.sanitize(String,int) -> new JsonSanitizer(String,int) -> JsonSanitizer.sanitize() (state machine) -> sanitizeString()/endOfQuotedString()/canonicalizeNumber() -> JsonSanitizer.toString()\nAPI prerequisites: None beyond the jar/classes being on the classpath. The two-arg overload is the general form; the one-arg sanitize(String) is equivalent to calling it with DEFAULT_NESTING_DEPTH (64). jsr305 annotations are compile-time only (provided scope).\nSelected because: It is the canonical public boundary of the project's security contract (turn hostile JSON-like input into safe JSON) and reaches the deepest, most parser-like code (string recoding, number canonicalization, depth accounting) in one static call with no setup.\nSource: json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:112-124, json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:195-201, json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:249-256, json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:1188-1195, json-sanitizer/src/test/java/com/google/json/JsonSanitizerTest.java:179-193\nPublic API contract: Public static String sanitize(String jsonish, int maximumNestingDepth): returns embeddable JSON; output is a valid JSON document safe for HTML/XML/eval embedding. Nesting depth is clamped to [1, MAXIMUM_NESTING_DEPTH=4096]; null input behaves as \"null\"; no checked exceptions declared. Known current behavior: exceeding the effective nesting depth may throw ArrayIndexOutOfBoundsException from the isMap[] array (tolerated by tests, not a documented contract). (json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:102-124, json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java:93-99, json-sanitizer/src/test/java/com/google/json/JsonSanitizerTest.java:179-198)",
+            "entries": [],
+            "overlay": "",
+            "binary": "",
+            "name": ""
+          }
+        ],
+        "prebuilt": [],
+        "integrate": {
+          "base_image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "initial_build": "",
+          "max_rounds": 3,
+          "min_guards_per_function": 3.0,
+          "allow_network": false,
+          "build_timeout_s": 3600,
+          "build_memory_mb": 1024,
+          "build_cpus": 1
+        },
+        "jvm": {
+          "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "build_image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "initial_build": "",
+          "initial_runtime": "",
+          "max_crashes": 3
+        },
+        "analysis": {
+          "initial_analysis": "",
+          "reuse_completed_analysis": true,
+          "timeout_s": 300,
+          "max_rounds": 2,
+          "max_candidates": 3,
+          "max_inventory_files": 5000
+        },
+        "discovery": {
+          "max_targets": 1
+        },
+        "harness": {
+          "max_rounds": 4,
+          "research": true,
+          "reuse_program_analysis": true,
+          "review": true,
+          "sanitizers": [
+            "address"
+          ],
+          "smoke_seconds": 30,
+          "min_edges": 20,
+          "min_exec_s": 10,
+          "build_timeout_s": 1800,
+          "build_memory_mb": 1024,
+          "build_cpus": 1.0
+        },
+        "directed": {
+          "duration_seconds": 600,
+          "reuse_completed_analysis": true,
+          "planning_mode": "auto",
+          "corpus_dirs": [],
+          "mode": "directed",
+          "sanitizer": "address",
+          "phase1_max_functions": 12,
+          "max_functions": 3,
+          "coverage_interval_s": 180,
+          "context_guidance": true,
+          "context_wall_share": 0.15,
+          "context_interval_s": 15,
+          "context_slice_s": 45,
+          "context_seed_batch": 2,
+          "context_mutator_batch": 4,
+          "grace_seconds": 0,
+          "verify_threshold": 0.3,
+          "poc_threshold": 0.5,
+          "max_poc_attempts": 2,
+          "breaker": true,
+          "breaker_max_rounds": 0,
+          "breaker_stagnant_rounds": 2,
+          "breaker_finder_interval": 12,
+          "breaker_slice_s": 240,
+          "finder_slots": 1,
+          "verifier_slots": 1,
+          "poc_slots": 1,
+          "fp_seed_slots": 1,
+          "global_fork": 1,
+          "poc_fork": 1,
+          "rss_limit_mb": 512,
+          "per_input_timeout_s": 25,
+          "libfuzzer_max_len": 0,
+          "fuzzer_memory_mb": 768,
+          "fuzzer_cpus": 1,
+          "stop_on_crashes": 0
+        },
+        "triage": {
+          "enabled": true,
+          "reserve_seconds": 300,
+          "max_rounds": 2,
+          "replay_attempts": 2,
+          "reproduce_timeout_s": 120,
+          "memory_mb": 1024,
+          "cpus": 1,
+          "discoverer": "",
+          "policy_dir": "",
+          "security_proxy": "",
+          "upstream_lookup": true,
+          "upstream_cache_seconds": 300,
+          "upstream_lookup_limit": 5,
+          "allow_image_change": false
+        },
+        "agents": {
+          "max_sessions": 1,
+          "codex_daybreak": false,
+          "fallback": false,
+          "alternate": [],
+          "rate_limit_backoff_s": 300,
+          "rate_limit_backoff_max_s": 3600,
+          "role_failure_backoff_s": 300,
+          "roles": {
+            "program_analyst": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 600,
+              "max_turns": 60
+            },
+            "policy_analyst": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 60
+            },
+            "integrator": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 3600,
+              "max_turns": 120
+            },
+            "discoverer": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 60
+            },
+            "researcher": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 60
+            },
+            "harness": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1800,
+              "max_turns": 80
+            },
+            "reviewer": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1500,
+              "max_turns": 60
+            },
+            "seed": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 40
+            },
+            "mapper": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 60
+            },
+            "breaker": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 60
+            },
+            "finder": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 40
+            },
+            "verifier": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 60
+            },
+            "poc": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1500,
+              "max_turns": 80
+            },
+            "fp_seed": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 40
+            },
+            "triager": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 1200,
+              "max_turns": 80
+            },
+            "crash_auditor": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 50
+            },
+            "production_reviewer": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 50
+            },
+            "security_reviewer": {
+              "backend": "local",
+              "model": "",
+              "timeout_s": 900,
+              "max_turns": 50
+            }
+          },
+          "local": {
+            "base_url": "http://127.0.0.1:8080/v1",
+            "model": "qwen4-35b-a3b-q4_k_m",
+            "family": "auto",
+            "reasoning_format": "auto",
+            "chat_template_kwargs": {},
+            "max_output_tokens": 8192,
+            "context_tokens": 131072,
+            "reasoning_effort": "high",
+            "sampling": {}
+          }
+        },
+        "limits": {
+          "ws_memory_mb": 768,
+          "ws_cpus": 1.0,
+          "ws_pids": 512,
+          "wall_time_seconds": 1200
+        }
+      },
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "55867eca71c16017cb7609962ca08ed38fb37c0d81147461959cbefb40058cb6",
+        "code_revision": "c4eff1a10db18c9b62c59cb2637eea575e9d6ff4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      }
+    },
+    "roles": [
+      {
+        "id": "675ae9f1a4cb498f9cbcd29d97b250bb",
+        "role": "crash_auditor",
+        "status": "completed"
+      },
+      {
+        "id": "25e1b46c1484462cb5d4ffa0d3c80af6",
+        "role": "triager",
+        "status": "completed"
+      },
+      {
+        "id": "e221319761884300bd605680eebe9b10",
+        "role": "production_reviewer",
+        "status": "completed"
+      },
+      {
+        "id": "d561758f22fe4fd4b64eed0972b50056",
+        "role": "security_reviewer",
+        "status": "completed"
+      }
+    ],
+    "inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 39,
+        "request_seconds": 206.655,
+        "first_token_requests": 39,
+        "first_token_seconds": 12.199,
+        "measured_output_tokens": 34599,
+        "output_seconds": 206.655,
+        "server_generation_tokens": 34599,
+        "server_generation_seconds": 194.487,
+        "server_prompt_tokens": 63590,
+        "server_prompt_seconds": 10.747,
+        "tool_results_shortened": 1,
+        "tool_result_original_chars": 13682,
+        "tool_result_context_chars": 2147,
+        "end_to_end_tokens_per_second": 167.424,
+        "server_generation_tokens_per_second": 177.899,
+        "server_prompt_tokens_per_second": 5917.125,
+        "mean_first_token_seconds": 0.313
+      }
+    ],
+    "result": {
+      "status": "confirmed",
+      "reason": "Independent review establishes a feasible attacker-controlled security impact.",
+      "production_verified": true,
+      "upstream_status": "known_issue",
+      "existing_issue_gate": {
+        "matched": [
+          {
+            "url": "https://github.com/advisories/GHSA-mm8j-9x84-m9cv",
+            "title": "Arbitrary code injection in json-sanitizer",
+            "body_sha256": "e030dee74d7c011f48ea6e5acdd84f2e9c62e6f1ee57d2751a56cfbe1c7f6a40",
+            "evidence": "Advisory (CVE-2021-23899) states 'OWASP json-sanitizer before 1.2.2 may emit closing SCRIPT tags and CDATA section delimiters for crafted input'; the pinned source is pom.xml version 1.2.1 (within the < 1.2.2 range) and the verified production output of JsonSanitizer.sanitize contains the CDATA delimiter \"]]>\" (result.bin bytes 5d 5d 3e). The captured fix commit a37f594f7378a1c76b3283e0dab9e1ab1dc0247e is test-only ('Tests for fixes for previously undisclosed vulnerabilities'), so the JsonSanitizer.java code change itself is not in the captured evidence, but the advisory text, version range, and demonstrated behavior (emitting a CDATA section delimiter for crafted input) establish the same defect."
+          }
+        ],
+        "unresolved": []
+      },
+      "production_replay": {
+        "matched": true,
+        "phase": "run",
+        "incomplete_reason": "",
+        "exit_code": 0,
+        "crash_class": "",
+        "signature": "unknown",
+        "top_frames": [],
+        "output_tail": "SANITIZED=\"\\u005d]>]]]>]]u0\\u0000\\u0000\\u0000\\u0000\"\nCONTAINS_CDATA_DELIM=true\n",
+        "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7/results/findings/jvm-5bc32af48777c496/production",
+        "production_oracle": {
+          "format": "fbv3-production-oracle-v1",
+          "kind": "property_output",
+          "path": "result.bin",
+          "property_id": "sanitize_no_cdata_substring",
+          "input_sha256": "0b1ace3170c08e1ae20f6016e0231a923e56f167cbed0b1bde0e2bf59a7d632c",
+          "fault_signature": "jvm-property:sanitize_no_cdata_substring|fbv3.api.PropertyChecks.check@PropertyChecks.java:40|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.JsonSanitizerFuzzer.fuzzerTestOneInput@JsonSanitizerFuzzer.java",
+          "matched": true,
+          "requires_source_review": true,
+          "expected_sha256": "2e0806406701e5164c807455cf28f0d5371e7cc837d00963102079ad5bbacf34",
+          "size": 42,
+          "sha256": "2e0806406701e5164c807455cf28f0d5371e7cc837d00963102079ad5bbacf34",
+          "property_check": {
+            "ascii_case_insensitive": false,
+            "kind": "forbidden_bytes",
+            "value_base64": "XV0+"
+          },
+          "property_violated": true
+        }
+      },
+      "security_gate": {
+        "decision": "in_scope",
+        "reason": "Independent review establishes a feasible attacker-controlled security impact.",
+        "rules": [],
+        "unresolved_rules": [],
+        "assessment": {
+          "attacker_controlled": true,
+          "evidence": "The triggering input is fully attacker-controlled JSON-like text passed to the shipped public API JsonSanitizer.sanitize(String,int) (JsonSanitizer.java:120-124); the depth parameter is clamped by the constructor to [1,4096] (JsonSanitizer.java:196) and does not gate the fault. The documented deployment scenario (docs/getting_started.md:25-31) is sanitizing untrusted JSON-like strings before embedding them in HTML/XML, i.e., attacker-controlled data flows into sanitize(). Concrete consequence, independently verified without the fuzzer: for the crash input the public API returns a 42-byte string whose bytes 0x0b-0x0d are 5d 5d 3e (\"]]>\"), terminating an XML CDATA section early in any document that relies on the javadoc guarantee (JsonSanitizer.java:60-62). Prerequisite: the consuming application must embed the sanitizer output inside a CDATA section (or otherwise rely on the \"]]>\"-free guarantee). Limit: integrity/content injection only — no memory corruption, no code execution in the sanitizer itself.",
+          "rules": []
+        },
+        "inactive_rules": []
+      }
+    },
+    "reportable_findings": 0
+  },
+  "delivery": {
+    "archive": {
+      "path": "runs/jvm-controls/semantic-blind-cdata-c4eff1a.tar.gz",
+      "sha256": "f3986ab6799b30f59623d20252f7994022b5359bc44823e654df5f2038887106",
+      "bytes": 629146,
+      "verification": {
+        "ok": true,
+        "run_id": "cae5d1762cd44d19893d56f1e37b9125",
+        "files": 137
+      }
+    },
+    "production_replay": {
+      "finding_id": "jvm-5bc32af48777c496",
+      "mode": "production",
+      "input_sha256": "0b1ace3170c08e1ae20f6016e0231a923e56f167cbed0b1bde0e2bf59a7d632c",
+      "image": {
+        "requested": "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+        "id": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+        "digests": [
+          "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234"
+        ],
+        "content_sha256": "7e1261f3944458e6b902ccc753960c8ee9f400815db467846b676e2dfb1ca40a",
+        "reference": "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+        "original": {
+          "requested": "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "id": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "digests": [
+            "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234"
+          ],
+          "content_sha256": "7e1261f3944458e6b902ccc753960c8ee9f400815db467846b676e2dfb1ca40a",
+          "reference": "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+          "original": {
+            "requested": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+            "id": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+            "digests": [
+              "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234"
+            ],
+            "content_sha256": "7e1261f3944458e6b902ccc753960c8ee9f400815db467846b676e2dfb1ca40a",
+            "reference": "fbv3-jazzer@sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234"
+          },
+          "changed": false
+        },
+        "changed": false
+      },
+      "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-blind-cdata-exported-c4eff1a",
+      "matched": true,
+      "fbv3": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "55867eca71c16017cb7609962ca08ed38fb37c0d81147461959cbefb40058cb6",
+        "code_revision": "c4eff1a10db18c9b62c59cb2637eea575e9d6ff4",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 0,
+      "crash_class": "",
+      "signature": "unknown",
+      "top_frames": [],
+      "output_tail": "SANITIZED=\"\\u005d]>]]]>]]u0\\u0000\\u0000\\u0000\\u0000\"\nCONTAINS_CDATA_DELIM=true\n",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/semantic-blind-cdata-exported-c4eff1a",
+      "production_oracle": {
+        "format": "fbv3-production-oracle-v1",
+        "kind": "property_output",
+        "path": "result.bin",
+        "property_id": "sanitize_no_cdata_substring",
+        "input_sha256": "0b1ace3170c08e1ae20f6016e0231a923e56f167cbed0b1bde0e2bf59a7d632c",
+        "fault_signature": "jvm-property:sanitize_no_cdata_substring|fbv3.api.PropertyChecks.check@PropertyChecks.java:40|fbv3.api.PropertyChecks.check@PropertyChecks.java|fuzz.JsonSanitizerFuzzer.fuzzerTestOneInput@JsonSanitizerFuzzer.java",
+        "matched": true,
+        "requires_source_review": true,
+        "expected_sha256": "2e0806406701e5164c807455cf28f0d5371e7cc837d00963102079ad5bbacf34",
+        "size": 42,
+        "sha256": "2e0806406701e5164c807455cf28f0d5371e7cc837d00963102079ad5bbacf34",
+        "property_check": {
+          "ascii_case_insensitive": false,
+          "kind": "forbidden_bytes",
+          "value_base64": "XV0+"
+        },
+        "property_violated": true
+      }
+    }
+  }
+}
