@@ -57,6 +57,7 @@ def test_large_project_prompt_prioritizes_existing_fuzz_entries():
     ("harness_sources", {"fuzz/Entry.java": "replacement"}),
     ("harness_sources", {"bad.txt": "source"}),
     ("jvm_args", ["-Djazzer.hooks=false"]), ("jvm_args", ["-javaagent:other.jar"]),
+    ("target_args", [""]),
     ("runtime_env", {"JAZZER_HOOKS": "0"}), ("runtime_env", {"_JAVA_OPTIONS": "-Xmx9g"}), ("runtime_env", {42: "invalid"}),
     ("native_sanitizers", ["unsupported"]), ("target_method", "test;exit"),
 ])

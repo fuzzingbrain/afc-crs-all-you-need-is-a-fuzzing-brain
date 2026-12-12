@@ -101,6 +101,8 @@ def validate_recipe(value: dict) -> dict:
             raise ConfigError(key + " must be a list of strings without control characters")
     if set(value.get("native_sanitizers", [])) - {"address", "undefined"}:
         raise ConfigError("native_sanitizers supports address and undefined")
+    if "" in value.get("target_args", []):
+        raise ConfigError("Jazzer target_args cannot represent empty arguments; supply them in harness initialization")
     for arg in value.get("jvm_args", []):
         if not arg.startswith("-") or arg.startswith(("-Djazzer.", "-javaagent", "-agentlib", "-agentpath", "-Xbootclasspath")):
             raise ConfigError("JVM argument changes fuzzing instrumentation: " + arg)
