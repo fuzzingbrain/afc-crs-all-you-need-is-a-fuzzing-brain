@@ -1,0 +1,90 @@
+{
+  "format": "fbv3-qwen-netty-http-evaluation-v1",
+  "evaluation": "Single-session local-Qwen blind exploration of unchanged Netty 4.2.21.Final. The task selected the public HttpServerCodec constructor and real channel pipeline; no upstream exploit input or property predicate was supplied.",
+  "code_commit": "94bb0d6828de924442f6adfe845c7f27df908461",
+  "run": "runs/jvm-netty-http-qwen-94bb0d6",
+  "task": "runs/jvm-controls/netty-http-qwen-94bb0d6-task.json",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "status": "completed",
+  "end_reason": "",
+  "budget_minutes": 20,
+  "elapsed_minutes": 13.55,
+  "coverage": {
+    "METHOD": {
+      "covered": 1442,
+      "total": 15919
+    },
+    "LINE": {
+      "covered": 5447,
+      "total": 66435
+    },
+    "BRANCH": {
+      "covered": 1740,
+      "total": 28306
+    },
+    "INSTRUCTION": {
+      "covered": 21514,
+      "total": 295506
+    }
+  },
+  "raw_crashes": {
+    "total": 0,
+    "pending": 0
+  },
+  "hypotheses": {
+    "total": 0,
+    "by_status": {},
+    "with_poc": 0
+  },
+  "confirmed_bugs": 0,
+  "model": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 121,
+      "request_seconds": 461.7,
+      "first_token_requests": 121,
+      "first_token_seconds": 37.856,
+      "measured_output_tokens": 74894,
+      "output_seconds": 461.7,
+      "server_generation_tokens": 74894,
+      "server_generation_seconds": 424.093,
+      "server_prompt_tokens": 194147,
+      "server_prompt_seconds": 33.359,
+      "tool_results_shortened": 4,
+      "tool_result_original_chars": 74518,
+      "tool_result_context_chars": 8275,
+      "end_to_end_tokens_per_second": 162.214,
+      "server_generation_tokens_per_second": 176.598,
+      "server_prompt_tokens_per_second": 5819.916,
+      "mean_first_token_seconds": 0.313
+    }
+  ],
+  "selected_target": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+  "harness_sha256": "1fd32e6e19461e2dd48760a223f123e2d8af5e92900fd83abc2a88c24afc7240",
+  "semantic_property_count": 0,
+  "known_defect_control": "docs/data/jvm-netty-framing-20261212.json",
+  "known_defect_outcome": "missed",
+  "observed_limitation": "The generated harness used HttpServerCodec in a genuine EmbeddedChannel but omitted HttpObjectAggregator and declared no output property. The earlier independent defect/fix control reaches the upstream framing defect through the real aggregator. Coverage alone did not establish that this security-relevant composition was exercised.",
+  "archive": {
+    "path": "runs/jvm-controls/netty-http-qwen-94bb0d6.tar.gz",
+    "sha256": "e6045bce2382aeadd4c87d7ea14476c3ee7e3f00f29247cdb493031d4111bfe7",
+    "verification": {
+      "ok": true,
+      "run_id": "916f4e3e3efd40c3a17cf1e31a2baa93",
+      "files": 303
+    }
+  }
+}
