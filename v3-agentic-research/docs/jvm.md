@@ -65,8 +65,9 @@ or dependencies are recorded as requirements/build failures; FBv3 does not repla
 them with stub implementations. See the [real project adapter tests](../tests/test_jvm_project_integration.py)
 for complete recipes.
 The [project adapter acceptance](data/jvm-project-adapters-20261212.json)
-records unchanged Picocli/Gradle, Spring Petclinic/H2, upstream JUnit, and
-cross-JDK runs, including coverage, pinned dependencies and verified exports.
+records unchanged Picocli/Gradle, JPMS named-module continuation, Spring
+Petclinic/H2, upstream JUnit, and cross-JDK runs, including coverage,
+pinned dependencies and verified exports.
 
 Java catch clauses are independently inventoried with javac. Each filtered
 exception needs a source-cited public rejection contract; a historical test

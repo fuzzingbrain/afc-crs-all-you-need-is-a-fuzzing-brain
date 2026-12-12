@@ -319,6 +319,82 @@
       "archive_sha256": "53e4efc6520f778c29f28d40713d7412543bb84404e9cc7d546b5247255a3c4c",
       "verified_bundle": true,
       "reportable_findings": 0
+    },
+    {
+      "name": "picocli-jpms",
+      "scope": "real named Java module on module-path, module identity assertion, retained project classes and continuation",
+      "status": "completed",
+      "source": {
+        "source_commit": "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af",
+        "source_dirty": true,
+        "source_repository": "remkop/picocli",
+        "source_repository_url": "https://github.com/remkop/picocli.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "c7fb764c254d14eb226fc1e65209d192aa67d0be4dcddb177cb91d5ced7bced3",
+        "source_portable_content_sha256": "dbefcd522f758118769d6503dc1beca6b89b6d6e69ee8e8641cea03f41c70d69",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "tested_tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "4179fa3f2ce92e4b6fc2366d9970844da4494964b813aa4a8f60da1b364b4c0c",
+        "code_revision": "4ac92e2727d8b766d3e857f937009252778fc111",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "environment": {
+        "format": "fbv3-runtime-environment-v1",
+        "complete": true,
+        "toolchain": {
+          "requested": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "id": "sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc",
+          "digests": [
+            "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+          ],
+          "content_sha256": "b03adefb4ca094e673ae73e4b9da00e4e73d1ac3fbafe6527cfe0b8fff077e85",
+          "reference": "maven@sha256:f58d59b6273e785ac0a4477f6e9b5ba1d7731c75b906c0f7b34076f1851318cc"
+        },
+        "runner": {
+          "requested": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "id": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+          "digests": [
+            "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+          ],
+          "content_sha256": "92aea74cd9b2788fa190d6b21b97c8344a3c6bd9dda067fd50953730cd826e97",
+          "reference": "fbv3-jazzer@sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8"
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 534,
+          "total": 1812
+        },
+        "LINE": {
+          "covered": 1711,
+          "total": 7000
+        },
+        "BRANCH": {
+          "covered": 787,
+          "total": 4787
+        },
+        "INSTRUCTION": {
+          "covered": 9517,
+          "total": 42730
+        }
+      },
+      "archive": "runs/jvm-controls/project-adapters/picocli-jpms.tar.gz",
+      "archive_sha256": "00181eb2331142cf242c1add0b715ba7ca979ec58129b2485e2059152daa9716",
+      "verified_bundle": true,
+      "reportable_findings": 0
     }
   ],
   "retained_failures": [

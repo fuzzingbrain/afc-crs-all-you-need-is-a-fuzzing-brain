@@ -140,6 +140,39 @@ public final class PetclinicFuzzer {
                and m["covered"] for m in measured["after"]["methods"])
 
 
+def test_real_named_java_module_survives_continuation(tmp_path):
+    from fbv3.continuation import prepare
+    source, builder = _project("FBV3_TEST_PICOCLI_SOURCE", "5fcd4415a2cf834a12b4cb1e262a007beaa6b4af")
+    recipe = {"build_sh": '''mkdir -p "$OUT/modules/info.picocli" "$OUT/harness"
+javac --release 11 -g -d "$OUT/modules/info.picocli" "$SRC/src/main/java/picocli/CommandLine.java" "$SRC/src/main/java9/module-info.java"
+javac --release 11 -g --module-path "$OUT/modules" --add-modules info.picocli -d "$OUT/harness" "$HARNESS/fuzz/ModuleFuzzer.java"
+''', "target_class": "fuzz.ModuleFuzzer", "harness_path": "fuzz/ModuleFuzzer.java",
+        "harness_code": '''package fuzz;
+import java.nio.charset.StandardCharsets;
+import picocli.CommandLine;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Model.OptionSpec;
+public final class ModuleFuzzer {
+ public static void fuzzerInitialize() {
+  if (!"info.picocli".equals(CommandLine.class.getModule().getName())) throw new AssertionError("named module missing");
+ }
+ public static void fuzzerTestOneInput(byte[] input) {
+  CommandSpec spec = CommandSpec.create().name("module-test");
+  spec.addOption(OptionSpec.builder("--number").type(int.class).build());
+  spec.parser().collectErrors(true);
+  new CommandLine(spec).setExpandAtFiles(false).parseArgs("--number=" + new String(input, StandardCharsets.UTF_8));
+ }
+}
+''', "class_path": ["harness"], "project_classes": ["modules/info.picocli"],
+        "source_roots": ["src/main/java"], "instrumentation_includes": ["picocli.**"],
+        "jvm_args": ["--module-path={runtime}/modules", "--add-modules=info.picocli"]}
+    root, measured = _run_project(tmp_path, source, builder, "picocli-module", recipe, [b"123", b"invalid"])
+    assert any(m["name"].startswith("picocli.CommandLine.parseArgs(") and m["covered"] for m in measured["after"]["methods"])
+    assert (root / "lg/jvm/out/address/modules/info.picocli/module-info.class").is_file()
+    continued = prepare(root, output=str(tmp_path / "continued"), duration=1, budget=5, no_triage=True)
+    assert run(continued, deadline=time.monotonic() + 300)["status"] == "completed"
+
+
 def test_real_existing_junit_fuzz_test_with_transitive_dependencies(tmp_path):
     selected = os.environ.get("FBV3_TEST_JAZZER_SOURCE")
     builder = os.environ.get("FBV3_TEST_JVM_BUILD_IMAGE")
