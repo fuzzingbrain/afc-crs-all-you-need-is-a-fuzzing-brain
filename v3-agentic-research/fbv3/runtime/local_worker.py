@@ -324,9 +324,14 @@ async def run(ctx_path: Path) -> int:
                     raise RuntimeError("local model repeatedly exceeded max_output_tokens; increase agents.local.max_output_tokens")
                 truncated_repairs += 1
                 names = ", ".join(dict.fromkeys(call["function"]["name"] for call in calls))
+                file_hint = ("For submit_jvm_build, write large Java and shell sources to UTF-8 files under "
+                    "/ws/coverage in smaller exec calls, then pass empty harness_code/build_sh and their "
+                    "harness_code_file/build_sh_file paths. "
+                    if ctx.get("language") in ("java", "jvm") and "submit_jvm_build" in names and not closing else "")
                 messages.append({"role": "user", "content":
                     "Your last response exceeded the output limit and was discarded. No tools from that response were executed. "
                     + (f"Regenerate the {names} call. " if names else "Regenerate the response. ")
+                    + file_hint
                     + "Use concise evidence and source citations. Send each JSON field once and omit unnecessary optional fields. "
                     "Keep every required check; do not replace missing evidence with a positive verdict."})
                 event("local.context", action="repair_truncated_response", attempt=truncated_repairs)

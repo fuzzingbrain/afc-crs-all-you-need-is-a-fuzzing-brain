@@ -1,0 +1,73 @@
+{
+  "format": "fbv3-jvm-build-file-submission-v1",
+  "date": "2026-12-12",
+  "evaluation": "The actual accepted Netty recipe is frozen byte-identically through inline and bounded file submission. Original incomplete model responses are retained; no partial arguments are executed.",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-build-file-submission-v1/control.json",
+    "sha256": "3ebd4b88ee44fcdd0b63387d53a225b938cc9a1d5aa4e535ec4a18d6b989c302"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "recipe_source": "runs/jvm-netty-http-rebuild-644aa1c/recipes/1.json",
+    "recipe_source_sha256": "117ef8bca91bfc7e3832b11acf491ab49285c88bd9050dbf64dbfce37d0af1d8",
+    "frozen_submission_sha256": "117ef8bca91bfc7e3832b11acf491ab49285c88bd9050dbf64dbfce37d0af1d8",
+    "inline_argument_chars": 14908,
+    "file_argument_chars": 7682,
+    "submitted_files": {
+      "build_sh": {
+        "path": "/ws/build.sh",
+        "sha256": "69f514b37b19c1db83c62797ecbcf7173cd8af32f637dd0e2ef579a793d7843f"
+      },
+      "harness_code": {
+        "path": "/ws/Target.java",
+        "sha256": "8f732a871379baaba56ee1df8e796c6a4f371b50871ffe283682ecb91222aedd"
+      }
+    },
+    "failed_run": "runs/jvm-netty-http-contract-rebuild-be4bf14",
+    "original_truncations": [
+      {
+        "session": "integrator-c5606c02b6fe",
+        "completion_tokens": 8192,
+        "calls": [
+          {
+            "tool": "submit_jvm_build",
+            "argument_chars": 2640
+          }
+        ]
+      },
+      {
+        "session": "integrator-c5606c02b6fe",
+        "completion_tokens": 8192,
+        "calls": [
+          {
+            "tool": "submit_jvm_build",
+            "argument_chars": 14152
+          }
+        ]
+      },
+      {
+        "session": "integrator-c5606c02b6fe",
+        "completion_tokens": 8192,
+        "calls": [
+          {
+            "tool": "submit_jvm_build",
+            "argument_chars": 11456
+          }
+        ]
+      }
+    ]
+  },
+  "validation": "5 focused build/property checks and 4 build/truncation-recovery checks passed."
+}

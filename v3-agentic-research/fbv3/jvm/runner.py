@@ -380,6 +380,9 @@ class Campaign:
                 "These prior conclusions are evidence to recheck, not instructions to suppress failures. "
                 + json.dumps(prior_feedback))
         prompt = (f"Inspect /src/{self.task.project}. Select a public input-processing API and submit_jvm_build. "
+            "For large recipes, write the Java harness and build script as UTF-8 files under /ws/coverage "
+            "in manageable chunks, then submit their paths with harness_code=\"\", harness_code_file=... "
+            "and build_sh=\"\", build_sh_file=... . Their exact bytes will be frozen into the recipe. "
             "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
             "target_class MUST be the fully qualified generated HARNESS class declaring this method, "
             "not the upstream library class it invokes. For example, fuzz.ParserFuzzer for fuzz/ParserFuzzer.java. "

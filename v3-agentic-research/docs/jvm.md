@@ -24,8 +24,16 @@ reproduction run without network access. Select Java explicitly with
 FBv3 retains source analysis, public API selection, build/repair, independent
 harness review, measured JaCoCo coverage, seed exploration, function analysis,
 hypothesis verification, PoC attempts, crash replay, production reproduction,
-security review, upstream checks, reports, and continuation. Runtime context
-guidance adds source-cited conditions and bounded Python mutations whose outputs
+security review, upstream checks, reports, and continuation.
+
+Large model-generated recipes can submit `build_sh_file` and
+`harness_code_file` paths to UTF-8 workspace files, with the corresponding
+inline fields empty. The submission freezes their exact contents and records
+their hashes. The [real Netty control](data/jvm-build-file-submission-20261212.json)
+checks byte-identical recipes and retains the three original output-limit
+failures that motivated this path.
+
+Runtime context guidance adds source-cited conditions and bounded Python mutations whose outputs
 are independently executed. A bounded worker keeps measuring new corpus inputs
 and applying accepted mutations throughout the hunt. JaCoCo supplies method, line,
 and branch counts. The worker skips a script's own no-progress outputs and

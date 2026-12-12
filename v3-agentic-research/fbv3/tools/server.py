@@ -1710,7 +1710,8 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      jvm_args: list[str] | None = None, target_args: list[str] | None = None,
                      runtime_env: dict[str, str] | None = None, runtime_setup_sh: str = "",
                      workdir_files: list[str] | None = None, target_method: str = "",
-                     original_harness_path: str = "", native_sanitizers: list[str] | None = None) -> dict:
+                     original_harness_path: str = "", native_sanitizers: list[str] | None = None,
+                     build_sh_file: str = "", harness_code_file: str = "") -> dict:
     """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
 
     target_class is the fully qualified, separately compiled HARNESS class:
@@ -1743,8 +1744,24 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     them to the execution classpath. JVM arguments and runtime_env may use {runtime}
     for the retained runtime directory. target_method selects an existing JUnit
     @FuzzTest; original_harness_path verifies an unchanged upstream harness.
+    For a large recipe, write UTF-8 source and shell files under /ws first.
+    Pass build_sh="" with build_sh_file="/ws/..." and/or harness_code="" with
+    harness_code_file="/ws/...". The submission reads and freezes their current
+    contents; each file is limited to 1 MiB. Inline and file forms are exclusive.
     """
     from fbv3.jvm.evidence import validate_recipe, save
+    from fbv3.jvm.seeding import _read
+    submitted_files = {}
+    def content(name, inline, filename):
+        if not filename:
+            return inline
+        if inline:
+            raise ValueError(name + " and " + name + "_file are mutually exclusive")
+        raw = _read(_ws_root().resolve(), _to_host(filename), 1024 * 1024)
+        submitted_files[name] = {"path": filename, "sha256": hashlib.sha256(raw).hexdigest()}
+        return raw.decode("utf-8")
+    build_sh = content("build_sh", build_sh, build_sh_file)
+    harness_code = content("harness_code", harness_code, harness_code_file)
     value = validate_recipe(dict(build_sh=build_sh, target_class=target_class,
         harness_path=harness_path, harness_code=harness_code, class_path=class_path,
         project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes,
@@ -1762,7 +1779,9 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
         workdir_files=workdir_files or [], target_method=target_method,
         original_harness_path=original_harness_path, native_sanitizers=native_sanitizers or []))
     save(_out() / "jvm-build.json", value)
-    return {"ok": True, "recorded": True}
+    if submitted_files:
+        save(_out() / "jvm-build-inputs.json", submitted_files)
+    return {"ok": True, "recorded": True, **({"submitted_files": submitted_files} if submitted_files else {})}
 
 
 @recorded
