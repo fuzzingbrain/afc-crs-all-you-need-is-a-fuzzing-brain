@@ -132,7 +132,21 @@ def test_real_kotlin_static_bridge_preserves_observed_calls_and_coverage(tmp_pat
     inspected = invoke(command([*jar_view_args(value), "-Xmx768m", "-cp", "/opt/jazzer/jacococli.jar",
         "/trace/Fbv3CallGraph.java", "/trace/methods.txt", *("/out/" + name for name in value["project_classes"])], target_version=True))
     graph = tmp_path / "graph.json"
-    save(graph, build_graph(inspected.stdout.decode(), measured, identity, "okio"))
+    indexed = build_graph(inspected.stdout.decode(), measured, identity, "okio", source_root=root / "source")
+    save(graph, indexed)
+    inline = "okio.ByteString$Companion.of([B)Lokio/ByteString;"
+    assert indexed["methods"][inline]["line"] == indexed["methods"][inline]["end_line"] == 234
+    assert any(edge["caller"] == inline and edge["callee"] == "okio.ByteString.<init>([B)V"
+               and edge["callsite"].endswith("/ByteString.kt:234") and edge.get("bytecode_line") == 365
+               for edge in indexed["edges"])
+    assert indexed["source_mapping"]["remapped_lines"] > 0
+    source_lines = {}
+    for method in indexed["methods"].values():
+        filename = method["file"].removeprefix("okio/")
+        if filename not in source_lines:
+            with (root / "source" / filename).open(encoding="utf-8", errors="replace") as stream:
+                source_lines[filename] = sum(1 for _ in stream)
+        assert 1 <= method["line"] <= method["end_line"] <= source_lines[filename]
     hexadecimal = "okio.ByteString.hex()Ljava/lang/String;"
     decode = "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;"
     selected = plan({"runtime_sha256": identity, "recipe": value, "call_graph": str(graph),
@@ -177,6 +191,7 @@ public class Ordinary {public static void main(String[] args)throws Exception{
     assert any(event["declared_method"] == decode and event["arguments"][0]["text"] == original.hex()
                for event in alone["events"])
     save(tmp_path / "comparison.json", {"runtime_sha256": identity, "image": image,
+        "call_source_mapping": indexed["source_mapping"],
         "observed_methods": list(events), "ordinary_output_sha256": digest(tmp_path / "result.bin"),
         "coverage": plain["counters"], "project_coverage_identical": True,
         "independent_decode_events": alone["event_count"]})

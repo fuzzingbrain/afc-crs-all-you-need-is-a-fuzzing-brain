@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 from collections import defaultdict, deque
 from pathlib import Path
@@ -17,7 +18,7 @@ import java.util.jar.*;
 import java.util.zip.*;
 import org.jacoco.cli.internal.asm.*;
 public class Fbv3CallGraph {
- static long bytes=0, records=0; static int classes=0; static Set<String> selected;
+ static long bytes=0, records=0; static int classes=0; static Set<String> selected,selectedOwners;
  static String enc(Object s) { return Base64.getEncoder().encodeToString(String.valueOf(s==null?"":s).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
  static void row(String type,Object... fields) {
   if (++records>2000000) throw new IllegalStateException("call graph record limit");
@@ -28,16 +29,20 @@ public class Fbv3CallGraph {
   byte[] data=in.readNBytes(4194305); bytes+=data.length;
   if(data.length>4194304 || bytes>536870912 || ++classes>100000) throw new IOException("class inventory size limit");
   new ClassReader(data).accept(new ClassVisitor(Opcodes.ASM9) {
-   String owner;
+   String owner; boolean mapped;
    public void visit(int v,int access,String name,String signature,String parent,String[] interfaces) {
     owner=name; row("C",name,parent,String.join(",",interfaces));
+   }
+   public void visitSource(String source,String debug) {
+    mapped=debug!=null && debug.startsWith("SMAP") && selectedOwners.contains(owner);
+    if(mapped) row("S",owner,source,debug);
    }
    public MethodVisitor visitMethod(int access,String name,String desc,String signature,String[] exceptions) {
     String caller=owner+"."+name+desc;
     if(!selected.contains(owner.replace('/','.')+"."+name+desc)) return null;
     return new MethodVisitor(Opcodes.ASM9) {
-     int line=0,first=0,last=0;
-     public void visitLineNumber(int n,Label label) { line=n; first=first==0?n:Math.min(first,n);last=Math.max(last,n); }
+     int line=0,first=0,last=0; Set<Integer> lines=mapped?new TreeSet<>():null;
+     public void visitLineNumber(int n,Label label) { line=n;if(lines!=null)lines.add(n);first=first==0?n:Math.min(first,n);last=Math.max(last,n); }
      public void visitMethodInsn(int opcode,String target,String name,String desc,boolean itf) {
       row("E",caller,target+"."+name+desc,line,opcode);
      }
@@ -46,7 +51,7 @@ public class Fbv3CallGraph {
       for(Object arg:args) if(arg instanceof Handle h && h.getTag()>=Opcodes.H_INVOKEVIRTUAL && h.getTag()<=Opcodes.H_INVOKEINTERFACE)
        row("L",caller,h.getOwner()+"."+h.getName()+h.getDesc(),line,h.getTag());
      }
-     public void visitEnd() { row("M",caller,first,last,access); }
+     public void visitEnd() { if(lines==null){row("M",caller,first,last,access);return;}StringJoiner values=new StringJoiner(",");for(int n:lines)values.add(Integer.toString(n));row("M",caller,first,last,access,values); }
     };
    }
   },ClassReader.SKIP_FRAMES);
@@ -73,6 +78,7 @@ public class Fbv3CallGraph {
  }
  public static void main(String[] args) throws Exception {
   selected=new HashSet<>(Files.readAllLines(Paths.get(args[0])));
+  selectedOwners=new HashSet<>();for(String method:selected){int end=method.indexOf('('),dot=method.lastIndexOf('.',end);if(dot>0)selectedOwners.add(method.substring(0,dot).replace('.','/'));}
   for(int i=1;i<args.length;i++) scan(Paths.get(args[i])); row("Z",classes,bytes,records);
  }
 }'''
@@ -84,9 +90,10 @@ def _method(value):
     return head.replace("/", ".") + sep + desc
 
 
-def build_graph(text: str, measured: dict, runtime_sha256: str, project: str) -> dict:
+def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *, source_root: Path | None = None) -> dict:
+    from fbv3.jvm.smap import kotlin_source_map
     selected = {row["name"]: row for row in measured["methods"] if row.get("file") and row.get("line", 0) > 0}
-    classes, methods, raw, dynamic = {}, {}, [], []
+    classes, methods, definitions, raw, dynamic, maps, source_debug = {}, {}, {}, [], [], {}, {}
     complete = False
     for line in text.splitlines():
         kind, *encoded = line.split("\t")
@@ -94,14 +101,26 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str) ->
         if kind == "C" and len(values) == 3:
             name, parent, interfaces = values
             classes[name.replace("/", ".")] = [v.replace("/", ".") for v in (parent, *interfaces.split(",")) if v]
-        elif kind == "M" and len(values) == 4:
-            name, first, last, access = values
+        elif kind == "S" and len(values) == 3:
+            owner, filename, debug = values
+            identity = owner.replace("/", ".")
+            signature = (filename, hashlib.sha256(debug.encode()).hexdigest())
+            if identity in source_debug:
+                if source_debug[identity] != signature:
+                    raise ValueError("conflicting JVM source-debug inventory")
+                continue
+            source_debug[identity] = signature
+            mapped = kotlin_source_map(debug, owner, filename)
+            if mapped is not None:
+                maps[identity] = mapped
+        elif kind == "M" and len(values) in (4, 5):
+            name, first, last, access = values[:4]
             name = _method(name)
             if name in selected:
-                row = selected[name]
-                methods[name] = {"name": name, "file": project + "/" + row["file"],
-                    "line": int(first) or row["line"], "end_line": max(int(last), row["line"]),
-                    "executed": bool(row["covered"]), "access": int(access)}
+                lines = [int(n) for n in values[4].split(",") if n] if len(values) == 5 else [int(first), int(last)]
+                if len(lines) > 65536 or any(n < 0 or n > 65535 for n in lines):
+                    raise ValueError("invalid JVM line-number inventory")
+                definitions[name] = (int(first), int(last), int(access), [n for n in lines if n])
         elif kind in ("E", "L") and len(values) == 4:
             caller, target, line, opcode = values
             raw.append((_method(caller), _method(target), int(line), int(opcode), kind))
@@ -112,6 +131,50 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str) ->
             complete = True
     if not complete:
         raise ValueError("JVM bytecode inventory did not finish")
+    root = source_root.resolve() if source_root is not None else None
+    file_lines, line_cache = {}, {}
+    remapped, unresolved, omitted_methods, omitted_callsites = set(), set(), 0, 0
+    def line_limit(filename):
+        if root is None:
+            return None
+        if filename not in file_lines:
+            path = (root / filename).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                file_lines[filename] = 0
+            else:
+                with path.open(encoding="utf-8", errors="replace") as stream:
+                    file_lines[filename] = sum(1 for _ in stream)
+        return file_lines[filename]
+    def source_line(method, line):
+        if line < 1:
+            return None
+        owner = method.partition("(")[0].rsplit(".", 1)[0]
+        filename = selected[method]["file"]
+        key = (owner, filename, line)
+        if key not in line_cache:
+            mapper = maps.get(owner)
+            value = mapper.caller_line(line) if mapper is not None else line
+            limit = line_limit(filename)
+            if value is None or value < 1 or limit is not None and value > limit:
+                value = None
+                unresolved.add(key)
+            elif value != line:
+                remapped.add(key)
+            line_cache[key] = value
+        return line_cache[key]
+    for name, (first, last, access, lines) in definitions.items():
+        row = selected[name]
+        mapped = [value for n in lines if (value := source_line(name, n)) is not None]
+        if not mapped and not lines:
+            fallback = source_line(name, row["line"])
+            mapped = [fallback] if fallback is not None else []
+        if not mapped:
+            omitted_methods += 1
+            continue
+        methods[name] = {"name": name, "file": project + "/" + row["file"],
+            "line": min(mapped), "end_line": max(mapped), "executed": bool(row["covered"]), "access": access}
+        if (first or row["line"], max(last, row["line"])) != (min(mapped), max(mapped)):
+            methods[name]["bytecode_line_range"] = [first, last]
     by_signature = defaultdict(list)
     for name in methods:
         owner, member = name.partition("(")[0].rsplit(".", 1)
@@ -129,8 +192,12 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str) ->
         return ancestry[owner]
     edges, seen = [], set()
     truncated = False
-    for caller, target, line, opcode, kind in raw:
-        if caller not in methods or line < 1:
+    for caller, target, bytecode_line, opcode, kind in raw:
+        if caller not in methods or bytecode_line < 1:
+            continue
+        line = source_line(caller, bytecode_line)
+        if line is None:
+            omitted_callsites += 1
             continue
         head, _, desc = target.partition("(")
         owner, member = head.rsplit(".", 1)
@@ -149,10 +216,27 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str) ->
             if identity not in seen:
                 seen.add(identity)
                 edges.append({"caller": caller, "callee": callee, "callsite": methods[caller]["file"] + ":" + str(line),
-                              "source": "lambda_handle" if kind == "L" and source == "bytecode" else source})
+                              "source": "lambda_handle" if kind == "L" and source == "bytecode" else source,
+                              **({"bytecode_line": bytecode_line} if bytecode_line != line else {})})
+    located_dynamic = []
+    for row in dynamic:
+        if row["caller"] not in methods:
+            continue
+        line = source_line(row["caller"], row["line"])
+        if line is None:
+            omitted_callsites += 1
+        else:
+            located_dynamic.append({**row, "line": line,
+                **({"bytecode_line": row["line"]} if row["line"] != line else {})})
+    errors = [{"class": name, "error": mapper.error} for name, mapper in sorted(maps.items()) if mapper.error]
     return {"format": "fbv3-jvm-call-graph-v1", "runtime_sha256": runtime_sha256,
             "methods": methods, "edges": edges, "class_parents": classes,
-            "dynamic_calls": [row for row in dynamic if row["caller"] in methods], "truncated": truncated,
+            "dynamic_calls": located_dynamic, "truncated": truncated,
+            "source_mapping": {"format": "fbv3-jvm-call-source-v1", "source_bounds_checked": root is not None,
+                "kotlin_classes": len(maps), "legacy_kotlin_classes": sum(mapper.legacy for mapper in maps.values()),
+                "remapped_lines": len(remapped), "unresolved_lines": len(unresolved),
+                "omitted_methods": omitted_methods, "omitted_callsites": omitted_callsites,
+                "errors": errors[:10], "errors_truncated": len(errors) > 10},
             "note": "Bytecode and hierarchy edges are candidates; reflection and runtime dispatch need execution witnesses."}
 
 

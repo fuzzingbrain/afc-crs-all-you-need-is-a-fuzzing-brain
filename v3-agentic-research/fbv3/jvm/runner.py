@@ -529,7 +529,7 @@ class Campaign:
         if inspected.returncode:
             raise RuntimeError("JVM bytecode call graph failed: " + inspected.stderr.decode(errors="replace")[-2000:])
         graph = analysis / "graph.json"
-        save(graph, build_graph(inspected.stdout.decode(), measured, runtime_hash, self.task.project))
+        save(graph, build_graph(inspected.stdout.decode(), measured, runtime_hash, self.task.project, source_root=self.source))
         shutil.copy2(graph, self.root / "results/jvm-call-graph.json")
         return {"call_graph": str(graph), "call_graph_sha256": digest(graph)}
 
