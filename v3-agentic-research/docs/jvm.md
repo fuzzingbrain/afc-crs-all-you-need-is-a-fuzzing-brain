@@ -549,6 +549,11 @@ completed, but its reviewer incorrectly treated undeclared property IDs as
 unsupported predicate kinds. That run is retained as failed semantic acceptance.
 The corrected review context explains normal checker regeneration and permits
 citations to the checked generated API, including its pinned compiled identity.
+The [corrected model-generated rebuild](data/jvm-numeric-build-20261212.json)
+then completed in one build round. Independent review accepted the CONNECT
+response check, the configured 0–1024 aggregated-content bound, and the documented
+100/413/417 aggregator response set. Six real probes and ordinary Java output
+observations support the review, including both retained close-path regressions.
 Reviewers start with `jvm-review-index.json`; its detail paths retain the complete
 recipe, source analysis, prior reviews and independently measured coverage.
 The review context includes exact coverage for requested methods and links to

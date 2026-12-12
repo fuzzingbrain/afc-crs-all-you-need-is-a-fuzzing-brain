@@ -1,0 +1,242 @@
+{
+  "format": "fbv3-jvm-netty-numeric-build-acceptance-v1",
+  "classification": "same-source model-generated numeric-property rebuild and independent review; no new vulnerability claim",
+  "frozen_revision": "ad00c60",
+  "wheel_sha256": "b290ac9bbf06ce95efe40141ed1aea1e7492da7e5fb29daa51ede0f42c10044d",
+  "run": "runs/jvm-netty-http-numeric-rebuild-ad00c60",
+  "run_id": "2e50a01f70904bd7b8b0a19fc207b667",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "status": "completed",
+  "elapsed_seconds": 415.194,
+  "budget_seconds": 1200,
+  "max_sessions": 1,
+  "result_sha256": "bd287948c567a77af3bcfc4003b9b906fbbb5b0e64174f54581f10eafd5e5487",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "accepted_build_round": 1,
+  "review_session_id": "501b76e5428f470e952e815da88d618c",
+  "review_sha256": "58d5923ff84763e2762bacee069e1dd2fd38a33b17834754e7098f7be96ac931",
+  "review_approved": true,
+  "numeric_property_acceptance": true,
+  "semantic_properties": [
+    {
+      "id": "connect_success_response_strips_transfer_encoding",
+      "description": "For a successful (2xx) response to a CONNECT request, the real HttpServerCodec response encoder must strip the Transfer-Encoding header before serializing the response (documented in HttpServerCodec$HttpServerResponseEncoder.sanitizeHeadersBeforeEncode with reference to RFC 7230 section 3.3.1). The harness sets Transfer-Encoding: chunked on the 200 OK response it writes for a decoded CONNECT request, so the encoded response bytes produced by the genuine outbound pipeline must never contain the byte sequence 'Transfer-Encoding' (case-insensitive). The probe runs only when the response is the first encoded response of the connection with no aggregator-emitted response before it, so the encoder's request-method-flag FIFO (one poll per encoded response, HttpServerCodec isContentAlwaysEmpty -> pollMethod) is guaranteed to pair this response with the CONNECT request.",
+      "citations": [
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:316-327",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:329-341",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:533-539"
+      ],
+      "check": {
+        "kind": "forbidden_bytes",
+        "value_base64": "VHJhbnNmZXItRW5jb2Rpbmc=",
+        "ascii_case_insensitive": true
+      }
+    },
+    {
+      "id": "aggregated_request_content_within_max_content_length",
+      "description": "Every aggregated FullHttpRequest delivered downstream by the genuine HttpObjectAggregator configured with maxContentLength=1024 in this pipeline must have content().readableBytes() within the inclusive range [0, 1024]. The public constructor contract states that when the length of the aggregated content exceeds maxContentLength, handleOversizedMessage is called instead of emitting the message: MessageAggregator.decode routes a start message whose Content-Length exceeds the bound and any content chunk that would push the cumulative content past the bound into invokeHandleOversizedMessage/handleOversizedMessage and returns without adding the message to the output list. The harness checks this bound on the genuine FullHttpRequest objects read from EmbeddedChannel.readInbound().",
+      "citations": [
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:109-113",
+        "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:247-251",
+        "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:283-289",
+        "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:395-414"
+      ],
+      "check": {
+        "kind": "integer_range",
+        "minimum": 0,
+        "maximum": 1024
+      }
+    },
+    {
+      "id": "aggregator_response_status_codes",
+      "description": "Outbound responses emitted by the genuine HttpObjectAggregator itself (drained from EmbeddedChannel.readOutbound before any harness-written response, so they can only originate from the aggregator) must carry an HTTP status code in the documented set {100, 413, 417}. The HttpObjectAggregator class javadoc 'Possible Responses' table documents exactly 100 Continue, 417 Expectation Failed and 413 Request Entity Too Large; the implementation returns only CONTINUE, TOO_LARGE (413) or EXPECTATION_FAILED (417) from continueResponse and only 413 variants from handleOversizedMessage. The harness parses the three-digit status code from the serialized 'HTTP/1.1 NNN' status line of the genuine encoded output bytes produced by the real outbound response encoder (or reads FullHttpResponse.status().code() for the object form) and checks it with PropertyChecks.",
+      "citations": [
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:59-78",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:161-174",
+        "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:241-263",
+        "codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:221-237"
+      ],
+      "check": {
+        "kind": "allowed_integers",
+        "values": [
+          100,
+          413,
+          417
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/78ab457be29144c7-f1c404a1/witness.json",
+      "sha256": "9ed925a7dbadbadb6acb14d59b46bdc6c5a01c7be79e993074d8020b7bec9d86",
+      "input_sha256": "78ab457be29144c77c38d1136415a052e6c1b80604c6dd858cc165162dd0e228",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": "not_requested",
+      "timings_seconds": {
+        "execution": 4.537578,
+        "coverage": 0.0,
+        "total": 4.56489
+      }
+    },
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/911bd525e3892ffb-af06fd37/witness.json",
+      "sha256": "327850741f489e7466aab2351572c6211d4d41e4965458ae615da0b4f32cadd9",
+      "input_sha256": "911bd525e3892ffbb2fcda4e22dcb2c63a4c10007e654919b3dc87f6de3a559f",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": "not_requested",
+      "timings_seconds": {
+        "execution": 4.393193,
+        "coverage": 0.0,
+        "total": 4.420201
+      }
+    },
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/980fb3f85af81102-16051298/witness.json",
+      "sha256": "2ee84dc5efb01278402dd9abb1e10cb6a82cf280d4897d00fe84bedab5181d9f",
+      "input_sha256": "980fb3f85af81102242d529ec45cf8696b8701ea3fea05f793e45cc925e98bfc",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": null,
+      "timings_seconds": {
+        "execution": 4.623421,
+        "coverage": 2.254074,
+        "total": 6.907305
+      }
+    },
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/b167033a6dfcef8e-9e2c9fd1/witness.json",
+      "sha256": "7f82d18e58af9ecdff65ca199663c0d5e4185cd13f553b7d380c8b507423f179",
+      "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": "not_requested",
+      "timings_seconds": {
+        "execution": 4.504326,
+        "coverage": 0.0,
+        "total": 4.531825
+      }
+    },
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/c27079971ff5dd03-5c926f5a/witness.json",
+      "sha256": "3d3592b37606b321f67f7ed218b3630d20bee8c0da4859bebce882dd4b5e8323",
+      "input_sha256": "c27079971ff5dd0398fdcaeb9fbc9d05ecfbaa1d2dcb2c35a683ee84e843b3fb",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": "not_requested",
+      "timings_seconds": {
+        "execution": 4.455599,
+        "coverage": 0.0,
+        "total": 4.482212
+      }
+    },
+    {
+      "path": "runs/jvm-netty-http-numeric-rebuild-ad00c60/shared/fuzz/jvm/1/probes/fb395afc7d1c547e-ce62265c/witness.json",
+      "sha256": "bc9faf9f821edff6cf7d2bbc42868c5ae849b2848f4b433d608cf1bd7658fce9",
+      "input_sha256": "fb395afc7d1c547ee296355cd7951d016e14a444dfaae4ad62dfe1c62b23a2c5",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "execution_complete": true,
+      "exit_code": 0,
+      "fault": null,
+      "unclassified_exception": null,
+      "coverage_status": null,
+      "timings_seconds": {
+        "execution": 4.553917,
+        "coverage": 2.441541,
+        "total": 7.022374
+      }
+    }
+  ],
+  "review_submission_errors": [],
+  "logic_groups": [
+    {
+      "lg": "jvm",
+      "binary": "fbv3-jvm",
+      "jvm_target_class": "fuzz.HttpServerCodecFuzzer",
+      "status": "completed",
+      "stage_status": "completed",
+      "coverage_initial": {
+        "functions_covered": 1647,
+        "functions_total": 16165,
+        "branches_covered": 2061,
+        "branches_total": 28697
+      },
+      "coverage_final": {
+        "functions_covered": 1647,
+        "functions_total": 16165,
+        "branches_covered": 2061,
+        "branches_total": 28697
+      },
+      "corpus_inputs": 11132,
+      "crashes": 0
+    }
+  ],
+  "sessions": {
+    "total": 2,
+    "by_backend": {
+      "local": 2
+    },
+    "by_role": {
+      "integrator": 1,
+      "reviewer": 1
+    },
+    "by_status": {
+      "completed": 2
+    },
+    "agent_minutes": 4.9,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 53,
+        "request_seconds": 242.688,
+        "first_token_requests": 53,
+        "first_token_seconds": 15.33,
+        "measured_output_tokens": 38039,
+        "output_seconds": 242.688,
+        "server_generation_tokens": 38039,
+        "server_generation_seconds": 227.322,
+        "server_prompt_tokens": 74685,
+        "server_prompt_seconds": 13.71,
+        "tool_results_shortened": 4,
+        "tool_result_original_chars": 72586,
+        "tool_result_context_chars": 8688,
+        "end_to_end_tokens_per_second": 156.741,
+        "server_generation_tokens_per_second": 167.335,
+        "server_prompt_tokens_per_second": 5447.319,
+        "mean_first_token_seconds": 0.289
+      }
+    ],
+    "active": []
+  },
+  "limitation": "The accepted harness and independent ordinary-output observations repair the earlier numeric-contract gaps. A separate exploration run is required to evaluate discovery behavior."
+}
