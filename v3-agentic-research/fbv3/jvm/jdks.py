@@ -20,7 +20,7 @@ def ensure(version: int, base: str) -> str:
     if version == 21:
         return base
     from fbv3.jvm.toolchain import _ensure, BUILDER_IMAGE
-    tag = "fbv3-java-builder:jdk" + str(version) + "-v2" if base == BUILDER_IMAGE else base + "-jdk" + str(version)
+    tag = "fbv3-java-builder:jdk" + str(version) + "-v3" if base == BUILDER_IMAGE else base + "-jdk" + str(version)
     return _ensure(tag, "runtime-jdk.Dockerfile", build_args={
         "JDK_IMAGE": IMAGES[version], "BASE_IMAGE": base,
         "JAVA_TOOLS_HOME": "/opt/fbv3-jdks/target" if version >= 17 else "/usr/lib/jvm/java-21-openjdk-amd64",

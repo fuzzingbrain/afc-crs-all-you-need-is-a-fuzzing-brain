@@ -15,8 +15,9 @@ from fbv3.config import ConfigError, JvmConfig
 from fbv3.sandbox import docker
 
 UPSTREAM_IMAGE = "fbv3-jazzer:0.30.0"
-BUILDER_IMAGE = "fbv3-java-builder:jdk21-v2"
-NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2"
+COVERAGE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2"
+BUILDER_IMAGE = "fbv3-java-builder:jdk21-v3"
+NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3"
 
 
 def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = (),
@@ -49,11 +50,13 @@ def ensure_image() -> str:
     target = JvmConfig().image
     if docker.image_exists(target):
         return target
-    if docker.effective_limits(4096, 2.0)[0] < 4096:
-        raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
-                          "run 'fbv3 --profile standard setup --language jvm' or select an existing compatible jvm.image")
-    _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
-    return _ensure(target, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
+    if not docker.image_exists(COVERAGE_IMAGE):
+        if docker.effective_limits(4096, 2.0)[0] < 4096:
+            raise ConfigError("building the pinned Jazzer coverage toolchain requires a 4096 MiB container limit; "
+                              "run 'fbv3 --profile standard setup --language jvm' or select an existing compatible jvm.image")
+        _ensure(UPSTREAM_IMAGE, "jazzer.Dockerfile")
+        _ensure(COVERAGE_IMAGE, "coverage-fix.Dockerfile", context=("coverage-counters.patch",))
+    return _ensure(target, "utf8.Dockerfile", build_args={"BASE_IMAGE": COVERAGE_IMAGE})
 
 
 def ensure_builder_image() -> str:

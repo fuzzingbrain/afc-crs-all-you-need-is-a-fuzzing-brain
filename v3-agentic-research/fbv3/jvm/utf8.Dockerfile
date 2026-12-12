@@ -1,0 +1,3 @@
+ARG BASE_IMAGE=fbv3-jazzer:0.30.0-fbv3-coverage2
+FROM ${BASE_IMAGE}
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8

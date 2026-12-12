@@ -155,7 +155,7 @@ def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
     assert "sha256sum -c -" in options["input"] and "openjdk-21" in options["input"]
     assert options["env"]["DOCKER_HOST"] == "unix:///selected-engine.sock"
     argv, options = calls[1]
-    assert argv[-3:] == ["-t", JvmConfig().image, "-"] and not options["text"]
+    assert argv[-3:] == ["-t", toolchain.COVERAGE_IMAGE, "-"] and not options["text"]
     with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
         assert set(archive.getnames()) == {"Dockerfile", "coverage-counters.patch"}
         recipe = archive.extractfile("Dockerfile").read().decode()
@@ -163,6 +163,24 @@ def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
     assert "dd9416b74d263b56fc848cd782b061baf5f962a6" in recipe
     assert "sha256sum -c -" in recipe and "--jobs=2" in recipe
     assert "CountersTracker::CoverageId" in patch and "initialExecutionRecorded" in patch
+    argv, options = calls[2]
+    assert argv[-3:] == ["-t", JvmConfig().image, "-"]
+    assert "BASE_IMAGE=" + toolchain.COVERAGE_IMAGE in argv
+    assert "ENV LANG=C.UTF-8 LC_ALL=C.UTF-8" in options["input"]
+
+
+def test_jvm_utf8_upgrade_reuses_existing_coverage_image_with_small_limits(monkeypatch):
+    import subprocess
+    from fbv3.config import JvmConfig
+    from fbv3.jvm import toolchain
+    calls = []
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.COVERAGE_IMAGE)
+    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
+    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
+        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert toolchain.ensure_image() == JvmConfig().image
+    assert len(calls) == 1 and "ENV LANG=C.UTF-8 LC_ALL=C.UTF-8" in calls[0][1]["input"]
 
 
 def test_jvm_coverage_build_fails_before_download_when_memory_cap_is_too_small(monkeypatch):
