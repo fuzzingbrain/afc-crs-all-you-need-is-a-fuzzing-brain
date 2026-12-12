@@ -407,7 +407,7 @@ class Campaign:
         if value.get("approved") is not True:
             raise RuntimeError("JVM harness review rejected: " + value.get("evidence", ""))
 
-    def explore(self, recipe, build, campaign, before, deadline):
+    def explore(self, recipe, build, campaign, before, deadline, *, fuzzing=None):
         """Use measured JVM methods to drive source analysis, verification, and inputs."""
         runtime = json.loads((self.root / "lg/jvm/jvm-runtime.json").read_text())
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
@@ -514,6 +514,12 @@ class Campaign:
             self.exploration.update(status="incomplete", reason=str(exc))
         finally:
             if guidance:
+                # Analysis can finish before Jazzer (for example max_functions).
+                # Keep the bounded measurement worker alive for the remaining
+                # fuzzing window, including new corpus inputs published later.
+                save(state, self.exploration)
+                while fuzzing is not None and not fuzzing.done() and available(0):
+                    self.pool.stopped.wait(min(.5, max(0, deadline - time.monotonic())))
                 self.exploration["context_guidance"] = guidance_worker.finish() if guidance_worker else guidance.summary()
                 shutil.copytree(guidance.root, self.root / "results/context/jvm", dirs_exist_ok=True)
             save(state, self.exploration)
@@ -776,7 +782,7 @@ class Campaign:
                 stage_deadline = time.monotonic() + duration
                 with ThreadPoolExecutor(max_workers=1) as executor:
                     running = executor.submit(self.execute, recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
-                    self.explore(recipe, build, campaign, before, stage_deadline)
+                    self.explore(recipe, build, campaign, before, stage_deadline, fuzzing=running)
                     fuzz = running.result()
             if fuzz.returncode and not any((campaign / "crashes").glob("crash-*")):
                 raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])

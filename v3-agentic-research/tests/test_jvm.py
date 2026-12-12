@@ -163,7 +163,9 @@ def test_jvm_exploration_retains_partial_hypotheses_at_real_deadline(tmp_path, m
 
 
 @pytest.mark.parametrize("left,expected", [(600, 90), (40, 40)])
-def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monkeypatch, left, expected):
+@pytest.mark.parametrize("fuzzer_running", [False, True])
+def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monkeypatch, left, expected, fuzzer_running):
+    from concurrent.futures import Future
     from threading import Event
     from types import SimpleNamespace
     from fbv3.config import Task
@@ -185,7 +187,17 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
     (build / "harness").mkdir(parents=True)
     campaign = subject.ws.path("fuzz/jvm/1")
     (campaign / "corpus").mkdir(parents=True)
-    calls, workers = [], []
+    calls, workers, waits = [], [], []
+    fuzzing = Future()
+    if not fuzzer_running:
+        fuzzing.set_result(None)
+    class Stop(Event):
+        def wait(self, timeout=None):
+            assert not self.is_set() and not fuzzing.done()
+            assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
+            waits.append(timeout)
+            fuzzing.set_result(None)
+            return False
     class MeasurementWorker:
         def __init__(self, ledger, workspace, cfg, deadline, stopped):
             workers.append((cfg.context_wall_share, deadline))
@@ -193,6 +205,7 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
         def start(self):
             pass
         def finish(self):
+            assert fuzzing.done()
             return self.ledger.summary()
     monkeypatch.setattr(worker, "RuntimeGuidance", MeasurementWorker)
     def run(role, **kwargs):
@@ -200,10 +213,11 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
         directory = tmp_path / "sessions" / role
         (directory / "out").mkdir(parents=True)
         return SessionResult(role, role, "local", "completed", session_dir=str(directory))
-    subject.pool = SimpleNamespace(run=run, stopped=Event())
+    subject.pool = SimpleNamespace(run=run, stopped=Stop())
     try:
-        subject.explore(recipe(), build, campaign, {"methods": [], "lines": {}}, now + left)
+        subject.explore(recipe(), build, campaign, {"methods": [], "lines": {}}, now + left, fuzzing=fuzzing)
         assert workers == [(.01, now + left)]
+        assert waits == ([.5] if fuzzer_running else [])
         assert next(deadline for role, deadline in calls if role == "breaker") == now + expected
         assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
     finally:
