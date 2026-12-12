@@ -1,0 +1,310 @@
+{
+  "format": "fbv3-jvm-zip-slip-acceptance-v1",
+  "evaluation": "Supplied real CVE-2018-1002201 input; old/fixed-version and independent model triage acceptance, not blind discovery.",
+  "controls": [
+    {
+      "version": "1.12",
+      "source": {
+        "source_commit": "bd3f3d77f3709f901fd5180a493ef32e4dfebfa6",
+        "source_dirty": false,
+        "source_repository": "zeroturnaround/zt-zip",
+        "source_repository_url": "https://github.com/zeroturnaround/zt-zip.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "44a77cda727b6a9e18164dfdc63bd7f2a808433afa012f8aa58ec06e57da8b7b",
+        "source_portable_content_sha256": "7e12dcfe5437b2b254f97c57620dacd063c3d46d24bfab49eb789b0d692b89c4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 18,
+          "total": 484
+        },
+        "LINE": {
+          "covered": 44,
+          "total": 2248
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 846
+        },
+        "INSTRUCTION": {
+          "covered": 155,
+          "total": 9816
+        }
+      },
+      "production_attempts": [
+        {
+          "matched": true,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "file_created",
+            "path": "jazzer-traversal",
+            "allowed_directory": "destination",
+            "expected_sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0",
+            "input_sha256": "d35465ed74feb8da14d2750fe38306f2502435efcce396860d7ccc8c1df7dcc0",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.zeroturnaround.zip.commons.FileUtils.copy@FileUtils.java:54|org.zeroturnaround.zip.ZipUtil$Unpacker.process@ZipUtil.java|org.zeroturnaround.zip.ZipUtil.iterate@ZipUtil.java",
+            "matched": true,
+            "requires_source_review": true,
+            "size": 32,
+            "sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0"
+          }
+        },
+        {
+          "matched": true,
+          "phase": "run",
+          "exit_code": 0,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "file_created",
+            "path": "jazzer-traversal",
+            "allowed_directory": "destination",
+            "expected_sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0",
+            "input_sha256": "d35465ed74feb8da14d2750fe38306f2502435efcce396860d7ccc8c1df7dcc0",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.zeroturnaround.zip.commons.FileUtils.copy@FileUtils.java:54|org.zeroturnaround.zip.ZipUtil$Unpacker.process@ZipUtil.java|org.zeroturnaround.zip.ZipUtil.iterate@ZipUtil.java",
+            "matched": true,
+            "requires_source_review": true,
+            "size": 32,
+            "sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.13",
+      "source": {
+        "source_commit": "2aa8c72a6b2a2cb14e8a5cd3891fbba4d6cbd905",
+        "source_dirty": false,
+        "source_repository": "zeroturnaround/zt-zip",
+        "source_repository_url": "https://github.com/zeroturnaround/zt-zip.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "8e2ee70f59d2ee9ff0f345c95beb6e0d8defafc0fdb90c3013e6f9d22cdbcbd7",
+        "source_portable_content_sha256": "7b4448e607ee1b92788a220e23da4def62fbf4725c2ca65ebc676f6e120c660e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 14,
+          "total": 484
+        },
+        "LINE": {
+          "covered": 35,
+          "total": 2257
+        },
+        "BRANCH": {
+          "covered": 7,
+          "total": 864
+        },
+        "INSTRUCTION": {
+          "covered": 133,
+          "total": 9959
+        }
+      },
+      "production_attempts": [
+        {
+          "matched": false,
+          "phase": "run",
+          "exit_code": 1,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "file_created",
+            "path": "jazzer-traversal",
+            "allowed_directory": "destination",
+            "expected_sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0",
+            "input_sha256": "d35465ed74feb8da14d2750fe38306f2502435efcce396860d7ccc8c1df7dcc0",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.zeroturnaround.zip.commons.FileUtils.copy@FileUtils.java:54|org.zeroturnaround.zip.ZipUtil$Unpacker.process@ZipUtil.java|org.zeroturnaround.zip.ZipUtil.iterate@ZipUtil.java",
+            "matched": false,
+            "requires_source_review": true,
+            "reason": "[Errno 2] No such file or directory: 'jazzer-traversal'"
+          }
+        },
+        {
+          "matched": false,
+          "phase": "run",
+          "exit_code": 1,
+          "incomplete_reason": "",
+          "production_oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "file_created",
+            "path": "jazzer-traversal",
+            "allowed_directory": "destination",
+            "expected_sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0",
+            "input_sha256": "d35465ed74feb8da14d2750fe38306f2502435efcce396860d7ccc8c1df7dcc0",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.zeroturnaround.zip.commons.FileUtils.copy@FileUtils.java:54|org.zeroturnaround.zip.ZipUtil$Unpacker.process@ZipUtil.java|org.zeroturnaround.zip.ZipUtil.iterate@ZipUtil.java",
+            "matched": false,
+            "requires_source_review": true,
+            "reason": "[Errno 2] No such file or directory: 'jazzer-traversal'"
+          }
+        }
+      ]
+    }
+  ],
+  "triage": {
+    "finding": "jvm-9f1af6f9ae625ed5",
+    "operation": {
+      "id": "efd8cab1f3b64d5db63fa553aba7a57c",
+      "kind": "triage",
+      "subject": "jvm-9f1af6f9ae625ed5",
+      "status": "completed",
+      "started_at": 1797049753.4505684,
+      "budget_seconds": 1200,
+      "owner": {
+        "pid": 3492210,
+        "group": 3492204,
+        "session": 3492204,
+        "start_ticks": "19240780",
+        "uid": 1000,
+        "boot_id": "a9337d45-be89-4081-82b3-36bcd13b43ae",
+        "pid_namespace": "pid:[4026532255]"
+      },
+      "provenance": "results/operations/efd8cab1f3b64d5db63fa553aba7a57c.json",
+      "ended_at": 1797050071.4911718
+    },
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "12fcb8e5d251ee0cdd0b848988b7ea86c2321e3a53cf9e5552722b2ac288aecf",
+      "code_revision": "5571fd627ea10b466b4838ef77b7902df822632c",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "model": {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "context_tokens": 131072,
+      "max_output_tokens": 8192,
+      "reasoning_effort": "high"
+    },
+    "sessions": [
+      {
+        "role": "crash_auditor",
+        "status": "completed",
+        "duration_s": 38.0
+      },
+      {
+        "role": "triager",
+        "status": "completed",
+        "duration_s": 79.54
+      },
+      {
+        "role": "production_reviewer",
+        "status": "completed",
+        "duration_s": 38.69
+      },
+      {
+        "role": "security_reviewer",
+        "status": "completed",
+        "duration_s": 55.13
+      }
+    ],
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 33,
+        "request_seconds": 194.25,
+        "first_token_requests": 33,
+        "first_token_seconds": 10.995,
+        "measured_output_tokens": 31560,
+        "output_seconds": 194.25,
+        "server_generation_tokens": 31560,
+        "server_generation_seconds": 183.343,
+        "server_prompt_tokens": 59992,
+        "server_prompt_seconds": 9.894,
+        "end_to_end_tokens_per_second": 162.471,
+        "server_generation_tokens_per_second": 172.136,
+        "server_prompt_tokens_per_second": 6063.729,
+        "mean_first_token_seconds": 0.333
+      }
+    ],
+    "status": "confirmed",
+    "upstream_status": "known_issue",
+    "readiness": {
+      "reportable": false,
+      "readiness": "held",
+      "checks": {
+        "current_policy": true,
+        "evidence_packaging": true,
+        "harness_replay": true,
+        "production_reproduction": true,
+        "crash_path_audit": true,
+        "stable_replay": true,
+        "production_review": true,
+        "security_impact": true,
+        "security_scope": true,
+        "upstream_lookup": true,
+        "upstream_comparisons": true,
+        "maintainer_feedback": true,
+        "confirmed_status": true,
+        "new_upstream_issue": false
+      },
+      "blocked_by": [
+        "new_upstream_issue"
+      ]
+    },
+    "security_impact": "demonstrated",
+    "impact_types": [
+      "integrity_violation"
+    ],
+    "matched_upstream": [
+      "https://github.com/advisories/GHSA-qcf3-9vmh-xw4r"
+    ]
+  },
+  "archive": "runs/jvm-controls/ztzip-semantic-control-v1/ztzip-known-issue-5571fd6.tar.gz",
+  "archive_sha256": "1529c745bef2d30b1b844e092626b532eeab65090df933a0558f1dab2d4d5af2",
+  "verified_bundle": true,
+  "exported_production_replay": {
+    "matched": true,
+    "phase": "run",
+    "exit_code": 0,
+    "production_oracle": {
+      "format": "fbv3-production-oracle-v1",
+      "kind": "file_created",
+      "path": "jazzer-traversal",
+      "allowed_directory": "destination",
+      "expected_sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0",
+      "input_sha256": "d35465ed74feb8da14d2750fe38306f2502435efcce396860d7ccc8c1df7dcc0",
+      "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.zeroturnaround.zip.commons.FileUtils.copy@FileUtils.java:54|org.zeroturnaround.zip.ZipUtil$Unpacker.process@ZipUtil.java|org.zeroturnaround.zip.ZipUtil.iterate@ZipUtil.java",
+      "matched": true,
+      "requires_source_review": true,
+      "size": 32,
+      "sha256": "12174f1ee2201fbbb9e5f93c0d726ca4d8504a9e0b8323a425ed0b9a5d9d04e0"
+    },
+    "fbv3": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "e6bf6cee798b7246129b439831c9fcceb4ba507bbe9a8bfe597b54e758f7a2e5",
+      "code_revision": "4ce121acb44499e02a905c2ad2eea8af55c1f427",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    }
+  },
+  "retained_failures": [
+    {
+      "run": "runs/jvm-controls/ztzip-semantic-control-v1/1.12",
+      "operation_id": "9ee2f3f5215e423ba6438177c2407648",
+      "reason": "The initial model review passed production and impact checks but could not complete upstream lookup before JVM symbol/advisory support."
+    }
+  ]
+}

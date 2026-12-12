@@ -147,6 +147,10 @@ Closure Compiler commit `6dbacebc05f4de80dbc9d2afd0b3927453df76ea`, then run
 `pytest -m docker -q tests/test_jvm_build_system_integration.py`.
 Both projects must build, reach their real public APIs, measure source coverage,
 and produce a verified portable report.
+The Zip Slip control uses `FBV3_TEST_ZTZIP_SOURCE` at
+`bd3f3d77f3709f901fd5180a493ef32e4dfebfa6` and
+`FBV3_TEST_ZTZIP_FIXED_SOURCE` at `2aa8c72a6b2a2cb14e8a5cd3891fbba4d6cbd905`:
+run `pytest -m docker -q tests/test_jvm_path_integration.py`.
 The toolbox CI also invokes the installed CLI with its output on an actual
 32 MiB Docker tmpfs. The scan must reject that filesystem before checking
 provider logins or preparing images, preserve existing customer files, and

@@ -119,6 +119,11 @@ For a Jazzer path-traversal finding, `production_oracle` can verify an actual
 file created outside the application's permitted output directory. Its content
 hash, original input, fault identity and fresh execution are checked; independent
 source and security-impact review still decide whether the finding is reportable.
+The [ZT Zip acceptance](data/jvm-zip-slip-20261212.json) reproduces the public
+CVE-2018-1002201 with a supplied ZIP: ordinary Java writes outside the extraction
+directory in 1.12 and rejects it in 1.13. Qwen completed all four review roles,
+identified the original advisory and exact fix, and correctly retained it as a
+known issue. The exported production reproducer also passed offline.
 The same production-reproduction, security-impact, and upstream gates used for
 native findings apply. See [measured acceptance](data/jvm-acceptance-20261211.json)
 for the unchanged json-sanitizer vulnerability/fix, continuation, context mutation,
