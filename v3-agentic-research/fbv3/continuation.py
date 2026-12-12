@@ -366,6 +366,7 @@ def command(args) -> int:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
+    jvm = task.language in ("java", "jvm")
     manifest = Path(args.run_dir) / "results/environment/manifest.json"
     if not manifest.is_file():
         manifest = Path(args.run_dir) / "results/runtime-environment.json"
@@ -376,15 +377,17 @@ def command(args) -> int:
                 and not task.triage.allow_image_change):
             raise ConfigError("the saved scan has incomplete Docker image identities; start a new source scan "
                               "or explicitly select the current environment with --set triage.allow_image_change=true")
-        task.builder_image = resolve_image(environment["toolchain"], task.builder_image,
+        task.builder_image = resolve_image(environment["toolchain"],
+            (task.jvm.build_image or task.builder_image) if jvm else task.builder_image,
             allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
         if "integrate" in task.stages:
             task.integrate.base_image = task.builder_image
-        task.runner_image = resolve_image(environment["runner"], task.runner_image,
+        task.runner_image = resolve_image(environment["runner"], task.jvm.image if jvm else task.runner_image,
             allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
-    if task.language in ("java", "jvm"):
+        if jvm:
+            task.jvm.build_image, task.jvm.image = task.builder_image, task.runner_image
+    if jvm:
         from fbv3.jvm.runner import run
-        task.jvm.image = task.builder_image or task.jvm.image
         summary = run(task, deadline=deadline)
         print(report.render(summary))
         print("\nrun directory: " + summary["run_dir"])

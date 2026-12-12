@@ -112,6 +112,34 @@ def test_resume_does_not_silently_trust_an_incomplete_recorded_image_identity(tm
     assert "incomplete Docker image identities" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("manifest", [False, True])
+def test_jvm_resume_keeps_compiler_and_target_runtime_separate(tmp_path, monkeypatch, manifest):
+    from fbv3 import report, triage
+    from fbv3.jvm import runner
+    task = Task.from_dict({"name": "kotlin", "project": "kotlin", "language": "jvm", "stages": [],
+        "builder_image": "original-builder", "runner_image": "original-runtime",
+        "jvm": {"build_image": "selected-compiler17", "image": "selected-runtime21"}})
+    monkeypatch.setattr(continuation, "prepare", lambda *args, **kwargs: task)
+    if manifest:
+        path = tmp_path / "results/runtime-environment.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"format": "fbv3-runtime-environment-v1", "complete": True,
+            "toolchain": {"id": "compiler17"}, "runner": {"id": "runtime21"}}))
+    resolved = []
+    def resolve(saved, fallback, **kwargs):
+        resolved.append((saved["id"], fallback))
+        return {"reference": "pinned-" + saved["id"]}
+    monkeypatch.setattr(triage, "resolve_image", resolve)
+    actual = []
+    monkeypatch.setattr(runner, "run", lambda task, **kwargs:
+        actual.append((task.jvm.build_image, task.jvm.image)) or {"status": "completed", "run_dir": "run"})
+    monkeypatch.setattr(report, "render", lambda summary: "completed")
+    assert cli.main(["resume", str(tmp_path), "--backend", "local"]) == 0
+    assert actual == [("pinned-compiler17", "pinned-runtime21") if manifest else
+                      ("selected-compiler17", "selected-runtime21")]
+    assert resolved == ([("compiler17", "selected-compiler17"), ("runtime21", "selected-runtime21")] if manifest else [])
+
+
 def test_resume_rejects_live_runs_unknown_targets_and_nested_output(tmp_path):
     root = tmp_path / "old"
     previous_run(root)
