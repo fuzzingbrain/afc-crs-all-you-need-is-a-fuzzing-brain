@@ -30,6 +30,7 @@ from fbv3.store import Store
 
 log = logging.getLogger(__name__)
 MIN_FINDER_SECONDS = 40
+MAX_CONSECUTIVE_FINDER_FAILURES = 3
 
 
 class _StagesComplete(Exception):
@@ -185,7 +186,7 @@ class Campaign:
             session_root=self.ws.path("sessions"), deadline=deadline or self.deadline, min_runtime=min_runtime)
         if not result.ok:
             raise _SessionFailure(result)
-        if result.status == "max_turns":
+        if result.status == "max_turns" or role == "finder":
             from fbv3.runtime.local_worker import terminal_submission
             expected = terminal_submission(role, "jvm")
             if expected and not (Path(result.session_dir) / "out" / expected[1]).is_file():
@@ -925,7 +926,8 @@ class Campaign:
                 finally:
                     save(state, self.exploration)
             selected = [m for m in methods if m["name"] not in completed][:limit]
-            for method in selected:
+            consecutive_finder_failures = 0
+            for method_index, method in enumerate(selected):
                 if not available(MIN_FINDER_SECONDS):
                     break
                 function = {**method, "analysis_priority": priorities[method["name"]],
@@ -951,10 +953,24 @@ class Campaign:
                 except _SessionFailure as exc:
                     # Tool-accepted hypotheses remain useful even when the final
                     # assessment misses the exploration deadline.
-                    if exc.result.session_dir:
-                        self.collect_finder(Path(exc.result.session_dir) / "out", function, require_assessment=False)
-                    raise
-                submitted = self.collect_finder(out, function)
+                    submitted = (self.collect_finder(Path(exc.result.session_dir) / "out", function,
+                        require_assessment=False) if exc.result.session_dir else [])
+                    consecutive_finder_failures += 1
+                    self.exploration.setdefault("session_failures", []).append({
+                        "function": function["name"], "session_id": exc.result.session_id,
+                        "status": exc.result.status, "reason": str(exc),
+                        "retained_hypotheses": [vid for vid, _ in submitted]})
+                    save(state, self.exploration)
+                    if (exc.result.status not in ("completed", "max_turns", "timeout")
+                            or not available(MIN_FINDER_SECONDS)
+                            or method_index + 1 == len(selected)
+                            or consecutive_finder_failures >= MAX_CONSECUTIVE_FINDER_FAILURES):
+                        raise
+                    self.store.emit("jvm_finder_incomplete", function=function["name"],
+                                    session=exc.result.session_id, reason=str(exc))
+                else:
+                    consecutive_finder_failures = 0
+                    submitted = self.collect_finder(out, function)
                 save(state, self.exploration)
                 for vid, vh in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                     self.verify_hypothesis(vid, vh, function, deadline)
@@ -965,7 +981,9 @@ class Campaign:
                 while available() and self.condition_turn(guidance, deadline):
                     save(state, self.exploration)
             done = {x["function"]["name"] for x in self.exploration["assessments"] if x["status"] == "complete"}
-            self.exploration["status"] = "completed" if all(m["name"] in done for m in methods) else "budget_exhausted"
+            self.exploration["status"] = ("completed" if all(m["name"] in done for m in methods)
+                else "incomplete" if self.exploration.get("session_failures") and available(MIN_FINDER_SECONDS)
+                else "budget_exhausted")
         except _SessionFailure as exc:
             left = deadline - time.monotonic()
             exhausted = not self.pool.stopped.is_set() and (
