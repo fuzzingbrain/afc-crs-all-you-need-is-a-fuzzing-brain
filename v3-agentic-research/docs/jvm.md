@@ -166,6 +166,16 @@ one original Netty witness five times in 1.26 seconds instead of 3.12 seconds,
 with identical complete results. Five different inputs took 3.09 seconds versus
 2.85 seconds. The cache holds one serialized measurement of at most 16 MiB;
 every lookup rechecks the XML hash, class selection, and raw bytecode evidence.
+After measuring reachability, `jvm_probe(..., measure_coverage=false)` runs a
+fresh candidate and retains its execution log and fault without starting another
+coverage analyzer. The [Netty probe control](data/jvm-fast-probe-20261212.json)
+observes the same real exception in 9.50 seconds versus 13.58 seconds with full
+coverage. Ordinary probes still measure coverage by default. Exact-input coverage
+queries and context mutations can reuse an independently checked prior measurement
+from the same unchanged runtime. The
+[Commons Compress control](data/jvm-measurement-reuse-20261212.json) executes the
+original saved script, checks its actual output hash, and avoids another Jazzer
+execution while preserving the previous bytecode-edge observation.
 JVM mutation measurements receive the actual time left after running the script.
 The [Netty mutation-budget control](data/jvm-mutation-budget-20261212.json)
 records five coverage-report failures from a completed run; three had incorrectly

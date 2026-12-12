@@ -183,6 +183,7 @@ def test_real_commons_mutator_reuses_its_original_identical_output(tmp_path, mon
     if not selected:
         pytest.skip("set the retained Commons Compress run with repeated identical mutation output")
     from fbv3.sandbox import docker
+    from fbv3.sandbox.workspace import TOOLS_DIR, CONTAINER_TOOLS
     previous = Path(selected).resolve()
     database = next((previous / "shared/state/jvm-context").glob("*/evidence.sqlite3"))
     runtime = json.loads((database.parent / "manifest.json").read_text())
@@ -210,12 +211,13 @@ def test_real_commons_mutator_reuses_its_original_identical_output(tmp_path, mon
         proc = docker.run_container(["docker", "run", "--rm", "--network", "none",
             *docker.resource_args(512, 1, 128), "--user", docker.uid_gid(), "-e", "PYTHONHASHSEED=0",
             "-w", "/ws", "--entrypoint", argv[0], *docker.bind_mount(workspace, "/ws"),
+            *docker.bind_mount(TOOLS_DIR, CONTAINER_TOOLS, "ro"),
             runtime["image"], *argv[1:]], timeout=timeout)
         return {"exit_code": proc.returncode, "stdout": proc.stdout.decode(), "stderr": proc.stderr.decode()}
     monkeypatch.setattr(guidance, "execute", lambda *args, **kwargs: pytest.fail("identical measured output launched Jazzer again"))
     started = time.monotonic()
     trial = guidance.run_mutation(ledger.ctx, ledger, mutator, original["parent_sha256"], command, 120)
-    assert trial["status"] == "measured" and trial["measurement_reused"] is True and len(calls) == 1
+    assert trial["status"] == "measured" and trial["measurement_reused"] is True and len(calls) == 1, trial
     assert trial["output_sha256"] == original["output_sha256"] and trial["new_features"] == 0
     assert trial.get("target_branch") == original.get("target_branch")
     save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),

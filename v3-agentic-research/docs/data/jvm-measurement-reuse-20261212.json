@@ -1,0 +1,60 @@
+{
+  "format": "fbv3-jvm-measurement-reuse-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "636d840f52a51bdded62ad42e5a740dc1d470ee6",
+  "artifact": {
+    "path": "runs/jvm-controls/commons-measurement-reuse-v2/test_real_commons_mutator_reus0/control.json",
+    "sha256": "41046b8262788a47ab0cfa7ee033791699279444c2d65a10efe3e4899034146f"
+  },
+  "control": {
+    "source": {
+      "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+      "source_dirty": false,
+      "source_repository": "apache/commons-compress",
+      "source_repository_url": "https://github.com/apache/commons-compress.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+      "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+    "mutator_id": "4092b8328110ba4b0008f7fe605b8f53d83294b56c070502cafdec619c7306f9",
+    "original_trial": {
+      "mutator_id": "4092b8328110ba4b0008f7fe605b8f53d83294b56c070502cafdec619c7306f9",
+      "parent_sha256": "ac48e5d826bb907fa7a21c01b1ce31d5afab3aefa533633b34457db53959f069",
+      "new_features": 0,
+      "runner": {
+        "exit_code": 0,
+        "timed_out": false,
+        "stdout": "{\"ok\": true, \"size\": 2048, \"python\": \"3.12.3\", \"hash_randomization\": 0}\n",
+        "stderr": "",
+        "duration_s": 0.27
+      },
+      "output_sha256": "e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad",
+      "witness": "/ws/state/jvm-context/5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191/evidence/e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad/witness.json",
+      "fault": null,
+      "status": "measured"
+    },
+    "continued_trial": {
+      "mutator_id": "4092b8328110ba4b0008f7fe605b8f53d83294b56c070502cafdec619c7306f9",
+      "parent_sha256": "ac48e5d826bb907fa7a21c01b1ce31d5afab3aefa533633b34457db53959f069",
+      "new_features": 0,
+      "runner": {
+        "exit_code": 0,
+        "stdout": "{\"ok\": true, \"size\": 2048, \"python\": \"3.12.3\", \"hash_randomization\": 0}\n",
+        "stderr": ""
+      },
+      "output_sha256": "e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad",
+      "measurement_reused": true,
+      "witness": "/ws/state/jvm-context/5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191/evidence/e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad/witness.json",
+      "fault": null,
+      "status": "measured"
+    },
+    "seconds": 0.7505026910002925
+  },
+  "validation": "1 passed, 8 deselected in 1.06s",
+  "limitation": "The actual retained mutator produced the same previously measured bytes. This avoids a redundant measurement, not a fresh fault-confirmation replay."
+}
