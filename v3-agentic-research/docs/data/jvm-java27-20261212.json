@@ -421,5 +421,84 @@
     "mutable_entry_return": "1 passed in 33.66s",
     "legacy_restore": "1 passed in 33.18s",
     "new_engine_restore": "1 passed in 34.87s"
-  }
+  },
+  "build_systems": [
+    {
+      "project": "apache-ant-1.10.15",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "727ac9d06b685f32b7921839c4c9110e3662f994549e4dd5f695f91ed5a14120",
+        "code_revision": "aa00914edcc25f327973886e9f678d6152cd338e",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "source": {
+        "source_commit": "92fe5ca29625d30b98704806d6379fe9acb001e3",
+        "source_dirty": false,
+        "source_repository": "apache/ant",
+        "source_repository_url": "https://github.com/apache/ant.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "cd6e98b9c2e141d8d9f4c85cca58a119c7eca7f1fec4e4143f416eeb120d9f69",
+        "source_portable_content_sha256": "766410012a10dacf6d8ef7f1b2d6f1101550b6d425a21690b63562d4c42b1220",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "toolchain": {
+        "requested": "sha256:2f22b91c2e6f34337c7f7249e9dffaae691a112cca5480dcfd23d6ba03366fb5",
+        "id": "sha256:2f22b91c2e6f34337c7f7249e9dffaae691a112cca5480dcfd23d6ba03366fb5",
+        "digests": [
+          "fbv3-java-builder@sha256:2f22b91c2e6f34337c7f7249e9dffaae691a112cca5480dcfd23d6ba03366fb5"
+        ],
+        "content_sha256": "082a3d05d66e5f6c5bd9c22f5a7f6fdaebce3240aa6fa3853ae6ff93279650b8",
+        "reference": "fbv3-java-builder@sha256:2f22b91c2e6f34337c7f7249e9dffaae691a112cca5480dcfd23d6ba03366fb5"
+      },
+      "runner": {
+        "requested": "sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a",
+        "id": "sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a",
+        "digests": [
+          "fbv3-jazzer@sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a"
+        ],
+        "content_sha256": "fccb71efecdf25e2ab89b1998f7586c28e7ad4292585e269f2b147445c7813c2",
+        "reference": "fbv3-jazzer@sha256:4a8bf3a50a1c652d70ae95bb5b37636a4f92f1095dff517b3799955e26a7192a"
+      },
+      "status": "completed",
+      "coverage": {
+        "METHOD": {
+          "covered": 17,
+          "total": 10610
+        },
+        "LINE": {
+          "covered": 265,
+          "total": 53724
+        },
+        "BRANCH": {
+          "covered": 179,
+          "total": 24505
+        },
+        "INSTRUCTION": {
+          "covered": 985,
+          "total": 232425
+        }
+      },
+      "archive": {
+        "path": "runs/jvm-controls/jvm-java27-ant-aa00914-real/test_real_ant_build_and_select0/ant.tar.gz",
+        "sha256": "73ff738c1e148aaccee803ed33901d8bf43bf92ad4049dfbfd8b7386b9fc24ef",
+        "verification": {
+          "ok": true,
+          "run_id": "4e74fcb61055486a86358f46662817ae",
+          "files": 47
+        }
+      },
+      "validation": "1 passed in 39.95s"
+    }
+  ]
 }
