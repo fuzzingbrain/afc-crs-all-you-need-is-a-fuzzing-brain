@@ -319,5 +319,55 @@
         "files": 482
       }
     }
+  },
+  "condition_coordinate_control": {
+    "code_revision": "269c170604c26727dbb19d0acd66009318ab5f61",
+    "result": "runs/jvm-controls/okio-condition-coordinates-269c170/test_real_okio_repeated_projec0/result.json",
+    "sha256": "c7a235d6105f7fcc0fef4e4317b04b2d411698504ebdde03669a37e1e77cea53",
+    "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+    "original_context": "2860da9e6aa21c6ea287d5221e93ef9b2ed9359a0d3a4e2ea1beaf2fa121851c",
+    "compiled_edge": {
+      "caller": "okio.ByteString.<clinit>()V",
+      "callee": "okio.ByteString.<init>([B)V",
+      "callsite": "okio/okio/src/jvmMain/kotlin/okio/ByteString.kt:231",
+      "source": "bytecode"
+    },
+    "condition_tasks": [
+      {
+        "id": "6608bb766fd462455f56f727144541bf330c84d6c4a3e9d2ec93d164e3005db0",
+        "state": "complete",
+        "depth": 0,
+        "function": {
+          "end_line": 316,
+          "file": "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt",
+          "line": 312,
+          "name": "okio.internal.-ByteString.decodeHexDigit(C)I"
+        }
+      },
+      {
+        "id": "03d53e081fd33df9afd47fb3b8c99cefbac2f361842d0a32f2556fae6e90c48f",
+        "state": "complete",
+        "depth": 0,
+        "function": {
+          "end_line": 231,
+          "file": "okio/okio/src/jvmMain/kotlin/okio/ByteString.kt",
+          "line": 231,
+          "name": "okio.ByteString.<clinit>()V"
+        }
+      },
+      {
+        "id": "73118018701bd105d1a1997826de25ccc33d21298b30b95d6a0a703765c61b4f",
+        "state": "complete",
+        "depth": 1,
+        "function": {
+          "end_line": 61,
+          "file": "okio/okio/src/jvmMain/kotlin/okio/ByteString.kt",
+          "line": 59,
+          "name": "okio.ByteString.<init>([B)V"
+        }
+      }
+    ],
+    "regression": "1 passed in 40.64s",
+    "limitation": "This replays retained measured inputs and real compiled call candidates. Accepted blocked analyses do not prove infeasibility."
   }
 }
