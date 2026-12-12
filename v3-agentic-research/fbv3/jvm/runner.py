@@ -1135,6 +1135,27 @@ class Campaign:
             result = extra
         return result
 
+    def reclaim_replay_reserve(self, recipe, build, campaign, result, review_new=None):
+        """Spend unused review time on retained inputs, yielding for new groups."""
+        while (result["pending"] and self.deadline is not None and not self.pool.stopped.is_set()
+               and time.monotonic() < self.deadline - 31):
+            known = {row["signature"] for row in self.store.crashes("jvm")}
+            def new_group():
+                return any(row["signature"] not in known for row in self.store.crashes("jvm"))
+            self.store.emit("jvm_replay_unused_review_time", pending=result["pending"])
+            with self.store.working("replay", "Finish deferred JVM input replays", lg="jvm"):
+                extra = self.replay(recipe, build, campaign, deadline=self.deadline - 30,
+                    retry_all=False, stop_when=new_group if review_new else None)
+            extra["attempted"] += result["attempted"]
+            extra["replayed"] += result["replayed"]
+            result = extra
+            # A completed group gets its ordinary review before more inputs
+            # consume the remaining budget. Do not loop on an infrastructure
+            # failure when no new group was registered.
+            if not review_new or not new_group() or not review_new():
+                break
+        return result
+
     def retain_inputs(self):
         """Deliver every saved input, including resource verdicts and unfinished replays."""
         if self.active_campaign is None:
@@ -1442,18 +1463,26 @@ class Campaign:
             self.publish_progress(after, campaign)
             with self.store.working("replay", "Independently replay saved JVM inputs", lg="jvm"):
                 replay_result = self.collect_replays(recipe, build, campaign, reserve)
-            findings = replay_result["records"]
-            if replay_result["pending"]:
-                self.store.emit("jvm_replays_deferred", pending=replay_result["pending"],
-                                replayed=replay_result["replayed"])
             triage_interrupted = False
-            if self.task.triage.enabled and self.store.crashes("jvm"):
+            reviewed = set()
+            def review_findings():
+                nonlocal triage_interrupted
                 stage("triage")
                 from fbv3.triage import TriageStage
                 triager = TriageStage(self.task, self.store, self.pool, run_id=self.run_id,
                     run_dir=self.root, source=self.source, deadline=self.deadline)
-                triager.run(lg)
-                triage_interrupted = triager.interrupted
+                reviewed.update(row["id"] for row in triager.run(lg, skip_ids=reviewed))
+                triage_interrupted |= triager.interrupted
+                return not triage_interrupted
+            if self.task.triage.enabled and self.store.crashes("jvm"):
+                review_findings()
+            if reserve and not triage_interrupted:
+                replay_result = self.reclaim_replay_reserve(recipe, build, campaign, replay_result,
+                    review_findings if self.task.triage.enabled else None)
+            findings = replay_result["records"]
+            if replay_result["pending"]:
+                self.store.emit("jvm_replays_deferred", pending=replay_result["pending"],
+                                replayed=replay_result["replayed"])
             if source_fingerprint(self.source, deadline=self.deadline) != source_hash:
                 raise RuntimeError("frozen upstream source changed during the campaign")
             manifest = json.loads((build / "runtime.json").read_text())

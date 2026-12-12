@@ -2,6 +2,8 @@ import subprocess
 import json
 import os
 import shutil
+import time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -235,3 +237,107 @@ def test_unused_review_reserve_finishes_replays_until_first_stable_crash(monkeyp
     calls.clear()
     runner.collect_replays({}, None, None, 180)
     assert len(calls) == 1
+
+
+def test_completed_triage_returns_unused_time_and_reviews_only_new_groups(monkeypatch):
+    from fbv3.jvm import runner as runner_module
+    monkeypatch.setattr(runner_module.time, "monotonic", lambda: 100)
+    calls, reviews, events = [], [], []
+    crashes = [{"signature": "previous"}]
+    runner = object.__new__(Campaign)
+    runner.deadline = 400
+    runner.pool = SimpleNamespace(stopped=SimpleNamespace(is_set=lambda: False))
+    runner.store = SimpleNamespace(crashes=lambda group: crashes,
+        emit=lambda event, **kw: events.append((event, kw)), working=lambda *args, **kw: nullcontext())
+    def invoke(recipe, build, campaign, **kw):
+        calls.append(kw)
+        assert kw["deadline"] == 370 and kw["retry_all"] is False and not kw["stop_when"]()
+        if len(calls) == 1:
+            crashes.append({"signature": "new"})
+            assert kw["stop_when"]()
+            return {"pending": 1, "attempted": 1, "replayed": 1, "records": ["old", "new"]}
+        return {"pending": 0, "attempted": 1, "replayed": 1, "records": ["old", "new", "last"]}
+    runner.replay = invoke
+    def review():
+        reviews.append(list(crashes))
+        return True
+    result = runner.reclaim_replay_reserve({}, None, None,
+        {"pending": 2, "attempted": 10, "replayed": 9, "records": ["old"]}, review)
+    assert result == {"pending": 0, "attempted": 12, "replayed": 11, "records": ["old", "new", "last"]}
+    assert len(calls) == 2 and len(reviews) == 1 and len(events) == 2
+
+
+def test_unused_triage_time_does_not_spin_on_uncompleted_replays(monkeypatch):
+    from fbv3.jvm import runner as runner_module
+    monkeypatch.setattr(runner_module.time, "monotonic", lambda: 100)
+    calls = []
+    runner = object.__new__(Campaign)
+    runner.deadline = 400
+    runner.pool = SimpleNamespace(stopped=SimpleNamespace(is_set=lambda: False))
+    runner.store = SimpleNamespace(crashes=lambda group: [], emit=lambda *args, **kw: None,
+                                   working=lambda *args, **kw: nullcontext())
+    def invoke(*args, **kwargs):
+        calls.append(kwargs)
+        return {"pending": 1, "attempted": 1, "replayed": 0, "records": []}
+    runner.replay = invoke
+    result = runner.reclaim_replay_reserve({}, None, None,
+        {"pending": 1, "attempted": 1, "replayed": 0, "records": []}, lambda: pytest.fail("no new group"))
+    assert len(calls) == 1 and result["pending"] == 1
+    runner.deadline = 130
+    assert runner.reclaim_replay_reserve({}, None, None, result) is result
+    assert len(calls) == 1
+
+
+@pytest.mark.docker
+def test_real_netty_unused_review_time_finishes_retained_replays(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_REPLAY_RESERVE_RUN")
+    if not selected:
+        pytest.skip("set the completed Netty scan with deferred replay inputs")
+    from fbv3.config import Task
+    from fbv3.jvm.evidence import bundle_manifest
+    from fbv3.jvm.recovery import accepted_campaign
+    previous = Path(selected).resolve()
+    old, runtime, identity = accepted_campaign(previous)
+    prior = json.loads((previous / "results/jvm.json").read_text())["replay_summary"]
+    assert prior["pending"] > 0
+    data = json.loads((previous / "task.json").read_text())
+    data.update(name="retained-replay-reserve-control", output=str(tmp_path), parent_run_id="", parent_run_dir="")
+    subject = Campaign(Task.from_dict(data), tmp_path, runtime["image"], time.monotonic() + 180)
+    campaign = subject.ws.path("fuzz/jvm/1")
+    (campaign / "crashes").mkdir(parents=True)
+    save(tmp_path / "lg/jvm/jvm-runtime.json", runtime)
+    build = previous / "builds/1"
+    assert bundle_manifest(build / "out") == runtime["files"]
+    for sha, path in replay_module.artifacts(old).items():
+        destination = campaign / "crashes" / path.name
+        shutil.copy2(path, destination)
+        assert digest(destination) == sha
+    copied = []
+    for item in replay_module.records(old):
+        for row in item["replays"]:
+            shutil.copy2(old / row["path"], campaign / row["path"])
+            assert digest(campaign / row["path"]) == row["sha256"]
+        source = replay_module.artifacts(campaign)[item["input_sha256"]]
+        copied.append({**item, "input": str(source.relative_to(tmp_path))})
+    save(campaign / "findings.json", copied)
+    actual_execute, calls = subject.execute, []
+    def execute(*args, **kwargs):
+        calls.append(args[4])
+        return actual_execute(*args, **kwargs)
+    subject.execute = execute
+    try:
+        initial = subject.replay(runtime["recipe"], build, campaign,
+                                 deadline=time.monotonic() - 1, retry_all=False)
+        assert not calls and initial["pending"] >= prior["pending"]
+        started = time.monotonic()
+        result = subject.reclaim_replay_reserve(runtime["recipe"], build, campaign, initial,
+            lambda: pytest.fail("a new crash group requires a separate real triage"))
+        assert result["pending"] == 0 and calls
+        assert len(subject.store.crashes("jvm")) == 1
+        save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+            "runtime_sha256": identity, "original_replay_summary": prior,
+            "initial_pending_after_log_revalidation": initial["pending"],
+            "new_executions": len(calls), "seconds": time.monotonic() - started,
+            "result": result, "crash_groups": len(subject.store.crashes("jvm"))})
+    finally:
+        subject.store.close()
