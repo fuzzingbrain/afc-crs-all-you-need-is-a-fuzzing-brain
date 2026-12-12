@@ -1,0 +1,44 @@
+import hashlib
+import json
+from types import SimpleNamespace
+
+from fbv3 import prompts
+from fbv3.triage import _model_evidence
+
+
+def workspace(root):
+    return SimpleNamespace(path=lambda name: root / name,
+        to_container=lambda path: "/ws/" + path.relative_to(root).as_posix())
+
+
+def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path):
+    ws = workspace(tmp_path)
+    original = {"language": "jvm", "input": "/ws/input.bin", "replay_log": "/ws/replay.log",
+        "replay_output": "real complete stack\n" * 5000,
+        "crash": {"crash_class": "java.lang.OutOfMemoryError", "top_frames": [["Parser.read", "Parser.java", 7]],
+                  "source_frames": [["Parser.read", "Parser.java", i] for i in range(40)]},
+        "path_audit": {"principles": {"P1": {"verdict": "pass", "evidence": "source proof " * 1000}}},
+        "stable_replay": {"passed": True, "attempts": [{"matched": True, "output": "complete log " * 1000}] * 3},
+        "security_proxy": {"active_rules": [{"id": "TB-1", "statement": "full binding rule " * 1000}], "inactive_rules": []},
+        "upstream_feedback": [{"id": "feedback-1", "decision": "needs_info", "body": "maintainer statement " * 1000}],
+        "upstream_lookup": {"repository": "o/r", "candidates": [{"url": "https://github.com/o/r/issues/1",
+            "title": "Parser issue", "body": "full discussion " * 10000}]},
+        "upstream_evidence_path": "/ws/upstream.json"}
+    first = _model_evidence(ws, "finding", "triage", original, compact_fields=True)
+    assert len(json.dumps(first)) < 10000
+    assert first["security_proxy"]["active_rule_ids"] == ["TB-1"]
+    assert first["upstream_feedback"][0]["id"] == "feedback-1"
+    assert first["stable_replay"] == {"passed": True, "attempt_count": 3}
+    complete = tmp_path / first["complete_evidence_path"].removeprefix("/ws/")
+    assert json.loads(complete.read_text()) == original
+    assert hashlib.sha256(complete.read_bytes()).hexdigest() == first["complete_evidence_sha256"]
+    for name, item in first["detail_files"].items():
+        raw = (tmp_path / item["path"].removeprefix("/ws/")).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == item["sha256"] and len(raw) == item["bytes"]
+        assert json.loads(raw) == original[name]
+    _, task = prompts.triager(project="p", binary="fuzz", evidence=first, compact_upstream=True)
+    assert '"context_index_only": true' in task and '"context_truncated": true' in task
+    assert "https://github.com/o/r/issues/1" in task and "full discussion" not in task
+    second = _model_evidence(ws, "finding", "triage", {**original, "input": "/ws/new.bin"}, compact_fields=True)
+    assert second["complete_evidence_path"] != first["complete_evidence_path"]
+    assert json.loads(complete.read_text()) == original

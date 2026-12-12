@@ -888,7 +888,7 @@ def triager(*, project: str, binary: str, evidence: dict, compact_upstream: bool
     import json
 
     lookup = evidence.get("upstream_lookup")
-    if isinstance(lookup, dict):
+    if isinstance(lookup, dict) and not lookup.get("context_index_only"):
         evidence = {**evidence, "upstream_lookup": _triager_upstream_context(lookup, evidence.get("crash") or {}, compact_upstream)}
 
     system = """You triage a reproduced crash into a maintainer-ready vulnerability report.

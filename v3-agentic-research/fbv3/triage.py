@@ -38,8 +38,11 @@ def _json(path: Path, value) -> None:
     atomic_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
 
 
-def _model_evidence(ws, finding: str, phase: str, value: dict) -> dict:
+def _model_evidence(ws, finding: str, phase: str, value: dict, *, compact_fields=False) -> dict:
     """Keep the complete evidence readable without repeating long crash logs."""
+    if compact_fields:
+        from fbv3.triage_context import publish
+        return publish(ws, value)
     saved = ws.path("state") / f"{finding}-{phase}-evidence-{uuid.uuid4().hex[:8]}.json"
     _json(saved, value)
     def shorten(item, key=""):
@@ -1291,7 +1294,8 @@ class TriageStage:
             evidence["upstream_evidence_path"] = ws.to_container(upstream_evidence)
             checkpoint()
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary,
-                evidence=_model_evidence(ws, fid, "triage", evidence),
+                evidence=_model_evidence(ws, fid, "triage", evidence,
+                    compact_fields=self.task.agents.roles["triager"].backend == "local"),
                 compact_upstream=self.task.agents.roles["triager"].backend == "local")
             feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, cfg.max_rounds + 1):

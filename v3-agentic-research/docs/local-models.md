@@ -129,6 +129,11 @@ when assessing a small context window; high token throughput alone is insufficie
 Long tool responses are saved in the agent's session directory. The model receives
 an excerpt and a path it can read, so large compiler logs and upstream discussions
 remain available without filling the next request.
+Local crash triagers start from a content-addressed evidence index. It lists the
+original input, fault, audit and replay status, policy/feedback IDs, and every
+upstream candidate URL; separate hashed field files retain the full evidence.
+Later retries preserve earlier indexes. The triager must read the complete
+rules, feedback and relevant upstream material before submitting its verdict.
 When the service explicitly rejects an oversized conversation, FBv3 removes
 complete old tool exchanges and retries within the same deadline. It preserves
 the original task and latest exchange, and never re-executes an earlier tool.
