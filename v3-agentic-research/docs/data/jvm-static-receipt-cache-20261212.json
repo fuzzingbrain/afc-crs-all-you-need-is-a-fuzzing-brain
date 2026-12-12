@@ -1,0 +1,98 @@
+{
+  "format": "fbv3-jvm-static-receipt-cache-acceptance-v1",
+  "classification": "real retained-ledger A/B with independently checked per-input coverage; no new coverage or vulnerability claim",
+  "before_revision": "501b553",
+  "after_revision": "2b2e459",
+  "wheel_sha256": "6e8ea6c2e9810a0829f5e1f06d1b9857dc0bae37294c434c32e03019c9b68af2",
+  "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-branch-priority-ac22312",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "original_database_sha256": "467411db3239b67c54dbd2ab4e7a402121d7024131bafb95e63a05e2ebab3120",
+  "before_wall_s": [
+    43.89700114900006,
+    44.47484959800022
+  ],
+  "after_wall_s": [
+    21.370549577999554,
+    20.750619166999968
+  ],
+  "before_cpu_s": [
+    45.0590228,
+    45.6154094
+  ],
+  "after_cpu_s": [
+    21.9780649,
+    21.4542312
+  ],
+  "median_wall_reduction_fraction": 0.5233644153771523,
+  "unchanged_tables": {
+    "seeds": {
+      "rows": 27,
+      "sha256": "93fd3d533c17e21662401d3c174369fec268dcd89debe48b3259669a0a973435"
+    },
+    "contexts": {
+      "rows": 6,
+      "sha256": "d31f5b5423038ce2a60ad2a2b40f8d776cfa458189db266e8f440c7559974179"
+    },
+    "mutators": {
+      "rows": 4,
+      "sha256": "9e391a2fc39d1d876036297c00ffdc686b4e81fb7d95edaaceaea6a2077f902b"
+    },
+    "trials": {
+      "rows": 28,
+      "sha256": "44b2184c22fd88224ad9927f92ef1f333cb2b1d1cf59668b7bd0afbc05560938"
+    },
+    "features": {
+      "rows": 11176,
+      "sha256": "811546bcd9b259f1446271ab7588b57d41999f8d7f60c623943124c997e65310"
+    },
+    "condition_tasks": {
+      "rows": 5,
+      "sha256": "6fc1400b678363e4e8e48e8a6ffa73b5df437366a17d467973029333526976f2"
+    },
+    "condition_resolutions": {
+      "rows": 3,
+      "sha256": "da07a0543bc866677fbb8067998b1763e4fedc2c8045337462f0de3af9adcba0"
+    },
+    "condition_observations": {
+      "rows": 2,
+      "sha256": "c02f6b60b4c999fef9526b720ca9d40cd3483ee84f57a4f47409cc738d4c8d1d"
+    }
+  },
+  "normalized_static_receipt_sha256": "e09cb4231fce5b4a63a1aa74d64e55889c5163a139ec30cd8f01f26f55b7df5c",
+  "cache_bytes": 2067393,
+  "readonly_control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "database_sha256": "30ee23630d20dfd7a145cb71664ac17a8fe1a89d8a161cd3785669b9d2259330",
+    "inputs": [
+      "603fa42d6d9a227ac92fb50573d793a3af2499f9ffaafaa5ce1bfe31fc7a422e",
+      "1837f0d8df2e4f82cb1338e5cd0318ee2c56e8b2c29b2d8c75b6f16550664e91"
+    ],
+    "coverage_xml": [
+      "601f94c631f62ec0039f8b5639615391b93e63673db191f5810baabe624a5c75",
+      "2a94abe2bc5932f2856779dc3d84d6aebe086473a4f224b1326411b17c789e25"
+    ],
+    "full_decodes": 1,
+    "cache_entries": 1,
+    "cache_bytes": 2067393
+  },
+  "artifacts": {
+    "runs/jvm-controls/netty-ledger-decoding-103e2eb/before-1.json": "be51f6fe9c11978c76ef1579da3666e95776a93b6a67a1dd116038d50dd75178",
+    "runs/jvm-controls/netty-ledger-decoding-103e2eb/before-2.json": "99eee53b24429e55933c6d39d95190f32a91f23589f411577b1699abe8cd055b",
+    "runs/jvm-controls/netty-static-receipt-cache-2b2e459/after-1.json": "faaa7105bdc7db1c8588e90a8c608a28edd75f953faac46ec51affeb658ee09d",
+    "runs/jvm-controls/netty-static-receipt-cache-2b2e459/after-2.json": "e44ff8e4afe801af6299f03c7ced2bba001e11b11173b9745ba051d29128a1b5",
+    "runs/jvm-controls/netty-static-receipt-cache-2b2e459/integration/test_real_netty_inputs_share_o0/control.json": "e718380f8c281ac44ebea9e9f6062c3e4cd07f792de40e1e4a0a4b6bc0cfa9d4"
+  }
+}

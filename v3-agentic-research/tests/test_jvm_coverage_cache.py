@@ -212,3 +212,37 @@ def test_real_jackson_repeated_reads_keep_complete_results_and_recheck_bytecode(
     after = ledger.measured_coverage(copied / "coverage.xml", first["coverage"].get("format", ""))
     assert after["bytecode_branches"]["exec_sha256"] != before["bytecode_branches"]["exec_sha256"]
     assert after["xml_sha256"] == before["xml_sha256"]
+
+
+@pytest.mark.docker
+def test_real_netty_inputs_share_only_the_verified_static_branch_receipt(tmp_path, monkeypatch):
+    selected = os.environ.get("FBV3_TEST_JVM_STATIC_RECEIPT_RUN")
+    if not selected:
+        pytest.skip("set the retained Netty run with different per-input coverage of one runtime")
+    from fbv3.jvm import branch_details, branch_receipt_cache
+    from fbv3.jvm.evidence import digest, save
+    run = Path(selected).resolve()
+    database = next((run / "shared/state/jvm-context").glob("*/evidence.sqlite3"))
+    before = digest(database)
+    manifest = json.loads((database.parent / "manifest.json").read_text())
+    ledger = guidance.Ledger({"ws_root": str(run / "shared"), "jvm": {
+        "runtime_sha256": database.parent.name, "source": str(run / "source"), "recipe": manifest["recipe"]}}).require()
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        originals = [json.loads(row[0]) for row in db.execute("SELECT body FROM seeds ORDER BY rowid LIMIT 2")]
+    assert len(originals) == 2 and originals[0]["coverage"]["xml_sha256"] != originals[1]["coverage"]["xml_sha256"]
+    original, calls = branch_details.retained, []
+    def checked(*args, **kwargs):
+        calls.append(str(args[0]))
+        return original(*args, **kwargs)
+    monkeypatch.setattr(branch_details, "retained", checked)
+    assert [ledger.get("seeds", row["sha256"]) for row in originals] == originals
+    assert len(calls) == 1
+    assert len(ledger._branch_receipt_cache.entries) == 1
+    assert ledger._branch_receipt_cache.bytes <= branch_receipt_cache.MAX_CACHE_BYTES
+    assert digest(database) == before
+    save(tmp_path / "control.json", {"source": json.loads((run / "results/source.json").read_text()),
+        "runtime_sha256": database.parent.name, "database_sha256": before,
+        "inputs": [row["sha256"] for row in originals],
+        "coverage_xml": [row["coverage"]["xml_sha256"] for row in originals],
+        "full_decodes": len(calls), "cache_entries": len(ledger._branch_receipt_cache.entries),
+        "cache_bytes": ledger._branch_receipt_cache.bytes})

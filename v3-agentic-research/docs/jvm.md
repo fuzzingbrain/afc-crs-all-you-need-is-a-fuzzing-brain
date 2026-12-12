@@ -247,6 +247,14 @@ The [real Netty recovery control](data/jvm-measurement-recovery-20261212.json)
 executes the saved script in its pinned container, restores the actual failed
 measurement from later coverage of identical bytes, and validates the resulting
 ledger while retaining the original run unchanged.
+The host decoder can reuse a previously verified static branch inventory when
+the complete raw receipt differs only in valid per-edge coverage bits. The
+source bytes, matched methods and decoder identity must still match, and each
+input retains its own raw-receipt hash, execution hash and covered-edge set.
+The cache retains at most four serialized inventories within 16 MiB.
+The [real Netty ledger control](data/jvm-static-receipt-cache-20261212.json)
+checks all 27 saved inputs and every evidence table unchanged. Two full rebuilds
+fell from 43.90/44.47 seconds to 21.37/20.75 seconds, with a 2.07 MB cache.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
