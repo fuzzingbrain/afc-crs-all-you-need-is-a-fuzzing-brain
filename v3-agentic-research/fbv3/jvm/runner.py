@@ -574,6 +574,59 @@ class Campaign:
         from fbv3.jvm.recovery import publish_campaign
         publish_campaign(self.root, self.active_campaign)
 
+    def finish(self, status, reason, stages, start):
+        """Publish a recoverable result even if a report or evidence copy fails."""
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                      (json.dumps({"stages": stages, "logic_groups": self.groups}),))
+        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
+        packaging_errors = []
+        try:
+            from fbv3.triage import package_pending, reconcile_duplicates
+            self.retain_inputs()
+            if not self.groups and (self.root / "lg/jvm/jvm-runtime.json").is_file():
+                from fbv3.jvm.recovery import recover_progress
+                recovered = recover_progress(self.root, self.store)
+                if recovered:
+                    self.groups.append(recovered)
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
+                          (json.dumps({"stages": stages, "logic_groups": self.groups}),))
+            package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
+            reconcile_duplicates(self.store, self.root)
+        except Exception as exc:
+            packaging_errors.append("crash evidence packaging failed: " + str(exc))
+            log.exception("JVM evidence packaging incomplete")
+        self.store.end_run(status, reason)
+        packaged = []
+        try:
+            packaged = report.package(self.store, self.root)
+        except Exception as exc:
+            packaging_errors.append("crash report packaging failed: " + str(exc))
+            log.exception("JVM crash report packaging incomplete")
+        summary = report.summarize(self.store, status=status, end_reason=reason, stages=stages,
+                                   logic_groups=self.groups, elapsed_s=time.monotonic() - start)
+        summary.update(packaged=packaged, run_dir=str(self.root))
+        def delivery_failed(detail):
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('report_scan_outcome',?)",
+                          (json.dumps({"status": status, "end_reason": reason, "error": ""}),))
+            previous = summary.get("end_reason") or ""
+            summary.update(status="incomplete", end_reason=(previous + "; " if previous else "") + detail,
+                           error=detail)
+            self.store.end_run(summary["status"], summary["end_reason"], detail)
+        if packaging_errors:
+            delivery_failed("report generation failed: " + "; ".join(packaging_errors))
+        report_written = False
+        try:
+            summary["report"] = str(report.write_markdown(self.store, summary, self.root,
+                restore_outcome=not bool(packaging_errors)))
+            report_written = not packaging_errors
+        except Exception as exc:
+            log.exception("JVM report generation incomplete")
+            delivery_failed("report generation failed: " + str(exc))
+        report.write_result(summary, self.root)
+        if report_written:
+            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
+        return summary
+
     def run(self):
         start = time.monotonic()
         stages, reason, status = [], "", "incomplete"
@@ -717,6 +770,11 @@ class Campaign:
                 builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
             self.publish_progress(before, campaign)
             if "directed" not in self.task.stages:
+                self.groups.append({"lg": "jvm", "binary": lg.binary,
+                    "jvm_target_class": recipe["target_class"], "status": "completed", "stage_status": "completed",
+                    "coverage_initial": self.coverage_initial, "coverage_final": self.coverage_current,
+                    "corpus_inputs": sum(p.is_file() for p in (campaign / "corpus").iterdir()),
+                    "crashes": len(self.store.crashes("jvm"))})
                 raise _StagesComplete
             stage("directed")
             remaining = self.timeout(self.task.directed.duration_seconds + self.task.triage.reserve_seconds + 180)
@@ -781,43 +839,18 @@ class Campaign:
             log.exception("JVM campaign incomplete")
         finally:
             storage.close()
-            self.ws.stop()
-            docker.kill_run_containers(self.run_id)
-            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-                          (json.dumps({"stages": stages, "logic_groups": self.groups}),))
-            self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
-            packaging_error = False
             try:
-                from fbv3.triage import package_pending, reconcile_duplicates
-                self.retain_inputs()
-                if not self.groups and (self.root / "lg/jvm/jvm-runtime.json").is_file():
-                    from fbv3.jvm.recovery import recover_progress
-                    recovered = recover_progress(self.root, self.store)
-                    if recovered:
-                        if status == "completed":
-                            recovered.update(status="completed", stage_status="completed")
-                        self.groups.append(recovered)
-                        self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-                                      (json.dumps({"stages": stages, "logic_groups": self.groups}),))
-                package_pending(self.task, self.store, self.root, self.source, logic_groups=self.groups)
-                reconcile_duplicates(self.store, self.root)
-            except Exception as exc:
-                packaging_error = True
-                status = "incomplete"
-                reason = (reason + "; " if reason else "") + "crash evidence packaging failed: " + str(exc)
-                log.exception("JVM evidence packaging incomplete")
-            self.store.end_run(status, reason)
-            summary = report.summarize(self.store, status=status, end_reason=reason, stages=stages,
-                                       logic_groups=self.groups, elapsed_s=time.monotonic() - start)
-            report.package(self.store, self.root)
-            report.write_markdown(self.store, summary, self.root)
-            report.write_result(summary, self.root)
-            if not packaging_error:
-                self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','complete')")
-            progress.close()
-            for sig, previous in handlers.items():
-                signal.signal(sig, previous)
-            self.store.close()
+                try:
+                    self.ws.stop()
+                except Exception as exc:
+                    log.warning("JVM workspace cleanup: %s", exc)
+                docker.kill_run_containers(self.run_id)
+                summary = self.finish(status, reason, stages, start)
+            finally:
+                progress.close()
+                for sig, previous in handlers.items():
+                    signal.signal(sig, previous)
+                self.store.close()
         return summary
 
 

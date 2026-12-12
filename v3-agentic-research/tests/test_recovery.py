@@ -132,6 +132,39 @@ def test_report_write_failure_is_incomplete_until_offline_repair(tmp_path, engin
     assert not report.pending_refresh(root)
 
 
+@pytest.mark.parametrize("scan_status,scan_reason", [("completed", ""), ("incomplete", "JVM exploration budget exhausted")])
+@pytest.mark.parametrize("failed_step", ["html", "crash_package"])
+def test_jvm_report_write_failure_can_be_repaired_offline(tmp_path, engine, monkeypatch, scan_status, scan_reason, failed_step):
+    import time
+    from fbv3 import html_report
+    from fbv3.config import Task
+    from fbv3.jvm.runner import Campaign
+    root = tmp_path / "jvm"
+    campaign = Campaign(Task.from_dict({"name": "delivery", "project": "parser", "language": "jvm", "stages": []}),
+                        root, "unused-image", None)
+    campaign.source.mkdir()
+    target, attribute = (html_report, "write") if failed_step == "html" else (report, "package")
+    original = getattr(target, attribute)
+    def fail(*args, **kwargs):
+        raise OSError("report destination temporarily unavailable")
+    monkeypatch.setattr(target, attribute, fail)
+    try:
+        result = campaign.finish(scan_status, scan_reason, [], time.monotonic())
+    finally:
+        campaign.store.close()
+    assert result["status"] == "incomplete" and "report generation failed" in result["end_reason"]
+    assert report.pending_refresh(root)
+    assert report.load(root)["status"] == "incomplete"
+    assert (root / "result.json").is_file() and (root / "report.md").is_file()
+    monkeypatch.setattr(target, attribute, original)
+    repaired = recovery.recover(root)
+    assert repaired["report_repaired"] and repaired["status"] == scan_status
+    loaded = report.load(root)
+    assert loaded["status"] == scan_status and loaded["end_reason"] == scan_reason
+    assert all((root / name).is_file() for name in ("report.md", "report.html", "summary.html", "results.sarif", "result.json"))
+    assert not report.pending_refresh(root)
+
+
 @pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
 def test_recovery_stops_only_the_recorded_isolated_process(tmp_path, engine):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
