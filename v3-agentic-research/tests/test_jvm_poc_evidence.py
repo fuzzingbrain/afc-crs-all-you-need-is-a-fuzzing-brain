@@ -78,6 +78,38 @@ def test_old_verifier_fault_cannot_cancel_poc_repair_attempts(tmp_path):
         subject.store.close()
 
 
+def test_short_remaining_budget_preserves_pending_jvm_hypothesis(tmp_path, monkeypatch):
+    from fbv3.config import Task
+    from fbv3.jvm import runner
+    from fbv3.store import Store
+    task = Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": []})
+    subject = runner.Campaign.__new__(runner.Campaign)
+    subject.task, subject.pool = task, SimpleNamespace(stopped=Event())
+    subject.jvm_ctx = {"jvm": {"campaign": str(tmp_path / "campaign"), "runtime_sha256": "a" * 64}}
+    subject.store = Store(tmp_path)
+    now, calls = [100.0], []
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now[0])
+    def session(role, prompt, tools, name, **kwargs):
+        calls.append(role)
+        assert kwargs["min_runtime"] == 40 and role == "verifier"
+        out = tmp_path / "verifier/out"
+        out.mkdir(parents=True)
+        save(out / "verdict.json", {"score": .9, "poc_signature": ""})
+        now[0] = 135.0
+        return out
+    subject.session = session
+    try:
+        subject.store.start_run("test", task.to_dict())
+        vid = subject.store.create_vh("jvm", function_name="library.Parser.parse", finder_score=.9)
+        subject.verify_hypothesis(vid, {"finder_score": .9}, {}, 124.0)
+        assert not calls and subject.store.get_vh(vid)["status"] == "pending_verify"
+        subject.verify_hypothesis(vid, {"finder_score": .9}, {}, 159.0)
+        assert calls == ["verifier"] and subject.store.get_vh(vid)["status"] == "pending_poc"
+        assert json.loads((tmp_path / "campaign/hypotheses" / vid / "verification.json").read_text())["verdict"]["score"] == .9
+    finally:
+        subject.store.close()
+
+
 def test_stable_replay_registers_unrelated_crash_without_promoting_hypothesis(tmp_path):
     from fbv3.jvm.replay import replay
     from fbv3.store import Store

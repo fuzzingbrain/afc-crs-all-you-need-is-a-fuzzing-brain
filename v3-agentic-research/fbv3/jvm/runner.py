@@ -31,6 +31,7 @@ from fbv3.store import Store
 log = logging.getLogger(__name__)
 MIN_FINDER_SECONDS = 40
 MIN_CONDITION_SECONDS = 40
+MIN_HYPOTHESIS_SECONDS = 40
 MAX_CONSECUTIVE_FINDER_FAILURES = 3
 
 
@@ -318,7 +319,7 @@ class Campaign:
 
     def verify_hypothesis(self, vid, vh, function, deadline):
         def available():
-            return time.monotonic() < deadline - 15 and not self.pool.stopped.is_set()
+            return time.monotonic() < deadline - MIN_HYPOTHESIS_SECONDS and not self.pool.stopped.is_set()
         if vh["finder_score"] < self.task.directed.verify_threshold:
             self.store.move_vh(vid, "rejected", reason="finder score below the verify threshold")
             return
@@ -330,7 +331,8 @@ class Campaign:
             "do not guess reflective argument types. Use jvm_probe to seek a real failure and measure reachability. Submit_verdict; a Java exception "
             "alone is not proof of security impact. Set poc_signature to the exact signature_short returned by jvm_probe "
             "only if that failure demonstrates this specific hypothesis; leave it empty for unrelated argument errors.\n" + json.dumps(vh),
-            ("exec", "jvm_probe", "inspect_jvm_class", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid}, deadline=deadline)
+            ("exec", "jvm_probe", "inspect_jvm_class", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid},
+            deadline=deadline, min_runtime=MIN_HYPOTHESIS_SECONDS)
         verdict = json.loads((verified / "verdict.json").read_text())
         save(Path(self.jvm_ctx["jvm"]["campaign"]) / "hypotheses" / vid / "verification.json",
              {"format": "fbv3-jvm-hypothesis-verification-v1", "vh_id": vid,
@@ -355,7 +357,8 @@ class Campaign:
                 "with the observed result; preserve a failed reproduction honestly.\n" +
                 json.dumps({"hypothesis": vh, "verdict": verdict, "attempt": attempt + 1}) + feedback,
                 ("exec", "jvm_probe", "inspect_jvm_class", "create_seed", "submit_report"), vid,
-                ctx={"function": function, "vh_id": vid, "jvm_poc_signature": verdict.get("poc_signature", "")}, deadline=deadline)
+                ctx={"function": function, "vh_id": vid, "jvm_poc_signature": verdict.get("poc_signature", "")},
+                deadline=deadline, min_runtime=MIN_HYPOTHESIS_SECONDS)
             probes = Path(self.jvm_ctx["jvm"]["campaign"]) / "probes"
             from fbv3.jvm.poc_evidence import checked_probe
             session_id = json.loads((out.parent / "ctx.json").read_text())["session_id"]
