@@ -115,6 +115,30 @@ def test_incomplete_advisory_queries_cannot_clear_gate(tmp_path, monkeypatch):
     assert not policy.existing_issue_lookup_completed(result)
 
 
+def test_failed_refresh_retains_checked_expired_public_evidence(tmp_path, monkeypatch):
+    run, _ = augment(tmp_path, monkeypatch)
+    original = run()
+    cache = next((tmp_path / "policy/advisory-query-cache").glob("*.json"))
+    saved = json.loads(cache.read_text())
+    saved["fetched_at"] -= 301
+    cache.write_text(json.dumps(saved))
+    def unavailable(*args, **kwargs):
+        raise OSError("GitHub core API rate limit")
+    monkeypatch.setattr(policy, "_fetch_github", unavailable)
+    result = run(refresh=True)
+    assert result["candidates"][0]["url"] == original["candidates"][0]["url"]
+    assert result["candidates"][0]["advisory"] == original["candidates"][0]["advisory"]
+    assert result["advisory_lookup"]["retained_queries"] == [{
+        "selectors": ["org.example:lib@1.2"], "fetched_at": saved["fetched_at"],
+        "response_sha256": saved["sha256"], "refresh_error": "GitHub core API rate limit"}]
+    assert not policy.existing_issue_lookup_completed(result)
+    assert policy.evaluate_existing_issues(result, [])["unresolved"] == [URL]
+    assert not run(cache_seconds=0)["candidates"]
+    saved["result"][0]["description"] = "changed without a matching hash"
+    cache.write_text(json.dumps(saved))
+    assert not run()["candidates"]
+
+
 def test_commit_identity_mismatch_is_retained_as_missing_patch(tmp_path, monkeypatch):
     run, _ = augment(tmp_path, monkeypatch)
     real = policy._fetch_github

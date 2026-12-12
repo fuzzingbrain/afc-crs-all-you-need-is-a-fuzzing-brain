@@ -48,17 +48,26 @@ def _project_reference(reference: str, project_url: str) -> bool:
                 and (target[1] == base[1] or target[1].startswith(base[1] + "/")))
 
 
-def _cached(proxy: Path, category: str, identity, fetch, *, cache_seconds: int, refresh: bool):
+def _read_cached(proxy: Path, category: str, identity, *, max_age: int | None):
     path = proxy.parent / (category + "-cache") / (_digest(identity) + ".json")
+    try:
+        saved = json.loads(path.read_text())
+        age = time.time() - saved["fetched_at"]
+        if age >= 0 and (max_age is None or age < max_age) and _digest(saved["result"]) == saved["sha256"]:
+            return saved
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def _cached(proxy: Path, category: str, identity, fetch, *, cache_seconds: int, refresh: bool):
     if cache_seconds and not refresh:
-        try:
-            saved = json.loads(path.read_text())
-            if 0 <= time.time() - saved["fetched_at"] < cache_seconds and _digest(saved["result"]) == saved["sha256"]:
-                return saved["result"]
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+        saved = _read_cached(proxy, category, identity, max_age=cache_seconds)
+        if saved is not None:
+            return saved["result"]
     result = fetch()
     if cache_seconds:
+        path = proxy.parent / (category + "-cache") / (_digest(identity) + ".json")
         atomic_text(path, json.dumps({"fetched_at": time.time(), "result": result, "sha256": _digest(result)},
                                     ensure_ascii=False) + "\n")
     return result
@@ -168,8 +177,22 @@ def augment(proxy: Path, repository: str, source: Path, lookup: dict, *, limit: 
             context["queries"].append(selectors)
             endpoint = "advisories?" + urllib.parse.urlencode({"type": "reviewed", "ecosystem": "maven",
                 "affects": ",".join(selectors), "per_page": 100})
-            rows = _cached(proxy, "advisory-query", [2, repositories.identity(repository), selectors],
-                lambda: policy._fetch_github(endpoint, deadline), cache_seconds=cache_seconds, refresh=refresh)
+            identity = [2, repositories.identity(repository), selectors]
+            try:
+                rows = _cached(proxy, "advisory-query", identity,
+                    lambda: policy._fetch_github(endpoint, deadline), cache_seconds=cache_seconds, refresh=refresh)
+            except (OSError, ValueError) as exc:
+                saved = _read_cached(proxy, "advisory-query", identity, max_age=None) if cache_seconds else None
+                if saved is None or not isinstance(saved["result"], list):
+                    raise
+                # Previously fetched public evidence remains useful when a
+                # refresh fails. Revalidate its package/repository binding, but
+                # retain the failure so stale data cannot clear the lookup gate.
+                rows = saved["result"]
+                context["errors"].append(str(exc))
+                context.setdefault("retained_queries", []).append({"selectors": selectors,
+                    "fetched_at": saved["fetched_at"], "response_sha256": saved["sha256"],
+                    "refresh_error": str(exc)})
             if not isinstance(rows, list):
                 raise ConfigError("public advisory response is not a list")
             if len(rows) >= 100:
