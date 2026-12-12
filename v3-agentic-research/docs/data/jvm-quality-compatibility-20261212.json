@@ -1,0 +1,31 @@
+{
+  "format": "fbv3-jvm-quality-compatibility-v1",
+  "classification": "read-only validation of a real retained JVM run; not a model-parity qualification",
+  "frozen_revision": "7ddf9b8",
+  "wheel_sha256": "73ccd095f8b5cdb2dd653820925405f89cf6c91ea1c82ae5f61fb8a47c416efa",
+  "artifact": {
+    "path": "runs/jvm-controls/commons-compress-quality-v1/test_real_jvm_quality_recogniz0/control.json",
+    "sha256": "9fbf41b1a3653a1614a2c4f0c16b23d575fac45b18d3353d7412270dc4585ee3"
+  },
+  "control": {
+    "source_run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-commons-compress-qwen-120-v2",
+    "source": {
+      "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+      "source_dirty": false,
+      "source_repository": "apache/commons-compress",
+      "source_repository_url": "https://github.com/apache/commons-compress.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+      "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "previous_source_sha256": "689d5e86daf2c5239879c65ec95bdcc499b2a68bc5ac722bfa89b6d0672ae848",
+    "checked_source_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+    "accepted_harness": true,
+    "jvm_result_sha256": "b0f31358d60c2718ca5198c15ebd1bb280c664cea02334491c5b91e0dc2ef408",
+    "scope": "Actual JVM evidence compatibility only; this is not a model-parity qualification."
+  }
+}

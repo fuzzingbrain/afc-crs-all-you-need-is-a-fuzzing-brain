@@ -23,6 +23,9 @@ recipes, or saved JVM runtimes. JVM evidence is checked against the run's frozen
 `source/` tree, accepted runtime manifest, independent harness review, and the
 original hashed JaCoCo reports. Java uses one runtime for both fuzzing and
 coverage measurement, so a separate native coverage binary is not required.
+The [retained Commons Compress control](data/jvm-quality-compatibility-20261212.json)
+verifies this layout against genuine source, runtime and coverage artifacts;
+it makes no claim about model parity.
 
 After reviewing the results, make a JSON manifest outside the checkout:
 
