@@ -243,6 +243,10 @@ can rerun its original script once, require the identical output hash, and reuse
 that independently checked measurement. The original failed trial and its hash
 remain in the recovery record. A changed output or damaged witness cannot become
 a successful measurement, and recovered coverage receives no new-feature credit.
+The [real Netty recovery control](data/jvm-measurement-recovery-20261212.json)
+executes the saved script in its pinned container, restores the actual failed
+measurement from later coverage of identical bytes, and validates the resulting
+ledger while retaining the original run unchanged.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

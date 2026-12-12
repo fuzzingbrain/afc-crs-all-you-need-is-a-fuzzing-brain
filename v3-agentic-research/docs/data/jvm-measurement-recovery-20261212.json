@@ -1,0 +1,81 @@
+{
+  "format": "fbv3-jvm-measurement-recovery-acceptance-v1",
+  "classification": "real original mutator re-execution against copied retained evidence; no new coverage or vulnerability claim",
+  "frozen_revision": "501b553",
+  "wheel_sha256": "1def8d78e9020e937bd888147589e28383a1685989c3776c3ae68c7750ecedcd",
+  "run": "runs/jvm-netty-http-branch-priority-ac22312",
+  "control": {
+    "path": "runs/jvm-controls/netty-measurement-recovery-501b553/test_real_netty_failed_measure0/control.json",
+    "sha256": "a8c553ba8d12cd7cc30d17fa72965e719efca4b92ce54c3a3a69c1ced79a84a8"
+  },
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "database_sha256": "467411db3239b67c54dbd2ab4e7a402121d7024131bafb95e63a05e2ebab3120",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "mutator_id": "c874773280e0e049bd42499c0a9b771d52387aacbe01b2dc889281458ca174e2",
+  "original_trial": {
+    "mutator_id": "c874773280e0e049bd42499c0a9b771d52387aacbe01b2dc889281458ca174e2",
+    "parent_sha256": "c97060b1b0b5ccf5c720f61775c5cc1575bbeb89fe1fef59b3e2c8dcdd7d13d5",
+    "new_features": 0,
+    "runner": {
+      "exit_code": 0,
+      "timed_out": false,
+      "stdout": "{\"ok\": true, \"size\": 4773, \"python\": \"3.12.3\", \"hash_randomization\": 0}\n",
+      "stderr": "",
+      "duration_s": 0.17
+    },
+    "output_sha256": "972d28bc6e597590d37129317a0c744137500b209a701085d43b97dc60b91f75",
+    "witness": "/ws/fuzz/jvm/1/probes/972d28bc6e597590-e5372bd9/witness.json",
+    "status": "failed",
+    "failure_stage": "measurement",
+    "error": "JVM probe has no intact JaCoCo coverage"
+  },
+  "recovered_trial": {
+    "mutator_id": "c874773280e0e049bd42499c0a9b771d52387aacbe01b2dc889281458ca174e2",
+    "parent_sha256": "c97060b1b0b5ccf5c720f61775c5cc1575bbeb89fe1fef59b3e2c8dcdd7d13d5",
+    "new_features": 0,
+    "measurement_recovery": {
+      "previous_trial": {
+        "mutator_id": "c874773280e0e049bd42499c0a9b771d52387aacbe01b2dc889281458ca174e2",
+        "parent_sha256": "c97060b1b0b5ccf5c720f61775c5cc1575bbeb89fe1fef59b3e2c8dcdd7d13d5",
+        "new_features": 0,
+        "runner": {
+          "exit_code": 0,
+          "timed_out": false,
+          "stdout": "{\"ok\": true, \"size\": 4773, \"python\": \"3.12.3\", \"hash_randomization\": 0}\n",
+          "stderr": "",
+          "duration_s": 0.17
+        },
+        "output_sha256": "972d28bc6e597590d37129317a0c744137500b209a701085d43b97dc60b91f75",
+        "witness": "/ws/fuzz/jvm/1/probes/972d28bc6e597590-e5372bd9/witness.json",
+        "status": "failed",
+        "failure_stage": "measurement",
+        "error": "JVM probe has no intact JaCoCo coverage"
+      },
+      "previous_trial_sha256": "9efa1f054c96114a7cf30f80544790c8d89c124a9f29ac639c7ea238dbd83e30"
+    },
+    "runner": {
+      "exit_code": 0,
+      "stdout": "{\"ok\": true, \"size\": 4773, \"python\": \"3.12.3\", \"hash_randomization\": 0}\n",
+      "stderr": ""
+    },
+    "output_sha256": "972d28bc6e597590d37129317a0c744137500b209a701085d43b97dc60b91f75",
+    "measurement_reused": true,
+    "witness": "/ws/state/jvm-context/b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1/evidence/972d28bc6e597590d37129317a0c744137500b209a701085d43b97dc60b91f75/witness.json",
+    "fault": null,
+    "status": "measured"
+  },
+  "seconds": 39.02476991999902,
+  "original_run_unchanged": true
+}
