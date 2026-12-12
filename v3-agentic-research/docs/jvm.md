@@ -241,6 +241,9 @@ Failed builds retain bounded dependency-class inventories. The integrator can
 use `inspect_jvm_build_class` to resolve exact methods from that build's real
 JARs. [Petclinic and JDK controls](data/jvm-build-symbols-20261212.json) verify
 the retained compiler evidence and portable inspection results.
+The [local Qwen recovery](data/qwen-petclinic-build-recovery-20261212.json)
+builds the genuine Spring/H2 application and finds a pagination error that also
+reproduces through HTTP; its independent security-impact review remains pending.
 With context guidance enabled, `query_call_graph` reads exact compiled method
 descriptors, source lines, lambda handles and virtual-dispatch candidates.
 The graph is bound to the retained runtime; dynamic reachability still requires

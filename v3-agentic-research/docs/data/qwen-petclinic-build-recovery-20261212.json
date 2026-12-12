@@ -1,0 +1,495 @@
+{
+  "format": "fbv3-qwen-petclinic-build-recovery-control-v1",
+  "evaluation": "Single local-Qwen session recovered the original real Spring/H2 source-build failure, discovered a pagination overflow, and retained an incomplete 20-minute result. Independent ordinary HTTP control confirms the application error, not security impact.",
+  "run": "runs/jvm-petclinic-build-recovery-qwen-7f73ca9",
+  "tool": {
+    "version": "0.1.0",
+    "code_sha256": "12c9f2d5bfbdfd2408fd9bcb8a9feb980c756b95753fedf1974a1156499e9b88",
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64"
+  },
+  "source": {
+    "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+    "source_dirty": false,
+    "source_repository": "spring-projects/spring-petclinic",
+    "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+    "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "initial_summary": {
+    "format": "fbv3-status-v1",
+    "run_dir": "/home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9",
+    "run_id": "d3628d215ccd4b7ab6ca206af7769147",
+    "name": "petclinic-build-recovery-qwen-7f73ca9",
+    "elapsed_minutes": 20.0,
+    "stages": [
+      "analysis",
+      "integrate",
+      "harness",
+      "directed",
+      "triage"
+    ],
+    "tool": {
+      "version": "0.1.0",
+      "code_sha256": "12c9f2d5bfbdfd2408fd9bcb8a9feb980c756b95753fedf1974a1156499e9b88",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64"
+    },
+    "operation": {},
+    "sessions": {
+      "total": 12,
+      "agent_minutes": 13.2,
+      "by_status": {
+        "completed": 11,
+        "timeout": 1
+      },
+      "active": [],
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 117,
+          "request_seconds": 423.946,
+          "first_token_requests": 117,
+          "first_token_seconds": 36.871,
+          "measured_output_tokens": 68829,
+          "output_seconds": 423.946,
+          "server_generation_tokens": 68829,
+          "server_generation_seconds": 387.259,
+          "server_prompt_tokens": 190627,
+          "server_prompt_seconds": 32.66,
+          "tool_results_shortened": 5,
+          "tool_result_original_chars": 81001,
+          "tool_result_context_chars": 11544,
+          "end_to_end_tokens_per_second": 162.353,
+          "server_generation_tokens_per_second": 177.734,
+          "server_prompt_tokens_per_second": 5836.798,
+          "mean_first_token_seconds": 0.315
+        }
+      ]
+    },
+    "status": "incomplete",
+    "counts": {
+      "hypotheses": 2,
+      "pocs": 1,
+      "crash_groups": 1,
+      "confirmed": 0,
+      "reportable": 0
+    },
+    "findings": [
+      {
+        "id": "jvm-e31d31d642cf8e3d",
+        "title": "Petclinic GET /owners?page=Integer.MAX_VALUE causes uncaught InvalidDataAccessApiUsageException via pagination offset overflow",
+        "status": "needs_review",
+        "reason": "Production route: anonymous GET /owners?page=2147483647 on the shipped H2-backed Spring Boot app (README.md documents running at localhost:8080). The fuzz harness invoked the same public handler method reflectively on the container-managed bean; an independent HTTP-level reproducer was being built at submission time. Stable replay (3/3 attempts) matched the exact signature org.springframework.dao.InvalidDataAccessApiUsageException|PageableUtils.getOffsetAsInteger@PageableUtils.java:42|ParameterBinder.bindAndPrepare|PartTreeJpaQuery$QueryPreparer.invokeBinding.",
+        "report": "/home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9/results/findings/jvm-e31d31d642cf8e3d/report.md",
+        "reportable": false,
+        "readiness": "needs_review",
+        "impact": {
+          "decision": "needs_review",
+          "types": [],
+          "verified": false,
+          "label": "Needs independent review",
+          "observed_effect": "",
+          "limitations": ""
+        },
+        "blocked_by": [
+          "production_reproduction",
+          "production_review",
+          "security_impact",
+          "security_scope",
+          "confirmed_status"
+        ],
+        "upstream_status": "",
+        "upstream": [],
+        "verification": {
+          "harness": true,
+          "stable": true,
+          "production": false,
+          "review": false,
+          "security": false
+        }
+      }
+    ],
+    "program": {
+      "status": "completed",
+      "language": "jvm",
+      "report": "/home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9/results/program/program.md",
+      "entries": [
+        {
+          "function": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm",
+          "rank": 1,
+          "selected": false,
+          "reason": "Explicitly requested entry. It is the documented GET /owners endpoint, accepts fully untrusted query parameters (page integer and lastName string), and drives database-backed search plus pagination with multiple observable outcomes (redirect, field rejection, Model population), making it a high-value single fuzz target. The package-private controller class and constructor dependency on OwnerRepository make the real Spring context the only genuine way to obtain the target receiver."
+        },
+        {
+          "function": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+          "rank": null,
+          "selected": true,
+          "reason": "Exercise the documented GET /owners entry using the actual Spring application context, initialized local H2 database and real controller/repository beans. Model untrusted request parameters according to the real framework binding contract. Preserve genuine initialization and ordinary application behavior. Use the actual Spring Model and RedirectAttributes implementations from the recorded dependencies."
+        }
+      ]
+    },
+    "targets": [
+      {
+        "name": "jvm",
+        "analysed": 1,
+        "planned": 115,
+        "reused": 0,
+        "functions_covered": 28,
+        "functions_total": 115,
+        "branches_covered": 12,
+        "branches_total": 122,
+        "expanded_functions_measured": null,
+        "expanded_branches_covered": null,
+        "expanded_branches_total": null,
+        "agent_seeds": 0,
+        "corpus_inputs": 123,
+        "context_guidance": {
+          "seeds": 14,
+          "features": 117,
+          "contexts": 1,
+          "mutators": 1,
+          "trials": 5,
+          "call_observations": 0,
+          "available_call_observations": 0,
+          "identity": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+          "attempts": 5,
+          "gains": 0,
+          "mutation_errors": 2,
+          "mutators_paused": 0,
+          "engine_scheduling": "jazzer_corpus",
+          "condition_queue": {
+            "identity": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+            "states": {},
+            "observations": 0,
+            "limits": {
+              "depth": 5,
+              "tasks": 256,
+              "children": 8,
+              "attempts": 3
+            }
+          },
+          "worker_seconds": 149.15,
+          "worker_wall_share": 0.25,
+          "worker_stopped": true,
+          "measurement_errors": 1,
+          "error": "",
+          "evidence": "results/context/jvm"
+        },
+        "exploration": {
+          "status": "budget_exhausted",
+          "assessments": [
+            {
+              "function": {
+                "name": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+                "file": "petclinic/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java",
+                "line": 98,
+                "covered": true,
+                "analysis_priority": {
+                  "category": "selected_api",
+                  "measured_covered": true,
+                  "compiled_path": {
+                    "cost": 0,
+                    "hops": 0
+                  }
+                },
+                "start_line": 98,
+                "end_line": 98
+              },
+              "status": "complete",
+              "evidence": "Confirmed a measured defect. processFindForm (OwnerController.java:98) passes the raw int 'page' request param into findPaginatedForOwnersLastName (line 107). That helper clamps only the lower bound via Math.max(page,1) (line 143) and builds PageRequest.of(validatedPage-1, 5) (line 144). For page=Integer.MAX_VALUE the offset overflows int and Spring Data throws org.springframework.dao.InvalidDataAccessApiUsageException from PageableUtils.getOffsetAsInteger. jvm_probe with input page=2147483647,lastName='a' returned exit_code 77 and that fault (frames processFindForm:107 -> findPaginatedForOwnersLastName:145). The upper-bound guard at line 108 runs only after the query, so it cannot prevent the exception; it escapes the public GET /owners handler (unhandled exception / 500). This is a genuine missing-upper-bound-validation defect, not a documented parse rejection. Rejected as clean (exit_code 0, no fault, no detector): SQL/LIKE injection via lastName (parameterized derived query; SqlInjection detector loaded but not fired for '%_%', quotes, or 4096-byte input); negative/zero page (clamped+redirected). Reflected lastName into redirect is framework URI-encoded, not an XSS sink here. Unresolved: view-layer rendering of the redirect query string was out of scope for this method-scoped harness and was not independently verified.",
+              "citations": [
+                "petclinic/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:98-137",
+                "petclinic/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:107-108",
+                "petclinic/src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java:141-146",
+                "petclinic/src/main/java/org/springframework/samples/petclinic/owner/OwnerRepository.java:45"
+              ],
+              "remaining": ""
+            }
+          ],
+          "hypotheses": [
+            "88ba02d50ed9",
+            "6929b0b2f5c5"
+          ],
+          "queued": 115,
+          "runtime_sha256": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+          "seed_session_completed": true,
+          "context_guidance": {
+            "seeds": 14,
+            "features": 117,
+            "contexts": 1,
+            "mutators": 1,
+            "trials": 5,
+            "call_observations": 0,
+            "available_call_observations": 0,
+            "identity": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+            "attempts": 5,
+            "gains": 0,
+            "mutation_errors": 2,
+            "mutators_paused": 0,
+            "engine_scheduling": "jazzer_corpus",
+            "condition_queue": {
+              "identity": "8b9951565a8eebedb5f1e9977d1015d894eefb93858acc66538c599d02899df3",
+              "states": {},
+              "observations": 0,
+              "limits": {
+                "depth": 5,
+                "tasks": 256,
+                "children": 8,
+                "attempts": 3
+              }
+            },
+            "worker_seconds": 149.15,
+            "worker_wall_share": 0.25,
+            "worker_stopped": true,
+            "measurement_errors": 1,
+            "error": "",
+            "evidence": "results/context/jvm"
+          }
+        }
+      }
+    ],
+    "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted",
+    "remaining_work": {
+      "verification": 0,
+      "poc": 0,
+      "functions": 114,
+      "harnesses": 0,
+      "triage": 1,
+      "raw_inputs": 1
+    },
+    "next_steps": [
+      {
+        "reason": "Replay saved inputs that were not collected",
+        "command": "fbv3 collect-crashes /home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9 --budget 20"
+      },
+      {
+        "reason": "Finish independent verification of saved crash reports",
+        "command": "fbv3 triage /home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9 --budget 20"
+      },
+      {
+        "reason": "Continue unfinished work in a new run",
+        "command": "fbv3 resume /home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9 --budget 20"
+      },
+      {
+        "reason": "Inspect the remaining reportability checks",
+        "command": "fbv3 findings /home/ze/fbv3/v3-agentic-research/runs/jvm-petclinic-build-recovery-qwen-7f73ca9"
+      }
+    ]
+  },
+  "original_archive": {
+    "path": "runs/jvm-controls/petclinic-build-recovery-initial-7f73ca9.tar.gz",
+    "sha256": "7bb0e0539056a52960477f50da19d1117e3a29081058ddb8b8ad7ff3fefea639",
+    "ok": true,
+    "run_id": "d3628d215ccd4b7ab6ca206af7769147",
+    "files": 783
+  },
+  "report_verification": {
+    "ok": true,
+    "findings": [
+      {
+        "finding_id": "jvm-e31d31d642cf8e3d",
+        "ok": true,
+        "checks": {
+          "crash_input": {
+            "ok": true,
+            "error": ""
+          },
+          "source_archive": {
+            "ok": true,
+            "error": ""
+          },
+          "runtime": {
+            "ok": true,
+            "error": ""
+          },
+          "runtime_hash": {
+            "ok": true,
+            "error": ""
+          },
+          "saved_report": {
+            "ok": true,
+            "error": ""
+          }
+        },
+        "warnings": [
+          "No independently reviewed production reproducer was recorded."
+        ],
+        "reportable": false,
+        "blocked_by": [
+          "production_reproduction",
+          "production_review",
+          "security_impact",
+          "security_scope",
+          "confirmed_status"
+        ]
+      }
+    ]
+  },
+  "ordinary_http_control": {
+    "source": {
+      "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+      "source_dirty": false,
+      "source_repository": "spring-projects/spring-petclinic",
+      "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git"
+    },
+    "image": "sha256:c6a91c0cb0e631a91bc89d3394504bb255677c2be3dbc4aa62ec27ebccc19b31",
+    "input_sha256": "24ae0d93f1af72addc019182fae1ab44547a1e84758785745f4358373eab1960",
+    "dependencies": {
+      "lib/HdrHistogram-2.2.2.jar": "22d1d4316c4ec13a68b559e98c8256d69071593731da96136640f864fa14fad8",
+      "lib/HikariCP-7.1.0.jar": "2be45c641b841e81df87292e181f2c203500c5f0e9a1676f135927387f3cf40b",
+      "lib/angus-activation-2.0.3.jar": "a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "lib/antlr4-runtime-4.13.2.jar": "dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7",
+      "lib/aspectjweaver-1.9.27.jar": "d8f63b252500ba50ec201a2e9fd1de74603e46c9537896b9b0b4cf14b22dbfa5",
+      "lib/attoparser-2.0.10.RELEASE.jar": "8e85ebd7cd6a3e894c8745fe30779943c1d0a6214201f9a053238fc82e9893fa",
+      "lib/bootstrap-5.3.9.jar": "525ac502de604751370c6686b03cb9c96d9f090fffed1f04807be73a85b87ae1",
+      "lib/byte-buddy-1.18.17.jar": "bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276",
+      "lib/cache-api-1.1.1.jar": "9f34e007edfa82a7b2a2e1b969477dcf5099ce7f4f926fb54ce7e27c4a0cd54b",
+      "lib/caffeine-3.3.1.jar": "1f916d052a3f8c0c10951f343f043f176ff2d3c2f9e380e15f0be673c5e67c48",
+      "lib/checker-qual-3.55.1.jar": "857658c8bdcbff794949a8d9922f88d63ee3751c203c7cd7d21ea97f9e745288",
+      "lib/classmate-1.8.0.jar": "87356fc32fbb01f8cffd826281abe4f0677d9643c7e2912de11b11789a43aa62",
+      "lib/commons-logging-1.4.0.jar": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc",
+      "lib/error_prone_annotations-2.50.0.jar": "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a",
+      "lib/font-awesome-4.7.0.jar": "d786751120afe993113902d3eaccb4f596cfd5c98583a2abd76f6a57a8af865a",
+      "lib/h2-2.5.252.jar": "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20",
+      "lib/hibernate-core-7.4.15.Final.jar": "96a19d4eda45753a0018593c9aa370498de0d03a88eb66cc713490da4fced9e0",
+      "lib/hibernate-models-1.1.2.jar": "d683d70e2592b23c5f2fbc3510d2e087aa61f2ac399a9090b941a1a42d3f3a98",
+      "lib/hibernate-validator-9.1.6.Final.jar": "cfd28c001c726db7a4ff68c25c8cfe4cf85af067cb068fca539c33d492339ff6",
+      "lib/istack-commons-runtime-4.1.2.jar": "7fd6792361f4dd00f8c56af4a20cecc0066deea4a8f3dec38348af23fc2296ee",
+      "lib/jackson-annotations-2.21.jar": "53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b",
+      "lib/jackson-core-3.1.8.jar": "762caa009970e8c35527fcc2cfbde50afed0d6a195ee4a7fac22d80fea72c471",
+      "lib/jackson-databind-3.1.8.jar": "2e7583c96f3eaf11591a727c75278b25a0f1227d29a7c5e8306f252f441bfb58",
+      "lib/jakarta.activation-api-2.1.4.jar": "c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "lib/jakarta.annotation-api-3.0.0.jar": "b01f55552284cfb149411e64eabca75e942d26d2e1786b32914250e4330afaa2",
+      "lib/jakarta.inject-api-2.0.1.jar": "f7dc98062fccf14126abb751b64fab12c312566e8cbdc8483598bffcea93af7c",
+      "lib/jakarta.persistence-api-3.2.0.jar": "be8a26b0e75c84c1b7600f759256fbc68d60333d89ec0ce3f784fc3ffa09aa8c",
+      "lib/jakarta.transaction-api-2.0.1.jar": "50c0a7c760c13ae6c042acf182b28f0047413db95b4636fb8879bcffab5ba875",
+      "lib/jakarta.validation-api-3.1.1.jar": "63ce00156388c365f3ac1be71fcfaf114682fc0c452020b5df6e7ec236e142ab",
+      "lib/jakarta.xml.bind-api-4.0.5.jar": "5e489b6c874c4119e003ff1403db523ee3a8959ec499f3de29e77245efccf216",
+      "lib/jaxb-core-4.0.9.jar": "6b014df25d22c8446cc2df0a378c5b2137747f197a731d99eb24c756b26f7e8d",
+      "lib/jaxb-runtime-4.0.9.jar": "93e09b7316b6af68d6e2083e4c297daf28e8957f45d725077af812c0b12c39ab",
+      "lib/jboss-logging-3.6.3.Final.jar": "7c12ee575508f81e22b1db9334b969d0ec54ef0fd1dcba24eeab1a44235fc366",
+      "lib/jspecify-1.0.1.jar": "070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66",
+      "lib/jul-to-slf4j-2.0.20.jar": "062249d0677a0e08039120a2292a8db064c69d04282bf562af2e54c53ff06976",
+      "lib/log4j-api-2.26.1.jar": "f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822",
+      "lib/log4j-to-slf4j-2.26.1.jar": "6b10bc838a3c773b3fd02979c7ef4e7a443371fa89bda4415d89099bbee224df",
+      "lib/logback-classic-1.6.6.jar": "5230217ccba7a9d31dda1dd878e5606037a7972282c7d3f8eac1efa80e9463d9",
+      "lib/logback-core-1.6.6.jar": "5458415d5d58a97ab670632f9b2bdac2d6f7e0e11455b45dd4e64e90d12670ab",
+      "lib/micrometer-commons-1.18.0.jar": "5cdeac0b935d3d669f5f10c7e5eca4150dc20c4f31681efb9052d2a384b2f8b0",
+      "lib/micrometer-core-1.18.0.jar": "5683cfb4ac9627165805b8dd9f327688a22fd0529f1af5db222954de2c953c86",
+      "lib/micrometer-jakarta9-1.18.0.jar": "0c217927ec74d1d9f3b32ede7005d4c174a9f04c01d2a51aca616db45cb3a25f",
+      "lib/micrometer-observation-1.18.0.jar": "b79fc1c35c67623ec4c40c5a6b50409c2c8085bc8d3b82267be09b96b9ccec77",
+      "lib/mysql-connector-j-26.10.0.jar": "cef70caf532833c9ab8f41f74773ce22c08bf503fad215c9c2ee1e9db87e759e",
+      "lib/postgresql-42.7.14.jar": "73914527305a40cce504b0d3d90b23caf565136912d607ae8ae7c5895512332c",
+      "lib/slf4j-api-2.0.20.jar": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+      "lib/snakeyaml-2.7.jar": "2e194eba45a67dee19a4e272f4a04b18de8054e9f598b094382f6dae0b0e4b5e",
+      "lib/spring-aop-7.1.0.jar": "30832db7b40fe67a264b8a07734c731826d39c5cf7f3094371031ef2cd57932d",
+      "lib/spring-aspects-7.1.0.jar": "09b0a2c3d053231a25b2f2f9580ecb4782b1ce56d3e9be0aea17ba78688bf623",
+      "lib/spring-beans-7.1.0.jar": "1bca5ec9840bd3d1d3b528170161c2eb263cb2614fdf07be433a023d826d4e8a",
+      "lib/spring-boot-4.2.0.jar": "8c74737b2d6cc9fd3f7c8d0f7677fdef8e7b18ba484de571f867720e09f30661",
+      "lib/spring-boot-actuator-4.2.0.jar": "a9eeb9ebcf029ced657842f065e785b8c01b733c84b0a4dfa918788581b3de7f",
+      "lib/spring-boot-actuator-autoconfigure-4.2.0.jar": "4fde0484540303a57cdd7219b1d5472297e37a04475b2dc91f8dc66e3ca34efa",
+      "lib/spring-boot-autoconfigure-4.2.0.jar": "08457337540344ea3878ed3d20d9a576f8392b4850b3147ca42e13d10f59d488",
+      "lib/spring-boot-cache-4.2.0.jar": "d644a275175f34820b5e6891ae1d7ddf5d278783bed450a818b27de6c8475733",
+      "lib/spring-boot-data-commons-4.2.0.jar": "8ddaab24bf7c099238bb8aa23d77fdd4fc7c4b8e48e066422ed0ba38760b0801",
+      "lib/spring-boot-data-jpa-4.2.0.jar": "91b1c5f6b06282296a8690d4ba141013d0dfda7983496179fe960e2eda40d31f",
+      "lib/spring-boot-devtools-4.2.0.jar": "6c6e7845af70d69d5cf0b54d7e398ef72136cab5381e4f0398fc6e219cf1b981",
+      "lib/spring-boot-health-4.2.0.jar": "17987b271ec037f47e71c6e53da706668d3917bae49658d65434bd00f571022a",
+      "lib/spring-boot-hibernate-4.2.0.jar": "a22aaa843d467b7f8567c11c22b806b1fae52400d4ab4598cf423fceaebdb84a",
+      "lib/spring-boot-http-converter-4.2.0.jar": "f2bdcbeb09bd53321e9d334c8d599af8f0bdfb65caa85b51c1480398d119123f",
+      "lib/spring-boot-jackson-4.2.0.jar": "5a4a0b02353f299e92b100779b9ae40faa4b1a7a1b8ee7a6d0831536b72d4b5b",
+      "lib/spring-boot-jdbc-4.2.0.jar": "9d73a58cffbed2507cbbba2d8fdd92cbdbe22a6a790375d4610f201d1cc1ea8a",
+      "lib/spring-boot-jpa-4.2.0.jar": "004addf095ce7853cd2ccb969206692b462b31764a288bf0ec3d632dceb09986",
+      "lib/spring-boot-micrometer-metrics-4.2.0.jar": "9056301b649b4a6e8d54437c7fb275ef2dadeedd5cb71f97668246583ed8ec50",
+      "lib/spring-boot-micrometer-observation-4.2.0.jar": "62b4ed9fbb69fa7cbaec27d7226861066f7e413b1d6237f722134ca69e35b06f",
+      "lib/spring-boot-persistence-4.2.0.jar": "6c4d44cd77181f9126250f0b497aea09f1a5eead90c84c579bb2cc31682ced0c",
+      "lib/spring-boot-servlet-4.2.0.jar": "2a9bda03dcc1e6ba278b0481a7c68cf51db4db2923339c00504cfa85892ff921",
+      "lib/spring-boot-sql-4.2.0.jar": "45ae99889c793f90858a01b2a7cc1309fa9f4e3148fa77f3c305cdf4aa7800be",
+      "lib/spring-boot-starter-4.2.0.jar": "12d4d94b182555a6efe91bf69f1e5d8d1c94ea36e224e0a4c7339a987c3d0549",
+      "lib/spring-boot-starter-actuator-4.2.0.jar": "59eb96eac28b5a012f8cb9170b3e3e4ea6ceeba2468cbea192ede8917580955e",
+      "lib/spring-boot-starter-cache-4.2.0.jar": "70d38de85f5ddb289785185750ddce79e429d44ea0ca2deb1f06c17eb70db0d7",
+      "lib/spring-boot-starter-data-jpa-4.2.0.jar": "acc6853e1b6776951ae72c46e195ade4bf87e47902fd671200bd4fae5d7fbc82",
+      "lib/spring-boot-starter-jackson-4.2.0.jar": "78faa8d3f7bbc9ea7188afaa7b5a9dded210f73f7a4ff3bdf3c286a25a6c52b2",
+      "lib/spring-boot-starter-jdbc-4.2.0.jar": "a18c5c500064fa374cbd8df8bcb4555d6aa6432bb25873272e55eaefcf96ce5b",
+      "lib/spring-boot-starter-logging-4.2.0.jar": "c0202b51c553043be6c0b9398ad4ece630180fec7b14bdff836a50e3b8c60779",
+      "lib/spring-boot-starter-micrometer-metrics-4.2.0.jar": "14e0d66735dbfc695f495b6f3060e2a6359d09dcfc7a6fbdea671b1deb4b49d0",
+      "lib/spring-boot-starter-thymeleaf-4.2.0.jar": "2a31f541a2931588cd82e4543cacc536decb4c381ee8e49705b2356dcdfc10b6",
+      "lib/spring-boot-starter-tomcat-4.2.0.jar": "26a39b43ece94508f67cf2551fa588f142e52a636698b5e22ed2dcb3a3f33153",
+      "lib/spring-boot-starter-tomcat-runtime-4.2.0.jar": "d90fa8b91ddb0a88845383daf4bd3597c5be1c82fca10e4cb8633444baf5bd4f",
+      "lib/spring-boot-starter-validation-4.2.0.jar": "3b8b9d5e19a62e59e9f852fc4a300d5acded7f67e9ba67dd159c27eab53d6d6c",
+      "lib/spring-boot-starter-webmvc-4.2.0.jar": "0f67d533d1475c6e190eb342aec918eded8543620fe799ff608bbb34fbd7b0f3",
+      "lib/spring-boot-thymeleaf-4.2.0.jar": "12751f41ecaa736cb0ee474e2b0566f37600a572c5a8253004914ac88e90663f",
+      "lib/spring-boot-tomcat-4.2.0.jar": "ed43f79debac1dab730c1a7488d3ef65adf251a2f98fc8c78494222d1966eb1b",
+      "lib/spring-boot-transaction-4.2.0.jar": "090ae4fa524edef287fece42cfe3bd79dadbbe61c5d6c96692f0c7fe89e208d1",
+      "lib/spring-boot-validation-4.2.0.jar": "21906e9ec2a6dd2178beeaefc0443122612b808bd2291d5298830c51c7e68bd4",
+      "lib/spring-boot-web-server-4.2.0.jar": "38f2cfe620bc71a7bccc830427cb49d1e668503702f84c7aa29a3bc21bf3b1bf",
+      "lib/spring-boot-webmvc-4.2.0.jar": "77b45cde534b64eac289f5b6916ea9a840d2ca1872d22cd41ea683eabab39fce",
+      "lib/spring-context-7.1.0.jar": "f55ed294901b43de40a74742dd3c900241540bbcd729c561c3679f76735ddc33",
+      "lib/spring-context-support-7.1.0.jar": "e43a8d9c978adecb48be00f4ef334208cd852671fc5629eb46a3ce582d34ebb8",
+      "lib/spring-core-7.1.0.jar": "f4781a7ef0eba4aa520a35d877bef72db7aa64cc7c9fe692d3bb4d1898aa778a",
+      "lib/spring-data-commons-4.2.0.jar": "18e269370542d133f084269d4f28f9395703e02f4fcc19276418172982d3ce19",
+      "lib/spring-data-jpa-4.2.0.jar": "4ba12dc4beda526115fd1202d3706748dc837fc8c58863eedaf48767f3c58457",
+      "lib/spring-expression-7.1.0.jar": "8f17a06baf7087911469dbcccc723ba4744cf4e5a0af0dc55af5dcb713a9d20e",
+      "lib/spring-jdbc-7.1.0.jar": "9d2929524c910394e4a1f66c16dd447f9a601eba2a534e5d0b94314e5568305d",
+      "lib/spring-orm-7.1.0.jar": "384674afd01296ec0f113cbac8e5866eda6e545417de2a9ca8403ae65efa2c67",
+      "lib/spring-tx-7.1.0.jar": "3a0ad69661225aa20f0d824b23da86a281e6ae42d26ff79c304db3c4c211cf13",
+      "lib/spring-web-7.1.0.jar": "ef4359e641b60aeeb5d3d2cdb0de7d0bad1f37a5f2e47c51b908539475d5f833",
+      "lib/spring-webmvc-7.1.0.jar": "0bff1971b95adae9a26d8f292a717912a4f9a3e0b077349f9aae7b23449255ee",
+      "lib/thymeleaf-3.1.7.RELEASE.jar": "3b10820d4b81f227c26a77426b376197fe2d2572dbae8007a7c48227a3cb5c02",
+      "lib/thymeleaf-spring6-3.1.7.RELEASE.jar": "97e5a6608549755ace566ced0e7ad8995f3753e7fc54da6d8e004af4e1b4a0fb",
+      "lib/tomcat-embed-core-11.0.27.jar": "b71785ff101c0df501064b3e3b8c4a02e4f9cc3047a7fa686c41fc4edc2f0cb4",
+      "lib/tomcat-embed-el-11.0.27.jar": "206d6c6b1b6ce67b1c9af9ed0f6f43b4dbbc26164dd47bb49b9aad1583191f33",
+      "lib/tomcat-embed-websocket-11.0.27.jar": "cbcd7ed6d7428fa71af6572d541a3ef74ceff42dfc523273950fe586062dc60f",
+      "lib/txw2-4.0.9.jar": "d6343e5945d87266ca4e8974a0a2a876e1bd147a00fb65ed3f2e1a3a00f3a82a",
+      "lib/unbescape-1.1.8.RELEASE.jar": "b02195dca9c3b83dcc74234f25ed7eedceacf8f75904f984bc54fc4bb0e926d0",
+      "lib/webjars-locator-lite-1.1.5.jar": "bc1f179e84dec24525110527a6afaed7e2c1546cb18d5f7966cba9fc3e62f4cf"
+    },
+    "ordinary_http_positive": {
+      "matched": true,
+      "phase": "run",
+      "incomplete_reason": "",
+      "exit_code": 1,
+      "crash_class": "org.springframework.dao.InvalidDataAccessApiUsageException",
+      "signature": "org.springframework.dao.InvalidDataAccessApiUsageException|org.springframework.data.jpa.support.PageableUtils.getOffsetAsInteger@PageableUtils.java:42|org.springframework.data.jpa.repository.query.ParameterBinder.bindAndPrepare@ParameterBinder.java|org.springframework.data.jpa.repository.query.PartTreeJpaQuery$QueryPreparer.invokeBinding@PartTreeJpaQuery.java",
+      "top_frames": [
+        [
+          "org.springframework.data.jpa.support.PageableUtils.getOffsetAsInteger",
+          "PageableUtils.java",
+          42
+        ],
+        [
+          "org.springframework.data.jpa.repository.query.ParameterBinder.bindAndPrepare",
+          "ParameterBinder.java",
+          109
+        ],
+        [
+          "org.springframework.data.jpa.repository.query.PartTreeJpaQuery$QueryPreparer.invokeBinding",
+          "PartTreeJpaQuery.java",
+          373
+        ]
+      ],
+      "output_tail": ".1.0.jar:7.1.0]\n\tat org.springframework.web.servlet.FrameworkServlet.doGet(FrameworkServlet.java:890) ~[spring-webmvc-7.1.0.jar:7.1.0]\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:622) ~[tomcat-embed-core-11.0.27.jar:6.1]\n\tat org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:872) ~[spring-webmvc-7.1.0.jar:7.1.0]\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:710) ~[tomcat-embed-core-11.0.27.jar:6.1]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:132) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.websocket.server.WsFilter.doFilter(WsFilter.java:59) ~[tomcat-embed-websocket-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.springframework.web.servlet.resource.ResourceUrlEncodingFilter.doFilter(ResourceUrlEncodingFilter.java:66) ~[spring-webmvc-7.1.0.jar:7.1.0]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:113) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:199) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat App.lambda$main$0(App.java:21) ~[classes/:na]\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:111) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:164) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:77) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:540) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:115) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:86) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:71) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:347) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:411) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:71) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:1308) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:2202) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:74) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:947) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:481) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:74) ~[tomcat-embed-core-11.0.27.jar:11.0.27]\n\tat java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]\n\nHTTP_STATUS=500\n2026-12-12T12:35:44.871Z  INFO 1 --- [           main] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete\n2026-12-12T12:35:44.873Z  INFO 1 --- [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete\n2026-12-12T12:35:44.876Z  INFO 1 --- [           main] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'\n2026-12-12T12:35:44.881Z  WARN 1 --- [           main] o.s.b.f.support.DisposableBeanAdapter    : Invocation of destroy method failed on bean with name 'inMemoryDatabaseShutdownExecutor': org.h2.jdbc.JdbcSQLNonTransientConnectionException: Database is already closed (to disable automatic closing at VM shutdown, add \";DB_CLOSE_ON_EXIT=FALSE\" to the db URL) [90121-252]\n2026-12-12T12:35:44.881Z  INFO 1 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...\n2026-12-12T12:35:44.883Z  INFO 1 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.\n",
+      "directory": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/petclinic-http-production-v4/test_real_petclinic_pagination0/positive"
+    },
+    "ordinary_http_negative": {
+      "exit_code": 0,
+      "status": 200,
+      "log_sha256": "3984b7bed9369cf42bbb1bb53474a0bb5dd97bc23c3e4e6f6c4cbeeff4ceb2ed"
+    }
+  },
+  "ordinary_http_test": {
+    "code_commit": "a989551",
+    "log": "runs/jvm-controls/petclinic-http-production-v4.log",
+    "result": "1 passed in 11.93s",
+    "method": "Rebuild unchanged source and resources with verified original JARs, launch the real servlet application, issue loopback HTTP requests, and passively retain and rethrow the actual framework exception. Positive status500 and same fault; ordinary page1 status200."
+  },
+  "independent_security_review": "pending"
+}
