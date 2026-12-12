@@ -1,0 +1,87 @@
+{
+  "evaluation": "Offline scheduling replay over prefixes of actual accepted Qwen evidence; no new fuzzer execution or claimed coverage gain.",
+  "run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-json-sanitizer-bytecode-qwen-443beef",
+  "observations": [
+    {
+      "trial_prefix": 2,
+      "retained_seed_prefix": 13,
+      "previous_parent": "fca393440997b67d51990679686ab95de99acf709d4d0b4567c78ac4a84b94e5",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 3,
+      "retained_seed_prefix": 14,
+      "previous_parent": "5aa3e9a86d98f0c45fbee1a2b0f76e6639401ff7a842da33ce292fb96e3545f8",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 4,
+      "retained_seed_prefix": 16,
+      "previous_parent": "2881e00e6d9979fe28bb2c238dda6f6f42a53b56a29d3ed1e52c6359fd3de2fc",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 5,
+      "retained_seed_prefix": 17,
+      "previous_parent": "61d5378b9a8b19ee542d245fde351c367be6d7bceaacce8b3d6816e80343044a",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 6,
+      "retained_seed_prefix": 23,
+      "previous_parent": "29fad55ed864a5175588b65e0fc3333a1567ec4031d6175607f0053e53ec43ff",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 7,
+      "retained_seed_prefix": 24,
+      "previous_parent": "d9eb05898856d902eb17542dc1237d62346ed04b7d8fc59a095c839593810a4f",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 8,
+      "retained_seed_prefix": 25,
+      "previous_parent": "190f62e8aa00eb5ab9876acbac414100bd0594e871bcdf59ba899bc453473676",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    },
+    {
+      "trial_prefix": 9,
+      "retained_seed_prefix": 26,
+      "previous_parent": "c070a2be398eefc77ad4449c0734aaf70af5421925d6bb74552123ddbfa570a0",
+      "previous_parent_stagnant": true,
+      "selected_parent": "20daeb77f1bc3f6b72e3fef51950ec16aba589517ba888ae4242c21e11979bd2",
+      "selected_parent_stagnant": false
+    }
+  ],
+  "scheduling": {
+    "48dbe984bb23e0a701ca17543a8c7ace86c11fb2ab397e33f01f238f2f1f5104": {
+      "status": "active",
+      "reason": "",
+      "trials": 9,
+      "gains": 1,
+      "failures": 0,
+      "consecutive_unproductive": 8
+    }
+  },
+  "format": "fbv3-jvm-mutation-scheduling-control-v1",
+  "validation": "52 passed in 5.14s",
+  "evidence_archive": {
+    "path": "runs/acceptance-evidence/qwen-jvm-bytecode-baseline-443beef.tar.gz",
+    "sha256": "f18b9783b4d54bdc979ef947b19de1e938591d568660199b6bfbb1b8d2d9e8db",
+    "bytes": 1955656
+  }
+}

@@ -347,6 +347,34 @@ def test_jvm_mutation_selection_uses_new_reachable_parents_and_repairs():
     assert mutation_pair(ledger) is None
 
 
+def test_jvm_mutation_selection_stops_unproductive_chains_and_preserves_failed_replacements():
+    from fbv3.jvm.worker import mutation_pair
+    from fbv3.jvm.mutation_policy import states
+    def seed(name, *, covered=False):
+        return {"sha256": name, "coverage": {"lines": {"Parser.java": [{"line": 7, "instructions_covered": 1}]},
+                "bytecode_branches": {"covered_ids": ["edge"] if covered else []}}}
+    class Ledger:
+        rows = {"seeds": [seed("original"), seed("independent"), seed("gain"), seed("stagnant"), seed("already", covered=True)],
+            "contexts": [{"id": "context", "seed_sha256": "original", "location": {"file": "Parser.java", "line": 7},
+                          "branch_goal": {"kind": "jvm_bytecode", "edge_id": "edge"}}],
+            "mutators": [{"id": "script", "context_id": "context"}],
+            "trials": [{"mutator_id": "script", "parent_sha256": "original", "output_sha256": "gain", "status": "measured", "new_features": 4},
+                       {"mutator_id": "script", "parent_sha256": "gain", "output_sha256": "stagnant", "status": "measured", "new_features": 0}]}
+        def records(self, kind, *, limit=0): return list(self.rows[kind])
+        def get(self, kind, identifier): return next(row for row in self.rows[kind] if row["id"] == identifier)
+    ledger = Ledger()
+    assert mutation_pair(ledger) == (ledger.rows["mutators"][0], "independent")
+    repair = {"id": "repair", "context_id": "context", "replaces_mutator_id": "script"}
+    ledger.rows["mutators"].append(repair)
+    ledger.rows["trials"].extend({"mutator_id": "repair", "parent_sha256": str(i), "status": "failed"} for i in range(3))
+    assert mutation_pair(ledger) == (ledger.rows["mutators"][0], "independent")
+    ledger.rows["trials"].extend({"mutator_id": "script", "parent_sha256": str(i), "status": "measured", "new_features": 0}
+                                for i in range(15))
+    assert states(ledger.rows["mutators"], ledger.rows["trials"])["script"]["consecutive_unproductive"] == 16
+    assert mutation_pair(ledger) is None
+    assert "sixteen" in states(ledger.rows["mutators"], ledger.rows["trials"])["script"]["reason"]
+
+
 def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
     from types import SimpleNamespace
     from fbv3.jvm import worker

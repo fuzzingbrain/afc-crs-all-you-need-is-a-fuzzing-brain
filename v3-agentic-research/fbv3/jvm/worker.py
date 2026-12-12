@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fbv3.jvm.evidence import MAX_INPUT, read_input
 from fbv3.jvm.guidance import hit, run_mutation
+from fbv3.jvm.mutation_policy import gained, states
 from fbv3.jvm.probe import execute
 
 log = logging.getLogger(__name__)
@@ -23,15 +24,20 @@ def mutation_pair(ledger):
     seeds = ledger.records("seeds", limit=128)
     recent = {s["sha256"] for s in seeds}
     mutators = ledger.records("mutators")
-    replaced = {m.get("replaces_mutator_id") for m in mutators}
-    mutators = [m for m in mutators if m["id"] not in replaced and
-        sum(t["mutator_id"] == m["id"] and t.get("status") == "failed" for t in records) < 3 and
-        (sum(t["mutator_id"] == m["id"] for t in records) < 32 or
-         any(t["mutator_id"] == m["id"] and t.get("new_features", 0) > 0 for t in records))]
-    mutators.sort(key=lambda m: sum(mid == m["id"] for mid, _ in trials))
+    scheduling = states(mutators, records)
+    mutators = [m for m in mutators if scheduling[m["id"]]["status"] != "paused"]
+    mutators.sort(key=lambda m: scheduling[m["id"]]["trials"])
     for mutator in mutators:
         context = ledger.get("contexts", mutator["context_id"])
         candidates = seeds if context["seed_sha256"] in recent else [ledger.get("seeds", context["seed_sha256"]), *seeds]
+        # Reapplying a script to its own no-progress output can create an
+        # unlimited chain of increasingly large inputs. Try other measured
+        # corpus parents; preserve the unsuccessful output as evidence.
+        stagnant = {t["output_sha256"] for t in records if t["mutator_id"] == mutator["id"]
+                    and t.get("output_sha256") and not gained(t)}
+        goal = context.get("branch_goal", {}).get("edge_id")
+        candidates = [s for s in candidates if s["sha256"] not in stagnant
+                      and (not goal or goal not in s["coverage"].get("bytecode_branches", {}).get("covered_ids", []))]
         parents = sorted(reversed(candidates), key=lambda s: (
             s["sha256"] != context["seed_sha256"], not hit(s["coverage"], context["location"])))
         for seed in parents:

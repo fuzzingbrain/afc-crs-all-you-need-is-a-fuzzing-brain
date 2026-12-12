@@ -316,9 +316,12 @@ class Ledger:
             counts = {name: db.execute("SELECT COUNT(*) FROM " + name).fetchone()[0]
                       for name in ("seeds", "features", "contexts", "mutators", "trials")}
         trials = self.records("trials")
+        from fbv3.jvm.mutation_policy import states
+        scheduling = states(self.records("mutators"), trials)
         counts.update(identity=self.identity, attempts=counts["trials"],
             gains=sum(t.get("new_features", 0) > 0 for t in trials),
             mutation_errors=sum(t.get("status") == "failed" for t in trials),
+            mutators_paused=sum(value["status"] == "paused" for value in scheduling.values()),
             engine_scheduling="jazzer_corpus")
         return counts
 
@@ -484,7 +487,9 @@ def submit_mutator(server, context_id, code, dataflow_trace, replaces_mutator_id
 
 def guidance_status(server, attempt_id="", context_id="", mutator_id=""):
     ledger = Ledger(server.CTX).require()
+    from fbv3.jvm.mutation_policy import states
+    mutators, trials = ledger.records("mutators"), ledger.records("trials")
     return {"ok": True, "summary": ledger.summary(),
         "contexts": [ledger.get("contexts", context_id)] if context_id else ledger.records("contexts"),
-        "mutators": [ledger.get("mutators", mutator_id)] if mutator_id else ledger.records("mutators"),
-        "trials": ledger.records("trials")[-20:]}
+        "mutators": [ledger.get("mutators", mutator_id)] if mutator_id else mutators,
+        "mutation_scheduling": states(mutators, trials), "trials": trials[-20:]}

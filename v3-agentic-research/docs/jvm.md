@@ -28,7 +28,11 @@ security review, upstream checks, reports, and continuation. Runtime context
 guidance adds source-cited conditions and bounded Python mutations whose outputs
 are independently executed. A bounded worker keeps measuring new corpus inputs
 and applying accepted mutations throughout the hunt. JaCoCo supplies method, line,
-and branch counts. The validated toolchain also exposes exact outgoing bytecode
+and branch counts. The worker skips a script's own no-progress outputs and
+already-taken edge goals, pauses scripts after 16 unproductive trials, and keeps
+an older script active until its replacement executes successfully. See the
+[real scheduling replay](data/jvm-mutation-scheduling-20261212.json).
+The validated toolchain also exposes exact outgoing bytecode
 edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
 condition queue records the measured parent-to-child transition. Each new edge
