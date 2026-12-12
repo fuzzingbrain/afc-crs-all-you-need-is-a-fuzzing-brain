@@ -12,6 +12,7 @@ from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.seeding import _read
 
 FORMAT = "fbv3-jvm-review-policy-v1"
+ORIGIN_FILES = ("ctx.json", "result.json", "tool.json", "review-policy.json")
 
 
 def contract(analysis: dict, targets, chain: dict, harness_feedback: dict, rejected_feedback: dict,
@@ -71,9 +72,26 @@ def restore(feedback: dict, workspace: Path, build: Path, identity: dict, runtim
         if (item.get("runtime_sha256") != runtime_sha256 or receipt.get("format") != FORMAT
                 or receipt.get("runtime_sha256") != runtime_sha256
                 or receipt.get("review_sha256") != item.get("review_sha256")
+                or receipt.get("run_id") != item.get("origin_run_id")
+                or receipt.get("review_session_id") != item.get("review_session_id")
                 or any(receipt.get(key) != value for key, value in identity.items())):
             continue
         try:
+            origin = item["reuse_origin"]
+            if set(origin["files"]) != set(ORIGIN_FILES):
+                continue
+            origin_root = workspace / origin["path"].removeprefix("/ws/")
+            evidence = {name: _read(workspace, origin_root / name, 4 * 1024 * 1024) for name in ORIGIN_FILES}
+            if any(hashlib.sha256(raw).hexdigest() != origin["files"][name] for name, raw in evidence.items()):
+                continue
+            ctx, result, tool, policy = (json.loads(evidence[name]) for name in ORIGIN_FILES)
+            if (ctx.get("jvm_review_contract") != identity or ctx.get("run_id") != item["origin_run_id"]
+                    or ctx.get("session_id") != item["review_session_id"] or ctx.get("role") != "reviewer"
+                    or ctx.get("jvm", {}).get("runtime_sha256") != runtime_sha256
+                    or result.get("session_id") != item["review_session_id"] or result.get("role") != "reviewer"
+                    or result.get("status") != "completed" or tool.get("code_sha256") != identity["code_sha256"]
+                    or policy != receipt):
+                continue
             raw = _read(workspace, workspace / item["review_path"].removeprefix("/ws/"), 4 * 1024 * 1024)
             review = json.loads(raw)
             if (hashlib.sha256(raw).hexdigest() != item["review_sha256"] or review.get("approved") is not True
@@ -81,9 +99,12 @@ def restore(feedback: dict, workspace: Path, build: Path, identity: dict, runtim
                     or chain_required and review.get("processing_chain_preserved") is not True):
                 continue
             atomic_bytes(build / "review.json", raw)
+            for name, data in evidence.items():
+                atomic_bytes(build / "review-origin" / name, data)
             value = {"format": "fbv3-jvm-review-reuse-v1", **identity, "runtime_sha256": runtime_sha256,
                 "origin_run_id": item["origin_run_id"], "review_session_id": item["review_session_id"],
                 "review_sha256": item["review_sha256"], "review_policy": receipt,
+                "origin_files": {"review-origin/" + name: sha for name, sha in origin["files"].items()},
                 "note": "Reused intact independent approval; no new reviewer session was claimed."}
             save(build / "review-reuse.json", value)
             return value

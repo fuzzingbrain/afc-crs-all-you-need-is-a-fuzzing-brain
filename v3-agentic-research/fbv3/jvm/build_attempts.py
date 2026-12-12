@@ -10,10 +10,12 @@ from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.entry_setup import EVIDENCE_FILES as ENTRY_EVIDENCE
 from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
+from fbv3.jvm.review_reuse import ORIGIN_FILES as REVIEW_ORIGIN_FILES
 
 MAX_FILE = 16 * 1024 * 1024
 MAX_ATTEMPT = 64 * 1024 * 1024
 FILES = ("build.sh", "build.log", "runtime.json", "review.json", "review-policy.json", "review-reuse.json",
+         *("review-origin/" + name for name in REVIEW_ORIGIN_FILES),
          "class-symbols.json", *EXCEPTION_EVIDENCE,
          *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log",
          "review-property-api/PropertyChecks.java", "review-property-api/identity.json")

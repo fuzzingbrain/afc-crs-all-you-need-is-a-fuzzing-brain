@@ -117,10 +117,19 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *,
                     save(destination / "recipe.json", runtime["recipe"])
                     reuse = {}
                     if approved:
-                        from fbv3.jvm.review_reuse import verified
+                        from fbv3.jvm.review_reuse import ORIGIN_FILES, verified
                         if receipt := verified(root, build, context, identity, review_sha):
                             save(destination / "review-policy.json", receipt)
-                            reuse = {"reuse_receipt": receipt}
+                            origin = destination / "origin"
+                            source_files = (session / "ctx.json", session / "result.json",
+                                            root / "results/tool.json", build / "review-policy.json")
+                            hashes = {}
+                            for name, path in zip(ORIGIN_FILES, source_files):
+                                data = _read(root, path, 4 * 1024 * 1024)
+                                atomic_bytes(origin / name, data)
+                                hashes[name] = hashlib.sha256(data).hexdigest()
+                            reuse = {"reuse_receipt": receipt, "reuse_origin": {
+                                "path": "/ws/" + origin.relative_to(workspace).as_posix(), "files": hashes}}
                     from fbv3.jvm.launch import sources
                     for name in sources(runtime["recipe"]):
                         atomic_bytes(destination / "harness" / name, _read(root, build / "harness" / name, 1024 * 1024))

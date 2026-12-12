@@ -82,11 +82,25 @@ def test_intact_independent_approval_is_reused_with_explicit_origin(approved, tm
                                 entry_required=True, chain_required=True)
     assert value["origin_run_id"] == run_id and value["review_sha256"] == digest(build / "review.json")
     assert (next_build / "review.json").read_bytes() == (build / "review.json").read_bytes()
+    for name, sha in value["origin_files"].items():
+        assert digest(next_build / name) == sha
     assert not (next_build / "review-policy.json").exists()
     for changed, runtime in (({**identity, "code_sha256": "c" * 64}, runtime_sha),
                              ({**identity, "contract_sha256": "d" * 64}, runtime_sha), (identity, "e" * 64)):
         assert not review_reuse.restore(feedback, workspace, tmp_path / "rejected", changed, runtime,
                                        entry_required=True, chain_required=True)
+
+
+@pytest.mark.parametrize("name", review_reuse.ORIGIN_FILES)
+def test_changed_transported_reviewer_receipt_prevents_reuse(approved, tmp_path, name):
+    root, run_id, source_sha, build, session, identity, runtime_sha = approved
+    workspace = tmp_path / "next/shared"
+    feedback = review_feedback.previous(root, run_id, source_sha, workspace, approved=True)
+    item, = feedback["reviews"]
+    origin = workspace / item["reuse_origin"]["path"].removeprefix("/ws/")
+    (origin / name).write_text("changed")
+    assert not review_reuse.restore(feedback, workspace, tmp_path / "next/builds/1", identity, runtime_sha,
+                                    entry_required=True, chain_required=True)
 
 
 @pytest.mark.parametrize("name", ["policy", "tool", "context", "review", "runtime", "source"])

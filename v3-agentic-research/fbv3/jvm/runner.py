@@ -1578,6 +1578,12 @@ class Campaign:
                          *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
+            if (build / "review-reuse.json").is_file():
+                from fbv3.jvm.review_reuse import ORIGIN_FILES
+                for name in ORIGIN_FILES:
+                    destination = evidence / "review-origin" / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(build / "review-origin" / name, destination)
             from fbv3.triage import preserve_environment
             preserve_environment(self.task, self.root, self.source)
             lg = LogicGroup("jvm", "fbv3-jvm", group_root / "out/address",
