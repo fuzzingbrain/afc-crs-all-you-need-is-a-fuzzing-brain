@@ -201,6 +201,10 @@ the same report helper. The cache binds the immutable runtime image, helper
 source, JaCoCo JAR and every compiled class; changed cached bytes force a
 rebuild. Mutable images and unavailable compilers use the original source
 launcher. Each report retains its helper receipt alongside the coverage files.
+The [real Netty control](data/jvm-coverage-tool-20261212.json) preserves identical
+XML and all 2,228 selected class files. Median reporting time fell from 2.95 to
+2.29 seconds; the installed cache compiled once and completed its cached report
+in 2.33 seconds.
 After measuring reachability, `jvm_probe(..., measure_coverage=false)` runs a
 fresh candidate and retains its execution log and fault without starting another
 coverage analyzer. The [Netty probe control](data/jvm-fast-probe-20261212.json)

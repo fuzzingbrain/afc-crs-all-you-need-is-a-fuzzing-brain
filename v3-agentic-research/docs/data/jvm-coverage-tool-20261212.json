@@ -1,0 +1,181 @@
+{
+  "format": "fbv3-jvm-coverage-tool-acceptance-v1",
+  "classification": "same real saved execution and immutable runtime, exact XML/class selection; performance control, not a new discovery",
+  "frozen_revision": "e8aa229",
+  "wheel_sha256": "4b0fa04c7fe078820db4e958bf7e5ed4e66ec6737d77ebf3c7054727946acc05",
+  "artifacts": {
+    "compilation": {
+      "path": "runs/jvm-controls/netty-coverage-compilation-v1/control.json",
+      "sha256": "a4c632e6a21bbfac9406d1a6208d8504d71d22c851bd716e3be7947363118bb7"
+    },
+    "installed_cache": {
+      "path": "runs/jvm-controls/netty-coverage-tool-v1/test_real_retained_netty_cover0/control.json",
+      "sha256": "310df8a620ddb21d87c56c6e288cb674e334df66a079fe549e1217da876fec44"
+    }
+  },
+  "compilation_control": {
+    "format": "fbv3-jvm-coverage-compilation-control-v1",
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+    "runtime_files_unchanged": true,
+    "execution_sha256": "a855430c2e29e27a8d943ad2c4d7abf998876ed31d9b58d729b064331e7e012f",
+    "helper_source_sha256": "c7af5ea53ead756d14679562923a562940b1e56ca5fd160c2ad44f345a933aff",
+    "helper_classes": {
+      "Fbv3CoverageReport.class": "e9190490a966573c4faaf8c509ff783bffcb0ce8246dd475da67e3ab8a8b2a56"
+    },
+    "compile_seconds": 1.288925,
+    "measurements": [
+      {
+        "kind": "source",
+        "seconds": 2.87658,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "kind": "compiled",
+        "seconds": 2.096116,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "kind": "compiled",
+        "seconds": 2.379896,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "kind": "source",
+        "seconds": 3.131046,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "kind": "source",
+        "seconds": 2.950577,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "kind": "compiled",
+        "seconds": 2.286331,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      }
+    ],
+    "median_seconds": {
+      "source": 2.950577,
+      "compiled": 2.286331
+    }
+  },
+  "installed_cache_control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "original_run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-numeric-rebuild-3dda9c7",
+    "runtime_unchanged": true,
+    "execution_sha256": "a855430c2e29e27a8d943ad2c4d7abf998876ed31d9b58d729b064331e7e012f",
+    "reporter": {
+      "format": "fbv3-jvm-coverage-tool-v1",
+      "image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+      "source_sha256": "c7af5ea53ead756d14679562923a562940b1e56ca5fd160c2ad44f345a933aff",
+      "status": "available",
+      "jacoco_sha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+      "classes": {
+        "Fbv3CoverageReport.class": "e9190490a966573c4faaf8c509ff783bffcb0ce8246dd475da67e3ab8a8b2a56"
+      }
+    },
+    "measurements": [
+      {
+        "label": "first",
+        "seconds": 4.396726,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      },
+      {
+        "label": "cached",
+        "seconds": 2.330369,
+        "xml_sha256": "e1f2a9a2fa513acd6bed16bc893d236a2a6e8737d5255412d8b0b2486d03ee54",
+        "classfile_selection": {
+          "format": "fbv3-jvm-class-selection-v1",
+          "target_java": 21,
+          "jar_version": 21,
+          "classes": 2228,
+          "class_bytes": 7607322,
+          "sha256": "3ebc958fcb2c8ad320d78ff4a0a2cd7a2a8f8509394705a81ae31a60274d3104"
+        }
+      }
+    ],
+    "compiler_invocations": 1
+  }
+}
