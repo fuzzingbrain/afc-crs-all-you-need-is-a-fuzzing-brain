@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 from pathlib import Path
 
@@ -16,6 +17,37 @@ FILES = ("build.sh", "build.log", "runtime.json", "review.json", "class-symbols.
          *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log")
 MEASUREMENT_FILES = ("coverage-before.xml", "coverage-before.exec", "coverage-before.log")
 PROBE_FILES = ("witness.json", "input", "execution.log", "coverage.xml", "coverage.exec")
+
+
+def _observations(root, execution, build):
+    """Return whole, checked diagnostic groups; never export a partial witness."""
+    from fbv3.jvm.observation import checked
+    from fbv3.jvm.recovery import _inside, _read
+    directory = execution / "api-observations"
+    _inside(root, directory)
+    if not directory.is_dir():
+        return [], []
+    runtime = _read(build / "runtime.json", {})
+    source_sha = _read(root / "results/source.json", {}).get("source_content_sha256")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(source_sha)) or not runtime:
+        return [], [{"path": "execution/api-observations", "reason": "missing recorded runtime or source identity"}]
+    identity = hashlib.sha256(json.dumps({**runtime, "source_sha256": source_sha}, sort_keys=True).encode()).hexdigest()
+    groups, errors = [], []
+    for path in sorted(directory.glob("*")):
+        if not re.fullmatch(r"[0-9a-f]{32}", path.name):
+            continue
+        prefix = "execution/api-observations/" + path.name
+        if len(groups) >= 64:
+            errors.append({"path": prefix, "reason": "diagnostic observation count limit"})
+            continue
+        try:
+            value = checked(path, identity, runtime["image"])
+            names = [*value["files"], *("classes/" + name for name in value["classes"]), "witness.json"]
+            groups.append(([(path / name, prefix + "/" + name) for name in names],
+                           {"path": prefix, "runtime_sha256": identity, "image": runtime["image"]}))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append({"path": prefix, "reason": "invalid Java API observation: " + str(exc)[:1000]})
+    return groups, errors
 
 
 def publish(root: Path):
@@ -47,6 +79,7 @@ def publish(root: Path):
         _inside(root, target)
         paths = [(root / "recipes" / f"{number}.json", "recipe.json")]
         paths.extend((build / name, name) for name in FILES)
+        deferred, observations, observation_errors = [], [], []
         # A completed build may fail independent review before it becomes a
         # saved runtime. Keep its actual measurements available in the failure
         # report, subject to the same bounded diagnostic export limits.
@@ -65,10 +98,11 @@ def publish(root: Path):
                              for name in PROBE_FILES)
             # Decoded inventories can be substantially larger than the XML
             # proof. Prioritize intact inputs/logs/XML across all probes.
-            paths.extend((execution / name, "execution/" + name) for name in
+            observations, observation_errors = _observations(root, execution, build)
+            deferred.extend((execution / name, "execution/" + name) for name in
                          ("coverage-before.json", "coverage-before-jacoco.log", "coverage-before-classfiles.tsv"))
             for probe in selected_probes:
-                paths.extend((probe / name, "execution/probes/" + probe.name + "/" + name)
+                deferred.extend((probe / name, "execution/probes/" + probe.name + "/" + name)
                              for name in ("coverage.json", "coverage.log", "coverage-classfiles.tsv"))
         inspections = root / "shared/jvm-build-diagnostics" / str(number) / "class-inspections"
         _inside(root, inspections)
@@ -81,20 +115,42 @@ def publish(root: Path):
         if harness.is_dir():
             paths.extend((p, "harness/" + p.relative_to(harness).as_posix())
                          for p in sorted(harness.rglob("*")) if p.is_file() and not p.is_symlink())
-        saved, omitted, total = [], [], 0
-        for path, name in paths:
-            if not path.is_file() or path.is_symlink():
+        saved, omitted, total = [], list(observation_errors), 0
+        groups = [([item], None) for item in paths] + observations + [([item], None) for item in deferred]
+        for group, observation in groups:
+            selected = []
+            for path, name in group:
+                if not path.is_file() or path.is_symlink():
+                    continue
+                _inside(root, path)
+                _inside(root, target / name)
+                selected.append((path, name, path.stat().st_size))
+            if observation and len(selected) != len(group):
+                for _, name in group:
+                    _inside(root, target / name)
+                    (target / name).unlink(missing_ok=True)
+                omitted.append({"path": observation["path"], "reason": "Java API observation changed before export"})
                 continue
-            _inside(root, path)
-            _inside(root, target / name)
-            size = path.stat().st_size
-            if size > MAX_FILE or total + size > MAX_ATTEMPT:
-                (target / name).unlink(missing_ok=True)
-                omitted.append({"path": name, "size": size, "reason": "diagnostic export size limit"})
+            if any(size > MAX_FILE for _, _, size in selected) or total + sum(size for _, _, size in selected) > MAX_ATTEMPT:
+                for _, name, size in selected:
+                    (target / name).unlink(missing_ok=True)
+                    omitted.append({"path": name, "size": size, "reason": "diagnostic export size limit"})
                 continue
-            _copy(path, target / name)
-            total += size
-            saved.append({"path": name, "size": size, "sha256": digest(target / name)})
+            start, previous_total = len(saved), total
+            for path, name, size in selected:
+                _copy(path, target / name)
+                total += size
+                saved.append({"path": name, "size": size, "sha256": digest(target / name)})
+            if observation:
+                from fbv3.jvm.observation import checked
+                try:
+                    checked(target / observation["path"], observation["runtime_sha256"], observation["image"])
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    for _, name, _ in selected:
+                        (target / name).unlink(missing_ok=True)
+                    del saved[start:]
+                    total = previous_total
+                    omitted.append({"path": observation["path"], "reason": "Java API observation changed during export: " + str(exc)[:1000]})
         state = "accepted" if number == accepted else "rejected" if number in rejected else "interrupted"
         value = {"round": number, "status": state, "reason": rejected.get(number, ""),
                  "runtime_included": False, "files": saved, "omitted": omitted}

@@ -106,6 +106,10 @@ reachability or a confirmed finding. The
 [Netty observation control](data/jvm-api-observation-20261212.json) checks an
 ordinary request, an actual compiler rejection, and different public output
 from unchanged defective and fixed upstream releases.
+Rejected and interrupted build diagnostics also retain checked observations
+under `results/jvm-build-attempts/ROUND/execution/api-observations`. The bounded
+export includes an entire observation or records its omission; it does not
+publish a partial witness as usable evidence.
 `jvm_probe` also returns the security hooks loaded by that exact Jazzer execution,
 bound to the runtime and log hashes. Analysis and PoC sessions receive the initial
 receipt. A loaded detector or engine honeypot is a lead; ordinary production
