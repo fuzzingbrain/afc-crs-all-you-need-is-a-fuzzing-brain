@@ -21,7 +21,7 @@ def validate(value: dict, source: Path) -> dict:
         if call:
             raise ValueError("static JVM entry setup has no receiver_call")
     else:
-        if not isinstance(call, str) or "(" not in call:
+        if not isinstance(call, str) or "(" not in call or len(call) > 4096:
             raise ValueError("JVM receiver_call needs an exact constructor/factory JVM descriptor")
         name, descriptor = call.split("(", 1)
         if not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*\.(?:[\w$]+|<init>)", name):
@@ -29,6 +29,8 @@ def validate(value: dict, source: Path) -> dict:
         _descriptor("(" + descriptor)
         if name.endswith(".<init>") and not descriptor.endswith(")V"):
             raise ValueError("JVM constructor descriptor must return void")
+        if not name.endswith(".<init>") and descriptor.split(")", 1)[1][0] not in "L[":
+            raise ValueError("JVM receiver factory descriptor must return a reference")
     if not isinstance(value.get("description"), str) or not value["description"].strip():
         raise ValueError("JVM entry setup needs a source-backed description")
     citations = value.get("citations")

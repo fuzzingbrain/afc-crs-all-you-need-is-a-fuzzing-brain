@@ -25,6 +25,9 @@ def test_entry_setup_retains_source_selected_receiver_and_exact_overload(tmp_pat
         assert assess(selected, calls)[0]["status"] == expected
     with pytest.raises(ValueError, match="descriptor"):
         validate({**value, "receiver_call": "Api.<init>"}, tmp_path)
+    with pytest.raises(ValueError, match="reference"):
+        validate({**value, "receiver_call": "Api.reset()V"}, tmp_path)
+    assert validate({**value, "receiver_call": "Api.create()LApi;"}, tmp_path)["receiver_call"] == "Api.create()LApi;"
 
 
 def test_entry_setup_keeps_each_requested_overload_separate():

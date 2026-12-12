@@ -234,7 +234,7 @@ class PublicApiConstraint(BaseModel):
 class JvmEntrySetup(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["default", "required", "requested", "static"]
-    receiver_call: str = Field(default="", description="Exact constructor/factory JVM symbol and descriptor; empty only for a static API. Example: p.Parser.<init>()V")
+    receiver_call: str = Field(default="", max_length=4096, description="Exact constructor/factory JVM symbol and descriptor; empty only for a static API. Example: p.Parser.<init>()V")
     description: str = Field(min_length=1)
     citations: list[SourceCitation] = Field(min_length=1, max_length=16)
 
