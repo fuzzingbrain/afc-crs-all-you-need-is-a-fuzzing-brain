@@ -563,6 +563,10 @@ then completed in one build round. Independent review accepted the CONNECT
 response check, the configured 0–1024 aggregated-content bound, and the documented
 100/413/417 aggregator response set. Six real probes and ordinary Java output
 observations support the review, including both retained close-path regressions.
+The [first blind continuation](data/jvm-numeric-hunt-20261212.json) completed
+four method assessments and ten context-mutation trials, gained one measured
+branch, and retained zero findings. Its seven model sessions all completed;
+the result does not establish discovery of the separately known framing defect.
 Reviewers start with `jvm-review.json`, also available as `jvm-review-index.json`.
 Its hashed field files retain the complete recipe, source analysis, prior
 reviews and independently measured coverage. Each context and full coverage
