@@ -369,5 +369,254 @@
     ],
     "regression": "1 passed in 40.64s",
     "limitation": "This replays retained measured inputs and real compiled call candidates. Accepted blocked analyses do not prove infeasibility."
+  },
+  "qwen_input_influence_repeat": {
+    "run": "runs/jvm-okio-kotlin-context-qwen-0102c21",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "2036fc4087c544f2cbb63f8c40e0300ab0d4732da5542e573f3e4c94c891930e",
+      "code_revision": "0102c2104fb91302970a08e9581d389c3d1b339f",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+    "status": "completed",
+    "elapsed_minutes": 11.37,
+    "coverage_before": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "coverage_after": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "context_summary": {
+      "seeds": 37,
+      "features": 60,
+      "contexts": 2,
+      "mutators": 0,
+      "trials": 0,
+      "call_observations": 0,
+      "available_call_observations": 0,
+      "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+      "attempts": 0,
+      "gains": 0,
+      "mutation_errors": 0,
+      "mutators_paused": 0,
+      "engine_scheduling": "jazzer_corpus",
+      "condition_queue": {
+        "identity": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+        "states": {},
+        "observations": 0,
+        "limits": {
+          "depth": 5,
+          "tasks": 256,
+          "children": 8,
+          "attempts": 3
+        }
+      },
+      "worker_seconds": 206.63,
+      "worker_wall_share": 0.35,
+      "worker_stopped": true,
+      "measurement_errors": 0,
+      "error": "",
+      "evidence": "results/context/jvm"
+    },
+    "sessions": {
+      "total": 5,
+      "by_backend": {
+        "local": 5
+      },
+      "by_role": {
+        "breaker": 1,
+        "finder": 2,
+        "reviewer": 1,
+        "seed": 1
+      },
+      "by_status": {
+        "completed": 5
+      },
+      "agent_minutes": 5.1,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 74,
+          "request_seconds": 222.632,
+          "first_token_requests": 74,
+          "first_token_seconds": 16.681,
+          "measured_output_tokens": 35768,
+          "output_seconds": 222.632,
+          "server_generation_tokens": 35768,
+          "server_generation_seconds": 206.132,
+          "server_prompt_tokens": 68138,
+          "server_prompt_seconds": 14.445,
+          "tool_results_shortened": 3,
+          "tool_result_original_chars": 63639,
+          "tool_result_context_chars": 6402,
+          "end_to_end_tokens_per_second": 160.66,
+          "server_generation_tokens_per_second": 173.519,
+          "server_prompt_tokens_per_second": 4717.118,
+          "mean_first_token_seconds": 0.225
+        }
+      ],
+      "active": []
+    },
+    "queue_calls": [
+      {
+        "session": "breaker-d5af34f90517",
+        "args": {
+          "context_id": "none",
+          "function": "okio.internal.-ByteString.decodeHexDigit(C)I",
+          "source_file": ""
+        },
+        "error": "ValueError: invalid JVM guidance record identity",
+        "duration_s": 0.025
+      },
+      {
+        "session": "breaker-d5af34f90517",
+        "args": {
+          "context_id": "ea96641fac65ce94ecac65416dde3a830d8150f9e3c22c670f7e7be10aedf058",
+          "function": "okio.internal.-ByteString.decodeHexDigit(C)I",
+          "source_file": "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt"
+        },
+        "error": "ValueError: context target must lie in the selected indexed function",
+        "duration_s": 0.018
+      },
+      {
+        "session": "breaker-d5af34f90517",
+        "args": {
+          "context_id": "ea96641fac65ce94ecac65416dde3a830d8150f9e3c22c670f7e7be10aedf058",
+          "function": "okio.internal.-ByteString.decodeHexDigit(C)I",
+          "source_file": "okio/src/commonMain/kotlin/okio/internal/ByteString.kt"
+        },
+        "error": "ValueError: context target must lie in the selected indexed function",
+        "duration_s": 0.042
+      },
+      {
+        "session": "breaker-d5af34f90517",
+        "args": {
+          "context_id": "ea96641fac65ce94ecac65416dde3a830d8150f9e3c22c670f7e7be10aedf058",
+          "function": "decodeHexDigit",
+          "source_file": "okio/okio/src/commonMain/kotlin/okio/internal/ByteString.kt"
+        },
+        "error": "ValueError: select one indexed function: select one compiled JVM method using its descriptor and source_file",
+        "duration_s": 0.012
+      }
+    ],
+    "findings": 0,
+    "limitations": "The matched run retained two contexts and no mutators or coverage gains. The model did not invoke call observation. Its repeated valid condition-queue submissions exposed the project/workspace coordinate defect fixed separately in 269c170; this run does not establish successful recursive exploration.",
+    "archive": {
+      "path": "runs/jvm-controls/okio-qwen-context-0102c21.tar.gz",
+      "sha256": "7f1d5dae54249a83accd297e041adcf1115252de615c6b36108a34ab6f96b7ba",
+      "bytes": 17546773,
+      "verification": {
+        "ok": true,
+        "run_id": "73ce2152d0fd46c69fbcc3b8516d2327",
+        "files": 505
+      }
+    }
+  },
+  "split_jdk_continuation": {
+    "result": "runs/jvm-controls/split-jdk-resume-9c40d29/test_real_split_jdk_resume_pre0/result.json",
+    "sha256": "1e4e89fb04bbb0adebb5e313bb991bb90d3a1f3483ef20ff883582c00f470898",
+    "source_run": "/home/ze/fbv3/v3-agentic-research/runs/jvm-okio-kotlin-context-qwen-0102c21",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "1ed630e2a45eda6fb46444ccd10112117a3f2c43ddddb3748cf4bba2b5c11d54",
+      "code_revision": "9c40d29b71f0e03dc94840bc2aac13815cfd5604",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "runtime_sha256": "98ac5b4e76c1a10502575b3199873f15df7a880590025f4ab4c09ad234bf92dd",
+    "compiler_image": "sha256:79dc48882b2614c4aa7f517942b09af841ec2b0b8685929ec86d6afa92c8f9ab",
+    "target_image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "status": "completed",
+    "coverage": {
+      "METHOD": {
+        "covered": 12,
+        "total": 940
+      },
+      "LINE": {
+        "covered": 26,
+        "total": 3601
+      },
+      "BRANCH": {
+        "covered": 8,
+        "total": 1193
+      },
+      "INSTRUCTION": {
+        "covered": 148,
+        "total": 14149
+      }
+    },
+    "archive_sha256": "8bc00c5b42752287c7d3928422b065860ce754743652399bce12afbbb3c9f914",
+    "archive_verification": {
+      "ok": true,
+      "run_id": "3549ef221af04c66be1b1b006874b412",
+      "files": 47
+    },
+    "regression": "1 passed in 23.13s",
+    "retained_failure": {
+      "run": "runs/jvm-okio-kotlin-context-qwen-29d372f",
+      "tool": {
+        "name": "FBv3",
+        "version": "0.1.0",
+        "code_sha256": "aa52484697b6de23146a066ba84c3fb236cb888f22660b5f2bede68bd83a1b31",
+        "code_revision": "29d372ff603c61e5d224e15980515dff3b3a7107",
+        "code_dirty": false,
+        "python": "3.12.3",
+        "platform": "linux",
+        "machine": "x86_64",
+        "dependencies": {
+          "fastmcp": "4.2.8",
+          "PyYAML": "6.0.4"
+        }
+      },
+      "status": "incomplete",
+      "end_reason": "ConfigError: saved JVM runtime does not match its recipe, source, image, or hashes"
+    }
   }
 }

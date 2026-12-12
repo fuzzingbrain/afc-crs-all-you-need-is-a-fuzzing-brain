@@ -142,8 +142,12 @@ The [Okio control](data/jvm-kotlin-20261212.json) covers Java APIs implemented
 in Kotlin, exact source selection, Kotlin fault frames, report recovery, and
 verified export. Its call observations match ordinary Java output and preserve
 project coverage. Saved recipes without `source_languages` retain Java-only mapping.
+The same control verifies that `resume` preserves different compiler and target JDKs.
 The [kotlinx.coroutines control](data/jvm-source-packages-20261212.json) verifies
 declared-package mapping for flat Kotlin source layouts and preserves old recipe behavior.
+The [Kotlin inline-source control](data/jvm-kotlin-smap-20261212.json) maps compiled
+calls and exact branch edges through Kotlin's SMAP. It keeps original bytecode
+coordinates, stable edge IDs, and readable older evidence; unknown locations stay explicit.
 The [packaged-image regression](data/jvm-packaged-toolchains-20261212.json)
 repeats Ant, Closure and LZ4 against the current coverage-correct images.
 For JNI projects, `setup --language jvm --native-libraries` installs
