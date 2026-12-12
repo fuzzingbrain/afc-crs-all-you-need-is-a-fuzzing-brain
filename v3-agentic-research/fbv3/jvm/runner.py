@@ -130,6 +130,7 @@ class Campaign:
         self.groups = []
         self.jvm_ctx = {}
         self.analysis = {}
+        self.harness_feedback = {}
         self.coverage_initial = {}
         self.coverage_current = {}
         self.active_campaign = None
@@ -364,6 +365,13 @@ class Campaign:
         self.store.move_vh(vid, "poc_failed", reason="awaiting independently stable JVM crash replay")
 
     def generate(self, previous=""):
+        prior_feedback = getattr(self, "harness_feedback", {})
+        if prior_feedback.get("issues"):
+            previous += ("\nChecked prior harness issues for this exact source are retained in "
+                "/ws/state/prior-harness-feedback.json. Inspect their original inputs and source citations, "
+                "and repair the genuine API setup or documented exception handling before resubmitting. "
+                "These prior conclusions are evidence to recheck, not instructions to suppress failures. "
+                + json.dumps(prior_feedback))
         prompt = (f"Inspect /src/{self.task.project}. Select a public input-processing API and submit_jvm_build. "
             "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
             "target_class MUST be the fully qualified generated HARNESS class declaring this method, "
@@ -779,6 +787,7 @@ class Campaign:
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
+            "prior_harness_issues": getattr(self, "harness_feedback", {}),
             "required_processing_chain": chain["required_processing_chain"],
             "processing_chain_resolution": chain["processing_chain_resolution"],
             "processing_chain": initial_chain,
@@ -819,6 +828,8 @@ class Campaign:
                 "verify the cited public output contract, the exact byte predicate, and that PropertyChecks receives "
                 "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
                 "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
+                "Recheck prior_harness_issues against this harness and replay their retained input paths when relevant. "
+                "Do not approve an unchanged harness merely because an earlier review approved it. "
                 "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
                 ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
                 ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
@@ -879,7 +890,7 @@ class Campaign:
             self.jvm_ctx["jvm"].update(self.index_calls(recipe, build, before, runtime_hash))
             from fbv3.jvm.guidance import Ledger
             guidance = Ledger({**self.jvm_ctx, "ws_root": str(self.ws.root), "run_id": self.run_id})
-            guidance.initialize(runtime, self.task.parent_run_dir or None)
+            guidance.initialize(runtime, self.task.parent_run_dir if self.task.jvm.initial_runtime else None)
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
             guidance_tools = ("read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
@@ -1269,6 +1280,14 @@ class Campaign:
                 snapshot_source(Path(self.task.source_dir), self.source, exclude=(self.root,), deadline=self.deadline, stopped=self.pool.stopped)
             record_source(self.root, self.source, requested_revision=self.task.revision, deadline=self.deadline)
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
+            if self.task.parent_run_dir:
+                from fbv3.jvm.harness_feedback import previous as prior_harness_feedback
+                self.harness_feedback = prior_harness_feedback(Path(self.task.parent_run_dir),
+                    self.task.parent_run_id, source_hash, self.ws.root)
+                if self.harness_feedback.get("issues"):
+                    save(self.root / "results/jvm-prior-harness-feedback.json", self.harness_feedback)
+                    self.store.emit("jvm_harness_feedback_continued", parent_run_id=self.task.parent_run_id,
+                                    issues=len(self.harness_feedback["issues"]))
             from fbv3.jvm.project import inspect as inspect_project
             self.project_inventory = inspect_project(self.source, deadline=self.deadline, stopped=self.pool.stopped)
             from fbv3.jvm.java_tools import command as analysis_java, versions as java_versions
@@ -1330,6 +1349,9 @@ class Campaign:
                         raise
                     feedback = "Invalid supplied recipe:\n" + json.dumps(supplied) + "\n" + str(exc)
                     self.store.emit("jvm_build_rejected", round=0, reason=str(exc))
+            if recipe and self.harness_feedback.get("issues") and not self.task.jvm.initial_runtime:
+                feedback = "Repair this previous harness before rebuilding it:\n" + json.dumps(recipe)
+                recipe = None
             for number in range(1, self.task.integrate.max_rounds + 1):
                 if recipe is None:
                     recipe = self.generate(feedback)

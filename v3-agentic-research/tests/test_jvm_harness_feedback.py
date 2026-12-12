@@ -1,0 +1,98 @@
+import hashlib
+import json
+import os
+import sqlite3
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from fbv3.config import Task
+from fbv3.jvm import harness_feedback, recovery, replay
+from fbv3.jvm.evidence import digest, save
+from fbv3.provenance import source_fingerprint
+from fbv3.store import Store
+
+
+@pytest.fixture
+def previous_review(tmp_path, monkeypatch):
+    parent, workspace = tmp_path / "parent", tmp_path / "next/shared"
+    source, campaign = parent / "source", parent / "shared/fuzz/jvm/1"
+    source.mkdir(parents=True)
+    (source / "Parser.java").write_text("class Parser {\n void parse() {}\n}\n")
+    harness = parent / "lg/jvm/harness/Target.java"
+    harness.parent.mkdir(parents=True)
+    harness.write_text("class Target {}\n")
+    (campaign / "crashes").mkdir(parents=True)
+    artifact = campaign / "crashes/crash-original"
+    artifact.write_bytes(b"actual retained input")
+    task = Task(name="old", project="library", language="jvm")
+    recipe = {"target_class": "fuzz.Target"}
+    source_sha = source_fingerprint(source)
+    runtime = {"recipe": recipe, "source_sha256": source_sha}
+    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    store = Store(parent)
+    run_id = store.start_run(task.name, task.to_dict())
+    def execute(args, name, timeout):
+        raw = b"== Java Exception: library.ParseException\n\tat library.Parser.parse(Parser.java:2)\n"
+        (campaign / name).write_bytes(raw)
+        return subprocess.CompletedProcess(args, 77, raw, b"")
+    observed = replay.replay(parent, campaign, recipe, store, execute, attempts=3, timeout_s=30)["records"][0]
+    identifier = "jvm-" + observed["fault"]["signature_short"]
+    audit = {"principles": {"P1": {"verdict": "fail", "evidence": "The documented parse rejection escaped the harness.",
+        "citations": ["/src/Parser.java:2", "/ws/harness/Target.java:1", "/src/missing.java:1"]}}}
+    record = {"id": identifier, "status": "harness_issue", "triage_state": "finished", "path_audit": audit,
+              "input_sha256": digest(artifact), "signatures": [observed["fault"]["signature"]], "reason": "P1"}
+    directory = parent / "results/findings" / identifier
+    save(directory / "triage.json", record)
+    save(directory / "path_audit.json", audit)
+    (directory / "crash_input.bin").write_bytes(artifact.read_bytes())
+    store.set_triage(identifier, "jvm", "harness_issue", record)
+    store.end_run("completed", "")
+    store.close()
+    monkeypatch.setattr(recovery, "accepted_campaign", lambda root: (campaign, runtime, identity))
+    return parent, run_id, source_sha, workspace, directory
+
+
+def test_same_source_harness_feedback_has_independent_replay_and_checked_citations(previous_review):
+    parent, run_id, source_sha, workspace, directory = previous_review
+    value = harness_feedback.previous(parent, run_id, source_sha, workspace)
+    assert len(value["issues"]) == 1
+    issue = value["issues"][0]
+    assert issue["failed_principles"]["P1"]["citations"] == ["/src/library/Parser.java:2", "/ws/harness/Target.java:1"]
+    assert digest(workspace / issue["input_path"].removeprefix("/ws/")) == issue["input_sha256"]
+    assert issue["triage_sha256"] == digest(directory / "triage.json")
+    assert harness_feedback.previous(parent, "different", source_sha, workspace)["issues"] == []
+    assert harness_feedback.previous(parent, run_id, "changed", workspace)["issues"] == []
+
+
+@pytest.mark.parametrize("changed", ["input", "audit", "triage", "replay"])
+def test_changed_harness_feedback_is_not_reused(previous_review, changed):
+    parent, run_id, source_sha, workspace, directory = previous_review
+    path = {"input": directory / "crash_input.bin", "audit": directory / "path_audit.json",
+            "triage": directory / "triage.json", "replay": next((parent / "shared/fuzz/jvm/1").glob("replay-*.log"))}[changed]
+    path.write_bytes(b"changed")
+    assert harness_feedback.previous(parent, run_id, source_sha, workspace)["issues"] == []
+
+
+@pytest.mark.docker
+def test_real_netty_harness_audit_is_available_to_a_same_source_rebuild(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_HARNESS_FEEDBACK_RUN")
+    if not selected:
+        pytest.skip("set a completed Netty run with the independently audited harness issue")
+    from fbv3.jvm.continuation import prepare
+    previous = Path(selected).resolve()
+    with sqlite3.connect((previous / "fbv3.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        row = dict(db.execute("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1").fetchone())
+    task = prepare(previous, row, restart=True, output=str(tmp_path / "rebuild"))
+    assert task.parent_run_dir == str(previous) and not task.jvm.initial_runtime
+    workspace = tmp_path / "shared"
+    value = harness_feedback.previous(previous, row["id"], source_fingerprint(previous / "source"), workspace)
+    assert len(value["issues"]) == 1
+    issue = value["issues"][0]
+    assert issue["fault"]["class"] == "io.netty.handler.codec.PrematureChannelClosureException"
+    assert "P1" in issue["failed_principles"]
+    assert digest(workspace / issue["input_path"].removeprefix("/ws/")) == issue["input_sha256"]
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+                                    "feedback": value})

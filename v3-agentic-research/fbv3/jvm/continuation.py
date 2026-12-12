@@ -47,7 +47,7 @@ def prepare(root: Path, row: dict, *, targets=None, overrides=(), output="", dur
     if destination.is_relative_to(root):
         raise ConfigError("write the continuation outside the previous run directory")
     data.update(name=data["name"] + "-continued", parent_run_id=row["id"],
-                parent_run_dir="" if restart else str(root), output=str(destination),
+                parent_run_dir=str(root), output=str(destination),
                 source_dir=str(source), repository_submodules={}, prebuilt=[])
     data.setdefault("jvm", {}).update(initial_build=initial, initial_runtime=runtime)
     data.setdefault("integrate", {})["initial_build"] = ""

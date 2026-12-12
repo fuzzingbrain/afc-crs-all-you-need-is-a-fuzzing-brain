@@ -576,6 +576,8 @@ def test_jvm_resume_binds_source_and_complete_runtime(tmp_path):
     task = prepare(tmp_path, row, output=str(tmp_path.parent / (tmp_path.name + "-next")))
     assert task.jvm.initial_runtime == str(group)
     assert task.jvm.image == "sha256:123"
+    restarted = prepare(tmp_path, row, restart=True, output=str(tmp_path.parent / (tmp_path.name + "-restart")))
+    assert restarted.parent_run_dir == str(tmp_path) and not restarted.jvm.initial_runtime
     harness.write_text("changed source")
     with pytest.raises(ConfigError, match="changed"):
         prepare(tmp_path, row)
