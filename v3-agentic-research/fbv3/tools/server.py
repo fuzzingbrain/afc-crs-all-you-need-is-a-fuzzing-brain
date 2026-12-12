@@ -1497,6 +1497,18 @@ def _review_citation(location, roots: list[Path]) -> set[int]:
     return allowed
 
 
+def _production_review_roots() -> list[Path]:
+    roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
+    receipt = CTX.get("review_evidence")
+    if receipt:
+        path = _to_host(receipt["workspace_path"])
+        if (path.is_symlink() or not path.resolve().is_relative_to((_ws_root() / "state").resolve())
+                or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != receipt.get("sha256")):
+            raise ValueError("the supplied review evidence file changed or left its state directory")
+        roots.append(path.resolve())
+    return roots
+
+
 @recorded
 def submit_path_audit(principles: PathPrinciples, call_path: str, entry_point: str,
                       policy_candidates: list[dict] | None = None) -> dict:
@@ -1533,7 +1545,8 @@ def submit_path_audit(principles: PathPrinciples, call_path: str, entry_point: s
 @recorded
 def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict:
     """Independently assess the saved production bundle. Every check needs
-    verdict, evidence, and exact citations into /src or the supplied bundle."""
+    verdict, evidence, and exact citations into /src, the supplied bundle, or
+    the hash-bound complete_evidence_path. A passing review must cite source and bundle."""
     from fbv3.policy import PRODUCTION_CHECKS
 
     try:
@@ -1543,7 +1556,10 @@ def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict
 
     if not isinstance(checks, dict) or set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
         return {"ok": False, "error": "public_entry, api_contract, unchanged_target, authentic_fault and entry_point are required"}
-    roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
+    try:
+        roots = _production_review_roots()
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
     cited = set()
     for key, item in checks.items():
         if (not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown")
@@ -1558,7 +1574,7 @@ def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict
             except (ValueError, OSError) as exc:
                 return {"ok": False, "error": str(exc)}
     passed = all(item["verdict"] == "pass" for item in checks.values())
-    if passed and cited != {0, 1}:
+    if passed and not {0, 1}.issubset(cited):
         return {"ok": False, "error": "a passing review must cite both the original target source and the reproducer bundle"}
     data = {"checks": checks, "entry_point": entry_point}
     atomic_text(_out() / "production_review.json", json.dumps(data, indent=2) + "\n")
@@ -1570,7 +1586,8 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
                            impact_types: list[str], attacker_input: str,
                            entry_point: str, trust_boundary: str, preconditions: str,
                            observed_effect: str, limitations: str, checks: ImpactChecks) -> dict:
-    """Record an independent, source-cited attacker and security-impact review."""
+    """Record an independent, source-cited attacker and security-impact review.
+    The hash-bound complete_evidence_path may supplement source and bundle citations."""
     from fbv3.security_impact import passed, validate
     try:
         checks = ImpactChecks.model_validate(checks).model_dump()
@@ -1581,12 +1598,12 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
             "observed_effect": observed_effect, "limitations": limitations, "checks": checks}
     try:
         validate(data)
-        roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
+        roots = _production_review_roots()
         cited = set()
         for item in checks.values():
             for location in item["citations"]:
                 cited.update(_review_citation(location, roots))
-        if passed(data) and cited != {0, 1}:
+        if passed(data) and not {0, 1}.issubset(cited):
             raise ValueError("a positive review must cite both the original target source and production bundle")
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}

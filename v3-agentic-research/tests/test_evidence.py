@@ -82,6 +82,24 @@ def test_omitting_both_impact_hashes_cannot_skip_offline_integrity_check(tmp_pat
     assert result["findings"][0]["reportable"] is False
 
 
+@pytest.mark.parametrize("field", ["production_review", "security_impact"])
+def test_saved_review_context_is_hash_checked_and_portable(tmp_path, field):
+    root, finding = ready_report(tmp_path)
+    saved = finding / "review-evidence/context.json"
+    saved.parent.mkdir()
+    saved.write_text('{"replay":{"matched":true}}\n')
+    record = json.loads((finding / "triage.json").read_text())
+    record[field]["evidence_file"] = {"path": "review-evidence/context.json",
+        "sha256": triage.sha256(saved), "workspace_path": "/ws/state/context.json"}
+    triage._json(finding / "triage.json", record)
+    assert evidence.audit_report(root)["ok"]
+    exported = export_bundle(root, tmp_path / "review.tar.gz", finding_id="f", require_reportable=True)
+    assert evidence.audit_report(exported, require_reportable=True)["ok"]
+    saved.write_text('{"replay":{"matched":false}}\n')
+    result = evidence.audit_report(root)
+    assert not result["ok"] and not result["findings"][0]["checks"][field + "_evidence"]["ok"]
+
+
 @pytest.mark.parametrize("filename, key", [("crash_input.bin", "crash_input"),
     ("reproducer/reproduce.sh", "reviewed_reproducer"), ("../../environment/source.tar.gz", "source_archive")])
 def test_audit_identifies_changed_evidence(tmp_path, filename, key):

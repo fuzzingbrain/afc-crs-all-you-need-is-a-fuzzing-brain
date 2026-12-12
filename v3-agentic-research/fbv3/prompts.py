@@ -1092,7 +1092,8 @@ introduce or expose the fault), and authentic_fault (the observed sanitizer
 failure or independently measured production effect comes from the real built program, not printed text, a substituted
 binary, the fuzz harness, or an intentionally failing test fixture).
 For each check give verdict pass|fail|unknown, evidence, and exact file:line
-citations under /src or the supplied bundle directory. Cite both the build
+citations under /src or the supplied bundle directory. The hash-bound
+complete_evidence_path may supply additional replay-result citations. Cite both the build
 script and relevant public headers/source. Do not edit the bundle or target.
 An incomplete review must use unknown. Call submit_production_review with all
 four checks and the public entry_point. Never manufacture evidence.
@@ -1127,6 +1128,8 @@ that data across a trust boundary, the prerequisites, the observed effect, and
 the practical limits. Review four checks: attacker_control, production_path,
 security_consequence, feasibility. Each needs verdict pass|fail|unknown,
 evidence, and exact file:line citations under /src or the supplied bundle.
+The hash-bound complete_evidence_path may supply additional replay-result
+citations; a positive review must still cite both original source and bundle.
 Inspect documented limits, validation, process isolation and recovery before
 claiming a denial of service; distinguish failure of a disposable local process
 from an evidenced availability impact. Inspect the actual operand types and

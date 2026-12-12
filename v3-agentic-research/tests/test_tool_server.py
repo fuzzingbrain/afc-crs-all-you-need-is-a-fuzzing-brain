@@ -878,6 +878,36 @@ def test_production_review_cites_original_source_and_saved_bundle(ctx):
     assert not server.submit_production_review(checks, "parse")["ok"]
 
 
+def test_production_reviews_accept_only_the_intact_supplied_evidence_file(ctx):
+    import hashlib
+    from report_contract import security_review
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
+    bundle = ctx["ws"] / "state/reproducer"
+    bundle.mkdir(parents=True)
+    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
+    evidence = ctx["ws"] / "state/replay.json"
+    evidence.write_text('{"matched": true}\n')
+    server.CTX.update(production_bundle=str(bundle), review_evidence={
+        "workspace_path": "/ws/state/replay.json", "sha256": hashlib.sha256(evidence.read_bytes()).hexdigest()})
+    citations = ["/src/parser.c:1", "/ws/state/reproducer/reproduce.sh:1", "/ws/state/replay.json:1"]
+    checks = {key: {"verdict": "pass", "evidence": "checked original parser and replay",
+                   "citations": citations[:]} for key in
+              ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
+    value = security_review()
+    for item in value["checks"].values():
+        item["citations"] = citations[:]
+    assert server.submit_production_review(checks, "parse")["passed"]
+    assert server.submit_security_impact(**value)["passed"]
+    for items in (checks, value["checks"]):
+        for item in items.values():
+            item["citations"] = ["/src/parser.c:1", "/ws/state/replay.json:1"]
+    assert not server.submit_production_review(checks, "parse")["ok"]
+    assert not server.submit_security_impact(**value)["ok"]
+    evidence.write_text('{"matched": false}\n')
+    assert "changed" in server.submit_production_review(checks, "parse")["error"]
+    assert "changed" in server.submit_security_impact(**value)["error"]
+
+
 @pytest.mark.parametrize("field,value", [("evidence", " \n"), ("evidence", 1),
     ("citations", "/src/parser.c:1"), ("citations", []), ("citations", [None])])
 def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, value):

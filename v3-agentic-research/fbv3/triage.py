@@ -53,7 +53,30 @@ def _model_evidence(ws, finding: str, phase: str, value: dict, *, compact_fields
         if key in ("output_tail", "replay_output") and isinstance(item, str) and len(item) > 4000:
             return item[:3000] + "\n[Middle omitted; read complete_evidence_path for the full log.]\n" + item[-1000:]
         return item
-    return {**shorten(value), "complete_evidence_path": ws.to_container(saved)}
+    return {**shorten(value), "complete_evidence_path": ws.to_container(saved),
+            "complete_evidence_sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
+
+
+def _review_model_evidence(ws, finding: str, phase: str, value: dict, destination: Path) -> tuple[dict, dict]:
+    """Keep the exact review input available for checked citations and export."""
+    from fbv3.files import atomic_bytes
+    evidence = _model_evidence(ws, finding, phase, value)
+    raw = ws.to_host(evidence["complete_evidence_path"]).read_bytes()
+    identity = hashlib.sha256(raw).hexdigest()
+    if identity != evidence["complete_evidence_sha256"]:
+        raise ValueError("review evidence changed before publication")
+    relative = "review-evidence/" + phase + "-" + identity + ".json"
+    atomic_bytes(destination / relative, raw)
+    return evidence, {"path": relative, "sha256": identity, "workspace_path": evidence["complete_evidence_path"]}
+
+
+def _review_evidence_unchanged(ws, receipt: dict) -> bool:
+    try:
+        path = ws.to_host(receipt["workspace_path"])
+        return (not path.is_symlink() and path.resolve().is_relative_to(ws.path("state").resolve())
+                and hashlib.sha256(path.read_bytes()).hexdigest() == receipt["sha256"])
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def _read(path: Path) -> dict:
@@ -1444,9 +1467,11 @@ class TriageStage:
                         review_evidence = {"crash": agent_crash, "language": self.task.language, "bundle": ws.to_container(review_bundle),
                             "bundle_sha256": fingerprint, "replay": verified, "analysis": data,
                             "path_audit": audit, "source_commit": env.get("source_commit")}
+                        review_model_evidence, review_receipt = _review_model_evidence(
+                            ws, fid, "production-review", review_evidence, dest)
                         review_system, review_prompt = prompts.production_reviewer(
                             project=self.task.project, binary=lg.binary,
-                            evidence=_model_evidence(ws, fid, "production-review", review_evidence))
+                            evidence=review_model_evidence)
                         review = {}
                         for review_no in range(cfg.max_rounds):
                             self._timeout(1)
@@ -1454,15 +1479,17 @@ class TriageStage:
                                 task=review_prompt, tools=prompts.ROLE_TOOLS["production_reviewer"],
                                 session_root=ws.path("sessions"), subject=fid,
                                 ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                                     "production_bundle": str(review_bundle)})
+                                     "production_bundle": str(review_bundle), "review_evidence": review_receipt})
                             review = _read(reviewed.out_dir / "production_review.json") if reviewed.session_id else {}
                             if review.get("checks") or not reviewed.session_id or self.pool.stopped.is_set():
                                 break
                             review_prompt += "\nThe previous review did not submit its result. Call submit_production_review."
-                        if bundle_fingerprint(review_bundle) != fingerprint:
-                            review["error"] = "The review changed the submitted bundle."
+                        if (bundle_fingerprint(review_bundle) != fingerprint
+                                or not _review_evidence_unchanged(ws, review_receipt)):
+                            review["error"] = "The review changed the submitted bundle or supplied evidence."
                             review["checks"] = {}
                         review["bundle_sha256"] = fingerprint
+                        review["evidence_file"] = review_receipt
                         rec["production_review"] = review
                         rec["production_review_session_id"] = reviewed.session_id
                         _json(dest / "production_review.json", review)
@@ -1473,9 +1500,11 @@ class TriageStage:
                 checkpoint()
                 impact_evidence = {**review_evidence, "production_review": review,
                     "security_proxy": evidence["security_proxy"], "upstream_feedback": upstream_feedback}
+                impact_model_evidence, impact_receipt = _review_model_evidence(
+                    ws, fid, "security-impact", impact_evidence, dest)
                 impact_system, impact_prompt = prompts.security_reviewer(
                     project=self.task.project, binary=lg.binary,
-                    evidence=_model_evidence(ws, fid, "security-impact", impact_evidence))
+                    evidence=impact_model_evidence)
                 impact, impact_session = {}, None
                 for impact_no in range(cfg.max_rounds):
                     self._timeout(1)
@@ -1483,15 +1512,17 @@ class TriageStage:
                         task=impact_prompt, deadline=self.deadline, tools=prompts.ROLE_TOOLS["security_reviewer"],
                         session_root=ws.path("sessions"), subject=fid,
                         ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                             "production_bundle": str(review_bundle)})
+                             "production_bundle": str(review_bundle), "review_evidence": impact_receipt})
                     impact = _read(impact_session.out_dir / "security_impact.json") if impact_session.session_id else {}
                     if impact.get("checks") or not impact_session.session_id or self.pool.stopped.is_set():
                         break
                     impact_prompt += "\nThe previous review did not submit its result. Call submit_security_impact."
-                if bundle_fingerprint(review_bundle) != fingerprint:
-                    impact["error"] = "The security review changed the submitted bundle."
+                if (bundle_fingerprint(review_bundle) != fingerprint
+                        or not _review_evidence_unchanged(ws, impact_receipt)):
+                    impact["error"] = "The security review changed the submitted bundle or supplied evidence."
                     impact["checks"] = {}
                 impact["bundle_sha256"] = fingerprint
+                impact["evidence_file"] = impact_receipt
                 impact["input_sha256"] = rec["input_sha256"]
                 rec["security_impact"] = impact
                 rec["security_review_session_id"] = impact_session.session_id if impact_session else ""

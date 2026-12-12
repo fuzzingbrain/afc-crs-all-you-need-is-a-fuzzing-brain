@@ -96,6 +96,16 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
         if not path.resolve().is_relative_to(directory):
             raise ConfigError("saved disclosure path leaves the finding")
         return path
+    for field in ("production_review", "security_impact"):
+        receipt = (record.get(field) or {}).get("evidence_file")
+        if receipt is not None:
+            def review_evidence_intact(receipt=receipt):
+                if not isinstance(receipt, dict) or not isinstance(receipt.get("path"), str):
+                    return False
+                path = saved_path(receipt["path"])
+                return (receipt["path"].startswith("review-evidence/") and not path.is_symlink()
+                        and bool(receipt.get("sha256")) and digest(path) == receipt["sha256"])
+            checked(field + "_evidence", review_evidence_intact)
     if fix.get("patch_sha256"):
         checked("disclosure_patch", lambda: digest(saved_path(fix.get("patch_file"))) == fix["patch_sha256"])
     if fix.get("verification_file"):
