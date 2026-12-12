@@ -1,0 +1,63 @@
+{
+  "format": "fbv3-jvm-deployment-acceptance-v4",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b718fc42e78e5f77e1b741a3438530b77a436cf040b73f260f34fda324959cd1",
+    "code_revision": "bf476aa2bdeed2862cad85121f65d0b8e66a5986",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "toolbox_tag": "fbv3-toolbox:local",
+  "toolbox_image": "sha256:ec40d4249091c74288b115425fd8a180eadf83fe68a99fba257fdaaa33c3727f",
+  "rollback_tag": "fbv3-toolbox:jvm-20261212-before-lifecycle",
+  "previous_toolbox_image": "sha256:e57d99435a5ec4abff2b47392c893385c4edbbb69312e01178032d6c92840f35",
+  "jazzer_image": "sha256:20b2096864003d3f8fe4189f3aecddbf24711851afb4144b1aa399b8913225f8",
+  "installed_package": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b718fc42e78e5f77e1b741a3438530b77a436cf040b73f260f34fda324959cd1",
+    "python": "3.11.2",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.7",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "host_tests": {
+    "passed": 1689,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 27,
+    "seconds": 232.42,
+    "junit": "runs/jvm-controls/installed-v7/host-junit.xml",
+    "junit_sha256": "defc7e9450df8d7cda459ad6db53e57dac87b26e9117451df52696dc38aba8fa"
+  },
+  "installed_tests": {
+    "passed": 1681,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 35,
+    "seconds": 209.815,
+    "junit": "runs/jvm-controls/installed-v7/junit.xml",
+    "junit_sha256": "950673701c1a8a635621c3246dc84a7df61c6c754fc93e20a19dd960856b8578"
+  },
+  "previous_real_docker_acceptance": "jvm-deployment-v3-20261212.json",
+  "final_change": "Keep the bounded JVM context measurement worker alive until the fuzzer completes, the directed deadline expires, or cancellation is requested.",
+  "doctor": {
+    "result": "runs/jvm-controls/installed-v7/host-doctor.json",
+    "sha256": "bd94a98d86a77edb04ab2594e696c051d7bb7eee637ee1302b726f50892976e6",
+    "passed": true,
+    "mode": "host runs real network-isolated Jazzer smoke and connects directly to the existing Qwen service"
+  },
+  "blind_model_evaluation": "jvm-commons-compress-blind-20261212.json",
+  "continuation_acceptance": "jvm-commons-compress-continuation-20261212.json",
+  "model_management": "connects to an existing service; no model weights are downloaded or hosted"
+}

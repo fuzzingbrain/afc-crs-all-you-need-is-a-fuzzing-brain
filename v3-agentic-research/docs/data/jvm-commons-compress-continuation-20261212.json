@@ -1,0 +1,156 @@
+{
+  "format": "fbv3-jvm-continuation-acceptance-v2",
+  "parent": "runs/jvm-commons-compress-qwen-120-v1",
+  "run_dir": "runs/jvm-commons-compress-qwen-120-v2",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "798d07a349de131dabe747f7432246f3a14aca884acbc936ae058b9963356bee",
+    "code_revision": "24b5a0b6d74e389be0e12252d814e40315a6aa0f",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "model": "qwen4-35b-a3b-q4_k_m",
+  "budget_minutes": 20,
+  "fuzzing_seconds": 600,
+  "max_functions": 2,
+  "triage_enabled": false,
+  "status": "completed",
+  "end_reason": "",
+  "source": {
+    "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+    "source_dirty": false,
+    "source_repository": "apache/commons-compress",
+    "source_repository_url": "https://github.com/apache/commons-compress.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+    "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime_unchanged": true,
+  "runtime_sha256": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+  "coverage_before": {
+    "METHOD": {
+      "covered": 90,
+      "total": 2591
+    },
+    "LINE": {
+      "covered": 524,
+      "total": 14246
+    },
+    "BRANCH": {
+      "covered": 270,
+      "total": 6647
+    },
+    "INSTRUCTION": {
+      "covered": 2187,
+      "total": 74258
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 90,
+      "total": 2591
+    },
+    "LINE": {
+      "covered": 528,
+      "total": 14246
+    },
+    "BRANCH": {
+      "covered": 274,
+      "total": 6647
+    },
+    "INSTRUCTION": {
+      "covered": 2208,
+      "total": 74258
+    }
+  },
+  "raw_inputs": {
+    "total": 39,
+    "pending": 0
+  },
+  "stable_crash_groups": 16,
+  "reportable": 0,
+  "exploration": {
+    "status": "budget_exhausted",
+    "completed_assessments": 2,
+    "hypotheses": 1,
+    "context_guidance": {
+      "seeds": 22,
+      "features": 709,
+      "contexts": 1,
+      "mutators": 1,
+      "trials": 5,
+      "identity": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+      "attempts": 5,
+      "gains": 0,
+      "mutation_errors": 0,
+      "engine_scheduling": "jazzer_corpus",
+      "worker_seconds": 62.89,
+      "worker_wall_share": 0.1,
+      "worker_stopped": true,
+      "measurement_errors": 0,
+      "error": ""
+    }
+  },
+  "sessions": [
+    {
+      "role": "reviewer",
+      "status": "completed",
+      "turns": 24,
+      "duration_s": 101.13
+    },
+    {
+      "role": "seed",
+      "status": "completed",
+      "turns": 14,
+      "duration_s": 112.81
+    },
+    {
+      "role": "breaker",
+      "status": "completed",
+      "turns": 19,
+      "duration_s": 78.61
+    },
+    {
+      "role": "finder",
+      "status": "completed",
+      "turns": 26,
+      "duration_s": 113.87
+    },
+    {
+      "role": "verifier",
+      "status": "completed",
+      "turns": 7,
+      "duration_s": 33.77
+    },
+    {
+      "role": "poc",
+      "status": "completed",
+      "turns": 12,
+      "duration_s": 60.06
+    },
+    {
+      "role": "finder",
+      "status": "completed",
+      "turns": 8,
+      "duration_s": 36.35
+    }
+  ],
+  "result_sha256": "98a6ee0a0da2f18ad4f80d8fe49baa9cfa1c4e2c1b419a555384ee7caeb68b0f",
+  "limits": [
+    "Continuation reuses known corpus and findings; this is not a fresh blind-discovery comparison.",
+    "One accepted mutator ran five independently measured trials without new coverage.",
+    "The run predates bf476aa, which fixes the observed early worker stop after the method limit.",
+    "Independent triage was disabled; no new reportable vulnerability is claimed."
+  ]
+}
