@@ -2,6 +2,14 @@
 from __future__ import annotations
 
 import base64
+import sys
+import threading
+from collections import OrderedDict
+
+MAX_CACHED_CONTEXT_BYTES = 32 * 1024 * 1024
+_CACHE = OrderedDict()
+_CACHE_BYTES = 0
+_CACHE_LOCK = threading.Lock()
 
 # JVM opcodes 0..201. ASM normalizes compact load/store and wide encodings.
 _NAMES = """NOP ACONST_NULL ICONST_M1 ICONST_0 ICONST_1 ICONST_2 ICONST_3 ICONST_4 ICONST_5
@@ -24,6 +32,40 @@ IFNULL IFNONNULL GOTO_W JSR_W""".split()
 
 def decode(raw: str, instruction: int, opcode: int) -> list[dict]:
     """Read a straight bytecode window, not a symbolic stack/dataflow proof."""
+    global _CACHE_BYTES
+    key = (raw, instruction, opcode)
+    with _CACHE_LOCK:
+        cached = _CACHE.get(key)
+        if cached is not None:
+            _CACHE.move_to_end(key)
+    if cached is None:
+        rows = _decode(raw, instruction, opcode)
+        # Include the retained key, tuples, integers and operand strings in the
+        # bound. Results contain only immutable values; every caller receives
+        # fresh dictionaries, so editing an inventory cannot alter the cache.
+        weight = (sys.getsizeof(key) + sum(sys.getsizeof(value) for value in key)
+                  + sys.getsizeof(rows) + sum(sys.getsizeof(row)
+                    + sum(sys.getsizeof(value) for value in row) for row in rows)
+                  + sys.getsizeof((rows, 0)) + sys.getsizeof(0))
+        cached = (rows, weight)
+        if weight <= MAX_CACHED_CONTEXT_BYTES:
+            with _CACHE_LOCK:
+                if key in _CACHE:
+                    cached = _CACHE[key]
+                    _CACHE.move_to_end(key)
+                else:
+                    _CACHE[key] = cached
+                    _CACHE_BYTES += weight
+                    while _CACHE and _CACHE_BYTES + sys.getsizeof(_CACHE) > MAX_CACHED_CONTEXT_BYTES:
+                        _, removed = _CACHE.popitem(last=False)
+                        _CACHE_BYTES -= removed[1]
+                    if not _CACHE:
+                        _CACHE.clear()
+    return [{"instruction": index, "opcode": _NAMES[code], **({"operand": operand} if operand else {})}
+            for index, code, operand in cached[0]]
+
+
+def _decode(raw: str, instruction: int, opcode: int) -> tuple:
     result = []
     for line in raw.splitlines():
         fields = line.split("\t")
@@ -32,10 +74,9 @@ def decode(raw: str, instruction: int, opcode: int) -> list[dict]:
         index, code = map(int, fields[:2])
         operand = base64.b64decode(fields[2], validate=True).decode("utf-8")
         if (code >= len(_NAMES) or len(operand) > 1024 or "\0" in operand
-                or result and index != result[-1]["instruction"] + 1):
+                or result and index != result[-1][0] + 1):
             raise ValueError("invalid JVM instruction context operand")
-        result.append({"instruction": index, "opcode": _NAMES[code], **({"operand": operand} if operand else {})})
-    if (not 1 <= len(result) <= 7 or result[-1]["instruction"] != instruction
-            or result[-1]["opcode"] != _NAMES[opcode]):
+        result.append((index, code, operand))
+    if (not 1 <= len(result) <= 7 or result[-1][0] != instruction or result[-1][1] != opcode):
         raise ValueError("JVM instruction context does not end at its branch")
-    return result
+    return tuple(result)
