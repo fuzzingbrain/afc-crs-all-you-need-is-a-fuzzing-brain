@@ -92,7 +92,7 @@ public class Fbv3ExceptionContracts {
         String after=contents.substring((int)end,(int)Math.min(docEnd,end+100))
             .replaceAll("<[^>]*>"," ").replaceAll("\\s*\\*\\s*"," ");
         boolean active=before.matches("(?is).*\\b(?:throws?|throwing|raises?)\\s+(?:(?:a|an|the)\\s+)?$")
-            &&!before.matches("(?is).*\\b(?:not|never)\\s+(?:\\w+\\s+){0,2}(?:throw\\w*|rais\\w*)\\s+(?:(?:a|an|the)\\s+)?$");
+            &&!before.matches("(?is).*\\b(?:not|never|no|without|cannot|can't|doesn't|won't|avoids?)\\s+(?:\\w+\\s+){0,2}(?:throw\\w*|rais\\w*)\\s+(?:(?:a|an|the)\\s+)?$");
         boolean passive=after.matches("(?is)^\\s+(?:is|will be|may be|can be)\\s+thrown\\b.*")
             &&!before.matches("(?is).*\\bno\\s+(?:such\\s+)?$");
         if(active||passive) {

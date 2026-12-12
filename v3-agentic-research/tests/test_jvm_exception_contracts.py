@@ -175,12 +175,17 @@ def test_real_javac_accepts_explicit_prose_throws_but_not_negated_or_incidental_
  public void incidental() {}
  /** A {@link java.lang.UnsupportedOperationException} is thrown. */
  private void hidden() {}
+ /** Doesn't throw {@link java.lang.NumberFormatException}. */
+ public void contraction() {}
+ /** Returns without throwing a {@link java.lang.ArithmeticException}. */
+ public void without() {}
 }
 ''')
     names = ("ClosedChannelException", "EOFException", "IOException", "IllegalArgumentException",
-             "IllegalStateException", "NullPointerException", "UnsupportedOperationException")
+             "IllegalStateException", "NullPointerException", "UnsupportedOperationException",
+             "NumberFormatException", "ArithmeticException")
     requested = {"expected_exceptions": [{"exception": name, "reason": "public contract",
-        "citations": ["Public.java:1-16"]} for name in names]}
+        "citations": ["Public.java:1-20"]} for name in names]}
     (tmp_path / "requests.tsv").write_text(contracts.requests(requested, tmp_path, "project"))
     (tmp_path / "Fbv3ExceptionContracts.java").write_text(contracts.SOURCE)
     argv = command(["/analysis/Fbv3ExceptionContracts.java", "/analysis", "/analysis/requests.tsv", ""])
