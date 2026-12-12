@@ -502,13 +502,47 @@ def _issue_search_term(crash: dict) -> str:
     frames = crash.get("top_frames") or []
     if not frames:
         return ""
+    filename = str(frames[0][1]).replace("\\", "/").rsplit("/", 1)[-1] if len(frames[0]) > 1 else ""
+    function = str(frames[0][0])
+    if filename.endswith((".java", ".kt", ".scala")) and re.fullmatch(
+            r"(?:[A-Za-z_$][\w$]*\.)+(?:[A-Za-z_$][\w$]*|<init>|<clinit>)", function, re.ASCII):
+        owner, method = function.rsplit(".", 1)
+        name = owner.rsplit(".", 1)[-1].replace("$", ".")
+        term = name if method.startswith("<") else name + "." + method
+        if len(term) <= 200:
+            return term
     aliases = function_aliases(str(frames[0][0]))
     symbol = r"(?:[A-Za-z_]\w*::)*(?:~?[A-Za-z_]\w*|operator(?:\[\]|\(\)|[+*/%<>=!&|^~\-]+))"
     usable = [name for name in aliases if len(name) <= 200 and re.fullmatch(symbol, name)]
     if usable:
         return max(usable, key=lambda name: (name.count("::"), len(name), name))
-    filename = str(frames[0][1]).replace("\\", "/").rsplit("/", 1)[-1] if len(frames[0]) > 1 else ""
-    return filename if re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx)", filename) else ""
+    return filename if len(filename) <= 200 and re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|java|kt|scala)", filename) else ""
+
+
+def _issue_behavior_terms(crash: dict) -> list[str]:
+    kind = crash.get("crash_class", "")
+    if isinstance(kind, str) and kind in MEMORY_SAFETY | {"stack-overflow"}:
+        return [kind.replace("-", " ")]
+    if kind in ("java.lang.OutOfMemoryError", "java.lang.StackOverflowError"):
+        return ["out of memory" if kind.endswith("OutOfMemoryError") else "stack overflow"]
+    if not isinstance(kind, str) or not re.fullmatch(
+            r"com\.code_intelligence\.jazzer\.api\.FuzzerSecurityIssue(?:Low|Medium|High|Critical)", kind):
+        return []
+    output = crash.get("output_tail") or ""
+    match = re.search(r"Java Exception:\s*" + re.escape(kind) + r":\s*([^\r\n]+)", str(output))
+    if not match:
+        return []
+    message = match[1].casefold()
+    choices = (("file path traversal:", ["path traversal", "directory traversal"]),
+               ("os command injection", ["command injection"]), ("sql injection", ["SQL injection"]),
+               ("ldap injection", ["LDAP injection"]), ("xpath injection", ["XPath injection"]),
+               ("server side request forgery", ["SSRF"]), ("script engine injection", ["script injection"]))
+    for prefix, terms in choices:
+        if message.startswith(prefix):
+            if prefix == "file path traversal:" and any("zip" in str(frame[:2]).casefold() for frame in crash.get("top_frames") or []):
+                return [*terms, "zip slip"]
+            return terms
+    return []
 
 
 def _issue_comment_context(proxy: Path, url: str, repository: str, count: int,
@@ -674,14 +708,19 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
         return result
     terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
                                if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
+    if any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".scala"))
+           for frame in crash.get("top_frames") or []):
+        # Public JVM entry methods often sit just below the three identity
+        # frames; their names are more likely to appear in upstream reports.
+        terms = list(dict.fromkeys([*terms, *(term for frame in crash.get("source_frames") or []
+            if (term := _issue_search_term({"top_frames": [frame]})))]))[:6]
     if not terms:
         result["error"] = "The located fault has no searchable source symbol or filename."
         return result
     if cache_seconds < 0:
         raise ConfigError("upstream lookup cache duration must be nonnegative")
-    crash_class = crash.get("crash_class", "")
-    behavior = crash_class.replace("-", " ") if isinstance(crash_class, str) and crash_class in MEMORY_SAFETY | {"stack-overflow"} else ""
-    cache = proxy.parent / "search-cache" / (_hash(json.dumps([9, repository.lower(), terms, behavior, limit]).encode()) + ".json")
+    behaviors = _issue_behavior_terms(crash)
+    cache = proxy.parent / "search-cache" / (_hash(json.dumps([10, repository.lower(), terms, behaviors, limit]).encode()) + ".json")
     if cache_seconds and not refresh:
         try:
             saved = json.loads(cache.read_text())
@@ -727,7 +766,9 @@ def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: in
                 break
         # Published reports often describe the symptom without naming the
         # recursive parser helper or allocator in the sanitizer stack.
-        if behavior and not result["error"]:
+        for behavior in behaviors:
+            if result["error"]:
+                break
             lists.extend(search(behavior))
         # Alternate issue and PR hits so many duplicate issue reports cannot
         # hide a matching fix pull request from the bounded review queue.

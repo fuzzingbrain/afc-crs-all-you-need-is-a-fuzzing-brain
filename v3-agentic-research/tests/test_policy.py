@@ -403,6 +403,33 @@ def test_published_security_report_is_found_even_when_it_omits_the_stack_symbol(
     assert policy.evaluate_existing_issues(result, [])["unresolved"] == [known]
 
 
+def test_jvm_sanitizer_lookup_keeps_source_symbols_and_searches_known_behavior(contract, monkeypatch):
+    _, path, _ = contract
+    known = "https://github.com/owner/lib/issues/9"
+    queries = []
+    def fetch(endpoint):
+        if endpoint.startswith("search/issues?"):
+            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
+            queries.append(query)
+            assert query.startswith("repo:owner/lib is:")
+            return {"items": [{"html_url": known, "title": "CVE-2018-1002201 Zip Slip"}]
+                    if 'is:issue "zip slip"' in query else []}
+        return {"html_url": known, "body": "The archive entry escapes its output directory.",
+                "user": {"login": "reporter"}}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    kind = "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"
+    result = policy.find_existing_issues(path, "owner/lib", {"crash_class": kind,
+        "top_frames": [["org.example.FileUtils.copy", "FileUtils.java", 54],
+                       ["org.example.ZipUtil$Unpacker.process", "ZipUtil.java", 1163]],
+        "output_tail": "Java Exception: " + kind + ": File path traversal: ../escaped\n"})
+    assert not result["error"] and [item["url"] for item in result["candidates"]] == [known]
+    for term in ("FileUtils.copy", "ZipUtil.Unpacker.process", "path traversal", "directory traversal", "zip slip"):
+        assert all(f'repo:owner/lib is:{kind} "{term}"' in queries for kind in ("issue", "pr"))
+    assert policy._issue_behavior_terms({"crash_class": "java.lang.OutOfMemoryError"}) == ["out of memory"]
+    assert not policy._issue_behavior_terms({"crash_class": "java.lang.RuntimeException",
+        "output_tail": "Java Exception: java.lang.RuntimeException: OS Command Injection"})
+
+
 def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contract, monkeypatch):
     source, path, rule = contract
     clock = [1000]
@@ -720,6 +747,9 @@ def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract,
     ("parser::Reader::operator[](unsigned long)", "reader.cpp", "parser::Reader::operator[]"),
     ("parser::Callback::operator()(char const*)", "reader.cpp", "parser::Callback::operator()"),
     ('bad" repo:other/project', "reader.cpp", "reader.cpp"),
+    ("org.example.ZipUtil$Unpacker.process", "ZipUtil.java", "ZipUtil.Unpacker.process"),
+    ("org.example.Parser.<init>", "Parser.java", "Parser"),
+    ('bad" repo:other/project', "Parser.java", "Parser.java"),
 ])
 def test_upstream_search_handles_demangled_symbols_without_changing_repository(contract, monkeypatch, symbol, filename, term):
     _, path, _ = contract
