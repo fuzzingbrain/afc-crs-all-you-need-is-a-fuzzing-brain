@@ -175,8 +175,11 @@ class Ledger:
         identity = coverage.get("bytecode_branches", {}).get("inventory_sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ValueError("input has no verified JVM bytecode edge inventory")
-        records = json.loads((self.root / "branches" / (identity + ".json")).read_text())
-        if hashlib.sha256(inventory_bytes(records)).hexdigest() != identity:
+        raw = (self.root / "branches" / (identity + ".json")).read_bytes()
+        records = json.loads(raw)
+        # New inventories are already canonical. Retain compatibility with
+        # older files whose equivalent JSON was reformatted during delivery.
+        if hashlib.sha256(raw).hexdigest() != identity and hashlib.sha256(inventory_bytes(records)).hexdigest() != identity:
             raise ValueError("saved JVM branch inventory changed")
         return records
 

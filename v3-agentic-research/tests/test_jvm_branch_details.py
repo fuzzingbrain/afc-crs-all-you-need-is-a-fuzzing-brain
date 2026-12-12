@@ -33,6 +33,40 @@ def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_ed
             parse(path, execution, methods)
 
 
+def test_edge_identity_keeps_canonical_unicode_method_encoding(tmp_path):
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    owner, method = "p/É", "read$µ([Ljava/lang/String;)I"
+    name = owner.replace("/", ".") + "." + method
+    receipt = ("V\t1\t8\t8\nC\t" + encode(owner) + "\t" + "a" * 64 + "\t" + encode("É.java")
+        + "\t" + encode("/out/p/É.class") + "\nB\t" + encode(owner) + "\t" + encode(method)
+        + "\t1234\t7\t153\t0\t1235\t1\tfallthrough\t\nZ\t1\t1\t100\n")
+    path, execution = tmp_path / "branches.tsv", tmp_path / "coverage.exec"
+    path.write_text(receipt)
+    execution.write_bytes(b"execution")
+    record = parse(path, execution, [{"name": name, "file": "É.java"}])["records"][0]
+    assert record["id"] == hashlib.sha256(json.dumps(["a" * 64, name, 1234, 0],
+        separators=(",", ":")).encode()).hexdigest()
+
+
+def test_branch_inventory_accepts_canonical_and_reformatted_saved_json(tmp_path):
+    from fbv3.jvm.branch_details import inventory_bytes
+    from fbv3.jvm.guidance import Ledger
+    records = [{"id": "a" * 64, "line": 7, "file": "É.java"}]
+    raw = inventory_bytes(records)
+    identity = hashlib.sha256(raw).hexdigest()
+    ledger = Ledger.__new__(Ledger)
+    ledger.root = tmp_path
+    path = tmp_path / "branches" / (identity + ".json")
+    path.parent.mkdir()
+    coverage = {"bytecode_branches": {"inventory_sha256": identity}}
+    for contents in (raw, json.dumps(records, indent=2, ensure_ascii=False).encode()):
+        path.write_bytes(contents)
+        assert ledger.branch_inventory(coverage) == records
+    path.write_text(json.dumps([{**records[0], "line": 8}]))
+    with pytest.raises(ValueError, match="inventory changed"):
+        ledger.branch_inventory(coverage)
+
+
 def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_window(tmp_path):
     encode = lambda value: base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")

@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
@@ -254,6 +255,14 @@ def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path
         if len(result) > limit or "\0" in result:
             raise ValueError("invalid JVM branch receipt text")
         return result
+    @lru_cache(maxsize=2048)
+    def small_symbol(value):
+        return decoded(value)
+    def symbol(value):
+        return small_symbol(value) if len(value) <= 4096 else decoded(value)
+    def prefix(sha, name):
+        return json.dumps([sha, name], separators=(",", ":")).encode()[:-1] + b","
+    cached_prefix = lru_cache(maxsize=1024)(prefix)
     def source_line(owner, name, line):
         filename = selected[name]
         key = (owner, filename, line)
@@ -277,7 +286,7 @@ def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path
     for line in lines[1:-1]:
         fields = line.split("\t")
         if fields[0] == "C" and len(fields) == (6 if version >= 3 else 5):
-            owner, sha, source, location = decoded(fields[1]), fields[2], decoded(fields[3]), decoded(fields[4])
+            owner, sha, source, location = symbol(fields[1]), fields[2], decoded(fields[3]), decoded(fields[4])
             if owner in classes or not owner or not re.fullmatch(r"[0-9a-f]{64}", sha) or not location:
                 raise ValueError("invalid JVM branch class identity")
             classes[owner] = {"sha256": sha, "source": source}
@@ -288,14 +297,14 @@ def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path
                     maps[owner] = mapper
             continue
         if fields[0] == "D" and len(fields) == 5 and version >= 2:
-            owner, method, position = decoded(fields[1]), decoded(fields[2]), fields[3]
+            owner, method, position = symbol(fields[1]), symbol(fields[2]), fields[3]
             if owner not in classes or not position.isdecimal() or (owner, method, int(position)) in contexts:
                 raise ValueError("invalid JVM branch context identity")
             contexts[owner, method, int(position)] = decoded(fields[4])
             continue
         if fields[0] != "B" or len(fields) != 11:
             raise ValueError("invalid JVM branch receipt row")
-        owner, method = decoded(fields[1]), decoded(fields[2])
+        owner, method = symbol(fields[1]), symbol(fields[2])
         if owner not in classes or not re.fullmatch(r"[0-9]+", fields[3]) or not re.fullmatch(r"-?[0-9]+", fields[4]):
             raise ValueError("JVM branch has no class or instruction")
         if not all(value.isdecimal() for value in fields[5:8]) or fields[8] not in ("0", "1"):
@@ -312,7 +321,8 @@ def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path
         if values and not re.fullmatch(r"-?[0-9]+(?:,-?[0-9]+)*", values):
             raise ValueError("invalid JVM switch values")
         name = owner.replace("/", ".") + "." + method
-        identity = hashlib.sha256(json.dumps([classes[owner]["sha256"], name, instruction, number], separators=(",", ":")).encode()).hexdigest()
+        encoded = (cached_prefix if len(name) <= 4096 else prefix)(classes[owner]["sha256"], name)
+        identity = hashlib.sha256(encoded + str(instruction).encode() + b"," + str(number).encode() + b"]").hexdigest()
         context = None
         if version >= 2:
             from fbv3.jvm.branch_context import decode as decode_context
