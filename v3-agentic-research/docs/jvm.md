@@ -382,6 +382,8 @@ Portable reports include bounded build logs, recipes, harness sources, and revie
 receipts under `results/jvm-build-attempts`. Rejected builds also retain initial
 coverage and probe inputs/logs/XML, prioritized within the 64 MiB diagnostic limit;
 omitted large files are listed. These diagnostics do not include a runnable binary.
+The [rejected Netty control](data/jvm-rejected-measurements-20261212.json)
+rechecks the full processing chain after verified export and offline unpacking.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,
 raw inputs, and context evidence. It can also repair an interrupted report export
 without running the model again.
