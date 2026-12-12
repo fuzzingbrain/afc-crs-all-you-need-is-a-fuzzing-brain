@@ -136,17 +136,25 @@ def accepted_campaign(root: Path):
         # Runs predating campaign.json retained the accepted build's exact hashes.
         numbers = sorted((p.name for p in (root / "builds").glob("*")
                           if p.is_dir() and re.fullmatch(r"[1-9][0-9]*", p.name)), key=int, reverse=True)
-    expected = {key: runtime[key] for key in ("image", "recipe", "files")}
     for number in numbers:
         build = root / "builds" / number
         campaign = root / "shared/fuzz/jvm" / number
         for path in (build / "out", build / "harness", campaign / "crashes", campaign / "corpus"):
             _inside(root, path)
+        saved = _read(build / "runtime.json", {})
         if (not build.is_symlink() and not campaign.is_symlink() and campaign.is_dir()
-                and _read(build / "runtime.json", {}) == expected
+                and saved.get("image") == runtime["image"] and saved.get("recipe") == recipe
                 and recipe_artifacts_match(build, recipe)
-                and bundle_manifest(build / "out") == runtime["files"]):
-            return campaign, runtime, identity
+                and saved.get("files") == bundle_manifest(build / "out")):
+            # Old builds may retain intermediate classes beside their JARs.
+            # Compare the actual exported runtime, after verifying the complete
+            # original build, instead of requiring identical directory layouts.
+            from fbv3.sandbox.workspace import copy_runtime_bundle
+            with tempfile.TemporaryDirectory(prefix="fbv3-jvm-legacy-") as temporary:
+                exported = Path(temporary) / "runtime"
+                copy_runtime_bundle(build / "out", exported, "fbv3-jvm")
+                if bundle_manifest(exported) == runtime["files"]:
+                    return campaign, runtime, identity
     raise ConfigError("the accepted JVM campaign cannot be identified from its saved build")
 
 

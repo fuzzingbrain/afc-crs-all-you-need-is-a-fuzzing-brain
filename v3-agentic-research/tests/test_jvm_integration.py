@@ -65,7 +65,11 @@ def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
     from fbv3.recovery import recover
     root = tmp_path / "interrupted"
     build = tmp_path / "build.json"
-    save(build, recipe())
+    packaged = recipe()
+    packaged["build_sh"] += ('\njar --create --file "$OUT/project.jar" -C "$OUT/project" .\n'
+                             'jar --create --file "$OUT/harness.jar" -C "$OUT/harness" .')
+    packaged.update(class_path=["project.jar", "harness.jar"], project_classes=["project.jar"])
+    save(build, packaged)
     seeds = tmp_path / "seeds"
     seeds.mkdir()
     (seeds / "nested.json").write_bytes(b"[" * 65 + b"0" + b"]" * 65)
@@ -126,6 +130,8 @@ def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
                 retired.rename(root / "builds/1")
             # Force the legacy campaign lookup, then repair the finished report.
             marker.unlink()
+            assert (root / "builds/1/out/project").is_dir()
+            assert not (root / "lg/jvm/out/address/project").exists()
             assert recover(root, refresh_reports=True)["report_repaired"]
             again = json.loads((root / "result.json").read_text())
             assert again["logic_groups"][0]["coverage_initial"] == group["coverage_initial"]
