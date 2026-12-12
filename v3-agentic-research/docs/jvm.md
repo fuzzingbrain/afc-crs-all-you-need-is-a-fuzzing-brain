@@ -50,6 +50,17 @@ and Jazzer runtime are pinned separately. Large framework builds may need
 `--profile standard` and explicit build/fuzzer memory limits.
 Default production reproducers also work in JDK-only images; a custom Python
 input generator requires Python 3 in that image.
+For Ant or Bazel projects, install the optional JDK 21 builder:
+
+```sh
+./fbv3.sh setup --language jvm --build-tools
+./fbv3.sh scan ./my-java-project --language jvm --backend local \
+  --allow-build-network --set jvm.build_image=fbv3-java-builder:jdk21-v1 \
+  --budget 20 -o runs/my-java-project
+```
+
+It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
+`.bazelversion` selects its build version.
 Production review can retain exact, hash-checked third-party JARs with
 `verify_reproducer(runtime_dependencies=[...])`. The project is rebuilt from
 its unchanged sources; reproduction stays offline.

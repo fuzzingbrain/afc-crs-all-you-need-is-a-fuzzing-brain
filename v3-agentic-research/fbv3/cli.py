@@ -652,7 +652,7 @@ def _triage(args, resources) -> int:
 
 def cmd_setup(args) -> int:
     from fbv3.container_cli import setup
-    return setup(args.language)
+    return setup(args.language, build_tools=args.build_tools)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -669,6 +669,8 @@ def build_parser() -> argparse.ArgumentParser:
     setup = sub.add_parser("setup", help="install fuzzing toolchains in the selected Docker engine")
     setup.add_argument("--language", choices=("native", "jvm", "all"), default="native",
                        help="toolchain to install (default: native C/C++)")
+    setup.add_argument("--build-tools", action="store_true",
+                       help="also install the optional JDK 21 Ant/Bazelisk Java builder")
     setup.set_defaults(func=cmd_setup)
 
     from fbv3.jvm.project import command as inspect_jvm

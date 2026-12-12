@@ -64,7 +64,9 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
     return map_task_paths(data, convert)
 
 
-def setup(language: str = "native") -> int:
+def setup(language: str = "native", *, build_tools: bool = False) -> int:
+    if build_tools and language not in ("jvm", "all"):
+        raise ConfigError("--build-tools requires --language jvm or all")
     if language in ("native", "all"):
         base = IntegrateConfig().base_image
         if not docker.image_exists(base):
@@ -75,6 +77,10 @@ def setup(language: str = "native") -> int:
     if language in ("jvm", "all"):
         from fbv3.jvm.toolchain import ensure_image
         ensure_image()
+        if build_tools:
+            from fbv3.jvm.toolchain import ensure_builder_image
+            builder = ensure_builder_image()
+            print("Java build tools are ready. Select them with --set jvm.build_image=" + builder)
     print("Toolchain and workspace images are ready. Saved logins are preserved. "
           "Run `doctor` to check them; use `login claude` or `login codex` if needed.")
     return 0

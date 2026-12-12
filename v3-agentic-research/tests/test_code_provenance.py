@@ -15,7 +15,7 @@ def git(root,*args):
 
 def contents(root):
     return {p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob("*")
-            if p.is_file() and (p.suffix==".py" or p.name in ("msan-seccomp.json","jazzer.Dockerfile")) and ".git" not in p.parts}
+            if p.is_file() and (p.suffix==".py" or p.name in ("msan-seccomp.json","jazzer.Dockerfile","java-builder.Dockerfile")) and ".git" not in p.parts}
 
 
 @pytest.mark.parametrize("algorithm", ["sha1","sha256"])

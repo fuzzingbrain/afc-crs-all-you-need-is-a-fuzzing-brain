@@ -11,18 +11,28 @@ from pathlib import Path
 from fbv3.config import ConfigError, JvmConfig
 from fbv3.sandbox import docker
 
+BUILDER_IMAGE = "fbv3-java-builder:jdk21-v1"
 
-def ensure_image() -> str:
-    tag = JvmConfig().image
+
+def _ensure(tag: str, filename: str) -> str:
     if docker.image_exists(tag):
         return tag
-    recipe = files("fbv3.jvm").joinpath("jazzer.Dockerfile").read_text(encoding="utf-8")
+    recipe = files("fbv3.jvm").joinpath(filename).read_text(encoding="utf-8")
     result = subprocess.run(["docker", "build", "--platform", "linux/amd64",
         *docker.build_resource_args(), "-t", tag, "-"], input=recipe, text=True, check=False,
         env={**os.environ, "DOCKER_BUILDKIT": "0"})
     if result.returncode:
-        raise ConfigError(f"Jazzer toolchain build failed with exit code {result.returncode}")
+        raise ConfigError(f"Java toolchain image {tag} build failed with exit code {result.returncode}")
     return tag
+
+
+def ensure_image() -> str:
+    return _ensure(JvmConfig().image, "jazzer.Dockerfile")
+
+
+def ensure_builder_image() -> str:
+    ensure_image()
+    return _ensure(BUILDER_IMAGE, "java-builder.Dockerfile")
 
 
 def smoke(image: str, *, directory: Path | None = None, timeout_s: int = 180) -> str:

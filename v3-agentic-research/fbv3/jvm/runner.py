@@ -114,13 +114,18 @@ class Campaign:
     def timeout(self, seconds):
         return remaining_timeout(seconds, self.deadline, self.pool.stopped)
 
-    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp", image=None):
+    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp", image=None, build=False):
         cmd = ["docker", "run", "--rm",
                *docker.label_args(self.run_id, "jvm"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
                "--entrypoint", argv[0], "-w", workdir,
                *docker.resource_args(memory or self.task.directed.fuzzer_memory_mb,
                                      cpus or self.task.directed.fuzzer_cpus),
                *([] if network else ["--network", "none"])]
+        if build:
+            actual_memory, actual_cpus = docker.effective_limits(memory or self.task.directed.fuzzer_memory_mb,
+                                                                 cpus or self.task.directed.fuzzer_cpus)
+            cmd += [*docker.build_environment(actual_memory, actual_cpus),
+                    "-e", f"FBV3_BUILD_MEMORY_MB={actual_memory}"]
         for host, guest, mode in mounts:
             cmd += docker.bind_mount(host, guest, mode or "rw")
         return docker.run_container([*cmd, image or self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
@@ -270,6 +275,8 @@ class Campaign:
             "Compile the harness into a separate output directory or jar; it must not appear in project_classes. "
             "Use explicit instrumentation_includes for the project package, such as org.example.**. "
             "Use the detected build system and its existing wrapper. The project inventory records the actual build image; "
+            "Use $FBV3_BUILD_JOBS and $FBV3_BUILD_MEMORY_MB to bound Gradle workers and Bazel jobs/JVM memory. "
+            "For Bazel, use the project's .bazelversion and --batch; record exact generated/dependency JARs in the runtime. "
             "workspace exec uses the Jazzer image and can have a different JDK. Inspect the recorded tool versions; "
             "do not assume a JDK version. Use exec to inspect source and build descriptors, then submit the recipe. "
             "Do not validate a full project build in the analysis workspace: the orchestrator runs it in the pinned "
@@ -352,7 +359,7 @@ class Campaign:
             mounts.append((self.ws.path("jvm-toolchain"), "/opt/jazzer", "ro"))
         result = self.container(["bash", "/build.sh"], mounts, timeout=self.task.integrate.build_timeout_s,
             network=self.task.integrate.allow_network, memory=self.task.integrate.build_memory_mb,
-            cpus=self.task.integrate.build_cpus, image=self.build_image)
+            cpus=self.task.integrate.build_cpus, image=self.build_image, build=True)
         (directory / "build.log").write_bytes(result.stdout + result.stderr)
         if result.returncode:
             raise RuntimeError("JVM build failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-10000:])
@@ -713,7 +720,7 @@ class Campaign:
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             from fbv3.jvm.project import inspect as inspect_project
             self.project_inventory = inspect_project(self.source)
-            detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle ant bazel; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done"],
+            detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done; if command -v ant >/dev/null 2>&1; then ant -version; fi; if command -v bazelisk >/dev/null 2>&1; then bazelisk bazeliskVersion; elif command -v bazel >/dev/null 2>&1; then bazel --version; fi"],
                 [], timeout=60, image=self.build_image)
             self.project_inventory["build_environment"] = {"image": self.build_image,
                 "exit_code": detected.returncode, "tools": (detected.stdout + detected.stderr).decode(errors="replace")[-12000:]}

@@ -32,6 +32,26 @@ def test_project_inventory_does_not_execute_builds_or_follow_outputs(tmp_path):
     assert {x["kind"] for x in result["entry_candidates"]} == {"main", "junit_fuzz"}
 
 
+def test_project_inventory_records_ant_bazel_and_nested_wrapper_requirements(tmp_path):
+    (tmp_path / "build.xml").write_text('<project default="jars"><property name="jdk" value="17"/>'
+        '<property name="javac.source" value="${jdk}"/><target name="compile">'
+        '<javac source="${javac.source}" target="${jdk}"/></target></project>')
+    (tmp_path / "bootstrap.sh").write_text("exit 99")
+    (tmp_path / ".bazelversion").write_text("5.3.0\n")
+    (tmp_path / "MODULE.bazel").write_text("module(name='library')")
+    (tmp_path / ".bazelrc").write_text("build --java_language_version=17 --tool_java_runtime_version=remotejdk_21\n")
+    nested = tmp_path / "module/gradle/wrapper"
+    nested.mkdir(parents=True)
+    (nested / "gradle-wrapper.properties").write_text(r"distributionUrl=https\://services.gradle.org/distributions/gradle-8.14-bin.zip")
+    (tmp_path / "module/gradlew").write_text("exit 99")
+    result = inspect(tmp_path)
+    assert result["build_systems"] == ["ant", "bazel"]
+    assert result["wrappers"] == ["bootstrap.sh", "module/gradlew"]
+    assert {item["value"] for item in result["jdk_requirements"]} == {"17", "remotejdk_21"}
+    assert {item["tool"] for item in result["build_versions"]} == {"bazel", "gradle"}
+    assert any(item.get("default_target") == "jars" for item in result["modules"])
+
+
 def test_selected_source_roots_resolve_duplicate_modules(tmp_path):
     for module in ("a", "b"):
         p = tmp_path / module / "src/main/java/org/example/Parser.java"

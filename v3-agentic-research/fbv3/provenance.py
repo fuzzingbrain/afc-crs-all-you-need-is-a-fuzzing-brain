@@ -160,7 +160,7 @@ def code_repository(root: Path, contents: dict[str, bytes]) -> dict:
             return {}
         algorithm = "sha1" if len(commit)==40 else "sha256"
         expected = {name:value for name,value in entries.items()
-                    if name.endswith(".py") or name in ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile")}
+                    if name.endswith(".py") or name in ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile", "jvm/java-builder.Dockerfile")}
         actual = {name:hashlib.new(algorithm,b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
                   for name,data in contents.items()}
         return {"code_revision":commit,"code_dirty":actual!=expected}
@@ -197,7 +197,7 @@ def runtime_info() -> dict:
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
     contents = {}
-    paths = [*root.rglob("*.py"), root / "sandbox/msan-seccomp.json", root / "jvm/jazzer.Dockerfile"]
+    paths = [*root.rglob("*.py"), root / "sandbox/msan-seccomp.json", root / "jvm/jazzer.Dockerfile", root / "jvm/java-builder.Dockerfile"]
     for path in sorted(paths):
         relative = path.relative_to(root).as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))

@@ -75,6 +75,23 @@ def test_jvm_setup_installs_only_the_selected_toolchain(monkeypatch):
     assert calls == ["jazzer", "native", "jazzer"]
 
 
+def test_optional_java_build_tools_are_explicit_and_packaged(monkeypatch):
+    import subprocess
+    from fbv3.jvm import toolchain
+    calls = []
+    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
+        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert container_cli.main(["setup", "--language", "jvm", "--build-tools"]) == 0
+    argv, options = calls[-1]
+    assert argv[-3:] == ["-t", toolchain.BUILDER_IMAGE, "-"]
+    assert "ant nodejs" in options["input"] and "BAZELISK_SHA256=" in options["input"]
+    assert "sha256sum -c -" in options["input"]
+    assert container_cli.main(["setup", "--build-tools"]) == 2
+
+
 def test_jvm_inventory_maps_windows_source_path(monkeypatch):
     seen = []
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")

@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SKIP = {".git", ".gradle", ".idea", "node_modules", "target", "build", "out"}
+SKIP = {".git", ".gradle", ".m2", ".idea", "node_modules", "target", "build", "out"}
 DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts": "gradle",
     "settings.gradle": "gradle", "settings.gradle.kts": "gradle", "build.xml": "ant",
     "BUILD": "bazel", "BUILD.bazel": "bazel", "WORKSPACE": "bazel", "MODULE.bazel": "bazel"}
@@ -15,7 +15,7 @@ DESCRIPTORS = {"pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts":
 
 def inspect(source: Path) -> dict:
     source = source.resolve(strict=True)
-    modules, entries, jdks, errors = [], [], [], []
+    modules, entries, jdks, versions, wrappers, errors = [], [], [], [], [], []
     count = 0
     def files():
         for directory, children, names in os.walk(source, followlinks=False):
@@ -26,6 +26,25 @@ def inspect(source: Path) -> dict:
         rel = path.relative_to(source)
         if any(part in SKIP for part in rel.parts) or path.is_symlink() or not path.is_file():
             continue
+        if (path.name in ("mvnw", "mvnw.cmd", "gradlew", "gradlew.bat")
+                or rel.as_posix() in ("tools/bazel", "tools/bazelisk")
+                or path.name == "bootstrap.sh" and (path.parent / "build.xml").is_file()):
+            wrappers.append(rel.as_posix())
+        if path.name in (".bazelversion", ".bazelrc", "gradle-wrapper.properties", "maven-wrapper.properties"):
+            with path.open(errors="replace") as stream:
+                settings = stream.read(100_000)
+            if path.name == ".bazelversion":
+                value = settings.strip().splitlines()
+                if value:
+                    versions.append({"file": rel.as_posix(), "tool": "bazel", "value": value[0]})
+            elif path.name == ".bazelrc":
+                for match in re.finditer(r"--((?:tool_)?java_(?:language|runtime)_version)=([^\s#]+)", settings):
+                    jdks.append({"file": rel.as_posix(), "property": match[1], "value": match[2]})
+            else:
+                match = re.search(r"^\s*distributionUrl\s*=\s*(.+)$", settings, re.M)
+                if match:
+                    versions.append({"file": rel.as_posix(), "tool": "gradle" if path.name.startswith("gradle") else "maven",
+                                     "value": match[1].replace("\\:", ":").strip()})
         if path.name in DESCRIPTORS:
             row = {"path": rel.as_posix(), "directory": rel.parent.as_posix(), "build_system": DESCRIPTORS[path.name]}
             with path.open(errors="replace") as stream:
@@ -46,6 +65,29 @@ def inspect(source: Path) -> dict:
                 for match in re.finditer(pattern, text):
                     version = re.sub(r"^1[._]", "", match.group(1))
                     jdks.append({"file": rel.as_posix(), "property": "java", "value": version})
+            elif row["build_system"] == "ant":
+                try:
+                    root = ET.fromstring(text)
+                    row["default_target"] = root.get("default", "")
+                    props = {e.get("name"): e.get("value") for e in root.iter("property")
+                             if e.get("name") and e.get("value") is not None}
+                    def expanded(value):
+                        for _ in range(8):
+                            changed = re.sub(r"\$\{([^}]+)\}", lambda m: props.get(m[1], m[0]), value)
+                            if changed == value:
+                                break
+                            value = changed
+                        return value
+                    seen = set()
+                    for node in root.iter("javac"):
+                        for name in ("release", "source", "target"):
+                            if node.get(name):
+                                value = expanded(node.get(name))
+                                if (name, value) not in seen:
+                                    jdks.append({"file": rel.as_posix(), "property": "javac." + name, "value": value})
+                                    seen.add((name, value))
+                except ET.ParseError as exc:
+                    errors.append({"file": rel.as_posix(), "error": str(exc)})
             modules.append(row)
         if path.suffix != ".java":
             continue
@@ -60,16 +102,16 @@ def inspect(source: Path) -> dict:
                 entries.append({"kind": kind, "file": rel.as_posix(), "line": text.count("\n", 0, match.start()) + 1})
     return {"format": "fbv3-jvm-project-v1", "source": str(source), "java_source_files": count,
         "build_systems": sorted({m["build_system"] for m in modules}) or (["javac"] if count else []),
-        "modules": modules, "jdk_requirements": jdks, "entry_candidates": entries,
-        "wrappers": [name for name in ("mvnw", "gradlew") if (source / name).is_file()], "errors": errors}
+        "modules": modules, "jdk_requirements": jdks, "build_versions": versions, "entry_candidates": entries,
+        "wrappers": wrappers, "errors": errors}
 
 
 def prompt_inventory(value: dict, *, targeted: bool = False) -> dict:
     """Keep discovery prompts bounded while retaining the complete inventory."""
     result = dict(value)
     omitted = {}
-    limits = (("modules", 40), ("jdk_requirements", 20), ("entry_candidates", 20), ("errors", 5)) if targeted else (
-        ("modules", 80), ("jdk_requirements", 40), ("entry_candidates", 120), ("errors", 10))
+    limits = (("modules", 40), ("jdk_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20), ("errors", 5)) if targeted else (
+        ("modules", 80), ("jdk_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120), ("errors", 10))
     for key, limit in limits:
         rows = value.get(key, [])
         if key == "entry_candidates":
@@ -93,6 +135,8 @@ def command(args):
             print(f"  {row['build_system']}: {row['path']}")
         for row in value["jdk_requirements"]:
             print(f"  JDK {row['value']}: {row['file']} ({row['property']})")
+        for row in value["build_versions"]:
+            print(f"  {row['tool']} {row['value']}: {row['file']}")
         for row in value["entry_candidates"]:
             print(f"  {row['kind']}: {row['file']}:{row['line']}")
     return 0
