@@ -28,6 +28,23 @@ def test_native_condition_coordinates_do_not_alias_different_project_paths():
     assert not api.within(server, {"file": "parser.c", "line": 4}, function)
 
 
+def test_condition_callsite_preserves_the_complete_native_function_identity(monkeypatch):
+    server = SimpleNamespace(CTX={"language": "c"})
+    caller = {"name": "parse", "file": "/src/a.c", "line": 4, "end_line": 7}
+    callee = {"name": "helper", "file": "/src/b.c", "line": 10, "end_line": 15}
+    edge = {"caller": ["parse", "/src/a.c", 4], "callee": ["helper", "/src/b.c", 10], "callsite": "/src/a.c:5"}
+    monkeypatch.setattr(api, "graph", lambda *args: {"edges": [edge]})
+    monkeypatch.setattr(api, "_location", lambda server, implementation, value:
+                        {"file": value.rsplit(":", 1)[0], "line": int(value.rsplit(":", 1)[1])})
+    assert api._callsite(server, caller, callee, "a.c:5") == "/src/a.c:5"
+    for changed in ({**callee, "file": "/src/c.c"}, {**callee, "line": 11}):
+        with pytest.raises(ValueError, match="indexed candidate edge"):
+            api._callsite(server, caller, changed, "a.c:5")
+    edge["caller"][2] = 3
+    with pytest.raises(ValueError, match="indexed candidate edge"):
+        api._callsite(server, caller, callee, "a.c:5")
+
+
 def measurement(taken):
     value = {"type": "llvm.coverage.json.export", "data": [{"files": [{"filename": "/src/a.c", "segments": [
         [1, 1, 1, True, True, False], [8, 1, 0, False, False, False]]}], "functions": [{

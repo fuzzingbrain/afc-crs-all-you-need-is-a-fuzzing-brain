@@ -89,11 +89,17 @@ def _callsite(server, function, callee, requested):
     if not within(server, location, function):
         raise ValueError("callee callsite is outside the parent function")
     result = graph(server, function["name"], function["file"], 1)
+    def matches(value, expected):
+        # Native call candidates carry the complete indexed identity. A name
+        # alone can also identify a function in another translation unit.
+        if isinstance(value, (list, tuple)):
+            return (len(value) == 3 and value[0] == expected["name"]
+                    and _file(server, value[1], indexed=True) == _file(server, expected["file"], indexed=True)
+                    and value[2] == expected["line"])
+        return value == expected["name"]
     for edge in result.get("edges", []):
-        caller_name = edge["caller"][0] if isinstance(edge["caller"], list) else edge["caller"]
-        callee_name = edge["callee"][0] if isinstance(edge["callee"], list) else edge["callee"]
         observed = _location(server, location_api, edge["callsite"])
-        if (caller_name == function["name"] and callee_name == callee["name"]
+        if (matches(edge["caller"], function) and matches(edge["callee"], callee)
                 and observed["line"] == location["line"] and _file(server, observed["file"]) == _file(server, location["file"])):
             return edge["callsite"]
     raise ValueError("callee and callsite are not an indexed candidate edge")
