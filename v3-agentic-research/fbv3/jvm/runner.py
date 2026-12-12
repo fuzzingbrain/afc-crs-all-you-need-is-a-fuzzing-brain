@@ -283,6 +283,15 @@ class Campaign:
             if previous.get("runtime_sha256") == runtime_hash:
                 self.exploration["assessments"] = [x for x in previous.get("assessments", []) if x.get("status") == "complete"]
                 self.exploration["reused_assessments"] = len(self.exploration["assessments"])
+                from fbv3.jvm.seeding import previous as previous_seeding, publish as publish_seeding
+                receipt = previous_seeding(Path(self.task.parent_run_dir), self.task.parent_run_id,
+                    previous, runtime_hash, Path(self.jvm_ctx["seed_corpus"]))
+                if receipt:
+                    self.exploration.update(seed_session_completed=True,
+                        seed_session_receipt_sha256=publish_seeding(self.root, receipt),
+                        reused_seed_session=receipt["origin"])
+                    self.store.emit("jvm_seed_session_continued", parent_run_id=self.task.parent_run_id,
+                                    session=receipt["origin"]["session_id"], inputs=len(receipt["inputs"]))
         return self.store.vhs("jvm")
 
     def verify_hypothesis(self, vid, vh, function, deadline):
@@ -895,15 +904,18 @@ class Campaign:
                     break
                 self.exploration["hypotheses"].append(vh["id"])
                 self.verify_hypothesis(vh["id"], vh, {"name": vh["function_name"], "file": vh["function_file"]}, deadline)
-            if available():
+            if available() and not self.exploration.get("seed_session_completed"):
                 try:
-                    self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
+                    seeded = self.session("seed", "Read the public API contract and existing tests for " + recipe["target_class"] +
                         ". Use create_seed to add diverse valid and malformed inputs; use jvm_probe to verify promising "
                         "inputs and inspect actual method/branch coverage. Submit_report describing what was tested. "
                         "The frozen project is /src/" + self.task.project + ". Harness:\n" + recipe["harness_code"],
                         ("exec", "create_seed", "jvm_probe", "inspect_jvm_class", "submit_report", *guidance_tools), "seeds",
                         deadline=min(deadline, time.monotonic() + max(30, min(180, (deadline - time.monotonic()) * .4))))
                     self.exploration["seed_session_completed"] = True
+                    from fbv3.jvm.seeding import from_session, publish as publish_seeding
+                    if receipt := from_session(self.root, seeded.parent, campaign / "corpus", runtime_hash, self.run_id):
+                        self.exploration["seed_session_receipt_sha256"] = publish_seeding(self.root, receipt)
                 except RuntimeError as exc:
                     if self.pool.stopped.is_set():
                         raise
