@@ -1445,7 +1445,14 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harness_code: str,
                      class_path: list[str], project_classes: list[str],
                      instrumentation_includes: list[str], notes: str = "",
-                     expected_exceptions: list[dict] | None = None) -> dict:
+                     expected_exceptions: list[dict] | None = None,
+                     harness_sources: dict[str, str] | None = None,
+                     runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
+                     class_path_dirs: list[str] | None = None,
+                     jvm_args: list[str] | None = None, target_args: list[str] | None = None,
+                     runtime_env: dict[str, str] | None = None, runtime_setup_sh: str = "",
+                     workdir_files: list[str] | None = None, target_method: str = "",
+                     original_harness_path: str = "", native_sanitizers: list[str] | None = None) -> dict:
     """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
 
     target_class is the fully qualified GENERATED HARNESS class containing
@@ -1457,12 +1464,21 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     expecting a runtime failure alone do not authorize swallowing it.
     The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
     JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
+    Optional runtime_files/workdir_files retain real configuration, resources and
+    native libraries. runtime_setup_sh initializes real local services in an isolated
+    per-execution working directory. JVM arguments and runtime_env may use {runtime}
+    for the retained runtime directory. target_method selects an existing JUnit
+    @FuzzTest; original_harness_path verifies an unchanged upstream harness.
     """
     from fbv3.jvm.evidence import validate_recipe, save
     value = validate_recipe(dict(build_sh=build_sh, target_class=target_class,
         harness_path=harness_path, harness_code=harness_code, class_path=class_path,
         project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes,
-        expected_exceptions=expected_exceptions or []))
+        expected_exceptions=expected_exceptions or [], harness_sources=harness_sources or {},
+        runtime_files=runtime_files or [], source_roots=source_roots or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
+        target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,
+        workdir_files=workdir_files or [], target_method=target_method,
+        original_harness_path=original_harness_path, native_sanitizers=native_sanitizers or []))
     save(_out() / "jvm-build.json", value)
     return {"ok": True, "recorded": True}
 

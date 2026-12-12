@@ -7,7 +7,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, read_input, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, read_input, save, source_index
 from fbv3.sandbox import docker
 
 
@@ -50,7 +50,8 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
         cov = run([*command, "--xml", "/probe/coverage.xml"])
         (root / "coverage.log").write_bytes(cov.stdout + cov.stderr)
         if cov.returncode == 0 and (root / "coverage.xml").is_file():
-            measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]))
+            measured = coverage_xml(root / "coverage.xml", Path(cfg["source"]),
+                sources=source_index(Path(cfg["source"]), selected=recipe.get("source_roots", [])))
             save(root / "coverage.json", measured)
             value["coverage"] = {"counters": measured["counters"],
                 "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],

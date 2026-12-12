@@ -33,6 +33,38 @@ it does not identify a branch's true/false side or prove call order.
 The default image is `fbv3-jazzer:0.30.0`, with JDK 21 and JaCoCo 0.8.16.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
+For a project that needs a different compiler, select an existing build image:
+
+```sh
+fbv3 inspect-jvm ./my-java-project
+fbv3 scan ./my-java-project --language jvm --backend local \
+  --allow-build-network --set jvm.build_image=my-java-builder:17 \
+  --budget 20 -o runs/my-java-project
+```
+
+The inventory identifies Maven, Gradle, Ant and Bazel projects, modules, JDK
+requirements, and existing main/Jazzer/JUnit/Spring entries. The build image
+and Jazzer runtime are pinned separately. Large framework builds may need
+`--profile standard` and explicit build/fuzzer memory limits.
+
+A saved recipe can be supplied with `--set jvm.initial_build=/path/build.json`.
+It retains the complete workflow and its review/coverage requirements.
+
+| Recipe fields | Use |
+| --- | --- |
+| `harness_sources` | Additional Java helper files |
+| `class_path_dirs`, `source_roots` | Pin dependency JARs and select module sources |
+| `target_method`, `original_harness_path` | Reuse an unchanged upstream JUnit `@FuzzTest` |
+| `jvm_args`, `target_args`, `runtime_env` | JVM properties, module options and initialization arguments |
+| `runtime_files`, `workdir_files`, `runtime_setup_sh` | Retain real resources and initialize local application dependencies |
+| `native_sanitizers` | Request `address` or `undefined` instrumentation for compatible JNI builds |
+
+`{runtime}` expands to the retained runtime directory. Each initialized execution
+gets a fresh temporary working directory. Missing build tools, services, credentials
+or dependencies are recorded as requirements/build failures; FBv3 does not replace
+them with stub implementations. See the [real project adapter tests](../tests/test_jvm_project_integration.py)
+for complete recipes.
+
 Java catch clauses are independently inventoried with javac. Each filtered
 exception needs a source-cited public rejection contract; a historical test
 expecting an unchecked exception is insufficient.

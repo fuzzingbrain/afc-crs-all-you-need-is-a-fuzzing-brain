@@ -671,6 +671,12 @@ def build_parser() -> argparse.ArgumentParser:
                        help="toolchain to install (default: native C/C++)")
     setup.set_defaults(func=cmd_setup)
 
+    from fbv3.jvm.project import command as inspect_jvm
+    inspect = sub.add_parser("inspect-jvm", help="inspect Java build systems, modules, JDK requirements, and existing entries")
+    inspect.add_argument("source", help="local Java source directory")
+    inspect.add_argument("--json", action="store_true")
+    inspect.set_defaults(func=inspect_jvm)
+
     run = sub.add_parser("run", aliases=["scan"], help="scan a source directory or run a task",
                          description="Run a task. Preflight runs first; nothing starts unless it passes.",
                          epilog=EXAMPLES % {"cmd": "run"},

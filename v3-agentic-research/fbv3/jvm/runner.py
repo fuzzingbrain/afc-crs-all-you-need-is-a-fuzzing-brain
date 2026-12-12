@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import logging
 import hashlib
-import shlex
 import shutil
 import signal
 import time
@@ -16,6 +15,7 @@ from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
 from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
+from fbv3.jvm.project import prompt_inventory
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -59,6 +59,8 @@ def check(task: Task, *, deadline=None) -> str:
             raise ConfigError("seed corpus directory is missing: " + directory)
     if not docker.image_exists(task.jvm.image):
         raise ConfigError(f"missing JVM toolchain {task.jvm.image}; run setup --language jvm or set jvm.image")
+    if task.jvm.build_image and not docker.image_exists(task.jvm.build_image):
+        raise ConfigError("missing JVM build image " + task.jvm.build_image)
     result = docker.run(["docker", "image", "inspect", "--format", "{{.Id}}", task.jvm.image], timeout=30)
     if result.returncode:
         raise ConfigError("cannot resolve JVM toolchain image")
@@ -75,6 +77,7 @@ def check(task: Task, *, deadline=None) -> str:
 class Campaign:
     def __init__(self, task, root, image, deadline):
         self.task, self.root, self.image, self.deadline = task, root, image, deadline
+        self.build_image = task.jvm.build_image or image
         self.started = time.monotonic()
         self.store = Store(root)
         self.run_id = self.store.start_run(task.name, task.to_dict())
@@ -111,7 +114,7 @@ class Campaign:
     def timeout(self, seconds):
         return remaining_timeout(seconds, self.deadline, self.pool.stopped)
 
-    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp"):
+    def container(self, argv, mounts, *, timeout, network=False, memory=None, cpus=None, workdir="/tmp", image=None):
         cmd = ["docker", "run", "--rm",
                *docker.label_args(self.run_id, "jvm"), "--user", docker.uid_gid(), "-e", "HOME=/tmp",
                "--entrypoint", argv[0], "-w", workdir,
@@ -120,7 +123,7 @@ class Campaign:
                *([] if network else ["--network", "none"])]
         for host, guest, mode in mounts:
             cmd += docker.bind_mount(host, guest, mode or "rw")
-        return docker.run_container([*cmd, self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
+        return docker.run_container([*cmd, image or self.image, *argv[1:]], timeout=self.timeout(timeout), stopped=self.pool.stopped)
 
     def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None, min_runtime=0):
         result = self.pool.run(role, scope="jvm", subject=subject,
@@ -163,7 +166,8 @@ class Campaign:
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
             "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
-            f"Requested entries: {[t.function for t in self.task.targets]}.")
+            f"Requested entries: {[t.function for t in self.task.targets]}. "
+            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {})), ensure_ascii=False))
         prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
                  Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
         saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
@@ -253,15 +257,29 @@ class Campaign:
             "and JAZZER_HOME=/opt/jazzer. Its working directory is $SRC. "
             "Compile project classes from this checkout with debug line information. Put every runtime dependency "
             "in $OUT; class_path and project_classes must list exact relative paths there, without wildcards. "
+            "class_path_dirs can list dependency directories whose direct JAR files are resolved and pinned after building. "
             "Use authentic project dependencies. Never replace missing dependencies with handwritten stubs, "
             "mock classes, or edited library sources. If a dependency is unavailable, report that build failure. "
             "project_classes must contain only the upstream project's compiled classes/jars. "
             "Compile the harness into a separate output directory or jar; it must not appear in project_classes. "
             "Use explicit instrumentation_includes for the project package, such as org.example.**. "
-            "The image has JDK 21, javac, Maven and /opt/jazzer/jazzer_standalone.jar. "
+            "Use the detected build system and its existing wrapper. The project inventory records the actual build image; "
+            "workspace exec uses the Jazzer image and can have a different JDK. Inspect the recorded tool versions; "
+            "do not assume a JDK version. /opt/jazzer/jazzer_standalone.jar is available for harness compilation. "
+            "For multiple modules, select source_roots so coverage maps to unambiguous real sources. "
+            "Use harness_sources for helper Java files. Reuse an unchanged existing fuzz test through "
+            "original_harness_path and target_method for JUnit @FuzzTest. For CLI, Spring, database, or "
+            "stateful code, use genuine initialization APIs or fuzzerInitialize/fuzzerTearDown; retain real "
+            "resources with runtime_files/workdir_files and use runtime_setup_sh only to initialize actual "
+            "local dependencies. Do not replace services or project implementations with stubs. "
+            "For embedded Spring startup with DevTools on the classpath, disable development hot restart "
+            "using -Dspring.devtools.restart.enabled=false so it does not relaunch Jazzer's main class. "
+            "Use jvm_args/runtime_env for module openings, properties, and native-library paths; {runtime} "
+            "expands to the pinned runtime directory. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
-            "Source analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
+            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {})), ensure_ascii=False) +
+            "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
         return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
 
     def build(self, recipe, number):
@@ -286,31 +304,46 @@ class Campaign:
         out.mkdir()
         harness.mkdir()
         snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
-        hp = harness / recipe["harness_path"]
-        hp.parent.mkdir(parents=True, exist_ok=True)
-        hp.write_bytes(recipe["harness_code"].encode("utf-8"))
+        from fbv3.jvm.launch import launcher, sources, resolve_class_path
+        if recipe.get("original_harness_path"):
+            original = self.source / recipe["original_harness_path"]
+            if (not original.resolve().is_relative_to(self.source.resolve()) or not original.is_file()
+                    or original.read_bytes() != recipe["harness_code"].encode("utf-8")):
+                raise ConfigError("the selected existing JVM harness differs from frozen upstream source")
+        for name, code in sources(recipe).items():
+            hp = harness / name
+            hp.parent.mkdir(parents=True, exist_ok=True)
+            hp.write_bytes(code.encode("utf-8"))
         script = directory / "build.sh"
         script.write_bytes(build_script(recipe).encode("utf-8"))
         from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
         validation = directory / "validation"
         validation.mkdir()
         (validation / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE, encoding="utf-8")
-        inspected = self.container(["java", "/validation/Fbv3CatchInventory.java", "/harness/" + recipe["harness_path"]],
-            [(validation, "/validation", "ro"), (harness, "/harness", "ro")], timeout=120,
-            memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
-        (directory / "exception-inventory.log").write_bytes(inspected.stdout + inspected.stderr)
-        if inspected.returncode:
-            raise RuntimeError("could not independently inspect Java catch clauses: " + inspected.stderr.decode(errors="replace")[-2000:])
-        catches = inventory(inspected.stdout.decode())
+        catches, inventory_logs = [], bytearray()
+        for name in sources(recipe):
+            inspected = self.container(["java", "/validation/Fbv3CatchInventory.java", "/harness/" + name,
+                recipe.get("target_method", "") if name == recipe["harness_path"] else ""],
+                [(validation, "/validation", "ro"), (harness, "/harness", "ro")], timeout=120,
+                memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+            inventory_logs.extend(inspected.stdout + inspected.stderr)
+            (directory / "exception-inventory.log").write_bytes(inventory_logs)
+            if inspected.returncode:
+                raise RuntimeError("could not independently inspect Java catch clauses: " + inspected.stderr.decode(errors="replace")[-2000:])
+            catches.extend({**item, "file": name} for item in inventory(inspected.stdout.decode()))
         contracts = validate_filters(recipe, catches, self.source, self.task.project)
         save(directory / "exception-contracts.json", {"catches": contracts})
         # Hash original Java sources independently; build products may be added,
         # but the recipe must not patch the code being evaluated.
         originals = {p.relative_to(self.source).as_posix(): digest(p) for p in self.source.rglob("*")
                      if p.is_file() and ".git" not in p.parts}
-        result = self.container(["bash", "/build.sh"], [(work, "/work", ""), (out, "/out", ""),
-            (harness, "/harness", "ro"), (script, "/build.sh", "ro")], timeout=self.task.integrate.build_timeout_s,
-            network=self.task.integrate.allow_network, memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+        mounts = [(work, "/work", ""), (out, "/out", ""),
+            (harness, "/harness", "ro"), (script, "/build.sh", "ro")]
+        if self.build_image != self.image:
+            mounts.append((self.ws.path("jvm-toolchain"), "/opt/jazzer", "ro"))
+        result = self.container(["bash", "/build.sh"], mounts, timeout=self.task.integrate.build_timeout_s,
+            network=self.task.integrate.allow_network, memory=self.task.integrate.build_memory_mb,
+            cpus=self.task.integrate.build_cpus, image=self.build_image)
         (directory / "build.log").write_bytes(result.stdout + result.stderr)
         if result.returncode:
             raise RuntimeError("JVM build failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-10000:])
@@ -318,28 +351,27 @@ class Campaign:
             p = work / "project" / relative
             if not p.is_file() or digest(p) != expected:
                 raise RuntimeError("build modified upstream source: " + relative)
-        for value in [*recipe["class_path"], *recipe["project_classes"]]:
+        for value in [*recipe["class_path"], *recipe["project_classes"], *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]:
             path = out / value
             if not path.exists() or not path.resolve().is_relative_to(out.resolve()):
                 raise RuntimeError("missing or escaping JVM build output: " + value)
+        resolved_class_path = resolve_class_path(recipe, out)
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
                 "It must identify the generated harness containing fuzzerTestOneInput, compiled separately from the project.")
-        if not any(contains_class(out / p, recipe["target_class"]) for p in recipe["class_path"]):
+        if not any(contains_class(out / p, recipe["target_class"]) for p in resolved_class_path):
             raise RuntimeError("the submitted target_class was not compiled")
-        launcher = out / "fbv3-jvm"
-        if launcher.exists():
+        executable = out / "fbv3-jvm"
+        if any((out / name).exists() for name in ("fbv3-jvm", "fbv3-jvm-setup.sh", "fbv3-jvm.runtime.json")):
             raise RuntimeError("build output reserves the name fbv3-jvm")
-        cp = ":".join('"$here"/' + shlex.quote(p) for p in recipe["class_path"])
-        # Relative classpaths keep the same runtime usable at /out and /ws/out/address.
-        launcher.write_text('#!/bin/bash\nset -euo pipefail\nhere="$(cd -- "$(dirname -- "$0")" && pwd)"\n'
-            'classpath=' + cp + '\nexec /opt/jazzer/jazzer --cp="$classpath" ' + shlex.join([
-                "--target_class=" + recipe["target_class"],
-                "--instrumentation_includes=" + ":".join(recipe["instrumentation_includes"]),
-                "--jvm_args=" + vm_options(self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus)])
-            + ' "$@"\n')
-        launcher.chmod(0o755)
-        save(out / "fbv3-jvm.runtime.json", {"format": "fbv3-runtime-v1", "files": list(dict.fromkeys(recipe["class_path"]))})
+        executable.write_text(launcher(recipe, self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus,
+                                       class_path=resolved_class_path))
+        executable.chmod(0o755)
+        assets = [*recipe["class_path"], *recipe["project_classes"], *recipe.get("class_path_dirs", []), *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]
+        if recipe.get("runtime_setup_sh"):
+            (out / "fbv3-jvm-setup.sh").write_text("#!/bin/bash\nset -euo pipefail\n" + recipe["runtime_setup_sh"] + "\n")
+            assets.append("fbv3-jvm-setup.sh")
+        save(out / "fbv3-jvm.runtime.json", {"format": "fbv3-runtime-v1", "files": list(dict.fromkeys(assets))})
         manifest = bundle_manifest(out)
         if not manifest:
             raise RuntimeError("JVM build produced no runtime files")
@@ -372,7 +404,9 @@ class Campaign:
         (campaign / (label + "-jacoco.log")).write_bytes(result.stdout + result.stderr)
         if result.returncode:
             raise RuntimeError("JaCoCo report failed")
-        value = coverage_xml(campaign / (label + ".xml"), self.source)
+        from fbv3.jvm.evidence import source_index
+        value = coverage_xml(campaign / (label + ".xml"), self.source,
+                             sources=source_index(self.source, selected=recipe.get("source_roots", [])))
         save(campaign / (label + ".json"), value)
         if value["counters"]["METHOD"]["covered"] == 0:
             raise RuntimeError("Jazzer did not demonstrate coverage of upstream project methods")
@@ -658,8 +692,9 @@ class Campaign:
             save(self.root / "results/tool.json", runtime_info())
             from fbv3.triage import _image_ref
             pinned = _image_ref(self.image, deadline=self.deadline)
+            builder = _image_ref(self.build_image, deadline=self.deadline)
             save(self.root / "results/runtime-environment.json", {"format": "fbv3-runtime-environment-v1",
-                "complete": bool(pinned.get("id")), "toolchain": pinned, "runner": pinned})
+                "complete": bool(pinned.get("id") and builder.get("id")), "toolchain": builder, "runner": pinned})
             if self.task.repository_url and not self.task.source_dir:
                 checkout_repository(self.task.repository_url, self.task.revision, self.source,
                     submodules=self.task.repository_submodules, deadline=self.deadline, stopped=self.pool.stopped)
@@ -667,7 +702,25 @@ class Campaign:
                 snapshot_source(Path(self.task.source_dir), self.source, exclude=(self.root,), deadline=self.deadline, stopped=self.pool.stopped)
             record_source(self.root, self.source, requested_revision=self.task.revision, deadline=self.deadline)
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
+            from fbv3.jvm.project import inspect as inspect_project
+            self.project_inventory = inspect_project(self.source)
+            detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle ant bazel; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done"],
+                [], timeout=60, image=self.build_image)
+            self.project_inventory["build_environment"] = {"image": self.build_image,
+                "exit_code": detected.returncode, "tools": (detected.stdout + detected.stderr).decode(errors="replace")[-12000:]}
+            save(self.root / "results/jvm-project.json", self.project_inventory)
+            save(self.ws.path("jvm-project.json"), self.project_inventory)
             self.ws.copy_source(self.source, self.task.project)
+            if self.build_image != self.image:
+                tools = self.ws.path("jvm-toolchain")
+                tools.mkdir(parents=True, exist_ok=True)
+                extracted = self.container(["cat", "/opt/jazzer/jazzer_standalone.jar"], [], timeout=60)
+                if extracted.returncode:
+                    raise ConfigError("cannot extract the pinned Jazzer compilation API")
+                (tools / "jazzer_standalone.jar").write_bytes(extracted.stdout)
+                import zipfile
+                if not zipfile.is_zipfile(tools / "jazzer_standalone.jar"):
+                    raise ConfigError("the pinned Jazzer compilation API is not a JAR")
             self.ws.start(self.image, memory_mb=self.task.limits.ws_memory_mb,
                           cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids,
                           network=self.task.integrate.allow_network)
@@ -847,7 +900,10 @@ class Campaign:
 
 def run(task: Task, *, deadline=None):
     image = check(task, deadline=deadline)
-    task.builder_image = task.runner_image = task.integrate.base_image = image
+    from fbv3.triage import _image_ref
+    builder = _image_ref(task.jvm.build_image, deadline=deadline)["id"] if task.jvm.build_image else image
+    task.jvm.build_image = task.builder_image = task.integrate.base_image = builder
+    task.runner_image = image
     root = Path(task.output or ("runs/" + task.name + "-" + time.strftime("%Y%m%d-%H%M%S"))).resolve()
     if (root / "fbv3.sqlite").exists() or (root.exists() and any(root.iterdir())):
         raise ConfigError("JVM run directory must be empty: " + str(root))

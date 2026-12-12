@@ -58,6 +58,63 @@ def recipe():
         "instrumentation_includes": ["com.google.json.**"]}
 
 
+def test_real_jvm_separate_jdk_and_initialized_application(sources, tmp_path):
+    from fbv3.bundles import export_bundle, verify_bundle
+    from fbv3.continuation import prepare
+    builder = os.environ.get("FBV3_TEST_JVM_BUILD_IMAGE")
+    if not builder:
+        pytest.skip("set an installed Maven/JDK17 image for cross-JDK acceptance")
+    assert docker.image_exists(builder)
+    value = recipe()
+    value["build_sh"] = ('java -version\njavac -version\n' + value["build_sh"].replace(
+        '"$HARNESS/fuzz/JsonSanitizerFuzzer.java"', '"$HARNESS"/fuzz/*.java') +
+        '\nmkdir -p "$OUT/config"\nprintf real-resource > "$OUT/config/value.txt"')
+    value["harness_code"] = '''package fuzz;
+import com.google.json.JsonSanitizer;
+public final class JsonSanitizerFuzzer {
+ public static void fuzzerInitialize(String[] args) throws Exception { InputAdapter.check(args); }
+ public static void fuzzerTestOneInput(byte[] input) { JsonSanitizer.sanitize(InputAdapter.text(input)); }
+}
+'''
+    value.update(harness_sources={"fuzz/InputAdapter.java": '''package fuzz;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+public final class InputAdapter {
+ public static void check(String[] args) throws Exception {
+  if (args.length != 2 || !args[0].equals("has space") || !args[1].equals("a:b")) throw new AssertionError("arguments");
+  if (!System.getProperty("test.url").equals("http://localhost:8080")) throw new AssertionError("property");
+  if (!System.getenv("APP_LITERAL").equals("$(printf unexpected)")) throw new AssertionError("environment");
+  if (!Files.readString(Path.of("config/value.txt")).equals("real-resource")) throw new AssertionError("resource");
+  if (!Files.readString(Path.of("ready")).equals("ready")) throw new AssertionError("initialization");
+ }
+ public static String text(byte[] input) { return new String(input, StandardCharsets.UTF_8); }
+}
+'''}, runtime_files=["config"], workdir_files=["config"],
+        runtime_setup_sh="test -f config/value.txt\nprintf ready > ready",
+        runtime_env={"APP_LITERAL": "$(printf unexpected)"}, jvm_args=["-Dtest.url=http://localhost:8080"],
+        target_args=["has space", "a:b"], source_roots=["src/main/java"])
+    build = tmp_path / "build.json"
+    save(build, value)
+    root = tmp_path / "initialized"
+    task = Task.from_dict({"name": "json-sanitizer-app", "project": "json-sanitizer", "language": "jvm",
+        "source_dir": str(sources[1]), "output": str(root), "resource_profile": "small",
+        "stages": ["integrate", "directed"], "jvm": {"image": IMAGE, "build_image": builder, "initial_build": str(build)},
+        "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1},
+        "triage": {"enabled": False}})
+    result = run(task, deadline=time.monotonic() + 300)
+    assert result["status"] == "completed", result.get("end_reason")
+    assert not result["crashes"]
+    runtime = root / "lg/jvm/out/address"
+    assert (runtime / "config/value.txt").read_text() == "real-resource"
+    environment = json.loads((root / "results/runtime-environment.json").read_text())
+    assert environment["toolchain"]["id"] != environment["runner"]["id"]
+    assert "javac 17" in (root / "builds/1/build.log").read_text()
+    assert json.loads((root / "results/jvm.json").read_text())["after"]["counters"]["METHOD"]["covered"] > 0
+    continued = prepare(root, output=str(tmp_path / "continued"), duration=1, budget=5, no_triage=True)
+    assert run(continued, deadline=time.monotonic() + 300)["status"] == "completed"
+    assert verify_bundle(export_bundle(root, tmp_path / "initialized.tar.gz"))["ok"]
+
+
 @pytest.mark.skipif(os.name != "posix", reason="requires an independently killable process group")
 def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
     from fbv3.bundles import export_bundle, verify_bundle

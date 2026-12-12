@@ -48,7 +48,7 @@ class Ledger:
 
     @cached_property
     def sources(self):
-        return source_index(Path(self.ctx["jvm"]["source"]))
+        return source_index(Path(self.ctx["jvm"]["source"]), selected=self.ctx["jvm"]["recipe"].get("source_roots", []))
 
     def initialize(self, runtime, previous=None):
         if hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest() != self.identity:

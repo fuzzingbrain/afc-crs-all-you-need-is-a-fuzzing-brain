@@ -19,7 +19,69 @@ public class Fbv3CatchInventory {
           List.of("-proc:none"), null, files.getJavaFileObjects(args[0]));
       Trees trees = Trees.instance(task);
       for (CompilationUnitTree unit : task.parse()) {
+        Map<String, List<MethodTree>> methods = new HashMap<>();
+        Set<String> reachable = new HashSet<>();
+        if (args.length > 1 && !args[1].isEmpty()) {
+          reachable.add(args[1]);
+          reachable.add("<init>");
+          new TreeScanner<Void, Void>() {
+            @Override public Void visitMethod(MethodTree node, Void ignored) {
+              String name = node.getName().toString();
+              methods.computeIfAbsent(name, k -> new ArrayList<>()).add(node);
+              for (AnnotationTree a : node.getModifiers().getAnnotations()) {
+                String annotation = a.getAnnotationType().toString();
+                if (annotation.matches("(?:.*\\.)?(BeforeAll|BeforeEach|AfterAll|AfterEach|Before|After)")) reachable.add(name);
+              }
+              return super.visitMethod(node, ignored);
+            }
+          }.scan(unit, null);
+          // Field initializers and static/instance initializer blocks can call
+          // helpers before the selected test or a constructor executes.
+          new TreeScanner<Void, Void>() {
+            @Override public Void visitMethod(MethodTree node, Void ignored) { return null; }
+            void called(String name) {
+              reachable.add(name);
+              if (Set.of("invoke", "getMethod", "getDeclaredMethod", "forName").contains(name)) reachable.addAll(methods.keySet());
+            }
+            @Override public Void visitMethodInvocation(MethodInvocationTree node, Void ignored) {
+              String name = node.getMethodSelect().toString();
+              called(name.substring(name.lastIndexOf('.') + 1));
+              return super.visitMethodInvocation(node, ignored);
+            }
+            @Override public Void visitMemberReference(MemberReferenceTree node, Void ignored) {
+              called(node.getName().toString());
+              return super.visitMemberReference(node, ignored);
+            }
+          }.scan(unit, null);
+          Set<String> visited = new HashSet<>();
+          while (!visited.containsAll(reachable)) {
+            for (String name : new HashSet<>(reachable)) {
+              if (!visited.add(name)) continue;
+              for (MethodTree method : methods.getOrDefault(name, List.of())) {
+                new TreeScanner<Void, Void>() {
+                  void called(String name) {
+                    reachable.add(name);
+                    if (Set.of("invoke", "getMethod", "getDeclaredMethod", "forName").contains(name)) reachable.addAll(methods.keySet());
+                  }
+                  @Override public Void visitMethodInvocation(MethodInvocationTree node, Void ignored) {
+                    String name = node.getMethodSelect().toString();
+                    called(name.substring(name.lastIndexOf('.') + 1));
+                    return super.visitMethodInvocation(node, ignored);
+                  }
+                  @Override public Void visitMemberReference(MemberReferenceTree node, Void ignored) {
+                    called(node.getName().toString());
+                    return super.visitMemberReference(node, ignored);
+                  }
+                }.scan(method.getBody(), null);
+              }
+            }
+          }
+        }
         new TreeScanner<Void, Void>() {
+          @Override public Void visitMethod(MethodTree node, Void ignored) {
+            if (args.length > 1 && !args[1].isEmpty() && !reachable.contains(node.getName().toString())) return null;
+            return super.visitMethod(node, ignored);
+          }
           void emit(Tree type, long line) {
             if (type instanceof UnionTypeTree union) {
               for (Tree alternative : union.getTypeAlternatives()) emit(alternative, line);

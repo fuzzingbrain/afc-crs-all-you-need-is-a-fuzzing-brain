@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from fbv3.config import ConfigError
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, recipe_artifacts_match, save
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, recipe_artifacts_match, save, source_index
 from fbv3.provenance import source_fingerprint
 
 
@@ -171,7 +171,8 @@ def recover_progress(root: Path, store, *, previous=None):
         if not xml.is_file() or xml.is_symlink():
             continue
         try:
-            measurements[label] = coverage_xml(xml, root / "source")
+            measurements[label] = coverage_xml(xml, root / "source",
+                sources=source_index(root / "source", selected=runtime["recipe"].get("source_roots", [])))
         except (OSError, ValueError, ET.ParseError) as exc:
             errors.append(label + ": " + str(exc))
     def counts(value):

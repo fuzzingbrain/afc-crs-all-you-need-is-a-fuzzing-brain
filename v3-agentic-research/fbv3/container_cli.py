@@ -17,7 +17,7 @@ from fbv3.config import ConfigError, IntegrateConfig
 from fbv3.runtime import auth
 from fbv3.sandbox import docker, image
 
-PATH_ARGUMENTS = ("task", "src", "before", "after", "prebuilt", "coverage_build", "harness", "output",
+PATH_ARGUMENTS = ("task", "src", "source", "before", "after", "prebuilt", "coverage_build", "harness", "output",
                   "output_file", "run_dir", "directory", "archive", "file", "message_file", "response_file", "notes_file", "patch", "verification", "policy_dir", "report_path", "corpus")
 
 
@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         for job in instance_activity.active():
             print(f"{job['command']} (pid {job['pid']}, {job['elapsed_seconds']}s)")
         return 0
-    readonly = {"--help", "-h", "--version", "help", "version", "resources", "view", "watch", "runs", "findings", "history", "compare", "cancel"}
+    readonly = {"--help", "-h", "--version", "help", "version", "resources", "inspect-jvm", "view", "watch", "runs", "findings", "history", "compare", "cancel"}
     if argv[0] == "view" and ("--html" in argv or "--write" in argv):
         readonly.discard("view")
     if argv[0] not in readonly and "--help" not in argv and "-h" not in argv and "--dry-run" not in argv:

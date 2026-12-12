@@ -54,7 +54,7 @@ def digest(path: Path) -> str:
 
 def relative(value: str) -> str:
     p = PurePosixPath(value)
-    if not value or p.is_absolute() or any(x in ("..", ".") for x in p.parts) or any(c in value for c in '\\:*?"<>|') or any(ord(c) < 32 for c in value):
+    if not value or p.is_absolute() or any(x in ("", "..", ".") for x in value.split("/")) or any(c in value for c in '\\:*?"<>|') or any(ord(c) < 32 for c in value):
         raise ConfigError(f"expected a relative JVM bundle path: {value!r}")
     return str(p)
 
@@ -81,6 +81,42 @@ def validate_recipe(value: dict) -> dict:
     patterns = value.get("instrumentation_includes")
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")
+    for key in ("runtime_files", "workdir_files", "source_roots", "class_path_dirs"):
+        items = value.get(key, [])
+        if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
+            raise ConfigError(key + " must be a list of relative paths")
+        for item in items:
+            relative(item)
+    extra = value.get("harness_sources", {})
+    if not isinstance(extra, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in extra.items()):
+        raise ConfigError("harness_sources must map relative Java paths to source text")
+    normalized = {relative(value["harness_path"])}
+    for name in extra:
+        path = relative(name)
+        if not path.endswith(".java") or path in normalized:
+            raise ConfigError("additional harness source must be a distinct Java file")
+        normalized.add(path)
+    for key in ("jvm_args", "target_args", "native_sanitizers"):
+        if not isinstance(value.get(key, []), list) or any(not isinstance(x, str) or any(ord(c) < 32 for c in x) for x in value.get(key, [])):
+            raise ConfigError(key + " must be a list of strings without control characters")
+    if set(value.get("native_sanitizers", [])) - {"address", "undefined"}:
+        raise ConfigError("native_sanitizers supports address and undefined")
+    for arg in value.get("jvm_args", []):
+        if not arg.startswith("-") or arg.startswith(("-Djazzer.", "-javaagent", "-agentlib", "-agentpath", "-Xbootclasspath")):
+            raise ConfigError("JVM argument changes fuzzing instrumentation: " + arg)
+    environment = value.get("runtime_env", {})
+    if not isinstance(environment, dict) or any(not isinstance(k, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) or not isinstance(v, str) or "\0" in v for k, v in environment.items()):
+        raise ConfigError("runtime_env must map environment names to strings")
+    if any(k.startswith("JAZZER_") or k in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_OPTS", "CLASSPATH", "FBV3_JVM_RUNTIME", "FBV3_JVM_WORKDIR", "here", "work", "classpath") for k in environment):
+        raise ConfigError("runtime_env cannot override the pinned JVM launcher")
+    if not isinstance(value.get("runtime_setup_sh", ""), str) or "\0" in value.get("runtime_setup_sh", ""):
+        raise ConfigError("runtime_setup_sh must be shell source without NUL bytes")
+    if not isinstance(value.get("target_method", ""), str) or (value.get("target_method") and not re.fullmatch(r"[\w$]+", value["target_method"], re.ASCII)):
+        raise ConfigError("target_method must name one JUnit fuzz test")
+    if not isinstance(value.get("original_harness_path", ""), str):
+        raise ConfigError("original_harness_path must be a relative path")
+    if value.get("original_harness_path"):
+        relative(value["original_harness_path"])
     return value
 
 
@@ -91,8 +127,9 @@ def build_script(recipe: dict) -> str:
 
 def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
     try:
+        from fbv3.jvm.launch import sources
         return (bundle_manifest(group / "harness") == {
-                    recipe["harness_path"]: hashlib.sha256(recipe["harness_code"].encode("utf-8")).hexdigest()}
+                    name: hashlib.sha256(code.encode("utf-8")).hexdigest() for name, code in sources(recipe).items()}
                 and (group / "build.sh").read_bytes() == build_script(recipe).encode("utf-8"))
     except (OSError, ConfigError):
         return False
@@ -127,6 +164,13 @@ _FRAME = re.compile(r"^\s*at\s+(?:[\w.]+/)?([\w.$<>]+)\(([^():]+\.java):(\d+)\)"
 def fault(output: str, target_class: str = "") -> dict | None:
     matches = list(_EXCEPTION.finditer(output))
     if not matches:
+        if "Java Exception:" not in output and "Exception in thread" not in output:
+            from fbv3.fuzz.signature import compute_signature
+            native = compute_signature(output)
+            if native.crash_class and native.frames:
+                frames = [list(frame) for frame in native.frames]
+                return {"class": native.crash_class, "frames": frames, "source_frames": frames,
+                        "signature": native.key, "signature_short": native.short}
         return None
     kind = matches[-1].group(1)
     frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
@@ -141,11 +185,16 @@ def fault(output: str, target_class: str = "") -> dict | None:
             "signature_short": signature.short}
 
 
-def source_index(source: Path) -> dict[str, list[str]]:
+def source_index(source: Path, *, selected=()) -> dict[str, list[str]]:
     roots = {}
-    for p in source.rglob("*.java"):
-        if ".git" not in p.parts:
-            roots.setdefault(p.name, []).append(p.relative_to(source).as_posix())
+    for root in ([source / relative(name) for name in selected] if selected else [source]):
+        if not root.resolve().is_relative_to(source.resolve()) or not root.is_dir():
+            raise ConfigError("JVM source root is missing or escapes the project: " + str(root))
+        for p in root.rglob("*.java"):
+            if ".git" not in p.parts and not p.is_symlink():
+                name = p.relative_to(source).as_posix()
+                if name not in roots.setdefault(p.name, []):
+                    roots[p.name].append(name)
     return roots
 
 

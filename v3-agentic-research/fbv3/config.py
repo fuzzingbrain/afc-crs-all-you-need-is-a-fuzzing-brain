@@ -332,6 +332,7 @@ class LimitsConfig:
 @dataclass
 class JvmConfig:
     image: str = "fbv3-jazzer:0.30.0"
+    build_image: str = ""  # optional existing image with the project's required JDK/build tools
     initial_build: str = ""
     initial_runtime: str = ""
     max_crashes: int = 20

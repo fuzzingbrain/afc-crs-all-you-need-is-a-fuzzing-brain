@@ -75,6 +75,14 @@ def test_jvm_setup_installs_only_the_selected_toolchain(monkeypatch):
     assert calls == ["jazzer", "native", "jazzer"]
 
 
+def test_jvm_inventory_maps_windows_source_path(monkeypatch):
+    seen = []
+    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")
+    monkeypatch.setattr(container_cli.cli, "dispatch", lambda args: seen.append(args.source) or 0)
+    assert container_cli.main(["inspect-jvm", r"C:\work\java-project", "--json"]) == 0
+    assert seen == ["/workspace/java-project"]
+
+
 def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
     import subprocess
     from fbv3.jvm import toolchain

@@ -1,0 +1,95 @@
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from fbv3.config import ConfigError
+from fbv3.jvm.evidence import source_index, validate_recipe
+from fbv3.jvm.launch import launcher, sources
+from fbv3.jvm.project import inspect, prompt_inventory
+
+
+def recipe():
+    return {"build_sh": "javac", "target_class": "fuzz.Entry", "harness_path": "fuzz/Entry.java",
+            "harness_code": "package fuzz; class Entry {}", "class_path": ["project.jar", "harness"],
+            "project_classes": ["project.jar"], "instrumentation_includes": ["org.example.**"]}
+
+
+def test_project_inventory_does_not_execute_builds_or_follow_outputs(tmp_path):
+    (tmp_path / "pom.xml").write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><packaging>pom</packaging>'
+        '<properties><maven.compiler.release>17</maven.compiler.release></properties><modules><module>app</module></modules></project>')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/build.gradle.kts").write_text('java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }\nsourceCompatibility = JavaVersion.VERSION_1_8\ntargetCompatibility = "1.8"')
+    (tmp_path / "app/App.java").write_text('class App { public static void main(String[] args) {} @FuzzTest void parse(String s) {} }')
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target/pom.xml").write_text("broken")
+    result = inspect(tmp_path)
+    assert result["build_systems"] == ["gradle", "maven"]
+    assert result["java_source_files"] == 1 and not result["errors"]
+    assert {x["value"] for x in result["jdk_requirements"]} == {"8", "17", "21"}
+    assert {x["kind"] for x in result["entry_candidates"]} == {"main", "junit_fuzz"}
+
+
+def test_selected_source_roots_resolve_duplicate_modules(tmp_path):
+    for module in ("a", "b"):
+        p = tmp_path / module / "src/main/java/org/example/Parser.java"
+        p.parent.mkdir(parents=True)
+        p.write_text("package org.example; class Parser {}")
+    assert len(source_index(tmp_path)["Parser.java"]) == 2
+    assert source_index(tmp_path, selected=["b/src/main/java"])["Parser.java"] == ["b/src/main/java/org/example/Parser.java"]
+    with pytest.raises(ConfigError):
+        source_index(tmp_path, selected=["../escape"])
+
+
+def test_large_project_prompt_prioritizes_existing_fuzz_entries():
+    original = {"modules": [{"path": str(i)} for i in range(100)],
+        "entry_candidates": [{"kind": "main", "file": str(i)} for i in range(200)] + [{"kind": "jazzer", "file": "Fuzzer.java"}]}
+    result = prompt_inventory(original)
+    assert result["entry_candidates"][0]["file"] == "Fuzzer.java"
+    assert result["omitted"] == {"modules": 20, "entry_candidates": 81}
+    assert len(original["entry_candidates"]) == 201
+
+
+@pytest.mark.parametrize("field,value", [
+    ("runtime_files", ["../outside"]), ("runtime_files", ["."]), ("source_roots", ["/source"]),
+    ("harness_sources", {"fuzz/Entry.java": "replacement"}),
+    ("harness_sources", {"bad.txt": "source"}),
+    ("jvm_args", ["-Djazzer.hooks=false"]), ("jvm_args", ["-javaagent:other.jar"]),
+    ("runtime_env", {"JAZZER_HOOKS": "0"}), ("runtime_env", {"_JAVA_OPTIONS": "-Xmx9g"}), ("runtime_env", {42: "invalid"}),
+    ("native_sanitizers", ["unsupported"]), ("target_method", "test;exit"),
+])
+def test_extended_recipe_rejects_invalid_contract(field, value):
+    with pytest.raises(ConfigError):
+        validate_recipe({**recipe(), field: value})
+
+
+def test_launcher_retains_literal_properties_and_required_vm_limits():
+    value = validate_recipe({**recipe(), "jvm_args": ["-Dtest.url=http://localhost:8080", "-Xmx9g"],
+        "target_args": ["has space", "literal$(echo no)"], "runtime_env": {"APP_DATA": "{runtime}/data"},
+        "runtime_files": ["data"], "workdir_files": ["data"], "runtime_setup_sh": "test -d data",
+        "target_method": "parse", "harness_sources": {"fuzz/Helper.java": "package fuzz; class Helper {}"}})
+    script = launcher(value, 512, 1)
+    assert "http\\://localhost\\:8080" in script
+    assert script.index("-Xmx9g") < script.index("-Xmx128m")
+    assert "--target_method=parse" in script and 'bash "$here/fbv3-jvm-setup.sh"' in script
+    assert set(sources(value)) == {"fuzz/Entry.java", "fuzz/Helper.java"}
+
+
+@pytest.mark.skipif(not shutil.which("javac"), reason="needs a real JDK")
+def test_selected_junit_inventory_includes_initializers_and_callbacks(tmp_path):
+    from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory
+    tool = tmp_path / "Fbv3CatchInventory.java"
+    tool.write_text(INVENTORY_SOURCE)
+    source = tmp_path / "Cases.java"
+    source.write_text('''class Cases {
+ static { initialize(); }
+ static void initialize() { try {} catch (IllegalStateException e) {} }
+ void selected() { Runnable callback = this::helper; callback.run(); }
+ void helper() { try {} catch (IllegalArgumentException e) {} }
+ void unrelated() { try {} catch (RuntimeException e) {} }
+}''')
+    result = subprocess.run(["java", str(tool), str(source), "selected"], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert {row["exception"] for row in inventory(result.stdout)} == {"IllegalStateException", "IllegalArgumentException"}
