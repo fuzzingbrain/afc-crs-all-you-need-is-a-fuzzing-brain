@@ -59,7 +59,7 @@ def rank_frontier(measured, project, entries=(), graph=None):
     roots = {name for name in methods if _selected_method(name, selected)}
     adjacent = set()
     for edge in (graph or {}).get("edges", []):
-        if edge.get("source") not in ("bytecode", "lambda_handle"):
+        if edge.get("source") not in ("bytecode", "lambda_handle", "compiled_bridge_candidate"):
             continue
         if edge["caller"] in roots:
             adjacent.add(edge["callee"])

@@ -149,6 +149,13 @@ def test_real_kotlin_static_bridge_preserves_observed_calls_and_coverage(tmp_pat
         assert 1 <= method["line"] <= method["end_line"] <= source_lines[filename]
     hexadecimal = "okio.ByteString.hex()Ljava/lang/String;"
     decode = "okio.ByteString$Companion.decodeHex(Ljava/lang/String;)Lokio/ByteString;"
+    assert any(edge["caller"] == decode and edge["callee"] == "okio.internal.-ByteString.decodeHexDigit(C)I"
+               and edge["source"] == "compiled_bridge_candidate"
+               and edge["via"] == ["okio.internal.-ByteString.access$decodeHexDigit(C)I"]
+               and edge["callsite"].endswith("/ByteString.kt:262") for edge in indexed["edges"])
+    from fbv3.jvm.runner import rank_frontier
+    frontier = rank_frontier(measured, "okio", [decode], indexed)
+    assert frontier[0]["file"].endswith("/internal/ByteString.kt") and 312 <= frontier[0]["line"] <= 316
     selected = plan({"runtime_sha256": identity, "recipe": value, "call_graph": str(graph),
                      "call_graph_sha256": digest(graph)}, [hexadecimal, decode])
     (tmp_path / "CallHooks.java").write_text(observer_source(selected))

@@ -57,3 +57,33 @@ def test_java_debug_lines_outside_the_source_are_not_indexed(tmp_path):
     assert name in build_graph(text, measured, "a" * 64, "project")["methods"]
     checked = build_graph(text, measured, "a" * 64, "project", source_root=tmp_path)
     assert not checked["methods"] and checked["source_mapping"]["omitted_methods"] == 1
+
+
+def test_unmeasured_compiler_bridge_preserves_its_compiled_path_and_cycles():
+    caller, bridge, sink = "p.Caller.run(I)I", "p.Bridge.access$read(I)I", "p.Sink.read(I)I"
+    rows = [record("M", caller, 10, 10, 1), record("M", sink, 20, 20, 2),
+        record("U", bridge, 1, 1, 0x1009), record("E", caller, bridge, 10, 184),
+        record("E", bridge, bridge, 1, 184), record("E", bridge, sink, 1, 184), record("Z", 3, 100, 6)]
+    measured = {"methods": [{"name": name, "file": name.split(".")[1] + ".java", "line": line, "covered": False}
+        for name, line in ((caller, 10), (sink, 20))]}
+    graph = build_graph("\n".join(rows), measured, "a" * 64, "project")
+    assert bridge not in graph["methods"]
+    edge = graph["edges"][0]
+    assert edge["source"] == "compiled_bridge_candidate" and edge["via"] == [bridge]
+    assert edge["caller"] == caller and edge["callee"] == sink
+    assert [step["declared_target"] for step in edge["bridge_path"]] == [bridge, sink]
+    assert query(graph, caller)["edges"] == [edge]
+    assert graph["unmapped_calls"]["collapsed_edges"] == 1 and not graph["truncated"]
+
+
+def test_unmapped_call_expansion_has_an_explicit_depth_limit():
+    caller, sink = "p.Caller.run()V", "p.Sink.end()V"
+    chain = ["p.Bridge.step" + str(i) + "()V" for i in range(6)]
+    rows = [record("M", caller, 1, 1, 1), record("M", sink, 1, 1, 1)]
+    rows += [record("U", name, 1, 1, 0x1009) for name in chain]
+    rows += [record("E", left, right, 1, 184) for left, right in zip([caller, *chain], [*chain, sink])]
+    rows.append(record("Z", 3, 100, len(rows)))
+    measured = {"methods": [{"name": name, "file": "Source.java", "line": 1, "covered": True} for name in (caller, sink)]}
+    graph = build_graph("\n".join(rows), measured, "a" * 64, "project")
+    assert not graph["edges"] and graph["truncated"]
+    assert graph["unmapped_calls"]["limits"]["depth"] == 4

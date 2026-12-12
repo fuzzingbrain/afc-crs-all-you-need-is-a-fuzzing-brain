@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from functools import lru_cache
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -29,9 +30,9 @@ public class Fbv3CallGraph {
   byte[] data=in.readNBytes(4194305); bytes+=data.length;
   if(data.length>4194304 || bytes>536870912 || ++classes>100000) throw new IOException("class inventory size limit");
   new ClassReader(data).accept(new ClassVisitor(Opcodes.ASM9) {
-   String owner; boolean mapped;
+   String owner; boolean mapped; int classAccess;
    public void visit(int v,int access,String name,String signature,String parent,String[] interfaces) {
-    owner=name; row("C",name,parent,String.join(",",interfaces));
+    owner=name;classAccess=access;row("C",name,parent,String.join(",",interfaces));
    }
    public void visitSource(String source,String debug) {
     mapped=debug!=null && debug.startsWith("SMAP") && selectedOwners.contains(owner);
@@ -39,9 +40,10 @@ public class Fbv3CallGraph {
    }
    public MethodVisitor visitMethod(int access,String name,String desc,String signature,String[] exceptions) {
     String caller=owner+"."+name+desc;
-    if(!selected.contains(owner.replace('/','.')+"."+name+desc)) return null;
+     boolean wanted=selected.contains(owner.replace('/','.')+"."+name+desc);
+     if(!wanted&&!selectedOwners.contains(owner)&&(classAccess&Opcodes.ACC_SYNTHETIC)==0&&(access&(Opcodes.ACC_SYNTHETIC|Opcodes.ACC_BRIDGE))==0)return null;
     return new MethodVisitor(Opcodes.ASM9) {
-     int line=0,first=0,last=0; Set<Integer> lines=mapped?new TreeSet<>():null;
+     int line=0,first=0,last=0; Set<Integer> lines=wanted&&mapped?new TreeSet<>():null;
      public void visitLineNumber(int n,Label label) { line=n;if(lines!=null)lines.add(n);first=first==0?n:Math.min(first,n);last=Math.max(last,n); }
      public void visitMethodInsn(int opcode,String target,String name,String desc,boolean itf) {
       row("E",caller,target+"."+name+desc,line,opcode);
@@ -51,7 +53,7 @@ public class Fbv3CallGraph {
       for(Object arg:args) if(arg instanceof Handle h && h.getTag()>=Opcodes.H_INVOKEVIRTUAL && h.getTag()<=Opcodes.H_INVOKEINTERFACE)
        row("L",caller,h.getOwner()+"."+h.getName()+h.getDesc(),line,h.getTag());
      }
-     public void visitEnd() { if(lines==null){row("M",caller,first,last,access);return;}StringJoiner values=new StringJoiner(",");for(int n:lines)values.add(Integer.toString(n));row("M",caller,first,last,access,values); }
+     public void visitEnd() { if(!wanted){row("U",caller,first,last,access);return;}if(lines==null){row("M",caller,first,last,access);return;}StringJoiner values=new StringJoiner(",");for(int n:lines)values.add(Integer.toString(n));row("M",caller,first,last,access,values); }
     };
    }
   },ClassReader.SKIP_FRAMES);
@@ -90,10 +92,43 @@ def _method(value):
     return head.replace("/", ".") + sep + desc
 
 
+def _bridge_targets(start, methods, transit, outgoing, resolve):
+    """Keep one bounded compiled path through source-unmapped intermediates."""
+    pending, visited, queued, found = deque([(start, (start,), ())]), set(), {start}, {}
+    checked, truncated = 0, False
+    while pending and len(visited) < 64 and checked < 256 and len(found) < 128:
+        node, via, path = pending.popleft()
+        if node in visited:
+            continue
+        visited.add(node)
+        for _, target, line, opcode, kind in outgoing.get(node, ()):
+            checked += 1
+            if checked > 256:
+                truncated = True
+                break
+            for callee, source in resolve(target, opcode, kind):
+                step = {"caller": node, "declared_target": target, "resolved_target": callee,
+                        "bytecode_line": line, "source": source}
+                if callee in methods:
+                    found.setdefault(callee, {"callee": callee, "via": list(via), "path": [*path, step]})
+                    if len(found) >= 128:
+                        truncated = True
+                        break
+                elif callee in transit and callee not in queued:
+                    if len(via) < 4 and len(queued) < 64:
+                        queued.add(callee)
+                        pending.append((callee, (*via, callee), (*path, step)))
+                    else:
+                        truncated = True
+            if len(found) >= 128:
+                break
+    return list(found.values()), truncated or bool(pending)
+
+
 def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *, source_root: Path | None = None) -> dict:
     from fbv3.jvm.smap import kotlin_source_map
     selected = {row["name"]: row for row in measured["methods"] if row.get("file") and row.get("line", 0) > 0}
-    classes, methods, definitions, raw, dynamic, maps, source_debug = {}, {}, {}, [], [], {}, {}
+    classes, methods, definitions, transit, raw, dynamic, maps, source_debug = {}, {}, {}, {}, [], [], {}, {}
     complete = False
     for line in text.splitlines():
         kind, *encoded = line.split("\t")
@@ -121,6 +156,9 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
                 if len(lines) > 65536 or any(n < 0 or n > 65535 for n in lines):
                     raise ValueError("invalid JVM line-number inventory")
                 definitions[name] = (int(first), int(last), int(access), [n for n in lines if n])
+        elif kind == "U" and len(values) == 4:
+            name, first, last, access = values
+            transit[_method(name)] = {"access": int(access), "bytecode_line_range": [int(first), int(last)]}
         elif kind in ("E", "L") and len(values) == 4:
             caller, target, line, opcode = values
             raw.append((_method(caller), _method(target), int(line), int(opcode), kind))
@@ -175,8 +213,14 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
             "line": min(mapped), "end_line": max(mapped), "executed": bool(row["covered"]), "access": access}
         if (first or row["line"], max(last, row["line"])) != (min(mapped), max(mapped)):
             methods[name]["bytecode_line_range"] = [first, last]
-    by_signature = defaultdict(list)
+    for name, (first, last, access, _) in definitions.items():
+        if name not in methods:
+            transit[name] = {"access": access, "bytecode_line_range": [first, last]}
     for name in methods:
+        transit.pop(name, None)
+    indexed = dict.fromkeys((*methods, *transit))
+    by_signature = defaultdict(list)
+    for name in indexed:
         owner, member = name.partition("(")[0].rsplit(".", 1)
         by_signature[member + "(" + name.partition("(")[2]].append((owner, name))
     ancestry = {}
@@ -190,8 +234,34 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
                     todo.extend(classes.get(current, ()))
             ancestry[owner] = seen
         return ancestry[owner]
-    edges, seen = [], set()
     truncated = False
+    def resolve(target, opcode, kind):
+        nonlocal truncated
+        head, _, desc = target.partition("(")
+        owner, member = head.rsplit(".", 1)
+        candidates = [(target, "bytecode")] if target in indexed else []
+        if opcode in (182, 185) or kind == "L" and opcode in (5, 9):
+            candidates.extend((name, "virtual_dispatch_candidate") for cls, name in by_signature.get(member + "(" + desc, ())
+                              if owner in bases(cls) and name != target)
+        elif target not in indexed and member != "<init>":
+            candidates.extend((name, "inherited_method_candidate") for cls, name in by_signature.get(member + "(" + desc, ())
+                              if cls in bases(owner))
+        if len(candidates) > 256:
+            candidates = candidates[:256]
+            truncated = True
+        return candidates
+    outgoing = defaultdict(list)
+    for row in raw:
+        if row[0] in transit:
+            outgoing[row[0]].append(row)
+    @lru_cache(maxsize=2048)
+    def bridge(start):
+        nonlocal truncated
+        found, limited = _bridge_targets(start, methods, transit, outgoing, resolve)
+        truncated |= limited
+        return found
+    edges, seen = [], set()
+    collapsed = 0
     for caller, target, bytecode_line, opcode, kind in raw:
         if caller not in methods or bytecode_line < 1:
             continue
@@ -199,19 +269,22 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
         if line is None:
             omitted_callsites += 1
             continue
-        head, _, desc = target.partition("(")
-        owner, member = head.rsplit(".", 1)
-        candidates = [(target, "bytecode")] if target in methods else []
-        if opcode in (182, 185) or kind == "L" and opcode in (5, 9):
-            candidates.extend((name, "virtual_dispatch_candidate") for cls, name in by_signature.get(member + "(" + desc, ())
-                              if owner in bases(cls) and name != target)
-        elif target not in methods and member != "<init>":
-            candidates.extend((name, "inherited_method_candidate") for cls, name in by_signature.get(member + "(" + desc, ())
-                              if cls in bases(owner))
-        if len(candidates) > 256:
-            candidates = candidates[:256]
-            truncated = True
+        candidates = resolve(target, opcode, kind)
         for callee, source in candidates:
+            if callee in transit:
+                for result in bridge(callee):
+                    identity = (caller, result["callee"], line, "compiled_bridge_candidate", tuple(result["via"]))
+                    if identity in seen:
+                        continue
+                    seen.add(identity)
+                    collapsed += 1
+                    entry = {"caller": caller, "declared_target": target, "resolved_target": callee,
+                             "bytecode_line": bytecode_line, "source": source}
+                    edges.append({"caller": caller, "callee": result["callee"],
+                        "callsite": methods[caller]["file"] + ":" + str(line), "source": "compiled_bridge_candidate",
+                        "via": result["via"], "bridge_path": [entry, *result["path"]],
+                        **({"bytecode_line": bytecode_line} if bytecode_line != line else {})})
+                continue
             identity = (caller, callee, line, source)
             if identity not in seen:
                 seen.add(identity)
@@ -232,6 +305,8 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
     return {"format": "fbv3-jvm-call-graph-v1", "runtime_sha256": runtime_sha256,
             "methods": methods, "edges": edges, "class_parents": classes,
             "dynamic_calls": located_dynamic, "truncated": truncated,
+            "unmapped_calls": {"methods": len(transit), "collapsed_edges": collapsed,
+                "limits": {"depth": 4, "methods": 64, "calls": 256, "targets": 128}},
             "source_mapping": {"format": "fbv3-jvm-call-source-v1", "source_bounds_checked": root is not None,
                 "kotlin_classes": len(maps), "legacy_kotlin_classes": sum(mapper.legacy for mapper in maps.values()),
                 "remapped_lines": len(remapped), "unresolved_lines": len(unresolved),
@@ -266,7 +341,7 @@ def query(graph: dict, function: str, source_file: str = "", depth: int = 2, dir
         if level >= maximum:
             continue
         for edge, neighbor in adjacent[name]:
-            identity = (edge["caller"], edge["callee"], edge["callsite"], edge["source"])
+            identity = (edge["caller"], edge["callee"], edge["callsite"], edge["source"], tuple(edge.get("via", ())))
             if identity in edge_ids:
                 continue
             edge_ids.add(identity)

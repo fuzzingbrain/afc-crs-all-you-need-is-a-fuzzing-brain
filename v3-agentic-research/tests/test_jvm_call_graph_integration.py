@@ -29,13 +29,15 @@ public class Calls {
   return api.read(new byte[0]);
  }
  static void helper() { }
+ private static int secret() { return 7; }
+ static class Nested { static int run() { return Calls.secret(); } }
 }''')
     names = ["p.Calls.run(Lp/Api;)I", "p.Calls.lambda$run$0()V", "p.Calls.helper()V",
-             "p.Impl.read([B)I", "p.Impl.read(I)I"]
+             "p.Impl.read([B)I", "p.Impl.read(I)I", "p.Calls.secret()I", "p.Calls$Nested.run()I"]
     (tmp_path / "methods.txt").write_text("\n".join(names) + "\n")
     script = '''set -eu
 mkdir -p /analysis/classes
-javac -g -d /analysis/classes /analysis/Calls.java
+javac --release 8 -g -d /analysis/classes /analysis/Calls.java
 java -Xmx384m -XX:ActiveProcessorCount=1 -cp /opt/jazzer/jacococli.jar /analysis/Fbv3CallGraph.java /analysis/methods.txt /analysis/classes'''
     proc = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
         *docker.resource_args(768, 1, 128), "--user", docker.uid_gid(),
@@ -50,3 +52,6 @@ java -Xmx384m -XX:ActiveProcessorCount=1 -cp /opt/jazzer/jacococli.jar /analysis
     assert {edge["callee"] for edge in result["edges"]} == {names[1], names[2], names[3]}
     assert all(edge["callsite"].startswith("project/p/Calls.java:") for edge in result["edges"])
     assert graph["dynamic_calls"][0]["bootstrap"].startswith("java.lang.invoke.LambdaMetafactory.")
+    nested = query(graph, "p.Calls$Nested.run()I")
+    assert any(edge["callee"] == "p.Calls.secret()I" and edge["source"] == "compiled_bridge_candidate"
+               and edge["via"] == ["p.Calls.access$000()I"] for edge in nested["edges"])
