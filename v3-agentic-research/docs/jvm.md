@@ -31,10 +31,14 @@ and applying accepted mutations throughout the hunt. JaCoCo supplies method, lin
 and branch counts. The validated toolchain also exposes exact outgoing bytecode
 edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
-condition queue records the measured parent-to-child transition. Source-level
+condition queue records the measured parent-to-child transition. Each new edge
+also includes a bounded original instruction window with operands and available
+local-variable names, helping distinguish comparisons on the same line. Source-level
 true/false polarity and call order remain unproven.
 The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
 checks direct and recursive mutation, portable restore, and exported replay.
+The [instruction-context control](data/jvm-bytecode-context-20261212.json)
+checks ordinary Java, Jackson, and json-sanitizer against the earlier edge receipts.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 The full edge inventory is stored once per runtime; the reply gives its path.

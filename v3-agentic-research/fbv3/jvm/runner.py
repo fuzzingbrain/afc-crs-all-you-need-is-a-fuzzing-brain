@@ -664,6 +664,7 @@ class Campaign:
             "mutate(seed: bytes) -> bytes. Its output is independently executed and measured. Inspect guidance_status "
             "and queue_condition for a blocker that requires a called function, using its exact indexed method. "
             "and repair failed scripts. Query read_seed_cov(target=file:line) for exact measured JVM bytecode edges; "
+            "use bytecode_context operands and local-variable names to distinguish comparisons on the same source line. "
             "copy an untaken edge id into submit_context branch_goal={kind:jvm_bytecode,edge_id:...}. "
             "The recursive queue independently measures that edge in parent and child inputs. "
             "Source predicate polarity and path ordering remain unproven. "

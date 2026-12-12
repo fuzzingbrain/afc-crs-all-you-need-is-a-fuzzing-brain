@@ -390,6 +390,7 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             "note": "Default evidence includes bounded method names and covered source lines within five lines of the target. "
                     "Use include_features=true for all covered features or read the retained coverage_json for the complete source inventory. "
                     "Validated engines also expose exact outgoing bytecode edge IDs in target_branches. "
+                    "bytecode_context shows a bounded original instruction window; it is not a symbolic stack proof. "
                     "Source-level true/false polarity and call order remain unproven."}
 
 

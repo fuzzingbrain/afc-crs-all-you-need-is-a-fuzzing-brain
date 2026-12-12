@@ -33,6 +33,33 @@ def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_ed
             parse(path, execution, methods)
 
 
+def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_window(tmp_path):
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    owner, method = encode("p/Parser"), encode("read(I)I")
+    prefix = "C\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/Parser.class") + "\n"
+    branch = "B\t" + owner + "\t" + method + "\t2\t7\t162\t1\t5\t0\tjump\t\n"
+    window = "0\t21\t" + encode("slot=0 value:I") + "\n1\t16\t" + encode("7") + "\n2\t162\t" + encode("instruction=5")
+    detail = "D\t" + owner + "\t" + method + "\t2\t" + encode(window) + "\n"
+    path, execution = tmp_path / "branches.tsv", tmp_path / "coverage.exec"
+    execution.write_bytes(b"execution")
+    methods = [{"name": "p.Parser.read(I)I", "file": "Parser.java"}]
+    path.write_text("V\t1\t8\t8\n" + prefix + branch + "Z\t1\t1\t100\n")
+    legacy = parse(path, execution, methods)["records"][0]
+    receipt = "V\t2\t8\t8\n" + prefix + detail + branch + "Z\t1\t1\t100\n"
+    path.write_text(receipt)
+    current = parse(path, execution, methods)["records"][0]
+    assert current["id"] == legacy["id"]
+    assert {key: value for key, value in current.items() if key != "bytecode_context"} == legacy
+    assert current["bytecode_context"][0] == {"instruction": 0, "opcode": "ILOAD", "operand": "slot=0 value:I"}
+    for changed in (receipt.replace(detail, ""), receipt.replace(detail, detail + detail),
+                    receipt.replace(encode(window), encode(window.replace("1\t16", "3\t16"))),
+                    receipt.replace(encode(window), encode(window.replace("2\t162", "2\t161"))),
+                    receipt.replace(encode(window), encode(window + "\n3\t0\t"))):
+        path.write_text(changed)
+        with pytest.raises(ValueError):
+            parse(path, execution, methods)
+
+
 def test_compact_branch_inventory_is_shared_across_measurements_and_retained_receipts_are_checked(tmp_path):
     from fbv3.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
     from fbv3.jvm.branch_tool import VALIDATED_FILES

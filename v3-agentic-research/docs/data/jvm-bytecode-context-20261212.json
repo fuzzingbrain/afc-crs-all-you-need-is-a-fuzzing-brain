@@ -1,0 +1,150 @@
+{
+  "format": "fbv3-jvm-bytecode-context-control-v1",
+  "evaluation": "Original bytecode operands and available debug local names, independently checked against ordinary Java and unchanged Jackson/json-sanitizer class files. Existing edge IDs and coverage remain identical; source predicate polarity is not asserted.",
+  "helper_sha256": "03fe7fba657b328626b8234e38da3d1d2065a39a32326154e6eed935918f864f",
+  "jackson": {
+    "helper_sha256": "03fe7fba657b328626b8234e38da3d1d2065a39a32326154e6eed935918f864f",
+    "image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+    "seconds": 2.0883870430116076,
+    "source_coverage": {
+      "METHOD": {
+        "covered": 215,
+        "total": 2688
+      },
+      "LINE": {
+        "covered": 1055,
+        "total": 18189
+      },
+      "BRANCH": {
+        "covered": 292,
+        "total": 10209
+      },
+      "INSTRUCTION": {
+        "covered": 4545,
+        "total": 81384
+      }
+    },
+    "branches": {
+      "format": "fbv3-jvm-bytecode-edges-v1",
+      "raw_sha256": "f0cfc4441c7a078594a8cd6804aa9dd24944ac129f1b7f95a73baadbbdb8015e",
+      "exec_sha256": "09fbcf0367cc5c725337ebd6fd237f541e70f136e718e635594dc164d664704e",
+      "target_java": 25,
+      "jar_version": 25,
+      "classes": 210,
+      "raw_edges": 11630,
+      "covered_edges": 292,
+      "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."
+    },
+    "classfile_selection": {
+      "format": "fbv3-jvm-class-selection-v1",
+      "target_java": 25,
+      "jar_version": 25,
+      "classes": 211,
+      "class_bytes": 1087193,
+      "sha256": "0478484c2b034434ae94e16e34a76a2a98a1ee06eb044518d85482fc69de90ca"
+    },
+    "identical_previous_measurement": true
+  },
+  "json_sanitizer": {
+    "helper_sha256": "03fe7fba657b328626b8234e38da3d1d2065a39a32326154e6eed935918f864f",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "seconds": 0.992321425001137,
+    "source_coverage": {
+      "METHOD": {
+        "covered": 8,
+        "total": 34
+      },
+      "LINE": {
+        "covered": 51,
+        "total": 559
+      },
+      "BRANCH": {
+        "covered": 19,
+        "total": 541
+      },
+      "INSTRUCTION": {
+        "covered": 352,
+        "total": 2666
+      }
+    },
+    "branches": {
+      "format": "fbv3-jvm-bytecode-edges-v1",
+      "raw_sha256": "97f96ee7a8471ff0c83417bb546301f41b43a4a559023f5fff88dfbca7aa5a3e",
+      "exec_sha256": "ad457302601918022a64e2b6e04b2fae3335133b7cbadaeb1172098cafbde81e",
+      "target_java": 21,
+      "jar_version": 21,
+      "classes": 3,
+      "raw_edges": 549,
+      "covered_edges": 20,
+      "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."
+    },
+    "classfile_selection": {
+      "format": "fbv3-jvm-class-selection-v1",
+      "target_java": 21,
+      "jar_version": 21,
+      "classes": 3,
+      "class_bytes": 20221,
+      "sha256": "d218d3326197d1cd7ac5149301295f8d07775f952c93eea03e17a2e57f7eeb48"
+    },
+    "identical_previous_measurement": true,
+    "selected_edge": {
+      "id": "b3318cc5cadab9a6d5b9ca9417ae56acec5655e1a951e171211371a562291ef2",
+      "function": "com.google.json.JsonSanitizer.sanitizeString(II)V",
+      "file": "src/main/java/com/google/json/JsonSanitizer.java",
+      "line": 577,
+      "class_sha256": "bc720e030a26d0cfebbd266cc0ece77db0ed28fb0586ce1c5a9981633758db2b",
+      "instruction": 192,
+      "opcode": "IF_ICMPNE",
+      "edge": 1,
+      "destination": 196,
+      "kind": "jump",
+      "covered": false,
+      "bytecode_context": [
+        {
+          "instruction": 186,
+          "opcode": "IF_ICMPEQ",
+          "operand": "instruction=205"
+        },
+        {
+          "instruction": 187,
+          "opcode": "ILOAD",
+          "operand": "slot=15 lc1:C"
+        },
+        {
+          "instruction": 188,
+          "opcode": "BIPUSH",
+          "operand": "115"
+        },
+        {
+          "instruction": 189,
+          "opcode": "IF_ICMPNE",
+          "operand": "instruction=196"
+        },
+        {
+          "instruction": 190,
+          "opcode": "ILOAD",
+          "operand": "slot=16 lc2:C"
+        },
+        {
+          "instruction": 191,
+          "opcode": "BIPUSH",
+          "operand": "99"
+        },
+        {
+          "instruction": 192,
+          "opcode": "IF_ICMPNE",
+          "operand": "instruction=196"
+        }
+      ]
+    }
+  },
+  "validation": {
+    "ordinary_java_switch_control": "1 passed in 18.35s",
+    "focused": "54 passed in 3.64s"
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/jvm-bytecode-context-v1.tar.gz",
+    "sha256": "78e443d55f8315c75501848ee1e78dddb6ed5cda2b2c1b8d0d8b7598e8a97ae4",
+    "bytes": 700185
+  }
+}

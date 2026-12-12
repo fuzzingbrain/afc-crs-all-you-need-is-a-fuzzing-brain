@@ -59,6 +59,10 @@ public class BranchFixture {
         edges = parse(tmp_path / (label + ".tsv"), tmp_path / (label + ".exec"), measured["methods"])["records"]
         conditional = [edge for edge in edges if ".conditional(" in edge["function"]]
         assert {edge["opcode"] for edge in conditional} == {"IF_ICMPGE"}
+        assert conditional[0]["bytecode_context"] == [
+            {"instruction": 0, "opcode": "ILOAD", "operand": "slot=0 value:I"},
+            {"instruction": 1, "opcode": "BIPUSH", "operand": "7"},
+            {"instruction": 2, "opcode": "IF_ICMPGE", "operand": "instruction=5"}]
         assert [(edge["kind"], edge["covered"]) for edge in conditional] == [("fallthrough", value == 0), ("jump", value == 42)]
         dense = [edge for edge in edges if ".dense(" in edge["function"] and edge["covered"]]
         sparse = [edge for edge in edges if ".sparse(" in edge["function"] and edge["covered"]]

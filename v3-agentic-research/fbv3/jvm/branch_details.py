@@ -52,6 +52,39 @@ public final class Fbv3BranchDetails {
   final int number,destination;final String kind;boolean defaultCase;final List<Integer> keys=new ArrayList<>();
   Edge(int n,int d,String k){number=n;destination=d;kind=k;}
  }
+ static String bounded(String text){
+  text=text.replace("\\","\\\\").replace("\n","\\n").replace("\r","\\r").replace("\t","\\t").replace("\0","\\0");
+  return text.length()>384?text.substring(0,381)+"...":text;
+ }
+ static String local(MethodNode method,int slot,int position,Map<AbstractInsnNode,Integer> offsets,int size){
+  String result="slot="+slot;
+  if(method.localVariables!=null)for(LocalVariableNode value:method.localVariables){
+   int start=target(value.start,offsets),end=target(value.end,offsets);if(end<0)end=size;
+   if(value.index==slot&&start>=0&&position>=start&&position<end)return result+" "+value.name+":"+value.desc;
+  }
+  return result;
+ }
+ static String operand(MethodNode method,AbstractInsnNode operation,Map<AbstractInsnNode,Integer> offsets,int size){
+  int position=offsets.get(operation);
+  if(operation instanceof VarInsnNode value)return local(method,value.var,position,offsets,size);
+  if(operation instanceof IincInsnNode value)return local(method,value.var,position,offsets,size)+" increment="+value.incr;
+  if(operation instanceof IntInsnNode value)return Integer.toString(value.operand);
+  if(operation instanceof TypeInsnNode value)return value.desc;
+  if(operation instanceof FieldInsnNode value)return value.owner+"."+value.name+":"+value.desc;
+  if(operation instanceof MethodInsnNode value)return value.owner+"."+value.name+value.desc;
+  if(operation instanceof InvokeDynamicInsnNode value)return value.name+value.desc;
+  if(operation instanceof LdcInsnNode value)return (value.cst instanceof String?"string=":"constant=")+String.valueOf(value.cst);
+  if(operation instanceof JumpInsnNode value)return "instruction="+target(value.label,offsets);
+  if(operation instanceof MultiANewArrayInsnNode value)return value.desc+" dimensions="+value.dims;
+  return "";
+ }
+ static String context(MethodNode method,AbstractInsnNode operation,Map<AbstractInsnNode,Integer> offsets,int size){
+  List<AbstractInsnNode> nodes=new ArrayList<>();
+  for(AbstractInsnNode n=operation;n!=null&&nodes.size()<7;n=n.getPrevious())if(n.getOpcode()>=0)nodes.add(n);
+  Collections.reverse(nodes);StringJoiner result=new StringJoiner("\n");
+  for(AbstractInsnNode n:nodes)result.add(offsets.get(n)+"\t"+n.getOpcode()+"\t"+b64(bounded(operand(method,n,offsets,size))));
+  return result.toString();
+ }
  static void emit(String owner,String method,MethodNode node,Map<AbstractInsnNode,Instruction> measured,
                   Map<AbstractInsnNode,Boolean> switches)throws Exception {
   Map<AbstractInsnNode,Integer> offsets=new IdentityHashMap<>();int next=0;
@@ -77,6 +110,7 @@ public final class Fbv3BranchDetails {
    }else throw new IOException("unknown branching instruction "+operation.getOpcode());
    BitSet covered=(BitSet)COVERED.get(status);BitSet valid=new BitSet();
    if(outgoing.size()!=status.getBranchCounter().getTotalCount())throw new IOException("JaCoCo edge inventory differs");
+   out.println("D\t"+b64(owner)+"\t"+b64(method)+"\t"+index+"\t"+b64(context(node,operation,offsets,next)));
    for(Edge edge:outgoing){
     valid.set(edge.number);if(edge.destination<0||++edges>500000)throw new IOException("invalid or oversized edge inventory");
     String cases=(edge.defaultCase?"default;":"")+String.join(",",edge.keys.stream().map(Object::toString).toList());
@@ -150,7 +184,7 @@ public final class Fbv3BranchDetails {
    reportCoverage=new CoverageBuilder();reportAnalyzer=new Analyzer(loader.getExecutionDataStore(),reportCoverage);start=5;
   }
   try(var writer=new PrintWriter(Files.newBufferedWriter(Paths.get(args[1])));PrintWriter selectionWriter=selected){
-   out=writer;out.println("V\t1\t"+target+"\t"+version.feature());
+   out=writer;out.println("V\t2\t"+target+"\t"+version.feature());
    for(int i=start;i<args.length;i++)scan(Paths.get(args[i]));
    out.println("Z\t"+seen.size()+"\t"+edges+"\t"+bytes);
    if(selected!=null)selected.println("Z\t"+reportClasses+"\t"+bytes);
@@ -171,6 +205,7 @@ public final class Fbv3BranchDetails {
 VALIDATED_SOURCES = frozenset({
     "1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b",
     "f8afe5eadeb82bcb497915e3280670cf33488636f9a728b2e8d5f5325c00c755",
+    "03fe7fba657b328626b8234e38da3d1d2065a39a32326154e6eed935918f864f",
 })
 
 
@@ -199,12 +234,13 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
     if len(raw) > 128 * 1024 * 1024:
         raise ValueError("JVM branch receipt is too large")
     lines = raw.decode("ascii").splitlines()
-    if len(lines) < 2 or not re.fullmatch(r"V\t1\t[0-9]+\t[0-9]+", lines[0]):
+    if len(lines) < 2 or not re.fullmatch(r"V\t[12]\t[0-9]+\t[0-9]+", lines[0]):
         raise ValueError("JVM branch receipt has no supported header")
     footer = lines[-1].split("\t")
     if len(footer) != 4 or footer[0] != "Z" or not all(value.isdecimal() for value in footer[1:]):
         raise ValueError("JVM branch receipt is incomplete")
-    classes, records, identifiers = {}, [], set()
+    version = int(lines[0].split("\t")[1])
+    classes, records, identifiers, contexts, decoded_contexts = {}, [], set(), {}, {}
     selected = {row["name"]: row["file"] for row in methods if row.get("file")}
     edge_count = 0
     def decoded(value):
@@ -219,6 +255,12 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
             if owner in classes or not owner or not re.fullmatch(r"[0-9a-f]{64}", sha) or not location:
                 raise ValueError("invalid JVM branch class identity")
             classes[owner] = {"sha256": sha, "source": source}
+            continue
+        if fields[0] == "D" and len(fields) == 5 and version == 2:
+            owner, method, position = decoded(fields[1]), decoded(fields[2]), fields[3]
+            if owner not in classes or not position.isdecimal() or (owner, method, int(position)) in contexts:
+                raise ValueError("invalid JVM branch context identity")
+            contexts[owner, method, int(position)] = decoded(fields[4])
             continue
         if fields[0] != "B" or len(fields) != 11:
             raise ValueError("invalid JVM branch receipt row")
@@ -240,6 +282,17 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
             raise ValueError("invalid JVM switch values")
         name = owner.replace("/", ".") + "." + method
         identity = hashlib.sha256(json.dumps([classes[owner]["sha256"], name, instruction, number], separators=(",", ":")).encode()).hexdigest()
+        context = None
+        if version == 2:
+            from fbv3.jvm.branch_context import decode as decode_context
+            context_key = (owner, method, instruction)
+            if context_key not in contexts:
+                raise ValueError("JVM branch has no instruction context")
+            if context_key not in decoded_contexts:
+                decoded_contexts[context_key] = decode_context(contexts[context_key], instruction, opcode)
+            context = decoded_contexts[context_key]
+            if context[-1]["opcode"] != OPCODES[opcode]:
+                raise ValueError("JVM branch context opcode differs")
         if identity in identifiers:
             raise ValueError("duplicate JVM branch edge")
         identifiers.add(identity)
@@ -248,10 +301,12 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
             record = {"id": identity, "function": name, "file": selected[name], "line": lineno,
                 "class_sha256": classes[owner]["sha256"], "instruction": instruction, "opcode": OPCODES[opcode],
                 "edge": number, "destination": destination, "kind": kind, "covered": fields[8] == "1"}
+            if context is not None:
+                record["bytecode_context"] = context
             if kind == "switch":
                 record.update(default=default, case_values=list(map(int, values.split(","))) if values else [])
             records.append(record)
-    if len(classes) != int(footer[1]) or edge_count != int(footer[2]):
+    if len(classes) != int(footer[1]) or edge_count != int(footer[2]) or set(contexts) != set(decoded_contexts):
         raise ValueError("JVM branch receipt count differs")
     with execution.open("rb") as stream:
         exec_sha = hashlib.file_digest(stream, "sha256").hexdigest()
