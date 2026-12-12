@@ -124,6 +124,11 @@ the execution proof, source-selected order, coverage, and compiled-path priority
 The [Netty scheduling control](data/jvm-processing-priority-20261212.json)
 checks all 16,165 methods and brings the actual decoder and aggregator into the
 first seven analyses and the first 100 coverage-frontier locations.
+Finders receive the matching compiled source-line range and nearby measured
+processing requirements. The complete source-selected chain is available in
+`/ws/state/jvm-processing-chain.json`; this ordering is not presented as a
+dynamic trace. The [finder-context control](data/jvm-finder-context-20261212.json)
+checks the actual Netty decoder's 368–567 range and its neighboring components.
 The earlier [Qwen processing-chain run](data/qwen-netty-processing-20261212.json)
 covered all ten selected methods but still missed the known framing defect;
 its stable documented exception was correctly retained as a harness issue.
