@@ -55,8 +55,7 @@ def _probes(root, campaign, cfg, session_id, workspace):
 
 def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) -> dict:
     """Retain rejected review claims, never a previous approval or finding."""
-    from fbv3.jvm.source_encoding import source as source_encoding
-    from fbv3.program_analysis import _citation
+    from fbv3.jvm.review_citations import checked as checked_citations
     from fbv3.provenance import source_fingerprint
     result = {"format": FORMAT, "source_sha256": source_sha256, "reviews": []}
     seen, identities = set(), set()
@@ -108,13 +107,8 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                     review_sha = hashlib.sha256(raw).hexdigest()
                     if (identity, review_sha) in identities:
                         continue
-                    citations = []
-                    for citation in review.get("citations", []):
-                        name = citation.removeprefix("/src/").removeprefix(task["project"] + "/")
-                        checked = _citation(root / "source", name, encoding=source_encoding(runtime["recipe"]))[0]
-                        citations.append("/src/" + task["project"] + "/" + checked)
-                    if not citations:
-                        continue
+                    citations = checked_citations(root / "source", task["project"], runtime["recipe"],
+                                                  build / "harness", review.get("citations", []))
                     destination = workspace / "state/prior-build-reviews" / review_sha
                     atomic_bytes(destination / "review.json", raw)
                     save(destination / "recipe.json", runtime["recipe"])
@@ -122,6 +116,8 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                     for name in sources(runtime["recipe"]):
                         atomic_bytes(destination / "harness" / name, _read(root, build / "harness" / name, 1024 * 1024))
                     visible = "/ws/" + destination.relative_to(workspace).as_posix()
+                    citations = [(visible + "/harness/" + value.removeprefix("/ws/harness/"))
+                                 if value.startswith("/ws/harness/") else "/src/" + value for value in citations]
                     result["reviews"].append({"origin_run_id": parent_id, "review_session_id": session_id,
                         "build_round": int(number), "runtime_sha256": identity, "review_sha256": review_sha,
                         "review_path": visible + "/review.json", "recipe_path": visible + "/recipe.json",

@@ -886,7 +886,9 @@ class Campaign:
                 "Also recheck prior_rejected_reviews and their failed probes; earlier rejection claims must be "
                 "tested against the actual current harness and the supported property API. "
                 "Do not approve an unchanged harness merely because an earlier review approved it. "
-                "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
+                "Submit_jvm_review with exact /src/project/file:line citations and optional "
+                "/ws/harness/file:line citations to the frozen reviewed harness. Include at least one "
+                "upstream source citation; keep explanations in evidence rather than decorating paths. Reject invalid harnesses.",
                 ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
                 ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
                      "require_jvm_processing_chain_review": any(isinstance(c.get("jvm_processing_chain"), list)

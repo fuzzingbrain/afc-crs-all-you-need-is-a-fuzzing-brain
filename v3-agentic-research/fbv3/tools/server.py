@@ -1844,7 +1844,9 @@ def submit_jvm_build_file(recipe_file: str) -> dict:
 @recorded
 def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry_setup_preserved: bool = False,
                       processing_chain_preserved: bool = False) -> dict:
-    """Record an independent, source-cited JVM harness review."""
+    """Record an independent JVM harness review. Cite upstream /src/project/file:line
+    and, when useful, the exact reviewed /ws/harness/file:line. At least one
+    upstream citation is required; put explanations in evidence, not in paths."""
     if not evidence.strip() or not citations:
         raise ValueError("JVM review needs evidence and source citations")
     if approved and CTX.get("require_jvm_entry_setup_review") and not entry_setup_preserved:
@@ -1855,9 +1857,16 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry
         if not processing_chain_preserved or not chain["complete"]:
             return {"ok": False, "error": "verify every requested processing component and execute valid inputs with jvm_probe; approval requires processing_chain_preserved=true and measured coverage of every required method",
                     "processing_chain": chain}
-    from fbv3.program_analysis import _citation
-    from fbv3.jvm.source_encoding import source as encoding
-    citations = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
+    from fbv3.jvm.review_citations import checked
+    cfg = CTX["jvm"]
+    if all(key in cfg for key in ("source", "project", "recipe", "build_out")):
+        citations = checked(Path(cfg["source"]), cfg["project"], cfg["recipe"],
+                            Path(cfg["build_out"]).parent / "harness", citations)
+    else:
+        from fbv3.program_analysis import _citation
+        from fbv3.jvm.source_encoding import source as encoding
+        citations = [_citation(_ws_root() / "src", c, encoding=encoding(cfg.get("recipe", {})))[0]
+                     for c in citations]
     from fbv3.jvm.evidence import save
     save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations,
                                          entry_setup_preserved=entry_setup_preserved,

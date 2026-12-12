@@ -495,7 +495,10 @@ interrupted intermediate run does not discard those regression inputs. Each
 retained issue identifies the original audited run. Completed independent build
 rejections are also recovered under `shared/state/prior-rejected-reviews.json`,
 with the original reviewed harness, checked source citations, runtime identity,
-and intact failed reviewer probes. Their conclusions must be rechecked against
+and intact failed reviewer probes. Reviews may also cite exact
+`/ws/harness/file:line` locations; those bytes must match the frozen recipe,
+and an upstream source citation is still required. Recovery redirects such
+citations to the retained original harness. Their conclusions must be rechecked against
 the current harness and supported property API before repair or approval. The
 [rejected-review control](data/jvm-rejected-reviews-20261212.json) retains the
 actual Netty stackless close failure and the intermediate review that missed it.

@@ -83,6 +83,15 @@ def test_changed_probe_is_omitted_without_losing_the_independent_rejection(rejec
     assert item["failed_probes"] == []
 
 
+def test_rejected_review_harness_citations_refer_to_the_original_copied_harness(rejected):
+    root, run_id, source_sha, workspace, build, session, probe = rejected
+    review = json.loads((build / "review.json").read_text())
+    review["citations"].append("/ws/harness/fuzz/Target.java:1")
+    save(session / "out/jvm-review.json", review); save(build / "review.json", review)
+    item, = review_feedback.previous(root, run_id, source_sha, workspace)["reviews"]
+    assert item["citations"] == ["/src/library/Parser.java:2", item["prior_harness_root"] + "/fuzz/Target.java:1"]
+
+
 def test_rejected_review_survives_an_interrupted_descendant_and_stops_cycles(rejected):
     root, run_id, source_sha, workspace, *_ = rejected
     child = root.parent / "interrupted"
