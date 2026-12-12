@@ -103,6 +103,7 @@ def test_jvm_low_score_is_closed_without_spending_a_verifier_session(tmp_path):
 @pytest.mark.parametrize("failure,left,stopped,expected", [
     ("timeout", .5, False, "budget_exhausted"),
     ("timeout", 50, False, "incomplete"),
+    ("max_turns", 50, False, "incomplete"),
     ("skipped", 25, False, "budget_exhausted"),
     ("error", 0, False, "incomplete"),
     ("timeout", 0, True, "incomplete"),
@@ -205,6 +206,25 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
         assert workers == [(.01, now + left)]
         assert next(deadline for role, deadline in calls if role == "breaker") == now + expected
         assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
+    finally:
+        subject.store.close()
+
+
+def test_jvm_turn_limit_keeps_an_accepted_assessment_usable(tmp_path):
+    from threading import Event
+    from types import SimpleNamespace
+    from fbv3.config import Task
+    from fbv3.jvm.runner import Campaign
+    from fbv3.runtime.session import SessionResult
+    subject = Campaign(Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": []}),
+                       tmp_path, "installed-image", None)
+    directory = tmp_path / "sessions/finder"
+    (directory / "out").mkdir(parents=True)
+    (directory / "out/finder_assessment.json").write_text("{}")
+    result = SessionResult("finder", "finder", "local", "max_turns", session_dir=str(directory))
+    subject.pool = SimpleNamespace(run=lambda *args, **kwargs: result, stopped=Event())
+    try:
+        assert subject.session("finder", "inspect source", (), "test") == directory / "out"
     finally:
         subject.store.close()
 

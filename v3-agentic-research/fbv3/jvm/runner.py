@@ -32,9 +32,9 @@ class _StagesComplete(Exception):
 
 
 class _SessionFailure(RuntimeError):
-    def __init__(self, result):
+    def __init__(self, result, detail=""):
         self.result = result
-        super().__init__(f"{result.role} session {result.status}: {result.error}")
+        super().__init__(f"{result.role} session {result.status}: {detail or result.error}")
 
 
 def rank_methods(methods, entries=()):
@@ -132,6 +132,11 @@ class Campaign:
             session_root=self.ws.path("sessions"), deadline=deadline or self.deadline, min_runtime=min_runtime)
         if not result.ok:
             raise _SessionFailure(result)
+        if result.status == "max_turns":
+            from fbv3.runtime.local_worker import terminal_submission
+            expected = terminal_submission(role, "jvm")
+            if expected and not (Path(result.session_dir) / "out" / expected[1]).is_file():
+                raise _SessionFailure(result, "required submission missing: " + expected[1])
         return Path(result.session_dir) / "out"
 
     def collect_finder(self, out, function, *, require_assessment=True):
