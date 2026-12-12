@@ -680,6 +680,7 @@ def test_jvm_container_uses_valid_writable_mount_mode(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("role,tool,artifact", [
     ("integrator", "submit_jvm_build", "jvm-build.json"),
+    ("integrator", "submit_jvm_build_file", "jvm-build.json"),
     ("reviewer", "submit_jvm_review", "jvm-review.json"),
     ("finder", "submit_jvm_assessment", "finder_assessment.json"),
     ("poc", "submit_report", "report.md"),

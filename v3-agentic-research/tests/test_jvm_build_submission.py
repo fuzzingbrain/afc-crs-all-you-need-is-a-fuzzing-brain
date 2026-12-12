@@ -53,3 +53,43 @@ def test_real_saved_netty_recipe_can_be_resubmitted_without_inline_source(tmp_pa
         args[field + "_file"] = "/ws/" + filename
     result = server.submit_jvm_build(**args)
     assert result["ok"] and (session / "out/jvm-build.json").read_bytes() == inline
+    complete = json.loads(inline)
+    (workspace / "complete.json").write_text(json.dumps(complete), encoding="utf-8")
+    result = server.submit_jvm_build_file("/ws/complete.json")
+    assert result["ok"] and (session / "out/jvm-build.json").read_bytes() == inline
+    assert result["submitted_files"]["recipe"]["sha256"] == hashlib.sha256((workspace / "complete.json").read_bytes()).hexdigest()
+
+
+def test_complete_recipe_file_preserves_strict_contract_and_previous_artifact(tmp_path, monkeypatch):
+    workspace, session = tmp_path / "shared", tmp_path / "shared/sessions/integrator"
+    session.mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(workspace), "session_dir": str(session)})
+    source = "package fuzz; public class ParserFuzzer {}\n"
+    (workspace / "source.java").write_text(source)
+    value = {"build_sh": "mkdir -p $OUT/project $OUT/harness", "target_class": "fuzz.ParserFuzzer",
+        "harness_path": "fuzz/ParserFuzzer.java", "harness_code": "", "harness_code_file": "/ws/source.java",
+        "class_path": ["project", "harness"], "project_classes": ["project"],
+        "instrumentation_includes": ["org.example.**"], "expected_exceptions": [{"exception": "p.ParseException",
+        "reason": "documented malformed-input rejection", "citations": ["project/Parser.java:3-4"]}]}
+    recipe = workspace / "complete.json"
+    recipe.write_text(json.dumps(value))
+    assert server.submit_jvm_build_file("/ws/complete.json")["ok"]
+    artifact = session / "out/jvm-build.json"
+    original, receipt = artifact.read_bytes(), (session / "out/jvm-build-inputs.json").read_bytes()
+    assert json.loads(original)["harness_code"] == source
+    assert set(json.loads(receipt)) == {"harness_code", "recipe"}
+    invalid = [json.dumps({**value, "unknown": True}), json.dumps({**value, "notes": 1}),
+        json.dumps({**value, "class_path": "project"}), json.dumps({**value, "fault_format": "invented"}),
+        json.dumps({**value, "expected_exceptions": [{**value["expected_exceptions"][0],
+            "citations": ["project/Parser.java:3-4 (public API)"]}]}),
+        json.dumps({**value, "semantic_properties": [{"id": "x", "predicate": "equals_integer"}]}),
+        json.dumps(value)[:-1] + ', "target_class": "fuzz.Other"}',
+        json.dumps(value)[:-1] + ', "notes": NaN}', "[]", "{", "x" * (4 * 1024 * 1024 + 1)]
+    for raw in invalid:
+        recipe.write_text(raw)
+        assert not server.submit_jvm_build_file("/ws/complete.json")["ok"]
+        assert artifact.read_bytes() == original
+        assert (session / "out/jvm-build-inputs.json").read_bytes() == receipt
+    assert not server.submit_jvm_build_file("/etc/passwd")["ok"]
+    assert server.submit_jvm_build(**{**value, "harness_code": source, "harness_code_file": ""})["ok"]
+    assert not (session / "out/jvm-build-inputs.json").exists()

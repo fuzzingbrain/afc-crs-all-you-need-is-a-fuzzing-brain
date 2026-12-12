@@ -391,6 +391,9 @@ class Campaign:
             "For large recipes, write the Java harness and build script as UTF-8 files under /ws/coverage "
             "in manageable chunks, then submit their paths with harness_code=\"\", harness_code_file=... "
             "and build_sh=\"\", build_sh_file=... . Their exact bytes will be frozen into the recipe. "
+            "If the metadata is large too, prepare the complete recipe JSON under /ws/coverage with "
+            "small exec calls and call submit_jvm_build_file(recipe_file=...). You may copy a retained "
+            "recipe and amend its JSON fields. Both submission forms apply identical evidence requirements. "
             "Create a standalone Jazzer harness with public static void fuzzerTestOneInput(byte[] data). "
             "target_class MUST be the fully qualified generated HARNESS class declaring this method, "
             "not the upstream library class it invokes. For example, fuzz.ParserFuzzer for fuzz/ParserFuzzer.java. "
@@ -478,7 +481,7 @@ class Campaign:
             "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous +
             "\nBuild-symbol evidence: " + json.dumps(getattr(self, "build_symbol_feedback", {}), ensure_ascii=False))
         return validate_recipe(json.loads((self.session("integrator", prompt,
-            ("exec", "inspect_jvm_build_class", "submit_jvm_build"), "build",
+            ("exec", "inspect_jvm_build_class", "submit_jvm_build", "submit_jvm_build_file"), "build",
             ctx={"jvm_build": getattr(self, "build_symbol_context", None)}) / "jvm-build.json").read_text()))
 
     def record_build_symbols(self, recipe, directory, output):

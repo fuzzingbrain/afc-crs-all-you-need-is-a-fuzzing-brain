@@ -87,6 +87,13 @@ def model_server():
                         "finish_reason": "tool_calls"}])
             elif any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
+            elif any("JVM_FILE_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
+                names = {item["function"]["name"] for item in body["tools"]}
+                tool = "submit_functions" if "submit_functions" in names else "submit_jvm_build_file"
+                arguments = ({"functions": [{"name": "parse", "reason": "Public parser"}]} if tool == "submit_functions"
+                    else {"recipe_file": "/ws/complete.json"})
+                chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "jvm-file-call",
+                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("LOOPING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 names = {item["function"]["name"] for item in body["tools"]}
                 tool = "submit_functions" if "submit_functions" in names else "submit_report"
@@ -270,6 +277,26 @@ def test_terminal_role_reserves_turns_and_repairs_rejected_final_submission(tmp_
     assert json.loads(previous[-1]["content"])["ok"] is False
     assert json.loads(previous[-1]["content"])["session_turns_remaining"] == 1
     assert any(json.loads(m["content"]).get("identical_call_count", 0) >= 2 for m in previous)
+
+
+def test_jvm_integrator_can_submit_complete_recipe_during_finalization(tmp_path, model_server):
+    url, requests = model_server
+    value = {"build_sh": "mkdir -p $OUT/project $OUT/harness", "target_class": "fuzz.ParserFuzzer",
+        "harness_path": "fuzz/ParserFuzzer.java", "harness_code": "package fuzz; public class ParserFuzzer {}",
+        "class_path": ["project", "harness"], "project_classes": ["project"],
+        "instrumentation_includes": ["org.example.**"]}
+    (tmp_path / "complete.json").write_text(json.dumps(value))
+    session = Session(role="integrator", backend="local", session_root=tmp_path / "sessions",
+        system_prompt="Integrate the JVM target.", task_prompt="JVM_FILE_SUBMISSION_TEST",
+        tools=("submit_functions", "submit_jvm_build", "submit_jvm_build_file"),
+        ctx={"ws_root": str(tmp_path), "language": "jvm"}, tool_python=Path(sys.executable),
+        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 7, result.error
+    assert result.usage["local_submission_finalizations"] == 1
+    assert json.loads((result.out_dir / "jvm-build.json").read_text())["harness_code"] == value["harness_code"]
+    assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_jvm_build", "submit_jvm_build_file"}
+    assert "FBv3 accepted submit_jvm_build_file" in result.final_text
 
 
 @pytest.mark.parametrize("marker,expected,requests_expected", [

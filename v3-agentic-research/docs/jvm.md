@@ -29,7 +29,12 @@ security review, upstream checks, reports, and continuation.
 Large model-generated recipes can submit `build_sh_file` and
 `harness_code_file` paths to UTF-8 workspace files, with the corresponding
 inline fields empty. The submission freezes their exact contents and records
-their hashes. The [real Netty control](data/jvm-build-file-submission-20261212.json)
+their hashes. When the metadata is large too, write the complete arguments as
+a JSON workspace file and call `submit_jvm_build_file(recipe_file="/ws/...")`.
+It accepts up to 4 MiB, applies the same field and citation contracts, and
+records the recipe file hash alongside any source-file hashes. The local
+integrator accepts either submission form, including during its final turns.
+The [real Netty control](data/jvm-build-file-submission-20261212.json)
 checks byte-identical recipes and retains the three original output-limit
 failures that motivated this path.
 

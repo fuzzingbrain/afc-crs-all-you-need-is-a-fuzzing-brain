@@ -1748,6 +1748,8 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     Pass build_sh="" with build_sh_file="/ws/..." and/or harness_code="" with
     harness_code_file="/ws/...". The submission reads and freezes their current
     contents; each file is limited to 1 MiB. Inline and file forms are exclusive.
+    For large metadata too, write the complete JSON arguments to a workspace
+    file and call submit_jvm_build_file instead.
     """
     from fbv3.jvm.evidence import validate_recipe, save
     from fbv3.jvm.seeding import _read
@@ -1781,7 +1783,56 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     save(_out() / "jvm-build.json", value)
     if submitted_files:
         save(_out() / "jvm-build-inputs.json", submitted_files)
+    else:
+        (_out() / "jvm-build-inputs.json").unlink(missing_ok=True)
     return {"ok": True, "recorded": True, **({"submitted_files": submitted_files} if submitted_files else {})}
+
+
+@recorded
+def submit_jvm_build_file(recipe_file: str) -> dict:
+    """Submit a UTF-8 JSON file under /ws containing submit_jvm_build arguments.
+
+    Write or amend the file with small exec calls first. The file is limited to
+    4 MiB. Every field and source citation receives the same strict validation
+    as the inline tool. Source-file arguments are supported, and an existing
+    normalized jvm-build.json can be used as a starting point. The accepted
+    recipe freezes the exact current contents and records the input file hash.
+    """
+    import inspect
+    from typing import get_type_hints
+    from pydantic import TypeAdapter
+    from fbv3.jvm.evidence import fault_format, save
+    from fbv3.jvm.seeding import _read
+
+    def unique_object(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate JVM recipe field: " + key)
+            value[key] = item
+        return value
+
+    def invalid_constant(value):
+        raise ValueError("non-finite JSON number in JVM recipe: " + value)
+
+    raw = _read(_ws_root().resolve(), _to_host(recipe_file), 4 * 1024 * 1024)
+    value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
+                       parse_constant=invalid_constant)
+    if not isinstance(value, dict):
+        raise ValueError("JVM build recipe must be a JSON object")
+    if "fault_format" in value:
+        fault_format(value)
+        del value["fault_format"]
+    submit = submit_jvm_build.__wrapped__
+    inspect.signature(submit).bind(**value)
+    hints = get_type_hints(submit, include_extras=True)
+    validated = {key: TypeAdapter(hints[key]).validate_python(item, strict=True)
+                 for key, item in value.items()}
+    result = submit(**validated)
+    submitted_files = {**result.get("submitted_files", {}),
+                       "recipe": {"path": recipe_file, "sha256": hashlib.sha256(raw).hexdigest()}}
+    save(_out() / "jvm-build-inputs.json", submitted_files)
+    return {**result, "submitted_files": submitted_files}
 
 
 @recorded
@@ -1923,7 +1974,7 @@ TOOLS = {f.__name__: f for f in (
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
+    submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

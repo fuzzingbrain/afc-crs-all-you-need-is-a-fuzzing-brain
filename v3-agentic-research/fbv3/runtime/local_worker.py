@@ -48,9 +48,16 @@ def terminal_submission(role: str, language: str = ""):
     return TERMINAL_SUBMISSIONS.get(role)
 
 
+def terminal_submission_tools(role: str, language: str = "") -> set[str]:
+    expected = terminal_submission(role, language)
+    if role == "integrator" and language in ("java", "jvm"):
+        return {"submit_jvm_build", "submit_jvm_build_file"}
+    return {expected[0]} if expected else set()
+
+
 def accepted_submission(role: str, name: str, content: str, root: Path, *, language: str = "") -> bool:
     expected = terminal_submission(role, language)
-    if not expected or expected[0] != name:
+    if not expected or name not in terminal_submission_tools(role, language):
         return False
     try:
         accepted = json.loads(content).get("ok") is True
@@ -245,6 +252,7 @@ async def run(ctx_path: Path) -> int:
     truncated_repairs = 0
     missing_submission_repairs = 0
     required = terminal_submission(ctx["role"], ctx.get("language", ""))
+    submission_tools = terminal_submission_tools(ctx["role"], ctx.get("language", ""))
     finalization_started = False
     repeated_calls = {}
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
@@ -255,7 +263,7 @@ async def run(ctx_path: Path) -> int:
                  for t in listed if t.name in allowed]
         if {t["function"]["name"] for t in tools} != allowed:
             raise RuntimeError("local MCP tool list does not match the role's allowed tools")
-        reserve = min(4, ctx["max_turns"] // 4) if required and required[0] in allowed else 0
+        reserve = min(4, ctx["max_turns"] // 4) if submission_tools & allowed else 0
         for turn in range(ctx["max_turns"]):
             left = deadline - time.monotonic()
             if left <= 0:
@@ -274,7 +282,7 @@ async def run(ctx_path: Path) -> int:
                     "Submit the source-backed result now. Every evidence requirement still applies; "
                     "missing evidence must remain explicit and cannot justify a positive verdict."})
                 event("local.context", action="reserve_submission_turns", tool=required[0], turns=remaining_turns)
-            request_tools = [t for t in tools if not closing or t["function"]["name"] == required[0]]
+            request_tools = [t for t in tools if not closing or t["function"]["name"] in submission_tools]
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
             payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
@@ -324,9 +332,9 @@ async def run(ctx_path: Path) -> int:
                     raise RuntimeError("local model repeatedly exceeded max_output_tokens; increase agents.local.max_output_tokens")
                 truncated_repairs += 1
                 names = ", ".join(dict.fromkeys(call["function"]["name"] for call in calls))
-                file_hint = ("For submit_jvm_build, write large Java and shell sources to UTF-8 files under "
-                    "/ws/coverage in smaller exec calls, then pass empty harness_code/build_sh and their "
-                    "harness_code_file/build_sh_file paths. "
+                file_hint = ("Write the complete submit_jvm_build arguments as a JSON file under /ws/coverage "
+                    "in smaller exec calls, then call submit_jvm_build_file with its recipe_file path. "
+                    "You can also put Java/shell sources in files and use harness_code_file/build_sh_file. "
                     if ctx.get("language") in ("java", "jvm") and "submit_jvm_build" in names and not closing else "")
                 messages.append({"role": "user", "content":
                     "Your last response exceeded the output limit and was discarded. No tools from that response were executed. "
@@ -361,7 +369,7 @@ async def run(ctx_path: Path) -> int:
                 try:
                     if name not in allowed:
                         raise ValueError(f"tool {name!r} is not available to this role")
-                    if closing and name != required[0]:
+                    if closing and name not in submission_tools:
                         raise ValueError(f"the remaining turns are reserved for {required[0]}; no additional execution was performed")
                     args = parse_tool_arguments(call["function"]["arguments"])
                     identity = (name, hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
