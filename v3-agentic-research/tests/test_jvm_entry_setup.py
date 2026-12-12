@@ -20,7 +20,8 @@ def test_entry_setup_retains_source_selected_receiver_and_exact_overload(tmp_pat
     selected = requirements({"candidates": [{"function": "Api.read", "jvm_entry_setup": value}]},
                             [Target(function="Api.read()V")])
     assert selected[0]["entry"] == "Api.read()V"
-    for origins, expected in ((["Api.<init>()V"], "matched"), (["Api.<init>(I)V"], "mismatch"), (["?"], "unknown"), ([], "unknown")):
+    for origins, expected in ((["Api.<init>()V"], "matched"), (["Api.<init>(I)V"], "mismatch"),
+            (["Api.<init>()V", "Api.<init>(I)V"], "unknown"), (["?"], "unknown"), ([], "unknown")):
         calls = [{"entry": "Api.read()V", "receiver_call": origin} for origin in origins]
         assert assess(selected, calls)[0]["status"] == expected
     with pytest.raises(ValueError, match="descriptor"):
@@ -115,3 +116,44 @@ def test_real_snakeyaml_hardened_receiver_cannot_replace_default_entry(tmp_path)
         assert value["checks"][0]["status"] == ("matched" if label == "default" else "mismatch")
         results[label] = value
     (tmp_path / "result.json").write_text(json.dumps(results, indent=2) + "\n")
+
+
+@pytest.mark.docker
+def test_real_snakeyaml_unused_lambda_cannot_authenticate_factory_return(tmp_path):
+    from fbv3.jvm import entry_setup
+    from fbv3.jvm.java_tools import command
+    from fbv3.jvm.launch import resolve_analysis_class_path
+    from fbv3.sandbox import docker
+    location = os.environ.get("FBV3_TEST_JVM_ENTRY_SAFE_RUN")
+    if not location:
+        pytest.skip("set the actual SafeConstructor SnakeYAML run")
+    prior = Path(location).resolve()
+    metadata = json.loads((prior / "results/source.json").read_text())
+    assert metadata["source_commit"] == "7f5106920d7754ecab734725ba577083e55c7204" and not metadata["source_dirty"]
+    runtime = json.loads((prior / "lg/jvm/jvm-runtime.json").read_text())
+    out = prior / "lg/jvm/out/address"
+    cp = ":".join("/out/" + name for name in resolve_analysis_class_path(runtime["recipe"], out))
+    (tmp_path / "Fbv3EntrySetup.java").write_text(entry_setup.SOURCE)
+    (tmp_path / "entries.txt").write_text(ENTRY + "\n")
+    (tmp_path / "EntrySetupControl.java").write_text('''import org.yaml.snakeyaml.*;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+public final class EntrySetupControl {
+ private static Yaml restricted() {
+  java.util.function.Supplier<Yaml> unused=()->{return new Yaml();};
+  return new Yaml(new SafeConstructor(new LoaderOptions()));
+ }
+ public static Object parse(String input) {return restricted().load(input);}
+}''')
+    def invoke(argv):
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none", "--user", docker.uid_gid(),
+            "--entrypoint", argv[0], *docker.resource_args(1024, 1, 128),
+            *docker.bind_mount(out, "/out", "ro"), *docker.bind_mount(tmp_path, "/control"),
+            runtime["image"], *argv[1:]], timeout=60)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")[-2000:]
+        return result
+    invoke(command(["-g", "-classpath", cp, "-d", "/control/classes", "/control/EntrySetupControl.java"], tool="javac"))
+    result = invoke(command(["/control/Fbv3EntrySetup.java", "/control/entries.txt", cp + ":/control/classes",
+                             "UTF-8", "/control/EntrySetupControl.java"]))
+    calls = entry_setup.inventory(result.stdout.decode())
+    assert RECEIVER not in {row["receiver_call"] for row in calls}
+    assert entry_setup.assess([{"entry": ENTRY, "receiver_call": RECEIVER}], calls)[0]["status"] == "mismatch"

@@ -122,6 +122,7 @@ public class Fbv3EntrySetup {
     public Void visitVariable(VariableTree n,Element owner){define(trees.getElement(getCurrentPath()),child(getCurrentPath(),n.getInitializer()));return super.visitVariable(n,owner);}
     public Void visitAssignment(AssignmentTree n,Element owner){define(trees.getElement(child(getCurrentPath(),n.getVariable())),child(getCurrentPath(),n.getExpression()));return super.visitAssignment(n,owner);}
     public Void visitMethod(MethodTree n,Element owner){return super.visitMethod(n,trees.getElement(getCurrentPath()));}
+    public Void visitLambdaExpression(LambdaExpressionTree n,Element owner){return super.visitLambdaExpression(n,null);}
     public Void visitReturn(ReturnTree n,Element owner){if(owner!=null&&n.getExpression()!=null)returns.computeIfAbsent(owner,k->new ArrayList<>()).add(child(getCurrentPath(),n.getExpression()));return super.visitReturn(n,owner);}
    }.scan(unit,null);
    System.out.println("H\tfbv3-jvm-entry-setup-v1");
@@ -175,6 +176,7 @@ def assess(requirements: list[dict], calls: list[dict]) -> list[dict]:
         entry, expected = required["entry"], required["receiver_call"] or "static"
         found = [row for row in calls if row["entry"] == entry or "(" not in entry and row["entry"].split("(", 1)[0] == entry]
         origins = {row["receiver_call"] for row in found}
-        status = "matched" if expected in origins else "unknown" if not origins or "?" in origins else "mismatch"
+        status = ("matched" if origins == {expected} else "unknown"
+                  if not origins or "?" in origins or expected in origins else "mismatch")
         result.append({"requirement": required, "status": status, "observed_calls": found})
     return result
