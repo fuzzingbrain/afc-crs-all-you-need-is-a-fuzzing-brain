@@ -348,6 +348,16 @@ class Ledger:
             validate_code(mutator["code"])
         by_mutator = {row["id"]: row for row in mutators}
         for trial in self.records("trials"):
+            if recovery := trial.get("measurement_recovery"):
+                from fbv3.jvm.mutation_policy import measurement_failed
+                original = recovery.get("previous_trial", {})
+                if (not measurement_failed(original) or original.get("measurement_recovery")
+                        or recovery.get("previous_trial_sha256") != key(original)
+                        or any(original.get(field) != trial.get(field) for field in ("mutator_id", "parent_sha256"))
+                        or trial.get("status") == "measured" and (
+                            original.get("output_sha256") != trial.get("output_sha256")
+                            or trial.get("measurement_reused") is not True or trial.get("new_features") != 0)):
+                    raise ValueError("saved JVM mutation recovery changed")
             if trial.get("status") != "measured":
                 continue
             mutator = by_mutator.get(trial.get("mutator_id"))
@@ -492,6 +502,7 @@ class Ledger:
             gains=sum(t.get("new_features", 0) > 0 for t in trials),
             mutation_errors=sum(t.get("status") == "failed" and not measurement_failed(t) for t in trials),
             mutation_measurement_errors=sum(measurement_failed(t) for t in trials),
+            recovered_measurements=sum(t.get("status") == "measured" and bool(t.get("measurement_recovery")) for t in trials),
             mutators_paused=sum(value["status"] == "paused" for value in scheduling.values()),
             engine_scheduling="jazzer_corpus")
         return counts
@@ -663,10 +674,15 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         return int(seconds)
     if mutator != ledger.get("mutators", mutator["id"]):
         raise ValueError("saved JVM mutator changed")
-    previous = {(t["mutator_id"], t["parent_sha256"]) for t in ledger.records("trials")}
     pair = (mutator["id"], parent)
-    if pair in previous:
-        return next(t for t in ledger.records("trials") if (t["mutator_id"], t["parent_sha256"]) == pair)
+    with sqlite3.connect(ledger.path) as db:
+        saved = db.execute("SELECT body FROM trials WHERE mutator=? AND parent=?", pair).fetchone()
+    previous_raw = saved[0] if saved else None
+    previous = json.loads(previous_raw) if previous_raw is not None else None
+    if previous is not None:
+        from fbv3.jvm.mutation_policy import recoverable_measurement
+        if not recoverable_measurement(previous, ledger.seed_hashes()):
+            return previous
     source = ledger.input(parent)
     script = ledger.root / "scripts" / (mutator["id"] + ".py")
     from fbv3.files import atomic_create_text
@@ -679,6 +695,8 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
     work = Path(tempfile.mkdtemp(prefix="jvm-mutation-", dir=ledger.workspace / "coverage"))
     to_container = lambda p: "/ws/" + p.relative_to(ledger.workspace).as_posix()
     trial = {"mutator_id": mutator["id"], "parent_sha256": parent, "new_features": 0}
+    if previous is not None:
+        trial["measurement_recovery"] = {"previous_trial": previous, "previous_trial_sha256": key(previous)}
     failure_stage = "mutation"
     try:
         result = command(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", to_container(script),
@@ -698,8 +716,12 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         if digest(source) != parent:
             raise ValueError("invalid JVM mutation output or changed seed")
         trial["output_sha256"] = output_sha
+        if previous is not None and output_sha != previous["output_sha256"]:
+            raise ValueError("JVM mutation recovery output differs from the original execution")
         failure_stage = "measurement"
         measured = ledger.find_seed(output_sha)
+        if previous is not None and measured is None:
+            raise ValueError("JVM mutation recovery lost its retained measurement")
         if measured is None:
             witness = execute(ctx, work / "input", remaining())
             trial["witness"] = witness["witness"]
@@ -721,8 +743,12 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     with sqlite3.connect(ledger.path) as db:
-        db.execute("INSERT OR IGNORE INTO trials VALUES (?,?,?)", (*pair, json.dumps(trial)))
-    return trial
+        if previous_raw is None:
+            db.execute("INSERT OR IGNORE INTO trials VALUES (?,?,?)", (*pair, json.dumps(trial)))
+        else:
+            db.execute("UPDATE trials SET body=? WHERE mutator=? AND parent=? AND body=?",
+                       (json.dumps(trial), *pair, previous_raw))
+        return json.loads(db.execute("SELECT body FROM trials WHERE mutator=? AND parent=?", pair).fetchone()[0])
 
 
 def submit_mutator(server, context_id, code, dataflow_trace, replaces_mutator_id=""):

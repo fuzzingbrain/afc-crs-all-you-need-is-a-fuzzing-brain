@@ -14,7 +14,7 @@ from fbv3.directed.context import INFRASTRUCTURE_RETRIES, INFRASTRUCTURE_RETRY_S
 from fbv3.fuzz.corpus_selection import file_stamp
 from fbv3.jvm.evidence import MAX_INPUT, read_input
 from fbv3.jvm.guidance import hit, run_mutation
-from fbv3.jvm.mutation_policy import gained, states
+from fbv3.jvm.mutation_policy import gained, measurement_failed, recoverable_measurement, states
 from fbv3.jvm.probe import execute
 
 log = logging.getLogger(__name__)
@@ -22,12 +22,18 @@ MAX_SAMPLE_CANDIDATES = 16384
 
 
 def mutation_pair(ledger):
-    """Prefer measured parents that reach the cited context; never repeat a pair."""
+    """Prefer measured parents, allowing one checked recovery of missing coverage."""
     records = ledger.records("trials")
     trials = {(t["mutator_id"], t["parent_sha256"]) for t in records}
     seeds = ledger.records("seeds", limit=128)
     recent = {s["sha256"] for s in seeds}
     mutators = ledger.records("mutators")
+    if any(measurement_failed(row) and not row.get("measurement_recovery") for row in records):
+        known = ledger.seed_hashes()
+        by_id = {mutator["id"]: mutator for mutator in mutators}
+        for row in records:
+            if row.get("mutator_id") in by_id and recoverable_measurement(row, known):
+                return by_id[row["mutator_id"]], row["parent_sha256"]
     scheduling = states(mutators, records)
     mutators = [m for m in mutators if scheduling[m["id"]]["status"] != "paused"]
     mutators.sort(key=lambda m: scheduling[m["id"]]["trials"])

@@ -122,6 +122,48 @@ def test_known_mutation_output_reuses_only_validated_measurement(tmp_path, monke
         ledger.find_seed(seed["sha256"])
 
 
+@pytest.mark.parametrize("changed", ["", "output", "witness"])
+def test_failed_measurement_recovers_once_from_checked_existing_output(tmp_path, monkeypatch, changed):
+    from fbv3.jvm.worker import mutation_pair
+    ledger, seed = measured_ledger(tmp_path)
+    context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
+    identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return seed\n"})
+    mutator = ledger.get("mutators", identifier)
+    original = {"mutator_id": identifier, "parent_sha256": seed["sha256"], "output_sha256": seed["sha256"],
+        "status": "failed", "failure_stage": "measurement", "error": "JVM probe has no intact JaCoCo coverage",
+        "new_features": 0, "witness": "/ws/first-attempt/witness.json"}
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("INSERT INTO trials VALUES (?,?,?)", (identifier, seed["sha256"], json.dumps(original)))
+    assert mutation_pair(ledger) == (mutator, seed["sha256"])
+    calls = []
+    def command(argv, timeout):
+        calls.append(argv)
+        (ledger.workspace / argv[-1].removeprefix("/ws/")).write_bytes(b"different" if changed == "output" else b"original")
+        return {"exit_code": 0, "stdout": '{"ok":true}', "stderr": ""}
+    monkeypatch.setattr(guidance, "execute", lambda *a, **kw: pytest.fail("recovery must not execute Jazzer"))
+    if changed == "witness":
+        (ledger.root / "evidence" / seed["sha256"] / "execution.log").write_bytes(b"changed")
+        with pytest.raises(ValueError, match="witness changed"):
+            guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 60)
+        assert ledger.records("trials") == [original] and not calls
+        return
+    recovered = guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 60)
+    assert recovered["measurement_recovery"] == {"previous_trial": original, "previous_trial_sha256": guidance.key(original)}
+    assert recovered["status"] == ("failed" if changed else "measured")
+    assert recovered["new_features"] == 0
+    assert guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 60) == recovered
+    assert len(calls) == 1
+    if not changed:
+        assert recovered["measurement_reused"] is True
+        assert ledger.summary()["recovered_measurements"] == 1
+        ledger.rebuild_features()
+        recovered["measurement_recovery"]["previous_trial"]["error"] = "changed"
+        with sqlite3.connect(ledger.path) as db:
+            db.execute("UPDATE trials SET body=?", (json.dumps(recovered),))
+        with pytest.raises(ValueError, match="recovery changed"):
+            ledger.rebuild_features()
+
+
 def test_known_coverage_read_rechecks_the_saved_bytes(tmp_path, monkeypatch):
     ledger, seed = measured_ledger(tmp_path)
     server = SimpleNamespace(CTX=ledger.ctx, _to_host=lambda value: ledger.workspace / value.removeprefix("/ws/"),
@@ -379,3 +421,50 @@ def test_real_commons_mutator_reuses_its_original_identical_output(tmp_path, mon
     save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
         "runtime_sha256": database.parent.name, "mutator_id": mutator["id"],
         "original_trial": original, "continued_trial": trial, "seconds": time.monotonic() - started})
+
+
+@pytest.mark.docker
+def test_real_netty_failed_measurement_recovers_from_later_retained_coverage(tmp_path, monkeypatch):
+    selected = os.environ.get("FBV3_TEST_JVM_MEASUREMENT_RECOVERY_RUN")
+    if not selected:
+        pytest.skip("set the retained Netty run with an actual failed-then-measured mutation output")
+    from fbv3.jvm.mutation_policy import recoverable_measurement
+    from fbv3.jvm.worker import mutation_pair
+    from fbv3.sandbox import docker
+    from fbv3.sandbox.workspace import TOOLS_DIR, CONTAINER_TOOLS
+    previous = Path(selected).resolve()
+    database = previous / "results/context/jvm/evidence.sqlite3"
+    database_sha = digest(database)
+    runtime = json.loads((database.parent / "manifest.json").read_text())
+    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    workspace = tmp_path / "shared"
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_sha256": identity,
+        "runtime_files": runtime["files"], "build_out": str(previous / "lg/jvm/out/address"),
+        "source": str(previous / "source"), "project": "netty", "campaign": str(workspace / "fuzz/jvm/1")}
+    Path(cfg["campaign"]).mkdir(parents=True)
+    (workspace / "coverage").mkdir()
+    ledger = guidance.Ledger({"ws_root": str(workspace), "jvm": cfg})
+    ledger.initialize(runtime, previous=previous)
+    original = next(row for row in ledger.records("trials") if recoverable_measurement(row, ledger.seed_hashes()))
+    mutator = ledger.get("mutators", original["mutator_id"])
+    assert mutation_pair(ledger) == (mutator, original["parent_sha256"])
+    calls = []
+    def command(argv, timeout):
+        calls.append(argv)
+        proc = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            *docker.resource_args(512, 1, 128), "--user", docker.uid_gid(), "-e", "PYTHONHASHSEED=0",
+            "-w", "/ws", "--entrypoint", argv[0], *docker.bind_mount(workspace, "/ws"),
+            *docker.bind_mount(TOOLS_DIR, CONTAINER_TOOLS, "ro"), runtime["image"], *argv[1:]], timeout=timeout)
+        return {"exit_code": proc.returncode, "stdout": proc.stdout.decode(), "stderr": proc.stderr.decode()}
+    monkeypatch.setattr(guidance, "execute", lambda *a, **kw: pytest.fail("retained measurement launched Jazzer again"))
+    started = time.monotonic()
+    trial = guidance.run_mutation(ledger.ctx, ledger, mutator, original["parent_sha256"], command, 120)
+    assert trial["status"] == "measured" and trial["measurement_reused"] is True and len(calls) == 1, trial
+    assert trial["output_sha256"] == original["output_sha256"] and trial["new_features"] == 0
+    assert trial["measurement_recovery"] == {"previous_trial": original, "previous_trial_sha256": guidance.key(original)}
+    assert digest(database) == database_sha
+    ledger.rebuild_features()
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "database_sha256": database_sha, "runtime_sha256": identity, "mutator_id": mutator["id"],
+        "original_trial": original, "recovered_trial": trial, "seconds": time.monotonic() - started,
+        "original_run_unchanged": digest(database) == database_sha})

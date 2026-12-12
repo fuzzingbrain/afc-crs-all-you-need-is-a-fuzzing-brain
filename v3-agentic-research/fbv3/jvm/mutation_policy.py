@@ -15,6 +15,13 @@ def measurement_failed(trial: dict) -> bool:
         or trial.get("error") == "JVM probe has no intact JaCoCo coverage")
 
 
+def recoverable_measurement(trial: dict, measured_inputs: set[str]) -> bool:
+    """Retry the script once only when its prior output now has saved coverage."""
+    return (measurement_failed(trial) and not trial.get("measurement_recovery")
+            and trial.get("output_sha256") in measured_inputs
+            and trial.get("parent_sha256") in measured_inputs)
+
+
 def states(mutators: list[dict], trials: list[dict]) -> dict[str, dict]:
     grouped = {mutator["id"]: [] for mutator in mutators}
     for trial in trials:

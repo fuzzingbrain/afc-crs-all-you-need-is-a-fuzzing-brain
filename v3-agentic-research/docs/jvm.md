@@ -238,6 +238,11 @@ now retain their output hash and probe witness, are counted separately from
 script failures, and do not trigger the three-broken-script limit or consume the
 measured-trial window. Sixteen consecutive measurement failures still pause the
 script so a broken coverage service cannot consume the entire run.
+If the exact failed output later gains an intact saved measurement, the scheduler
+can rerun its original script once, require the identical output hash, and reuse
+that independently checked measurement. The original failed trial and its hash
+remain in the recovery record. A changed output or damaged witness cannot become
+a successful measurement, and recovered coverage receives no new-feature credit.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
