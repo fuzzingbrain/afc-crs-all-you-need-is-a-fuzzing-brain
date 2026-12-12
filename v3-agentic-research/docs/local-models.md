@@ -99,7 +99,9 @@ hits its output limit, raise `max_output_tokens` while leaving room for the
 prompt and tool results. The preflight streams a real tool call before a scan
 starts, returns a randomly generated token through that tool, and checks that
 the model can read it back. It uses the same request adapter and streaming
-decoder as agent sessions. An incompatible model or chat template produces an actionable failure.
+decoder as agent sessions. A malformed stochastic reply gets one fresh exchange
+within the original preflight deadline; the complete round trip must still pass.
+An incompatible model or chat template produces an actionable failure.
 For a quality-focused Qwen4 evaluation on a service already allocated 128K
 context, use the model author's
 [generation guidance](https://huggingface.co/Qwen/Qwen4-35B-A3B) rather than
