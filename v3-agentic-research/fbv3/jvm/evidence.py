@@ -96,6 +96,8 @@ def validate_recipe(value: dict) -> dict:
         for item in items:
             relative(item)
     source_extensions(value.get("source_languages", ["java"]))
+    from fbv3.jvm.source_map import PATH_MAPPING, validate_mapping
+    validate_mapping(value.get("source_mapping", PATH_MAPPING))
     extra = value.get("harness_sources", {})
     if not isinstance(extra, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in extra.items()):
         raise ConfigError("harness_sources must map relative Java paths to source text")
@@ -223,7 +225,8 @@ def source_extensions(languages) -> set[str]:
     return {extension for language in languages for extension in SOURCE_LANGUAGES[language]}
 
 
-def source_index(source: Path, *, selected=(), languages=("java",), excluded=()) -> dict[str, list[str]]:
+def source_index(source: Path, *, selected=(), languages=("java",), excluded=(), mapping="path-v1") -> dict[str, list[str]]:
+    from fbv3.jvm.source_map import SourceIndex
     extensions = source_extensions(languages)
     resolved_source = source.resolve()
     exclusions = []
@@ -233,7 +236,7 @@ def source_index(source: Path, *, selected=(), languages=("java",), excluded=())
                 or not (path.is_file() or path.is_dir())):
             raise ConfigError("JVM source exclusion is missing or escapes the project: " + str(path))
         exclusions.append(Path(name))
-    roots = {}
+    roots = SourceIndex(mapping)
     def omitted(path):
         return any(path.relative_to(source).is_relative_to(item) for item in exclusions)
     for root in ([source / relative(name) for name in selected] if selected else [source]):
@@ -250,24 +253,27 @@ def source_index(source: Path, *, selected=(), languages=("java",), excluded=())
                 if p.suffix not in extensions or not p.is_file() or p.is_symlink() or omitted(p):
                     continue
                 name = p.relative_to(source).as_posix()
-                if name not in roots.setdefault(p.name, []):
-                    roots[p.name].append(name)
+                roots.add(p, name)
     return roots
 
 
 def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
     """A saved recipe without a language selection retains Java-only mapping."""
     return source_index(source, selected=recipe.get("source_roots", []),
-                        languages=recipe.get("source_languages", ["java"]), excluded=recipe.get("source_excludes", []))
+                        languages=recipe.get("source_languages", ["java"]), excluded=recipe.get("source_excludes", []),
+                        mapping=recipe.get("source_mapping", "path-v1"))
 
 
 def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
     """Only count classes with one selected source in the frozen project."""
     roots = source_index(source) if sources is None else sources
+    from fbv3.jvm.source_map import PACKAGE_MAPPING, SourceIndex
     classes, methods, lines = [], [], {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):
         def matched_source(filename):
+            if isinstance(roots, SourceIndex):
+                return roots.matched(package.get("name", ""), filename)
             suffix = "/".join(filter(None, (package.get("name", ""), filename)))
             matches = [p for p in roots.get(filename, []) if p == suffix or p.endswith("/" + suffix)]
             return matches[0] if len(matches) == 1 else ""
@@ -296,7 +302,8 @@ def coverage_xml(path: Path, source: Path, *, sources=None) -> dict:
         totals["LINE"] = {"covered": sum(line["instructions_covered"] > 0 for value in lines.values() for line in value),
                           "total": sum(len(value) for value in lines.values())}
     return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
-            "methods": methods, "lines": lines}
+            "methods": methods, "lines": lines,
+            **({"source_mapping": roots.summary()} if isinstance(roots, SourceIndex) and roots.mapping == PACKAGE_MAPPING else {})}
 
 
 INPUT_COVERAGE_FORMAT = "fbv3-jvm-input-coverage-v2"
@@ -315,7 +322,7 @@ def input_coverage(measured: dict, *, measurement_format: str = INPUT_COVERAGE_F
         "lines": lines, "xml_sha256": measured["xml_sha256"]}
     if measurement_format:
         value["format"] = measurement_format
-    for field in ("classfile_selection", "bytecode_branches"):
+    for field in ("classfile_selection", "bytecode_branches", "source_mapping"):
         if field in measured:
             value[field] = measured[field]
     return value

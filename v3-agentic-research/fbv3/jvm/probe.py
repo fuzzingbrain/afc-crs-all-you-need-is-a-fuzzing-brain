@@ -29,6 +29,8 @@ def response(value: dict, method: str = "") -> dict:
         summary["format"] = coverage["format"]
     if "classfile_selection" in coverage:
         summary["classfile_selection"] = coverage["classfile_selection"]
+    if "source_mapping" in coverage:
+        summary["source_mapping"] = coverage["source_mapping"]
     if "bytecode_branches" in coverage:
         summary["bytecode_branches"] = {k: v for k, v in coverage["bytecode_branches"].items()
                                         if k not in ("covered_ids", "tool")}

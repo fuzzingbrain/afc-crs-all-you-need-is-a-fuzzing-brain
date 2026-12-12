@@ -1674,6 +1674,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      harness_sources: dict[str, str] | None = None,
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
                      source_languages: list[Literal["java", "kotlin"]] | None = None,
+                     source_mapping: Literal["path-v1", "package-v1"] = "package-v1",
                      source_excludes: list[str] | None = None,
                      class_path_dirs: list[str] | None = None,
                      build_dependencies: list[str] | None = None, build_dependency_dirs: list[str] | None = None,
@@ -1688,7 +1689,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     @FuzzTest class selected by target_method. It is not the library API class.
     Example: harness_path=fuzz/ParserFuzzer.java, target_class=fuzz.ParserFuzzer.
     instrumentation_includes matches upstream classes, e.g. org.example.**.
-    New recipes map Java and Kotlin sources. Select source_languages explicitly
+    New recipes map Java and Kotlin sources by declared package. Select source_languages explicitly
     when needed; source_roots and source_excludes disambiguate compiled modules
     and platform variants. Exclusions are exact source-relative files/directories.
     Every catch clause needs expected_exceptions=[{exception, reason, citations}].
@@ -1718,6 +1719,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                              for item in semantic_properties or []],
         runtime_files=runtime_files or [], source_roots=source_roots or [],
         source_languages=source_languages if source_languages is not None else ["java", "kotlin"],
+        source_mapping=source_mapping,
         source_excludes=source_excludes or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
         build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
         target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,

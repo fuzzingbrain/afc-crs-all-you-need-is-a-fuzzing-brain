@@ -603,6 +603,7 @@ def test_jvm_build_mcp_contract_rejects_decorated_citations_before_submission(tm
     asyncio.run(exercise())
     assert json.loads((session / "out/jvm-build.json").read_text())["expected_exceptions"] == good["expected_exceptions"]
     assert json.loads((session / "out/jvm-build.json").read_text())["source_languages"] == ["java", "kotlin"]
+    assert json.loads((session / "out/jvm-build.json").read_text())["source_mapping"] == "package-v1"
     row = json.loads((session / "mcp_calls.jsonl").read_text().splitlines()[-1])
     assert row["args"]["expected_exceptions"] == good["expected_exceptions"]
 
