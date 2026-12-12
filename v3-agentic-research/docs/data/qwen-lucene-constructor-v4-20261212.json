@@ -1,0 +1,406 @@
+{
+  "format": "fbv3-qwen-lucene-constructor-control-v2",
+  "evaluation": "Unchanged Lucene, ordinary starting seeds and a 20-minute single-session local-Qwen scan. Three distinct crash groups were saved after stable replay. The initial budget expired during independent impact review. Its incomplete result remains in the verified archive; later review is separate. A separately compiled ordinary Java program reproduced the discovered array-bounds fault and reduced it to the legal regex #{2}.",
+  "run": "runs/jvm-lucene-constructor-qwen-5d10bc0",
+  "tool": {
+    "version": "0.1.0",
+    "code_sha256": "35b5a2b6ab55f4b24a0cf5bdb4e6d21eab2ad871bffa33d65f7e4da2b27b9259",
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64"
+  },
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "configuration": {
+    "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+    "concurrency": 1,
+    "budget_minutes": 20,
+    "context_tokens": 131072,
+    "max_output_tokens": 8192
+  },
+  "result": {
+    "status": "incomplete",
+    "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted",
+    "elapsed_minutes": 20.55,
+    "counts": {
+      "hypotheses": 3,
+      "pocs": 2,
+      "crash_groups": 3,
+      "confirmed": 0,
+      "reportable": 0
+    },
+    "remaining_work": {
+      "verification": 1,
+      "poc": 0,
+      "functions": 18863,
+      "harnesses": 0,
+      "triage": 3,
+      "raw_inputs": 7
+    }
+  },
+  "findings": [
+    {
+      "id": "jvm-2bbd23c2f9bd99ac",
+      "title": "",
+      "status": "needs_review",
+      "reportable": false,
+      "blocked_by": [
+        "harness_replay",
+        "production_reproduction",
+        "crash_path_audit",
+        "stable_replay",
+        "production_review",
+        "security_impact",
+        "security_scope",
+        "upstream_lookup",
+        "confirmed_status"
+      ],
+      "verification": {
+        "harness": false,
+        "stable": false,
+        "production": false,
+        "review": false,
+        "security": false
+      }
+    },
+    {
+      "id": "jvm-3abd7362a942d1b2",
+      "title": "",
+      "status": "needs_review",
+      "reportable": false,
+      "blocked_by": [
+        "harness_replay",
+        "production_reproduction",
+        "crash_path_audit",
+        "stable_replay",
+        "production_review",
+        "security_impact",
+        "security_scope",
+        "upstream_lookup",
+        "confirmed_status"
+      ],
+      "verification": {
+        "harness": false,
+        "stable": false,
+        "production": false,
+        "review": false,
+        "security": false
+      }
+    },
+    {
+      "id": "jvm-5d6ce972794186f8",
+      "title": "AIOOBE in RunAutomaton constructor when RegExp.toAutomaton() returns a zero-state deterministic automaton",
+      "status": "needs_review",
+      "reportable": false,
+      "blocked_by": [
+        "security_impact",
+        "security_scope",
+        "confirmed_status"
+      ],
+      "verification": {
+        "harness": true,
+        "stable": true,
+        "production": true,
+        "review": true,
+        "security": false
+      }
+    }
+  ],
+  "coverage": [
+    {
+      "name": "jvm",
+      "analysed": 2,
+      "planned": 18865,
+      "functions_covered": 226,
+      "functions_total": 18865,
+      "branches_covered": 730,
+      "branches_total": 47334,
+      "corpus_inputs": 1686,
+      "context_guidance": {
+        "seeds": 16,
+        "features": 2716,
+        "contexts": 1,
+        "mutators": 1,
+        "trials": 7,
+        "call_observations": 0,
+        "available_call_observations": 0,
+        "identity": "613f15e4df23f78d92db7be586ff45bd1b222d4fec4ee8cd9fca6fec8fd6e144",
+        "attempts": 7,
+        "gains": 0,
+        "mutation_errors": 0,
+        "mutators_paused": 0,
+        "engine_scheduling": "jazzer_corpus",
+        "condition_queue": {
+          "identity": "613f15e4df23f78d92db7be586ff45bd1b222d4fec4ee8cd9fca6fec8fd6e144",
+          "states": {},
+          "observations": 0,
+          "limits": {
+            "depth": 5,
+            "tasks": 256,
+            "children": 8,
+            "attempts": 3
+          }
+        },
+        "worker_seconds": 200.13,
+        "worker_wall_share": 0.3,
+        "worker_stopped": true,
+        "measurement_errors": 0,
+        "error": "",
+        "evidence": "results/context/jvm"
+      }
+    }
+  ],
+  "inference": {
+    "total": 15,
+    "agent_minutes": 14.5,
+    "by_status": {
+      "completed": 13,
+      "timeout": 2
+    },
+    "active": [],
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 149,
+        "request_seconds": 457.339,
+        "first_token_requests": 149,
+        "first_token_seconds": 40.349,
+        "measured_output_tokens": 76063,
+        "output_seconds": 457.339,
+        "server_generation_tokens": 76063,
+        "server_generation_seconds": 417.583,
+        "server_prompt_tokens": 195100,
+        "server_prompt_seconds": 34.714,
+        "tool_results_shortened": 8,
+        "tool_result_original_chars": 333368,
+        "tool_result_context_chars": 45633,
+        "end_to_end_tokens_per_second": 166.316,
+        "server_generation_tokens_per_second": 182.151,
+        "server_prompt_tokens_per_second": 5620.183,
+        "mean_first_token_seconds": 0.271
+      }
+    ]
+  },
+  "archive": {
+    "path": "runs/jvm-controls/lucene-constructor-initial-5d10bc0.tar.gz",
+    "sha256": "6accbc6201cc714944d3b41ffcacf136927504750b86a6c0fc3a36a75af43e43",
+    "verified_entries": 3591
+  },
+  "independent_ordinary_java": {
+    "source": {
+      "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+      "source_dirty": false,
+      "source_repository": "apache/lucene",
+      "source_repository_url": "https://github.com/apache/lucene.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+      "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "image": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+    "original_input_sha256": "5721ba89bbc1f2309442c97bb7afd66c04c0efd267ede72df25a10447f0a0530",
+    "ordinary_java": [
+      {
+        "case": "original",
+        "exit_code": 1,
+        "matched": true,
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5",
+        "fault": {
+          "class": "java.lang.ArrayIndexOutOfBoundsException",
+          "frames": [
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              694
+            ],
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              676
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              97
+            ]
+          ],
+          "source_frames": [
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              694
+            ],
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              676
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              97
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              64
+            ],
+            [
+              "org.apache.lucene.util.automaton.CharacterRunAutomaton.<init>",
+              "CharacterRunAutomaton.java",
+              27
+            ]
+          ],
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|org.apache.lucene.util.automaton.Automaton.next@Automaton.java:694|org.apache.lucene.util.automaton.Automaton.next@Automaton.java|org.apache.lucene.util.automaton.RunAutomaton.<init>@RunAutomaton.java",
+          "fault_format": "fbv3-jvm-fault-v4",
+          "exception_class_status": "reported",
+          "signature_short": "5d6ce972794186f8"
+        }
+      },
+      {
+        "case": "regexp-empty",
+        "exit_code": 0,
+        "matched": false,
+        "log_sha256": "94ccd92e9326c4ba0719ad5929a2c53e9755ce88456e22c41703923f9922fac3",
+        "fault": null
+      },
+      {
+        "case": "empty-api",
+        "exit_code": 0,
+        "matched": false,
+        "log_sha256": "94ccd92e9326c4ba0719ad5929a2c53e9755ce88456e22c41703923f9922fac3",
+        "fault": null
+      },
+      {
+        "case": "regexp-intersection",
+        "exit_code": 0,
+        "matched": false,
+        "log_sha256": "94ccd92e9326c4ba0719ad5929a2c53e9755ce88456e22c41703923f9922fac3",
+        "fault": null
+      },
+      {
+        "case": "zero-capacity",
+        "exit_code": 1,
+        "matched": true,
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5",
+        "fault": {
+          "class": "java.lang.ArrayIndexOutOfBoundsException",
+          "frames": [
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              694
+            ],
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              676
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              97
+            ]
+          ],
+          "source_frames": [
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              694
+            ],
+            [
+              "org.apache.lucene.util.automaton.Automaton.next",
+              "Automaton.java",
+              676
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              97
+            ],
+            [
+              "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+              "RunAutomaton.java",
+              64
+            ],
+            [
+              "org.apache.lucene.util.automaton.CharacterRunAutomaton.<init>",
+              "CharacterRunAutomaton.java",
+              27
+            ]
+          ],
+          "signature": "java.lang.ArrayIndexOutOfBoundsException|org.apache.lucene.util.automaton.Automaton.next@Automaton.java:694|org.apache.lucene.util.automaton.Automaton.next@Automaton.java|org.apache.lucene.util.automaton.RunAutomaton.<init>@RunAutomaton.java",
+          "fault_format": "fbv3-jvm-fault-v4",
+          "exception_class_status": "reported",
+          "signature_short": "5d6ce972794186f8"
+        }
+      }
+    ],
+    "minimization": [
+      {
+        "pattern": "#{2}",
+        "exit_code": 1,
+        "matched": true,
+        "log": "pattern-0.log",
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5"
+      },
+      {
+        "pattern": "(a&b){2}",
+        "exit_code": 1,
+        "matched": true,
+        "log": "pattern-1.log",
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5"
+      },
+      {
+        "pattern": "(a&b){1}",
+        "exit_code": 1,
+        "matched": true,
+        "log": "pattern-2.log",
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5"
+      },
+      {
+        "pattern": "#{1,2}",
+        "exit_code": 1,
+        "matched": true,
+        "log": "pattern-3.log",
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5"
+      },
+      {
+        "pattern": "(a&b)*",
+        "exit_code": 0,
+        "matched": false,
+        "log": "pattern-4.log",
+        "log_sha256": "94ccd92e9326c4ba0719ad5929a2c53e9755ce88456e22c41703923f9922fac3"
+      },
+      {
+        "pattern": "(?&a){2}",
+        "exit_code": 1,
+        "matched": true,
+        "log": "pattern-5.log",
+        "log_sha256": "a3b3d6bf85dc6084ac9ae4fcef8af6e695a789a97482e83b4d65226842c8b1b5"
+      },
+      {
+        "pattern": "#{0}",
+        "exit_code": 0,
+        "matched": false,
+        "log": "pattern-6.log",
+        "log_sha256": "0b18dfe86ddf2f80a292e150b02f347e342599dee781a9b116db174a1118c03e"
+      }
+    ]
+  }
+}
