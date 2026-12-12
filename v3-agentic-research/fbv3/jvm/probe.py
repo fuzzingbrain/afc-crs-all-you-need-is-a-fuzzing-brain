@@ -47,6 +47,15 @@ def response(value: dict, method: str = "") -> dict:
     return {**value, "coverage": summary}
 
 
+def publish_input(cfg: dict, data: bytes, identity: str, finding, exit_code: int) -> None:
+    """Deliver exact observed bytes to the active campaign without partial files."""
+    campaign = Path(cfg["campaign"])
+    destination = (campaign / "crashes" / ("crash-" + identity) if finding else
+                   campaign / "corpus" / identity if exit_code == 0 else None)
+    if destination is not None:
+        atomic_bytes(destination, data, staging_dir=campaign)
+
+
 def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool = True) -> dict:
     deadline = time.monotonic() + timeout
     cfg = ctx["jvm"]
@@ -88,12 +97,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     if finding and finding.get("property_id"):
         from fbv3.jvm.properties import binding
         value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
-    if finding:
-        atomic_bytes(Path(cfg["campaign"]) / "crashes" / ("crash-" + identity), data,
-                     staging_dir=Path(cfg["campaign"]))
-    elif result.returncode == 0:
-        atomic_bytes(Path(cfg["campaign"]) / "corpus" / identity, data,
-                     staging_dir=Path(cfg["campaign"]))
+    publish_input(cfg, data, identity, finding, result.returncode)
     if measure_coverage and (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov, tools_path, manifest = None, None, None

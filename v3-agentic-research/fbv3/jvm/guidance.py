@@ -12,8 +12,8 @@ import uuid
 from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import coverage_xml, digest, input_coverage, recipe_sources, save
-from fbv3.jvm.probe import execute, response as probe_response
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, fault_format, input_coverage, read_input, recipe_sources, save
+from fbv3.jvm.probe import execute, publish_input, response as probe_response
 from fbv3.program_analysis import _citation
 from fbv3.sandbox.workspace import container_to_host
 from fbv3.tools.container.mutator_runner import validate_code
@@ -123,6 +123,30 @@ class Ledger:
     def seed_hashes(self):
         with sqlite3.connect(self.path) as db:
             return {row[0] for row in db.execute("SELECT hash FROM seeds")}
+
+    def find_seed(self, identifier):
+        """Return a revalidated historical measurement for these exact bytes."""
+        with sqlite3.connect(self.path) as db:
+            present = db.execute("SELECT 1 FROM seeds WHERE hash=?", (identifier,)).fetchone()
+        if not present:
+            return None
+        cfg = self.ctx["jvm"]
+        if cfg.get("runtime_files") and bundle_manifest(Path(cfg["build_out"])) != cfg["runtime_files"]:
+            raise ValueError("JVM runtime changed before retained measurement reuse")
+        value = self.get("seeds", identifier)
+        relative = container_to_host(self.workspace, value["witness"]).relative_to(self.canonical_root)
+        saved = self.root / relative
+        from fbv3.jvm.seeding import _read
+        witness = json.loads(_read(self.root, saved, 4 * 1024 * 1024))
+        output = _read(self.root, saved.parent / "execution.log", 32 * 1024 * 1024)
+        if (witness.get("runtime_sha256") != self.identity or witness.get("input_sha256") != identifier
+                or hashlib.sha256(output).hexdigest() != witness.get("log_sha256")
+                or type(witness.get("exit_code")) is not int or value.get("exit_code") != witness["exit_code"]
+                or value.get("coverage") != witness.get("coverage") or value.get("fault") != witness.get("fault")
+                or value.get("fault") != fault(output.decode(errors="replace"), cfg.get("recipe", {}).get("target_class", ""),
+                                              format=fault_format(cfg.get("recipe", {})))):
+            raise ValueError("retained JVM execution observation changed")
+        return value
 
     def get(self, table, identifier):
         column = "hash" if table == "seeds" else "id"
@@ -444,9 +468,16 @@ def mutation_observation(ledger, context, parent, child):
 def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False, call_path=None):
     ledger = Ledger(server.CTX).require()
     if input_path:
-        witness = execute(server.CTX, server._to_host(input_path), server._tool_timeout(180))
-        ledger.measured(witness)
-        values = [ledger.get("seeds", witness["input_sha256"])]
+        path = server._to_host(input_path)
+        data = read_input(path)
+        identifier = hashlib.sha256(data).hexdigest()
+        measured = ledger.find_seed(identifier)
+        if measured is None:
+            witness = execute(server.CTX, path, server._tool_timeout(180))
+            measured, _ = ledger.measured(witness)
+        else:
+            publish_input(server.CTX["jvm"], data, identifier, measured["fault"], measured["exit_code"])
+        values = [measured]
     else:
         values = ledger.records("seeds", limit=4000)
     selected = location(server.CTX, target) if target else None
@@ -534,10 +565,18 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         info = json.loads(result["stdout"].strip().splitlines()[-1])
         if result["exit_code"] or not info.get("ok"):
             raise ValueError(str(info.get("error") or result.get("stderr") or "mutator failed"))
-        if (work / "input").stat().st_size > 4 * 1024 * 1024 or digest(source) != parent:
+        output_data = read_input(work / "input")
+        output_sha = hashlib.sha256(output_data).hexdigest()
+        if digest(source) != parent:
             raise ValueError("invalid JVM mutation output or changed seed")
-        witness = execute(ctx, work / "input", max(1, timeout - 12))
-        measured, added = ledger.measured(witness)
+        measured = ledger.find_seed(output_sha)
+        if measured is None:
+            witness = execute(ctx, work / "input", max(1, timeout - 12))
+            measured, added = ledger.measured(witness)
+        else:
+            added = 0
+            trial["measurement_reused"] = True
+            publish_input(ctx["jvm"], output_data, output_sha, measured["fault"], measured["exit_code"])
         trial.update(output_sha256=measured["sha256"], witness=measured["witness"], new_features=added,
                      fault=measured["fault"], status="measured")
         context = ledger.get("contexts", mutator["context_id"])

@@ -1,0 +1,135 @@
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fbv3.jvm import guidance
+from fbv3.jvm.evidence import bundle_manifest, digest, input_coverage, save
+from fbv3.provenance import source_fingerprint
+
+
+def measured_ledger(tmp_path):
+    source, build, workspace = tmp_path / "source", tmp_path / "runtime", tmp_path / "shared"
+    source.mkdir(); build.mkdir()
+    (source / "Parser.java").write_text("class Parser { int read(int n) { return n; } }\n")
+    (build / "fbv3-jvm").write_bytes(b"pinned launcher")
+    runtime = {"source_sha256": source_fingerprint(source), "recipe": {}, "image": "sha256:image",
+               "files": bundle_manifest(build)}
+    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    ctx = {"ws_root": str(workspace), "jvm": {"runtime_sha256": identity, "source": str(source),
+        "recipe": {}, "project": "project", "build_out": str(build), "runtime_files": runtime["files"],
+        "campaign": str(workspace / "fuzz/jvm/1")}}
+    Path(ctx["jvm"]["campaign"]).mkdir(parents=True)
+    ledger = guidance.Ledger(ctx)
+    ledger.initialize(runtime)
+    (workspace / "coverage").mkdir()
+    probe = workspace / "probes/original"
+    probe.mkdir(parents=True)
+    (probe / "input").write_bytes(b"original")
+    (probe / "execution.log").write_bytes(b"ordinary exit\n")
+    (probe / "coverage.xml").write_text('<report><package name=""><class name="Parser" sourcefilename="Parser.java">'
+        '<method name="read" desc="(I)I" line="1"><counter type="METHOD" covered="1" missed="0"/></method>'
+        '<counter type="METHOD" covered="1" missed="0"/></class>'
+        '<sourcefile name="Parser.java"><line nr="1" ci="2" mi="0" cb="0" mb="0"/></sourcefile>'
+        '</package></report>')
+    measured = guidance.coverage_xml(probe / "coverage.xml", source)
+    value = {"runtime_sha256": identity, "input_sha256": digest(probe / "input"), "exit_code": 0,
+             "fault": None, "log_sha256": digest(probe / "execution.log"), "coverage": input_coverage(measured)}
+    save(probe / "coverage.json", measured)
+    save(probe / "witness.json", value)
+    seed, _ = ledger.measured({**value, "witness": "/ws/probes/original/witness.json"})
+    return ledger, seed
+
+
+def test_known_mutation_output_reuses_only_validated_measurement(tmp_path, monkeypatch):
+    ledger, seed = measured_ledger(tmp_path)
+    context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
+    identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return seed\n"})
+    mutator = ledger.get("mutators", identifier)
+    def command(argv, timeout):
+        (ledger.workspace / argv[-1].removeprefix("/ws/")).write_bytes(b"original")
+        return {"exit_code": 0, "stdout": '{"ok":true}', "stderr": ""}
+    monkeypatch.setattr(guidance, "execute", lambda *args, **kwargs: pytest.fail("known input was executed again"))
+    trial = guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 60)
+    assert trial["status"] == "measured" and trial["measurement_reused"] is True
+    assert trial["output_sha256"] == seed["sha256"] and trial["new_features"] == 0
+    assert (Path(ledger.ctx["jvm"]["campaign"]) / "corpus" / seed["sha256"]).read_bytes() == b"original"
+    assert ledger.find_seed("f" * 64) is None
+    (Path(ledger.ctx["jvm"]["build_out"]) / "fbv3-jvm").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="runtime changed"):
+        ledger.find_seed(seed["sha256"])
+
+
+def test_known_coverage_read_rechecks_the_saved_bytes(tmp_path, monkeypatch):
+    ledger, seed = measured_ledger(tmp_path)
+    server = SimpleNamespace(CTX=ledger.ctx, _to_host=lambda value: ledger.workspace / value.removeprefix("/ws/"),
+        _to_container=lambda path: "/ws/" + path.relative_to(ledger.workspace).as_posix(), _tool_timeout=lambda value: value)
+    path = "/ws/probes/original/input"
+    monkeypatch.setattr(guidance, "execute", lambda *args, **kwargs: pytest.fail("known input was executed again"))
+    result = guidance.read_seed_cov(server, input_path=path)
+    assert result["seeds"][0]["sha256"] == seed["sha256"]
+    evidence = ledger.root / "evidence" / seed["sha256"] / "execution.log"
+    evidence.write_bytes(b"changed retained execution")
+    with pytest.raises(ValueError, match="witness changed"):
+        guidance.read_seed_cov(server, input_path=path)
+
+
+def test_reused_measurement_does_not_trust_a_changed_cached_fault(tmp_path):
+    ledger, seed = measured_ledger(tmp_path)
+    changed = {**seed, "fault": {"class": "invented", "signature": "invented"}}
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps(changed), seed["sha256"]))
+    with pytest.raises(ValueError, match="execution observation changed"):
+        ledger.find_seed(seed["sha256"])
+
+
+@pytest.mark.docker
+def test_real_commons_mutator_reuses_its_original_identical_output(tmp_path, monkeypatch):
+    selected = os.environ.get("FBV3_TEST_JVM_DUPLICATE_MEASUREMENT_RUN")
+    if not selected:
+        pytest.skip("set the retained Commons Compress run with repeated identical mutation output")
+    from fbv3.sandbox import docker
+    previous = Path(selected).resolve()
+    database = next((previous / "shared/state/jvm-context").glob("*/evidence.sqlite3"))
+    runtime = json.loads((database.parent / "manifest.json").read_text())
+    assert bundle_manifest(previous / "lg/jvm/out/address") == runtime["files"]
+    workspace = tmp_path / "shared"
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_sha256": database.parent.name,
+           "runtime_files": runtime["files"], "build_out": str(previous / "lg/jvm/out/address"),
+           "source": str(previous / "source"), "project": "commons-compress",
+           "campaign": str(workspace / "fuzz/jvm/1")}
+    Path(cfg["campaign"]).mkdir(parents=True)
+    ledger = guidance.Ledger({"ws_root": str(workspace), "jvm": cfg})
+    shutil.copytree(database.parent, ledger.root, ignore=shutil.ignore_patterns("evidence.sqlite3", "evidence.sqlite3-*"))
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as original, sqlite3.connect(ledger.path) as copied:
+        original.backup(copied)
+    ledger.require()
+    (workspace / "coverage").mkdir()
+    original = next(row for row in ledger.records("trials") if row.get("status") == "measured"
+                    and row.get("output_sha256") != row["parent_sha256"])
+    mutator = ledger.get("mutators", original["mutator_id"])
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("DELETE FROM trials WHERE mutator=? AND parent=?", (mutator["id"], original["parent_sha256"]))
+    calls = []
+    def command(argv, timeout):
+        calls.append(argv)
+        proc = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            *docker.resource_args(512, 1, 128), "--user", docker.uid_gid(), "-e", "PYTHONHASHSEED=0",
+            "-w", "/ws", "--entrypoint", argv[0], *docker.bind_mount(workspace, "/ws"),
+            runtime["image"], *argv[1:]], timeout=timeout)
+        return {"exit_code": proc.returncode, "stdout": proc.stdout.decode(), "stderr": proc.stderr.decode()}
+    monkeypatch.setattr(guidance, "execute", lambda *args, **kwargs: pytest.fail("identical measured output launched Jazzer again"))
+    started = time.monotonic()
+    trial = guidance.run_mutation(ledger.ctx, ledger, mutator, original["parent_sha256"], command, 120)
+    assert trial["status"] == "measured" and trial["measurement_reused"] is True and len(calls) == 1
+    assert trial["output_sha256"] == original["output_sha256"] and trial["new_features"] == 0
+    assert trial.get("target_branch") == original.get("target_branch")
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "runtime_sha256": database.parent.name, "mutator_id": mutator["id"],
+        "original_trial": original, "continued_trial": trial, "seconds": time.monotonic() - started})
