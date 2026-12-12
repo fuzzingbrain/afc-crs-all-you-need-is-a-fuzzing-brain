@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import time
 from collections import deque
@@ -81,13 +82,30 @@ def priorities(campaign):
 def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadline=None,
            stopped=None, workers=1, retry_all=True, on_progress=None):
     witnesses = {}
+    from fbv3.jvm.poc_evidence import checked_probe
+    try:
+        runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+        cfg = {"recipe": recipe, "image": runtime["image"],
+               "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()}
+    except (OSError, ValueError, KeyError):
+        cfg = None
     for path in (campaign / "probes").glob("*/witness.json"):
-        if path.is_symlink():
+        if not cfg or path.is_symlink():
             continue
         try:
             witness = json.loads(path.read_text())
-            if witness.get("vh_id") and witness.get("fault") and digest(path.parent / "input") == witness.get("input_sha256"):
-                witnesses.setdefault(witness["input_sha256"], []).append(witness)
+            vid = witness.get("vh_id", "")
+            if not re.fullmatch(r"[0-9a-f]{12}", vid):
+                continue
+            expected = None
+            verification = campaign / "hypotheses" / vid / "verification.json"
+            if verification.is_file():
+                value = json.loads(verification.read_text())
+                if value.get("runtime_sha256") != cfg["runtime_sha256"] or value.get("vh_id") != vid:
+                    continue
+                expected = value.get("poc_signature", "")
+            if actual := checked_probe(path, cfg, expected_signature=expected):
+                witnesses.setdefault(actual["input_sha256"], []).append(actual)
         except (OSError, ValueError):
             continue
     inputs = artifacts(campaign)

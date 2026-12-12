@@ -264,9 +264,14 @@ class Campaign:
         verified = self.session("verifier", "Independently verify this JVM hypothesis against the actual source. "
             "Use inspect_jvm_class for actual JDK/dependency constructors and method descriptors; "
             "do not guess reflective argument types. Use jvm_probe to seek a real failure and measure reachability. Submit_verdict; a Java exception "
-            "alone is not proof of security impact.\n" + json.dumps(vh),
+            "alone is not proof of security impact. Set poc_signature to the exact signature_short returned by jvm_probe "
+            "only if that failure demonstrates this specific hypothesis; leave it empty for unrelated argument errors.\n" + json.dumps(vh),
             ("exec", "jvm_probe", "inspect_jvm_class", "submit_verdict"), vid, ctx={"function": function, "vh_id": vid}, deadline=deadline)
         verdict = json.loads((verified / "verdict.json").read_text())
+        save(Path(self.jvm_ctx["jvm"]["campaign"]) / "hypotheses" / vid / "verification.json",
+             {"format": "fbv3-jvm-hypothesis-verification-v1", "vh_id": vid,
+              "runtime_sha256": self.jvm_ctx["jvm"]["runtime_sha256"],
+              "poc_signature": verdict.get("poc_signature", ""), "verdict": verdict})
         self.store.update_vh(vid, **{k: verdict[k] for k in ("score", "evidence", "verification_notes", "poc_guidance") if k in verdict})
         if verdict.get("score", 0) < self.task.directed.poc_threshold:
             self.store.move_vh(vid, "rejected", reason="independent verifier score below PoC threshold")
@@ -286,13 +291,22 @@ class Campaign:
                 "with the observed result; preserve a failed reproduction honestly.\n" +
                 json.dumps({"hypothesis": vh, "verdict": verdict, "attempt": attempt + 1}) + feedback,
                 ("exec", "jvm_probe", "inspect_jvm_class", "create_seed", "submit_report"), vid,
-                ctx={"function": function, "vh_id": vid}, deadline=deadline)
+                ctx={"function": function, "vh_id": vid, "jvm_poc_signature": verdict.get("poc_signature", "")}, deadline=deadline)
             probes = Path(self.jvm_ctx["jvm"]["campaign"]) / "probes"
-            if any((w := json.loads(p.read_text())).get("vh_id") == vid and w.get("fault")
-                   for p in probes.glob("*/witness.json")):
+            from fbv3.jvm.poc_evidence import checked_probe
+            session_id = json.loads((out.parent / "ctx.json").read_text())["session_id"]
+            matched = [p for p in probes.glob("*/witness.json") if checked_probe(p, self.jvm_ctx["jvm"],
+                vh_id=vid, session_id=session_id, expected_signature=verdict.get("poc_signature", ""))]
+            save(Path(self.jvm_ctx["jvm"]["campaign"]) / "poc-attempts" / vid / (session_id + ".json"),
+                 {"format": "fbv3-jvm-poc-attempt-v1", "vh_id": vid, "attempt": attempt + 1,
+                  "session_id": session_id, "runtime_sha256": self.jvm_ctx["jvm"]["runtime_sha256"],
+                  "expected_signature": verdict.get("poc_signature", ""),
+                  "matching_probes": [{"path": str(p.relative_to(probes.parent)), "sha256": digest(p)} for p in matched]})
+            if matched:
                 break
             saved = out / "report.json"
-            feedback = "\nPrevious PoC attempt found no independently observed fault. " + (saved.read_text()[-6000:] if saved.is_file() else "")
+            feedback = ("\nPrevious PoC attempt produced no new intact probe demonstrating the intended failure. "
+                        "Inspect the actual signatures and repair the input. " + (saved.read_text()[-6000:] if saved.is_file() else ""))
         # Only the later independent stable replay may upgrade this to poc_generated.
         self.store.move_vh(vid, "poc_failed", reason="awaiting independently stable JVM crash replay")
 

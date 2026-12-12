@@ -70,7 +70,10 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     (root / "execution.log").write_bytes(output)
     from fbv3.jvm.evidence import fault_format
     finding = fault(output.decode(errors="replace"), recipe["target_class"], format=fault_format(recipe))
-    value = {"input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
+    from fbv3.jvm.poc_evidence import PROBE_FORMAT
+    value = {"format": PROBE_FORMAT, "session_id": ctx.get("session_id", ""), "role": ctx.get("role", ""),
+             "expected_signature": ctx.get("jvm_poc_signature", ""),
+             "input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
              "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
              "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}
     if finding and finding.get("property_id"):

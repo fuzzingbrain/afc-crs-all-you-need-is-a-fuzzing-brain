@@ -1030,7 +1030,7 @@ def submit_verdict(score: float, evidence: str, verification_notes: str, poc_gui
     evidence: facts for and against, each with file:line or a reach_probe result. poc_guidance: how to
     trigger it, with ONE generator (`def generate(variant) -> bytes`) and how far it got.
     description / important_controlflow: only to correct the VH's. poc_signature: the exact
-    signature returned by run_target/reach_probe when you already triggered this specific VH.
+    signature returned by run_target/reach_probe (or signature_short from jvm_probe) when you already triggered this specific VH.
     The orchestrator must independently reproduce that signature before reusing the input as its PoC.
     """
     if poc_signature and not re.fullmatch(r"[0-9a-f]{16}", poc_signature):
