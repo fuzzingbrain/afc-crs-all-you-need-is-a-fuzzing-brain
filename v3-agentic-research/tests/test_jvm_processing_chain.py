@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import Target
+from fbv3.config import AgentsConfig, Target
 from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.processing_chain import prove, requirements, resolve, validate
 
@@ -134,7 +134,7 @@ def test_interrupted_reviewer_retains_new_bound_processing_evidence(tmp_path):
     item = {"method": METHOD, "description": "Consume input", "citations": ["Api.java:1"]}
     runner = Campaign.__new__(Campaign)
     runner.source, runner.image, runner.deadline = source, "sha256:engine", None
-    runner.task = SimpleNamespace(project="project", targets=[Target(function=METHOD)],
+    runner.task = SimpleNamespace(project="project", targets=[Target(function=METHOD)], agents=AgentsConfig(),
                                   directed=SimpleNamespace(fuzzer_memory_mb=512, fuzzer_cpus=1))
     runner.analysis = {"candidates": [{"function": METHOD, "jvm_processing_chain": [item]}]}
     runner.ws = SimpleNamespace(path=lambda name: workspace / name)

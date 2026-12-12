@@ -336,6 +336,7 @@ class JvmConfig:
     build_image: str = ""  # optional existing image with the project's required JDK/build tools
     initial_build: str = ""
     initial_runtime: str = ""
+    reuse_completed_review: bool = True  # identical runtime, implementation and reviewed contract only
     max_crashes: int = 20
 
 

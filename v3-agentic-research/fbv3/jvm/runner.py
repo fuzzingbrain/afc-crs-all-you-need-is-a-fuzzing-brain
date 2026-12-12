@@ -829,6 +829,13 @@ class Campaign:
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
         chain = self.processing_chain_config(campaign, measured)
         initial_chain = self.record_processing_chain(build, campaign, chain, runtime_hash)
+        from fbv3.jvm import review_reuse
+        entry_required = bool(self.analysis.get("candidates"))
+        chain_required = any(isinstance(c.get("jvm_processing_chain"), list)
+                             for c in self.analysis.get("candidates", []))
+        review_identity = {"code_sha256": runtime_info()["code_sha256"], "contract_sha256": review_reuse.contract(
+            self.analysis, self.task.targets, chain, getattr(self, "harness_feedback", {}),
+            getattr(self, "rejected_review_feedback", {}), self.task.agents)}
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         from fbv3.jvm.properties import API_DIR, api_source, implementation_sha256, runtime_identity, supported_checks
         visible_api = self.ws.path("harness") / API_DIR
@@ -842,6 +849,16 @@ class Campaign:
             property_implementation = implementation_sha256()
         from fbv3.jvm.review_citations import retain_property_api
         retain_property_api(build, recipe, property_implementation)
+        jvm_config = getattr(self.task, "jvm", None)
+        if (getattr(jvm_config, "initial_runtime", "") and getattr(jvm_config, "reuse_completed_review", True)
+                and initial_chain["complete"]):
+            reused = review_reuse.restore(getattr(self, "accepted_review_feedback", {}), self.ws.path(""),
+                build, review_identity, runtime_hash, entry_required=entry_required, chain_required=chain_required)
+            if reused:
+                save(self.root / "results/jvm-review-reuse.json", reused)
+                self.store.emit("jvm_harness_review_continued", parent_run_id=self.task.parent_run_id,
+                                origin_run_id=reused["origin_run_id"], review_sha256=reused["review_sha256"])
+                return
         from fbv3.jvm.review_context import coverage as review_coverage, publish as publish_review
         coverage_context = review_coverage(self.ws.path(""), measured, runtime_hash,
             [t.function for t in self.task.targets] + [item["method"] for item in chain["required_processing_chain"]])
@@ -934,9 +951,9 @@ class Campaign:
                 "/ws/harness/file:line citations to the frozen reviewed harness. Include at least one "
                 "upstream source citation; keep explanations in evidence rather than decorating paths. Reject invalid harnesses.",
                 ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
-                ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
-                     "require_jvm_processing_chain_review": any(isinstance(c.get("jvm_processing_chain"), list)
-                        for c in self.analysis.get("candidates", []))}) / "jvm-review.json"
+                ctx={**ctx, "jvm_review_contract": review_identity,
+                     "require_jvm_entry_setup_review": entry_required,
+                     "require_jvm_processing_chain_review": chain_required}) / "jvm-review.json"
         finally:
             # Even a rejected or interrupted reviewer can have produced useful
             # intact measurements. Preserve their proof without approving it.
@@ -948,6 +965,7 @@ class Campaign:
             raise ConfigError("JVM harness review did not verify the complete requested processing chain")
         if value.get("approved") is not True:
             raise RuntimeError("JVM harness review rejected: " + value.get("evidence", ""))
+        review_reuse.record(build, path, review_identity, runtime_hash)
 
     def index_calls(self, recipe, build, measured, runtime_hash):
         from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
@@ -1554,7 +1572,8 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log"):
+            for name in ("build.log", "review.json", "review-policy.json", "review-reuse.json",
+                         *EXCEPTION_EVIDENCE, *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment

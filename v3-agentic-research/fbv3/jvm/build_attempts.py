@@ -13,7 +13,8 @@ from fbv3.jvm.processing_chain import EVIDENCE_FILES as CHAIN_EVIDENCE
 
 MAX_FILE = 16 * 1024 * 1024
 MAX_ATTEMPT = 64 * 1024 * 1024
-FILES = ("build.sh", "build.log", "runtime.json", "review.json", "class-symbols.json", *EXCEPTION_EVIDENCE,
+FILES = ("build.sh", "build.log", "runtime.json", "review.json", "review-policy.json", "review-reuse.json",
+         "class-symbols.json", *EXCEPTION_EVIDENCE,
          *ENTRY_EVIDENCE, *CHAIN_EVIDENCE, "property-contracts.json", "property-api-build.log",
          "review-property-api/PropertyChecks.java", "review-property-api/identity.json")
 MEASUREMENT_FILES = ("coverage-before.xml", "coverage-before.exec", "coverage-before.log", "coverage-before-report-tool.json")

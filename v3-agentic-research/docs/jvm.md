@@ -574,6 +574,14 @@ The [field-publication control](data/jvm-review-fields-20261212.json) addresses
 the next real reviewer reading both documents at once: the default document
 is now a 10,049-byte index, every original field reconstructs exactly from
 its hashed file, and a later review preserves the earlier references.
+An intact independent harness approval may also be reused when the saved runtime,
+FBv3 implementation, source analysis, requested entries, processing-chain requirements,
+reviewer configuration and known rejected-review/harness evidence all match. The
+current run must independently prove its required processing chain. The original
+completed session and its source/runtime/review hashes remain the authority;
+`results/jvm-review-reuse.json` names that origin explicitly. Any missing or changed
+receipt triggers a fresh review. Set `jvm.reuse_completed_review=false` to require
+a new independent reviewer even for an identical continuation.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)

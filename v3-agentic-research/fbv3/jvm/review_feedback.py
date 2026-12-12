@@ -115,6 +115,12 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *,
                     destination = workspace / "state/prior-build-reviews" / review_sha
                     atomic_bytes(destination / "review.json", raw)
                     save(destination / "recipe.json", runtime["recipe"])
+                    reuse = {}
+                    if approved:
+                        from fbv3.jvm.review_reuse import verified
+                        if receipt := verified(root, build, context, identity, review_sha):
+                            save(destination / "review-policy.json", receipt)
+                            reuse = {"reuse_receipt": receipt}
                     from fbv3.jvm.launch import sources
                     for name in sources(runtime["recipe"]):
                         atomic_bytes(destination / "harness" / name, _read(root, build / "harness" / name, 1024 * 1024))
@@ -138,7 +144,7 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *,
                         "build_round": int(number), "runtime_sha256": identity, "review_sha256": review_sha,
                         "review_path": visible + "/review.json", "recipe_path": visible + "/recipe.json",
                         "prior_harness_root": visible + "/harness", "citations": citations,
-                        "evidence": review["evidence"][:16000], **capabilities,
+                        "evidence": review["evidence"][:16000], **capabilities, **reuse,
                         "failed_probes": _probes(root, root / "shared/fuzz/jvm" / number, cfg, session_id, workspace),
                         "note": ("A prior independent approval with limitations to reassess against the current checking API; "
                                  "it does not approve this build or establish a finding." if approved else
