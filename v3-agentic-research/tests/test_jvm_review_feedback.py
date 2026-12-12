@@ -67,13 +67,34 @@ def test_rejected_build_feedback_copies_exact_harness_review_and_failed_input(re
     assert not review_feedback.previous(root, "changed", source_sha, workspace)["reviews"]
 
 
+@pytest.mark.parametrize("approved", [False, True])
 @pytest.mark.parametrize("name", ["source", "harness", "runtime", "review", "session"])
-def test_changed_rejected_build_evidence_is_not_reused(rejected, name):
+def test_changed_reviewed_build_evidence_is_not_reused(rejected, name, approved):
     root, run_id, source_sha, workspace, build, session, probe = rejected
+    if approved:
+        review = json.loads((build / "review.json").read_text())
+        review["approved"] = True
+        save(session / "out/jvm-review.json", review); save(build / "review.json", review)
     path = {"source": root / "source/Parser.java", "harness": build / "harness/fuzz/Target.java",
             "runtime": build / "out/library.txt", "review": build / "review.json", "session": session / "result.json"}[name]
     path.write_text("changed")
+    assert not review_feedback.previous(root, run_id, source_sha, workspace, approved=approved)["reviews"]
+
+
+def test_prior_approval_is_separate_context_and_never_becomes_current_approval(rejected):
+    root, run_id, source_sha, workspace, build, session, probe = rejected
+    review = json.loads((build / "review.json").read_text())
+    review.update(approved=True, evidence="Approved with an unsupported public output invariant still recorded.")
+    save(session / "out/jvm-review.json", review); save(build / "review.json", review)
     assert not review_feedback.previous(root, run_id, source_sha, workspace)["reviews"]
+    result = review_feedback.previous(root, run_id, source_sha, workspace, approved=True)
+    item, = result["reviews"]
+    assert result["format"] == "fbv3-jvm-accepted-review-feedback-v1"
+    assert item["review_sha256"] == digest(session / "out/jvm-review.json")
+    assert "unsupported public output invariant" in item["evidence"]
+    assert "does not approve this build" in item["note"]
+    assert (workspace / "state/prior-accepted-reviews.json").is_file()
+    assert not item.get("new_property_checks")
 
 
 def test_changed_probe_is_omitted_without_losing_the_independent_rejection(rejected):
@@ -124,4 +145,25 @@ def test_real_netty_rejected_review_recovers_its_stackless_failure(tmp_path):
         (row.get("unclassified_exception") or {}).get("class") == "io.netty.channel.StacklessClosedChannelException")
     assert probe["exit_code"] == 77
     assert digest(workspace / probe["input_path"].removeprefix("/ws/")) == probe["input_sha256"]
+    save(tmp_path / "control.json", {"source": source, "feedback": result})
+
+
+@pytest.mark.docker
+def test_real_netty_accepted_review_recovers_newly_expressible_properties(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_ACCEPTED_REVIEW_RUN")
+    if not selected:
+        pytest.skip("set the genuine completed Netty rebuild with a legacy property-API review")
+    root = Path(selected).resolve()
+    source = json.loads((root / "results/source.json").read_text())
+    assert source["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not source["source_dirty"]
+    with sqlite3.connect((root / "fbv3.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        run_id, status = db.execute("SELECT id,status FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
+    assert status == "completed"
+    result = review_feedback.previous(root, run_id, source_fingerprint(root / "source"), tmp_path / "shared", approved=True)
+    item, = result["reviews"]
+    assert item["origin_run_id"] == run_id
+    assert item["review_sha256"] == "579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968"
+    assert item["previous_property_checks"] == ["forbidden_bytes"]
+    assert set(item["new_property_checks"]) == {"integer_range", "allowed_integers"}
+    assert "100/413/417" in item["evidence"] and "maxContentLength" in item["evidence"]
     save(tmp_path / "control.json", {"source": source, "feedback": result})

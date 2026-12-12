@@ -1,4 +1,4 @@
-"""Recover intact independent rejections before rebuilding the same JVM source."""
+"""Recover intact independent review evidence before rebuilding the same JVM source."""
 from __future__ import annotations
 
 import hashlib
@@ -53,13 +53,15 @@ def _probes(root, campaign, cfg, session_id, workspace):
     return result
 
 
-def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) -> dict:
-    """Retain rejected review claims, never a previous approval or finding."""
+def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path, *, approved=False) -> dict:
+    """Retain prior review claims without carrying an approval or finding forward."""
     from fbv3.jvm.review_citations import checked as checked_citations
     from fbv3.provenance import source_fingerprint
-    result = {"format": FORMAT, "source_sha256": source_sha256, "reviews": []}
+    maximum = 1 if approved else MAX_REVIEWS
+    result = {"format": "fbv3-jvm-accepted-review-feedback-v1" if approved else FORMAT,
+              "source_sha256": source_sha256, "reviews": []}
     seen, identities = set(), set()
-    while parent_id and len(seen) < 8 and len(result["reviews"]) < MAX_REVIEWS:
+    while parent_id and len(seen) < 8 and len(result["reviews"]) < maximum:
         root = Path(root).resolve()
         if root in seen:
             break
@@ -75,7 +77,7 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
             if source_fingerprint(_inside(root, root / "source")) != source_sha256:
                 break
             for (session_id,) in sessions:
-                if len(result["reviews"]) >= MAX_REVIEWS:
+                if len(result["reviews"]) >= maximum:
                     break
                 try:
                     if not re.fullmatch(r"[0-9a-f]{32}", session_id):
@@ -101,7 +103,7 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                         continue
                     raw = _read(root, session / "out/jvm-review.json", 4 * 1024 * 1024)
                     review = json.loads(raw)
-                    if (review.get("approved") is not False or not str(review.get("evidence", "")).strip()
+                    if (review.get("approved") is not approved or not str(review.get("evidence", "")).strip()
                             or review != json.loads(_read(root, build / "review.json", 4 * 1024 * 1024))):
                         continue
                     review_sha = hashlib.sha256(raw).hexdigest()
@@ -118,13 +120,22 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
                     visible = "/ws/" + destination.relative_to(workspace).as_posix()
                     citations = [(visible + "/harness/" + value.removeprefix("/ws/harness/"))
                                  if value.startswith("/ws/harness/") else "/src/" + value for value in citations]
+                    capabilities = {}
+                    if approved and runtime["recipe"].get("semantic_properties"):
+                        from fbv3.jvm.properties import runtime_identity, supported_checks
+                        implementation = runtime_identity(runtime["recipe"], runtime["files"])["api_implementation_sha256"]
+                        previous_checks = supported_checks(implementation)
+                        capabilities = {"previous_property_checks": previous_checks,
+                            "new_property_checks": sorted(set(supported_checks()) - set(previous_checks))}
                     result["reviews"].append({"origin_run_id": parent_id, "review_session_id": session_id,
                         "build_round": int(number), "runtime_sha256": identity, "review_sha256": review_sha,
                         "review_path": visible + "/review.json", "recipe_path": visible + "/recipe.json",
                         "prior_harness_root": visible + "/harness", "citations": citations,
-                        "evidence": review["evidence"][:16000],
+                        "evidence": review["evidence"][:16000], **capabilities,
                         "failed_probes": _probes(root, root / "shared/fuzz/jvm" / number, cfg, session_id, workspace),
-                        "note": "A prior independent rejection to recheck; its conclusions are not an approval or confirmed finding."})
+                        "note": ("A prior independent approval with limitations to reassess against the current checking API; "
+                                 "it does not approve this build or establish a finding." if approved else
+                                 "A prior independent rejection to recheck; its conclusions are not an approval or confirmed finding.")})
                     identities.add((identity, review_sha))
                 except (OSError, ValueError, TypeError, KeyError, AttributeError):
                     continue
@@ -135,5 +146,5 @@ def previous(root: Path, parent_id: str, source_sha256: str, workspace: Path) ->
         except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error):
             break
     if result["reviews"]:
-        save(workspace / "state/prior-rejected-reviews.json", result)
+        save(workspace / ("state/prior-accepted-reviews.json" if approved else "state/prior-rejected-reviews.json"), result)
     return result

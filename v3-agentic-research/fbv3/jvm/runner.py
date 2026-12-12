@@ -132,6 +132,7 @@ class Campaign:
         self.analysis = {}
         self.harness_feedback = {}
         self.rejected_review_feedback = {}
+        self.accepted_review_feedback = {}
         self.coverage_initial = {}
         self.coverage_current = {}
         self.active_campaign = None
@@ -387,6 +388,15 @@ class Campaign:
                 "and retained failed probe inputs before repairing the recipe. Recheck each conclusion against "
                 "the currently available checking API; an earlier reviewer may have requested an unsupported "
                 "predicate. Do not repeat an unchanged rejected build or suppress genuine failures. " + json.dumps(rejected))
+        accepted = getattr(self, "accepted_review_feedback", {})
+        if accepted.get("reviews"):
+            previous += ("\nThe latest intact prior accepted review is retained in "
+                "/ws/state/prior-accepted-reviews.json. Read its explicit remaining semantic gaps. "
+                "The previous_property_checks and new_property_checks fields identify verified checking-API changes. "
+                "Reassess previously unrepresentable source-backed contracts using the current API, and implement "
+                "non-vacuous checks on genuine public outputs when now expressible. A prior approval does not "
+                "approve an unchanged build under new capabilities; do not invent predicates or suppress failures. "
+                + json.dumps(accepted))
         prompt = (f"Inspect /src/{self.task.project}. Select a public input-processing API and submit_jvm_build. "
             "For large recipes, write the Java harness and build script as UTF-8 files under /ws/coverage "
             "in manageable chunks, then submit their paths with harness_code=\"\", harness_code_file=... "
@@ -829,6 +839,7 @@ class Campaign:
             "source_analysis": self.analysis,
             "prior_harness_issues": getattr(self, "harness_feedback", {}),
             "prior_rejected_reviews": getattr(self, "rejected_review_feedback", {}),
+            "prior_accepted_reviews": getattr(self, "accepted_review_feedback", {}),
             "required_processing_chain": chain["required_processing_chain"],
             "processing_chain_resolution": chain["processing_chain_resolution"],
             "processing_chain": initial_chain,
@@ -895,6 +906,9 @@ class Campaign:
                 "Recheck prior_harness_issues against this harness and replay their retained input paths when relevant. "
                 "Also recheck prior_rejected_reviews and their failed probes; earlier rejection claims must be "
                 "tested against the actual current harness and the supported property API. "
+                "Reassess the explicit limitations in prior_accepted_reviews against this runtime's "
+                "available_property_checks. Its new_property_checks describes a fresh build and does not "
+                "upgrade a reused older runtime. "
                 "Do not approve an unchanged harness merely because an earlier review approved it. "
                 "Submit_jvm_review with exact /src/project/file:line citations and optional "
                 "/ws/harness/file:line citations to the frozen reviewed harness. Include at least one "
@@ -1355,11 +1369,13 @@ class Campaign:
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             if self.task.parent_run_dir:
                 from fbv3.jvm.harness_feedback import previous as prior_harness_feedback
-                from fbv3.jvm.review_feedback import previous as prior_rejected_reviews
+                from fbv3.jvm.review_feedback import previous as prior_reviews
                 self.harness_feedback = prior_harness_feedback(Path(self.task.parent_run_dir),
                     self.task.parent_run_id, source_hash, self.ws.root)
-                self.rejected_review_feedback = prior_rejected_reviews(Path(self.task.parent_run_dir),
+                self.rejected_review_feedback = prior_reviews(Path(self.task.parent_run_dir),
                     self.task.parent_run_id, source_hash, self.ws.root)
+                self.accepted_review_feedback = prior_reviews(Path(self.task.parent_run_dir),
+                    self.task.parent_run_id, source_hash, self.ws.root, approved=True)
                 if self.harness_feedback.get("issues"):
                     save(self.root / "results/jvm-prior-harness-feedback.json", self.harness_feedback)
                     self.store.emit("jvm_harness_feedback_continued", parent_run_id=self.task.parent_run_id,
@@ -1368,6 +1384,10 @@ class Campaign:
                     save(self.root / "results/jvm-prior-rejected-reviews.json", self.rejected_review_feedback)
                     self.store.emit("jvm_rejected_reviews_continued", parent_run_id=self.task.parent_run_id,
                                     reviews=len(self.rejected_review_feedback["reviews"]))
+                if self.accepted_review_feedback.get("reviews"):
+                    save(self.root / "results/jvm-prior-accepted-reviews.json", self.accepted_review_feedback)
+                    self.store.emit("jvm_accepted_review_continued", parent_run_id=self.task.parent_run_id,
+                                    reviews=len(self.accepted_review_feedback["reviews"]))
             from fbv3.jvm.project import inspect as inspect_project
             self.project_inventory = inspect_project(self.source, deadline=self.deadline, stopped=self.pool.stopped)
             from fbv3.jvm.java_tools import command as analysis_java, versions as java_versions
@@ -1429,7 +1449,8 @@ class Campaign:
                         raise
                     feedback = "Invalid supplied recipe:\n" + json.dumps(supplied) + "\n" + str(exc)
                     self.store.emit("jvm_build_rejected", round=0, reason=str(exc))
-            if (recipe and (self.harness_feedback.get("issues") or self.rejected_review_feedback.get("reviews"))
+            if (recipe and (self.harness_feedback.get("issues") or self.rejected_review_feedback.get("reviews")
+                    or any(item.get("new_property_checks") for item in self.accepted_review_feedback.get("reviews", [])))
                     and not self.task.jvm.initial_runtime):
                 feedback = "Repair this previous harness before rebuilding it:\n" + json.dumps(recipe)
                 recipe = None
