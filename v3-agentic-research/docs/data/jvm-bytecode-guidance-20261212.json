@@ -1,0 +1,113 @@
+{
+  "format": "fbv3-jvm-bytecode-guidance-control-v1",
+  "evaluation": "Measured exact JVM edge transitions through the unchanged json-sanitizer public API, direct mutation, recursive condition decomposition, portable ledger restore and exported crash replay; supplied known regression, not blind discovery.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "7e7339476b13c432d9fa51e68ec260079fe710d2fd44f93f6cededf074c14ea8",
+    "code_revision": "443beef5ced92e3473a122fe6f161a62a2a7d154",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source_versions": {
+    "vulnerable": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+    "fixed": "d9b27685daa23ec65a055a2fc58c5ed677ee155c"
+  },
+  "runtime": {
+    "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234"
+  },
+  "source_edge": {
+    "class_sha256": "bc720e030a26d0cfebbd266cc0ece77db0ed28fb0586ce1c5a9981633758db2b",
+    "destination": 92,
+    "edge": 1,
+    "file": "src/main/java/com/google/json/JsonSanitizer.java",
+    "function": "com.google.json.JsonSanitizer.sanitize()V",
+    "id": "3258bbe945ff8b5459f2033c104a25534163a009c206fdd432102e139c591b6b",
+    "instruction": 89,
+    "kind": "jump",
+    "line": 260,
+    "opcode": "IFEQ"
+  },
+  "exact_observations": [
+    {
+      "after": true,
+      "before": false,
+      "condition_status": "unproven",
+      "goal": {
+        "edge_id": "3258bbe945ff8b5459f2033c104a25534163a009c206fdd432102e139c591b6b",
+        "kind": "jvm_bytecode"
+      },
+      "kind": "jvm_bytecode",
+      "parent_seed_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "seed_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+      "task_id": "87dd1dd064c15a496736b89816ab84fee861334277ba8cdc12c64e200c0289d1",
+      "transition": true
+    }
+  ],
+  "legacy_line_observations": [
+    {
+      "after": false,
+      "before": true,
+      "condition_status": "unproven",
+      "kind": "jacoco_line",
+      "location": {
+        "file": "src/main/java/com/google/json/JsonSanitizer.java",
+        "line": 124
+      },
+      "parent_seed_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "seed_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2",
+      "task_id": "fb47edc955fc49226e0a211e2ef83452826610fd06097631bf30bfe889eaea92",
+      "transition": false
+    }
+  ],
+  "direct_branch_trials": [
+    {
+      "goal": {
+        "kind": "jvm_bytecode",
+        "edge_id": "3258bbe945ff8b5459f2033c104a25534163a009c206fdd432102e139c591b6b"
+      },
+      "parent_taken": false,
+      "child_taken": true,
+      "transition": true,
+      "condition_status": "unproven"
+    },
+    {
+      "goal": {
+        "kind": "jvm_bytecode",
+        "edge_id": "3258bbe945ff8b5459f2033c104a25534163a009c206fdd432102e139c591b6b"
+      },
+      "parent_taken": true,
+      "child_taken": true,
+      "transition": false,
+      "condition_status": "unproven"
+    }
+  ],
+  "counts": {
+    "seeds": 3,
+    "contexts": 5,
+    "mutators": 3,
+    "trials": 5,
+    "features": 196,
+    "condition_tasks": 5
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-4c8f23f7248f.tar.gz",
+    "sha256": "247cf8bbdba7f99b2fa394cacdb6c9686eae00b592b0670e302f6c3192b15f36",
+    "bytes": 8593685
+  },
+  "validation": {
+    "integration": "1 passed in 176.47s",
+    "integration_log": "runs/jvm-controls/bytecode-guidance-443beef.log",
+    "focused": "175 passed in 27.07s",
+    "schema_and_cache": "....                                                                     [100%]\n4 passed in 1.11s",
+    "ordinary_suite": "1809 passed, 27 skipped, 91 deselected in 231.51s (0:03:51)",
+    "ordinary_log": "runs/jvm-controls/unit-regression-bytecode-guidance-443beef.log"
+  }
+}

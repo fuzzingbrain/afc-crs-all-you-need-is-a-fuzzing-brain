@@ -33,6 +33,8 @@ edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untake
 ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
 condition queue records the measured parent-to-child transition. Source-level
 true/false polarity and call order remain unproven.
+The [real branch-guidance control](data/jvm-bytecode-guidance-20261212.json)
+checks direct and recursive mutation, portable restore, and exported replay.
 Model-facing coverage replies are bounded; complete per-input measurements remain
 in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 
