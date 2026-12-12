@@ -270,5 +270,28 @@
     "focused_tests": 207,
     "focused_log": "runs/jvm-controls/call-trace-publication-focused-v1.log",
     "focused_log_sha256": "d15d94ccc699a3cde91c352e14ae8ce0d37b06bcd25f4cf6d043242a04682af0"
+  },
+  "clean_end_to_end": {
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "caeb8af10ce190a8ce46eb065b69e3eb71c1f9289f408dabca796f47a4450098",
+      "code_revision": "585f3a09f0d3ecb8721a97d767ea6a6a18065ace",
+      "code_dirty": false,
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "passed": 1,
+    "seconds": 154.43,
+    "log": "runs/jvm-controls/publication-585f3a0-real.log",
+    "log_sha256": "f54ded73358a86fdfee8d1a03d151582564123a033a3d476765cbe11b87204b2",
+    "archive": "runs/acceptance-evidence/test_real_jvm_crash_fixed_version_resume_and_archive-5c4fcaaa890a.tar.gz",
+    "archive_sha256": "99875f8bfc4121dca7b4ea0521ef957c74d60d3fecd302f2845dda29a5861b52",
+    "scope": "Unchanged json-sanitizer vulnerable/fixed releases, real Jazzer crash, production replay, context restoration, continuation and verified export."
   }
 }
