@@ -206,7 +206,8 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     return sorted({key[0] for key, count in seen.items() if count > 1})
 
 
-def source_frames(output: str, harness_names: Sequence[str] = ()) -> list[list]:
+def source_frames(output: str, harness_names: Sequence[str] = (), *,
+                  jvm_fault_format: str = "fbv3-jvm-fault-v1") -> list[list]:
     """Distinct source-located project frames for policy review, not deduplication."""
     frames, seen = [], set()
     for function, path, line in _frames(output):
@@ -218,7 +219,7 @@ def source_frames(output: str, harness_names: Sequence[str] = ()) -> list[list]:
             frames.append(list(frame))
     if not frames and ("Java Exception:" in output or "Exception in thread" in output):
         from fbv3.jvm.evidence import fault
-        java = fault(output)
+        java = fault(output, format=jvm_fault_format)
         if java:
             return [f for f in java["source_frames"] if not any(f[0].startswith(name + ".") or
                     f[1] == name or f[1] == name + ".java" for name in harness_names)]
@@ -289,9 +290,10 @@ def located_recursion_cycle(output: str, harness_names: Sequence[str] = ()) -> t
 
 
 def replay_identity(output: str, harness_names: Sequence[str] = (),
-                    exit_code: Optional[int] = None) -> tuple:
+                    exit_code: Optional[int] = None, *, jvm_fault_format: str = "fbv3-jvm-fault-v1") -> tuple:
     """Keep exact frames except for a stack overflow's located recursion cycle."""
-    signature = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
+    signature = compute_signature(output, harness_names=harness_names, exit_code=exit_code,
+                                  jvm_fault_format=jvm_fault_format)
     if signature.crash_class == "stack-overflow":
         cycle = located_recursion_cycle(output, harness_names)
         if cycle:
@@ -340,6 +342,7 @@ def compute_signature(
     harness_names: Optional[Sequence[str]] = None,
     frame_depth: int = 3,
     exit_code: Optional[int] = None,
+    *, jvm_fault_format: str = "fbv3-jvm-fault-v1",
 ) -> CrashSignature:
     """The signature of the crash described by `output`.
 
@@ -357,7 +360,7 @@ def compute_signature(
     harness_names = list(harness_names or [])
     if "Java Exception:" in output or "Exception in thread" in output:
         from fbv3.jvm.evidence import fault
-        java = fault(output)
+        java = fault(output, format=jvm_fault_format)
         if java:
             frames = [tuple(f) for f in java["frames"] if not any(
                 f[0].startswith(name + ".") or f[1] == name or f[1] == name + ".java" for name in harness_names)]

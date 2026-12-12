@@ -39,7 +39,7 @@ def test_call_trace_keeps_lossless_surrogates_and_requires_complete_receipt(tmp_
 
 def test_execution_control_rejects_new_fault_and_changed_failure_signature(monkeypatch):
     from fbv3.jvm import evidence
-    monkeypatch.setattr(evidence, "fault", lambda output, _: {"signature": output} if output else None)
+    monkeypatch.setattr(evidence, "fault", lambda output, _, **kw: {"signature": output} if output else None)
     assert trace._control({"exit_code": 0}, "", 0, "target")["matched"]
     assert not trace._control({"exit_code": 0}, "new-fault", 77, "target")["matched"]
     assert trace._control({"exit_code": 77, "fault": {"signature": "old"}}, "old", 77, "target")["matched"]

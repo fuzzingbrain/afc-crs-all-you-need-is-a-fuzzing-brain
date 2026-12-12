@@ -109,7 +109,8 @@ def _exact_source_location(frame) -> tuple | None:
 
 def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *, allow_unlocated=False) -> bool:
     """A different crash in the reproducer does not verify the submitted defect."""
-    actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
+    actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code,
+                               jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
     if not actual.crash_class:
         return False
     frames = expected.get("top_frames") or []
@@ -462,7 +463,8 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     (out / "stdout.log").write_bytes(proc.stdout)
     (out / "stderr.log").write_bytes(proc.stderr)
     (out / "output.log").write_text(output)
-    sig = compute_signature(output, exit_code=proc.returncode)
+    sig = compute_signature(output, exit_code=proc.returncode,
+                            jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
     phase = ""
     try:
         if phase_file.is_file() and not phase_file.is_symlink():
@@ -728,6 +730,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     _json(dest / "crash.json", {**{key: crash.get(key) for key in
           ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")},
           **({"semantic_property": crash["semantic_property"]} if crash.get("semantic_property") else {}),
+          **({"jvm_fault_format": crash["jvm_fault_format"]} if crash.get("jvm_fault_format") else {}),
           "recursion_locations": sorted(recursion_locations(crash))})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
     basic = "TP" if record.get("basic_verified") else "FP"
@@ -1119,13 +1122,15 @@ class TriageStage:
             replayed = same_fault(crash, output, code, lg.names(), allow_unlocated=True)
             expected = crash
             if replayed and not crash.get("top_frames"):
-                located = compute_signature(output, harness_names=lg.names(), exit_code=code)
+                located = compute_signature(output, harness_names=lg.names(), exit_code=code,
+                    jvm_fault_format=crash.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
                 expected = {**crash, "signature": located.key, "top_frames": list(located.frames)}
                 if located.frames and located.key not in rec["signatures"]:
                     rec["signatures"].append(located.key)
             if replayed:
                 path = list(dict.fromkeys(tuple(frame) for frame in
-                    [*(expected.get("source_frames") or []), *source_frames(output, lg.names())]))
+                    [*(expected.get("source_frames") or []), *source_frames(output, lg.names(),
+                        jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))]))
                 expected = {**expected, "source_frames": [list(frame) for frame in path], "output_tail": output}
                 rec["security_call_path"] = expected["source_frames"]
             incomplete = failure_reason(output, code) if not replayed else ""
@@ -1227,9 +1232,11 @@ class TriageStage:
                     replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
                         artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
                         timeout_s=self._timeout(120), stopped=self.pool.stopped)
-                replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code)
+                replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code,
+                    jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
                 located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
-                identity = replay_identity(replay_output, lg.names(), replay_code)
+                identity = replay_identity(replay_output, lg.names(), replay_code,
+                    jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
                 if baseline is None:
                     baseline = identity
                 stable = bool(located and identity == baseline)

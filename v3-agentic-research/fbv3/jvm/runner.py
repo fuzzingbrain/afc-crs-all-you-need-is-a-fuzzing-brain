@@ -954,6 +954,9 @@ class Campaign:
             recipe, feedback = None, ""
             if initial:
                 supplied = json.loads(Path(initial).read_text())
+                if not self.task.jvm.initial_runtime and isinstance(supplied, dict):
+                    from fbv3.jvm.evidence import FAULT_V2
+                    supplied.setdefault("fault_format", FAULT_V2)
                 try:
                     recipe = validate_recipe(supplied)
                 except ConfigError as exc:

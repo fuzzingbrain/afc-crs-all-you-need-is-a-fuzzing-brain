@@ -78,7 +78,7 @@ def _fault_identity(expected: dict, spec: dict) -> str:
         if not isinstance(output, str):
             raise ConfigError("property_output requires the original JVM diagnostic")
         property = validate_binding(expected.get("semantic_property"))
-        actual = compute_signature(output)
+        actual = compute_signature(output, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
         frames = expected.get("top_frames") or []
         if (property["id"] != spec["property_id"] or kind != PROPERTY_CLASS + property["id"]
                 or violation(API_EXCEPTION, output) != property["id"] or actual.crash_class != kind
@@ -98,7 +98,7 @@ def _fault_identity(expected: dict, spec: dict) -> str:
             or not isinstance(output, str)
             or not re.search(r"Java Exception:\s*" + re.escape(kind) + r": " + diagnostic, output)):
         raise ConfigError(spec["kind"] + " oracle requires the matching original Jazzer diagnostic")
-    actual = compute_signature(output)
+    actual = compute_signature(output, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
     frames = expected.get("top_frames") or []
     if actual.crash_class != kind or not actual.frames or not frames or tuple(frames[0]) != actual.frames[0]:
         raise ConfigError("production oracle is not bound to the original located fault")

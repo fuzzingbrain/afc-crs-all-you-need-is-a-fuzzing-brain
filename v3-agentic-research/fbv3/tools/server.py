@@ -1721,7 +1721,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                              for item in semantic_properties or []],
         runtime_files=runtime_files or [], source_roots=source_roots or [],
         source_languages=source_languages if source_languages is not None else ["java", "kotlin"],
-        source_mapping=source_mapping,
+        source_mapping=source_mapping, fault_format="fbv3-jvm-fault-v2",
         source_excludes=source_excludes or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
         build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
         target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,

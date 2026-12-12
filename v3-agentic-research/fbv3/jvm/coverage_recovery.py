@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
-from fbv3.jvm.evidence import digest, fault, save
+from fbv3.jvm.evidence import digest, fault, fault_format, save
 
 
 def exclude_fatal_input(campaign: Path, label: str, output: str, recipe: dict,
@@ -14,7 +14,7 @@ def exclude_fatal_input(campaign: Path, label: str, output: str, recipe: dict,
     if not recipe.get("native_sanitizers") or not re.search(
             r"ERROR: (?:AddressSanitizer|UndefinedBehaviorSanitizer)|runtime error:", output):
         return None
-    observed = fault(output, recipe.get("target_class", ""))
+    observed = fault(output, recipe.get("target_class", ""), format=fault_format(recipe))
     matches = re.findall(r"Test unit written to /campaign/crashes/(crash-[0-9a-f]+)(?:\s|$)", output)
     if not observed or not matches:
         return None

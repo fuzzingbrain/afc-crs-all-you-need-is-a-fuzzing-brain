@@ -11,7 +11,7 @@ from pathlib import Path
 from fbv3.budget import BudgetExpired, remaining_timeout
 from fbv3.config import ConfigError
 from fbv3.fuzz.replay_status import failure_reason
-from fbv3.jvm.evidence import digest, fault, save
+from fbv3.jvm.evidence import FAULT_V1, digest, fault, fault_format, save
 
 KINDS = ("crash", "timeout", "oom", "leak", "slow")
 
@@ -24,7 +24,7 @@ def records(campaign):
         return []
 
 
-def complete(item, campaign, attempts, target_class=""):
+def complete(item, campaign, attempts, target_class="", format=FAULT_V1):
     if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced")
             or not isinstance(item.get("replays"), list) or len(item["replays"]) != attempts):
         return False
@@ -39,7 +39,7 @@ def complete(item, campaign, attempts, target_class=""):
         observed = []
         for row in item["replays"]:
             output = (campaign / row["path"]).read_text(errors="replace")
-            finding = fault(output, target_class)
+            finding = fault(output, target_class, format=format)
             if not finding and failure_reason(output, row["exit_code"]):
                 return False
             observed.append(finding)
@@ -93,8 +93,8 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
     inputs = artifacts(campaign)
     saved = {item["input_sha256"]: item for item in records(campaign) if isinstance(item, dict)
              and isinstance(item.get("input_sha256"), str)}
-    hints = priorities(campaign)
-    pending = sorted(((sha, path) for sha, path in inputs.items() if retry_all or not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"])),
+    hints, format = priorities(campaign), fault_format(recipe)
+    pending = sorted(((sha, path) for sha, path in inputs.items() if retry_all or not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"], format)),
                      key=lambda pair: (hints.get(pair[1].name, 4), pair[0] not in witnesses, pair[1].name))
     def available():
         return not (stopped and stopped.is_set()) and (deadline is None or time.monotonic() < deadline - 1)
@@ -115,7 +115,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             except BudgetExpired:
                 break
             output = (result.stdout + result.stderr).decode(errors="replace")
-            finding = fault(output, recipe["target_class"])
+            finding = fault(output, recipe["target_class"], format=format)
             row = {"path": name, "sha256": digest(campaign / name), "exit_code": result.returncode}
             incomplete = failure_reason(output, result.returncode) if not finding else ""
             if incomplete:
@@ -144,7 +144,8 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
         crash_id, _ = store.add_crash("jvm", finding["signature"], finding["signature_short"],
             crash_class=finding["class"], source="jazzer", artifact=str(root / item["input"]),
             top_frames=finding["frames"], vh_id=matched[0]["vh_id"] if matched else "",
-            source_frames=finding["source_frames"], **property_context,
+            source_frames=finding["source_frames"],
+            **({"jvm_fault_format": finding["fault_format"]} if finding.get("fault_format") else {}), **property_context,
             output_tail=(campaign / item["replays"][0]["path"]).read_text(errors="replace"))
         for witness in matched:
             store.update_vh(witness["vh_id"], crash_id=crash_id, poc_status="crashed")
@@ -160,7 +161,7 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
         while jobs:
             item = jobs.popleft().result()
             attempted += bool(item["replays"])
-            replayed += complete(item, campaign, attempts, recipe["target_class"])
+            replayed += complete(item, campaign, attempts, recipe["target_class"], format)
             register(item)
             saved[item["input_sha256"]] = item
             save(campaign / "findings.json", list(saved.values()))
@@ -169,4 +170,4 @@ def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadl
             submit()
     save(campaign / "findings.json", list(saved.values()))
     return {"records": list(saved.values()), "attempted": attempted, "replayed": replayed,
-            "pending": sum(not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"]) for sha in inputs)}
+            "pending": sum(not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"], format) for sha in inputs)}

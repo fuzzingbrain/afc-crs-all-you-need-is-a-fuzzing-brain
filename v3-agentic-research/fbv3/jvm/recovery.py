@@ -41,6 +41,7 @@ def _inside(root: Path, path: Path):
 
 
 def retain_inputs(root: Path, campaign: Path):
+    from fbv3.jvm.evidence import fault_format
     from fbv3.jvm.replay import complete, records as replay_records
     findings = {row.get("input_sha256"): row for row in replay_records(campaign) if isinstance(row, dict)}
     runtime = _read(root / "lg/jvm/jvm-runtime.json", {})
@@ -61,7 +62,8 @@ def retain_inputs(root: Path, campaign: Path):
             _copy(path, destination)
         records.append({"name": path.name, "kind": kind, "sha256": sha,
                         "size": destination.stat().st_size, "path": "raw-inputs/" + sha,
-                        "state": "replayed" if complete(findings.get(sha, {}), campaign, attempts, target_class) else "pending"})
+                        "state": "replayed" if complete(findings.get(sha, {}), campaign, attempts, target_class,
+                                                         fault_format(runtime.get("recipe") or {})) else "pending"})
     save(root / "results/jvm/inputs.json", records)
     return records
 

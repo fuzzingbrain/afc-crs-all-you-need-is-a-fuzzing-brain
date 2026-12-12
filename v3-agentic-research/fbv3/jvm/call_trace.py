@@ -345,8 +345,9 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
 
 
 def _control(seed: dict, output: str, code: int, target: str) -> dict:
-    from fbv3.jvm.evidence import fault
-    actual, expected = fault(output, target), seed.get("fault")
+    from fbv3.jvm.evidence import fault, fault_format
+    expected = seed.get("fault")
+    actual = fault(output, target, format=fault_format(expected or {}))
     matches = (code == seed["exit_code"] and bool(actual) and actual["signature"] == expected["signature"] if expected
                else seed["exit_code"] == 0 and code == 0 and actual is None)
     return {"matched": bool(matches) and code != 124, "original_exit_code": seed["exit_code"], "exit_code": code,

@@ -241,6 +241,11 @@ eight real library versions and repeats the Commons Text defect/fix replay.
 Crash replay prioritizes saved Jazzer security signals and reserves time for
 reviewing stable findings. Unfinished inputs stay pending and can be processed
 with `fbv3 collect-crashes RUN --budget 20`.
+The [replay control](data/jvm-replay-budget-20261212.json) retains both the
+interrupted batch and its successful continuation.
+New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
+identify the actual project call site. Saved runtimes retain their signature
+version for replay and continuation.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;
 `--restart` rebuilds and reviews it. Interrupted builds retain their failed attempts.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,

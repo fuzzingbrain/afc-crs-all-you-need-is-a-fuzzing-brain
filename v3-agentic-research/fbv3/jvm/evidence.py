@@ -15,6 +15,15 @@ from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 
 MAX_INPUT = 4 * 1024 * 1024
+FAULT_V1 = "fbv3-jvm-fault-v1"
+FAULT_V2 = "fbv3-jvm-fault-v2"
+
+
+def fault_format(recipe: dict) -> str:
+    value = recipe.get("fault_format", FAULT_V1)
+    if value not in (FAULT_V1, FAULT_V2):
+        raise ConfigError("unsupported JVM fault signature format")
+    return value
 
 
 def read_input(path: Path) -> bytes:
@@ -67,6 +76,7 @@ def relative(value: str) -> str:
 def validate_recipe(value: dict) -> dict:
     if not isinstance(value, dict):
         raise ConfigError("JVM build recipe must be a JSON object")
+    fault_format(value)
     for key in ("build_sh", "target_class", "harness_path", "harness_code"):
         if not isinstance(value.get(key), str) or not value[key].strip():
             raise ConfigError("missing JVM build field: " + key)
@@ -182,7 +192,8 @@ _EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Cau
 _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
 
 
-def fault(output: str, target_class: str = "") -> dict | None:
+def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dict | None:
+    fault_format({"fault_format": format})
     matches = list(_EXCEPTION.finditer(output))
     if not matches:
         if "Java Exception:" not in output and "Exception in thread" not in output:
@@ -202,14 +213,17 @@ def fault(output: str, target_class: str = "") -> dict | None:
         kind = PROPERTY_CLASS + property_id
     else:
         property_id = ""
-    project = [f for f in frames if not f[0].startswith(("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + "."))]
-    located = project or frames
+    runtime = ("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + ".")
+    canaries = ("jaz.Zer.", "jaz.Ter.") if format == FAULT_V2 else ()
+    project = [f for f in frames if not f[0].startswith((*runtime, *canaries))]
+    located = project or [f for f in frames if not canaries or not f[0].startswith(canaries)]
     chosen = located[:3]
     if not chosen:
         return None
     from fbv3.fuzz.signature import CrashSignature
     signature = CrashSignature(kind, tuple(tuple(f) for f in chosen))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
+            **({"fault_format": format} if format != FAULT_V1 else {}),
             **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),
             "signature_short": signature.short}
 

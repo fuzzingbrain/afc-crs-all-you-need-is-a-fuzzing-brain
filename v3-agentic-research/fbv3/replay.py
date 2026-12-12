@@ -180,8 +180,8 @@ def saved_fault(finding: Path) -> dict:
             "output_tail": (finding / "sanitizer.log").read_text(errors="replace")}))
     if not expected.get("top_frames"):
         original = (finding / "sanitizer.log").read_text(errors="replace")
-        signature = compute_signature(original)
-        expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames), "output_tail": original}
+        signature = compute_signature(original, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+        expected = {**expected, "crash_class": signature.crash_class, "top_frames": list(signature.frames), "output_tail": original}
     if not expected.get("crash_class") or not expected.get("top_frames"):
         raise ConfigError("the report has no located sanitizer fault to compare")
     return expected

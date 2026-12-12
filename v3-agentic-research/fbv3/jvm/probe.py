@@ -68,7 +68,8 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     result = run(args)
     output = result.stdout + result.stderr
     (root / "execution.log").write_bytes(output)
-    finding = fault(output.decode(errors="replace"), recipe["target_class"])
+    from fbv3.jvm.evidence import fault_format
+    finding = fault(output.decode(errors="replace"), recipe["target_class"], format=fault_format(recipe))
     value = {"input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
              "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
              "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}

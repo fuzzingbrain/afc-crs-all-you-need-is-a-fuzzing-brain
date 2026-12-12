@@ -102,8 +102,10 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
             text, code = reproduce(image=image["reference"], build_out=runtime, binary=binary,
                                    artifact=candidate, run_id=run_id, timeout_s=remaining_timeout(min(120, timeout_s), deadline))
             (root / f"candidate-replay-{number}.log").write_text(text)
-            signature = compute_signature(text, exit_code=code)
-            identity = replay_identity(text, exit_code=code)
+            signature = compute_signature(text, exit_code=code,
+                jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+            identity = replay_identity(text, exit_code=code,
+                jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
             if baseline is None:
                 baseline = identity
             attempts.append({"exit_code": code, "matched": triage.same_fault(expected, text, code) and identity == baseline,
