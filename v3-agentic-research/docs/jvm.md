@@ -50,6 +50,8 @@ and changed-evidence rejection. Observers share one hash-checked compiled call
 graph per runtime. Missing calls and exceptional paths remain unproven.
 Use `phase="entry"` to observe mutable arguments before the method changes them.
 Entry and return traces are separate executions; they do not prove invocation pairing.
+The [mutable-argument control](data/jvm-call-entry-20261212.json) checks ordinary
+Java output, identical project coverage, five JDKs and saved-report restoration.
 Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)

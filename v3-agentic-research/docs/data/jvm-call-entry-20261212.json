@@ -1,0 +1,1326 @@
+{
+  "format": "fbv3-jvm-call-entry-control-v1",
+  "evaluation": "Independent BEFORE callsite observations on unchanged Commons Text 1.9. The zero-initialized output array is observed before mutation; the ordinary Java output matches the existing AFTER observation. Project method, line, branch and instruction coverage agree on all five JDKs. This validates observation semantics and restoration, not blind defect discovery.",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "5c5ac9e1005bf46bc0a5f681b631632f6859e48526964ee045d1ba3ddac8e041",
+    "code_revision": "ba66297ea54be1a8667b67189c5967eecc946814",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "entry_helper_sha256": "ee96c5174501349c27ad5dbca7677a6230178c4961d47574440ae4ee92e4a313",
+  "legacy_return_helper_sha256": "f104d14a3dd0090293d66f6016d212bfeb97a26aec65b3cfed0edc465e2e8997",
+  "jdk_controls": [
+    {
+      "jdk": 8,
+      "artifact": {
+        "path": "runs/jvm-controls/jvm-call-entry-ba66297-jdk8/test_real_mutating_array_has_d0/comparison.json",
+        "sha256": "31101ae3caffcd339bb1888500144af5834b9841042630fba4b10db8b4e93e76"
+      },
+      "image": "sha256:36b98d913419a6c99652232d5be436540945afd44bf4e4952fe3578d18ecb55c",
+      "java_versions": {
+        "target": 8,
+        "analysis": 21
+      },
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "probe_sha256": "1a59218c3362cc12322f7543b45ecc7c5ee194faf73a11958bdb70a5acdbfac7",
+      "ordinary_output_sha256": "df466653d61c5a3f9667d4fbc88160e20c04c529ff1cd0c102f4cee85bac9be8",
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "truncated": false,
+                  "text": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1564
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                  "truncated": false,
+                  "text": "mutable h\u00e9llo"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "chars_utf16be",
+                "runtime_type": "[C",
+                "length": 13,
+                "prefix_length": 13,
+                "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                "truncated": false,
+                "text": "mutable h\u00e9llo"
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1564
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 8,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 110,
+          "total": 25276
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 11,
+      "artifact": {
+        "path": "runs/jvm-controls/jvm-call-entry-ba66297-jdk11/test_real_mutating_array_has_d0/comparison.json",
+        "sha256": "13b699525cdebcdbc92677e21596c0f01748d5fe2d406dff596fc386513c76d1"
+      },
+      "image": "sha256:74e9eae23267636a59da193854d9d76186d6029ed0bcaeb9c52e41fbe9c8d625",
+      "java_versions": {
+        "target": 11,
+        "analysis": 21
+      },
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "probe_sha256": "1a59218c3362cc12322f7543b45ecc7c5ee194faf73a11958bdb70a5acdbfac7",
+      "ordinary_output_sha256": "df466653d61c5a3f9667d4fbc88160e20c04c529ff1cd0c102f4cee85bac9be8",
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "truncated": false,
+                  "text": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1602
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                  "truncated": false,
+                  "text": "mutable h\u00e9llo"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "chars_utf16be",
+                "runtime_type": "[C",
+                "length": 13,
+                "prefix_length": 13,
+                "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                "truncated": false,
+                "text": "mutable h\u00e9llo"
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1602
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 8,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 110,
+          "total": 25276
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 17,
+      "artifact": {
+        "path": "runs/jvm-controls/jvm-call-entry-ba66297-jdk17/test_real_mutating_array_has_d0/comparison.json",
+        "sha256": "2712620511b134725354988a25ee367839d3c97dda413801408afaf157551926"
+      },
+      "image": "sha256:b7bd2e16ac21c29533a6d75451778f0a2d98d0d8fd438cf69c352a01292cbe07",
+      "java_versions": {
+        "target": 17,
+        "analysis": 17
+      },
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "probe_sha256": "1a59218c3362cc12322f7543b45ecc7c5ee194faf73a11958bdb70a5acdbfac7",
+      "ordinary_output_sha256": "df466653d61c5a3f9667d4fbc88160e20c04c529ff1cd0c102f4cee85bac9be8",
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "truncated": false,
+                  "text": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1619
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                  "truncated": false,
+                  "text": "mutable h\u00e9llo"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "chars_utf16be",
+                "runtime_type": "[C",
+                "length": 13,
+                "prefix_length": 13,
+                "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                "truncated": false,
+                "text": "mutable h\u00e9llo"
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 1619
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 8,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 110,
+          "total": 25276
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 21,
+      "artifact": {
+        "path": "runs/jvm-controls/jvm-call-entry-ba66297-jdk21/test_real_mutating_array_has_d0/comparison.json",
+        "sha256": "cdc00507949c575d8bde00ba6d4dc75bb8bcc0de09b576c58e968ee5dfd57dc2"
+      },
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "java_versions": {
+        "target": 21,
+        "analysis": 21
+      },
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "probe_sha256": "1a59218c3362cc12322f7543b45ecc7c5ee194faf73a11958bdb70a5acdbfac7",
+      "ordinary_output_sha256": "df466653d61c5a3f9667d4fbc88160e20c04c529ff1cd0c102f4cee85bac9be8",
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "truncated": false,
+                  "text": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2451
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 1,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                  "truncated": false,
+                  "text": "mutable h\u00e9llo"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "chars_utf16be",
+                "runtime_type": "[C",
+                "length": 13,
+                "prefix_length": 13,
+                "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                "truncated": false,
+                "text": "mutable h\u00e9llo"
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2451
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 8,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 110,
+          "total": 25276
+        }
+      },
+      "project_coverage_identical": true
+    },
+    {
+      "jdk": 25,
+      "artifact": {
+        "path": "runs/jvm-controls/jvm-call-entry-ba66297-jdk25/test_real_mutating_array_has_d0/comparison.json",
+        "sha256": "b2a8c93d73934654cfd6a8a265e6ba833b524aae0ee126139d8beb3bbfa996d6"
+      },
+      "image": "sha256:193a1c83031ce0f1350e4345735f1113b22e013f3dcffb9b0a5bb3358e3abca5",
+      "java_versions": {
+        "target": 25,
+        "analysis": 25
+      },
+      "source": {
+        "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+        "source_dirty": false,
+        "source_repository": "apache/commons-text",
+        "source_repository_url": "https://github.com/apache/commons-text.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "4d7e3bbec4a9cef43fc84d77d92f28bacb64ba50b028848d6200fba879b77340",
+        "source_portable_content_sha256": "ac35caa472029bf7c2af2755d7d24d2047a2918073fb667c716da4178a9548a4",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "probe_sha256": "1a59218c3362cc12322f7543b45ecc7c5ee194faf73a11958bdb70a5acdbfac7",
+      "ordinary_output_sha256": "df466653d61c5a3f9667d4fbc88160e20c04c529ff1cd0c102f4cee85bac9be8",
+      "observations": {
+        "entry": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 3,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "truncated": false,
+                  "text": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2193
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "entered"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Callsite entry arguments were observed before the invocation. Return values and exception outcomes remain unproven."
+        },
+        "return": {
+          "events": [
+            {
+              "sequence": 1,
+              "thread_id": 3,
+              "declared_method": "org.apache.commons.text.TextStringBuilder.getChars([C)[C",
+              "hook_id": -547517996,
+              "receiver_class": "org.apache.commons.text.TextStringBuilder",
+              "arguments": [
+                {
+                  "kind": "chars_utf16be",
+                  "runtime_type": "[C",
+                  "length": 13,
+                  "prefix_length": 13,
+                  "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                  "truncated": false,
+                  "text": "mutable h\u00e9llo"
+                }
+              ],
+              "argument_count": 1,
+              "arguments_truncated": false,
+              "return_value": {
+                "kind": "chars_utf16be",
+                "runtime_type": "[C",
+                "length": 13,
+                "prefix_length": 13,
+                "data_base64": "AG0AdQB0AGEAYgBsAGUAIABoAOkAbABsAG8=",
+                "truncated": false,
+                "text": "mutable h\u00e9llo"
+              },
+              "stack": [
+                {
+                  "class": "java.lang.Thread",
+                  "method": "getStackTrace",
+                  "file": "Thread.java",
+                  "line": 2193
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "record",
+                  "file": "CallHooks.java",
+                  "line": 55
+                },
+                {
+                  "class": "fbv3.trace.CallHooks",
+                  "method": "call0",
+                  "file": "CallHooks.java",
+                  "line": 63
+                },
+                {
+                  "class": "fuzz.MutableArguments",
+                  "method": "fuzzerTestOneInput",
+                  "file": "MutableArguments.java",
+                  "line": 8
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "runOne",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 238
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.runtime.FuzzTargetRunnerNatives",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunnerNatives.java",
+                  "line": -2
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 573
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.FuzzTargetRunner",
+                  "method": "startLibFuzzer",
+                  "file": "FuzzTargetRunner.java",
+                  "line": 463
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.driver.Driver",
+                  "method": "start",
+                  "file": "Driver.java",
+                  "line": 181
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "start",
+                  "file": "Jazzer.java",
+                  "line": 118
+                },
+                {
+                  "class": "com.code_intelligence.jazzer.Jazzer",
+                  "method": "main",
+                  "file": "Jazzer.java",
+                  "line": 77
+                }
+              ],
+              "stack_truncated": false,
+              "outcome": "returned"
+            }
+          ],
+          "event_count": 1,
+          "truncated": false,
+          "note": "Successful callsite returns were observed. Receiver dispatch and exception paths require their own evidence."
+        }
+      },
+      "coverage": {
+        "METHOD": {
+          "covered": 8,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 26,
+          "total": 5491
+        },
+        "BRANCH": {
+          "covered": 11,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 110,
+          "total": 25276
+        }
+      },
+      "project_coverage_identical": true
+    }
+  ],
+  "ledger": {
+    "artifact": {
+      "path": "runs/jvm-controls/jvm-call-entry-ba66297-ledger/test_real_call_observation_is_0/result.json",
+      "sha256": "857ab03303d42d11921aa447fc49d9bb19a00e29167966ab4ef68f3dea037fb9"
+    },
+    "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+    "image": "sha256:cfb76606d9d3422496907e7a765d234fb834c5a2bd489c8a30377c76b63c7234",
+    "entry_binding": {
+      "trace_id": "619d4b53b6fbf35219d4556b0b6d3465e6742410e017d5a2f034ddfc015285fb",
+      "sequence": 1,
+      "declared_method": "com.google.json.JsonSanitizer.sanitize(Ljava/lang/String;)Ljava/lang/String;",
+      "outcome": "entered"
+    },
+    "restored": {
+      "call_observations": 4,
+      "available_call_observations": 4
+    },
+    "legacy_restored": {
+      "call_observations": 2,
+      "available_call_observations": 2
+    },
+    "shared_graphs": 1,
+    "observers": 3,
+    "cache_reused": true,
+    "changed_raw_trace_rejected": true,
+    "changed_call_graph_rejected": true
+  },
+  "ordinary_regression": {
+    "passed": 1931,
+    "skipped": 31,
+    "deselected": 121,
+    "seconds": 213.53,
+    "log": {
+      "path": "runs/jvm-controls/jvm-call-entry-ba66297-ordinary.log",
+      "sha256": "189f882dc6a7660fed251fba6059805016f29bdd019db059018fd5ec174173e5"
+    }
+  },
+  "real_regression": {
+    "passed": 6,
+    "log": {
+      "path": "runs/jvm-controls/jvm-call-entry-ba66297-matrix.log",
+      "sha256": "83aa176c0346eebd869ed7281fee53a9c405509d1b494d1605a8d41b3039ffbe"
+    }
+  },
+  "limitations": [
+    "Entry and return observations use separate controlled executions and are not paired invocations.",
+    "An observed entry does not prove a successful return or an exception outcome.",
+    "Values, stacks and event counts remain bounded."
+  ]
+}
