@@ -159,3 +159,25 @@ def test_real_netty_harness_audit_is_available_to_a_same_source_rebuild(tmp_path
     assert digest(workspace / issue["input_path"].removeprefix("/ws/")) == issue["input_sha256"]
     save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
                                     "feedback": value})
+
+
+@pytest.mark.docker
+def test_real_long_netty_history_keeps_its_original_checked_audit(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_LONG_HISTORY_RUN")
+    if not selected:
+        pytest.skip("set a genuine Netty continuation whose audited ancestor is beyond eight runs")
+    previous = Path(selected).resolve()
+    with sqlite3.connect((previous / "fbv3.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        run_id, status = db.execute("SELECT id,status FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
+    assert status == "completed"
+    source_sha = source_fingerprint(previous / "source")
+    before = harness_feedback.previous(previous, run_id, source_sha, tmp_path / "before", history_limit=8)
+    after = harness_feedback.previous(previous, run_id, source_sha, tmp_path / "after")
+    assert before["issues"] == []
+    issue, = after["issues"]
+    assert issue["origin_run_id"] == "4d7ea3c07fc345418677463894c3cd11"
+    assert issue["fault"]["class"] == "io.netty.handler.codec.PrematureChannelClosureException"
+    assert digest(tmp_path / "after" / issue["input_path"].removeprefix("/ws/")) == issue["input_sha256"]
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "run": str(previous), "run_id": run_id, "before_limit": 8, "after_limit": 32,
+        "before": before, "after": after})

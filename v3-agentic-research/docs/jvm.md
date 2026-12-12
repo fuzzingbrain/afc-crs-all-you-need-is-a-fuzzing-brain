@@ -632,6 +632,10 @@ export. Ancestor recovery checks up to `jvm.review_history_limit` finished runs
 (default 32, supported range 1–128), re-reading each original audit or review;
 cycles and changed source stop recovery. Set `jvm.reuse_completed_review=false` to require
 a new independent reviewer even for an identical continuation.
+The [long Netty history control](data/jvm-long-history-20261212.json) follows
+the actual continuation chain: the old eight-run bound loses its original
+audited close-path regression, while the 32-run default recovers the intact
+input, replay and source-cited audit. A fresh independent review still passes.
 The [real same-version Netty continuation](data/jvm-review-reuse-20261212.json)
 retains the exact independently approved review bytes and newly proves all
 processing steps. It completes in 0.67 minutes with no new model session,
