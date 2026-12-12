@@ -666,9 +666,8 @@ class Campaign:
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
-        if before.get("detectors"):
-            self.jvm_ctx["jvm"]["detectors"] = {**before["detectors"], "runtime_sha256": runtime_hash}
-            save(self.root / "results/jvm-detectors.json", self.jvm_ctx["jvm"]["detectors"])
+        if measured.get("detectors"):
+            ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
         path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
             ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
             "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
@@ -722,6 +721,9 @@ class Campaign:
             "project": self.task.project, "context_guidance": self.task.directed.context_guidance,
             "vm_options": vm_options(self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus),
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
+        if before.get("detectors"):
+            self.jvm_ctx["jvm"]["detectors"] = {**before["detectors"], "runtime_sha256": runtime_hash}
+            save(self.root / "results/jvm-detectors.json", self.jvm_ctx["jvm"]["detectors"])
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         guidance = None
         guidance_worker = None
