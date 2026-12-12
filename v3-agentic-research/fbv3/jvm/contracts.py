@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import re
+import hashlib
+import json
 from pathlib import Path
 
 from fbv3.config import ConfigError
 from fbv3.program_analysis import _citation
+from fbv3.jvm.exception_flow import JAVA_MEMBERS
 
 INVENTORY_SOURCE = r'''import com.sun.source.tree.*;
 import com.sun.source.util.*;
@@ -15,6 +18,7 @@ import javax.tools.*;
 import java.nio.charset.Charset;
 import java.util.*;
 public class Fbv3CatchInventory {
+''' + JAVA_MEMBERS + r'''
   public static void main(String[] args) throws Exception {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     try (StandardJavaFileManager files = compiler.getStandardFileManager(null, null,
@@ -93,11 +97,11 @@ public class Fbv3CatchInventory {
             if (args.length > 1 && !args[1].isEmpty() && !reachable.contains(node.getName().toString())) return null;
             return super.visitMethod(node, ignored);
           }
-          void emit(Tree type, long line) {
+          void emit(Tree type, long line, String propagation) {
             if (type instanceof UnionTypeTree union) {
-              for (Tree alternative : union.getTypeAlternatives()) emit(alternative, line);
+              for (Tree alternative : union.getTypeAlternatives()) emit(alternative, line, propagation);
             } else if (type instanceof AnnotatedTypeTree annotated) {
-              emit(annotated.getUnderlyingType(), line);
+              emit(annotated.getUnderlyingType(), line, propagation);
             } else {
               String qualified="";
               if(resolved) {
@@ -105,12 +109,13 @@ public class Fbv3CatchInventory {
                 if(value!=null&&value.getKind()==TypeKind.DECLARED&&((DeclaredType)value).asElement() instanceof TypeElement element)
                   qualified=element.getQualifiedName().toString();
               }
-              System.out.println(line + "\t" + type.toString()+(resolved?"\t"+qualified:""));
+              System.out.println(line + "\t" + type.toString()+(!propagation.isEmpty()?"\t"+qualified+"\t"+propagation:resolved?"\t"+qualified:""));
             }
           }
           @Override public Void visitCatch(CatchTree node, Void ignored) {
+            String propagation=new Propagation(unit,trees,resolved).propagates(node)?(resolved?"verified":"candidate"):"";
             emit(node.getParameter().getType(), unit.getLineMap().getLineNumber(
-                trees.getSourcePositions().getStartPosition(unit, node)));
+                trees.getSourcePositions().getStartPosition(unit, node)),propagation);
             return super.visitCatch(node, ignored);
           }
         }.scan(unit, null);
@@ -125,13 +130,27 @@ def inventory(output: str) -> list[dict]:
     result = []
     for line in output.splitlines():
         fields = line.split("\t")
-        number, kind = fields[:2] if len(fields) in (2, 3) else ("", "")
+        number, kind = fields[:2] if len(fields) in (2, 3, 4) else ("", "")
         if (not number.isdecimal() or not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", kind)
-                or len(fields) == 3 and fields[2] and not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", fields[2])):
+                or len(fields) >= 3 and fields[2] and not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", fields[2])
+                or len(fields) == 4 and fields[3] not in ("candidate", "verified")):
             raise ConfigError("invalid javac exception inventory: " + line[:200])
         result.append({"line": int(number), "exception": kind,
-                       **({"resolved_exception": fields[2]} if len(fields) == 3 else {})})
+                       **({"resolved_exception": fields[2]} if len(fields) == 3 or len(fields) == 4 and fields[2] else {}),
+                       **({"propagation": fields[3]} if len(fields) == 4 else {})})
     return result
+
+
+def classpath_fingerprint(output: Path, paths: list[str]) -> str:
+    """Bind javac's type proof to the actual classpath bytes in their order."""
+    from fbv3.jvm.evidence import bundle_manifest, digest
+    values = []
+    for name in paths:
+        path = output / name
+        if path.is_symlink() or not path.resolve().is_relative_to(output.resolve()):
+            raise ConfigError("escaping JVM exception-contract classpath: " + name)
+        values.append([name, bundle_manifest(path) if path.is_dir() else digest(path)])
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
 def _test_only(name: str) -> bool:
@@ -148,6 +167,10 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
     declared = recipe.get("expected_exceptions") or []
     if not isinstance(declared, list):
         raise ConfigError("expected_exceptions must be a list of exception, reason, and public contract citations")
+    def propagates(item):
+        return item.get("propagation") == "verified" if require_resolved else item.get("propagation") in ("candidate", "verified")
+    def catch_key(item):
+        return item["resolved_exception"] if require_resolved else item["exception"].rsplit(".", 1)[-1]
     contracts = {}
     actual_types = {}
     if require_resolved:
@@ -209,12 +232,13 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
             raise ConfigError("expected_exceptions repeats the resolved class " + key)
         contracts[key] = {**item, "citations": checked, "evidence": evidence,
                           **({"resolved_exception": key} if require_resolved else {})}
-    actual = {item["resolved_exception"] if require_resolved else item["exception"].rsplit(".", 1)[-1]
-              for item in catches}
+    actual = {catch_key(item) for item in catches if not propagates(item)}
     if missing := actual - contracts.keys():
         raise ConfigError("harness catches exceptions without a source-backed public rejection contract: " +
                           ", ".join(sorted(missing)) + ". Declare expected_exceptions or let them propagate.")
-    if extra := contracts.keys() - actual:
+    if extra := contracts.keys() - {catch_key(item) for item in catches}:
         raise ConfigError("expected_exceptions lists classes the harness does not catch: " + ", ".join(sorted(extra)))
-    return [{**item, "contract": contracts[item["resolved_exception"] if require_resolved
-                                         else item["exception"].rsplit(".", 1)[-1]]} for item in catches]
+    return [{**item, "contract": ({"kind": "compiler_verified_propagation" if require_resolved else "propagation_candidate",
+                **({"resolved_exception": item["resolved_exception"]} if require_resolved else {}),
+                **({"expected_exception_contract": contracts[catch_key(item)]} if catch_key(item) in contracts else {})}
+                if propagates(item) else contracts[catch_key(item)])} for item in catches]

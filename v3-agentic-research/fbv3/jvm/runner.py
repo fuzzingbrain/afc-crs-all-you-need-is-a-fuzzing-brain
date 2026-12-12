@@ -338,6 +338,9 @@ class Campaign:
             "imports and implementation throw statements do not establish this contract. "
             "Tests that expect or tolerate an unchecked exception are insufficient. Do not swallow generic "
             "Exception, RuntimeException, Throwable, Error, or undocumented bounds/null/cast exceptions. "
+            "A catch that unconditionally rethrows the caught throwable or its genuine reflection cause can be "
+            "verified by javac and does not need an expected_exceptions suppression contract. Prefer declaring "
+            "throws Throwable and directly rethrowing InvocationTargetException.getCause() when adapting reflection. "
             "Use genuine APIs and API preconditions. Keep the target source unchanged. Preserve every source-selected "
             "jvm_entry_setup exactly. Do not substitute a hardened constructor, factory, allowlist, feature disablement, "
             "or tighter parser policy merely to avoid failures. Put resource limits in the execution environment unless "
@@ -471,7 +474,7 @@ class Campaign:
             hp.write_bytes(code.encode(harness_encoding(recipe)))
         script = directory / "build.sh"
         script.write_bytes(build_script(recipe).encode("utf-8"))
-        from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
+        from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters, classpath_fingerprint
         from fbv3.jvm.java_tools import command as analysis_java
         validation = directory / "validation"
         validation.mkdir()
@@ -575,8 +578,10 @@ class Campaign:
                 typed_public = exception_contracts.inventory(inspected.stdout.decode())
             contracts = validate_filters(recipe, resolved_catches, self.source, self.task.project,
                                          public_inventory=typed_public, require_resolved=True)
-            save(directory / "exception-contracts.json", {"format": "fbv3-java-exception-contracts-v2",
-                 "classpath": analysis_class_path, "catches": contracts})
+            save(directory / "exception-contracts.json", {"format": "fbv3-java-exception-contracts-v3",
+                 "image": self.image, "helper_sha256": hashlib.sha256(INVENTORY_SOURCE.encode()).hexdigest(),
+                 "harness_files": bundle_manifest(harness), "classpath": analysis_class_path,
+                 "classpath_sha256": classpath_fingerprint(out, analysis_class_path), "catches": contracts})
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
                 "It must identify a Jazzer harness or selected JUnit test compiled separately from the project.")
