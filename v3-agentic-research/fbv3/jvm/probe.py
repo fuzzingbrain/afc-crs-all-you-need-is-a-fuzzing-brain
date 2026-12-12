@@ -46,7 +46,7 @@ def response(value: dict, method: str = "") -> dict:
     return {**value, "coverage": summary}
 
 
-def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
+def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool = True) -> dict:
     deadline = time.monotonic() + timeout
     cfg = ctx["jvm"]
     recipe = cfg["recipe"]
@@ -58,8 +58,8 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     build = Path(cfg["build_out"])
     if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before input execution")
-    args = ["/out/fbv3-jvm",
-        "--coverage_dump=/probe/coverage.exec", "--reproducer_path=/probe", "--keep_going=1",
+    args = ["/out/fbv3-jvm", *(["--coverage_dump=/probe/coverage.exec"] if measure_coverage else []),
+        "--reproducer_path=/probe", "--keep_going=1",
         "-artifact_prefix=/probe/", "-runs=1", "/input"]
     def run(argv, mounts=()):
         return docker.run_container(["docker", "run", "--rm", *docker.label_args(ctx.get("run_id", ""), "jvm-probe"),
@@ -80,6 +80,8 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
              "input_sha256": identity, "exit_code": result.returncode, "fault": finding, "vh_id": ctx.get("vh_id", ""),
              "image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
              "log_sha256": digest(root / "execution.log"), "execution_complete": result.returncode != 124}
+    if not measure_coverage:
+        value["coverage_status"] = "not_requested"
     from fbv3.jvm.detectors import observe
     value["detectors"] = observe(output, image=cfg["image"], runtime_sha256=cfg["runtime_sha256"])
     if finding and finding.get("property_id"):
@@ -89,7 +91,7 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
         shutil.copyfile(root / "input", Path(cfg["campaign"]) / "crashes" / ("crash-" + identity))
     elif result.returncode == 0:
         shutil.copyfile(root / "input", Path(cfg["campaign"]) / "corpus" / identity)
-    if (root / "coverage.exec").is_file():
+    if measure_coverage and (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov, tools_path, manifest = None, None, None
         if cfg.get("context_guidance"):

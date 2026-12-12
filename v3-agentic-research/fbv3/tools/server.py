@@ -1789,18 +1789,22 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry
 
 
 @recorded
-def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "") -> dict:
+def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "",
+              measure_coverage: bool = True) -> dict:
     """Execute one input with Jazzer and return its fault and measured coverage.
 
     Optionally select an exact compiled method or fully qualified class.method.
     The response gives counters, bounded method names, and the complete coverage.json
     and witness paths. Inspect those files with exec for all methods and source lines.
+    Set measure_coverage=false for a faster fresh fault-only execution after
+    establishing reachability. It keeps the input and execution log, but cannot
+    establish method/branch coverage or satisfy processing-chain evidence.
     """
     from fbv3.jvm.probe import execute, response
     resolved, error = _resolve_input(input_path, generator_code, "jvm-probe")
     if error:
         return {"ok": False, "error": error}
-    value = execute(CTX, _to_host(resolved), _tool_timeout(180))
+    value = execute(CTX, _to_host(resolved), _tool_timeout(180), measure_coverage=measure_coverage)
     if CTX.get("jvm", {}).get("context_guidance") and value.get("coverage"):
         from fbv3.jvm.guidance import Ledger
         seed, added = Ledger(CTX).require().measured(value)
