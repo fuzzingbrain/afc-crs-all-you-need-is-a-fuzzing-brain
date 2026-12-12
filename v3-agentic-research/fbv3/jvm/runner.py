@@ -341,13 +341,14 @@ class Campaign:
         script = directory / "build.sh"
         script.write_bytes(build_script(recipe).encode("utf-8"))
         from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory, validate_filters
+        from fbv3.jvm.java_tools import command as analysis_java
         validation = directory / "validation"
         validation.mkdir()
         (validation / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE, encoding="utf-8")
         catches, inventory_logs = [], bytearray()
         for name in sources(recipe):
-            inspected = self.container(["java", "/validation/Fbv3CatchInventory.java", "/harness/" + name,
-                recipe.get("target_method", "") if name == recipe["harness_path"] else ""],
+            inspected = self.container(analysis_java(["/validation/Fbv3CatchInventory.java", "/harness/" + name,
+                recipe.get("target_method", "") if name == recipe["harness_path"] else ""]),
                 [(validation, "/validation", "ro"), (harness, "/harness", "ro")], timeout=120,
                 memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
             inventory_logs.extend(inspected.stdout + inspected.stderr)
@@ -480,14 +481,15 @@ class Campaign:
 
     def index_calls(self, recipe, build, measured, runtime_hash):
         from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
+        from fbv3.jvm.java_tools import command as analysis_java
         analysis = self.ws.path("jvm-call-graph")
         analysis.mkdir(exist_ok=True)
         (analysis / "Fbv3CallGraph.java").write_text(INVENTORY_SOURCE)
         (analysis / "methods.txt").write_text("".join(row["name"] + "\n" for row in measured["methods"]
                                                       if row.get("file") and row.get("line", 0) > 0))
-        inspected = self.container(["java", "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
+        inspected = self.container(analysis_java(["-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
             "/opt/jazzer/jacococli.jar", "/analysis/Fbv3CallGraph.java", "/analysis/methods.txt",
-            *("/out/" + p for p in recipe["project_classes"])],
+            *("/out/" + p for p in recipe["project_classes"])], target_version=True),
             [(analysis, "/analysis", "ro"), (build / "out", "/out", "ro")], timeout=120, memory=1024, cpus=1)
         (analysis / "inventory.tsv").write_bytes(inspected.stdout)
         (analysis / "inventory.log").write_bytes(inspected.stderr)
@@ -792,6 +794,16 @@ class Campaign:
             source_hash = source_fingerprint(self.source, deadline=self.deadline)
             from fbv3.jvm.project import inspect as inspect_project
             self.project_inventory = inspect_project(self.source)
+            from fbv3.jvm.java_tools import command as analysis_java, versions as java_versions
+            runtime = self.container(analysis_java(["-XshowSettings:properties", "-version"], target_version=True),
+                [], timeout=30, memory=512, cpus=1)
+            runtime_text = (runtime.stdout + runtime.stderr).decode(errors="replace")
+            if runtime.returncode:
+                raise ConfigError("JVM analysis toolchain is incompatible: " + runtime_text[-2000:])
+            try:
+                self.project_inventory["runtime_environment"] = {"image": self.image, **java_versions(runtime_text)}
+            except ValueError as exc:
+                raise ConfigError(str(exc)) from exc
             detected = self.container(["bash", "-lc", "java -version; javac -version; for tool in mvn gradle clang-18 clang cmake; do command -v \"$tool\" >/dev/null 2>&1 && \"$tool\" --version 2>&1 | head -8 || true; done; if [ -n \"${JAVA17_HOME:-}\" ] && [ -x \"$JAVA17_HOME/bin/java\" ]; then \"$JAVA17_HOME/bin/java\" -version; fi; if command -v ant >/dev/null 2>&1; then ant -version; fi; if command -v bazelisk >/dev/null 2>&1; then bazelisk bazeliskVersion; elif command -v bazel >/dev/null 2>&1; then bazel --version; fi"],
                 [], timeout=60, image=self.build_image)
             self.project_inventory["build_environment"] = {"image": self.build_image,

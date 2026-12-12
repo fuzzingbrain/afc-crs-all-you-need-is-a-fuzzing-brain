@@ -58,8 +58,9 @@ public class Fbv3CallGraph {
      if(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) try(var in=Files.newInputStream(file)){read(in);}
    }
   } else {
-   // JarFile resolves multi-release entries for the actual runtime version.
-   try(JarFile jar=new JarFile(path.toFile(),true,ZipFile.OPEN_READ,Runtime.version())) {
+   // Analysis may use a newer JDK; select the target JVM's multi-release view.
+   Runtime.Version version=Runtime.Version.parse(System.getProperty("fbv3.targetJavaVersion",Runtime.version().toString()));
+   try(JarFile jar=new JarFile(path.toFile(),true,ZipFile.OPEN_READ,version)) {
     for(JarEntry entry:(Iterable<JarEntry>)jar.versionedStream().filter(e->!e.isDirectory()&&e.getName().endsWith(".class"))::iterator)
      try(var in=jar.getInputStream(entry)){read(in);}
    }

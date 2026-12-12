@@ -19,7 +19,8 @@ BUILDER_IMAGE = "fbv3-java-builder:jdk21-v2"
 NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v2"
 
 
-def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = ()) -> str:
+def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = (),
+            build_args: dict[str, str] | None = None) -> str:
     if docker.image_exists(tag):
         return tag
     resources = files("fbv3.jvm")
@@ -35,7 +36,9 @@ def _ensure(tag: str, filename: str, *, context: tuple[str, ...] = ()) -> str:
                 archive.addfile(entry, io.BytesIO(content))
         build_input = stream.getvalue()
     result = subprocess.run(["docker", "build", "--platform", "linux/amd64",
-        *docker.build_resource_args(), "-t", tag, "-"], input=build_input, text=not context, check=False,
+        *docker.build_resource_args(),
+        *(arg for name, value in (build_args or {}).items() for arg in ("--build-arg", name + "=" + value)),
+        "-t", tag, "-"], input=build_input, text=not context, check=False,
         env={**os.environ, "DOCKER_BUILDKIT": "0"})
     if result.returncode:
         raise ConfigError(f"Java toolchain image {tag} build failed with exit code {result.returncode}")
@@ -76,7 +79,7 @@ def smoke(image: str, *, directory: Path | None = None, timeout_s: int = 180,
         (source / "Probe.java").write_text("public final class Probe { public static int read(byte[] input) { return input.length; } }\n")
         (source / "Smoke.java").write_text('''public final class Smoke {
  public static void fuzzerInitialize() {
-  var args = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments();
+  java.util.List<String> args = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments();
   if (!args.contains("-XX:ActiveProcessorCount=1") || !args.contains("-XX:-OmitStackTraceInFastThrow")
       || Runtime.getRuntime().availableProcessors() != 1) throw new AssertionError("JVM limits missing: " + args);
  }

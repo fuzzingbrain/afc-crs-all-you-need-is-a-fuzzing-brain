@@ -12,12 +12,14 @@ import tempfile
 from pathlib import Path
 
 import fbv3
+from fbv3.provenance import RUNTIME_RESOURCES
 
 
 def files(root):
+    resources = {*RUNTIME_RESOURCES, "sandbox/MOBY-LICENSE", "jvm/JAZZER-LICENSE", "jvm/JAZZER-NOTICE"}
     return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in root.rglob("*") if path.is_file() and
-            (path.suffix == ".py" or path.name in ("msan-seccomp.json", "MOBY-LICENSE", "jazzer.Dockerfile"))}
+            (path.suffix == ".py" or path.relative_to(root).as_posix() in resources)}
 
 
 source = Path(sys.argv[1]).resolve(strict=True)

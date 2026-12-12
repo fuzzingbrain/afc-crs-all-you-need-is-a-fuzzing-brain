@@ -40,6 +40,21 @@ The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
 same real corpus with ordinary Java and JaCoCo; all four coverage counters agree.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
+Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or
+`25`; select the image printed by setup. For example:
+
+```sh
+./fbv3.sh setup --language jvm --jdk 8
+./fbv3.sh scan ./legacy-java-project --language jvm --backend local \
+  --set jvm.image=fbv3-jazzer:0.30.0-fbv3-coverage2-jdk8 \
+  --budget 20 -o runs/legacy-java-project
+```
+
+The target uses the selected JDK. Source and bytecode analysis use a compatible
+modern JDK; multi-release JAR calls use the target runtime's class version.
+Custom older images can set `FBV3_JAVA_TOOLS_HOME` to a JDK 17 or newer.
+The [JDK acceptance matrix](data/jvm-jdk-matrix-20261212.json) records unchanged
+json-sanitizer defect/fix controls on all five runtimes.
 For a project that needs a different compiler, select an existing build image:
 
 ```sh
@@ -66,6 +81,8 @@ For Ant or Bazel projects, install the optional JDK 21 builder:
 
 It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
 `.bazelversion` selects its build version.
+Combine `--build-tools` or `--native-libraries` with `--jdk VERSION` when those
+tools must run on another target JDK.
 The [real build-system acceptance](data/jvm-build-systems-20261212.json)
 records Apache Ant 1.10.15 and Bazel-built Closure Compiler 20240317, including
 measured source coverage and verified report exports. Complete recipes are in

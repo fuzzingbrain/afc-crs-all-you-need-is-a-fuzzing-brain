@@ -652,7 +652,7 @@ def _triage(args, resources) -> int:
 
 def cmd_setup(args) -> int:
     from fbv3.container_cli import setup
-    return setup(args.language, build_tools=args.build_tools, native_libraries=args.native_libraries)
+    return setup(args.language, build_tools=args.build_tools, native_libraries=args.native_libraries, jdk=args.jdk)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -673,6 +673,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="also install the optional JDK 21 Ant/Bazelisk Java builder")
     setup.add_argument("--native-libraries", action="store_true",
                        help="also install the optional Java/JNI Clang 18 ASan/UBSan toolchain")
+    setup.add_argument("--jdk", type=int, choices=(8, 11, 17, 21, 25),
+                       help="install a pinned target JDK for the selected JVM toolchain")
     setup.set_defaults(func=cmd_setup)
 
     from fbv3.jvm.project import command as inspect_jvm

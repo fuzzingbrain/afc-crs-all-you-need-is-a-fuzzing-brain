@@ -75,6 +75,26 @@ def test_jvm_setup_installs_only_the_selected_toolchain(monkeypatch):
     assert calls == ["jazzer", "native", "jazzer"]
 
 
+def test_target_jdk_setup_uses_pinned_runtime_and_analysis_jdk(monkeypatch):
+    import subprocess
+    from fbv3.config import JvmConfig
+    from fbv3.jvm import jdks, toolchain
+    calls = []
+    monkeypatch.setattr(toolchain, "ensure_image", lambda: JvmConfig().image)
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
+    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
+        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
+    assert container_cli.main(["setup", "--language", "jvm", "--jdk", "8"]) == 0
+    argv, options = calls[-1]
+    assert "JDK_IMAGE=" + jdks.IMAGES[8] in argv
+    assert "JAVA_TOOLS_HOME=/usr/lib/jvm/java-21-openjdk-amd64" in argv
+    assert argv[-3:] == ["-t", JvmConfig().image + "-jdk8", "-"]
+    assert "COPY --from=target_jdk /opt/java/openjdk" in options["input"]
+    assert container_cli.main(["setup", "--jdk", "8"]) == 2
+    assert jdks.ensure(21, JvmConfig().image) == JvmConfig().image
+
+
 def test_optional_java_build_tools_are_explicit_and_packaged(monkeypatch):
     import subprocess
     from fbv3.jvm import toolchain
