@@ -1,0 +1,25 @@
+{
+  "format": "fbv3-jvm-self-contained-observation-acceptance-v1",
+  "classification": "actual previously rejected Java observer executed against unchanged pinned Netty runtime; diagnostic API evidence, not a finding",
+  "frozen_revision": "d696f31",
+  "wheel_sha256": "7e048a7d870223f7383095ce1a79c1386cab0dbe328791c12bb04ea960799917",
+  "source_session": "/home/ze/fbv3/v3-agentic-research/runs/jvm-netty-http-final-bb6e5f8/shared/sessions/reviewer-1ed2878a48d6",
+  "original_calls_sha256": "74de66473c9ae852fdb4e93be1439c7a9568e087090b0b039bc80121fe4259d1",
+  "original_failure": {
+    "ok": false,
+    "error": "give input_path (a file under /ws) or generator_code (def generate(n) -> bytes)",
+    "session_seconds_remaining": 1029
+  },
+  "source_sha256": "11ff340e14621ec18850312575901525235fa17e353424289cd937ffb483ed4f",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "exit_code": 0,
+  "stdout": "--- oversized POST ---\nOUTBOUND bytes: HTTP/1.1 413 Request Entity Too Large|c\nINBOUND after oversized: null\n--- CONNECT ---\nINBOUND: AggregatedFullHttpRequest method=CONNECT content=0\nENCODED: HTTP/1.1 200 OK||\ncontains Transfer-Encoding (case-insensitive): false\nENCODED: 2|\ncontains Transfer-Encoding (case-insensitive): false\nENCODED: ok\ncontains Transfer-Encoding (case-insensitive): false\nENCODED: |\ncontains Transfer-Encoding (case-insensitive): false\nENCODED: 0||\ncontains Transfer-Encoding (case-insensitive): false\n--- Expect: 100-continue ---\nOUTBOUND bytes: HTTP/1.1 100 Continue||\nINBOUND: POST content=5\n",
+  "witness_sha256": "706e02299da6abf95e535da53fe9dcd6bdb097d72cfad66610c83b31f1cbbddf",
+  "runtime_unchanged": true,
+  "control": {
+    "path": "runs/jvm-controls/netty-self-contained-observation-d696f31.json",
+    "sha256": "c9db5ae603ad6b0090343ace628b642cfe2e3e240b12cad50cf5743d3ed3fbe9"
+  },
+  "tests": "one tool-routing regression and four observation/probe tests passed"
+}

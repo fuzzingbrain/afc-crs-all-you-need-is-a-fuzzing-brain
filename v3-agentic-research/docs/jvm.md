@@ -25,6 +25,16 @@ FBv3 retains source analysis, public API selection, build/repair, independent
 harness review, measured JaCoCo coverage, seed exploration, function analysis,
 hypothesis verification, PoC attempts, crash replay, production reproduction,
 security review, upstream checks, reports, and continuation.
+The [final retained Netty continuation](data/jvm-final-continuation-20261212.json)
+reused six assessments, completed a seventh, and independently verified one
+hypothesis. Its PoC timed out after starting with only 24 seconds left; newer
+runs leave verifier/PoC work queued unless at least 40 seconds remain. The
+candidate still needs a successful PoC and normal production triage.
+`jvm_observe` may omit both input arguments for a self-contained Java program;
+FBv3 supplies and records an empty file. The
+[real rejected-observer replay](data/jvm-self-contained-observation-20261212.json)
+executes the identical program against the unchanged Netty runtime and retains
+its actual HTTP output, compiled classes and empty-input hash.
 
 Large model-generated recipes can submit `build_sh_file` and
 `harness_code_file` paths to UTF-8 workspace files, with the corresponding
