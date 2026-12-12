@@ -286,13 +286,15 @@ async def run(ctx_path: Path) -> int:
                  for t in listed if t.name in allowed]
         if {t["function"]["name"] for t in tools} != allowed:
             raise RuntimeError("local MCP tool list does not match the role's allowed tools")
-        reserve = min(4, ctx["max_turns"] // 4) if submission_tools & allowed else 0
+        reserve = (min(6, ctx["max_turns"] // 2) if ctx["role"] == "triager" else
+                   min(4, ctx["max_turns"] // 4)) if submission_tools & allowed else 0
         for turn in range(ctx["max_turns"]):
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("local model session deadline reached")
             remaining_turns = ctx["max_turns"] - turn
             closing = bool(reserve and remaining_turns <= reserve)
+            allowed_closing_tools = closing_tools if remaining_turns > 2 else submission_tools
             if reserve and remaining_turns == min(12, ctx["max_turns"] // 2):
                 messages.append({"role": "user", "content":
                     f"{remaining_turns} agent turns remain. Reuse the source evidence already gathered; "
@@ -302,12 +304,13 @@ async def run(ctx_path: Path) -> int:
                 finalization_started = True
                 messages.append({"role": "user", "content":
                     f"The final {remaining_turns} turns are reserved for {required[0]} and corrections to its validation errors. "
-                    + ("Use exec and verify_reproducer only to finish or repair the production reproducer if needed. "
+                    + ("Use exec and verify_reproducer only to finish or repair the production reproducer if needed; "
+                       "the final two turns allow only submit_triage. "
                        if ctx["role"] == "triager" else "") +
                     "Submit the source-backed result now. Every evidence requirement still applies; "
                     "missing evidence must remain explicit and cannot justify a positive verdict."})
                 event("local.context", action="reserve_submission_turns", tool=required[0], turns=remaining_turns)
-            request_tools = [t for t in tools if not closing or t["function"]["name"] in closing_tools]
+            request_tools = [t for t in tools if not closing or t["function"]["name"] in allowed_closing_tools]
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
             payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
@@ -394,7 +397,7 @@ async def run(ctx_path: Path) -> int:
                 try:
                     if name not in allowed:
                         raise ValueError(f"tool {name!r} is not available to this role")
-                    if closing and name not in closing_tools:
+                    if closing and name not in allowed_closing_tools:
                         raise ValueError(f"the remaining turns are reserved for {required[0]}; no additional execution was performed")
                     args = parse_tool_arguments(call["function"]["arguments"])
                     identity = (name, hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest())

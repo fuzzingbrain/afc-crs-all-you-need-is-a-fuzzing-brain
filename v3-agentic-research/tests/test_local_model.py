@@ -107,7 +107,7 @@ def model_server():
                 names = {item["function"]["name"] for item in body["tools"]}
                 if "submit_functions" in names:
                     tool, arguments = "submit_functions", {"functions": [{"name": "parse", "reason": "Public parser"}]}
-                elif not any(item.get("name") == "verify_reproducer" for item in previous):
+                elif "verify_reproducer" in names:
                     tool, arguments = "verify_reproducer", {"bundle_dir": "missing"}
                 else:
                     tool, arguments = "submit_triage", {"verdict": "needs_review", "title": "Pending",
@@ -328,11 +328,11 @@ def test_triager_can_finish_production_verification_during_finalization(tmp_path
         ctx={"ws_root": str(tmp_path)}, tool_python=Path(sys.executable),
         local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
     result = session.run()
-    assert result.status == "completed" and result.turns == 8, result.error
+    assert result.status == "completed" and result.turns == 7, result.error
     assert result.usage["local_submission_finalizations"] == 1
     assert json.loads((result.out_dir / "triage.json").read_text())["verdict"] == "needs_review"
-    assert all({t["function"]["name"] for t in p["tools"]} ==
-               {"exec", "verify_reproducer", "submit_triage"} for p in requests[-2:])
+    assert {t["function"]["name"] for t in requests[-2]["tools"]} == {"exec", "verify_reproducer", "submit_triage"}
+    assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_triage"}
     previous = [m for m in requests[-1]["messages"] if m["role"] == "tool"]
     assert previous[-1]["name"] == "verify_reproducer" and not json.loads(previous[-1]["content"])["ok"]
 
