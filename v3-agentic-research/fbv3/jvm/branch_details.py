@@ -138,8 +138,8 @@ public final class Fbv3BranchDetails {
   long id=CRC64.classId(data);ExecutionData execution=loader.getExecutionDataStore().get(id);
   if(execution==null&&loader.getExecutionDataStore().contains(owner))throw new IOException("executed class bytes differ: "+owner);
   boolean[] probes=execution==null?null:execution.getProbes();
-  String[] sourceName={""};reader.accept(new ClassVisitor(Opcodes.ASM9){public void visitSource(String source,String debug){sourceName[0]=source==null?"":source;}},ClassReader.SKIP_CODE|ClassReader.SKIP_FRAMES);
-  out.println("C\t"+b64(owner)+"\t"+sha+"\t"+b64(sourceName[0])+"\t"+b64(location));
+  String[] sourceName={"",""};reader.accept(new ClassVisitor(Opcodes.ASM9){public void visitSource(String source,String debug){sourceName[0]=source==null?"":source;sourceName[1]=debug!=null&&debug.startsWith("SMAP")?debug:"";}},ClassReader.SKIP_CODE|ClassReader.SKIP_FRAMES);
+  out.println("C\t"+b64(owner)+"\t"+sha+"\t"+b64(sourceName[0])+"\t"+b64(location)+"\t"+b64(sourceName[1]));
   ClassProbesVisitor visitor=new ClassProbesVisitor(){
    public void visitTotalProbeCount(int count){if(probes!=null&&probes.length!=count)throw new IllegalStateException("execution probe count differs: "+owner);}
    public MethodProbesVisitor visitMethod(int access,String name,String desc,String signature,String[] exceptions){
@@ -184,7 +184,7 @@ public final class Fbv3BranchDetails {
    reportCoverage=new CoverageBuilder();reportAnalyzer=new Analyzer(loader.getExecutionDataStore(),reportCoverage);start=5;
   }
   try(var writer=new PrintWriter(Files.newBufferedWriter(Paths.get(args[1])));PrintWriter selectionWriter=selected){
-   out=writer;out.println("V\t2\t"+target+"\t"+version.feature());
+   out=writer;out.println("V\t3\t"+target+"\t"+version.feature());
    for(int i=start;i<args.length;i++)scan(Paths.get(args[i]));
    out.println("Z\t"+seen.size()+"\t"+edges+"\t"+bytes);
    if(selected!=null)selected.println("Z\t"+reportClasses+"\t"+bytes);
@@ -203,6 +203,7 @@ public final class Fbv3BranchDetails {
 
 # Keep earlier independently checked decoder sources accepted across upgrades.
 VALIDATED_SOURCES = frozenset({
+    "279616b3f04b5f4ed6034df854c85d06bcc46733db752a6e28c25e08d5572ebf",
     "1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b",
     "f8afe5eadeb82bcb497915e3280670cf33488636f9a728b2e8d5f5325c00c755",
     "03fe7fba657b328626b8234e38da3d1d2065a39a32326154e6eed935918f864f",
@@ -227,36 +228,66 @@ OPCODES = dict(zip(range(153, 167), ("IFEQ", "IFNE", "IFLT", "IFGE", "IFGT", "IF
 OPCODES.update({170: "TABLESWITCH", 171: "LOOKUPSWITCH", 198: "IFNULL", 199: "IFNONNULL"})
 
 
-def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
+def parse(path: Path, execution: Path, methods: list[dict], *, source_root: Path | None = None) -> dict:
     """Accept only complete raw receipts; map edges to already matched sources."""
     with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")) as stream:
         raw = stream.read(128 * 1024 * 1024 + 1)
     if len(raw) > 128 * 1024 * 1024:
         raise ValueError("JVM branch receipt is too large")
     lines = raw.decode("ascii").splitlines()
-    if len(lines) < 2 or not re.fullmatch(r"V\t[12]\t[0-9]+\t[0-9]+", lines[0]):
+    if len(lines) < 2 or not re.fullmatch(r"V\t[123]\t[0-9]+\t[0-9]+", lines[0]):
         raise ValueError("JVM branch receipt has no supported header")
     footer = lines[-1].split("\t")
     if len(footer) != 4 or footer[0] != "Z" or not all(value.isdecimal() for value in footer[1:]):
         raise ValueError("JVM branch receipt is incomplete")
     version = int(lines[0].split("\t")[1])
+    if version >= 3 and source_root is None:
+        raise ValueError("JVM branch source mapping requires the frozen project source")
+    root = source_root.resolve() if source_root is not None else None
     classes, records, identifiers, contexts, decoded_contexts = {}, [], set(), {}, {}
     selected = {row["name"]: row["file"] for row in methods if row.get("file")}
+    selected_owners = {name.partition("(")[0].rsplit(".", 1)[0].replace(".", "/") for name in selected}
+    maps, limits, located, remapped, unresolved = {}, {}, {}, set(), set()
     edge_count = 0
-    def decoded(value):
+    def decoded(value, limit=65536):
         result = base64.b64decode(value, validate=True).decode("utf-8")
-        if len(result) > 65536 or "\0" in result:
+        if len(result) > limit or "\0" in result:
             raise ValueError("invalid JVM branch receipt text")
         return result
+    def source_line(owner, name, line):
+        filename = selected[name]
+        key = (owner, filename, line)
+        if key not in located:
+            mapper = maps.get(owner)
+            value = mapper.caller_line(line) if mapper is not None else line
+            if filename not in limits:
+                file = (root / filename).resolve()
+                if not file.is_relative_to(root) or not file.is_file():
+                    limits[filename] = 0
+                else:
+                    with file.open(encoding="utf-8", errors="replace") as stream:
+                        limits[filename] = sum(1 for _ in stream)
+            if value is None or not 1 <= value <= limits[filename]:
+                value = 0
+                unresolved.add(key)
+            elif value != line:
+                remapped.add(key)
+            located[key] = value
+        return located[key]
     for line in lines[1:-1]:
         fields = line.split("\t")
-        if fields[0] == "C" and len(fields) == 5:
+        if fields[0] == "C" and len(fields) == (6 if version >= 3 else 5):
             owner, sha, source, location = decoded(fields[1]), fields[2], decoded(fields[3]), decoded(fields[4])
             if owner in classes or not owner or not re.fullmatch(r"[0-9a-f]{64}", sha) or not location:
                 raise ValueError("invalid JVM branch class identity")
             classes[owner] = {"sha256": sha, "source": source}
+            if version >= 3:
+                from fbv3.jvm.smap import MAX_TEXT, kotlin_source_map
+                debug = decoded(fields[5], MAX_TEXT)
+                if owner in selected_owners and (mapper := kotlin_source_map(debug, owner, source)) is not None:
+                    maps[owner] = mapper
             continue
-        if fields[0] == "D" and len(fields) == 5 and version == 2:
+        if fields[0] == "D" and len(fields) == 5 and version >= 2:
             owner, method, position = decoded(fields[1]), decoded(fields[2]), fields[3]
             if owner not in classes or not position.isdecimal() or (owner, method, int(position)) in contexts:
                 raise ValueError("invalid JVM branch context identity")
@@ -283,7 +314,7 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
         name = owner.replace("/", ".") + "." + method
         identity = hashlib.sha256(json.dumps([classes[owner]["sha256"], name, instruction, number], separators=(",", ":")).encode()).hexdigest()
         context = None
-        if version == 2:
+        if version >= 2:
             from fbv3.jvm.branch_context import decode as decode_context
             context_key = (owner, method, instruction)
             if context_key not in contexts:
@@ -298,9 +329,16 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
         identifiers.add(identity)
         edge_count += 1
         if name in selected and lineno > 0:
+            original_line = lineno
+            if version >= 3:
+                lineno = source_line(owner, name, lineno)
             record = {"id": identity, "function": name, "file": selected[name], "line": lineno,
                 "class_sha256": classes[owner]["sha256"], "instruction": instruction, "opcode": OPCODES[opcode],
                 "edge": number, "destination": destination, "kind": kind, "covered": fields[8] == "1"}
+            if original_line != lineno:
+                record["bytecode_line"] = original_line
+            if lineno == 0:
+                record["source_location"] = "unresolved"
             if context is not None:
                 record["bytecode_context"] = context
             if kind == "switch":
@@ -310,10 +348,16 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
         raise ValueError("JVM branch receipt count differs")
     with execution.open("rb") as stream:
         exec_sha = hashlib.file_digest(stream, "sha256").hexdigest()
+    errors = [{"class": owner.replace("/", "."), "error": mapper.error}
+              for owner, mapper in sorted(maps.items()) if mapper.error]
     return {"format": "fbv3-jvm-bytecode-edges-v1", "raw_sha256": hashlib.sha256(raw).hexdigest(),
         "exec_sha256": exec_sha, "target_java": int(lines[0].split("\t")[2]),
         "jar_version": int(lines[0].split("\t")[3]), "classes": len(classes), "raw_edges": edge_count,
         "covered_edges": sum(record["covered"] for record in records), "records": records,
+        **({"source_mapping": {"format": "fbv3-jvm-branch-source-v1", "kotlin_classes": len(maps),
+            "legacy_kotlin_classes": sum(mapper.legacy for mapper in maps.values()),
+            "remapped_lines": len(remapped), "unresolved_lines": len(unresolved),
+            "errors": errors[:10], "errors_truncated": len(errors) > 10}} if version >= 3 else {}),
         "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."}
 
 
@@ -332,7 +376,7 @@ def compact(measured: dict, tool: dict) -> dict:
         "covered_ids": sorted(row["id"] for row in measured["records"] if row["covered"]), "tool": tool}
 
 
-def retained(directory: Path, methods: list[dict]) -> tuple[dict, list[dict]] | None:
+def retained(directory: Path, methods: list[dict], *, source_root: Path | None = None) -> tuple[dict, list[dict]] | None:
     """Recheck the portable raw measurement before accepting its compact form."""
     metadata = directory / "branch-analysis.json"
     if not metadata.is_file():
@@ -344,5 +388,5 @@ def retained(directory: Path, methods: list[dict]) -> tuple[dict, list[dict]] | 
             or tool.get("source_sha256") not in VALIDATED_SOURCES
             or not re.fullmatch(r"[0-9a-f]{64}", str(tool.get("classes_sha256", "")))):
         raise ValueError("retained JVM branch analysis tool changed")
-    measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods)
+    measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods, source_root=source_root)
     return compact(measured, tool), inventory(measured)

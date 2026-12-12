@@ -116,7 +116,8 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
             if selected:
                 measured["classfile_selection"] = selected
             if tools_path is not None:
-                decoded = branch_details.parse(root / "branches.tsv", root / "coverage.exec", measured["methods"])
+                decoded = branch_details.parse(root / "branches.tsv", root / "coverage.exec", measured["methods"],
+                                               source_root=Path(cfg["source"]))
                 tool = {k: manifest[k] for k in ("source_sha256", "engine_files")}
                 tool["classes_sha256"] = hashlib.sha256(json.dumps(manifest["classes"], sort_keys=True).encode()).hexdigest()
                 shutil.copyfile(tools_path / "Fbv3BranchDetails.java", root / "branch-tool.java")

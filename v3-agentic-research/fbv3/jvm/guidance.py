@@ -163,7 +163,7 @@ class Ledger:
             measured["classfile_selection"] = selected
         from fbv3.jvm.branch_details import retained
         records = None
-        if branches := retained(xml.parent, measured["methods"]):
+        if branches := retained(xml.parent, measured["methods"], source_root=Path(self.ctx["jvm"]["source"])):
             measured["bytecode_branches"], records = branches
         return input_coverage(measured, measurement_format=measurement_format), records
 
@@ -180,15 +180,22 @@ class Ledger:
             raise ValueError("saved JVM branch inventory changed")
         return records
 
-    def branch_observation(self, seed_sha256, selected, goal):
+    def branch_edge(self, seed_sha256, goal):
         if (not isinstance(goal, dict) or set(goal) != {"kind", "edge_id"} or goal.get("kind") != "jvm_bytecode"
                 or not re.fullmatch(r"[0-9a-f]{64}", str(goal.get("edge_id", "")))):
             raise ValueError("JVM branch_goal must copy a measured jvm_bytecode edge_id")
         coverage = self.get("seeds", seed_sha256)["coverage"]
         row = next((row for row in self.branch_inventory(coverage) if row["id"] == goal["edge_id"]), None)
-        if row is None or row["file"] != selected["file"] or row["line"] != selected["line"]:
-            raise ValueError("JVM branch_goal does not identify an edge at the target source location")
+        if row is None:
+            raise ValueError("JVM branch_goal does not identify a measured edge")
         return {"goal": goal, "record": row, "taken": row["id"] in coverage["bytecode_branches"]["covered_ids"]}
+
+    def branch_observation(self, seed_sha256, selected, goal):
+        observation = self.branch_edge(seed_sha256, goal)
+        row = observation["record"]
+        if row["file"] != selected["file"] or row["line"] != selected["line"]:
+            raise ValueError("JVM branch_goal does not identify an edge at the target source location")
+        return observation
 
     def rebuild_features(self):
         """Reconstruct the acceleration index only from independently checked XML."""
@@ -381,10 +388,22 @@ def hit(coverage, selected):
                for x in coverage.get("lines", {}).get(selected["file"], []))
 
 
+def _edge_transition(ledger, context, parent, child):
+    # A saved source association belongs to its original measurement version.
+    # Later measurements may correct that line while retaining the exact edge.
+    anchor = ledger.branch_observation(context["seed_sha256"], context["location"], context["branch_goal"])
+    before = anchor if parent == context["seed_sha256"] else ledger.branch_edge(parent, context["branch_goal"])
+    after = before if child == parent else ledger.branch_edge(child, context["branch_goal"])
+    physical = ("id", "function", "file", "class_sha256", "instruction", "opcode", "edge", "destination", "kind")
+    identity = tuple(anchor["record"].get(key) for key in physical)
+    if any(tuple(value["record"].get(key) for key in physical) != identity for value in (before, after)):
+        raise ValueError("JVM condition transition changed its compiled edge identity")
+    return before["taken"], after["taken"]
+
+
 def condition_observation(ledger, root, child):
     if "branch_goal" in root:
-        before = ledger.branch_observation(root["seed_sha256"], root["location"], root["branch_goal"])["taken"]
-        after = ledger.branch_observation(child, root["location"], root["branch_goal"])["taken"]
+        before, after = _edge_transition(ledger, root, root["seed_sha256"], child)
         return {"kind": "jvm_bytecode", "goal": root["branch_goal"], "before": before, "after": after,
                 "transition": after and not before, "condition_status": "unproven"}
     before = hit(ledger.get("seeds", root["seed_sha256"])["coverage"], root["location"])
@@ -394,9 +413,9 @@ def condition_observation(ledger, root, child):
 
 
 def mutation_observation(ledger, context, parent, child):
-    observation = condition_observation(ledger, {**context, "seed_sha256": parent}, child)
-    return {"goal": observation["goal"], "parent_taken": observation["before"], "child_taken": observation["after"],
-            "transition": observation["transition"], "condition_status": "unproven"}
+    before, after = _edge_transition(ledger, context, parent, child)
+    return {"goal": context["branch_goal"], "parent_taken": before, "child_taken": after,
+            "transition": after and not before, "condition_status": "unproven"}
 
 
 def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False, call_path=None):

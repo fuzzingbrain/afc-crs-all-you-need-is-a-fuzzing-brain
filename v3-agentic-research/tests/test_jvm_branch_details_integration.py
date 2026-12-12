@@ -56,7 +56,7 @@ public class BranchFixture {
         assert {key: measured[key] for key in ("counters", "methods", "lines")} == {
             key: combined[key] for key in ("counters", "methods", "lines")}
         assert selection(tmp_path / ("combined-" + str(value) + "-classfiles.tsv"))["classes"] == 1
-        edges = parse(tmp_path / (label + ".tsv"), tmp_path / (label + ".exec"), measured["methods"])["records"]
+        edges = parse(tmp_path / (label + ".tsv"), tmp_path / (label + ".exec"), measured["methods"], source_root=tmp_path)["records"]
         conditional = [edge for edge in edges if ".conditional(" in edge["function"]]
         assert {edge["opcode"] for edge in conditional} == {"IF_ICMPGE"}
         assert conditional[0]["bytecode_context"] == [

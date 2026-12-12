@@ -60,6 +60,63 @@ def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_wi
             parse(path, execution, methods)
 
 
+def test_source_mapped_branch_receipts_keep_edge_identity_and_unresolved_evidence(tmp_path):
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    (tmp_path / "A.kt").write_text("// source\n" * 10)
+    owner, method = encode("p/A"), encode("run(I)I")
+    prefix = "C\t" + owner + "\t" + "a" * 64 + "\t" + encode("A.kt") + "\t" + encode("/out/A.class")
+    window = encode("3\t153\t" + encode("instruction=5"))
+    detail = "D\t" + owner + "\t" + method + "\t3\t" + window + "\n"
+    branch = "B\t" + owner + "\t" + method + "\t3\t11\t153\t0\t4\t1\tfallthrough\t\n"
+    tail = detail + branch + "Z\t1\t1\t100\n"
+    path, execution = tmp_path / "branches.tsv", tmp_path / "coverage.exec"
+    execution.write_bytes(b"execution")
+    methods = [{"name": "p.A.run(I)I", "file": "A.kt"}]
+    path.write_text("V\t2\t8\t8\n" + prefix + "\n" + tail)
+    old = parse(path, execution, methods)["records"][0]
+    smap = "SMAP\nA.kt\nKotlin\n*S Kotlin\n*F\n+ 1 A.kt\np/A\n*L\n1#1,10:1\n*S KotlinDebug\n*F\n+ 1 A.kt\np/A\n*L\n7#1:11\n*E\n"
+    receipt = "V\t3\t8\t8\n" + prefix + "\t" + encode(smap) + "\n" + tail
+    path.write_text(receipt)
+    with pytest.raises(ValueError, match="frozen project source"):
+        parse(path, execution, methods)
+    current = parse(path, execution, methods, source_root=tmp_path)
+    record = current["records"][0]
+    assert {**record, "line": 11} == {**old, "bytecode_line": 11}
+    assert record["line"] == 7 and current["source_mapping"]["remapped_lines"] == 1
+    path.write_text(receipt.replace(encode(smap), encode(smap.replace("7#1:11", "70#1:11"))))
+    unknown = parse(path, execution, methods, source_root=tmp_path)
+    assert unknown["covered_edges"] == 1
+    assert unknown["records"][0]["id"] == old["id"]
+    assert unknown["records"][0]["line"] == 0
+    assert unknown["records"][0]["bytecode_line"] == 11
+    assert unknown["records"][0]["source_location"] == "unresolved"
+    assert unknown["source_mapping"]["unresolved_lines"] == 1
+    path.write_text(receipt.replace(encode(smap), encode(smap.replace("7#1:11", "7#1:11\n8#1:11"))))
+    assert parse(path, execution, methods, source_root=tmp_path)["source_mapping"]["errors"]
+
+
+def test_condition_transitions_use_the_original_source_association_and_stable_edge_identity():
+    from fbv3.jvm.guidance import Ledger, condition_observation, mutation_observation
+    edge = {"id": "a" * 64, "function": "p.A.run(I)I", "file": "A.kt", "line": 11,
+        "class_sha256": "b" * 64, "instruction": 3, "opcode": "IFEQ", "edge": 0,
+        "destination": 4, "kind": "fallthrough"}
+    rows = {"old": edge, "parent": {**edge, "line": 7, "bytecode_line": 11},
+            "child": {**edge, "line": 7, "bytecode_line": 11}}
+    ledger = Ledger.__new__(Ledger)
+    ledger.get = lambda table, seed: {"coverage": {"name": seed,
+        "bytecode_branches": {"covered_ids": [edge["id"]] if seed == "child" else []}}}
+    ledger.branch_inventory = lambda coverage: [rows[coverage["name"]]]
+    context = {"seed_sha256": "old", "location": {"file": "A.kt", "line": 11},
+        "branch_goal": {"kind": "jvm_bytecode", "edge_id": edge["id"]}}
+    assert condition_observation(ledger, context, "child")["transition"]
+    assert mutation_observation(ledger, context, "parent", "child")["transition"]
+    with pytest.raises(ValueError, match="target source location"):
+        condition_observation(ledger, {**context, "location": {"file": "A.kt", "line": 7}}, "child")
+    rows["child"] = {**rows["child"], "class_sha256": "c" * 64}
+    with pytest.raises(ValueError, match="compiled edge identity"):
+        condition_observation(ledger, context, "child")
+
+
 def test_compact_branch_inventory_is_shared_across_measurements_and_retained_receipts_are_checked(tmp_path):
     from fbv3.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
     from fbv3.jvm.branch_tool import VALIDATED_FILES
