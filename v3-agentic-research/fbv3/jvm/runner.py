@@ -823,7 +823,6 @@ class Campaign:
             raise ConfigError("JVM harness has not executed the required processing chain: " + json.dumps(value))
 
     def review(self, recipe, build, campaign, measured):
-        visible = self.ws.path("jvm-review.json")
         runtime = {"image": self.image, "recipe": recipe,
             "source_sha256": source_fingerprint(self.source, deadline=self.deadline),
             "files": bundle_manifest(build / "out")}
@@ -843,7 +842,7 @@ class Campaign:
             property_implementation = implementation_sha256()
         from fbv3.jvm.review_citations import retain_property_api
         retain_property_api(build, recipe, property_implementation)
-        from fbv3.jvm.review_context import coverage as review_coverage, index as review_index
+        from fbv3.jvm.review_context import coverage as review_coverage, publish as publish_review
         coverage_context = review_coverage(self.ws.path(""), measured, runtime_hash,
             [t.function for t in self.task.targets] + [item["method"] for item in chain["required_processing_chain"]])
         review_context = {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
@@ -869,8 +868,7 @@ class Campaign:
                     "allowed_integers": "outside the declared set of 1..64 signed-64-bit values"}},
             "coverage": coverage_context, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
                 if (build / "build.log").is_file() else "Reusing the verified identical runtime."}
-        save(visible, review_context)
-        save(self.ws.path("jvm-review-index.json"), review_index(review_context, runtime_hash))
+        publish_review(self.ws.path(""), review_context, runtime_hash)
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
@@ -879,8 +877,8 @@ class Campaign:
         if measured.get("detectors"):
             ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
         try:
-            path = self.session("reviewer", "Start with /ws/jvm-review-index.json, then independently review the "
-                "referenced fields in /ws/jvm-review.json against /src/" + self.task.project +
+            path = self.session("reviewer", "Start with the concise /ws/jvm-review.json index, then independently review the "
+                "named detail_files against /src/" + self.task.project +
                 ". The coverage field summarizes the selected methods and preserves a hashed coverage_json path "
                 "for the complete measured inventory. Query that file by exact method or source path when more detail "
                 "is needed. Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "

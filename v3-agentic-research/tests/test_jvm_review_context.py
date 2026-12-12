@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.review_context import coverage, index
+from fbv3.jvm.review_context import coverage, publish
 
 
 def test_review_summary_keeps_complete_measurement_and_exact_requested_methods(tmp_path):
@@ -26,6 +26,9 @@ def test_review_summary_keeps_complete_measurement_and_exact_requested_methods(t
     assert summary["requested_methods_truncated"] is True
     assert summary["detectors"]["loaded_hook_class_count"] == 1 and "loaded_hooks" not in summary["detectors"]
     assert summary["method_count"] == 100 and "methods" not in summary and "lines" not in summary
+    changed = coverage(tmp_path, {**measured, "future_evidence": {"kept": False}}, "a" * 64, requested)
+    assert changed["coverage_json"] != summary["coverage_json"]
+    assert (tmp_path / summary["coverage_json"].removeprefix("/ws/")).read_bytes() == raw
     with pytest.raises(ValueError, match="pinned runtime"):
         coverage(tmp_path, measured, "../escape", [])
 
@@ -53,9 +56,20 @@ def test_real_netty_review_coverage_is_compact_and_lossless(tmp_path):
     assert {row["name"] for row in summary["requested_methods"]} == set(requested)
     compact = json.dumps({**context, "coverage": summary}, indent=2, ensure_ascii=False).encode()
     assert len(compact) < len(original) / 50
-    start = index({**context, "coverage": summary}, runtime)
+    details = {**context, "coverage": summary}
+    start = publish(tmp_path, details, runtime)
     index_bytes = json.dumps(start, indent=2, ensure_ascii=False).encode()
-    assert len(index_bytes) < 16000
+    assert len(index_bytes) < 20000
+    assert json.loads((tmp_path / "jvm-review.json").read_text()) == start
+    reconstructed = {}
+    for key, receipt in start["detail_files"].items():
+        raw = (tmp_path / receipt["path"].removeprefix("/ws/")).read_bytes()
+        assert len(raw) == receipt["bytes"] and hashlib.sha256(raw).hexdigest() == receipt["sha256"]
+        reconstructed[key] = json.loads(raw)
+    assert reconstructed == details
+    later = publish(tmp_path, {**details, "build_log": "later review"}, runtime)
+    assert later["details_path"] != start["details_path"]
+    assert json.loads((tmp_path / start["detail_files"]["build_log"]["path"].removeprefix("/ws/")).read_text()) == details["build_log"]
     assert start["processing_chain"]["complete"] is True and start["processing_chain"]["not_observed"] == []
     assert start["coverage"]["coverage_json_sha256"] == summary["coverage_json_sha256"]
     assert len(start["prior_rejected_reviews"]) == len(context["prior_rejected_reviews"]["reviews"])

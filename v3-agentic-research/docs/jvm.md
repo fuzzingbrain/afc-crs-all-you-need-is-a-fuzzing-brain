@@ -559,12 +559,15 @@ then completed in one build round. Independent review accepted the CONNECT
 response check, the configured 0–1024 aggregated-content bound, and the documented
 100/413/417 aggregator response set. Six real probes and ordinary Java output
 observations support the review, including both retained close-path regressions.
-Reviewers start with `jvm-review-index.json`; its detail paths retain the complete
-recipe, source analysis, prior reviews and independently measured coverage.
+Reviewers start with `jvm-review.json`, also available as `jvm-review-index.json`.
+Its hashed field files retain the complete recipe, source analysis, prior
+reviews and independently measured coverage. Each context and full coverage
+inventory has a content-addressed path, so a later review of the same runtime
+does not overwrite an earlier review's referenced evidence.
 The review context includes exact coverage for requested methods and links to
 the hashed full method/line inventory, so large projects do not fill the initial
 model response with millions of unrelated coverage entries.
-The [retained Netty control](data/jvm-review-context-20261212.json) preserves all
+The [first retained Netty control](data/jvm-review-context-20261212.json) preserves all
 16,165 measured methods and every line entry while reducing the 16.8 MB review
 document to 156 KB of detail and a 3,977-byte starting index.
 `--restart` retains parent provenance and reusable source analysis while
