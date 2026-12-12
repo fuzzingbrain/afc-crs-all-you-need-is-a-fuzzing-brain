@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.priorities import analysis_queue, rank_methods
+from fbv3.jvm.priorities import analysis_queue, rank_methods, source_context
 
 
 def test_compiled_paths_prioritize_exact_api_and_reached_callees():
@@ -48,6 +48,51 @@ def test_verified_processing_callbacks_precede_constructor_scaffolding():
     assert next(row for row in queue if row["method"]["name"] == child)["priority"]["compiled_path"]["predecessor"] == callback
     assert rank_methods(rows, [selected], processing_chain=[step])[1]["name"] == callback
     assert analysis_queue(rows, [selected], graph, processing_chain=[{**step, "status": "not_observed"}]) == analysis_queue(rows, [selected], graph)
+
+
+def test_source_context_uses_matching_compiled_ranges_and_keeps_trace_claims_separate():
+    method = {"name": "p.Parser.decode([B)V", "file": "Parser.java", "line": 12, "covered": True}
+    indexed = {"file": "project/Parser.java", "line": 12, "end_line": 97}
+    def step(name, status="covered"):
+        return {"requirement": {"method": name, "description": name, "citations": ["project/Parser.java:12"]},
+                "status": status, "evidence": {"kind": "input_probe", "input_sha256": "a" * 64}}
+    chain = [step("p.Api.read([B)V"), step("p.Unobserved.run()V", "not_observed"),
+             step(method["name"]), step("p.Dispatch.accept()V"), step("p.End.finish()V")]
+    value = source_context(method, "project", indexed, chain)
+    assert (value["start_line"], value["end_line"]) == (12, 97)
+    assert value["source_range_evidence"] == "compiled_line_table"
+    assert [row["method"] for row in value["processing_context"]["steps"]] == [
+        "p.Api.read([B)V", method["name"], "p.Dispatch.accept()V"]
+    assert value["processing_context"]["ordering"] == "source_selected_requirements_not_an_execution_trace"
+    for invalid in ({**indexed, "file": "other/Parser.java"}, {**indexed, "end_line": 2},
+                    {**indexed, "line": True}):
+        assert source_context(method, "project", invalid) == {"start_line": 12, "end_line": 12}
+
+
+def test_actual_netty_finder_context_contains_decoder_range_and_adjacent_components(tmp_path):
+    location = os.environ.get("FBV3_TEST_JVM_PROCESSING_PRIORITY_RUN")
+    if not location:
+        pytest.skip("set an actual accepted Netty processing-chain run")
+    root = Path(location).resolve()
+    graph = json.loads((root / "results/jvm-call-graph.json").read_text())
+    chain = json.loads((root / "lg/jvm/processing-chain.json").read_text())
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    assert graph["runtime_sha256"] == chain["runtime_sha256"] == hashlib.sha256(
+        json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    build = json.loads((root / "lg/jvm/campaign.json").read_text())["build"]
+    measured = json.loads((root / "shared/fuzz/jvm" / str(build) / "coverage-before.json").read_text())
+    name = "io.netty.handler.codec.http.HttpObjectDecoder.decode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V"
+    method = next(row for row in measured["methods"] if row["name"] == name)
+    context = source_context(method, "netty", graph["methods"][name], chain["checks"])
+    assert context["end_line"] > context["start_line"] + 100
+    lines = (root / "source" / method["file"]).read_text().splitlines()
+    assert "ByteBuf" in "\n".join(lines[context["start_line"] - 3:context["start_line"]])
+    neighbors = context["processing_context"]["steps"]
+    assert "HttpServerRequestDecoder.decode" in neighbors[0]["method"]
+    assert neighbors[1]["method"] == name and "MessageAggregator.decode" in neighbors[2]["method"]
+    (tmp_path / "control.json").write_text(json.dumps({"runtime_sha256": graph["runtime_sha256"],
+        "source": json.loads((root / "results/source.json").read_text()), "method": name,
+        "previous_range": [method["line"], method["line"]], "context": context}, indent=2) + "\n")
 
 
 @pytest.mark.docker

@@ -80,3 +80,25 @@ def analysis_queue(methods, entries=(), graph=None, *, processing_chain=()):
 
 def rank_methods(methods, entries=(), graph=None, *, processing_chain=()):
     return [row["method"] for row in analysis_queue(methods, entries, graph, processing_chain=processing_chain)]
+
+
+def source_context(method, project, indexed=None, processing_chain=()):
+    """Attach genuine source spans and nearby source-selected processing steps."""
+    result = {"start_line": method["line"], "end_line": method["line"]}
+    indexed = indexed or {}
+    start, end = indexed.get("line"), indexed.get("end_line")
+    if (indexed.get("file") == project + "/" + method["file"]
+            and type(start) is int and type(end) is int and 0 < start <= end):
+        result.update(start_line=start, end_line=end,
+                      source_range_evidence="compiled_line_table")
+    required = [check for check in processing_chain if check.get("status") == "covered"]
+    for position, check in enumerate(required):
+        if check["requirement"]["method"] == method["name"]:
+            result["processing_context"] = {
+                "ordering": "source_selected_requirements_not_an_execution_trace",
+                "full_chain": "/ws/state/jvm-processing-chain.json",
+                "steps": [{"position": offset + 1, **item["requirement"], "evidence": item["evidence"]}
+                          for offset, item in enumerate(required)
+                          if max(0, position - 1) <= offset <= position + 1]}
+            break
+    return result
