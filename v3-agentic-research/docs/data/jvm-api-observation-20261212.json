@@ -1,0 +1,140 @@
+{
+  "format": "fbv3-jvm-api-observation-control-v1",
+  "date": "2026-12-12",
+  "evaluation": "Ordinary public-API programs executed using unchanged retained target runtimes. Known Netty defect/fix input is confined to this control and was not supplied to blind model runs.",
+  "motivation": {
+    "run": "runs/jvm-netty-http-contract-rebuild-be4bf14",
+    "result_sha256": "a1fc06203df40fe5cb02871790970fcf71cab835b5d5161974cbcd1034c82b6f",
+    "review": "runs/jvm-netty-http-contract-rebuild-be4bf14/shared/sessions/reviewer-a7d67884212e/out/jvm-review.json",
+    "review_sha256": "53579d2c1688da2a818d324671a08c99eacb59fd56b5e4cdba12dff7d1a2256a",
+    "status": "incomplete",
+    "end_reason": "_SessionFailure: integrator session error: local model repeatedly exceeded max_output_tokens; increase agents.local.max_output_tokens",
+    "elapsed_minutes": 12.99
+  },
+  "validation": "2 passed, 2 deselected in 8.35s",
+  "controls": [
+    {
+      "path": "runs/jvm-controls/netty-api-observation-v1/test_real_netty_api_observatio0/control.json",
+      "sha256": "d79be8bef99802dd35d5ca5a60396891dd2c34257afa5eb229b3e04655e571df",
+      "control": {
+        "scope": "Known genuine defect/fix acceptance; not blind discovery",
+        "input_sha256": "90384e38036fe9497df55a8a6caf8e75c97d85aecaae6c1ac9aa15ec8356a427",
+        "controls": [
+          {
+            "version": "4.2.21",
+            "source": {
+              "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+              "source_dirty": false,
+              "source_repository": "netty/netty",
+              "source_repository_url": "https://github.com/netty/netty.git",
+              "source_dependencies": [],
+              "missing_submodules": [],
+              "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+              "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+              "source_portable_content_format": "fbv3-source-bytes-v1",
+              "requested_revision": "",
+              "recorded_from": "initial_source_snapshot"
+            },
+            "observation": {
+              "ok": true,
+              "error": "",
+              "witness": "/ws/fuzz/jvm/1/api-observations/c050c63b604c464cbacf183ab890491f/witness.json",
+              "witness_sha256": "faf1bba33c9d8f8f897615aa16141ca3dabd9f0d362f29146124dac995053eb4",
+              "runtime_sha256": "50139861c8209069f8fe5be80d1925b9fa44c48830ed01607159bdcd4d05de4e",
+              "input_sha256": "90384e38036fe9497df55a8a6caf8e75c97d85aecaae6c1ac9aa15ec8356a427",
+              "compile_exit_code": 0,
+              "exit_code": 0,
+              "stdout": "/__fbv3_inner__\n",
+              "stderr": "",
+              "stdout_bytes": 16,
+              "stderr_bytes": 0,
+              "note": "Ordinary Java program output; review the retained helper source. This does not establish harness reachability, coverage, or a confirmed security finding."
+            }
+          },
+          {
+            "version": "4.2.22",
+            "source": {
+              "source_commit": "047be555991da782e37ede6bfcbad5d61ceec294",
+              "source_dirty": false,
+              "source_repository": "netty/netty",
+              "source_repository_url": "https://github.com/netty/netty.git",
+              "source_dependencies": [],
+              "missing_submodules": [],
+              "source_content_sha256": "0f92600311c799f41d202760d939258d00e9ee89a359a7c86b46ddcaf963e21b",
+              "source_portable_content_sha256": "80cd0bc6b2fb1351aedf0bb4569c430a6fa50a093ea51a8d1c906c8e07c4b2c2",
+              "source_portable_content_format": "fbv3-source-bytes-v1",
+              "requested_revision": "",
+              "recorded_from": "initial_source_snapshot"
+            },
+            "observation": {
+              "ok": true,
+              "error": "",
+              "witness": "/ws/fuzz/jvm/1/api-observations/affd4f6c1517408d8af2d407f54d0969/witness.json",
+              "witness_sha256": "06da506c65cf3773dbe295b3974834ab70151532de6c85ece2dd911c0864b7e6",
+              "runtime_sha256": "3b05bca2ca898ccc0b2313fb78b1e673771ce921bb0b718ae4af0d06a6632003",
+              "input_sha256": "90384e38036fe9497df55a8a6caf8e75c97d85aecaae6c1ac9aa15ec8356a427",
+              "compile_exit_code": 0,
+              "exit_code": 0,
+              "stdout": "",
+              "stderr": "",
+              "stdout_bytes": 0,
+              "stderr_bytes": 0,
+              "note": "Ordinary Java program output; review the retained helper source. This does not establish harness reachability, coverage, or a confirmed security finding."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "path": "runs/jvm-controls/netty-api-observation-v1/test_real_netty_public_api_obs0/control.json",
+      "sha256": "1df12f57e2724780393448da5d12148afa1ecf16ccd2610c360734ba1e065aef",
+      "control": {
+        "source": {
+          "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+          "source_dirty": false,
+          "source_repository": "netty/netty",
+          "source_repository_url": "https://github.com/netty/netty.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+          "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+        "observation": {
+          "ok": true,
+          "error": "",
+          "witness": "/ws/fuzz/jvm/1/api-observations/88907d7b7c6b44d2921900bb72df7635/witness.json",
+          "witness_sha256": "c59aff9baf210d40728375b5a9cd98433d38a327701236b3a168089aec133df9",
+          "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+          "input_sha256": "20dedf1ab4bbad73b9bdbe2b9a2523b2e3dd0885909f82b9d45357b78650de8e",
+          "compile_exit_code": 0,
+          "exit_code": 0,
+          "stdout": "GET /fbv3-observation\n",
+          "stderr": "",
+          "stdout_bytes": 22,
+          "stderr_bytes": 0,
+          "note": "Ordinary Java program output; review the retained helper source. This does not establish harness reachability, coverage, or a confirmed security finding."
+        },
+        "witness_sha256": "c59aff9baf210d40728375b5a9cd98433d38a327701236b3a168089aec133df9",
+        "compile_failure": {
+          "ok": false,
+          "error": "Java observation compilation failed: /observer/source/Observation.java:16: error: cannot find symbol\n     System.out.println(request.method().name() + \" \" + request.noSuchPublicMethod());\n                                                               ^\n  symbol:   method noSuchPublicMethod()\n  location: variable request of type HttpRequest\n1 error\n",
+          "witness": "/ws/fuzz/jvm/1/api-observations/f64587dd7b3d41fe8e233663c16a7a2c/witness.json",
+          "witness_sha256": "0a581272cdf570c6e8594192c5fb2e2d0995f79d578bd8870e9fd7446a78e9f5",
+          "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+          "input_sha256": "20dedf1ab4bbad73b9bdbe2b9a2523b2e3dd0885909f82b9d45357b78650de8e",
+          "compile_exit_code": 1,
+          "exit_code": null,
+          "stdout": "",
+          "stderr": "",
+          "stdout_bytes": 0,
+          "stderr_bytes": 0,
+          "note": "Ordinary Java program output; review the retained helper source. This does not establish harness reachability, coverage, or a confirmed security finding."
+        }
+      }
+    }
+  ]
+}

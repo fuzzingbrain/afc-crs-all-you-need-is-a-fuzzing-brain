@@ -88,6 +88,16 @@ JDKs, named modules, and the previous blind run's actual argument-type failure.
 The [class-hierarchy control](data/jvm-class-hierarchy-20261212.json) explains
 why the blind SnakeYAML run's mapping-shaped canary did not instantiate a List,
 then verifies the correctly typed input against the unchanged runtime.
+`jvm_observe(java_source, input_path)` compiles an ordinary Java helper against
+the retained target dependencies and runs it with the pinned target JDK. Declare
+`package fbv3.observe; public class Observation` with a `main(String[] args)`;
+the first argument is the read-only input file. Print genuine API results for
+inspection. The helper source, compiled classes, input, logs and runtime identity
+are retained and checked before export. This does not establish fuzz-harness
+reachability or a confirmed finding. The
+[Netty observation control](data/jvm-api-observation-20261212.json) checks an
+ordinary request, an actual compiler rejection, and different public output
+from unchanged defective and fixed upstream releases.
 `jvm_probe` also returns the security hooks loaded by that exact Jazzer execution,
 bound to the runtime and log hashes. Analysis and PoC sessions receive the initial
 receipt. A loaded detector or engine honeypot is a lead; ordinary production

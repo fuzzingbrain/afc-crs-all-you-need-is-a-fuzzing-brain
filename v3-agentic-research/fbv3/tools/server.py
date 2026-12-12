@@ -1817,6 +1817,24 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "",
 
 
 @recorded
+def jvm_observe(java_source: str, input_path: str = "", generator_code: str = "") -> dict:
+    """Compile and run an ordinary Java public-API observation in the pinned target JVM.
+
+    Supply a complete source file declaring package fbv3.observe and public class
+    Observation with public static void main(String[] args). args[0] is the
+    read-only input file. Print genuine API results to stdout; use nested helper
+    classes if needed. The actual target dependencies and JDK are available.
+    Source, exact input, classes, compile/run logs and runtime identity are retained.
+    This is diagnostic evidence, not Jazzer coverage or a confirmed finding.
+    """
+    from fbv3.jvm.observation import execute
+    resolved, error = _resolve_input(input_path, generator_code, "jvm-observe")
+    if error:
+        return {"ok": False, "error": error}
+    return execute(CTX, java_source, _to_host(resolved), _tool_timeout(180))
+
+
+@recorded
 def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
     """Read hierarchy, constructors, and erased descriptors from the pinned target JVM.
 
@@ -1886,7 +1904,7 @@ TOOLS = {f.__name__: f for f in (
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
     submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_review, jvm_probe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
+    submit_jvm_build, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

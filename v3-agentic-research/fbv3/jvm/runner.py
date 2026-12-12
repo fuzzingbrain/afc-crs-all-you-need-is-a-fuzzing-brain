@@ -175,6 +175,13 @@ class Campaign:
                                     stopped=stopped if stopped is not None else self.pool.stopped)
 
     def session(self, role, prompt, tools, subject, *, ctx=None, deadline=None, min_runtime=0):
+        if "jvm_probe" in tools:
+            tools = tuple(dict.fromkeys((*tools, "jvm_observe")))
+            prompt += ("\nThe workspace exec container does not contain the frozen target runtime's classpath. "
+                "Use inspect_jvm_class for signatures. Use jvm_observe with a small ordinary Java public-API "
+                "program when inspecting genuine return values, events, or protocol output would resolve a "
+                "semantic question. It runs with the pinned target JDK and dependencies, retaining its source, "
+                "input and actual output. Its result does not establish harness reachability or a confirmed finding.")
         if role in ("finder", "verifier", "poc", "seed", "breaker", "fp_seed"):
             from fbv3.jvm.detectors import guidance
             prompt += "\n" + guidance(self.jvm_ctx.get("jvm", {}).get("detectors", {}))
@@ -784,11 +791,14 @@ class Campaign:
         chain = self.processing_chain_config(campaign, measured)
         initial_chain = self.record_processing_chain(build, campaign, chain, runtime_hash)
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
+        from fbv3.jvm.properties import API_DIR, api_source
+        visible_api = self.ws.path("harness") / API_DIR
+        visible_api.mkdir(parents=True, exist_ok=True)
         if recipe.get("semantic_properties"):
-            from fbv3.jvm.properties import API_DIR
-            visible_api = self.ws.path("harness") / API_DIR
-            visible_api.mkdir(parents=True, exist_ok=True)
             shutil.copy2(build / "out" / API_DIR / "PropertyChecks.java", visible_api / "PropertyChecks.java")
+        else:
+            from fbv3.files import atomic_text
+            atomic_text(visible_api / "PropertyChecks.java", api_source(recipe))
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
@@ -802,7 +812,10 @@ class Campaign:
                 if (build / "exception-contracts.json").is_file() else {"status": "legacy runtime; inspect all catch clauses"},
             "semantic_properties": json.loads((build / "property-contracts.json").read_text())
                 if (build / "property-contracts.json").is_file() else {"properties": []},
-            **({"property_api_source": "/ws/harness/fbv3-property-api/PropertyChecks.java"} if recipe.get("semantic_properties") else {}),
+            "property_api_source": "/ws/harness/fbv3-property-api/PropertyChecks.java",
+            "available_property_checks": {"kinds": ["forbidden_bytes"],
+                "input": "genuine public-API String or byte[] output",
+                "predicate": "contains the declared fixed 1..256-byte sequence, optionally ASCII-case-insensitive"},
             "coverage": measured, "build_log": (build / "build.log").read_text(errors="replace")[-20000:]
                 if (build / "build.log").is_file() else "Reusing the verified identical runtime."})
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
@@ -838,7 +851,10 @@ class Campaign:
                 "any relevant semantic gap when the harness only releases normal outputs or checks for exceptions. "
                 "An empty semantic_properties list does not establish that the requested processing composition "
                 "has no security-relevant output contract. Inspect the public documentation of its actual downstream "
-                "components. If such a contract can fail without an exception and the available PropertyChecks API "
+                "components and the exact property_api_source. available_property_checks lists the supported predicates; "
+                "it currently cannot assert arbitrary booleans, numeric limits, or allowed status sets. Never turn "
+                "a helper-computed predicate into fabricated output bytes to imitate a supported check. "
+                "If such a contract can fail without an exception and the available PropertyChecks API "
                 "can express a non-vacuous check on genuine output, reject a harness that discards that observation. "
                 "Cite the public contract and describe the concrete check needed for repair. Do not require invented, "
                 "unrepresentable, or unrelated properties; explain the evidence when no applicable contract is found. "

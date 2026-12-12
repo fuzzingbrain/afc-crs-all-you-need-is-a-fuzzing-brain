@@ -84,6 +84,10 @@ def publish_campaign(root: Path, campaign: Path):
         for path in campaign.glob(pattern):
             if path.is_file() and not path.is_symlink():
                 _copy(path, root / "results/jvm" / path.name)
+    runtime = _read(root / "lg/jvm/jvm-runtime.json", {})
+    if runtime:
+        from fbv3.jvm.observation import publish
+        publish(campaign, root / "results/jvm/api-observations", runtime)
     return retain_inputs(root, campaign)
 
 
