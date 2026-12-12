@@ -7,6 +7,7 @@ import hashlib
 import shutil
 import signal
 import time
+from bisect import bisect_right
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -37,14 +38,64 @@ class _SessionFailure(RuntimeError):
         super().__init__(f"{result.role} session {result.status}: {detail or result.error}")
 
 
+def _selected_method(name, entries):
+    return name in entries or name.partition("(")[0] in entries
+
+
 def rank_methods(methods, entries=()):
     """Spend analysis time on the selected API and demonstrated runtime reachability."""
     symbol = lambda name: name.partition("(")[0]
     owner = lambda name: symbol(name).rsplit(".", 1)[0]
-    selected = {symbol(name) for name in entries}
+    selected = set(entries)
     reached = {owner(item["name"]) for item in methods if item["covered"]}
-    return sorted(methods, key=lambda item: (symbol(item["name"]) not in selected,
+    return sorted(methods, key=lambda item: (not _selected_method(item["name"], selected),
         owner(item["name"]) not in reached, not item["covered"], item["file"], item["line"], item["name"]))
+
+
+def rank_frontier(measured, project, entries=(), graph=None):
+    """Honor selected overloads before the remaining measured source frontier."""
+    selected = set(entries)
+    methods = (graph or {}).get("methods", {})
+    roots = {name for name in methods if _selected_method(name, selected)}
+    adjacent = set()
+    for edge in (graph or {}).get("edges", []):
+        if edge.get("source") not in ("bytecode", "lambda_handle"):
+            continue
+        if edge["caller"] in roots:
+            adjacent.add(edge["callee"])
+        if edge["callee"] in roots:
+            adjacent.add(edge["caller"])
+    def indexed_ranges(names):
+        files = {}
+        for name in names:
+            method = methods[name]
+            files.setdefault(method["file"], []).append((method["line"], method["end_line"]))
+        indexed = {}
+        for file, intervals in files.items():
+            merged = []
+            for start, end in sorted(intervals):
+                if merged and start <= merged[-1][1] + 1:
+                    merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+                else:
+                    merged.append((start, end))
+            indexed[file] = ([start for start, _ in merged], [end for _, end in merged])
+        return indexed
+    ranges, related = indexed_ranges(roots), indexed_ranges(adjacent - roots)
+    selected_files = {project + "/" + method["file"] for method in measured["methods"]
+                      if _selected_method(method["name"], selected)} | ranges.keys()
+    reached_files = {project + "/" + method["file"] for method in measured["methods"] if method["covered"]}
+    frontier = [{"file": project + "/" + file, **line}
+                for file, lines in measured.get("lines", {}).items() for line in lines
+                if line["instructions_missed"] or line["branches_missed"]]
+    def priority(row):
+        for rank, index in enumerate((ranges, related)):
+            starts, ends = index.get(row["file"], ((), ()))
+            position = bisect_right(starts, row["line"]) - 1
+            if position >= 0 and row["line"] <= ends[position]:
+                return rank
+        return 2 if row["file"] in selected_files else 3
+    return sorted(frontier, key=lambda line: (priority(line), line["file"] not in reached_files,
+        not line["instructions_covered"], not line["branches_missed"], line["file"], line["line"]))
 
 
 def check(task: Task, *, deadline=None) -> str:
@@ -556,7 +607,7 @@ class Campaign:
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
             guidance_tools = ("read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
-        methods = rank_methods(before["methods"], (t.function for t in self.task.targets))
+        methods = rank_methods(before["methods"], (name for t in self.task.targets for name in (t.function, *t.entries)))
         limit = self.task.directed.max_functions or len(methods)
         pending = self.continue_analysis(runtime_hash)
         completed = {x["function"]["name"] for x in self.exploration["assessments"]}
@@ -683,12 +734,12 @@ class Campaign:
         """A bounded context session and independent mutations while Jazzer runs."""
         if time.monotonic() >= deadline - 15:
             return
-        frontier = [{"file": self.task.project + "/" + file, **line}
-                    for file, lines in measured.get("lines", {}).items() for line in lines
-                    if line["instructions_missed"] or line["branches_missed"]]
-        reached_files = {self.task.project + "/" + method["file"] for method in measured["methods"] if method["covered"]}
-        frontier.sort(key=lambda line: (line["file"] not in reached_files,
-            not line["instructions_covered"], not line["branches_missed"], line["file"], line["line"]))
+        from fbv3.jvm.call_trace import load_graph
+        graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx.get("jvm", {}).get("call_graph") else None
+        frontier = rank_frontier(measured, self.task.project,
+            (name for target in self.task.targets for name in (target.function, *target.entries)), graph)
+        requested = [{"function": target.function, "entries": list(target.entries), "description": target.description}
+                     for target in self.task.targets]
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
             "Start with guidance_status and finish or repair useful saved contexts and scripts. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
@@ -709,7 +760,8 @@ class Campaign:
             "The recursive queue independently measures that edge in parent and child inputs. "
             "Source predicate polarity and path ordering remain unproven. "
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
-            ". Frontier: " + json.dumps(frontier[:100]) + "\nHarness:\n" + recipe["harness_code"],
+            ". Requested targets: " + json.dumps(requested) + ". Frontier: " + json.dumps(frontier[:100]) +
+            "\nHarness:\n" + recipe["harness_code"],
             ("exec", "jvm_probe", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
 

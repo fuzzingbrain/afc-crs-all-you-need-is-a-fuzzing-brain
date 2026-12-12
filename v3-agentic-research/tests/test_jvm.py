@@ -345,6 +345,32 @@ def test_jvm_analysis_prioritizes_selected_and_reached_methods():
         "p.Parser.helper()V", "p.Other.unreached()V"]
 
 
+def test_jvm_priority_honors_exact_overloads_and_compiled_source_ranges():
+    from fbv3.jvm.runner import rank_frontier, rank_methods
+    methods = [{"name": name, "file": file, "line": line, "covered": True}
+        for name, file, line in (("p.A.read()V", "A.java", 1), ("p.Z.read(I)V", "Z.java", 10),
+                                 ("p.Z.read([B)V", "Z.java", 40))]
+    target = "p.Z.read([B)V"
+    assert rank_methods(methods, [target])[0]["name"] == target
+    def line(number):
+        return {"line": number, "instructions_missed": 1, "instructions_covered": 1,
+                "branches_missed": 1, "branches_covered": 0}
+    measured = {"methods": methods, "lines": {"A.java": [line(1)], "Z.java": [line(10), line(41)]}}
+    graph = {"methods": {target: {"name": target, "file": "project/Z.java", "line": 40, "end_line": 45},
+        "p.Z.read(I)V": {"name": "p.Z.read(I)V", "file": "project/Z.java", "line": 10, "end_line": 20}}}
+    assert [(row["file"], row["line"]) for row in rank_frontier(measured, "project", [target], graph)] == [
+        ("project/Z.java", 41), ("project/Z.java", 10), ("project/A.java", 1)]
+    assert [row["line"] for row in rank_frontier(measured, "project", ["p.Z.read"], graph)] == [10, 41, 1]
+    assert rank_frontier(measured, "project", [target])[0]["file"] == "project/Z.java"
+    # A compiled callee's blocker is more useful than another method that
+    # merely shares the selected source file.
+    helper = "p.Helper.decode(I)I"
+    graph["methods"][helper] = {"name": helper, "file": "project/Helper.java", "line": 20, "end_line": 25}
+    graph["edges"] = [{"caller": target, "callee": helper, "source": "bytecode"}]
+    measured["lines"]["Helper.java"] = [line(22)]
+    assert [row["line"] for row in rank_frontier(measured, "project", [target], graph)] == [41, 22, 10, 1]
+
+
 def test_jvm_mutation_selection_uses_new_reachable_parents_and_repairs():
     from fbv3.jvm.worker import mutation_pair
     class Ledger:
