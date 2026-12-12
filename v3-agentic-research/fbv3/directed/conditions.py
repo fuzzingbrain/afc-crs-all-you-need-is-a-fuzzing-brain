@@ -321,6 +321,16 @@ def verify(db, identity, contexts, seeds, mutators):
     return observations
 
 
+def _root_observation(ledger, root, child, *, jvm):
+    if jvm:
+        from fbv3.jvm.guidance import condition_observation
+        return condition_observation(ledger, root, child)
+    before = ledger.branch_observation(root["seed_sha256"], root["location"], root["branch_goal"])["count"]
+    after = ledger.branch_observation(child, root["location"], root["branch_goal"])["count"]
+    return {"kind": "llvm_branch", "goal": root["branch_goal"], "parent_count": before,
+            "child_count": after, "transition": before == 0 and after > 0}
+
+
 def reconcile(ledger, *, jvm=False, limit=128):
     """Recheck completed child mutations against the original measured root goal."""
     queue = ConditionQueue(ledger.path, ledger.identity).initialize()
@@ -346,22 +356,31 @@ def reconcile(ledger, *, jvm=False, limit=128):
             child = result.get("output_sha256" if jvm else "child_sha256", "")
             if not child or (task_id, child) in observed or result.get("error") or jvm and result.get("status") != "measured":
                 continue
-            if jvm:
-                from fbv3.jvm.guidance import condition_observation
-                observation = condition_observation(ledger, root, child)
-            else:
-                if ledger.seed(child) is None:
-                    continue
-                before = ledger.branch_observation(root["seed_sha256"], root["location"], root["branch_goal"])["count"]
-                after = ledger.branch_observation(child, root["location"], root["branch_goal"])["count"]
-                observation = {"kind": "llvm_branch", "goal": root["branch_goal"], "parent_count": before,
-                               "child_count": after, "transition": before == 0 and after > 0}
+            if not jvm and ledger.seed(child) is None:
+                continue
+            observation = _root_observation(ledger, root, child, jvm=jvm)
             queue.observe(task_id, child, {"parent_seed_sha256": root["seed_sha256"], **observation})
             observed.add((task_id, child))
             added += 1
             if added >= limit:
                 return added
     return added
+
+
+def observe_measured_seed(ledger, task_id, child, *, jvm=False):
+    """Attach an already measured explicit input to an assigned branch goal."""
+    queue = ConditionQueue(ledger.path, ledger.identity).initialize()
+    task = queue.get(task_id)
+    root = ledger.get("contexts", task["root_context_id"]) if jvm else ledger.context(task["root_context_id"])
+    if "branch_goal" not in root or child == root["seed_sha256"]:
+        return None
+    with queue.connect() as db:
+        previous = db.execute("SELECT body,sha256 FROM condition_observations WHERE task=? AND seed=?",
+                              (task_id, child)).fetchone()
+    if previous:
+        return checked(previous[0], previous[1])
+    observation = _root_observation(ledger, root, child, jvm=jvm)
+    return queue.observe(task_id, child, {"parent_seed_sha256": root["seed_sha256"], **observation})
 
 
 def task_prompt(queue, task, context):
@@ -374,7 +393,10 @@ def task_prompt(queue, task, context):
     body = {key: value for key, value in task.items() if key != "lease_token"}
     common = ("Work on this one persistent condition task against the unchanged target. Read its complete "
               "indexed function, original context and measured input. Source-call edges are candidates; "
-              "use execution/coverage tools to check assumptions. Do not claim that a line hit proves a condition.\n" +
+              "use execution/coverage tools to check assumptions. An explicit-input read_seed_cov may report "
+              "condition_observation for the original exact branch goal. If its transition is true, the queue "
+              "already retains that success; finish the assigned submission without repeating the same probe. "
+              "Do not claim that a line hit proves a condition.\n" +
               canonical({"task": body, "root_context": context, "ancestors": list(reversed(ancestry))}))
     if task["kind"] == "analyze":
         return common + ("\nUse query_call_graph(depth=1) for the current function. Classify at most eight source-cited "

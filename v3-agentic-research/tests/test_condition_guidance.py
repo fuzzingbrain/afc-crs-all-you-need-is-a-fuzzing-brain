@@ -177,3 +177,31 @@ def test_recursive_callee_work_rechecks_original_branch_and_survives_restore(tmp
         db.execute("UPDATE condition_observations SET body=?,sha256=?", (canonical(value), identifier(value)))
     with pytest.raises(ValueError, match="branch"):
         store.publish(tmp_path / "tampered")
+
+
+def test_explicit_coverage_measurement_finishes_the_root_goal_before_child_dispatch(tmp_path, monkeypatch):
+    from fbv3.tools import server
+    store, helper, context, parent, child = setup(tmp_path)
+    root = api.queue_condition(helper, context, "parse", "a.c")["condition_task_id"]
+    queue = ConditionQueue(store.path, store.identity)
+    task = assign(helper, queue)
+    session = tmp_path / "sessions/condition"
+    session.mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {**helper.CTX, "ws_root": str(tmp_path), "session_dir": str(session)})
+    input_path = "/ws/" + str(store.input_path(child).relative_to(tmp_path))
+    server.CTX['condition_lease_token'] = 'stale-owner'
+    assert 'condition_observation' not in server.read_seed_cov('a.c:5', input_path)
+    server.CTX['condition_lease_token'] = task['lease_token']
+    result = server.read_seed_cov('a.c:5', input_path)
+    assert result['ok'] and result['condition_observation']['transition'] is True
+    assert server.read_seed_cov('a.c:5', input_path)['condition_observation'] == result['condition_observation']
+    assert queue.get(root)['state'] == 'running'
+    accepted = server.submit_condition_analysis(root, [{"kind": "callee", "description": "the helper's result controls the branch",
+        "condition": "return 4", "target": "a.c:2", "callee": "helper", "callee_file": "a.c",
+        "callsite": "a.c:5", "citations": ["a.c:1-6"]}])
+    assert accepted['ok'] and queue.get(root)['state'] == 'complete'
+    assert queue.get(accepted['children'][0])['state'] == 'satisfied' and not queue.pending()
+    assert 'condition_observation' not in server.read_seed_cov('a.c:5', input_path)
+    restored = ContextStore(tmp_path / 'continued', store.identity)
+    assert restored.restore_from(tmp_path)
+    assert ConditionQueue(restored.path, restored.identity).get(accepted['children'][0])['state'] == 'satisfied'

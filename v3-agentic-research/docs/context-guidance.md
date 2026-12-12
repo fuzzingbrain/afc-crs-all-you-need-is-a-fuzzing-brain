@@ -171,6 +171,9 @@ changes from untaken to taken, undispatched work for that root is marked
 mutators, and observations remain intact. Restoring or exporting that state
 requires the original checked branch evidence. A source-line hit does not
 retire tasks, and reaching the branch does not prove a vulnerability.
+An assigned session's explicit-input `read_seed_cov` also checks the original
+branch and returns `condition_observation`; a successful measurement need not
+wait for a later mutator execution to retire undispatched work.
 These mechanisms do not
 establish the CtxFuzz paper's reported effectiveness for FBv3. Acceptance
 requires a real blocked caller/callee case,

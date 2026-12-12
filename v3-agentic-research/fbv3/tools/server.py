@@ -752,7 +752,13 @@ def read_seed_cov(target: ContextLocation = "", input_path: str = "", max_seeds:
         from fbv3.jvm import guidance as context_guidance
     else:
         from fbv3.tools import context_guidance
-    return context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds, include_features, call_path)
+    result = context_guidance.read_seed_cov(sys.modules[__name__], target, input_path, max_seeds, include_features, call_path)
+    if input_path and CTX.get("condition_task_id") and result.get("seeds"):
+        from fbv3.tools.condition_guidance import observe_assigned_seed
+        observation = observe_assigned_seed(sys.modules[__name__], result["seeds"][0]["sha256"])
+        if observation is not None:
+            result["condition_observation"] = observation
+    return result
 
 
 @recorded

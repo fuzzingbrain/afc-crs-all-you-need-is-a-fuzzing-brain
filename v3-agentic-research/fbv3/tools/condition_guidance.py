@@ -76,6 +76,22 @@ def active(server, task_id, expected_kind):
     return queue, task, server.CTX["condition_lease_token"]
 
 
+def observe_assigned_seed(server, seed_sha256):
+    """Reuse a checked explicit-input measurement for this session's root goal."""
+    task_id = server.CTX.get("condition_task_id")
+    if not task_id:
+        return None
+    ledger, _, _, _ = adapter(server)
+    queue = ConditionQueue(ledger.path, ledger.identity)
+    task = queue.get(task_id)
+    with queue.connect() as db:
+        owner = db.execute("SELECT owner FROM condition_tasks WHERE id=?", (task_id,)).fetchone()
+    if task["state"] != "running" or not owner or owner[0] != server.CTX.get("condition_lease_token"):
+        return None
+    from fbv3.directed.conditions import observe_measured_seed
+    return observe_measured_seed(ledger, task_id, seed_sha256, jvm=_jvm(server))
+
+
 def _location(server, api, target):
     return api.location(server.CTX, target) if api is not native else api.location(server, target)
 
