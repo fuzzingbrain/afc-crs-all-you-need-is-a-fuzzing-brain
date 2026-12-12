@@ -78,3 +78,42 @@ public final class Reference {
         "source": metadata, "runtime_files": runtime["files"], "coverage": coverage["jazzer"]["counters"],
         "edges": len(decoded["jazzer"]), "covered_edges": sum(row["covered"] for row in decoded["jazzer"]),
         "ordinary_jacoco_coverage_identical": True, "ordinary_jacoco_edges_identical": True})
+
+
+def test_real_netty_retained_engine_exposes_checked_precise_edges(tmp_path):
+    location = os.environ.get("FBV3_TEST_JVM_PRECISE_NETTY_RUN")
+    if not location:
+        pytest.skip("set the retained unchanged Netty run using the current engine")
+    from fbv3.jvm import branch_tool
+    from fbv3.jvm.probe import execute
+    from fbv3.jvm.recovery import accepted_campaign
+    previous = Path(location).resolve()
+    metadata = json.loads((previous / "results/source.json").read_text())
+    assert metadata["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not metadata["source_dirty"]
+    _, runtime, identity = accepted_campaign(previous)
+    # Keep the analysis-tool cache private while reading the original source.
+    source = tmp_path / "source"
+    source.symlink_to(previous / "source", target_is_directory=True)
+    workspace = tmp_path / "shared"
+    campaign = workspace / "fuzz/jvm/1"
+    campaign.mkdir(parents=True)
+    ordinary = tmp_path / "ordinary-http"
+    ordinary.write_bytes(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    cfg = {"recipe": runtime["recipe"], "image": runtime["image"], "runtime_sha256": identity,
+        "runtime_files": runtime["files"], "build_out": str(previous / "lg/jvm/out/address"),
+        "campaign": str(campaign), "source": str(source), "memory_mb": 2048, "cpus": 1,
+        "context_guidance": True}
+    value = execute({"ws_root": str(workspace), "jvm": cfg}, ordinary, 180)
+    assert value["exit_code"] == 0 and value["fault"] is None
+    edges = value["coverage"]["bytecode_branches"]
+    assert edges["covered_ids"] and branch_tool.validated_engine(edges["tool"]["engine_files"])
+    assert "branch_analysis_error" not in value
+    witness = workspace / value["witness"].removeprefix("/ws/")
+    coverage = json.loads((witness.parent / "coverage.json").read_text())
+    checked, inventory = branch_details.retained(witness.parent, coverage["methods"], source_root=source)
+    assert checked == edges and len(inventory) >= len(edges["covered_ids"])
+    save(tmp_path / "comparison.json", {"source": metadata, "runtime_sha256": identity,
+        "input_sha256": value["input_sha256"], "exit_code": value["exit_code"],
+        "coverage": value["coverage"]["counters"], "edges": len(inventory),
+        "covered_edges": len(edges["covered_ids"]), "tool": edges["tool"],
+        "inventory_sha256": edges["inventory_sha256"], "witness": value["witness"]})

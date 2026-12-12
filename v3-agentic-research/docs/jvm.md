@@ -197,6 +197,11 @@ The [UTF-8 acceptance](data/jvm-utf8-toolchains-20261212.json) repeats the five-
 defect/fix matrix plus real Ant, Closure and LZ4 JNI builds.
 The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the
 same real corpus with ordinary Java and JaCoCo; all four coverage counters agree.
+The [current-engine edge control](data/jvm-current-engine-edges-20261212.json)
+also checks the shipped legacy-hook engines on JDK 25 and 27 against ordinary
+JaCoCo, including all 54,142 Lucene bytecode edges. Their exact tool hashes now
+enable precise branch guidance. An ordinary request through the retained Netty
+runtime independently yields 1,311 covered edges from a 30,694-edge inventory.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
 Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or

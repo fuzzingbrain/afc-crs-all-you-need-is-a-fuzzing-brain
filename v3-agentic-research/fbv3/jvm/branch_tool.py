@@ -29,6 +29,12 @@ VALIDATED_ENGINES = (VALIDATED_FILES, {
 }, {
     **VALIDATED_FILES,
     "/opt/jazzer/jazzer_standalone.jar": "8ceda9ec54140fd4946653ac557510e82dd891b3118abe7e79413141b65305b7",
+}, {
+    **VALIDATED_FILES,
+    "/opt/jazzer/jazzer_standalone.jar": "f916ee379245ca183c4388b4a3fbf3650f5c62a985cc4b7b07454795f0088cda",
+}, {
+    **VALIDATED_FILES,
+    "/opt/jazzer/jazzer_standalone.jar": "cf72596cd0d0ea550097bfe27b42e55aba554b6268166cbc7e489491afa0ee52",
 })
 
 

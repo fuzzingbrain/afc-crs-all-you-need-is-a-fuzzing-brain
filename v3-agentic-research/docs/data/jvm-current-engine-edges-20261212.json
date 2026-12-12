@@ -1,0 +1,166 @@
+{
+  "format": "fbv3-jvm-current-engine-edges-v1",
+  "date": "2026-12-12",
+  "evaluation": "Independent ordinary-Java JaCoCo validation of the installed coverage2 and coverage3 engines including their Unsafe and legacy-hook corrections. The unchanged Lucene source and accepted project binaries are reused. This is a coverage-integrity control, not vulnerability discovery.",
+  "controls": [
+    {
+      "path": "runs/jvm-controls/legacy-engine-coverage-jdk25-v1/test_real_lucene_engine_and_ed0/comparison.json",
+      "sha256": "5a1592b5f3d65a4a08e9f60f63293f12bdc637ee58038817baf0db318ea13311",
+      "seconds": 26.24,
+      "result": "passed",
+      "control": {
+        "image": "sha256:aebad2390754ba86bcc9b6d141cfd16e70451fdd1435bc709e1049f8db79d826",
+        "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\nf916ee379245ca183c4388b4a3fbf3650f5c62a985cc4b7b07454795f0088cda  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+        "source": {
+          "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+          "source_dirty": false,
+          "source_repository": "apache/lucene",
+          "source_repository_url": "https://github.com/apache/lucene.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+          "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "runtime_files": {
+          "build-deps/jacocoagent.jar": "37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33",
+          "fbv3-jvm": "95f459b15481a4b8676284e1c5567855dbfa1c54fbfbae5eed9356f529d90ff3",
+          "fbv3-jvm.runtime.json": "d1d93ead32c5c125699043a083c385063333b7b5e617138583914275f8e4dea3",
+          "harness/fuzz/LuceneFuzzer.class": "13422cc127b35dc56096cddc5a8f9d650aa37441bdca4b05def79b098fec3756",
+          "project/lucene-core.jar": "8f00dcc0678dc093df625cbdc9be97139ef2d9f243a0265da9d9bebb2496a672"
+        },
+        "coverage": {
+          "METHOD": {
+            "covered": 193,
+            "total": 18865
+          },
+          "LINE": {
+            "covered": 1218,
+            "total": 99050
+          },
+          "BRANCH": {
+            "covered": 473,
+            "total": 47334
+          },
+          "INSTRUCTION": {
+            "covered": 5636,
+            "total": 497234
+          }
+        },
+        "edges": 54142,
+        "covered_edges": 513,
+        "ordinary_jacoco_coverage_identical": true,
+        "ordinary_jacoco_edges_identical": true
+      }
+    },
+    {
+      "path": "runs/jvm-controls/legacy-engine-coverage-jdk27-v1/test_real_lucene_engine_and_ed0/comparison.json",
+      "sha256": "921cf68c5742632af96621f9c009813d642de99858f67876de3586f85ad1c9e3",
+      "seconds": 26.64,
+      "result": "passed",
+      "control": {
+        "image": "sha256:cd13de6d0526a86f69b07e20f60f1ec422d55183f0004192b66140d4cec17abc",
+        "engine_sha256sum": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c  /opt/jazzer/jazzer\ncf72596cd0d0ea550097bfe27b42e55aba554b6268166cbc7e489491afa0ee52  /opt/jazzer/jazzer_standalone.jar\n1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a  /opt/jazzer/jacococli.jar\n",
+        "source": {
+          "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+          "source_dirty": false,
+          "source_repository": "apache/lucene",
+          "source_repository_url": "https://github.com/apache/lucene.git",
+          "source_dependencies": [],
+          "missing_submodules": [],
+          "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+          "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+          "source_portable_content_format": "fbv3-source-bytes-v1",
+          "requested_revision": "",
+          "recorded_from": "initial_source_snapshot"
+        },
+        "runtime_files": {
+          "build-deps/jacocoagent.jar": "37ae2f374ad77e85c59c6e5b46565226c3ac3cb460ac19de0bcb844ac2f43e33",
+          "fbv3-jvm": "95f459b15481a4b8676284e1c5567855dbfa1c54fbfbae5eed9356f529d90ff3",
+          "fbv3-jvm.runtime.json": "d1d93ead32c5c125699043a083c385063333b7b5e617138583914275f8e4dea3",
+          "harness/fuzz/LuceneFuzzer.class": "13422cc127b35dc56096cddc5a8f9d650aa37441bdca4b05def79b098fec3756",
+          "project/lucene-core.jar": "8f00dcc0678dc093df625cbdc9be97139ef2d9f243a0265da9d9bebb2496a672"
+        },
+        "coverage": {
+          "METHOD": {
+            "covered": 193,
+            "total": 18865
+          },
+          "LINE": {
+            "covered": 1218,
+            "total": 99050
+          },
+          "BRANCH": {
+            "covered": 473,
+            "total": 47334
+          },
+          "INSTRUCTION": {
+            "covered": 5636,
+            "total": 497234
+          }
+        },
+        "edges": 54142,
+        "covered_edges": 513,
+        "ordinary_jacoco_coverage_identical": true,
+        "ordinary_jacoco_edges_identical": true
+      }
+    }
+  ],
+  "netty_control": {
+    "path": "runs/jvm-controls/netty-precise-edges-v1/test_real_netty_retained_engin0/comparison.json",
+    "sha256": "f7b1cd09496fe9e06841f1ae49248f4df3fd9efb1ff751dd604a1a571c44cbd8",
+    "seconds": 20.82,
+    "result": "1 passed, 1 deselected",
+    "control": {
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "input_sha256": "c363be307b84f4389cf123e97d68f066600c0964d3ae4d1d9b2b67e2e69238f8",
+      "exit_code": 0,
+      "coverage": {
+        "METHOD": {
+          "covered": 1317,
+          "total": 16165
+        },
+        "LINE": {
+          "covered": 4705,
+          "total": 67202
+        },
+        "BRANCH": {
+          "covered": 1230,
+          "total": 28697
+        },
+        "INSTRUCTION": {
+          "covered": 17939,
+          "total": 298923
+        }
+      },
+      "edges": 30694,
+      "covered_edges": 1311,
+      "tool": {
+        "source_sha256": "279616b3f04b5f4ed6034df854c85d06bcc46733db752a6e28c25e08d5572ebf",
+        "engine_files": {
+          "/opt/jazzer/jazzer": "584a6c2f0104166883c60737c89c25372b117ae0680969b5e55f2a11a59f066c",
+          "/opt/jazzer/jazzer_standalone.jar": "f916ee379245ca183c4388b4a3fbf3650f5c62a985cc4b7b07454795f0088cda",
+          "/opt/jazzer/jacococli.jar": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a"
+        },
+        "classes_sha256": "a7c299847b9e011c7f7788081c0e0fa80c35af73f0833bf549243bf67e1241ff"
+      },
+      "inventory_sha256": "7f6096b905e394cbbdfcc176b8b22da6cd9f0660c9630f0de1a9ae4ee835e83b",
+      "witness": "/ws/fuzz/jvm/1/probes/c363be307b84f438-411376b0/witness.json"
+    }
+  }
+}
