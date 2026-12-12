@@ -93,6 +93,9 @@ Source analysis also names required downstream methods in `jvm_processing_chain`
 `processing-chain.json` binds each one to initial coverage or an intact input probe;
 an unexecuted required handler prevents harness acceptance. Review checks the
 whole requested composition, including its output contracts.
+An inferred descriptor can be corrected only by a unique compiled method in the
+cited source file. Explicit target descriptors and ambiguous overloads stay fixed;
+`processing-chain-resolution.json` records every correction or unresolved match.
 The [Netty processing-chain control](data/jvm-processing-chain-20261212.json)
 rejects the actual incomplete blind-run pipeline and accepts the measured full pipeline.
 The [real receiver control](data/jvm-entry-setup-20261212.json) accepts SnakeYAML's

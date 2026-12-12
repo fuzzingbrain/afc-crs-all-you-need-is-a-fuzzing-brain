@@ -230,6 +230,7 @@ class Campaign:
             "Each candidate must also provide jvm_processing_chain, a list of {method,description,citations} "
             "for every source-project component explicitly required by the task and each indispensable downstream "
             "input-processing step. Use exact declaring-class JVM descriptors and non-test source citations. "
+            "A Java varargs parameter contributes one array parameter to its erased descriptor. "
             "Include real processing callbacks, not only constructors, when a pipeline or framework dispatches the input. "
             "For a direct single-method API with no additional required components, explicitly return []. "
             "Do not replace the normal API configuration with a "
@@ -703,8 +704,10 @@ class Campaign:
         return value
 
     def processing_chain_config(self, campaign, measured):
-        from fbv3.jvm.processing_chain import requirements
-        return {"required_processing_chain": requirements(self.analysis, self.task.targets),
+        from fbv3.jvm.processing_chain import requirements, resolve
+        required, resolution = resolve(requirements(self.analysis, self.task.targets), measured,
+                                       self.task.targets, self.task.project)
+        return {"required_processing_chain": required, "processing_chain_resolution": resolution,
                 "processing_chain_initial": {"path": str(campaign / "coverage-before.xml"),
                                              "runtime_sha256": measured.get("processing_chain_runtime_sha256", ""),
                                              "xml_sha256": measured.get("xml_sha256", "")}}
@@ -720,6 +723,8 @@ class Campaign:
         value = prove({"image": self.image, "campaign": str(campaign),
             "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest(),
             **chain})
+        save(build / "processing-chain-resolution.json", {"format": "fbv3-jvm-processing-chain-resolution-v1",
+             "runtime_sha256": value["runtime_sha256"], "resolutions": chain["processing_chain_resolution"]})
         save(build / "processing-chain.json", value)
         if not value["complete"]:
             raise ConfigError("JVM harness has not executed the required processing chain: " + json.dumps(value))
@@ -730,6 +735,11 @@ class Campaign:
             "source_sha256": source_fingerprint(self.source, deadline=self.deadline),
             "files": bundle_manifest(build / "out")}
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+        chain = self.processing_chain_config(campaign, measured)
+        if chain["required_processing_chain"]:
+            save(build / "processing-chain-resolution.json", {
+                "format": "fbv3-jvm-processing-chain-resolution-v1", "runtime_sha256": runtime_hash,
+                "resolutions": chain["processing_chain_resolution"]})
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         if recipe.get("semantic_properties"):
             from fbv3.jvm.properties import API_DIR
@@ -739,7 +749,8 @@ class Campaign:
         save(visible, {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
             "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
             "source_analysis": self.analysis,
-            "required_processing_chain": self.processing_chain_config(campaign, measured)["required_processing_chain"],
+            "required_processing_chain": chain["required_processing_chain"],
+            "processing_chain_resolution": chain["processing_chain_resolution"],
             "entry_setup": json.loads((build / "entry-setup.json").read_text())
                 if (build / "entry-setup.json").is_file() else {"status": "legacy or supplied runtime"},
             "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
@@ -752,7 +763,7 @@ class Campaign:
         ctx = {"jvm": {"project": self.task.project, "recipe": recipe, "image": self.image,
             "build_out": str(build / "out"), "campaign": str(campaign), "source": str(self.source),
             "runtime_sha256": runtime_hash, "runtime_files": runtime["files"],
-            **self.processing_chain_config(campaign, measured),
+            **chain,
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         if measured.get("detectors"):
             ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
@@ -764,7 +775,9 @@ class Campaign:
             "only resolved source expressions; inspect unknown paths and confirm that the configured receiver processes "
             "the fuzz input. Set entry_setup_preserved=true only when this comparison succeeds. Verify handling "
             "of the complete processing composition in requested_entries: check every explicitly requested "
-            "component, including downstream handlers, and every required_processing_chain method. Use jvm_probe "
+            "component, including downstream handlers, and every required_processing_chain method. "
+            "The processing_chain_resolution receipt records only unambiguous compiled descriptor corrections; "
+            "never substitute a different overload or component for unresolved requirements. Use jvm_probe "
             "with valid source-derived inputs until each required method is observed covered. Set "
             "processing_chain_preserved=true only when that evidence and the source establish the actual input path. "
             "of documented exceptions, and whether failures would represent project defects. Independently inspect "

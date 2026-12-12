@@ -10,7 +10,7 @@ from pathlib import Path
 from fbv3.jvm.evidence import digest, read_input
 
 FORMAT = "fbv3-jvm-processing-chain-v1"
-EVIDENCE_FILES = ("processing-chain-initial.json", "processing-chain.json")
+EVIDENCE_FILES = ("processing-chain-initial.json", "processing-chain-resolution.json", "processing-chain.json")
 
 
 def validate(value, source: Path) -> list[dict]:
@@ -60,6 +60,33 @@ def requirements(analysis: dict, targets) -> list[dict]:
                 seen.add(item["method"])
                 result.append(item)
     return result
+
+
+def resolve(required: list[dict], measured: dict, targets, project: str) -> tuple[list[dict], list[dict]]:
+    """Correct only an unambiguous source-cited compiled descriptor."""
+    inventory = {row["name"]: row for row in measured.get("methods", [])}
+    protected = {target.function.split("(", 1)[0] for target in targets if "(" in target.function}
+    from collections import Counter
+    requested_heads = Counter(item["method"].split("(", 1)[0] for item in required)
+    canonical, resolutions = [], []
+    for item in required:
+        original = item["method"]
+        head = original.split("(", 1)[0]
+        if original in inventory:
+            canonical.append(item)
+            continue
+        candidates = [row for name, row in inventory.items() if name.split("(", 1)[0] == head]
+        cited_files = {citation.rsplit(":", 1)[0].removeprefix("/src/").removeprefix(project + "/")
+                       for citation in item["citations"]}
+        row = candidates[0] if len(candidates) == 1 else None
+        matched = bool(head not in protected and requested_heads[head] == 1 and row and row.get("file") in cited_files)
+        canonical.append({**item, "method": row["name"], "analysis_method": original} if matched else item)
+        resolutions.append({"analysis_method": original, "status": "unique_compiled_declaration" if matched else "unresolved",
+            "resolved_method": row["name"] if matched else "",
+            "compiled_candidates": [{"method": c["name"], "file": c.get("file", ""), "line": c.get("line", 0)}
+                                    for c in candidates[:32]],
+            "candidates_truncated": len(candidates) > 32, "citations": item["citations"]})
+    return canonical, resolutions
 
 
 def _covered(path: Path, expected: str, wanted: set[str]) -> set[str]:

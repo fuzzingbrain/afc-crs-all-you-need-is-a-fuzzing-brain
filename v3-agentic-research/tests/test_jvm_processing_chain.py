@@ -7,7 +7,7 @@ import pytest
 
 from fbv3.config import Target
 from fbv3.jvm.evidence import digest, save
-from fbv3.jvm.processing_chain import prove, requirements, validate
+from fbv3.jvm.processing_chain import prove, requirements, resolve, validate
 
 METHOD = "p.Api.consume([B)V"
 
@@ -43,6 +43,21 @@ def test_new_source_analysis_requires_an_explicit_processing_chain(tmp_path):
     candidate["jvm_processing_chain"] = []
     assert validate_analysis(analysis, tmp_path, 1, language="jvm", require_jvm_processing_chain=True)[
         "candidates"][0]["jvm_processing_chain"] == []
+
+
+def test_only_unique_source_cited_compiled_descriptors_can_be_corrected():
+    wrong = "p.Api.consume(Ljava/lang/Object;[B)V"
+    item = {"method": wrong, "description": "Consume bytes", "citations": ["project/Api.java:4"]}
+    measured = {"methods": [{"name": METHOD, "file": "Api.java", "line": 5, "covered": True}]}
+    canonical, rows = resolve([item], measured, [], "project")
+    assert canonical[0]["method"] == METHOD and canonical[0]["analysis_method"] == wrong
+    assert rows[0]["status"] == "unique_compiled_declaration"
+    for data, targets, chain in ((measured, [Target(function=METHOD)], [item]),
+            ({"methods": [*measured["methods"], {"name": "p.Api.consume(I)V", "file": "Api.java"}]}, [], [item]),
+            ({"methods": [{"name": METHOD, "file": "Other.java"}]}, [], [item]),
+            (measured, [], [item, {**item, "method": METHOD}])):
+        actual, resolutions = resolve(chain, data, targets, "project")
+        assert actual[0]["method"] == wrong and resolutions[0]["status"] == "unresolved"
 
 
 def _xml(covered):
@@ -132,3 +147,33 @@ def test_actual_netty_blind_miss_and_complete_pipeline_have_different_execution_
         assert receipt["complete"] is expected
         controls.append({"run": str(root), "receipt": receipt})
     save(tmp_path / "control.json", controls)
+
+
+@pytest.mark.docker
+def test_actual_netty_varargs_analysis_is_resolved_from_unchanged_bytecode(tmp_path):
+    location = os.environ.get("FBV3_TEST_JVM_CHAIN_BLIND_RUN")
+    analysis_run = os.environ.get("FBV3_TEST_JVM_CHAIN_ANALYSIS_RUN")
+    if not location or not analysis_run:
+        pytest.skip("set the actual Netty runtime and source-analysis run")
+    root = Path(location).resolve()
+    source = json.loads((root / "results/source.json").read_text())
+    assert source["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not source["source_dirty"]
+    recorded = json.loads((Path(analysis_run) / "results/program/analysis.json").read_text())
+    assert recorded["source_version"]["source_commit"] == source["source_commit"]
+    analysis = recorded["analysis"]
+    targets = [Target(function="io.netty.handler.codec.http.HttpServerCodec.<init>()V")]
+    original = [r for r in requirements(analysis, targets) if "EmbeddedChannel.writeInbound(" in r["method"]]
+    assert len(original) == 1 and original[0]["method"].endswith("(Ljava/lang/Object;[Ljava/lang/Object;)Z")
+    campaign = root / "shared/fuzz/jvm/1"
+    measured = json.loads((campaign / "coverage-before.json").read_text())
+    canonical, resolutions = resolve(original, measured, targets, "netty")
+    assert canonical[0]["method"] == "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z"
+    runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+    runtime_sha = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    cfg = {"image": runtime["image"], "campaign": str(campaign), "runtime_sha256": runtime_sha,
+        "processing_chain_initial": {"path": str(campaign / "coverage-before.xml"),
+                                     "xml_sha256": measured["xml_sha256"], "runtime_sha256": runtime_sha}}
+    assert not prove({**cfg, "required_processing_chain": original})["complete"]
+    receipt = prove({**cfg, "required_processing_chain": canonical})
+    assert receipt["complete"]
+    save(tmp_path / "control.json", {"resolutions": resolutions, "receipt": receipt})
