@@ -1,0 +1,112 @@
+{
+  "format": "fbv3-jvm-sparse-xml-decoding-acceptance-v1",
+  "classification": "real 27-input Netty XML and complete ledger control; exact decoded evidence and all tables unchanged",
+  "before_revision": "2851dde",
+  "frozen_revision": "8a3d146",
+  "wheel_sha256": "e998371fbd5eb17ecaca6d6023a5c4fea014209f7672b4002faa9f92f47ccc3e",
+  "run": "runs/jvm-netty-http-branch-priority-ac22312",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "original_database_sha256": "467411db3239b67c54dbd2ab4e7a402121d7024131bafb95e63a05e2ebab3120",
+  "files": 27,
+  "line_records_before": 1814454,
+  "line_records_after": 124392,
+  "xml_control": {
+    "before": {
+      "elapsed": {
+        "wall_s": 8.837769153999034,
+        "cpu_s": 9.253671
+      },
+      "peak_rss_kib": 150644
+    },
+    "after": {
+      "elapsed": {
+        "wall_s": 7.5300348099990515,
+        "cpu_s": 7.999936599999999
+      },
+      "peak_rss_kib": 124788
+    },
+    "all_decoded_receipts_identical": true
+  },
+  "ledger_before": [
+    {
+      "wall_s": 21.113246143999277,
+      "cpu_s": 21.9023678
+    },
+    {
+      "wall_s": 21.48618476699994,
+      "cpu_s": 22.354240100000002
+    }
+  ],
+  "ledger_after": [
+    {
+      "wall_s": 19.99365754199971,
+      "cpu_s": 20.841672300000003
+    },
+    {
+      "wall_s": 20.363016852999863,
+      "cpu_s": 21.0960027
+    }
+  ],
+  "median_wall_reduction": 0.05264756988621089,
+  "unchanged_tables": {
+    "seeds": {
+      "rows": 27,
+      "sha256": "93fd3d533c17e21662401d3c174369fec268dcd89debe48b3259669a0a973435"
+    },
+    "contexts": {
+      "rows": 6,
+      "sha256": "d31f5b5423038ce2a60ad2a2b40f8d776cfa458189db266e8f440c7559974179"
+    },
+    "mutators": {
+      "rows": 4,
+      "sha256": "9e391a2fc39d1d876036297c00ffdc686b4e81fb7d95edaaceaea6a2077f902b"
+    },
+    "trials": {
+      "rows": 28,
+      "sha256": "f7360f14f9459822e06bb1ea7088c44d789ffcaa599c07a10bfa188149129dec"
+    },
+    "features": {
+      "rows": 11176,
+      "sha256": "811546bcd9b259f1446271ab7588b57d41999f8d7f60c623943124c997e65310"
+    },
+    "condition_tasks": {
+      "rows": 5,
+      "sha256": "6fc1400b678363e4e8e48e8a6ffa73b5df437366a17d467973029333526976f2"
+    },
+    "condition_resolutions": {
+      "rows": 3,
+      "sha256": "da07a0543bc866677fbb8067998b1763e4fedc2c8045337462f0de3af9adcba0"
+    },
+    "condition_observations": {
+      "rows": 2,
+      "sha256": "c02f6b60b4c999fef9526b720ca9d40cd3483ee84f57a4f47409cc738d4c8d1d"
+    }
+  },
+  "artifacts": {
+    "before-1.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/before-1.json",
+      "sha256": "c0b9c5143819711d8345ab8b909b0f8dbd7fed79328bae25b39ac869c9bffe69"
+    },
+    "after-frozen.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/after-frozen.json",
+      "sha256": "9dcdfe9fdffc39023d12c408c61cde6f242f1d501a99d87cef7c6fcbcd4af72f"
+    },
+    "ledger-before-1.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/ledger-before-1.json",
+      "sha256": "4f51a85f3b4610f5d7494ac902aa332625208179152244214cba291c2c076528"
+    },
+    "ledger-before-2.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/ledger-before-2.json",
+      "sha256": "813c7c3635fdebb51a7c1e3438ebbf1c3056ce50d3ebb0196c2a6bf7103282d9"
+    },
+    "ledger-after-1.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/ledger-after-1.json",
+      "sha256": "e3d7bafb5441d84b9694ca03086304a0e47c4d50158508189cc88dfbb758644d"
+    },
+    "ledger-after-2.json": {
+      "path": "runs/jvm-controls/netty-sparse-coverage-2851dde/ledger-after-2.json",
+      "sha256": "1b193265dfe1f13ee188d98588b81c4f88368ec7195204611ed4f17769e42107"
+    }
+  },
+  "tests": "137 passed, 7 deselected"
+}

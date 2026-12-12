@@ -255,6 +255,11 @@ The cache retains at most four serialized inventories within 16 MiB.
 The [real Netty ledger control](data/jvm-static-receipt-cache-20261212.json)
 checks all 27 saved inputs and every evidence table unchanged. Two full rebuilds
 fell from 43.90/44.47 seconds to 21.37/20.75 seconds, with a 2.07 MB cache.
+Sparse per-input XML decoding validates every line counter while allocating
+records only for covered lines. The [same real ledger](data/jvm-sparse-xml-decoding-20261212.json)
+retains identical decoded coverage, method mappings and all eight evidence
+tables; it reduces constructed line records from 1,814,454 to 124,392, with
+full rebuilds falling a further 5.3% from 21.11/21.49 to 19.99/20.36 seconds.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8`, with a UTF-8 locale, JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative
