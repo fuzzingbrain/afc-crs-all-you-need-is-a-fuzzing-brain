@@ -52,6 +52,7 @@ def test_verified_processing_callbacks_precede_constructor_scaffolding():
 
 @pytest.mark.docker
 def test_actual_netty_queue_prioritizes_verified_input_processing_over_configuration(tmp_path):
+    from fbv3.jvm.runner import rank_frontier
     location = os.environ.get("FBV3_TEST_JVM_PROCESSING_PRIORITY_RUN")
     if not location:
         pytest.skip("set the actual accepted Netty processing-chain run")
@@ -79,8 +80,17 @@ def test_actual_netty_queue_prioritizes_verified_input_processing_over_configura
     setup = "io.netty.handler.codec.http.HttpDecoderConfig.<init>()V"
     assert new.index(decoder) < new.index(aggregator) < new.index(setup)
     assert all(new.index(name) < old.index(name) for name in (decoder, aggregator))
+    before_frontier = rank_frontier(measured, "netty", entries, graph)
+    after_frontier = rank_frontier(measured, "netty", [*entries, *required], graph)
+    assert {(row["file"], row["line"]) for row in before_frontier} == {(row["file"], row["line"]) for row in after_frontier}
+    frontier_ranks = {}
+    for file in ("HttpObjectDecoder.java", "HttpObjectAggregator.java", "ByteToMessageDecoder.java"):
+        ranks = {label: next(index for index, row in enumerate(frontier, 1) if row["file"].endswith("/" + file))
+                 for label, frontier in (("before", before_frontier), ("after", after_frontier))}
+        assert ranks["before"] > 100 and ranks["after"] <= 100
+        frontier_ranks[file] = ranks
     (tmp_path / "control.json").write_text(json.dumps({"source": source, "runtime_sha256": runtime_sha,
-        "methods": len(new), "elapsed_seconds": elapsed, "first": updated[:12],
+        "methods": len(new), "elapsed_seconds": elapsed, "first": updated[:12], "frontier_ranks": frontier_ranks,
         "ranks": {name: {"before": old.index(name) + 1, "after": new.index(name) + 1}
                   for name in (decoder, aggregator, setup)}}, indent=2) + "\n")
 

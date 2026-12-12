@@ -865,6 +865,7 @@ class Campaign:
             self.processing_chain_config(campaign, before), runtime_hash)
         if not processing_chain["complete"]:
             raise ConfigError("JVM processing-chain execution evidence changed before exploration")
+        self.jvm_ctx["jvm"]["processing_chain"] = processing_chain
         queued = analysis_queue(before["methods"], entries, graph, processing_chain=processing_chain["checks"])
         methods = [item["method"] for item in queued]
         priorities = {item["method"]["name"]: item["priority"] for item in queued}
@@ -1012,8 +1013,10 @@ class Campaign:
             return
         from fbv3.jvm.call_trace import load_graph
         graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx.get("jvm", {}).get("call_graph") else None
-        frontier = rank_frontier(measured, self.task.project,
-            (name for target in self.task.targets for name in (target.function, *target.entries)), graph)
+        chain = self.jvm_ctx["jvm"].get("processing_chain", {}).get("checks", [])
+        entries = list(dict.fromkeys([*(name for target in self.task.targets for name in (target.function, *target.entries)),
+            *(check["requirement"]["method"] for check in chain if check["status"] == "covered")]))
+        frontier = rank_frontier(measured, self.task.project, entries, graph)
         requested = [{"function": target.function, "entries": list(target.entries), "description": target.description}
                      for target in self.task.targets]
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
@@ -1038,7 +1041,8 @@ class Campaign:
             "The recursive queue independently measures that edge in parent and child inputs. "
             "Source predicate polarity and path ordering remain unproven. "
             "Finish with submit_report. Corpus: /ws/" + Path(self.jvm_ctx["seed_corpus"]).relative_to(self.ws.root).as_posix() +
-            ". Requested targets: " + json.dumps(requested) + ". Frontier: " + json.dumps(frontier[:100]) +
+            ". Requested targets: " + json.dumps(requested) + ". Measured processing chain: " + json.dumps(chain) +
+            ". Frontier: " + json.dumps(frontier[:100]) +
             "\nHarness:\n" + recipe["harness_code"],
             ("exec", "jvm_probe", "inspect_jvm_class", "read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", "submit_report", *prompts.CONDITION_TOOLS),
             "coverage-context", deadline=deadline)
