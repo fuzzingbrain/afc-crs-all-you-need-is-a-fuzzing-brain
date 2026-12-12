@@ -14,6 +14,12 @@ def versions(output: str) -> dict[str, int]:
     return values
 
 
+def jar_view_args(recipe: dict) -> list[str]:
+    """Forward only target properties that alter ordinary JAR class selection."""
+    prefixes = ("-Djdk.util.jar.version=", "-Djdk.util.jar.enableMultiRelease=")
+    return [value for value in recipe.get("jvm_args", []) if value.startswith(prefixes)]
+
+
 def command(arguments: list[str], *, target_version: bool = False) -> list[str]:
     """Keep shell data in positional arguments and preserve the target JDK."""
     script = '''set -eu
@@ -24,6 +30,7 @@ feature() {
   printf '%s' "$value"
 }
 target_java=$(command -v java)
+if [ -n "${JAVA_HOME:-}" ]; then target_java="$JAVA_HOME/bin/java"; fi
 tools_java="$target_java"
 if [ -n "${FBV3_JAVA_TOOLS_HOME:-}" ]; then
   tools_java="$FBV3_JAVA_TOOLS_HOME/bin/java"
@@ -46,7 +53,7 @@ if [ "$tools_feature" -lt "$minimum" ]; then
 fi
 '''
     if target_version:
-        script += '''exec "$tools_java" "-Dfbv3.targetJavaVersion=$target_feature" "$@"
+        script += '''exec "$tools_java" "-Dfbv3.targetJavaVersion=$target_feature" "-Djdk.util.jar.version=$target_feature" "$@"
 '''
     else:
         script += 'exec "$tools_java" "$@"\n'

@@ -147,10 +147,14 @@ class Ledger:
         return value
 
     def measured_coverage(self, xml):
+        from fbv3.jvm.coverage_report import selection
         measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources)
-        return {"counters": measured["counters"],
+        value = {"counters": measured["counters"],
             "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
             "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
+        if selected := selection(xml.parent / "coverage-classfiles.tsv"):
+            value["classfile_selection"] = selected
+        return value
 
     def rebuild_features(self):
         """Reconstruct the acceleration index only from independently checked XML."""
@@ -218,6 +222,8 @@ class Ledger:
                 staging.mkdir()
                 for name in ("input", "execution.log", "coverage.xml", "coverage.json", "witness.json"):
                     shutil.copyfile(path.parent / name, staging / name)
+                if (path.parent / "coverage-classfiles.tsv").is_file():
+                    shutil.copyfile(path.parent / "coverage-classfiles.tsv", staging / "coverage-classfiles.tsv")
                 if retained.exists():
                     # No seed row exists, so an earlier interrupted publication
                     # was never accepted. Preserve it before publishing atomically.

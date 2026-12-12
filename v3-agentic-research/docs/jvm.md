@@ -55,6 +55,10 @@ modern JDK; multi-release JAR calls use the target runtime's class version.
 Custom older images can set `FBV3_JAVA_TOOLS_HOME` to a JDK 17 or newer.
 The [JDK acceptance matrix](data/jvm-jdk-matrix-20261212.json) records unchanged
 json-sanitizer defect/fix controls on all five runtimes.
+Multi-release JAR coverage selects the classes used by the target JDK, honors
+explicit JAR-version properties, and retains selected class hashes. The
+[Jackson control](data/jvm-multirelease-20261212.json) covers a real Maven-built
+shaded JAR, single-input measurements, and verified export.
 For a project that needs a different compiler, select an existing build image:
 
 ```sh

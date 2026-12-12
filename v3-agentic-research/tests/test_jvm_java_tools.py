@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from fbv3.jvm.java_tools import command, versions
+from fbv3.jvm.java_tools import command, jar_view_args, versions
 
 
 def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):
@@ -21,9 +21,18 @@ def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):
     helper.chmod(0o755)
     arguments = ["-cp", "path with spaces", "$(do-not-execute)", "a'quoted"]
     result = subprocess.run(command(arguments, target_version=True), text=True, capture_output=True,
-        env={**os.environ, "PATH": str(target) + ":/usr/bin:/bin", "FBV3_JAVA_TOOLS_HOME": str(tools)})
+        env={**os.environ, "JAVA_HOME": "", "PATH": str(target) + ":/usr/bin:/bin", "FBV3_JAVA_TOOLS_HOME": str(tools)})
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == ["-Dfbv3.targetJavaVersion=8", *arguments]
+    assert json.loads(result.stdout) == ["-Dfbv3.targetJavaVersion=8", "-Djdk.util.jar.version=8", *arguments]
+    alternate = tmp_path / "selected JDK/bin"
+    alternate.mkdir(parents=True)
+    (alternate / "java").write_text("#!/bin/sh\nprintf '    java.specification.version = 11\\n' >&2\n")
+    (alternate / "java").chmod(0o755)
+    override = jar_view_args({"jvm_args": ["-Xmx512m", "-Djdk.util.jar.version=8", "-Dapplication=value"]})
+    result = subprocess.run(command([*override, *arguments], target_version=True), text=True, capture_output=True,
+        env={**os.environ, "JAVA_HOME": str(alternate.parent), "PATH": str(target) + ":/usr/bin:/bin", "FBV3_JAVA_TOOLS_HOME": str(tools)})
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == ["-Dfbv3.targetJavaVersion=11", "-Djdk.util.jar.version=11", "-Djdk.util.jar.version=8", *arguments]
 
 
 def test_missing_analysis_jdk_is_an_explicit_failure(tmp_path):

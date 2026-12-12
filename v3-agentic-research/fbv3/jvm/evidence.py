@@ -117,7 +117,7 @@ def validate_recipe(value: dict) -> dict:
     environment = value.get("runtime_env", {})
     if not isinstance(environment, dict) or any(not isinstance(k, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) or not isinstance(v, str) or "\0" in v for k, v in environment.items()):
         raise ConfigError("runtime_env must map environment names to strings")
-    if any(k.startswith("JAZZER_") or k in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_OPTS", "CLASSPATH", "FBV3_JVM_RUNTIME", "FBV3_JVM_WORKDIR", "here", "work", "classpath") for k in environment):
+    if any(k.startswith("JAZZER_") or k in ("JAVA_HOME", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_OPTS", "CLASSPATH", "FBV3_JVM_RUNTIME", "FBV3_JVM_WORKDIR", "here", "work", "classpath") for k in environment):
         raise ConfigError("runtime_env cannot override the pinned JVM launcher")
     if not isinstance(value.get("runtime_setup_sh", ""), str) or "\0" in value.get("runtime_setup_sh", ""):
         raise ConfigError("runtime_setup_sh must be shell source without NUL bytes")

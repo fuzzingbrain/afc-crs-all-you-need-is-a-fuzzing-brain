@@ -432,17 +432,17 @@ class Campaign:
             corpus = exclude_fatal_input(campaign, label, output, recipe, excluded, logname) if attempt < 32 else None
             if not corpus:
                 raise RuntimeError("Jazzer coverage replay failed: " + output[-2000:])
-        args = ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", "/campaign/" + label + ".exec"]
-        for p in recipe["project_classes"]:
-            args += ["--classfiles", "/out/" + p]
-        args += ["--xml", "/campaign/" + label + ".xml"]
+        from fbv3.jvm.coverage_report import command as report_command, selection
+        args = report_command(recipe, build / "out", campaign, "/campaign", label)
         result = self.container(args, [(build / "out", "/out", "ro"), (campaign, "/campaign", "")], timeout=120)
         (campaign / (label + "-jacoco.log")).write_bytes(result.stdout + result.stderr)
         if result.returncode:
-            raise RuntimeError("JaCoCo report failed")
+            raise RuntimeError("JaCoCo report failed:\n" + (result.stdout + result.stderr).decode(errors="replace")[-3000:])
         from fbv3.jvm.evidence import source_index
         value = coverage_xml(campaign / (label + ".xml"), self.source,
                              sources=source_index(self.source, selected=recipe.get("source_roots", [])))
+        if selected := selection(campaign / (label + "-classfiles.tsv")):
+            value["classfile_selection"] = selected
         if excluded:
             value["excluded_fatal_inputs"] = excluded
         save(campaign / (label + ".json"), value)
@@ -481,13 +481,13 @@ class Campaign:
 
     def index_calls(self, recipe, build, measured, runtime_hash):
         from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
-        from fbv3.jvm.java_tools import command as analysis_java
+        from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
         analysis = self.ws.path("jvm-call-graph")
         analysis.mkdir(exist_ok=True)
         (analysis / "Fbv3CallGraph.java").write_text(INVENTORY_SOURCE)
         (analysis / "methods.txt").write_text("".join(row["name"] + "\n" for row in measured["methods"]
                                                       if row.get("file") and row.get("line", 0) > 0))
-        inspected = self.container(analysis_java(["-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
+        inspected = self.container(analysis_java([*jar_view_args(recipe), "-Xmx768m", "-XX:ActiveProcessorCount=1", "-cp",
             "/opt/jazzer/jacococli.jar", "/analysis/Fbv3CallGraph.java", "/analysis/methods.txt",
             *("/out/" + p for p in recipe["project_classes"])], target_version=True),
             [(analysis, "/analysis", "ro"), (build / "out", "/out", "ro")], timeout=120, memory=1024, cpus=1)

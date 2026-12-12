@@ -53,15 +53,20 @@ public class Fbv3CallGraph {
  }
  static void scan(Path path) throws Exception {
   if(Files.isDirectory(path)) {
+   Path versioned=path.resolve("META-INF/versions");
    try(var files=Files.walk(path)) {
-    for(Path file:(Iterable<Path>)files.filter(p->p.toString().endsWith(".class"))::iterator)
+    for(Path file:(Iterable<Path>)files.filter(p->p.toString().endsWith(".class")&&!p.startsWith(versioned))::iterator)
      if(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)) try(var in=Files.newInputStream(file)){read(in);}
    }
+  } else if(path.toString().endsWith(".class")) {
+   try(var in=Files.newInputStream(path)){read(in);}
   } else {
    // Analysis may use a newer JDK; select the target JVM's multi-release view.
-   Runtime.Version version=Runtime.Version.parse(System.getProperty("fbv3.targetJavaVersion",Runtime.version().toString()));
+   int target=Integer.parseInt(System.getProperty("fbv3.targetJavaVersion",Integer.toString(Runtime.version().feature())));
+   Runtime.Version version=Runtime.Version.parse(Integer.toString(Math.min(target,JarFile.runtimeVersion().feature())));
    try(JarFile jar=new JarFile(path.toFile(),true,ZipFile.OPEN_READ,version)) {
-    for(JarEntry entry:(Iterable<JarEntry>)jar.versionedStream().filter(e->!e.isDirectory()&&e.getName().endsWith(".class"))::iterator)
+    for(JarEntry entry:(Iterable<JarEntry>)jar.versionedStream().filter(e->!e.isDirectory()&&e.getName().endsWith(".class")
+        &&!e.getName().startsWith("META-INF/versions/"))::iterator)
      try(var in=jar.getInputStream(entry)){read(in);}
    }
   }

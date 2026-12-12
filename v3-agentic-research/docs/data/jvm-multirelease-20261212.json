@@ -1,0 +1,93 @@
+{
+  "format": "fbv3-jvm-multirelease-v1",
+  "evaluation": "Unchanged real Maven-built Jackson Core and its shaded multi-release FastDoubleParser classes; compatibility and evidence-integrity control, not blind vulnerability discovery.",
+  "repository": "https://github.com/FasterXML/jackson-core.git",
+  "revision": "fc1bc9382c4405c789b7757dc2dae19c9c3b2317",
+  "version": "2.18.2",
+  "original_failure": {
+    "log": "runs/jvm-controls/jackson-mr-original-v1.log",
+    "reason": "JaCoCo analyzed multiple versions of the same shaded class and rejected the report."
+  },
+  "run": "runs/jvm-controls/jackson-mr-fixed-v2/test_real_jackson_maven_multir0/run",
+  "runtime_image": "sha256:41351212034067cf0720188207e79a79ee4e1cf93bb5e8f79bfdae17c97705dd",
+  "coverage": {
+    "before": {
+      "METHOD": {
+        "covered": 215,
+        "total": 2688
+      },
+      "LINE": {
+        "covered": 1059,
+        "total": 18189
+      },
+      "BRANCH": {
+        "covered": 302,
+        "total": 10209
+      },
+      "INSTRUCTION": {
+        "covered": 4564,
+        "total": 81384
+      }
+    },
+    "after": {
+      "METHOD": {
+        "covered": 348,
+        "total": 2688
+      },
+      "LINE": {
+        "covered": 1910,
+        "total": 18189
+      },
+      "BRANCH": {
+        "covered": 718,
+        "total": 10209
+      },
+      "INSTRUCTION": {
+        "covered": 8666,
+        "total": 81384
+      }
+    }
+  },
+  "classfile_selection": {
+    "format": "fbv3-jvm-class-selection-v1",
+    "target_java": 25,
+    "jar_version": 25,
+    "classes": 211,
+    "class_bytes": 1087193,
+    "sha256": "0478484c2b034434ae94e16e34a76a2a98a1ee06eb044518d85482fc69de90ca"
+  },
+  "versioned_entries": [
+    "/out/project/jackson-core.jar!/META-INF/versions/9/module-info.class",
+    "/out/project/jackson-core.jar!/META-INF/versions/11/com/fasterxml/jackson/core/internal/shaded/fdp/v2_18_2/BigSignificand.class",
+    "/out/project/jackson-core.jar!/META-INF/versions/22/com/fasterxml/jackson/core/internal/shaded/fdp/v2_18_2/FastDoubleSwar.class",
+    "/out/project/jackson-core.jar!/META-INF/versions/22/com/fasterxml/jackson/core/internal/shaded/fdp/v2_18_2/FastIntegerMath.class"
+  ],
+  "single_input": {
+    "sha256": "8d0b4798022b409d60f9339b4e1b46214b799eea04ef3fa6fa03b3e9236fc65a",
+    "classfile_selection": {
+      "format": "fbv3-jvm-class-selection-v1",
+      "target_java": 25,
+      "jar_version": 25,
+      "classes": 211,
+      "class_bytes": 1087193,
+      "sha256": "0478484c2b034434ae94e16e34a76a2a98a1ee06eb044518d85482fc69de90ca"
+    },
+    "retained_in_context_ledger": true
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/jackson-core-multirelease-v2.tar.gz",
+    "sha256": "8e8e7c06a1516f39b2ff4e8967d966d690ff40bb53a81e796f0288004f1ae8f2",
+    "bytes": 4479706,
+    "verification": {
+      "ok": true,
+      "run_id": "e170f3a9c8564c5db8801322b4857d74",
+      "files": 66
+    }
+  },
+  "validation": {
+    "jackson": "1 passed in 82.12s",
+    "component_log": "runs/jvm-controls/multirelease-component-v3.log",
+    "unit_log": "runs/jvm-controls/unit-regression-multirelease.log",
+    "component": "5 passed in 60.81s; covers target JDK 8/11, explicit JAR view overrides, disabled multi-release, and mismatched executed class rejection"
+  }
+}
