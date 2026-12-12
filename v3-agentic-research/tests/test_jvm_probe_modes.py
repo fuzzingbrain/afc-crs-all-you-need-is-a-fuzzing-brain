@@ -40,6 +40,10 @@ def test_fault_only_probe_is_fresh_and_retains_usable_execution_evidence(tmp_pat
     assert first["coverage_status"] == "not_requested" and "coverage" not in first
     assert first["fault"] == observed == second["fault"]
     witness = workspace / first["witness"].removeprefix("/ws/")
+    timings = first["timings_seconds"]
+    assert set(timings) == {"execution", "coverage", "total"} and min(timings.values()) >= 0
+    assert timings["execution"] + timings["coverage"] <= timings["total"] + 0.000002
+    assert json.loads(witness.read_text())["timings_seconds"] == timings
     assert checked_probe(witness, cfg, vh_id=ctx["vh_id"], session_id=ctx["session_id"])
     assert digest(campaign / "crashes" / ("crash-" + first["input_sha256"])) == first["input_sha256"]
     execute(ctx, input_path, 30)

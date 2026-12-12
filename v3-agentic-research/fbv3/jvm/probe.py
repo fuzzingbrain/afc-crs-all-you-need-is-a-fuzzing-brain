@@ -57,7 +57,8 @@ def publish_input(cfg: dict, data: bytes, identity: str, finding, exit_code: int
 
 
 def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool = True) -> dict:
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
     cfg = ctx["jvm"]
     recipe = cfg["recipe"]
     data = read_input(input_path)
@@ -79,7 +80,9 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
             *docker.bind_mount(root / "input", "/input", "ro"),
             *(arg for host, guest, mode in mounts for arg in docker.bind_mount(host, guest, mode)),
             cfg["image"], *argv[1:]], timeout=max(1, deadline - time.monotonic()))
+    execution_started = time.monotonic()
     result = run(args)
+    execution_seconds = time.monotonic() - execution_started
     output = result.stdout + result.stderr
     atomic_bytes(root / "execution.log", output)
     from fbv3.jvm.evidence import fault_format
@@ -101,6 +104,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
         from fbv3.jvm.properties import binding
         value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
     publish_input(cfg, data, identity, finding or unclassified, result.returncode)
+    coverage_started = time.monotonic()
     if measure_coverage and (root / "coverage.exec").is_file():
         from fbv3.jvm.coverage_report import command as report_command, error as report_error, selection
         cov, tools_path, manifest = None, None, None
@@ -154,8 +158,11 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
         else:
             value["coverage_error"] = {"exit_code": cov.returncode,
                 "detail": reason or "JaCoCo did not produce coverage.xml"}
+    coverage_seconds = time.monotonic() - coverage_started
     if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed during input execution")
+    value["timings_seconds"] = {"execution": round(execution_seconds, 6),
+        "coverage": round(coverage_seconds, 6), "total": round(time.monotonic() - started, 6)}
     save(root / "witness.json", value)
     value["witness"] = "/ws/" + str((root / "witness.json").relative_to(Path(ctx["ws_root"])))
     return value
