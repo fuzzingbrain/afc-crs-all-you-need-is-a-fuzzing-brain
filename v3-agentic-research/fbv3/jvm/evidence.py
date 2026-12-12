@@ -78,6 +78,9 @@ def validate_recipe(value: dict) -> dict:
             if not isinstance(item, str):
                 raise ConfigError(key + " must contain relative paths")
             relative(item)
+    if not value.get("class_path_dirs") and set(value["class_path"]).issubset(value["project_classes"]):
+        raise ConfigError("class_path must include the separately compiled harness directory or JAR; "
+                          "project_classes contains only upstream classes")
     patterns = value.get("instrumentation_includes")
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")

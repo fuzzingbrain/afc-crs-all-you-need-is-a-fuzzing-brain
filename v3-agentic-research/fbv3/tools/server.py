@@ -1524,7 +1524,8 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 
 @recorded
 def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harness_code: str,
-                     class_path: list[str], project_classes: list[str],
+                     class_path: Annotated[list[str], Field(description="Exact paths relative to OUT for the full runtime classpath, including the separately compiled harness directory or JAR.")],
+                     project_classes: Annotated[list[str], Field(description="Exact paths relative to OUT containing only upstream project classes for measured coverage; exclude the harness.")],
                      instrumentation_includes: list[str], notes: str = "",
                      expected_exceptions: list[JvmExpectedException] | None = None,
                      harness_sources: dict[str, str] | None = None,

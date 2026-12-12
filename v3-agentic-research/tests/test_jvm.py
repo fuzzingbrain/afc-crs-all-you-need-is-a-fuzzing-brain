@@ -51,6 +51,15 @@ def test_jvm_recipe_names_the_generated_entry_class():
     assert validate_recipe(value)["target_class"].endswith("$Nested")
 
 
+def test_jvm_recipe_cannot_omit_the_separate_harness_classpath():
+    value = recipe()
+    value["class_path"] = value["project_classes"].copy()
+    with pytest.raises(ConfigError, match="separately compiled harness"):
+        validate_recipe(value)
+    value["class_path_dirs"] = ["deps"]
+    assert validate_recipe(value)["class_path_dirs"] == ["deps"]
+
+
 def test_jvm_retains_resource_inputs_without_promoting_them(tmp_path):
     from fbv3.jvm.runner import Campaign
     campaign = Campaign.__new__(Campaign)
