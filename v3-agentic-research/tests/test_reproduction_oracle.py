@@ -2,6 +2,7 @@ import hashlib
 import os
 import subprocess
 import socket
+import shlex
 import json
 from pathlib import Path
 
@@ -53,6 +54,31 @@ def test_oracle_binds_exact_input_and_original_located_detector(tmp_path):
     artifact.write_bytes(b"different input")
     with pytest.raises(ConfigError, match="saved input"):
         oracle.read(bundle, artifact, expected)
+
+
+@pytest.mark.parametrize("diagnostic", ["Script Engine Injection: untrusted expression", "OS Command Injection\nuntrusted command"])
+def test_code_execution_marker_requires_matching_detector_and_fresh_file(tmp_path, diagnostic):
+    bundle, artifact, _, _ = setup(tmp_path)
+    trace = TRACE.replace("File path traversal: /tmp/escaped", diagnostic)
+    signature = compute_signature(trace)
+    expected = {"crash_class": signature.crash_class, "top_frames": list(signature.frames), "output_tail": trace}
+    spec = {"kind": "code_execution_file", "path": "executed", "sha256": hashlib.sha256(CONTENT).hexdigest()}
+    data = oracle.configure(bundle, artifact, expected, spec)
+    work = tmp_path / "work"
+    work.mkdir()
+    command = oracle.guard(data) + 'printf "%s" ' + shlex.quote(CONTENT.decode()) + ' > "$FBV3_OUTPUT/executed"\n'
+    result = subprocess.run(["bash", "-c", command], env={**os.environ, "FBV3_OUTPUT": str(work)}, capture_output=True)
+    assert result.returncode == 0
+    observed = oracle.observe(work, data, phase="run", exit_code=0)
+    assert observed["matched"] and observed["requires_source_review"]
+    repeated = subprocess.run(["bash", "-c", oracle.guard(data)], env={**os.environ, "FBV3_OUTPUT": str(work)}, capture_output=True)
+    assert repeated.returncode == 125
+    for changed in ({**expected, "output_tail": TRACE}, {**expected, "top_frames": [["wrong", "Other.java", 1]]}):
+        with pytest.raises(ConfigError):
+            oracle.read(bundle, artifact, changed)
+    for path in ("../escaped", "/absolute", "input.bin", ".fbv3-oracle-ready", 42):
+        with pytest.raises(ConfigError):
+            oracle.validate({**spec, "path": path})
 
 
 @pytest.mark.parametrize("change", [{"port": 0}, {"port": True}, {"port": 65536},

@@ -62,6 +62,11 @@ shaded JAR, single-input measurements, and verified export.
 The [Commons Text review](data/qwen-commons-text-review-recovered-20261212.json)
 records a complete local-Qwen security review, known-CVE disposition, offline
 production replay, and measured decode speed.
+For original Jazzer script/command-injection findings, `verify_reproducer` can
+retain a fresh, hash-checked `code_execution_file` witness. The
+[Commons Text control](data/jvm-code-execution-20261212.json) verifies actual
+JDK 8 script execution twice and the fixed release twice; source review is
+still required.
 For a project that needs a different compiler, select an existing build image:
 
 ```sh

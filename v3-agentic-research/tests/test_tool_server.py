@@ -931,7 +931,9 @@ def test_structured_production_reproducer_preserves_sources_and_exact_input(ctx,
     assert len(seen) == 1
 
 
-def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch):
+@pytest.mark.parametrize("kind,diagnostic", [("file_created", "File path traversal: escaped"),
+    ("code_execution_file", "Script Engine Injection: untrusted expression")])
+def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch, kind, diagnostic):
     import hashlib
     from fbv3 import triage, reproduction_oracle
     from fbv3.fuzz.signature import compute_signature
@@ -939,7 +941,7 @@ def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch):
     artifact.parent.mkdir(exist_ok=True)
     artifact.write_bytes(b"saved archive")
     trace = ("Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical: "
-             "File path traversal: escaped\n\tat app.Archive.unpack(Archive.java:42)\n")
+             + diagnostic + "\n\tat app.Archive.unpack(Archive.java:42)\n")
     sig = compute_signature(trace)
     expected = {"crash_class": sig.crash_class, "top_frames": list(sig.frames), "output_tail": trace}
     server.CTX.update(repro_image="jdk", repro_source=str(ctx["ws"] / "src"),
@@ -951,8 +953,9 @@ def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch):
         assert "witness already exists" in (kw["bundle"] / "reproduce.sh").read_text()
         return {"matched": False, "exit_code": 0}
     monkeypatch.setattr(triage, "run_reproducer", execute)
-    spec = {"kind": "file_created", "path": "escaped", "allowed_directory": "destination",
-            "sha256": hashlib.sha256(b"contents").hexdigest()}
+    spec = {"kind": kind, "path": "escaped", "sha256": hashlib.sha256(b"contents").hexdigest()}
+    if kind == "file_created":
+        spec["allowed_directory"] = "destination"
     result = server.verify_reproducer(build_sh="exit 0", run_sh="exit 0", production_oracle=spec)
     assert result["ok"] and len(seen) == 1
     assert seen[0]["fault_signature"] == sig.key

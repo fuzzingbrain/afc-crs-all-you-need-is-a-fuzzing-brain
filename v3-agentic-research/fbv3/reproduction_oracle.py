@@ -32,6 +32,16 @@ def validate(spec: dict) -> dict:
                 or any(ord(char) < 33 or ord(char) > 126 for char in spec["path"])):
             raise ConfigError("http_request oracle needs a loopback port, HTTP method and exact request path")
         return dict(spec)
+    if isinstance(spec, dict) and spec.get("kind") == "code_execution_file":
+        if (set(spec) != {"kind", "path", "sha256"}
+                or not isinstance(spec["path"], str)
+                or not isinstance(spec["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", spec["sha256"])):
+            raise ConfigError("code_execution_file needs path and witness SHA-256")
+        path = relative(spec["path"])
+        if PurePosixPath(path).parts[0].startswith(".fbv3-") or path == "input.bin":
+            raise ConfigError("code execution witness uses a reserved output path")
+        return {"kind": "code_execution_file", "path": path, "sha256": spec["sha256"]}
     if not isinstance(spec, dict) or set(spec) != {"kind", "path", "allowed_directory", "sha256"}:
         raise ConfigError("file_created oracle needs kind, path, allowed_directory and sha256")
     if spec["kind"] != "file_created" or not re.fullmatch(r"[0-9a-f]{64}", str(spec["sha256"])):
@@ -54,9 +64,13 @@ def _fault_identity(expected: dict, spec: dict) -> str:
     kind = expected.get("crash_class", "")
     output = expected.get("output_tail", "")
     prefix = "com.code_intelligence.jazzer.api.FuzzerSecurityIssue"
-    diagnostic = (r"File path traversal:" if spec["kind"] == "file_created" else
-                  r"Server Side Request Forgery \(SSRF\)\s+Attempted connection to: (?:127\.0\.0\.1|localhost):"
-                  + str(spec["port"]) + r"(?:\s|$)")
+    if spec["kind"] == "file_created":
+        diagnostic = r"File path traversal:"
+    elif spec["kind"] == "code_execution_file":
+        diagnostic = r"(?:Script Engine Injection:|OS Command Injection(?:\s|$))"
+    else:
+        diagnostic = (r"Server Side Request Forgery \(SSRF\)\s+Attempted connection to: (?:127\.0\.0\.1|localhost):"
+                      + str(spec["port"]) + r"(?:\s|$)")
     if (kind not in {prefix + severity for severity in ("Low", "Medium", "High", "Critical")}
             or not isinstance(output, str)
             or not re.search(r"Java Exception:\s*" + re.escape(kind) + r": " + diagnostic, output)):
@@ -101,7 +115,7 @@ def token(data: dict) -> str:
 def guard(data: dict | None) -> str:
     if data is None:
         return ""
-    name = data["oracle"]["path"] if data["oracle"]["kind"] == "file_created" else RECEIPT
+    name = RECEIPT if data["oracle"]["kind"] == "http_request" else data["oracle"]["path"]
     path = '"$FBV3_OUTPUT"/' + shlex.quote(name)
     return ('if test -e ' + path + ' || test -L ' + path + '; then\n'
             '  printf "Production oracle witness already exists before execution.\\n" >&2\n'
@@ -160,7 +174,7 @@ def observe(work: Path, data: dict, *, phase: str, exit_code: int) -> dict:
     result = {"format": FORMAT, **spec,
               "input_sha256": data["input_sha256"], "fault_signature": data["fault_signature"],
               "matched": False, "requires_source_review": True}
-    if spec["kind"] == "file_created":
+    if spec["kind"] != "http_request":
         result["expected_sha256"] = result.pop("sha256")
     try:
         if phase != "run" or not 0 <= exit_code <= 125:
@@ -180,10 +194,11 @@ def observe(work: Path, data: dict, *, phase: str, exit_code: int) -> dict:
             if not result["matched"]:
                 result["reason"] = "the expected loopback HTTP request was not observed"
             return result
-        allowed = work / spec["allowed_directory"]
-        if not allowed.is_dir() or any((work / p).is_symlink() for p in
-                [PurePosixPath(spec["allowed_directory"]), *PurePosixPath(spec["allowed_directory"]).parents] if str(p) != "."):
-            raise ValueError("permitted output directory is missing or contains a symlink")
+        if spec["kind"] == "file_created":
+            allowed = work / spec["allowed_directory"]
+            if not allowed.is_dir() or any((work / p).is_symlink() for p in
+                    [PurePosixPath(spec["allowed_directory"]), *PurePosixPath(spec["allowed_directory"]).parents] if str(p) != "."):
+                raise ValueError("permitted output directory is missing or contains a symlink")
         content = _read_regular(work, spec["path"], MAX_WITNESS)
         result.update(size=len(content), sha256=hashlib.sha256(content).hexdigest())
         result["matched"] = result["sha256"] == spec["sha256"]

@@ -1,0 +1,213 @@
+{
+  "format": "fbv3-jvm-code-execution-control-v1",
+  "evaluation": "Supplied real CVE-2022-42889 script input on unchanged Commons Text sources, with actual Nashorn/Runtime.exec execution on JDK 8; not blind discovery.",
+  "repository": "https://github.com/apache/commons-text.git",
+  "security_record": "https://commons.apache.org/proper/commons-text/security.html",
+  "runtime_image": "sha256:2dac69912423e40f9a85521d7436bfd1e1549e5b45fd6b1f90a3d11c20ac0fb4",
+  "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+  "controls": [
+    {
+      "version": "1.9",
+      "source_commit": "cb85bed468e99d34b88d0c81fe20eb3b1615660e",
+      "coverage": {
+        "METHOD": {
+          "covered": 103,
+          "total": 1113
+        },
+        "LINE": {
+          "covered": 290,
+          "total": 5489
+        },
+        "BRANCH": {
+          "covered": 66,
+          "total": 2874
+        },
+        "INSTRUCTION": {
+          "covered": 1216,
+          "total": 25391
+        }
+      },
+      "findings": [
+        {
+          "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+          "stable_replay": true,
+          "fault": {
+            "class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical",
+            "frames": [
+              [
+                "org.apache.commons.text.lookup.ScriptStringLookup.lookup",
+                "ScriptStringLookup.java",
+                86
+              ],
+              [
+                "org.apache.commons.text.lookup.InterpolatorStringLookup.lookup",
+                "InterpolatorStringLookup.java",
+                135
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.resolveVariable",
+                "StringSubstitutor.java",
+                1067
+              ]
+            ],
+            "source_frames": [
+              [
+                "org.apache.commons.text.lookup.ScriptStringLookup.lookup",
+                "ScriptStringLookup.java",
+                86
+              ],
+              [
+                "org.apache.commons.text.lookup.InterpolatorStringLookup.lookup",
+                "InterpolatorStringLookup.java",
+                135
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.resolveVariable",
+                "StringSubstitutor.java",
+                1067
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.substitute",
+                "StringSubstitutor.java",
+                1433
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.substitute",
+                "StringSubstitutor.java",
+                1308
+              ],
+              [
+                "org.apache.commons.text.StringSubstitutor.replace",
+                "StringSubstitutor.java",
+                816
+              ]
+            ],
+            "signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.apache.commons.text.lookup.ScriptStringLookup.lookup@ScriptStringLookup.java:86|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "signature_short": "66a5727641b0b721"
+          }
+        }
+      ],
+      "production": [
+        {
+          "matched": true,
+          "exit_code": 0,
+          "phase": "run",
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "code_execution_file",
+            "path": "executed",
+            "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.apache.commons.text.lookup.ScriptStringLookup.lookup@ScriptStringLookup.java:86|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "expected_sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730",
+            "size": 45,
+            "sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730"
+          }
+        },
+        {
+          "matched": true,
+          "exit_code": 0,
+          "phase": "run",
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "code_execution_file",
+            "path": "executed",
+            "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.apache.commons.text.lookup.ScriptStringLookup.lookup@ScriptStringLookup.java:86|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": true,
+            "requires_source_review": true,
+            "expected_sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730",
+            "size": 45,
+            "sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730"
+          }
+        }
+      ],
+      "export": {
+        "path": "runs/jvm-controls/commons-text-rce-integration-v1/test_real_script_injection_exe0/text-1.9.tar.gz",
+        "sha256": "6f9221c9db986906f5eca26bd2700f364bf3ee90b8e5f04ef064cfecfc2e492a",
+        "verification": {
+          "ok": true,
+          "run_id": "1fd57327c0df4d939807f105c3406c66",
+          "files": 377
+        }
+      }
+    },
+    {
+      "version": "1.10.0",
+      "source_commit": "9397c1cdce7e78ffb3f53267d47c857d54c45d1c",
+      "coverage": {
+        "METHOD": {
+          "covered": 116,
+          "total": 1202
+        },
+        "LINE": {
+          "covered": 382,
+          "total": 5771
+        },
+        "BRANCH": {
+          "covered": 96,
+          "total": 2996
+        },
+        "INSTRUCTION": {
+          "covered": 1538,
+          "total": 26557
+        }
+      },
+      "findings": [],
+      "production": [
+        {
+          "matched": false,
+          "exit_code": 0,
+          "phase": "run",
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "code_execution_file",
+            "path": "executed",
+            "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.apache.commons.text.lookup.ScriptStringLookup.lookup@ScriptStringLookup.java:86|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "expected_sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730",
+            "reason": "[Errno 2] No such file or directory: 'executed'"
+          }
+        },
+        {
+          "matched": false,
+          "exit_code": 0,
+          "phase": "run",
+          "oracle": {
+            "format": "fbv3-production-oracle-v1",
+            "kind": "code_execution_file",
+            "path": "executed",
+            "input_sha256": "8be1b8fa5032c13ea25de7ead5f56371d879399490d34efef252be82ceae548e",
+            "fault_signature": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical|org.apache.commons.text.lookup.ScriptStringLookup.lookup@ScriptStringLookup.java:86|org.apache.commons.text.lookup.InterpolatorStringLookup.lookup@InterpolatorStringLookup.java|org.apache.commons.text.StringSubstitutor.resolveVariable@StringSubstitutor.java",
+            "matched": false,
+            "requires_source_review": true,
+            "expected_sha256": "b72866e87d6fcf99686330dd8259bcb98828cb35bcae5dec9f4ed44c569ef730",
+            "reason": "[Errno 2] No such file or directory: 'executed'"
+          }
+        }
+      ],
+      "export": {
+        "path": "runs/jvm-controls/commons-text-rce-integration-v1/test_real_script_injection_exe0/text-1.10.0.tar.gz",
+        "sha256": "041196501402cbd54fc5bc5363d8329aa5c35994a57ad4b78c7d20d654c39e5d",
+        "verification": {
+          "ok": true,
+          "run_id": "974866f23ba54763be693c3fc24d1a8d",
+          "files": 206
+        }
+      }
+    }
+  ],
+  "archive": {
+    "path": "runs/acceptance-evidence/test_real_script_injection_executes_code_and_fixed_defaults_do_not-d55cab66cc86.tar.gz",
+    "sha256": "a8ea50c4998b6e26f9270cf25dfb6405fa8c1c90786d07bf71dd397fd06c4282",
+    "bytes": 24469122
+  },
+  "validation": {
+    "integration": "1 passed in 94.94s",
+    "oracle_tests": "38 passed, 45 deselected",
+    "tool_tests": "2 passed, 72 deselected"
+  }
+}

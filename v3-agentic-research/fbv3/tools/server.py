@@ -161,6 +161,13 @@ class ProductionHttpOracle(BaseModel):
     path: str = Field(min_length=1, max_length=8192, description="Exact HTTP request path, including any query.")
 
 
+class ProductionCodeExecutionOracle(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["code_execution_file"]
+    path: str = Field(min_length=1, description="Fresh file created by the injected code, relative to FBV3_OUTPUT.")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the expected file contents.")
+
+
 class ProgramComponent(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     name: str = Field(min_length=1)
@@ -1471,7 +1478,7 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
                       files: dict[str, str] | None = None,
                       runtime_dependencies: list[str] | None = None,
-                      production_oracle: ProductionFileOracle | ProductionHttpOracle | None = None) -> dict:
+                      production_oracle: ProductionFileOracle | ProductionHttpOracle | ProductionCodeExecutionOracle | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
@@ -1490,8 +1497,10 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     path, allowed_directory and sha256; both paths are relative to FBV3_OUTPUT.
     The file must not exist before execution. For an original loopback SSRF
     finding, http_request with port, method and path observes the ordinary app's
-    real request on 127.0.0.1 inside the offline container. Independent source
-    review remains required."""
+    real request on 127.0.0.1 inside the offline container. For an original
+    script-engine or OS-command-injection finding, code_execution_file observes
+    a fresh, hash-checked file produced by the injected code. The reproducer
+    itself must not create that witness. Independent source review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)

@@ -991,11 +991,16 @@ advisory and exact fix commit/file when their changes establish the match.
                    "establish the actual operation and its consequence in production; the hook's exception alone is insufficient. "
                    "For file path traversal that creates a file, use verify_reproducer production_oracle="
                    "{kind:'file_created',path:'escaped.txt',allowed_directory:'destination',sha256:'<content hash>'}. "
+                   "Both paths are relative to FBV3_OUTPUT; the unchanged target must create the file outside "
+                   "the application's permitted directory through its supported API. "
                    "For SSRF to 127.0.0.1 or localhost, use production_oracle={kind:'http_request',"
                    "port:<original destination port>,method:'GET',path:'<exact path and query>'}. "
                    "A trusted HTTP listener records actual requests inside the offline reproduction container. "
-                   "Both paths are relative to FBV3_OUTPUT. The unchanged target must create the file outside the "
-                   "application's permitted directory through its supported API; never create or print a synthetic finding.")
+                   "For a Script Engine Injection or OS Command Injection finding, use "
+                   "production_oracle={kind:'code_execution_file',path:'executed.txt',sha256:'<content hash>'} "
+                   "when the saved injected code actually creates that fresh file under FBV3_OUTPUT. "
+                   "Use the recorded target JDK and actual script engine. Never create the witness in the build script, "
+                   "run script, or standalone application's setup code. Never create or print a synthetic finding.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
@@ -1060,7 +1065,7 @@ four checks and the public entry_point. Never manufacture evidence.
                    "without invoking Jazzer or the fuzz harness. A stricter text decoder that rejects the "
                    "saved bytes before the library call does not reproduce the library defect. "
                    "If replay.production_oracle is present, inspect its input/fault binding and the actual created-file "
-                   "path/hash/permitted directory or observed HTTP method/path/body hash. Verify the unchanged upstream "
+                   "path/hash/permitted directory, code-execution marker, or observed HTTP method/path/body hash. Verify the unchanged upstream "
                    "operation produced that effect, and that the build script, run script and application do not manufacture the witness.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
