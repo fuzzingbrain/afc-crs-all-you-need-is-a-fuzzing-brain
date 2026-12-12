@@ -1,0 +1,207 @@
+{
+  "format": "fbv3-lucene-arraybounds-release-control-v1",
+  "independently_discovered_in": "runs/jvm-lucene-constructor-qwen-5d10bc0",
+  "minimal_pattern": "#{2}",
+  "unchanged_release_jars": {
+    "pattern": "#{2}",
+    "image": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+    "results": [
+      {
+        "version": "8.11.4",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/8.11.4/lucene-core-8.11.4.jar",
+        "jar_sha256": "1a2aae423e3749578524dfdd94377dd8f24d94fa2685b41a34db0ebc1d04f00d",
+        "publisher_checksum": {
+          "algorithm": "sha1",
+          "digest": "9b3465369c19260050c74270e908796882f8e468",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/8.11.4/lucene-core-8.11.4.jar.sha1"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "e08d2839a535eec011e2f42bb3a6c1f99b1daf57108963f8e50da3c9e21d83ea"
+      },
+      {
+        "version": "9.7.0",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.7.0/lucene-core-9.7.0.jar",
+        "jar_sha256": "624d7f544afefcbc382f2d9c8fe9e04fb5626c6fb579b584663baf43df1653f8",
+        "publisher_checksum": {
+          "algorithm": "sha512",
+          "digest": "9537397ca150fe5399d6a800d3c62fd26c9f91da303d43ec505c389029d8463f996d4a030edb4b8978f6e891491a9572b9bfd7bc653ea3e09846d3af3530d480",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.7.0/lucene-core-9.7.0.jar.sha512"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "5f938ea50e3d3902f0643557d3632f099adcb697e29e72d6c7dbdc5ab779637c"
+      },
+      {
+        "version": "9.8.0",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.8.0/lucene-core-9.8.0.jar",
+        "jar_sha256": "50b9f845b75dcfe287e2162b02b117740922cc7ccfdfba7298d020cae43299d3",
+        "publisher_checksum": {
+          "algorithm": "sha512",
+          "digest": "4136cceeba9bfa978a538d7f03d42aaea0b163de6003daf3b2328330e79544a2ad502f66e94a4acd295be4e31732c7494457b9cbbf5a78370fdf55241cf7fbe5",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.8.0/lucene-core-9.8.0.jar.sha512"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "5f938ea50e3d3902f0643557d3632f099adcb697e29e72d6c7dbdc5ab779637c"
+      },
+      {
+        "version": "9.12.3",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.12.3/lucene-core-9.12.3.jar",
+        "jar_sha256": "b64a3f8098a7572034fb30085cdee01b34ec81fb0e5a31b471536af58dc6c01b",
+        "publisher_checksum": {
+          "algorithm": "sha512",
+          "digest": "e9236abc84e82a17cdbfb2291ec7ae16b286e62496b9922db5bbad31b1caca079a64a6edc5f002ad20a36951ddc25178d100a76d876120fcc1a28cdfc77bf8cc",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/9.12.3/lucene-core-9.12.3.jar.sha512"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "d21ac470a9ca8594423e6dcf5781dcdab436cbbc0e6c418193a00c206934c76f"
+      },
+      {
+        "version": "10.0.0",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/10.0.0/lucene-core-10.0.0.jar",
+        "jar_sha256": "ab187a10018d1e889624ef9e60b6fff0349c6315965b5087bdad0243a735f941",
+        "publisher_checksum": {
+          "algorithm": "sha512",
+          "digest": "b25890ff737e5178ff754f6896545f783e03e0765ae9a93bcd634d66f0232a906e7425f2a648d17dd096c20598e7667e2e1ad2eda098f3d026a8494501fe9686",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/10.0.0/lucene-core-10.0.0.jar.sha512"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "2d0d35e918d591eb816ac97c4efba03feb7f1be86ef42a660697599e82609d5b"
+      },
+      {
+        "version": "10.6.1",
+        "jar_url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/10.6.1/lucene-core-10.6.1.jar",
+        "jar_sha256": "13a83b0285b887009bc9f5c02bef91638bf762dc43a74b612cb0cbcc8fe9606c",
+        "publisher_checksum": {
+          "algorithm": "sha512",
+          "digest": "46613bd907411937f99f77c5f3221958eaf9873d5a32ee339a41488c40ef4b3ad5eb3c13e0d5da459acfbc9cec86a34d028af83f89bda50c2ead5a8d3290b658",
+          "url": "https://repo.maven.apache.org/maven2/org/apache/lucene/lucene-core/10.6.1/lucene-core-10.6.1.jar.sha512"
+        },
+        "exit_code": 1,
+        "array_bounds": true,
+        "same_functions": true,
+        "log_sha256": "e2879d0f04afe8ac5df6b734af730dbcf20ff10f3d26dc253af3a666a6b60de8"
+      }
+    ]
+  },
+  "workflow_control": {
+    "source": {
+      "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+      "source_dirty": false,
+      "source_repository": "apache/lucene",
+      "source_repository_url": "https://github.com/apache/lucene.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+      "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "image": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25",
+    "original_input_sha256": "5721ba89bbc1f2309442c97bb7afd66c04c0efd267ede72df25a10447f0a0530",
+    "minimal_pattern": "#{2}",
+    "fault": {
+      "class": "java.lang.ArrayIndexOutOfBoundsException",
+      "frames": [
+        [
+          "org.apache.lucene.util.automaton.Automaton.next",
+          "Automaton.java",
+          694
+        ],
+        [
+          "org.apache.lucene.util.automaton.Automaton.next",
+          "Automaton.java",
+          676
+        ],
+        [
+          "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+          "RunAutomaton.java",
+          97
+        ]
+      ],
+      "source_frames": [
+        [
+          "org.apache.lucene.util.automaton.Automaton.next",
+          "Automaton.java",
+          694
+        ],
+        [
+          "org.apache.lucene.util.automaton.Automaton.next",
+          "Automaton.java",
+          676
+        ],
+        [
+          "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+          "RunAutomaton.java",
+          97
+        ],
+        [
+          "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+          "RunAutomaton.java",
+          64
+        ],
+        [
+          "org.apache.lucene.util.automaton.CharacterRunAutomaton.<init>",
+          "CharacterRunAutomaton.java",
+          27
+        ]
+      ],
+      "signature": "java.lang.ArrayIndexOutOfBoundsException|org.apache.lucene.util.automaton.Automaton.next@Automaton.java:694|org.apache.lucene.util.automaton.Automaton.next@Automaton.java|org.apache.lucene.util.automaton.RunAutomaton.<init>@RunAutomaton.java",
+      "fault_format": "fbv3-jvm-fault-v4",
+      "exception_class_status": "runtime",
+      "exception_chain": [
+        "java.lang.ArrayIndexOutOfBoundsException"
+      ],
+      "exception_chain_complete": true,
+      "exception_frames_status": "runtime",
+      "signature_short": "5d6ce972794186f8"
+    },
+    "checks": [
+      {
+        "case": "original",
+        "engine": "jazzer",
+        "exit_code": 77,
+        "log_sha256": "2d44b1fb257b4d29bb270484da2124f45dca427a5b167b3e35c7bcac547503ab"
+      },
+      {
+        "case": "original",
+        "engine": "ordinary",
+        "exit_code": 1,
+        "log_sha256": "78d746978cdc6de42280c984c56e9e4f1b0712af13586c7e06df15351fada3e1"
+      },
+      {
+        "case": "minimal",
+        "engine": "jazzer",
+        "exit_code": 77,
+        "log_sha256": "52fb88ed691f4a19916d8c1634b655103decbb6ae5352e152e5467b086c49371"
+      },
+      {
+        "case": "minimal",
+        "engine": "ordinary",
+        "exit_code": 1,
+        "log_sha256": "78d746978cdc6de42280c984c56e9e4f1b0712af13586c7e06df15351fada3e1"
+      },
+      {
+        "case": "negative",
+        "engine": "jazzer",
+        "exit_code": 0,
+        "log_sha256": "4a0d6bce596258d87adc484e3f6ed121980939665e9293017c5e6eb75f61f15d"
+      },
+      {
+        "case": "negative",
+        "engine": "ordinary",
+        "exit_code": 0,
+        "log_sha256": "a17fcf0a2f50e2d495e4f90ce263410edc183add6c62699a2facbccf60410f74"
+      }
+    ]
+  }
+}
