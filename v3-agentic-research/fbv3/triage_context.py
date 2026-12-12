@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 
 from fbv3.files import atomic_bytes
 
@@ -71,3 +72,43 @@ def publish(workspace, value: dict) -> dict:
             "maintainer feedback, previous reproduction work and upstream candidates; the summaries are only an index. "
             "No omitted or shortened evidence establishes a negative result.")
     return result
+
+
+def retain(workspace, index: dict, destination: Path) -> dict:
+    """Copy the exact indexed context into the portable finding evidence."""
+    identity = index.get("complete_evidence_sha256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", identity):
+        raise ValueError("invalid triage context identity")
+    source = workspace.path("state") / "triage-evidence" / identity
+    if source.is_symlink() or not source.resolve().is_relative_to(workspace.path("").resolve()):
+        raise ValueError("triage context directory leaves its workspace")
+    def read(name):
+        path = source / name
+        if path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
+            raise ValueError("triage context file leaves its retained directory")
+        return path.read_bytes()
+    complete, manifest = read("complete.json"), read("index.json")
+    value, details = json.loads(complete), json.loads(manifest)
+    if (hashlib.sha256(complete).hexdigest() != identity
+            or details.get("complete_sha256") != identity
+            or details.get("fields") != index.get("detail_files")
+            or set(details["fields"]) != set(value)):
+        raise ValueError("triage context manifest changed")
+    files = {"complete.json": complete, "index.json": manifest}
+    for name, field in details["fields"].items():
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            raise ValueError("invalid triage evidence field")
+        relative = "fields/" + name + ".json"
+        data = read(relative)
+        if (field.get("path") != workspace.to_container(source / relative)
+                or field.get("sha256") != hashlib.sha256(data).hexdigest()
+                or field.get("bytes") != len(data) or json.loads(data) != value[name]):
+            raise ValueError("triage context field changed")
+        files[relative] = data
+    for name, data in files.items():
+        atomic_bytes(destination / identity / name, data)
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    receipt = {"format": "fbv3-retained-triage-context-v1", "complete_sha256": identity,
+               "workspace_path": workspace.to_container(source), "files": hashes}
+    atomic_bytes(destination / identity / "receipt.json", _bytes(receipt))
+    return {"directory": destination.name + "/" + identity, "complete_sha256": identity, "files": hashes}

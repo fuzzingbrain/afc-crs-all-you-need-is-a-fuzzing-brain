@@ -1293,9 +1293,14 @@ class TriageStage:
             _json(upstream_evidence, lookup)
             evidence["upstream_evidence_path"] = ws.to_container(upstream_evidence)
             checkpoint()
+            model_evidence = _model_evidence(ws, fid, "triage", evidence,
+                compact_fields=self.task.agents.roles["triager"].backend == "local")
+            if model_evidence.get("format") == "fbv3-triage-evidence-index-v1":
+                from fbv3.triage_context import retain as retain_context
+                rec.setdefault("model_contexts", []).append(retain_context(ws, model_evidence, dest / "model-context"))
+                checkpoint()
             system, prompt = prompts.triager(project=self.task.project, binary=lg.binary,
-                evidence=_model_evidence(ws, fid, "triage", evidence,
-                    compact_fields=self.task.agents.roles["triager"].backend == "local"),
+                evidence=model_evidence,
                 compact_upstream=self.task.agents.roles["triager"].backend == "local")
             feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, cfg.max_rounds + 1):

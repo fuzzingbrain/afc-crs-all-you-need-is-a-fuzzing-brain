@@ -2,6 +2,8 @@ import hashlib
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from fbv3 import prompts
 from fbv3.triage import _model_evidence
 
@@ -42,3 +44,21 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
     second = _model_evidence(ws, "finding", "triage", {**original, "input": "/ws/new.bin"}, compact_fields=True)
     assert second["complete_evidence_path"] != first["complete_evidence_path"]
     assert json.loads(complete.read_text()) == original
+
+
+def test_portable_triage_context_rechecks_every_field_before_copying(tmp_path):
+    from fbv3.triage_context import retain
+    ws = workspace(tmp_path / "shared")
+    value = {"language": "jvm", "input": "/ws/input", "path_audit": {"principles": {}},
+             "upstream_lookup": {"candidates": []}}
+    index = _model_evidence(ws, "finding", "triage", value, compact_fields=True)
+    destination = tmp_path / "finding/model-context"
+    receipt = retain(ws, index, destination)
+    saved = tmp_path / "finding" / receipt["directory"]
+    assert json.loads((saved / "complete.json").read_text()) == value
+    assert all(hashlib.sha256((saved / name).read_bytes()).hexdigest() == sha for name, sha in receipt["files"].items())
+    original = tmp_path / "shared" / index["detail_files"]["input"]["path"].removeprefix("/ws/")
+    original.write_text('"changed"\n')
+    with pytest.raises(ValueError, match="field changed"):
+        retain(ws, index, tmp_path / "other/model-context")
+    assert not (tmp_path / "other").exists()
