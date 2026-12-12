@@ -51,6 +51,12 @@ def resolve_build_dependencies(recipe, output):
     return result
 
 
+def resolve_analysis_class_path(recipe, output):
+    """Resolve compiler symbols, including projects launched as named modules."""
+    return list(dict.fromkeys([*resolve_class_path(recipe, output), *recipe["project_classes"],
+                               *resolve_build_dependencies(recipe, output)]))
+
+
 def launcher(recipe, rss_limit_mb, cpus, *, class_path=None):
     if class_path is None and recipe.get("semantic_properties"):
         from fbv3.jvm.properties import API_DIR

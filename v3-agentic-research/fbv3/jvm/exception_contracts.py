@@ -8,6 +8,9 @@ from pathlib import Path
 from fbv3.config import ConfigError
 from fbv3.program_analysis import _citation
 
+EVIDENCE_FILES = ("exception-contracts.json", "exception-inventory.log", "exception-contract-inventory.log",
+                  "exception-types.log", "exception-contract-types.log")
+
 SOURCE = r'''import com.sun.source.doctree.*;
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
@@ -15,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.*;
 import javax.tools.*;
 public class Fbv3ExceptionContracts {
  static String decode(String value) { return new String(Base64.getDecoder().decode(value),StandardCharsets.UTF_8); }
@@ -33,26 +38,41 @@ public class Fbv3ExceptionContracts {
   JavaCompiler compiler=ToolProvider.getSystemJavaCompiler();
   DiagnosticCollector<JavaFileObject> diagnostics=new DiagnosticCollector<>();
   try(StandardJavaFileManager files=compiler.getStandardFileManager(diagnostics,null,StandardCharsets.UTF_8)) {
-   JavacTask task=(JavacTask)compiler.getTask(null,files,diagnostics,List.of("-proc:none"),null,
+   boolean resolved=args.length>2;
+   List<String> options=resolved?List.of("-proc:none","-classpath",args[2]):List.of("-proc:none");
+   JavacTask task=(JavacTask)compiler.getTask(null,files,diagnostics,options,null,
        files.getJavaFileObjectsFromPaths(requested.keySet()));
    DocTrees trees=DocTrees.instance(task);
-   for(CompilationUnitTree unit:task.parse()) {
+   List<CompilationUnitTree> units=new ArrayList<>();task.parse().forEach(units::add);
+   if(diagnostics.getDiagnostics().stream().anyMatch(d->d.getKind()==Diagnostic.Kind.ERROR))
+    throw new IllegalArgumentException("invalid Java contract source syntax");
+   if(resolved)task.analyze();
+   for(CompilationUnitTree unit:units) {
     Path file=Path.of(unit.getSourceFile().toUri()).toRealPath();
     Set<String> wanted=requested.get(file);
     String relative=root.relativize(file).toString().replace('\\','/');
     new TreePathScanner<Void,Void>() {
      Deque<Boolean> visible=new ArrayDeque<>(), interfaces=new ArrayDeque<>();
-     void emit(String kind,long start,long end,String evidence) {
+     String qualified(Tree tree) {
+      if(!resolved)return "";
+      TypeMirror value=trees.getTypeMirror(TreePath.getPath(unit,tree));
+      return value!=null&&value.getKind()==TypeKind.DECLARED&&((DeclaredType)value).asElement() instanceof TypeElement element
+          ?element.getQualifiedName().toString():"";
+     }
+     void emit(String kind,long start,long end,String evidence,String qualified) {
       if(!wanted.contains(kind)||start<0||end<start) return;
       long first=unit.getLineMap().getLineNumber(start),last=unit.getLineMap().getLineNumber(Math.max(start,end-1));
-      System.out.println("C\t"+encode(relative)+"\t"+encode(kind)+"\t"+first+"\t"+last+"\t"+evidence);
+      System.out.println("C\t"+encode(relative)+"\t"+encode(kind)+"\t"+first+"\t"+last+"\t"+evidence
+          +(resolved?"\t"+encode(qualified):""));
      }
      void documented(DocCommentTree doc) {
       if(doc==null) return;
       for(DocTree tag:doc.getBlockTags()) if(tag instanceof ThrowsTree thrown) {
        String name=simple(thrown.getExceptionName().getSignature());
+       var element=resolved?trees.getElement(DocTreePath.getPath(getCurrentPath(),doc,thrown.getExceptionName())):null;
        emit(name,trees.getSourcePositions().getStartPosition(unit,doc,thrown.getExceptionName()),
-           trees.getSourcePositions().getEndPosition(unit,doc,thrown.getExceptionName()),"javadoc_throws");
+           trees.getSourcePositions().getEndPosition(unit,doc,thrown.getExceptionName()),"javadoc_throws",
+           element instanceof TypeElement type?type.getQualifiedName().toString():"");
       }
      }
      @Override public Void visitClass(ClassTree node,Void ignored) {
@@ -68,7 +88,7 @@ public class Fbv3ExceptionContracts {
        if(doc!=null&&!doc.getFullBody().isEmpty()&&node.getExtendsClause()!=null
            &&simple(node.getExtendsClause().toString()).matches(".*(?:Exception|Error)"))
         emit(name,trees.getSourcePositions().getStartPosition(unit,doc,doc),
-             trees.getSourcePositions().getEndPosition(unit,doc,doc),"documented_exception_type");
+             trees.getSourcePositions().getEndPosition(unit,doc,doc),"documented_exception_type",qualified(node));
       }
       super.visitClass(node,ignored);interfaces.pop();visible.pop();return null;
      }
@@ -78,7 +98,7 @@ public class Fbv3ExceptionContracts {
           &&(flags.contains(Modifier.PUBLIC)||flags.contains(Modifier.PROTECTED)||interfaces.peek());
       if(accessible) {
        for(ExpressionTree kind:node.getThrows()) emit(simple(kind.toString()),
-           trees.getSourcePositions().getStartPosition(unit,kind),trees.getSourcePositions().getEndPosition(unit,kind),"throws_clause");
+           trees.getSourcePositions().getStartPosition(unit,kind),trees.getSourcePositions().getEndPosition(unit,kind),"throws_clause",qualified(kind));
        documented(trees.getDocCommentTree(getCurrentPath()));
       }
       // Local/anonymous classes are not independently public APIs.
@@ -87,8 +107,8 @@ public class Fbv3ExceptionContracts {
     }.scan(unit,null);
    }
   }
-  for(Diagnostic<? extends JavaFileObject> diagnostic:diagnostics.getDiagnostics())
-   if(diagnostic.getKind()==Diagnostic.Kind.ERROR) throw new IllegalArgumentException(diagnostic.toString());
+  // Attribution may diagnose unrelated compile-only dependencies. Unresolved
+  // exception symbols are emitted empty and cannot authenticate a filter.
  }
 }
 '''
@@ -127,16 +147,19 @@ def inventory(output: str) -> dict[tuple[str, str], list[dict]]:
     result = {}
     for line in output.splitlines():
         parts = line.split("\t")
-        if len(parts) != 6 or parts[0] != "C" or parts[5] not in PROOFS:
+        if len(parts) not in (6, 7) or parts[0] != "C" or parts[5] not in PROOFS:
             raise ConfigError("invalid javac exception contract inventory")
         try:
             file, kind = (base64.b64decode(value, validate=True).decode() for value in parts[1:3])
             start, end = int(parts[3]), int(parts[4])
+            qualified = base64.b64decode(parts[6], validate=True).decode() if len(parts) == 7 else None
         except (ValueError, UnicodeError) as exc:
             raise ConfigError("invalid javac exception contract record") from exc
-        if start < 1 or end < start or not re.fullmatch(r"[\w$]+", kind):
+        if (start < 1 or end < start or not re.fullmatch(r"[\w$]+", kind)
+                or qualified and not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", qualified)):
             raise ConfigError("invalid javac exception contract location")
-        result.setdefault((file, kind), []).append({"start": start, "end": end, "kind": parts[5]})
+        result.setdefault((file, kind), []).append({"start": start, "end": end, "kind": parts[5],
+                                                   **({"resolved_exception": qualified} if qualified is not None else {})})
     return result
 
 

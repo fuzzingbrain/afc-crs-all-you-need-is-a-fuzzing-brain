@@ -16,6 +16,7 @@ from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
 from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
+from fbv3.jvm.exception_contracts import EVIDENCE_FILES as EXCEPTION_EVIDENCE
 from fbv3.jvm.project import prompt_inventory
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
@@ -382,8 +383,9 @@ class Campaign:
             shutil.copytree(old / "out/address", directory / "out")
             shutil.copytree(old / "harness", directory / "harness")
             shutil.copy2(old / "build.sh", directory / "build.sh")
-            if (old / "exception-contracts.json").is_file():
-                shutil.copy2(old / "exception-contracts.json", directory / "exception-contracts.json")
+            for name in EXCEPTION_EVIDENCE:
+                if (old / name).is_file():
+                    shutil.copy2(old / name, directory / name)
             if (old / "property-contracts.json").is_file():
                 shutil.copy2(old / "property-contracts.json", directory / "property-contracts.json")
             save(directory / "runtime.json", {"image": self.image, "recipe": recipe, "files": saved["files"]})
@@ -393,7 +395,7 @@ class Campaign:
         out.mkdir()
         harness.mkdir()
         snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
-        from fbv3.jvm.launch import launcher, sources, resolve_class_path, resolve_build_dependencies
+        from fbv3.jvm.launch import launcher, sources, resolve_class_path, resolve_build_dependencies, resolve_analysis_class_path
         if recipe.get("original_harness_path"):
             original = self.source / recipe["original_harness_path"]
             if (not original.resolve().is_relative_to(self.source.resolve()) or not original.is_file()
@@ -472,6 +474,40 @@ class Campaign:
                                             for name in resolved_class_path if name != API_DIR):
             raise ConfigError("project or harness classpath shadows the pinned JVM property API")
         build_dependencies = resolve_build_dependencies(recipe, out)
+        if catches:
+            # The real build makes dependency symbols available to javac. Bind
+            # every accepted source catch to the exact public exception class;
+            # two packages may legitimately define the same simple type name.
+            analysis_class_path = resolve_analysis_class_path(recipe, out)
+            classpath = ":".join([*("/out/" + name for name in analysis_class_path),
+                                  "/opt/jazzer/jazzer_standalone.jar"])
+            resolved_catches, resolved_logs = [], bytearray()
+            type_mounts = [(validation, "/validation", "ro"), (harness, "/harness", "ro"),
+                           (out, "/out", "ro"), (self.source, "/source", "ro")]
+            for name in sources(recipe):
+                inspected = self.container(analysis_java(["/validation/Fbv3CatchInventory.java", "/harness/" + name,
+                    recipe.get("target_method", "") if name == recipe["harness_path"] else "", classpath]),
+                    type_mounts, timeout=120, memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+                resolved_logs.extend(inspected.stdout + inspected.stderr)
+                (directory / "exception-types.log").write_bytes(resolved_logs)
+                if inspected.returncode:
+                    raise RuntimeError("could not resolve Java catch types against the compiled runtime: "
+                        + inspected.stderr.decode(errors="replace")[-2000:])
+                resolved_catches.extend({**item, "file": name} for item in inventory(inspected.stdout.decode()))
+            typed_public = {}
+            if requested:
+                inspected = self.container(analysis_java(["/validation/Fbv3ExceptionContracts.java", "/source",
+                    "/validation/exception-contracts.tsv", classpath]), type_mounts, timeout=120,
+                    memory=self.task.integrate.build_memory_mb, cpus=self.task.integrate.build_cpus)
+                (directory / "exception-contract-types.log").write_bytes(inspected.stdout + inspected.stderr)
+                if inspected.returncode:
+                    raise RuntimeError("could not resolve public Java exception contracts: "
+                        + inspected.stderr.decode(errors="replace")[-2000:])
+                typed_public = exception_contracts.inventory(inspected.stdout.decode())
+            contracts = validate_filters(recipe, resolved_catches, self.source, self.task.project,
+                                         public_inventory=typed_public, require_resolved=True)
+            save(directory / "exception-contracts.json", {"format": "fbv3-java-exception-contracts-v2",
+                 "classpath": analysis_class_path, "catches": contracts})
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
                 "It must identify a Jazzer harness or selected JUnit test compiled separately from the project.")
@@ -1001,8 +1037,9 @@ class Campaign:
             copy_runtime_bundle(build / "out", group_root / "out/address", "fbv3-jvm")
             shutil.copytree(build / "harness", group_root / "harness", dirs_exist_ok=True)
             shutil.copy2(build / "build.sh", group_root / "build.sh")
-            if (build / "exception-contracts.json").is_file():
-                shutil.copy2(build / "exception-contracts.json", group_root / "exception-contracts.json")
+            for name in EXCEPTION_EVIDENCE:
+                if (build / name).is_file():
+                    shutil.copy2(build / name, group_root / name)
             if (build / "property-contracts.json").is_file():
                 shutil.copy2(build / "property-contracts.json", group_root / "property-contracts.json")
             save(group_root / "jvm-build.json", recipe)
@@ -1017,7 +1054,7 @@ class Campaign:
             shutil.copytree(group_root / "harness", evidence / "harness", dirs_exist_ok=True)
             for name in ("build.sh", "jvm-build.json", "jvm-runtime.json"):
                 shutil.copy2(group_root / name, evidence / name)
-            for name in ("build.log", "review.json", "exception-contracts.json", "exception-inventory.log", "exception-contract-inventory.log", "property-contracts.json", "property-api-build.log"):
+            for name in ("build.log", "review.json", *EXCEPTION_EVIDENCE, "property-contracts.json", "property-api-build.log"):
                 if (build / name).is_file():
                     shutil.copy2(build / name, evidence / name)
             from fbv3.triage import preserve_environment

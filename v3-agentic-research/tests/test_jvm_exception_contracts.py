@@ -32,6 +32,23 @@ def test_requests_bound_paths_and_inventory_proofs(tmp_path):
         contracts.requests(recipe, tmp_path, "project")
 
 
+def test_resolved_contract_cannot_authorize_another_packages_same_named_exception(tmp_path):
+    (tmp_path / "Api.java").write_text("public class Api {\n/** @throws ParseException bad input */\npublic void parse() {}\n}\n")
+    recipe = {"expected_exceptions": [{"exception": "first.ParseException", "reason": "invalid input",
+                                      "citations": ["Api.java:2"]}]}
+    proof = {("Api.java", "ParseException"): [{"start": 2, "end": 2, "kind": "javadoc_throws",
+                                              "resolved_exception": "second.ParseException"}]}
+    caught = [{"line": 7, "exception": "ParseException", "resolved_exception": "first.ParseException"}]
+    with pytest.raises(ConfigError, match="public API contract"):
+        validate_filters(recipe, caught, tmp_path, "project", public_inventory=proof, require_resolved=True)
+    proof[("Api.java", "ParseException")][0]["resolved_exception"] = "first.ParseException"
+    checked = validate_filters(recipe, caught, tmp_path, "project", public_inventory=proof, require_resolved=True)
+    assert checked[0]["contract"]["resolved_exception"] == "first.ParseException"
+    with pytest.raises(ConfigError, match="could not resolve"):
+        validate_filters(recipe, [{**caught[0], "resolved_exception": ""}], tmp_path, "project",
+                         public_inventory=proof, require_resolved=True)
+
+
 @pytest.mark.docker
 def test_real_javac_distinguishes_public_contracts_from_imports_and_implementation(tmp_path):
     from fbv3.jvm.java_tools import command
@@ -95,6 +112,48 @@ class PackagePrivate {
 
 
 @pytest.mark.docker
+def test_real_javac_resolves_same_named_exceptions_to_distinct_packages(tmp_path):
+    from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory
+    from fbv3.jvm.java_tools import command
+    from fbv3.sandbox import docker
+    image = JvmConfig().image
+    if not docker.image_exists(image):
+        pytest.skip("JVM toolchain is required")
+    files = {"a/ParseException.java": "package a; public class ParseException extends RuntimeException {}",
+        "b/ParseException.java": "package b; public class ParseException extends RuntimeException {}",
+        "api/Api.java": "package api; import b.ParseException; public class Api {\n"
+            "/** @throws ParseException bad input */\npublic static void parse() {}\n}",
+        "Harness.java": "import a.ParseException; public class Harness { public static void fuzzerTestOneInput(byte[] data) {"
+            "try { api.Api.parse(); } catch(ParseException rejected) {} } }"}
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+    (tmp_path / "classes").mkdir()
+    (tmp_path / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE)
+    (tmp_path / "Fbv3ExceptionContracts.java").write_text(contracts.SOURCE)
+    recipe = {"expected_exceptions": [{"exception": "a.ParseException", "reason": "invalid input",
+                                      "citations": ["api/Api.java:2"]}]}
+    (tmp_path / "requests.tsv").write_text(contracts.requests(recipe, tmp_path, "project"))
+    def run(arguments, name, tool="java"):
+        argv = command(arguments, tool=tool)
+        result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+            *docker.resource_args(1024, 1, 128), "--user", docker.uid_gid(),
+            *docker.bind_mount(tmp_path, "/analysis"), "--entrypoint", argv[0], image, *argv[1:]], timeout=90)
+        (tmp_path / name).write_bytes(result.stdout + result.stderr)
+        assert result.returncode == 0, result.stderr.decode()
+        return result.stdout.decode()
+    run(["--release", "8", "-d", "/analysis/classes", *("/analysis/" + name for name in files)], "compile.log", "javac")
+    caught = inventory(run(["/analysis/Fbv3CatchInventory.java", "/analysis/Harness.java", "", "/analysis/classes"], "catch.log"))
+    public = contracts.inventory(run(["/analysis/Fbv3ExceptionContracts.java", "/analysis", "/analysis/requests.tsv",
+                                      "/analysis/classes"], "public.log"))
+    assert caught[0]["resolved_exception"] == "a.ParseException"
+    assert public[("api/Api.java", "ParseException")][0]["resolved_exception"] == "b.ParseException"
+    with pytest.raises(ConfigError, match="public API contract"):
+        validate_filters(recipe, caught, tmp_path, "project", public_inventory=public, require_resolved=True)
+
+
+@pytest.mark.docker
 def test_real_retained_library_contracts_remain_valid(tmp_path):
     from fbv3.jvm.evidence import save
     from fbv3.jvm.java_tools import command
@@ -124,5 +183,56 @@ def test_real_retained_library_contracts_remain_valid(tmp_path):
         checked = validate_filters(runtime["recipe"], old, root / "source", outcome["project"],
                                    public_inventory=contracts.inventory(inspected.stdout.decode()))
         assert len(checked) == len(old)
+        results.append({"run": str(root), "source": outcome["source"], "image": runtime["image"], "catches": checked})
+    save(tmp_path / "result.json", {"runs": results})
+
+
+@pytest.mark.docker
+def test_real_retained_library_contracts_bind_to_compiled_exception_types(tmp_path):
+    from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory
+    from fbv3.jvm.evidence import save
+    from fbv3.jvm.java_tools import command
+    from fbv3.jvm.launch import resolve_analysis_class_path, sources
+    from fbv3.sandbox import docker
+    locations = os.environ.get("FBV3_TEST_JVM_CONTRACT_RUNS")
+    if not locations:
+        pytest.skip("set a JSON list of completed real JVM runs")
+    results = []
+    for index, location in enumerate(json.loads(locations)):
+        root = Path(location).resolve()
+        outcome = json.loads((root / "result.json").read_text())
+        assert outcome["source"]["source_dirty"] is False
+        runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
+        recipe, output = runtime["recipe"], root / "lg/jvm/out/address"
+        old = json.loads((root / "lg/jvm/exception-contracts.json").read_text())["catches"]
+        assert old
+        directory = tmp_path / str(index)
+        directory.mkdir()
+        (directory / "Fbv3CatchInventory.java").write_text(INVENTORY_SOURCE)
+        (directory / "Fbv3ExceptionContracts.java").write_text(contracts.SOURCE)
+        (directory / "requests.tsv").write_text(contracts.requests(recipe, root / "source", outcome["project"]))
+        classpath = ":".join([*("/out/" + name for name in resolve_analysis_class_path(recipe, output)),
+            "/opt/jazzer/jazzer_standalone.jar"])
+        def inspect(arguments, name):
+            argv = command(arguments)
+            result = docker.run_container(["docker", "run", "--rm", "--network", "none",
+                *docker.resource_args(1024, 1, 128), "--user", docker.uid_gid(),
+                *docker.bind_mount(directory, "/analysis", "ro"), *docker.bind_mount(root / "source", "/source", "ro"),
+                *docker.bind_mount(root / "lg/jvm/harness", "/harness", "ro"), *docker.bind_mount(output, "/out", "ro"),
+                "--entrypoint", argv[0], runtime["image"], *argv[1:]], timeout=120)
+            (directory / name).write_bytes(result.stdout + result.stderr)
+            assert result.returncode == 0, result.stderr.decode()
+            return result.stdout.decode()
+        caught = []
+        for n, name in enumerate(sources(recipe)):
+            caught.extend({**item, "file": name} for item in inventory(inspect([
+                "/analysis/Fbv3CatchInventory.java", "/harness/" + name,
+                recipe.get("target_method", "") if name == recipe["harness_path"] else "", classpath], f"catches-{n}.log")))
+        public = contracts.inventory(inspect(["/analysis/Fbv3ExceptionContracts.java", "/source",
+            "/analysis/requests.tsv", classpath], "contracts.log"))
+        checked = validate_filters(recipe, caught, root / "source", outcome["project"],
+                                   public_inventory=public, require_resolved=True)
+        assert len(checked) == len(old)
+        assert all(item["resolved_exception"] == item["contract"]["resolved_exception"] for item in checked)
         results.append({"run": str(root), "source": outcome["source"], "image": runtime["image"], "catches": checked})
     save(tmp_path / "result.json", {"runs": results})

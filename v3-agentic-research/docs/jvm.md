@@ -236,6 +236,8 @@ Java catch clauses and cited public declarations are independently inventoried
 with javac. Filters need a public/protected `throws` clause, `@throws` Javadoc,
 a documented public exception type, or non-test API documentation. Imports,
 private implementation details and historical tests are insufficient.
+After the real build, javac resolves both sides against the compiled classpath;
+same-named exceptions from different packages cannot authorize each other.
 The [public-contract control](data/jvm-exception-contracts-20261212.json) checks
 eight real library versions and repeats the Commons Text defect/fix replay.
 Crash replay prioritizes saved Jazzer security signals and reserves time for

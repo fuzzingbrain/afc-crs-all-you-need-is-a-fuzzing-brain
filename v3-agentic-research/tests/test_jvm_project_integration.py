@@ -159,16 +159,20 @@ public final class ModuleFuzzer {
  public static void fuzzerTestOneInput(byte[] input) {
   CommandSpec spec = CommandSpec.create().name("module-test");
   spec.addOption(OptionSpec.builder("--number").type(int.class).build());
-  spec.parser().collectErrors(true);
-  new CommandLine(spec).setExpandAtFiles(false).parseArgs("--number=" + new String(input, StandardCharsets.UTF_8));
+  try { new CommandLine(spec).setExpandAtFiles(false).parseArgs("--number=" + new String(input, StandardCharsets.UTF_8)); }
+  catch (CommandLine.ParameterException expected) { /* public parseArgs contract */ }
  }
 }
 ''', "class_path": ["harness"], "project_classes": ["modules/info.picocli"],
         "source_roots": ["src/main/java"], "instrumentation_includes": ["picocli.**"],
-        "jvm_args": ["--module-path={runtime}/modules", "--add-modules=info.picocli"]}
+        "jvm_args": ["--module-path={runtime}/modules", "--add-modules=info.picocli"],
+        "expected_exceptions": [{"exception": "picocli.CommandLine.ParameterException", "reason": "public invalid-argument rejection",
+            "citations": ["src/main/java/picocli/CommandLine.java:1547"]}]}
     root, measured = _run_project(tmp_path, source, builder, "picocli-module", recipe, [b"123", b"invalid"])
     assert any(m["name"].startswith("picocli.CommandLine.parseArgs(") and m["covered"] for m in measured["after"]["methods"])
     assert (root / "lg/jvm/out/address/modules/info.picocli/module-info.class").is_file()
+    contracts = json.loads((root / "lg/jvm/exception-contracts.json").read_text())
+    assert contracts["catches"][0]["resolved_exception"] == "picocli.CommandLine.ParameterException"
     continued = prepare(root, output=str(tmp_path / "continued"), duration=1, budget=5, no_triage=True)
     assert run(continued, deadline=time.monotonic() + 300)["status"] == "completed"
 
