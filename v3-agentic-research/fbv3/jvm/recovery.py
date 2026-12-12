@@ -32,7 +32,21 @@ def _copy(source: Path, destination: Path):
         staged.replace(destination)
 
 
+def _inside(root: Path, path: Path):
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ConfigError("saved JVM path contains a symlink: " + str(path))
+
+
 def retain_inputs(root: Path, campaign: Path):
+    from fbv3.jvm.replay import complete, records as replay_records
+    findings = {row.get("input_sha256"): row for row in replay_records(campaign) if isinstance(row, dict)}
+    runtime = _read(root / "lg/jvm/jvm-runtime.json", {})
+    task = _read(root / "task.json", {})
+    attempts = (task.get("triage") or {}).get("replay_attempts", 3)
+    target_class = (runtime.get("recipe") or {}).get("target_class", "")
     records = []
     directory = root / "results/jvm/raw-inputs"
     for path in sorted((campaign / "crashes").glob("*")):
@@ -46,7 +60,8 @@ def retain_inputs(root: Path, campaign: Path):
         if not destination.is_file() or digest(destination) != sha:
             _copy(path, destination)
         records.append({"name": path.name, "kind": kind, "sha256": sha,
-                        "size": destination.stat().st_size, "path": "raw-inputs/" + sha})
+                        "size": destination.stat().st_size, "path": "raw-inputs/" + sha,
+                        "state": "replayed" if complete(findings.get(sha, {}), campaign, attempts, target_class) else "pending"})
     save(root / "results/jvm/inputs.json", records)
     return records
 
@@ -91,6 +106,9 @@ def _runtime_evidence(root, runtime):
 def accepted_campaign(root: Path):
     """Resolve an accepted campaign without confusing rejected harness rounds."""
     group = root / "lg/jvm"
+    for path in (root / "source", group / "out/address", group / "harness", root / "builds",
+                 root / "shared/fuzz/jvm", root / "results/jvm"):
+        _inside(root, path)
     runtime = _read(group / "jvm-runtime.json", {})
     if not runtime:
         return None
@@ -115,6 +133,8 @@ def accepted_campaign(root: Path):
     for number in numbers:
         build = root / "builds" / number
         campaign = root / "shared/fuzz/jvm" / number
+        for path in (build / "out", build / "harness", campaign / "crashes", campaign / "corpus"):
+            _inside(root, path)
         if (not build.is_symlink() and not campaign.is_symlink() and campaign.is_dir()
                 and _read(build / "runtime.json", {}) == expected
                 and recipe_artifacts_match(build, recipe)

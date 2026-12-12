@@ -41,6 +41,8 @@ expecting an unchecked exception is insufficient.
 After a stopped or killed scan, `fbv3 recover RUN` preserves measured JVM coverage,
 raw inputs, and context evidence. It can also repair an interrupted report export
 without running the model again.
+Use `fbv3 collect-crashes RUN --budget 20` to finish saved-input replay without
+a model login; `--workers N` bounds concurrent replay containers.
 
 Unexpected exceptions, security-sanitizer findings, and explicit properties can
 produce candidates. A Java exception alone is never a reportable vulnerability.

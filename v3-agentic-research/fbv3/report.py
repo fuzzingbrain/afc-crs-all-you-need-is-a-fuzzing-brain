@@ -196,6 +196,13 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
                   if path.name != "runtime.json"]
     unimported = sum(deferred_count(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*")
                      if path.is_dir() and not path.is_symlink())
+    if json.loads(run.get("task") or "{}").get("language") in ("java", "jvm"):
+        try:
+            retained = json.loads((Path(store.run_dir) / "results/jvm/inputs.json").read_text())
+        except (OSError, ValueError):
+            retained = []
+        if isinstance(retained, list):
+            raw_inputs.extend(row for row in retained if isinstance(row, dict))
     return {
         "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),
@@ -509,7 +516,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append("")
     findings = summary.get("triage", {}).get("findings", [])
     if summary.get("raw_crashes", {}).get("pending"):
-        L.extend([f"**{summary['raw_crashes']['pending']} raw input(s) await replay.** Their original bytes and runtime are preserved in `results/raw-crashes/`.",
+        retained_path = "results/jvm/" if summary.get("language") in ("java", "jvm") else "results/raw-crashes/"
+        L.extend([f"**{summary['raw_crashes']['pending']} raw input(s) await replay.** Their original bytes and runtime are preserved in `{retained_path}`.",
                   f"Run `fbv3 collect-crashes {run_dir} --budget 20`, then `fbv3 triage {run_dir} --budget 20`.", ""])
     if findings:
         L.extend(["## Bug reports", "", f"**{summary.get('reportable_bugs', 0)} reportable security finding(s).** "

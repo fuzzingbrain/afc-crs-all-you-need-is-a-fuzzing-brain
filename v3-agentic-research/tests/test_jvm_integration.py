@@ -122,6 +122,20 @@ def test_real_jvm_killed_scan_recovers_measured_evidence(sources, tmp_path):
             assert recover(root, refresh_reports=True)["report_repaired"]
             again = json.loads((root / "result.json").read_text())
             assert again["logic_groups"][0]["coverage_initial"] == group["coverage_initial"]
+            assert again["raw_crashes"]["pending"] >= 1
+            from fbv3.collect_crashes import collect
+            collected = collect(root, budget=2, workers=2)
+            assert collected["attempted"] >= 1 and collected["pending"] == 0 and collected["new_findings"] >= 1
+            assert not collect(root, budget=1)["attempted"]
+            final = json.loads((root / "result.json").read_text())
+            assert final["status"] == "incomplete" and final["raw_crashes"]["pending"] == 0
+            assert final["crashes"] and not final["reportable_bugs"]
+            store = Store(root)
+            try:
+                assert not store.sessions()
+            finally:
+                store.close()
+            assert verify_bundle(export_bundle(root, tmp_path / "collected.tar.gz"))["ok"]
         finally:
             if process is not None and process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)

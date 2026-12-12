@@ -131,6 +131,11 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
             from fbv3.operations import start as start_operation
             operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget), task=task.to_dict(),
                                         options={"workers": workers, "retry_all": retry_all})
+            if task.language in ("java", "jvm"):
+                from fbv3.jvm.collect import collect as collect_jvm
+                result, operation_status = collect_jvm(root, store, task, old, deadline=deadline,
+                    stopped=stopped, workers=workers, retry_all=retry_all, operation=operation)
+                return result
             metadata = {h["target"]: h for h in store.harnesses()}
             metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
             metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})

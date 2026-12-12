@@ -1,0 +1,143 @@
+"""Stable, resumable Jazzer replay shared by scans and offline collection."""
+from __future__ import annotations
+
+import json
+import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from fbv3.budget import BudgetExpired
+from fbv3.config import ConfigError
+from fbv3.fuzz.replay_status import failure_reason
+from fbv3.jvm.evidence import digest, fault, save
+
+KINDS = ("crash", "timeout", "oom", "leak", "slow")
+
+
+def records(campaign):
+    try:
+        value = json.loads((campaign / "findings.json").read_text())
+        return value if isinstance(value, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def complete(item, campaign, attempts, target_class=""):
+    if (attempts < 1 or item.get("status") not in ("needs_review", "not_reproduced")
+            or not isinstance(item.get("replays"), list) or len(item["replays"]) != attempts):
+        return False
+    try:
+        intact = all(isinstance(row.get("path"), str) and Path(row["path"]).name == row["path"]
+                   and not (campaign / row["path"]).is_symlink()
+                   and digest(campaign / row["path"]) == row["sha256"]
+                   and type(row["exit_code"]) is int and not row.get("incomplete_reason")
+                   for row in item["replays"])
+        if not intact:
+            return False
+        observed = []
+        for row in item["replays"]:
+            output = (campaign / row["path"]).read_text(errors="replace")
+            finding = fault(output, target_class)
+            if not finding and failure_reason(output, row["exit_code"]):
+                return False
+            observed.append(finding)
+        stable = bool(observed[0]) and all(f and f["signature"] == observed[0]["signature"] for f in observed)
+        return (item.get("stable_replay") is stable and item.get("fault") == observed[0]
+                and item["status"] == ("needs_review" if stable else "not_reproduced"))
+    except (OSError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def artifacts(campaign):
+    result = {}
+    for path in sorted((campaign / "crashes").glob("*")):
+        if path.name.split("-", 1)[0] in KINDS and path.is_file() and not path.is_symlink():
+            result.setdefault(digest(path), path)
+    return result
+
+
+def replay(root, campaign, recipe, store, execute, *, attempts, timeout_s, deadline=None,
+           stopped=None, workers=1, retry_all=True, on_progress=None):
+    witnesses = {}
+    for path in (campaign / "probes").glob("*/witness.json"):
+        if path.is_symlink():
+            continue
+        try:
+            witness = json.loads(path.read_text())
+            if witness.get("vh_id") and witness.get("fault") and digest(path.parent / "input") == witness.get("input_sha256"):
+                witnesses.setdefault(witness["input_sha256"], []).append(witness)
+        except (OSError, ValueError):
+            continue
+    inputs = artifacts(campaign)
+    saved = {item["input_sha256"]: item for item in records(campaign) if isinstance(item, dict)
+             and isinstance(item.get("input_sha256"), str)}
+    pending = sorted(((sha, path) for sha, path in inputs.items() if retry_all or not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"])),
+                     key=lambda pair: (pair[0] not in witnesses, pair[1].name))
+    def available():
+        return not (stopped and stopped.is_set()) and (deadline is None or time.monotonic() < deadline - 1)
+    def one(sha, art):
+        if digest(art) != sha:
+            raise ConfigError("JVM replay input changed: " + art.name)
+        item = {"input": str(art.relative_to(root)), "input_sha256": sha, "stable_replay": False,
+            "replays": [], "fault": None, "status": "pending_replay", "reportable": False,
+            "blockers": ["independent production reproduction", "security impact", "upstream status"]}
+        faults = []
+        for index in range(attempts):
+            if not available():
+                break
+            name = f"replay-{sha}-{index}.log"
+            try:
+                result = execute(["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name, timeout_s)
+            except BudgetExpired:
+                break
+            output = (result.stdout + result.stderr).decode(errors="replace")
+            finding = fault(output, recipe["target_class"])
+            row = {"path": name, "sha256": digest(campaign / name), "exit_code": result.returncode}
+            incomplete = failure_reason(output, result.returncode) if not finding else ""
+            if incomplete:
+                row["incomplete_reason"] = incomplete
+            item["replays"].append(row)
+            faults.append(finding)
+            if incomplete:
+                break
+        item["fault"] = faults[0] if faults else None
+        if digest(art) != sha:
+            raise ConfigError("JVM replay input changed during execution: " + art.name)
+        if len(faults) == attempts and not any(row.get("incomplete_reason") for row in item["replays"]):
+            item["stable_replay"] = bool(faults[0]) and all(f and f["signature"] == faults[0]["signature"] for f in faults)
+            item["status"] = "needs_review" if item["stable_replay"] else "not_reproduced"
+        return item
+    def register(item):
+        if not item["stable_replay"]:
+            return
+        finding = item["fault"]
+        matched = [w for w in witnesses.get(item["input_sha256"], []) if w["fault"]["signature"] == finding["signature"]]
+        crash_id, _ = store.add_crash("jvm", finding["signature"], finding["signature_short"],
+            crash_class=finding["class"], source="jazzer", artifact=str(root / item["input"]),
+            top_frames=finding["frames"], vh_id=matched[0]["vh_id"] if matched else "",
+            output_tail=(campaign / item["replays"][0]["path"]).read_text(errors="replace"))
+        for witness in matched:
+            store.update_vh(witness["vh_id"], crash_id=crash_id, poc_status="crashed")
+            store.move_vh(witness["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
+    attempted = replayed = 0
+    source, jobs = iter(pending), deque()
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="jvm-replay") as pool:
+        def submit():
+            if available() and (item := next(source, None)) is not None:
+                jobs.append(pool.submit(one, *item))
+        for _ in range(workers):
+            submit()
+        while jobs:
+            item = jobs.popleft().result()
+            attempted += bool(item["replays"])
+            replayed += complete(item, campaign, attempts, recipe["target_class"])
+            register(item)
+            saved[item["input_sha256"]] = item
+            save(campaign / "findings.json", list(saved.values()))
+            if on_progress:
+                on_progress(attempted, replayed, len(pending))
+            submit()
+    save(campaign / "findings.json", list(saved.values()))
+    return {"records": list(saved.values()), "attempted": attempted, "replayed": replayed,
+            "pending": sum(not complete(saved.get(sha, {}), campaign, attempts, recipe["target_class"]) for sha in inputs)}

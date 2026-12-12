@@ -15,7 +15,7 @@ from fbv3 import report
 from fbv3.budget import remaining_timeout
 from fbv3.config import ConfigError, Target, Task
 from fbv3.files import atomic_text, output_space
-from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, fault, recipe_artifacts_match, save, validate_recipe, vm_options
+from fbv3.jvm.evidence import build_script, bundle_manifest, contains_class, coverage_xml, digest, recipe_artifacts_match, save, validate_recipe, vm_options
 from fbv3.provenance import record_source, runtime_info, source_fingerprint
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker
@@ -531,41 +531,17 @@ class Campaign:
             "coverage-context", deadline=deadline)
 
     def replay(self, recipe, build, campaign):
-        records = []
-        witnesses = {}
-        for p in (campaign / "probes").glob("*/witness.json"):
-            witness = json.loads(p.read_text())
-            if witness.get("vh_id") and witness.get("fault"):
-                witnesses.setdefault(witness["input_sha256"], []).append(witness)
-        artifacts = sorted((campaign / "crashes").glob("crash-*"),
-                           key=lambda path: (digest(path) not in witnesses, path.name))
-        for art in artifacts:
-            identity = digest(art)
-            logs, faults = [], []
-            for index in range(self.task.triage.replay_attempts):
-                name = f"replay-{identity[:16]}-{index}.log"
-                result = self.execute(recipe, build, campaign, ["--keep_going=1", "-runs=1", "/campaign/crashes/" + art.name], name, self.task.triage.reproduce_timeout_s)
-                logs.append({"path": name, "sha256": digest(campaign / name), "exit_code": result.returncode})
-                faults.append(fault((result.stdout + result.stderr).decode(errors="replace"), recipe["target_class"]))
-            stable = bool(faults[0]) and all(f and f["signature"] == faults[0]["signature"] for f in faults)
-            item = {"input": str(art.relative_to(self.root)), "input_sha256": identity,
-                    "stable_replay": stable, "replays": logs, "fault": faults[0],
-                    "status": "needs_review" if stable else "not_reproduced", "reportable": False,
-                    "blockers": ["independent production reproduction", "security impact", "upstream status"]}
-            records.append(item)
-            if stable:
-                f = faults[0]
-                matched = [w for w in witnesses.get(identity, []) if w["fault"]["signature"] == f["signature"]]
-                crash_id, _ = self.store.add_crash("jvm", f["signature"], f["signature_short"], crash_class=f["class"],
-                    source="jazzer", artifact=str(art), top_frames=f["frames"],
-                    vh_id=matched[0]["vh_id"] if matched else "",
-                    output_tail=(campaign / logs[0]["path"]).read_text(errors="replace"))
-                for w in matched:
-                    self.store.update_vh(w["vh_id"], crash_id=crash_id, poc_status="crashed")
-                    self.store.move_vh(w["vh_id"], "poc_generated", reason="independent JVM replay matched the probe signature")
-            save(campaign / "findings.json", records)
-        save(campaign / "findings.json", records)
-        return records
+        from fbv3.budget import BudgetExpired
+        from fbv3.jvm.replay import replay
+        result = replay(self.root, campaign, recipe, self.store,
+            lambda args, name, timeout: self.execute(recipe, build, campaign,
+                [f"-timeout={self.task.directed.per_input_timeout_s}",
+                 f"-rss_limit_mb={self.task.directed.rss_limit_mb}", *args], name, timeout),
+            attempts=self.task.triage.replay_attempts, timeout_s=self.task.triage.reproduce_timeout_s,
+            deadline=self.deadline, stopped=self.pool.stopped)
+        if result["pending"]:
+            raise BudgetExpired("one or more JVM crash replays did not finish")
+        return result["records"]
 
     def retain_inputs(self):
         """Deliver every saved input, including resource verdicts and unfinished replays."""
