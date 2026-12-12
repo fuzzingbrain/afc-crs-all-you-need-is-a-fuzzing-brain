@@ -527,8 +527,9 @@ verified every required processing step, and accepted a source-backed CONNECT
 response check on real encoder bytes. The source and failed inputs were
 unchanged. Numeric limits and arbitrary status-set predicates remain outside
 that frozen runtime's property API; the current [integer property API](data/jvm-integer-properties-20261212.json)
-can represent bounded signed-long ranges and sets. The latest intact accepted
-review is now also recovered under `shared/state/prior-accepted-reviews.json`.
+can represent bounded signed-long ranges and sets. The [latest intact accepted
+review](data/jvm-accepted-reviews-20261212.json) is now also recovered under
+`shared/state/prior-accepted-reviews.json`.
 Its previous checker implementation is verified against the runtime, and the
 feedback names any newly supported check kinds. A fresh rebuild reconsiders
 previously unrepresentable source-backed contracts before compiling the old

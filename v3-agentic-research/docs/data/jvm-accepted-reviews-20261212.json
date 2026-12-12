@@ -1,0 +1,70 @@
+{
+  "format": "fbv3-jvm-accepted-review-capability-control-v1",
+  "code_revision": "845cf2b",
+  "wheel_sha256": "0bb227fd4bbe8247e864dbd56d7de897187c32190d6e4db44d9bc278052a7890",
+  "classification": "recovery and reassessment of a genuine accepted review under expanded checker capabilities; no new vulnerability claim",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-accepted-review-v2/test_real_netty_accepted_revie0/control.json",
+    "sha256": "b7f20aae0291812e1def4a0068069056c646df38011786f1571d25f745045e09"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "feedback": {
+      "format": "fbv3-jvm-accepted-review-feedback-v1",
+      "source_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "reviews": [
+        {
+          "origin_run_id": "080ec800006e4729baf3f4b07ad98582",
+          "review_session_id": "595bf5810a3b423a9a925d5d4c1b5781",
+          "build_round": 3,
+          "runtime_sha256": "178219d5ab2b3098ee2f45f12952e8d8e0ea154d373f6bb8a73ad958d08355d4",
+          "review_sha256": "579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968",
+          "review_path": "/ws/state/prior-build-reviews/579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968/review.json",
+          "recipe_path": "/ws/state/prior-build-reviews/579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968/recipe.json",
+          "prior_harness_root": "/ws/state/prior-build-reviews/579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968/harness",
+          "citations": [
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:95-97",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:184-196",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:261-291",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:303-327",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:329-339",
+            "/src/netty/codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java:511-514",
+            "/src/netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:431-434",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:588-592",
+            "/src/netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:352-370",
+            "/src/netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:446-456",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:64-78",
+            "/src/netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:109-113"
+          ],
+          "evidence": "APPROVE \u2014 all requested components independently verified against the frozen source and the actual compiled runtime.\n\n1) PUBLIC ENTRY & SETUP (entry_setup_preserved=true): The harness constructs the genuine requested entry io.netty.handler.codec.http.HttpServerCodec.<init>()V via the documented no-arg constructor `new HttpServerCodec()` (harness line 88 per the entry_setup receipt's observed_calls; source netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:95-97 with defaults 4096/8192/8192), placed in a genuine EmbeddedChannel together with the real HttpObjectAggregator(1024). The receiver is properly initialized: HttpServerCodec.<init> delegates to init(new HttpServerRequestDecoder(config), new HttpServerResponseEncoder()) (HttpServerCodec.java:193-196), and the entry_setup receipt's single check is \"matched\". The configured receiver genuinely processes the fuzz input: ch.writeInbound(Unpooled.wrappedBuffer(data)) feeds untrusted bytes into the real decoder state machine; my jvm_probe runs with source-derived inputs confirm coverage of HttpServerCodec.<init>()V, EmbeddedChannel.writeInbound, ByteToMessageDecoder.channelRead, HttpServerCodec$HttpServerRequestDecoder.decode and HttpObjectDecoder.decode on those bytes. No safe-constructor substitution, no restricted factory, no disabled feature, no artificial parser limit: header validation and documented defaults are untouched.\n\n2) UNMODIFIED PROJECT CODE: recipe build_sh builds upstream modules with the project's own ./mvnw (-pl codec-http -am package) and compiles the standalone harness separately against the built jars; source_excludes and workdir_files are empty; no source modification anywhere in the recipe.\n\n3) PROCESSING CHAIN (processing_chain_preserved=true): All 10 required_processing_chain methods are \"covered\" in the processing_chain receipt with no not_observed steps; the single processing_chain_resolution entry is an unambiguous unique compiled descriptor correction for EmbeddedChannel.writeInbound analysis_method (source: transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:362-370), not a substitution. I independently re-verified with fresh jvm_probe coverage.json on the actual runtime: all ten exact descriptors \u2014 HttpServerCodec.<init>()V, EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z, ByteToMessageDecoder.channelRead, HttpServerCodec$HttpServerRequestDecoder.decode, HttpObjectDecoder.decode, MessageAggregator.decode, HttpObjectAggregator.aggregate, HttpServerCodec$HttpServerResponseEncoder.write, HttpObjectEncoder.write, HttpObjectEncoder.encodeHeaders \u2014 are covered=true on a valid GET input (sha 980fb3f8..., exit 0), a CONNECT input (sha 8de93842..., exit 0) and the retained prior-crash input (sha b167033a..., exit 0). Downstream components (real HttpObjectAggregator, real outbound response encoder) are exercised: the CONNECT probe's coverage includes HttpServerCodec.java lines 318-323, i.e. the sanitizeHeadersBeforeEncode CONNECT-success Transfer-Encoding removal branch actually executed.\n\n4) EXCEPTION HANDLING: The three caught types are documented public rejection contracts, verified in frozen source, not defect-hiding: (a) DecoderException \u2014 decoder rejection type; ByteToMessageDecoder.callDecode wraps any non-DecoderException Exception (including the documented maxPipelineDepth IllegalStateException, HttpServerCodec.java:184-186,261-291) into DecoderException (codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java:511-514); (b) PrematureChannelClosureException \u2014 fired by MessageAggregator.channelInactive during close-while-aggregating (codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:431-434) and attached by HttpObjectDecoder for a connection closed before headers (codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:588-592); (c) ClosedChannelException \u2014 EmbeddedChannel.writeInbound/writeOutbound javadoc both document \"If this Channel is already closed, the messages are released and a ClosedChannelException is thrown\" (transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:352-363,446-456); catching the superclass also covers StacklessClosedChannelException from close-during-aggregate writes. Message ownership is preserved on every path (ReferenceCountUtil.release on all readInbound/readOutbound messages, plus a finally guard).\n\n5) PRIOR ISSUES RECHECKED: prior_harness_issues.issues[0] (PrematureChannelClosureException from MessageAggregator.channelInactive:433) \u2014 retained input /ws/state/prior-harness-inputs/b167033a... (\"GET / HTTP/1.1\\r\\nHo: d\\r\\nExpect: 100\\r\\n\\r\\n\") replayed via jvm_probe on the current harness: exit_code 0, fault null; the exception is now a handled documented outcome. prior_rejected_reviews ground A (uncaught StacklessClosedChannelException on the retained \"Expect: 100-\" incomplete-header input) \u2014 I reconstructed that input (\"GET , HTTP/1.1\\r\\nHost:hd\\r\\nExpect: 100-\\r\\nctAgor0: d:\\r\\n\", sha 911bd525...) and replayed: exit_code 0, fault null; the ClosedChannelException catch in fuzzerTestOneInput/finishChannel now handles the sneaky-thrown subclass. Ground B (empty semantic_properties, all outputs discarded) \u2014 addressed below.\n\n6) SEMANTIC PROPERTIES: The single declared property connect_success_response_strips_transfer_encoding is genuine and non-vacuous. Public output contract verified in source: HttpServerCodec$HttpServerResponseEncoder.sanitizeHeadersBeforeEncode removes Transfer-Encoding for a SUCCESS-class response when the paired request method flag is CONNECT (codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:316-327, referencing RFC 7230 \u00a73.3.1), with the per-response method-flag FIFO documented at HttpServerCodec.java:329-339. The harness sets Transfer-Encoding: chunked on the 200 OK response it writes for a decoded CONNECT request, so the forbidden_bytes predicate (\"Transfer-Encoding\", case-insensitive, value_base64 VHJhbnNmZXItRW5jb2Rpbmc=) would fire on any encoder regression; PropertyChecks.check receives the genuine public-API result \u2014 ByteBufUtil.getBytes(buf) of the real encoded response ByteBuf read from ch.readOutbound() (harness driveInbound) \u2014 with no fabricated or transformed witness (fbv3-property-api/PropertyChecks.java inspected directly: forbidden-bytes rule throwing Violation on match). The probe preconditions (first inbound, no aggregator-emitted outbound, channel active) correctly protect the encoder's FIFO pairing and match the source. Remaining explicit semantic gap: HttpObjectAggregator's documented 100/413/417 emit contract and maxContentLength size bound (codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:64-78,109-113) are drained-and-released without inspection by the harness; however available_property_checks supports only forbidden_bytes (\"contains a declared fixed 1..256-byte sequence\"), which cannot express status-set membership or numeric size limits, so no non-vacuous check on those outputs is representable with the supported API \u2014 this is an API expressibility limit, not a discardable observation, and the previously rejected review's requested status-set/size checks were likewise not expressible.\n\nUnresolved/explicit: none blocking. The prior review's suggested aggregator status/size properties remain inexpressible under the current PropertyChecks API; the CONNECT-TE forbidden_bytes property is the strongest representable genuine-output contract for this entry.",
+          "previous_property_checks": [
+            "forbidden_bytes"
+          ],
+          "new_property_checks": [
+            "allowed_integers",
+            "integer_range"
+          ],
+          "failed_probes": [],
+          "note": "A prior independent approval with limitations to reassess against the current checking API; it does not approve this build or establish a finding."
+        }
+      ]
+    }
+  },
+  "validation": {
+    "focused_tests_passed": 25,
+    "installed_retained_netty_test_passed": 1
+  },
+  "limitation": "The newly expressible property kinds are a verified capability difference. A fresh independently reviewed model-generated build is still required to establish that the source-backed gaps are repaired."
+}
