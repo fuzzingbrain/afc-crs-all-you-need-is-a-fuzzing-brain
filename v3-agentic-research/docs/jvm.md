@@ -502,6 +502,12 @@ citations to the retained original harness. Their conclusions must be rechecked 
 the current harness and supported property API before repair or approval. The
 [rejected-review control](data/jvm-rejected-reviews-20261212.json) retains the
 actual Netty stackless close failure and the intermediate review that missed it.
+The next frozen rebuild completed in three build rounds. Its independent
+reviewer replayed both retained ordinary-close regression inputs with exit 0,
+verified every required processing step, and accepted a source-backed CONNECT
+response check on real encoder bytes. The source and failed inputs were
+unchanged. Numeric limits and arbitrary status-set predicates remain outside
+the current property API, and this build-only result makes no discovery claim.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)

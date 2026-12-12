@@ -66,5 +66,108 @@
     ],
     "api_observation_calls": 0,
     "limit": "The reviewer approved the earlier exception regression and unsupported-property clarification, but had not received the immediately preceding rejected review or its stackless failure input. This run does not establish that the later harness defect is repaired."
+  },
+  "successful_rebuild": {
+    "path": "runs/jvm-controls/netty-contract-rebuild-c12b09d-summary.json",
+    "sha256": "d27de99b3e2138ebfd569297b054d2157cc655b0339822e09d2d7c965feef02f",
+    "run": {
+      "format": "fbv3-jvm-netty-contract-rebuild-v1",
+      "run": "runs/jvm-netty-http-contract-rebuild-c12b09d",
+      "run_id": "080ec800006e4729baf3f4b07ad98582",
+      "classification": "same-source rebuild and independent harness review; no new vulnerability claim",
+      "frozen_revision": "c12b09d",
+      "wheel_sha256": "e53ff574483efd4b5f1b18cbdca1843a3290f67b65b8b8d5f1465fe9009a3a21",
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "status": "completed",
+      "budget_seconds": 1200,
+      "max_sessions": 1,
+      "elapsed_seconds": 857.807,
+      "result_elapsed_minutes": 13.76,
+      "result_sha256": "3288a806c7e00281d557a92bb100d3a31b1468cbba94fa8c271efc7e1bcec4db",
+      "runtime_sha256": "178219d5ab2b3098ee2f45f12952e8d8e0ea154d373f6bb8a73ad958d08355d4",
+      "accepted_build_round": 3,
+      "review_sha256": "579d121d577918f3ca72af3238327918a0436d14846458d6a91c1de3b5f77968",
+      "regression_probes": [
+        {
+          "path": "runs/jvm-netty-http-contract-rebuild-c12b09d/shared/fuzz/jvm/3/probes/b167033a6dfcef8e-df52c19b/witness.json",
+          "sha256": "f7e668a567e79fedd4475639017db1165826d27ee74de60dcc519f4a647ec033",
+          "input_sha256": "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+          "runtime_sha256": "178219d5ab2b3098ee2f45f12952e8d8e0ea154d373f6bb8a73ad958d08355d4",
+          "execution_complete": true,
+          "exit_code": 0,
+          "fault": null,
+          "unclassified_exception": null,
+          "log_sha256": "a8426ad4340074970c88b2743519887cd9eb4f4c71552173c92048351b949a25"
+        },
+        {
+          "path": "runs/jvm-netty-http-contract-rebuild-c12b09d/shared/fuzz/jvm/3/probes/911bd525e3892ffb-677e662d/witness.json",
+          "sha256": "6df7defec7ae5157ec4e843fc8950a4a9bde6a58aed2cb4aa8eb947557f0cf97",
+          "input_sha256": "911bd525e3892ffbb2fcda4e22dcb2c63a4c10007e654919b3dc87f6de3a559f",
+          "runtime_sha256": "178219d5ab2b3098ee2f45f12952e8d8e0ea154d373f6bb8a73ad958d08355d4",
+          "execution_complete": true,
+          "exit_code": 0,
+          "fault": null,
+          "unclassified_exception": null,
+          "log_sha256": "f0b545961fbf52fab282065c5b2b59b410db690b551e5f6a19d4fff0f9a5561f"
+        }
+      ],
+      "semantic_properties": [
+        {
+          "id": "connect_success_response_strips_transfer_encoding",
+          "description": "For a successful (2xx) response to a CONNECT request, the real HttpServerCodec response encoder must strip the Transfer-Encoding header before serializing the response (documented in HttpServerCodec$HttpServerResponseEncoder.sanitizeHeadersBeforeEncode with reference to RFC 7230 section 3.3.1). The harness sets Transfer-Encoding: chunked on the 200 OK response it writes for a decoded CONNECT request, so the encoded response bytes produced by the genuine outbound pipeline must never contain the byte sequence 'Transfer-Encoding' (case-insensitive). The probe runs only when the response is the first encoded response of the connection with no aggregator-emitted response before it, so the encoder's request-method-flag FIFO (one poll per encoded response, HttpServerCodec isContentAlwaysEmpty -> pollMethod) is guaranteed to pair this response with the CONNECT request.",
+          "citations": [
+            "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:316-327",
+            "codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:329-341",
+            "codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:533-539"
+          ],
+          "check": {
+            "kind": "forbidden_bytes",
+            "value_base64": "VHJhbnNmZXItRW5jb2Rpbmc=",
+            "ascii_case_insensitive": true
+          }
+        }
+      ],
+      "logic_groups": [
+        {
+          "lg": "jvm",
+          "binary": "fbv3-jvm",
+          "jvm_target_class": "fuzz.HttpServerCodecFuzzer",
+          "status": "completed",
+          "stage_status": "completed",
+          "coverage_initial": {
+            "functions_covered": 1646,
+            "functions_total": 16165,
+            "branches_covered": 2061,
+            "branches_total": 28697
+          },
+          "coverage_final": {
+            "functions_covered": 1646,
+            "functions_total": 16165,
+            "branches_covered": 2061,
+            "branches_total": 28697
+          },
+          "corpus_inputs": 11130,
+          "crashes": 0
+        }
+      ],
+      "review_submission_errors": [
+        "ValueError: expected a source path and line number: jvm-review.json recipe harness_code fuzz/HttpServerCodecFuzzer.java:88 (EmbeddedChannel(new HttpServerCodec(), new HttpObjectAggregator(1024)))",
+        "ValueError: citation leaves the source snapshot or names a missing file: harness/fuzz/HttpServerCodecFuzzer.java:88",
+        "ValueError: citation leaves the source snapshot or names a missing file: /harness/fuzz/HttpServerCodecFuzzer.java:88"
+      ],
+      "remaining_limit": "The independent review identifies aggregator status-set and numeric-size contracts as unsupported by the current forbidden-bytes property API. The review-only run does not establish blind discovery effectiveness."
+    }
   }
 }
