@@ -836,6 +836,12 @@ class Campaign:
                 "For stateful or multi-message APIs, check whether the declared source-backed framing, discard, reset, "
                 "and output contracts remain observable after failures and subsequent operations. Explicitly identify "
                 "any relevant semantic gap when the harness only releases normal outputs or checks for exceptions. "
+                "An empty semantic_properties list does not establish that the requested processing composition "
+                "has no security-relevant output contract. Inspect the public documentation of its actual downstream "
+                "components. If such a contract can fail without an exception and the available PropertyChecks API "
+                "can express a non-vacuous check on genuine output, reject a harness that discards that observation. "
+                "Cite the public contract and describe the concrete check needed for repair. Do not require invented, "
+                "unrepresentable, or unrelated properties; explain the evidence when no applicable contract is found. "
                 "Recheck prior_harness_issues against this harness and replay their retained input paths when relevant. "
                 "Do not approve an unchanged harness merely because an earlier review approved it. "
                 "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
