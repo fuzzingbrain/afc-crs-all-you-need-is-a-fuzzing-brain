@@ -87,6 +87,13 @@ def model_server():
                         "finish_reason": "tool_calls"}])
             elif any("REFUSAL_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 chunks = [{"delta": {"refusal": "Provider returned a refusal."}, "finish_reason": "content_filter"}]
+            elif any("LOOPING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
+                names = {item["function"]["name"] for item in body["tools"]}
+                tool = "submit_functions" if "submit_functions" in names else "submit_report"
+                arguments = ({"functions": [{"name": "parse", "reason": "Public parser"}]} if tool == "submit_functions"
+                    else {"report": RESEARCH if any(item.get("name") == "submit_report" for item in previous) else "Too short."})
+                chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "closing-call",
+                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("NEVER_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) or (
                     any("MISSING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]) and not any(
                     "required submission has not been accepted" in str(m.get("content", "")) for m in body["messages"])):
@@ -246,6 +253,23 @@ def test_rejected_submission_gets_corrected_before_the_session_completes(tmp_pat
     assert (result.out_dir / "report.md").read_text() == RESEARCH
     tool = next(m for m in requests[1]["messages"] if m["role"] == "tool")
     assert json.loads(tool["content"])["ok"] is False
+
+
+def test_terminal_role_reserves_turns_and_repairs_rejected_final_submission(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+        system_prompt="Research the public API.", task_prompt="LOOPING_SUBMISSION_TEST",
+        tools=("submit_functions", "submit_report"), ctx={}, tool_python=Path(sys.executable),
+        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+    result = session.run()
+    assert result.status == "completed" and result.turns == 8, result.error
+    assert result.usage["local_submission_finalizations"] == 1
+    assert (result.out_dir / "report.md").read_text() == RESEARCH
+    assert all({t["function"]["name"] for t in p["tools"]} == {"submit_report"} for p in requests[-2:])
+    previous = [m for m in requests[-1]["messages"] if m["role"] == "tool"]
+    assert json.loads(previous[-1]["content"])["ok"] is False
+    assert json.loads(previous[-1]["content"])["session_turns_remaining"] == 1
+    assert any(json.loads(m["content"]).get("identical_call_count", 0) >= 2 for m in previous)
 
 
 @pytest.mark.parametrize("marker,expected,requests_expected", [

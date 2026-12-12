@@ -166,8 +166,11 @@ class Campaign:
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
             "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
+            f"Return at most {self.task.analysis.max_candidates} candidates. When entries are explicitly requested, "
+            "prioritize those entries and inspect only the source needed to establish their public contracts, "
+            "prerequisites, and call paths. Submit once that evidence is sufficient. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
-            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {})), ensure_ascii=False))
+            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False))
         prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
                  Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
         saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
@@ -178,7 +181,8 @@ class Campaign:
                 self.task.analysis.max_candidates, require_public_contract=True, language="jvm")
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
-            out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis")
+            out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
+                               ctx={"analysis_max_candidates": self.task.analysis.max_candidates})
             self.analysis = json.loads((out / "program_analysis.json").read_text())
         from fbv3.program_analysis import select
         value = {"status": "completed", "analysis": self.analysis,
@@ -278,7 +282,7 @@ class Campaign:
             "expands to the pinned runtime directory. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
             f"Requested entries: {[t.function for t in self.task.targets]}. "
-            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {})), ensure_ascii=False) +
+            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False) +
             "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous)
         return validate_recipe(json.loads((self.session("integrator", prompt, ("exec", "submit_jvm_build"), "build") / "jvm-build.json").read_text()))
 

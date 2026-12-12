@@ -10,6 +10,7 @@ CONTEXT_ACTION_FIELDS = {
     "retry_truncated_output":"truncated_response_retries",
     "repair_truncated_response":"truncated_response_repairs",
     "repair_missing_submission":"missing_submission_repairs",
+    "reserve_submission_turns":"submission_finalizations",
 }
 FIELDS = frozenset({"completed_requests", "request_seconds", "first_token_requests", "first_token_seconds",
     "measured_output_tokens", "output_seconds", "server_generation_tokens", "server_generation_seconds",
@@ -92,6 +93,7 @@ def describe(value):
             ("truncated_response_retries", "truncated reply retry attempts"),
             ("truncated_response_repairs", "truncated reply repair attempts"),
             ("missing_submission_repairs", "missing submission repair attempts"),
+            ("submission_finalizations", "submission finalizations"),
             ("tool_results_shortened", "tool results shortened")):
         if value.get(key):
             text += f"; {value[key]} {label}"

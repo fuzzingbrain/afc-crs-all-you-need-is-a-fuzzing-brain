@@ -50,6 +50,7 @@ def test_large_project_prompt_prioritizes_existing_fuzz_entries():
     assert result["entry_candidates"][0]["file"] == "Fuzzer.java"
     assert result["omitted"] == {"modules": 20, "entry_candidates": 81}
     assert len(original["entry_candidates"]) == 201
+    assert len(prompt_inventory(original, targeted=True)["entry_candidates"]) == 20
 
 
 @pytest.mark.parametrize("field,value", [

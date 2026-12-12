@@ -64,11 +64,13 @@ def inspect(source: Path) -> dict:
         "wrappers": [name for name in ("mvnw", "gradlew") if (source / name).is_file()], "errors": errors}
 
 
-def prompt_inventory(value: dict) -> dict:
+def prompt_inventory(value: dict, *, targeted: bool = False) -> dict:
     """Keep discovery prompts bounded while retaining the complete inventory."""
     result = dict(value)
     omitted = {}
-    for key, limit in (("modules", 80), ("jdk_requirements", 40), ("entry_candidates", 120), ("errors", 10)):
+    limits = (("modules", 40), ("jdk_requirements", 20), ("entry_candidates", 20), ("errors", 5)) if targeted else (
+        ("modules", 80), ("jdk_requirements", 40), ("entry_candidates", 120), ("errors", 10))
+    for key, limit in limits:
         rows = value.get(key, [])
         if key == "entry_candidates":
             priority = {"jazzer": 0, "junit_fuzz": 1, "spring": 2, "main": 3}

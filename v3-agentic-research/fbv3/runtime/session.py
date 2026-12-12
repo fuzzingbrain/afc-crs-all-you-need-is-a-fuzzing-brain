@@ -135,6 +135,7 @@ class Session:
                  f"{self.local_config.get('max_output_tokens', 4096)} output tokens per turn. "
                  "Keep source reads bounded, combine related inspection commands, and reuse source already read. "
                  "A shortened tool response includes full_tool_result_path; read selected fields or lines from that file with exec when needed. "
+                 "Your complete prior tool calls and their results are in ../mcp_calls.jsonl relative to the current work directory; retrieve only relevant evidence if earlier context was dropped. "
                  "Submit the required structured result as soon as its evidence is sufficient.\n\n"
                  if self.backend == "local" else "")
         return (f"Session limits: {self.timeout_s} seconds of wall-clock time; "

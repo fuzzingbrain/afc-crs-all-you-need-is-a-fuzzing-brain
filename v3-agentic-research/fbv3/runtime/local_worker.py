@@ -244,6 +244,9 @@ async def run(ctx_path: Path) -> int:
     tokenizer_available = None
     truncated_repairs = 0
     missing_submission_repairs = 0
+    required = terminal_submission(ctx["role"], ctx.get("language", ""))
+    finalization_started = False
+    repeated_calls = {}
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
         listed = await client.list_tools()
         allowed = set(ctx["tools"])
@@ -252,12 +255,28 @@ async def run(ctx_path: Path) -> int:
                  for t in listed if t.name in allowed]
         if {t["function"]["name"] for t in tools} != allowed:
             raise RuntimeError("local MCP tool list does not match the role's allowed tools")
+        reserve = min(4, ctx["max_turns"] // 4) if required and required[0] in allowed else 0
         for turn in range(ctx["max_turns"]):
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("local model session deadline reached")
+            remaining_turns = ctx["max_turns"] - turn
+            closing = bool(reserve and remaining_turns <= reserve)
+            if reserve and remaining_turns == min(12, ctx["max_turns"] // 2):
+                messages.append({"role": "user", "content":
+                    f"{remaining_turns} agent turns remain. Reuse the source evidence already gathered; "
+                    f"perform only checks needed to submit a valid {required[0]} result. "
+                    "Keep unresolved questions explicit and do not invent evidence."})
+            if closing and not finalization_started:
+                finalization_started = True
+                messages.append({"role": "user", "content":
+                    f"The final {remaining_turns} turns are reserved for {required[0]} and corrections to its validation errors. "
+                    "Submit the source-backed result now. Every evidence requirement still applies; "
+                    "missing evidence must remain explicit and cannot justify a positive verdict."})
+                event("local.context", action="reserve_submission_turns", tool=required[0], turns=remaining_turns)
+            request_tools = [t for t in tools if not closing or t["function"]["name"] == required[0]]
             event("item.started", item={"type": "reasoning", "text": f"Local model generating turn {turn+1}"})
-            payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+            payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
             messages, tokenizer_available, output_budget = await asyncio.to_thread(
                 fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"], left, tokenizer_available)
@@ -316,7 +335,6 @@ async def run(ctx_path: Path) -> int:
             messages.append(message)
             if not calls:
                 event("item.completed", item={"type": "agent_message", "text": text})
-                required = terminal_submission(ctx["role"], ctx.get("language", ""))
                 if required:
                     if missing_submission_repairs >= 2:
                         raise RuntimeError(f"local model ended without an accepted {required[0]} submission")
@@ -333,11 +351,16 @@ async def run(ctx_path: Path) -> int:
                 return 0
             for call in calls:
                 name = call["function"]["name"]
+                identity = None
                 event("item.started", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 try:
                     if name not in allowed:
                         raise ValueError(f"tool {name!r} is not available to this role")
+                    if closing and name != required[0]:
+                        raise ValueError(f"the remaining turns are reserved for {required[0]}; no additional execution was performed")
                     args = parse_tool_arguments(call["function"]["arguments"])
+                    identity = (name, hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+                    repeated_calls[identity] = repeated_calls.get(identity, 0) + 1
                     result = await client.call_tool(name, args, timeout=max(0.1, deadline-time.monotonic()), raise_on_error=False)
                     content = json.dumps(result.structured_content, ensure_ascii=False) if result.structured_content is not None else "\n".join(getattr(c, "text", "") for c in result.content)
                 except (ValueError, KeyError) as exc:
@@ -345,6 +368,17 @@ async def run(ctx_path: Path) -> int:
                 submitted = accepted_submission(ctx["role"], name, content, root, language=ctx.get("language", ""))
                 if not submitted:
                     content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])
+                    if required:
+                        try:
+                            value = json.loads(content)
+                            if isinstance(value, dict):
+                                value["session_turns_remaining"] = remaining_turns - 1
+                                value["required_submission"] = required[0]
+                                if identity and repeated_calls.get(identity, 0) > 1:
+                                    value["identical_call_count"] = repeated_calls[identity]
+                                content = json.dumps(value, ensure_ascii=False)
+                        except ValueError:
+                            pass
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 if submitted:

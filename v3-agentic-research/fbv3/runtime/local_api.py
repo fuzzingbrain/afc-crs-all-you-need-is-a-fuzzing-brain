@@ -315,5 +315,6 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
         if finish != "stop" or final.get("tool_calls") or final.get("refusal") or (final.get("content") or "").strip() != token:
             raise RuntimeError("local model failed the tool-result round trip; check reasoning preservation and tool parsing")
     return (f"{model} at {validate_url(cfg.base_url)}; local inference; {identity['family']} / {identity['reasoning_format']}" +
-            (f"; {info['context_tokens']} context tokens" if info.get("context_tokens") else "") +
+            (f"; server context {info['context_tokens']} tokens" if info.get("context_tokens") else "") +
+            f"; task context {cfg.context_tokens} tokens; output limit {cfg.max_output_tokens} tokens" +
             ("; tool calling verified (streaming round trip)" if tool_probe else ""))

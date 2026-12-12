@@ -115,6 +115,9 @@ is the llama.cpp spelling. A larger context can retain more source evidence,
 but its allocation must be increased both on the server and in the FBv3 task.
 The saved local session metadata records the server build and its generation
 defaults so quality results can be traced to the actual inference setup.
+Doctor reports both the server context and the task's configured context/output
+limits. Terminal roles reserve their last few turns for the required submission
+and its validation errors; unverified evidence still cannot pass the normal gates.
 Saved summaries also report measured request throughput and first-token latency.
 When the server supplies generation timings, its token rate is reported separately;
 rates are calculated from total tokens and time for each model and endpoint.
