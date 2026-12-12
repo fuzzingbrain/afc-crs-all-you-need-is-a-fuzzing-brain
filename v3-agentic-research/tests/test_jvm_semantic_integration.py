@@ -5,6 +5,9 @@ import base64
 import hashlib
 import json
 import os
+import signal
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -124,3 +127,89 @@ public final class App {
     exported = replay.replay_report(portable, finding_id=fid, timeout_s=90, output=tmp_path / "exported-production")
     assert exported["matched"] and exported["exit_code"] == 0
     assert exported["production_oracle"]["property_violated"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires an independently killable process group")
+def test_interrupted_real_property_run_recovers_its_original_contract(tmp_path):
+    from fbv3.collect_crashes import collect
+    from fbv3.config import ConfigError
+    from fbv3.jvm.properties import API_DIR
+    from fbv3.jvm.recovery import accepted_campaign
+    from fbv3.recovery import recover
+    from fbv3.store import Store
+    location = os.environ.get("FBV3_TEST_JVM_PROPERTY_SOURCE")
+    image = JvmConfig().image
+    if not location or not docker.image_exists(image):
+        pytest.skip("set the pinned json-sanitizer 1.2.1 checkout")
+    source = Path(location).resolve()
+    metadata = git_metadata(source)
+    assert metadata["source_commit"] == COMMITS[0] and not metadata["source_dirty"]
+    root, build, seeds = tmp_path / "interrupted", tmp_path / "recipe.json", tmp_path / "seeds"
+    save(build, recipe())
+    seeds.mkdir()
+    (seeds / "documented-contract").write_bytes(INPUT)
+    task = tmp_path / "task.json"
+    save(task, {"name": "json-property-recovery", "project": "json-sanitizer", "language": "jvm",
+        "source_dir": str(source), "output": str(root), "resource_profile": "small",
+        "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
+        "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
+        "jvm": {"image": image, "initial_build": str(build), "max_crashes": 8},
+        "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 120,
+            "corpus_dirs": [str(seeds)], "fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512},
+        "triage": {"enabled": False, "replay_attempts": 2}, "limits": {"wall_time_seconds": 180}})
+    process = None
+    with (tmp_path / "scan.log").open("wb") as log:
+        try:
+            process = subprocess.Popen(["timeout", "200", sys.executable, "-m", "fbv3", "run", str(task)],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            campaign = root / "shared/fuzz/jvm/1"
+            until = time.monotonic() + 100
+            while time.monotonic() < until and process.poll() is None:
+                if ((root / "lg/jvm/campaign.json").is_file()
+                        and (campaign / "coverage-before.xml").is_file()
+                        and any((campaign / "crashes").glob("crash-*"))):
+                    break
+                time.sleep(.2)
+            assert process.poll() is None, (tmp_path / "scan.log").read_text()[-4000:]
+            assert any((campaign / "crashes").glob("crash-*"))
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=20)
+            # Exercise recovery's interrupted-publication path, with the accepted
+            # source, runtime and receipt retained exactly as produced.
+            receipt = root / "lg/jvm/property-contracts.json"
+            expected_receipt = json.loads(receipt.read_text())
+            (root / "results/jvm/property-contracts.json").unlink(missing_ok=True)
+            assert recover(root)["recovered"]
+            assert json.loads((root / "results/jvm/property-contracts.json").read_text()) == expected_receipt
+            result = collect(root, budget=3, workers=1)
+            assert result["attempted"] >= 1 and result["pending"] == 0
+            store = Store(root)
+            try:
+                crash = next(c for c in store.crashes() if c["crash_class"] == "jvm-property:html_script_embedding")
+                assert not store.sessions()
+            finally:
+                store.close()
+            bound = crash["semantic_property"]
+            assert bound["api_source_sha256"] == expected_receipt["source_sha256"]
+            assert bound["api_class_sha256"] == expected_receipt["files"]["fbv3/api/PropertyChecks.class"]
+            assert (root / "results/jvm/runtime" / API_DIR / "PropertyChecks.java").is_file()
+            assert verify_bundle(export_bundle(root, tmp_path / "recovered-property.tar.gz"))["ok"]
+            original = receipt.read_bytes()
+            try:
+                save(receipt, {**expected_receipt, "source_sha256": "0" * 64})
+                with pytest.raises(ConfigError, match="property checker differs"):
+                    accepted_campaign(root)
+            finally:
+                receipt.write_bytes(original)
+        finally:
+            if process is not None and process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=20)
+            if (root / "fbv3.sqlite").is_file():
+                store = Store(root)
+                try:
+                    rows = store._rows("SELECT id FROM runs ORDER BY started_at DESC LIMIT 1")
+                    if rows:
+                        docker.kill_run_containers(rows[0]["id"])
+                finally:
+                    store.close()

@@ -98,7 +98,7 @@ def _runtime_evidence(root, runtime):
                 orphan.parent.mkdir(exist_ok=True)
                 destination.replace(orphan)
             staging.replace(destination)
-    for name in ("build.sh", "jvm-build.json", "jvm-runtime.json", "exception-contracts.json"):
+    for name in ("build.sh", "jvm-build.json", "jvm-runtime.json", "exception-contracts.json", "property-contracts.json"):
         if (group / name).is_file():
             _copy(group / name, evidence / name)
 
@@ -118,6 +118,12 @@ def accepted_campaign(root: Path):
             or runtime["files"] != bundle_manifest(group / "out/address")
             or not recipe_artifacts_match(group, recipe)):
         raise ConfigError("saved JVM recovery runtime or source changed")
+    if recipe.get("semantic_properties"):
+        from fbv3.jvm.properties import verify_saved_api
+        project = _read(root / "task.json", {}).get("project")
+        if not isinstance(project, str) or not project:
+            raise ConfigError("saved JVM property recovery has no project identity")
+        verify_saved_api(recipe, group / "out/address", group / "property-contracts.json", root / "source", project)
     identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
     marker = _read(group / "campaign.json", {})
     if marker:
