@@ -392,6 +392,9 @@ Short remaining windows leave the task pending for continuation.
 The [real Netty scheduling replay](data/jvm-condition-budget-20261212.json)
 preserves the queue from a 31-second mutation session that timed out during
 coverage measurement; the updated scheduler leaves that same task unclaimed.
+The same run also completed one short mutation task and timed out a second
+16-second analysis task. The floor can defer useful short work; those tasks
+remain queued, and this control does not claim a measured net discovery gain.
 An assigned session's explicit-input `read_seed_cov` also records the original
 exact bytecode edge. Once that edge changes from untaken to taken, undispatched
 tasks for the same root are retired while accepted and active work remain.

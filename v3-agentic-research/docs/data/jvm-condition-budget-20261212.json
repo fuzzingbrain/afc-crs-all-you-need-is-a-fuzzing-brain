@@ -35,5 +35,32 @@
       "result.json": "b7ecdca7f5ce81479c4a2e019ec85f90e908b60a773d461f0afb4cb1af6f38af",
       "mcp_calls.jsonl": "497d47f993cd47680fa937baa062672825eaf18eaccc579d63fd72cc77c3483a"
     }
-  }
+  },
+  "same_run_short_sessions": [
+    {
+      "session_id": "54e2015bc1844ec5b421fddb9e1a5074",
+      "kind": "mutate",
+      "allocated_seconds": 35,
+      "status": "completed",
+      "duration_seconds": 18.24,
+      "result_sha256": "62bd146aaade362aab28b1e874da1358a4d841094495aa263400ecbe861e0ac1"
+    },
+    {
+      "session_id": "65d1cff975bd424594de0ba424907c9b",
+      "kind": "analyze",
+      "allocated_seconds": 16,
+      "status": "timeout",
+      "duration_seconds": 16.13,
+      "result_sha256": "76756f47c6a26e008365e50debbc6bca086f5ba8f74517a2d334b28d2cad5c24"
+    },
+    {
+      "session_id": "c1786a3058904b0f8a9bb7ea0447e047",
+      "kind": "mutate",
+      "allocated_seconds": 31,
+      "status": "timeout",
+      "duration_seconds": 32.96,
+      "result_sha256": "b7ecdca7f5ce81479c4a2e019ec85f90e908b60a773d461f0afb4cb1af6f38af"
+    }
+  ],
+  "tradeoff": "The 40-second floor would defer the genuine 18.24-second completion as well as the two timed-out sessions. Pending tasks remain available to continuation; no net discovery-speed claim is made from this single run."
 }
