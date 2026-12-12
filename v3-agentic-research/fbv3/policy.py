@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -433,10 +434,24 @@ def _github_json(endpoint: str, *, timeout: float = 30):
 def _fetch_github(endpoint: str, deadline: float | None = None):
     if deadline is None:
         return _github_json(endpoint)
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise ConfigError("upstream lookup budget exhausted")
-    return _github_json(endpoint, timeout=min(30, remaining))
+    for attempt in range(3):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ConfigError("upstream lookup budget exhausted")
+        try:
+            return _github_json(endpoint, timeout=min(30, remaining))
+        except UpstreamRateLimited as exc:
+            delay = max(0, exc.retry_at - time.time()) + 1
+            # A short search-quota reset fits a normal triage budget. Longer
+            # core/secondary quotas remain explicit pending work.
+            if attempt == 2 or delay > 65 or delay + 1 >= deadline - time.monotonic():
+                raise
+            logging.getLogger(__name__).info("GitHub %s quota resets in %.1fs; retaining upstream lookup progress", exc.resource, delay)
+            until = time.monotonic() + delay
+            while (left := until - time.monotonic()) > 0:
+                if time.monotonic() >= deadline:
+                    raise ConfigError("upstream lookup budget exhausted") from exc
+                time.sleep(min(left, 1))
 
 
 def _statement(proxy: Path, url: str, repository: str, item: dict) -> dict:

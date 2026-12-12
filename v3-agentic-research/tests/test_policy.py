@@ -64,6 +64,33 @@ def test_rate_limit_headers_do_not_hide_access_errors(code, headers, body, expec
     assert policy._rate_limit_reset(error, 1000) == expected
 
 
+def test_budgeted_github_lookup_waits_for_short_server_reset(monkeypatch):
+    now, calls = [1000.0], []
+    monkeypatch.setattr(policy.time, "time", lambda: now[0])
+    monkeypatch.setattr(policy.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(policy.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    def fetch(endpoint, *, timeout):
+        calls.append((endpoint, timeout, now[0]))
+        if len(calls) == 1:
+            raise policy.UpstreamRateLimited("search", 1030)
+        return {"items": []}
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    assert policy._fetch_github("search/issues?q=parser", deadline=1120) == {"items": []}
+    assert [item[2] for item in calls] == [1000, 1031]
+
+
+@pytest.mark.parametrize("reset,deadline", ((4600, 5000), (1030, 1020)))
+def test_budgeted_github_lookup_keeps_long_or_unaffordable_quota_pending(monkeypatch, reset, deadline):
+    monkeypatch.setattr(policy.time, "time", lambda: 1000)
+    monkeypatch.setattr(policy.time, "monotonic", lambda: 1000)
+    monkeypatch.setattr(policy.time, "sleep", lambda seconds: pytest.fail("wait exceeded the lookup budget"))
+    def fetch(endpoint, *, timeout):
+        raise policy.UpstreamRateLimited("core", reset)
+    monkeypatch.setattr(policy, "_github_json", fetch)
+    with pytest.raises(policy.UpstreamRateLimited):
+        policy._fetch_github("repos/owner/lib/issues/1", deadline=deadline)
+
+
 @pytest.mark.parametrize("remote", ["https://github.com/Owner/Library.git", "git@github.com:Owner/Library.git",
     "ssh://git@github.com/Owner/Library", "git://github.com/Owner/Library.git",
     "ssh://git@ssh.github.com:443/Owner/Library.git"])
