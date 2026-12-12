@@ -27,10 +27,10 @@ patches — with every finding dynamically verified to eliminate hallucinations.
 
 | | **FBv3** (current) | **FBv2** (the paper) |
 | --- | --- | --- |
-| what it needs | a C/C++ source tree | a target with a fuzz harness already |
+| what it needs | a C/C++ or Java source tree | a target with a fuzz harness already |
 | the harness | **it writes and builds its own** | yours, or OSS-Fuzz's |
-| targets | any C/C++ repo, OSS-Fuzz or not | OSS-Fuzz projects |
-| what it costs | a **Claude/ChatGPT subscription**, no API key | metered API keys |
+| targets | C/C++ and JVM repositories, OSS-Fuzz or not | OSS-Fuzz projects |
+| model backend | a **Claude/ChatGPT subscription** or an existing local model service | metered API keys |
 | where | [`v3-agentic-research/`](v3-agentic-research) | this directory |
 
 Everything below this section is FBv2. If you want the system that writes the
@@ -50,11 +50,15 @@ The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream
 explains the strict report gates and retained history; the
 [testing guide](v3-agentic-research/docs/testing.md) covers reproducible release checks.
 
-Every reasoning step uses a logged-in subscription CLI. Native FBv3 runs
+The subscription workflow uses a logged-in agent CLI. Native FBv3 runs
 `claude` and `codex` as your user; the toolbox keeps their login state in its
 persistent home volume. The optional `import-login` command transfers only the
 selected login file through standard input. API-key variables are removed from
 reasoning sessions so the CLIs cannot fall back to metered billing.
+For a model server already running on your own computer, use
+[`--backend local`](v3-agentic-research/docs/local-models.md). Java projects use
+the [Jazzer/JVM workflow](v3-agentic-research/docs/jvm.md), with the same independent
+reproduction and report checks.
 
 **1. The agent CLIs**, logged in as yourself. **One of the two is enough** --
 the preflight moves every role to whichever is logged in. With both, the
