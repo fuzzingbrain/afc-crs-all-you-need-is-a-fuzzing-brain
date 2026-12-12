@@ -1,0 +1,51 @@
+{
+  "format": "fbv3-jvm-replay-continuation-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "c6e9e94dd5bfcf1d73e214f4e47fdc3e3942f760",
+  "control_path": "runs/jvm-controls/netty-replay-continuation-v2/test_real_saved_positive_repla0/control.json",
+  "control_sha256": "a5ddf535b33f9380ecb568e036e4799d32d2c8eccc9ede8077f91e53b5bec378",
+  "control": {
+    "parent_run_id": "13d980fd51cf4db699bc46e8606d4f7e",
+    "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "inputs": [
+      "6db6c404edc5e3a9835af2b319570385a57dc417cec6df259f836b9f8a9a04c9",
+      "b167033a6dfcef8e6b718c78048c765e36254f7aa558a2dda521ad9168f0496e",
+      "bb8ed781b695fea47cfffd3216f39cfd0f02771bd729dc45fc1f19554c740e86"
+    ],
+    "avoided_executions": 9,
+    "crash_groups": 1,
+    "findings_sha256": "0a276dd65d7a8e47faec52955eaebdc06c93c1858f4eb49c048e0775a683ff4f"
+  },
+  "validation": {
+    "focused_tests": {
+      "passed": 83,
+      "deselected": 2,
+      "seconds": 8.34
+    },
+    "retained_real_run": {
+      "passed": 1,
+      "deselected": 9,
+      "seconds": 1.23
+    }
+  },
+  "limits": [
+    "Only complete stable positive replay is imported.",
+    "Source, runtime, original run identity, configured replay count and execution limits must match.",
+    "All inputs and bounded regular replay logs are rehashed; fault identity is decoded again.",
+    "Production reproduction, security impact and upstream review remain pending in the new run.",
+    "Negative, resource-limit and incomplete observations execute again."
+  ]
+}

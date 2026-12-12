@@ -411,6 +411,14 @@ every submitted input remain intact in the resumed corpus. The retained
 Set `directed.reuse_completed_analysis=false` to repeat that work. The
 [power-interrupted Netty control](data/jvm-seed-reuse-20261212.json) checks all
 20 original inputs and rejects reuse when even one is missing.
+Stable positive JVM replays can also continue when the accepted source, runtime,
+replay count, and configured execution settings are identical. FBv3 checks each original
+input and independently decodes the hashed replay logs again, then queues the
+finding for current production, security, and upstream review. Negative and
+resource-limit observations are executed again. Set
+`triage.reuse_completed_replays=false` to force fresh replay. The
+[retained Netty control](data/jvm-replay-continuation-20261212.json) restores
+three real inputs and one crash group without repeating nine JVM executions.
 Portable reports include bounded build logs, recipes, harness sources, and review
 receipts under `results/jvm-build-attempts`. Rejected builds also retain initial
 coverage and probe inputs/logs/XML, prioritized within the 64 MiB diagnostic limit;
