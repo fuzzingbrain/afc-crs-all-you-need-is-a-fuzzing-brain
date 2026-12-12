@@ -1,0 +1,115 @@
+{
+  "format": "fbv3-jvm-portable-review-reuse-v1",
+  "classification": "same-version real reviewer and continuation; original completed-session receipts retained in verified archive",
+  "frozen_revision": "d8c5997",
+  "wheel_sha256": "2e3b399c71b2d78c8f885086f35da91cae4975c3061d547ec4942a9c0598d4a2",
+  "source": {
+    "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+    "source_dirty": false,
+    "source_repository": "netty/netty",
+    "source_repository_url": "https://github.com/netty/netty.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+    "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "origin": {
+    "run": "runs/jvm-netty-http-review-origin-d8c5997",
+    "run_id": "20b50a09e87948a689f9a60dfd6cfed2",
+    "elapsed_minutes": 3.37,
+    "sessions": {
+      "total": 1,
+      "by_backend": {
+        "local": 1
+      },
+      "by_role": {
+        "reviewer": 1
+      },
+      "by_status": {
+        "completed": 1
+      },
+      "agent_minutes": 2.7,
+      "local_inference": [
+        {
+          "model": "qwen4-35b-a3b-q4_k_m",
+          "base_url": "http://127.0.0.1:8080/v1",
+          "completed_requests": 40,
+          "request_seconds": 110.411,
+          "first_token_requests": 40,
+          "first_token_seconds": 11.297,
+          "measured_output_tokens": 16604,
+          "output_seconds": 110.411,
+          "server_generation_tokens": 16604,
+          "server_generation_seconds": 99.381,
+          "server_prompt_tokens": 47546,
+          "server_prompt_seconds": 9.836,
+          "tool_results_shortened": 4,
+          "tool_result_original_chars": 63932,
+          "tool_result_context_chars": 8486,
+          "end_to_end_tokens_per_second": 150.384,
+          "server_generation_tokens_per_second": 167.074,
+          "server_prompt_tokens_per_second": 4833.831,
+          "mean_first_token_seconds": 0.282
+        }
+      ],
+      "active": []
+    }
+  },
+  "continuation": {
+    "run": "runs/jvm-netty-http-review-reuse-d8c5997",
+    "run_id": "684ae09d5c134e809dd9e6c9e2011b9f",
+    "elapsed_minutes": 0.65,
+    "sessions": {
+      "total": 0,
+      "by_backend": {},
+      "by_role": {},
+      "by_status": {},
+      "agent_minutes": 0.0,
+      "local_inference": [],
+      "active": []
+    }
+  },
+  "receipt": {
+    "format": "fbv3-jvm-review-reuse-v1",
+    "code_sha256": "9a8a599e5d2f1cd1c16b15d94bde1e5452ad5d4db5e6e64941566d9481f91942",
+    "contract_sha256": "431c0a5dc755da50a93c49f0edb4d6cdfb50cdeb0221bf0fa3db51b72dcd5738",
+    "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "origin_run_id": "20b50a09e87948a689f9a60dfd6cfed2",
+    "review_session_id": "a29faa2f8f0742ef90c07b94c43e1a7f",
+    "review_sha256": "62baaf412a7b6d79c8342a138ca91bdff8afc82db2df126f6811508b7c990c45",
+    "review_policy": {
+      "format": "fbv3-jvm-review-policy-v1",
+      "code_sha256": "9a8a599e5d2f1cd1c16b15d94bde1e5452ad5d4db5e6e64941566d9481f91942",
+      "contract_sha256": "431c0a5dc755da50a93c49f0edb4d6cdfb50cdeb0221bf0fa3db51b72dcd5738",
+      "run_id": "20b50a09e87948a689f9a60dfd6cfed2",
+      "review_session_id": "a29faa2f8f0742ef90c07b94c43e1a7f",
+      "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+      "review_sha256": "62baaf412a7b6d79c8342a138ca91bdff8afc82db2df126f6811508b7c990c45"
+    },
+    "origin_files": {
+      "review-origin/ctx.json": "8cc7d3f75f798337b098f575b84b05ff879aa0307e819a3d6f1c0873f39dd904",
+      "review-origin/result.json": "62c86088674c9f659076548bc4efccb7cf505ab9471598bd9534c258d181284a",
+      "review-origin/tool.json": "ad782868e31845361d8e47c9f930e2f1f16d80cbfe88d6eeea60335203bba479",
+      "review-origin/review-policy.json": "de7605822b4a6b67b1d2092257e6d0876333701b5b362a15a7fdc558983912f4"
+    },
+    "note": "Reused intact independent approval; no new reviewer session was claimed."
+  },
+  "archive": {
+    "path": "runs/acceptance-evidence/netty-review-reuse-d8c5997.tar.gz",
+    "sha256": "33e84d3cba370a2897a5954466b60e621c6471ab8cf56cc370b64bab36355995",
+    "verification": {
+      "ok": true,
+      "run_id": "684ae09d5c134e809dd9e6c9e2011b9f",
+      "files": 111
+    },
+    "original_files": {
+      "results/jvm/review-origin/ctx.json": "8cc7d3f75f798337b098f575b84b05ff879aa0307e819a3d6f1c0873f39dd904",
+      "results/jvm/review-origin/result.json": "62c86088674c9f659076548bc4efccb7cf505ab9471598bd9534c258d181284a",
+      "results/jvm/review-origin/tool.json": "ad782868e31845361d8e47c9f930e2f1f16d80cbfe88d6eeea60335203bba479",
+      "results/jvm/review-origin/review-policy.json": "de7605822b4a6b67b1d2092257e6d0876333701b5b362a15a7fdc558983912f4"
+    }
+  }
+}

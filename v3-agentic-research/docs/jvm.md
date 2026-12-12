@@ -628,6 +628,11 @@ The [real same-version Netty continuation](data/jvm-review-reuse-20261212.json)
 retains the exact independently approved review bytes and newly proves all
 processing steps. It completes in 0.67 minutes with no new model session,
 compared with 3.73 minutes and a 186-second reviewer in its fresh-review parent.
+The [portable-receipt acceptance](data/jvm-review-portability-20261212.json)
+repeats that workflow with original-session transport enabled: 3.37 minutes for
+the independent parent, 0.65 minutes and zero new sessions for its continuation.
+The resulting archive verifies all 111 files, including the four byte-identical
+original reviewer receipts.
 `--restart` retains parent provenance and reusable source analysis while
 starting fresh JVM method assessment and context-mutation state.
 The [three real power-recovery continuations](data/jvm-power-resume-20261212.json)
