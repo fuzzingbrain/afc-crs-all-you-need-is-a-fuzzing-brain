@@ -328,8 +328,11 @@ def task_prompt(queue, task, context):
         return common + ("\nUse query_call_graph(depth=1) for the current function. Classify at most eight source-cited "
             "paths with submit_condition_analysis: leaf for a locally testable sufficient condition, callee for a "
             "checked callsite whose callee must satisfy a new necessary condition, skip for an irrelevant path, "
-            "or blocked for a specific unresolved limitation. A callee needs its exact indexed function, source "
-            "file, callsite, and a condition target inside that function. An accepted "
+            "or blocked for a specific unresolved limitation. Every leaf/callee object requires a separate "
+            "condition field containing its concrete logical predicate and target field containing one exact "
+            "source file:line, such as src/parser.c:42. A callee also requires callee (exact indexed name), "
+            "callee_file (indexed source file), and callsite (source file:line inside the parent). Its target "
+            "must be inside the callee. Do not put explanatory text into target or callsite. An accepted "
             "submit_condition_analysis completes this assigned task; no separate report is required.")
     return common + ("\nTrace controlling bytes from the reviewed harness through the ancestor conditions. "
         "Use submit_mutator for this task's context_id; its script must execute successfully on the measured input. "

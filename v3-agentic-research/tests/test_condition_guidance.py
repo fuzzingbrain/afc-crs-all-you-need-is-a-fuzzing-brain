@@ -11,6 +11,32 @@ from fbv3.fuzz.seed_coverage import summarize
 from fbv3.tools import condition_guidance as api, context_guidance
 
 
+def test_condition_tool_schema_requires_predicate_and_source_location_by_kind():
+    from jsonschema import ValidationError as SchemaError, validate
+    from pydantic import TypeAdapter, ValidationError
+    from fbv3.tools.server import ConditionPath
+    adapter = TypeAdapter(ConditionPath)
+    schema = adapter.json_schema()
+    base = {"description": "source-backed path", "citations": ["src/parser.c:40-48"]}
+    good = [{**base, "kind": "leaf", "condition": "input length exceeds 4", "target": "src/parser.c:42"},
+            {**base, "kind": "callee", "condition": "the decoder returns NULL", "target": "src/parser.c:12",
+             "callee": "decode", "callee_file": "src/parser.c", "callsite": "src/parser.c:42"},
+            {**base, "kind": "blocked"}]
+    for item in good:
+        validate(item, schema)
+        assert adapter.validate_python(item).model_dump() == item
+    invalid = [{k: v for k, v in good[0].items() if k != "condition"},
+               {**good[0], "target": "true side of the length check"},
+               {k: v for k, v in good[1].items() if k != "callee_file"},
+               {**good[1], "callsite": "src/parser.c:40-42"},
+               {**good[2], "target": "src/parser.c:42"}]
+    for item in invalid:
+        with pytest.raises(SchemaError):
+            validate(item, schema)
+        with pytest.raises(ValidationError):
+            adapter.validate_python(item)
+
+
 def test_jvm_condition_coordinates_remove_only_the_indexed_workspace_prefix():
     server = SimpleNamespace(CTX={"language": "jvm", "project": "okio", "jvm": {"project": "okio"}})
     function = {"file": "okio/okio/src/ByteString.kt", "line": 310, "end_line": 318}

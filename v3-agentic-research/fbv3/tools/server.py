@@ -26,7 +26,7 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -75,16 +75,36 @@ class JvmCallObservation(BaseModel):
     sequence: int = Field(ge=1, le=128, description="Sequence of an observed entry or normal return in that trace.")
 
 
-class ConditionPath(BaseModel):
+class ConditionPathBase(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-    kind: Literal["leaf", "callee", "skip", "blocked"]
     description: str = Field(min_length=1, max_length=4096)
     citations: ContextCitations = Field(min_length=1, max_length=16)
-    condition: str = Field(default="", max_length=4096)
-    target: str = Field(default="", max_length=4096)
-    callee: str = Field(default="", max_length=4096)
-    callee_file: str = Field(default="", max_length=4096)
-    callsite: str = Field(default="", max_length=4096)
+
+
+ConditionTarget = Annotated[str, Field(min_length=3, max_length=4096, pattern=r"^[^\r\n]+:[1-9]\d*$",
+    description="One exact target-source file:line inside the selected indexed function, such as src/parser.c:42. Put the logical predicate in condition.")]
+
+
+class ConditionLeaf(ConditionPathBase):
+    kind: Literal["leaf"]
+    condition: str = Field(min_length=1, max_length=4096, description="Concrete sufficient input/state predicate, written in words or a source expression.")
+    target: ConditionTarget
+
+
+class ConditionCallee(ConditionPathBase):
+    kind: Literal["callee"]
+    condition: str = Field(min_length=1, max_length=4096, description="Concrete necessary predicate the callee must satisfy; this is separate from its source location.")
+    target: ConditionTarget
+    callee: str = Field(min_length=1, max_length=4096, description="Exact indexed callee name or JVM method descriptor.")
+    callee_file: str = Field(min_length=1, max_length=4096, description="Exact callee source file returned by query_call_graph.")
+    callsite: ConditionTarget
+
+
+class ConditionBlocked(ConditionPathBase):
+    kind: Literal["skip", "blocked"]
+
+
+ConditionPath = Annotated[ConditionLeaf | ConditionCallee | ConditionBlocked, Field(discriminator="kind")]
 
 
 class RuleAssessment(BaseModel):
@@ -818,7 +838,7 @@ def submit_condition_analysis(task_id: str, paths: list[ConditionPath]) -> dict:
     """Complete the assigned condition-analysis task. Classify source-cited paths as leaf, callee, skip, or blocked. A leaf needs target and a locally testable condition. A callee also needs its exact indexed name, source file, and checked callsite. Child work remains unproven until independently measured."""
     from fbv3.tools import condition_guidance
     result = condition_guidance.submit_condition_analysis(sys.modules[__name__], task_id,
-        [ConditionPath.model_validate(path).model_dump() for path in paths])
+        [TypeAdapter(ConditionPath).validate_python(path, strict=True).model_dump() for path in paths])
     atomic_text(_out() / "condition-result.json", json.dumps({"format": "fbv3-condition-submission-v1",
         "submission": "submit_condition_analysis", **result}, indent=2) + "\n")
     return result

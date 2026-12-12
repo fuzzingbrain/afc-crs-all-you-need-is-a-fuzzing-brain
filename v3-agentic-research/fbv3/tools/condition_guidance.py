@@ -112,7 +112,7 @@ def submit_condition_analysis(server, task_id, paths):
     if not paths or len(paths) > 8:
         raise ValueError("classify between one and eight source-cited paths")
     accepted, children = [], []
-    for item in paths:
+    for index, item in enumerate(paths):
         kind = item["kind"]
         citations = native.source_citations(server, item["citations"])
         description = item["description"].strip()
@@ -121,7 +121,8 @@ def submit_condition_analysis(server, task_id, paths):
             continue
         condition = item.get("condition", "").strip()
         if not condition:
-            raise ValueError("a leaf or callee path needs its concrete condition")
+            raise ValueError(f"paths[{index}].condition is required for {kind}: put the concrete logical predicate in condition, "
+                             "and a separate exact source file:line in target")
         function, depth, callsite = task["function"], task["depth"], ""
         if kind == "callee":
             if depth >= MAX_DEPTH:
