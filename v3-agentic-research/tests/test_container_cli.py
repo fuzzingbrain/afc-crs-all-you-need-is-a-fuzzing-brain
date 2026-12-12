@@ -95,6 +95,32 @@ def test_target_jdk_setup_uses_pinned_runtime_and_analysis_jdk(monkeypatch):
     assert jdks.ensure(21, JvmConfig().image) == JvmConfig().image
 
 
+def test_java27_setup_preserves_build_tools_with_the_new_coverage_engine(monkeypatch):
+    from fbv3.config import JvmConfig
+    from fbv3.jvm import jdks, toolchain
+    calls = []
+    monkeypatch.setattr(toolchain, "ensure_java27_image", lambda: toolchain.JAVA27_IMAGE)
+    monkeypatch.setattr(toolchain, "_ensure", lambda tag, filename, **kwargs:
+                        calls.append((tag, filename, kwargs)) or tag)
+    assert jdks.ensure(27, JvmConfig().image) == toolchain.JAVA27_IMAGE + "-jdk27"
+    assert calls[-1][2]["build_args"]["BASE_IMAGE"] == toolchain.JAVA27_IMAGE
+    assert calls[-1][2]["build_args"]["JDK_IMAGE"] == jdks.IMAGES[27]
+    assert jdks.ensure(27, toolchain.BUILDER_IMAGE) == "fbv3-java-builder:jdk27-v4"
+    assert calls[-2][1] == "runtime-engine.Dockerfile"
+    assert calls[-2][2]["build_args"] == {"BASE_IMAGE": toolchain.BUILDER_IMAGE, "ENGINE_IMAGE": toolchain.JAVA27_IMAGE}
+    assert calls[-1][2]["build_args"]["BASE_IMAGE"] == calls[-2][0]
+
+
+def test_java27_build_budget_does_not_block_an_existing_image(monkeypatch):
+    from fbv3.jvm import toolchain
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
+    with pytest.raises(ConfigError, match="4096 MiB"):
+        toolchain.ensure_java27_image()
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.JAVA27_IMAGE)
+    assert toolchain.ensure_java27_image() == toolchain.JAVA27_IMAGE
+
+
 def test_optional_java_build_tools_are_explicit_and_packaged(monkeypatch):
     import subprocess
     from fbv3.jvm import toolchain

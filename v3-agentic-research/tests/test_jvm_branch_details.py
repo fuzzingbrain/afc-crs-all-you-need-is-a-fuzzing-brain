@@ -208,3 +208,26 @@ def test_branch_tool_cache_verifies_runtime_and_compiled_files(tmp_path):
     legacy = lambda argv: subprocess.CompletedProcess(argv, 0, b"", b"")
     assert ensure(old, legacy, time.monotonic() + 60)[1]["status"] == "unavailable"
     assert ensure({**cfg, "image": "mutable-tag"}, run, time.monotonic() + 60)[0] is None
+
+
+def test_newly_validated_engine_rechecks_its_previous_unavailable_cache(tmp_path, monkeypatch):
+    from fbv3.jvm import branch_tool
+    engines = branch_tool.VALIDATED_ENGINES
+    checked = engines[-1]
+    assert branch_tool.validated_engine(checked)
+    assert not branch_tool.validated_engine({**checked, "/opt/jazzer/jazzer": "0" * 64})
+    def run(argv, mounts=()):
+        if argv[0] == "sha256sum":
+            output = "".join(sha + "  " + path + "\n" for path, sha in checked.items()).encode()
+        else:
+            root = mounts[0][0] / "classes"
+            root.mkdir()
+            (root / "helper.class").write_bytes(b"compiled tool")
+            output = b""
+        return subprocess.CompletedProcess(argv, 0, output, b"")
+    cfg = {"image": "sha256:" + "c" * 64, "source": str(tmp_path / "source")}
+    monkeypatch.setattr(branch_tool, "VALIDATED_ENGINES", engines[:1])
+    assert branch_tool.ensure(cfg, run, time.monotonic() + 60)[1]["status"] == "unavailable"
+    monkeypatch.setattr(branch_tool, "VALIDATED_ENGINES", engines)
+    path, manifest = branch_tool.ensure(cfg, run, time.monotonic() + 60)
+    assert path and manifest["status"] == "available" and manifest["engine_files"] == checked

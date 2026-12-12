@@ -16,6 +16,7 @@ from fbv3.sandbox import docker
 
 UPSTREAM_IMAGE = "fbv3-jazzer:0.30.0"
 COVERAGE_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage2"
+JAVA27_IMAGE = "fbv3-jazzer:0.30.0-fbv3-coverage3-utf8"
 BUILDER_IMAGE = "fbv3-java-builder:jdk21-v3"
 NATIVE_IMAGE = "fbv3-jazzer-native:0.30.0-fbv3-coverage2-clang18-v3"
 
@@ -62,6 +63,18 @@ def ensure_image() -> str:
 def ensure_builder_image() -> str:
     ensure_image()
     return _ensure(BUILDER_IMAGE, "java-builder.Dockerfile")
+
+
+def ensure_java27_image() -> str:
+    """Keep the established engine for older JDKs and opt into newer bytecode."""
+    if docker.image_exists(JAVA27_IMAGE):
+        return JAVA27_IMAGE
+    if docker.effective_limits(4096, 2.0)[0] < 4096:
+        raise ConfigError("building the Java 27 coverage engine requires a 4096 MiB container limit; "
+                          "run 'fbv3 --profile standard setup --language jvm --jdk 27'")
+    ensure_image()
+    return _ensure(JAVA27_IMAGE, "coverage-java27.Dockerfile",
+                   context=("coverage-counters.patch", "java27-dependencies.patch"))
 
 
 def ensure_native_image() -> str:

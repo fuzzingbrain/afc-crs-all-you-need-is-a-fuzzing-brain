@@ -165,7 +165,10 @@ It supplies Ant and checksum-pinned Bazelisk; the project's own wrapper or
 `.bazelversion` selects its build version.
 Combine `--build-tools` or `--native-libraries` with `--jdk VERSION` when those
 tools must run on another target JDK.
-Packaged target versions are 8, 11, 17, 21, 25 and 26.
+Packaged target versions are 8, 11, 17, 21, 25, 26 and 27.
+`setup --language jvm --jdk 27` selects the coverage3 engine with the pinned
+Java 27 runtime. Building that engine requires the standard resource profile
+and a 4 GiB container limit. Saved runs retain their recorded engine.
 The [Java 26 control](data/jvm-jdk26-20261212.json) checks actual classfile
 version 70, vulnerable/fixed coverage, ordinary Java replay and exported evidence.
 The [real build-system acceptance](data/jvm-build-systems-20261212.json)

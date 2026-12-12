@@ -275,7 +275,7 @@ def _files(directory: Path, excluded: str) -> dict:
 
 
 def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict:
-    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    from fbv3.jvm.branch_tool import validated_engine
     receipt = json.loads((directory / "manifest.json").read_text())
     implementation = hashlib.sha256(_template(value.get("format", FORMAT)).encode()).hexdigest()
     version = receipt.get("format")
@@ -296,7 +296,7 @@ def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict
     if (directory.is_symlink() or checked_plan != value
             or receipt.get("plan") != value
             or receipt.get("image") != image or implementation not in VALIDATED_IMPLEMENTATIONS
-            or receipt.get("implementation_sha256") != implementation or receipt.get("engine_files") != VALIDATED_FILES
+            or receipt.get("implementation_sha256") != implementation or not validated_engine(receipt.get("engine_files"))
             or (directory / "CallHooks.java").read_text() != source(value)
             or receipt.get("files") != _files(directory, "manifest.json")
             or not (directory / "hooks.jar").is_file()):
@@ -327,7 +327,7 @@ def _retain_graph(cfg: dict, ledger, deadline: float) -> Path:
 
 
 def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, dict]:
-    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    from fbv3.jvm.branch_tool import VALIDATED_FILES, validated_engine
     from fbv3.jvm.evidence import save
     from fbv3.jvm.java_tools import command
     from fbv3.locks import file_lock
@@ -346,7 +346,7 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
             fields = line.split(None, 1)
             if len(fields) == 2 and re.fullmatch(r"[0-9a-f]{64}", fields[0]):
                 engine[fields[1].lstrip("*")] = fields[0]
-        if inspected.returncode or engine != VALIDATED_FILES:
+        if inspected.returncode or not validated_engine(engine):
             raise ValueError("runtime engine has no matching independent call-observer validation")
         _retain_graph(cfg, ledger, deadline)
         with tempfile.TemporaryDirectory(prefix=".compile-", dir=parent) as temporary:

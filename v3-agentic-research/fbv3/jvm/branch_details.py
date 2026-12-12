@@ -394,8 +394,8 @@ def retained(directory: Path, methods: list[dict], *, source_root: Path | None =
     if not metadata.is_file():
         return None
     tool = json.loads(metadata.read_text())
-    from fbv3.jvm.branch_tool import VALIDATED_FILES
-    if (tool.get("engine_files") != VALIDATED_FILES
+    from fbv3.jvm.branch_tool import validated_engine
+    if (not validated_engine(tool.get("engine_files"))
             or hashlib.sha256((directory / "branch-tool.java").read_bytes()).hexdigest() != tool.get("source_sha256")
             or tool.get("source_sha256") not in VALIDATED_SOURCES
             or not re.fullmatch(r"[0-9a-f]{64}", str(tool.get("classes_sha256", "")))):

@@ -24,10 +24,23 @@ COMMITS = ("3c41873bb623d04f103c4c689c4efd44fa1eb03f", "d9b27685daa23ec65a055a2f
 JAVA_SOURCE = "src/main/java/com/google/json/JsonSanitizer.java"
 
 
-@pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26))
+@pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26, 27))
 def test_real_java_versions_keep_coverage_calls_crash_replay_and_exports(version, tmp_path):
+    from fbv3.jvm.toolchain import JAVA27_IMAGE
+    image = (JAVA27_IMAGE if version == 27 else JvmConfig().image) + ("-jdk" + str(version) if version != 21 else "")
+    _check_real_java_version(version, image, tmp_path)
+
+
+def test_explicit_java_toolchain_keeps_the_complete_workflow(tmp_path):
+    version = os.environ.get("FBV3_TEST_JVM_EXTRA_JDK_VERSION")
+    image = os.environ.get("FBV3_TEST_JVM_EXTRA_JDK_IMAGE")
+    if not version or not image:
+        pytest.skip("set an additional real target JDK version and Jazzer image")
+    _check_real_java_version(int(version), image, tmp_path)
+
+
+def _check_real_java_version(version, image, tmp_path):
     locations = [os.environ.get(key) for key in ("FBV3_TEST_JVM_SOURCE", "FBV3_TEST_JVM_FIXED_SOURCE")]
-    image = JvmConfig().image + ("-jdk" + str(version) if version != 21 else "")
     if not all(locations) or not docker.image_exists(image):
         pytest.skip("install the requested target JDK and both pinned json-sanitizer checkouts")
     sources = [Path(value).resolve() for value in locations]

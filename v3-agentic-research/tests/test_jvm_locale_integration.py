@@ -12,9 +12,10 @@ from fbv3.sandbox import docker
 pytestmark = pytest.mark.docker
 
 
-@pytest.mark.parametrize("version", (8, 11, 17, 21, 25))
+@pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26, 27))
 def test_real_packaged_jdks_compile_and_measure_unicode_names(version, tmp_path):
-    base = os.environ.get("FBV3_TEST_JVM_UTF8_IMAGE", JvmConfig().image)
+    from fbv3.jvm.toolchain import JAVA27_IMAGE
+    base = os.environ.get("FBV3_TEST_JVM_UTF8_IMAGE", JAVA27_IMAGE if version == 27 else JvmConfig().image)
     image = base + ("-jdk" + str(version) if version != 21 else "")
     if not docker.image_exists(image):
         pytest.skip("install the UTF-8 Jazzer image for this target JDK")

@@ -30,4 +30,4 @@ include = ["fbv3*"]
 
 [tool.setuptools.package-data]
 "fbv3.sandbox" = ["msan-seccomp.json", "MOBY-LICENSE"]
-"fbv3.jvm" = ["jazzer.Dockerfile", "java-builder.Dockerfile", "native-builder.Dockerfile", "coverage-fix.Dockerfile", "coverage-counters.patch", "runtime-jdk.Dockerfile", "utf8.Dockerfile", "JAZZER-LICENSE", "JAZZER-NOTICE"]
+"fbv3.jvm" = ["jazzer.Dockerfile", "java-builder.Dockerfile", "native-builder.Dockerfile", "coverage-fix.Dockerfile", "coverage-counters.patch", "coverage-java27.Dockerfile", "java27-dependencies.patch", "runtime-engine.Dockerfile", "runtime-jdk.Dockerfile", "utf8.Dockerfile", "JAZZER-LICENSE", "JAZZER-NOTICE"]

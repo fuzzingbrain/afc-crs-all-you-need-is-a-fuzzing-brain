@@ -20,6 +20,15 @@ VALIDATED_FILES = {
     "/opt/jazzer/jazzer_standalone.jar": "e1dc3690c951238c7a6391b25d7255598149fba5d8e1a608785c55901705fc59",
     "/opt/jazzer/jacococli.jar": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
 }
+VALIDATED_ENGINES = (VALIDATED_FILES, {
+    **VALIDATED_FILES,
+    "/opt/jazzer/jazzer_standalone.jar": "e0105f77815c52535a86329c26d34941f4e95001ddf06ac858269bf52c93fbb1",
+})
+
+
+def validated_engine(files) -> bool:
+    """Each complete byte set has an independent ordinary-JaCoCo control."""
+    return isinstance(files, dict) and any(files == expected for expected in VALIDATED_ENGINES)
 
 
 def ensure(cfg: dict, run, deadline: float) -> tuple[Path | None, dict]:
@@ -37,9 +46,9 @@ def ensure(cfg: dict, run, deadline: float) -> tuple[Path | None, dict]:
         try:
             saved = json.loads((destination / "manifest.json").read_text())
             if all(saved.get(k) == v for k, v in expected.items()):
-                if saved.get("status") == "unavailable":
+                if saved.get("status") == "unavailable" and not validated_engine(saved.get("engine_files")):
                     return None, saved
-                if (not destination.is_symlink() and saved.get("engine_files") == VALIDATED_FILES and saved.get("classes")
+                if (not destination.is_symlink() and validated_engine(saved.get("engine_files")) and saved.get("classes")
                         and hashlib.sha256((destination / "Fbv3BranchDetails.java").read_bytes()).hexdigest() == source_sha
                         and bundle_manifest(destination / "classes") == saved["classes"]):
                     return destination, saved
@@ -55,7 +64,7 @@ def ensure(cfg: dict, run, deadline: float) -> tuple[Path | None, dict]:
             staging = Path(temporary) / "tool"
             staging.mkdir()
             value = {**expected, "engine_files": files}
-            if result.returncode or files != VALIDATED_FILES:
+            if result.returncode or not validated_engine(files):
                 value.update(status="unavailable", reason="runtime coverage engine has no matching independent integrity validation")
             else:
                 compiled = run(compile_command(staging, "/branch-tools"), [(staging, "/branch-tools", "rw")])

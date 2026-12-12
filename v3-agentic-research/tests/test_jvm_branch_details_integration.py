@@ -1,5 +1,6 @@
 """Independent conditional/switch truth checks for real JVM execution data."""
 from pathlib import Path
+import os
 
 import pytest
 
@@ -13,7 +14,7 @@ pytestmark = pytest.mark.docker
 
 
 def test_bytecode_edges_match_ordinary_java_results_and_switch_values(tmp_path):
-    image = JvmConfig().image + "-jdk8"
+    image = os.environ.get("FBV3_TEST_JVM_BRANCH_IMAGE") or JvmConfig().image + "-jdk8"
     if not docker.image_exists(image):
         pytest.skip("install the target JDK 8 image")
     source = tmp_path / "p/BranchFixture.java"

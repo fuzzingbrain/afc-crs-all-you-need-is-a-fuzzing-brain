@@ -14,7 +14,8 @@ from pathlib import Path
 RUNTIME_RESOURCES = ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile",
                      "jvm/java-builder.Dockerfile", "jvm/native-builder.Dockerfile",
                      "jvm/coverage-fix.Dockerfile", "jvm/coverage-counters.patch", "jvm/runtime-jdk.Dockerfile",
-                     "jvm/utf8.Dockerfile")
+                     "jvm/utf8.Dockerfile", "jvm/coverage-java27.Dockerfile", "jvm/java27-dependencies.patch",
+                     "jvm/runtime-engine.Dockerfile")
 
 def source_web_links(info: dict) -> dict[str, str]:
     """Link recorded source identities without guessing a forge or revision."""

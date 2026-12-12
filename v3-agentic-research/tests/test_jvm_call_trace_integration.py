@@ -90,7 +90,7 @@ def test_real_call_observation_is_cached_restored_and_tamper_checked(tmp_path):
     if not location:
         pytest.skip("set a completed unchanged json-sanitizer JVM run")
     root = Path(location).resolve()
-    graph = root / "results/jvm-call-graph.json"
+    graph = Path(os.environ.get("FBV3_TEST_JVM_CALL_TRACE_GRAPH") or root / "results/jvm-call-graph.json")
     if not graph.is_file():
         pytest.skip("saved run has no compiled call graph")
     runtime = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
