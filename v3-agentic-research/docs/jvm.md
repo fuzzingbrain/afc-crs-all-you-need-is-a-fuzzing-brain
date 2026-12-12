@@ -133,6 +133,8 @@ JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulati
 coverage IDs, retains the initial empty-input coverage, and preserves Unsafe
 and replacement security checks in legacy dependency bytecode. The first setup needs
 about 4 GiB of build memory; existing saved runs keep their original image IDs.
+The [legacy-hook control](data/jvm-legacy-hooks-20261212.json) covers real classfile
+48/50/52 detectors, all upstream Unsafe bounds cases, and Netty's defect/fix pair.
 The [UTF-8 acceptance](data/jvm-utf8-toolchains-20261212.json) repeats the five-JDK
 defect/fix matrix plus real Ant, Closure and LZ4 JNI builds.
 The [Lucene control](data/jvm-coverage-integrity-20261212.json) compares the

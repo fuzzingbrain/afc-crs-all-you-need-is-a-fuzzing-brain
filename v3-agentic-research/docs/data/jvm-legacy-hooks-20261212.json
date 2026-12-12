@@ -1,0 +1,163 @@
+{
+  "format": "fbv3-jvm-legacy-hook-acceptance-v1",
+  "code_commit": "80e3c1f",
+  "upstream_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+  "engine_image_id": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+  "baseline": {
+    "log": "runs/jvm-controls/jazzer-legacy-hooks-before-v3.log",
+    "outcome": "Java 6 classfile 50 misses unchanged upstream RegexSplitInjection; identical Java 8 fixture detects it."
+  },
+  "discarded_candidate": {
+    "log": "runs/jvm-controls/jazzer-legacy-hooks-candidate1.log",
+    "outcome": "Java 6 and 8 pass; Java 1.4 classfile 48 fails verification because class constants are unsupported."
+  },
+  "accepted_candidate": {
+    "log": "runs/jvm-controls/jazzer-legacy-hooks-candidate2.log",
+    "result": "3 passed in 27.68s",
+    "controls": [
+      {
+        "source": {
+          "source_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+          "source_dirty": false,
+          "source_repository": "codeintelligencetesting/jazzer",
+          "source_repository_url": "https://github.com/CodeIntelligenceTesting/jazzer.git"
+        },
+        "source_sha256": "5e3714207ace929a25efb74046994d5cc8dbd66efef6f68a0d4246dd7b75785d",
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-candidate2-utf8",
+        "compiler": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8-jdk8",
+        "input_sha256": "eb61664442ae03a845452cceb02b82d5c0b0991ed35807817c0681c2fd8c7d5a",
+        "classfile_version": 48,
+        "exit_code": 77,
+        "ordinary_exit_code": 0,
+        "ordinary_log_sha256": "7e11c2dcc4a945c9089b04f12008da62098452c04e3d507a8650a794c5f41da8",
+        "log_sha256": "8be109c6b64d0d7414d77a0c02e3272cd8d0a2b021951c49751b4f8935977588"
+      },
+      {
+        "source": {
+          "source_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+          "source_dirty": false,
+          "source_repository": "codeintelligencetesting/jazzer",
+          "source_repository_url": "https://github.com/CodeIntelligenceTesting/jazzer.git"
+        },
+        "source_sha256": "23234e70390736386a2ba24f293ac1200e1d377b18f3b22e0bc53296f206eabc",
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-candidate2-utf8",
+        "compiler": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8-jdk8",
+        "input_sha256": "cb2c32bec32f5f0e3ea0c66e2edd4a5437c0d360be1f038b87a4080f1f6bc213",
+        "classfile_version": 50,
+        "exit_code": 77,
+        "ordinary_exit_code": 0,
+        "ordinary_log_sha256": "e2747339dc96297ad499fcb4ba18a619c39934157433dfe2f267fcef98aa93e3",
+        "log_sha256": "b44963e6e19e707bf848126eceff15a1ef1fc5f0c5c67134050c43a286b6cf36"
+      },
+      {
+        "source": {
+          "source_commit": "dd9416b74d263b56fc848cd782b061baf5f962a6",
+          "source_dirty": false,
+          "source_repository": "codeintelligencetesting/jazzer",
+          "source_repository_url": "https://github.com/CodeIntelligenceTesting/jazzer.git"
+        },
+        "source_sha256": "23234e70390736386a2ba24f293ac1200e1d377b18f3b22e0bc53296f206eabc",
+        "image": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-candidate2-utf8",
+        "compiler": "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-utf8-jdk8",
+        "input_sha256": "cb2c32bec32f5f0e3ea0c66e2edd4a5437c0d360be1f038b87a4080f1f6bc213",
+        "classfile_version": 52,
+        "exit_code": 77,
+        "ordinary_exit_code": 0,
+        "ordinary_log_sha256": "fd85594bb176df74ae341005b0651064ef97ae801c1a83e395daf2e46e48e747",
+        "log_sha256": "a36df0f24f716babbc9bf267ca5d339165ae92bcc5fc242d7407580c9df7dac3"
+      }
+    ]
+  },
+  "source_build": {
+    "target": "//src/main/java/com/code_intelligence/jazzer/instrumentor:fbv3_legacy_hooks_shaded",
+    "seconds": 153.581,
+    "actions": 63,
+    "full_release_comparison_seconds": 547.925,
+    "full_release_actions": 1396,
+    "overlay": "Only the shaded HookMethodVisitor classes are replaced; Java 27 retains its own ASM/JaCoCo dependencies."
+  },
+  "unsafe": {
+    "log": "runs/jvm-controls/jazzer-legacy-hooks-unsafe-jdk8-v2.log",
+    "result": "1 passed in 227.31s",
+    "control_sha256": "ec052ceb56b7faacdbb2395783413a73bffe07c4d99ea2b510a8ebe9efb20332",
+    "classfile_version": 50,
+    "valid_exit_code": 0,
+    "invalid_access_count": 50,
+    "all_invalid_exit_77": true,
+    "upstream_sources": {
+      "UnsafeArrayValid.java": "bcdb0dcdbc947f01eca8956b749fb4f6e3dc274d5c13494bfbedb6e17ff92870",
+      "UnsafeArrayOutOfBounds.java": "db61a3ac4f32b46440d419637479d5908dd604e4c8d9b5017922fa3f6a50b502"
+    },
+    "runtime": "JDK 8",
+    "jdk21_api_boundary": {
+      "log": "runs/jvm-controls/jazzer-legacy-hooks-unsafe-v2-ordinary-jdk21.log",
+      "ordinary_java_result": "NoSuchMethodError for sun.misc.Unsafe.getBoolean(Object,int); this obsolete overload is not present on JDK 21."
+    }
+  },
+  "netty": {
+    "log": "runs/jvm-controls/netty-framing-legacy-v2.log",
+    "result": "1 passed, 1 deselected in 181.25s",
+    "control_sha256": "945b2b383bf90efd951228c0c84e84bde401d178246822f2e748ab3ae300b551",
+    "advisory": "https://github.com/netty/netty/security/advisories/GHSA-q5q7-jv2r-2vfm",
+    "input_sha256": "d22fd28ceda0052a16a2bffc7077308f0cabbc784403a00be301e32701946ac0",
+    "controls": [
+      {
+        "version": "4.2.21",
+        "status": "completed",
+        "coverage": {
+          "METHOD": {
+            "covered": 246,
+            "total": 2864
+          },
+          "LINE": {
+            "covered": 1143,
+            "total": 13949
+          },
+          "BRANCH": {
+            "covered": 289,
+            "total": 6118
+          },
+          "INSTRUCTION": {
+            "covered": 4701,
+            "total": 65002
+          }
+        },
+        "matched_findings": 1,
+        "archive": {
+          "ok": true,
+          "run_id": "6e5193d177ce4cb3ad381594a2929805",
+          "files": 934
+        }
+      },
+      {
+        "version": "4.2.22",
+        "status": "completed",
+        "coverage": {
+          "METHOD": {
+            "covered": 242,
+            "total": 2874
+          },
+          "LINE": {
+            "covered": 1119,
+            "total": 14046
+          },
+          "BRANCH": {
+            "covered": 271,
+            "total": 6169
+          },
+          "INSTRUCTION": {
+            "covered": 4623,
+            "total": 65407
+          }
+        },
+        "matched_findings": 0,
+        "archive": {
+          "ok": true,
+          "run_id": "b00877143e32438ab7e65b368b353cf0",
+          "files": 482
+        }
+      }
+    ]
+  },
+  "ordinary_tests": "1989 passed, 32 skipped, 164 deselected in 218.45s"
+}
