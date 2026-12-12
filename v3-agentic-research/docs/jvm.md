@@ -176,6 +176,12 @@ from the same unchanged runtime. The
 [Commons Compress control](data/jvm-measurement-reuse-20261212.json) executes the
 original saved script, checks its actual output hash, and avoids another Jazzer
 execution while preserving the previous bytecode-edge observation.
+When a saved input predates its engine's precise-branch validation,
+`read_seed_cov` reports `branch_upgrade_available`. A fresh `jvm_probe` can add
+the new edge evidence only when ordinary coverage and execution observations
+still match. It retains the original witness and its hash. The
+[Netty upgrade control](data/jvm-branch-upgrade-20261212.json) adds 1,308 checked
+edge features to an actual retained request without changing its original evidence.
 JVM mutation measurements receive the actual time left after running the script.
 The [Netty mutation-budget control](data/jvm-mutation-budget-20261212.json)
 records five coverage-report failures from a completed run; three had incorrectly
@@ -459,6 +465,13 @@ production replay also confirmed that a normal pipeline handles the documented
 channel-close event and exits cleanly. JVM crash-path P1 review now explicitly
 checks documented ordinary exceptions escaping missing or overly narrow harness
 catches, including cleanup paths.
+The subsequent [real Netty rebuild](data/jvm-netty-harness-rebuild-20261212.json)
+replayed the previous failure during independent harness review, accepted the
+documented close-exception fix, and completed without that crash group. It
+retains one unclassified stackless exception and zero reportable vulnerabilities.
+The reviewer also identified discarded output observations; subsequent reviews
+must check whether genuine output can express a documented security-relevant
+contract before accepting an empty semantic-property list.
 Completed seed exploration is also reusable when its source session, report, and
 every submitted input remain intact in the resumed corpus. The retained
 `results/jvm-seeding.json` receipt records the original session and input hashes.

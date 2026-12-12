@@ -1,0 +1,306 @@
+{
+  "format": "fbv3-jvm-netty-harness-rebuild-v1",
+  "date": "2026-12-12",
+  "evaluation": "Serial 20-minute local-Qwen restart from a finished same-source harness-issue audit. The frozen wheel includes current engine validation and previous audit/input feedback. No defect trigger or patch was supplied to the model.",
+  "summary_path": "runs/jvm-controls/netty-rebuild-644aa1c-summary.json",
+  "summary_sha256": "fffa54050ae04a4c763f66eaf4231f4e694f6a2399b306a933012a01245fc366",
+  "run": {
+    "run": "runs/jvm-netty-http-rebuild-644aa1c",
+    "run_id": "7b2bd53aa54742c28885ffb444ded4e1",
+    "parent_run_id": "4d7ea3c07fc345418677463894c3cd11",
+    "implementation_commit": "644aa1c",
+    "wheel_sha256": "97b63022b44c37312abc43b267668c726ce0be931b0d8f276c03ad6a03745746",
+    "tool": {
+      "name": "FBv3",
+      "version": "0.1.0",
+      "code_sha256": "53c1054d0178f541b9d80ce9e87d0e8574ff8a07c13d6486102502f9a8e27483",
+      "python": "3.12.3",
+      "platform": "linux",
+      "machine": "x86_64",
+      "dependencies": {
+        "fastmcp": "4.2.8",
+        "PyYAML": "6.0.4"
+      }
+    },
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+    "runtime_image": "sha256:89ccc5ba492ed87f2b84a14dcb98ef35cbdfc5846de5cd2d6f2603b4a3d77395",
+    "budget_seconds": 1200,
+    "max_sessions": 1,
+    "elapsed_seconds": 855.77,
+    "status": "completed",
+    "end_reason": "",
+    "coverage": {
+      "before": {
+        "METHOD": {
+          "covered": 1602,
+          "total": 16165
+        },
+        "LINE": {
+          "covered": 6085,
+          "total": 67202
+        },
+        "BRANCH": {
+          "covered": 2012,
+          "total": 28697
+        },
+        "INSTRUCTION": {
+          "covered": 23943,
+          "total": 298923
+        }
+      },
+      "after": {
+        "METHOD": {
+          "covered": 1602,
+          "total": 16165
+        },
+        "LINE": {
+          "covered": 6085,
+          "total": 67202
+        },
+        "BRANCH": {
+          "covered": 2012,
+          "total": 28697
+        },
+        "INSTRUCTION": {
+          "covered": 23943,
+          "total": 298923
+        }
+      }
+    },
+    "analysis": {
+      "status": "budget_exhausted",
+      "queued": 16165,
+      "reused_assessments": 0,
+      "methods": [
+        {
+          "name": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+          "status": "complete"
+        },
+        {
+          "name": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+          "status": "complete"
+        }
+      ],
+      "hypotheses": [],
+      "seed_session_completed": true,
+      "seed_session_receipt_sha256": "2b672be5be57c2c3f9f899b91caa9bf2468c1783a41b1ef4f4c2d8f0c903d6e8",
+      "context_guidance": {
+        "seeds": 12,
+        "features": 10246,
+        "contexts": 1,
+        "mutators": 1,
+        "trials": 4,
+        "call_observations": 0,
+        "available_call_observations": 0,
+        "identity": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+        "attempts": 4,
+        "gains": 0,
+        "mutation_errors": 0,
+        "mutation_measurement_errors": 0,
+        "mutators_paused": 0,
+        "engine_scheduling": "jazzer_corpus",
+        "condition_queue": {
+          "identity": "4a3da3809d6cb2bca5f626361c57da9ef9f8174974448c728be7fd452c4a55ac",
+          "states": {},
+          "observations": 0,
+          "limits": {
+            "depth": 5,
+            "tasks": 256,
+            "children": 8,
+            "attempts": 3
+          }
+        },
+        "worker_seconds": 108.31,
+        "worker_wall_share": 0.25,
+        "worker_stopped": true,
+        "measurement_errors": 0,
+        "error": "",
+        "evidence": "results/context/jvm"
+      }
+    },
+    "replay_summary": {
+      "attempted": 1,
+      "replayed": 1,
+      "pending": 0
+    },
+    "raw_crashes": {
+      "total": 1,
+      "pending": 0
+    },
+    "findings": [],
+    "confirmed_bugs": 0,
+    "reportable_bugs": 0,
+    "sessions": [
+      {
+        "role": "integrator",
+        "subject": "build",
+        "status": "completed",
+        "seconds": 49.54,
+        "turns": 4
+      },
+      {
+        "role": "reviewer",
+        "subject": "harness-review",
+        "status": "completed",
+        "seconds": 183.91,
+        "turns": 37
+      },
+      {
+        "role": "seed",
+        "subject": "seeds",
+        "status": "completed",
+        "seconds": 92.17,
+        "turns": 13
+      },
+      {
+        "role": "breaker",
+        "subject": "coverage-context",
+        "status": "completed",
+        "seconds": 119.2,
+        "turns": 18
+      },
+      {
+        "role": "finder",
+        "subject": "io.netty.handler.codec.http.HttpServerCodec.<init>()V",
+        "status": "completed",
+        "seconds": 129.52,
+        "turns": 20
+      },
+      {
+        "role": "finder",
+        "subject": "io.netty.channel.embedded.EmbeddedChannel.writeInbound([Ljava/lang/Object;)Z",
+        "status": "completed",
+        "seconds": 49.94,
+        "turns": 8
+      }
+    ],
+    "tools": {
+      "create_seed": {
+        "calls": 1,
+        "seconds": 0.691
+      },
+      "exec": {
+        "calls": 68,
+        "seconds": 38.28
+      },
+      "guidance_status": {
+        "calls": 1,
+        "seconds": 0.034
+      },
+      "jvm_probe": {
+        "calls": 18,
+        "seconds": 128.263
+      },
+      "submit_context": {
+        "calls": 1,
+        "seconds": 1.575
+      },
+      "submit_jvm_assessment": {
+        "calls": 4,
+        "seconds": 0.079
+      },
+      "submit_jvm_build": {
+        "calls": 1,
+        "seconds": 0.03
+      },
+      "submit_jvm_review": {
+        "calls": 2,
+        "seconds": 0.38
+      },
+      "submit_mutator": {
+        "calls": 2,
+        "seconds": 3.058
+      },
+      "submit_report": {
+        "calls": 2,
+        "seconds": 0.063
+      }
+    },
+    "artifacts": {
+      "result.json": "15872b6e2eec5faad783ef7c8e249aec72286abb05786895fecbb6b4e102fef2",
+      "results/jvm.json": "51c3534d3b0a52bf8d8c12b89ce485f23bd2c1f440099cc82151cc78f48b46c6",
+      "results/jvm-analysis.json": "3977a2abe0b836757fe27d0a85ad4b0a231a12510601b6810a47b8d5029588de",
+      "results/jvm-analysis-queue.json": "10357416cb53c063fdb8bf4bc1f8fad1461cc9bce6caea9879bbb9ca06f0102a",
+      "lg/jvm/jvm-runtime.json": "226e14423ca88534ded4ffb6ecab3a78e187c647616e5738762a231eb7d866dd"
+    }
+  },
+  "prior_feedback_sha256": "7a36a314059324927c8df7621b156a021ad66542a5e4a7e9b57f51bcb64d6158",
+  "review": {
+    "path": "runs/jvm-netty-http-rebuild-644aa1c/builds/1/review.json",
+    "sha256": "f2b0ea873f9e8b2bceb5d36c98659a175de281c8058e86914b5c60cfe6f923e8",
+    "result": {
+      "approved": true,
+      "evidence": "APPROVED. Independent review of /ws/jvm-review.json (fuzz.HttpServerCodecFuzzer, entry io.netty.handler.codec.http.HttpServerCodec.<init>()V) against /src/netty (4.2.21.Final). Harness source reviewed from recipe.harness_code (109 lines).\n\nENTRY/SETUP (entry_setup_preserved=true): The harness creates the codec via the genuine documented no-arg constructor `new HttpServerCodec()` (harness line 56), verified in source: HttpServerCodec.java:95-97 delegates to the 3-arg constructor, which builds a default HttpDecoderConfig and chains through HttpServerCodec(HttpDecoderConfig) at line 182 (`this(config, DEFAULT_MAX_PIPELINE_DEPTH)`) to line 193-196 where `init(new HttpServerRequestDecoder(config), new HttpServerResponseEncoder())` wires the real decoder/encoder. Defaults are the documented 4096/8192/8192 (HttpServerCodec.java:60,96). No substituted safe constructor, restricted factory, disabled feature, or artificial parser limit: the codec uses its public default config, and the companion HttpObjectAggregator(1024) is the genuine aggregator required by requested_entries (its small maxContentLength only exercises the documented oversized-message path). The receiver is properly initialized inside a genuine EmbeddedChannel pipeline (EmbeddedChannel.java:362-370 writeInbound drives fireChannelRead through the registered handlers). entry_setup receipt check is \"matched\" with observed_calls binding harness line 56 to HttpServerCodec.<init>()V, consistent with the harness source. Build script compiles only from $SRC via the project's own mvnw with no source patches; the harness is compiled separately against the reactor jars.\n\nPROCESSING CHAIN (processing_chain_preserved=true): All 10 required_processing_chain methods were independently observed covered via jvm_probe against the actual compiled runtime (runtime_sha256 4a3da38... matching the receipt). Replaying the retained prior-harness input b167033a... (\"GET / HTTP/1.1 / Ho: d / Expect: 100\") covered 9/10 (aggregate not hit because the request has no body); a source-derived body-bearing request (\"GET / HTTP/1.1, Content-Length: 2, body 'ok'\") covered ALL 10 including HttpObjectAggregator.aggregate (HttpObjectAggregator.java:220), MessageAggregator.decode (MessageAggregator.java:207), HttpServerCodec$HttpServerRequestDecoder.decode (HttpServerCodec.java:270), HttpObjectDecoder.decode (HttpObjectDecoder.java:368), HttpServerResponseEncoder.write (HttpServerCodec.java:309), HttpObjectEncoder.write (HttpObjectEncoder.java:104) and encodeHeaders (HttpObjectEncoder.java:559). processing_chain_resolution correctly resolved the EmbeddedChannel.writeInbound varargs overload as a unique compiled declaration (EmbeddedChannel.java:363). The input flow is genuine: untrusted bytes enter via writeInbound, pass the real decoder state machine and aggregator, and successfully decoded requests are answered through the real outbound encoder while the channel is active, with ownership preserved (ReferenceCountUtil.release on all read messages, outbound drained, finishAndReleaseAll in finally).\n\nEXCEPTION CONTRACTS: The only catches are DecoderException and PrematureChannelClosureException at the writeInbound/read (harness line 95) and finishAndReleaseAll (line 105) boundaries. Both are documented public codec contracts verified in source: DecoderException javadoc (\"An CodecException which is thrown by a decoder\", DecoderException.java:18-21) covering TooLongFrameException/InvalidLineSeparatorException/ContentLengthNotAllowedException/TransferEncodingNotAllowedException; PrematureChannelClosureException javadoc (\"thrown when a Channel is closed unexpectedly before the codec finishes handling the current message\", PrematureChannelClosureException.java:20-25) fired by MessageAggregator.channelInactive while aggregating (MessageAggregator.java:431-434, handleIncompleteAggregateDuringClose defaults true at line 66). These are documented rejection/outcome types, not hidden project defects. I additionally verified the maxPipelineDepth-overflow rejection (bare IllegalStateException at HttpServerCodec.java:289) cannot escape the harness: ByteToMessageDecoder.channelRead wraps non-DecoderException exceptions as DecoderException (ByteToMessageDecoder.java:299-301); a 129-request pipelined probe input executed with fault=null, confirming the catch set covers all documented pipeline outcomes. A truncated-request probe (Content-Length: 5, 2-byte body) also executed clean (fault=null), exercising the PrematureChannelClosureException finish-boundary path that the harness now catches.\n\nPRIOR ISSUES: The single prior issue jvm-ddcda7031b928416 (P1: harness caught only DecoderException while documented PrematureChannelClosureException leaked from MessageAggregator.channelInactive:433 during finish) is fixed by the dual-type catch at harness lines 95/105; I replayed the retained input path /ws/state/prior-harness-inputs/b167033a... through jvm_probe and it now completes with exit_code 0 and fault=null.\n\nSEMANTIC PROPERTIES: recipe.semantic_properties is an empty list; no PropertyChecks/output-byte-predicate contract is declared, so there is no fabricated or transformed witness to check. Noted (non-blocking) semantic gap: the harness releases encoded response ByteBufs without asserting output bytes and skips the response write when the channel was closed by documented close-after-response behavior; since no semantic property is declared, this is not a contract violation, but output-byte contracts are not currently observable.",
+      "citations": [
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:95-97",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:182",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:193-196",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:270-301",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpServerCodec.java:309-320",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectAggregator.java:220",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectDecoder.java:368",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:104",
+        "netty/codec-http/src/main/java/io/netty/handler/codec/http/HttpObjectEncoder.java:559",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/ByteToMessageDecoder.java:285-301",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:66",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:207",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/MessageAggregator.java:431-434",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/DecoderException.java:18-21",
+        "netty/codec-base/src/main/java/io/netty/handler/codec/PrematureChannelClosureException.java:20-25",
+        "netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:362-370",
+        "netty/transport/src/main/java/io/netty/channel/embedded/EmbeddedChannel.java:565-600"
+      ],
+      "entry_setup_preserved": true,
+      "processing_chain_preserved": true
+    }
+  },
+  "raw_input_verdicts": [
+    {
+      "input_sha256": "ca58c0af8e79c349969621221f217610637ff6dddc6f4795d3b1e2f6348bc543",
+      "status": "unclassified_fault",
+      "unclassified_exceptions": [
+        {
+          "class": "io.netty.channel.StacklessClosedChannelException",
+          "exception_class_status": "runtime",
+          "reason": "no source-located fault signature",
+          "exception_chain": [
+            "io.netty.channel.StacklessClosedChannelException"
+          ],
+          "exception_chain_complete": true
+        },
+        {
+          "class": "io.netty.channel.StacklessClosedChannelException",
+          "exception_class_status": "runtime",
+          "reason": "no source-located fault signature",
+          "exception_chain": [
+            "io.netty.channel.StacklessClosedChannelException"
+          ],
+          "exception_chain_complete": true
+        },
+        {
+          "class": "io.netty.channel.StacklessClosedChannelException",
+          "exception_class_status": "runtime",
+          "reason": "no source-located fault signature",
+          "exception_chain": [
+            "io.netty.channel.StacklessClosedChannelException"
+          ],
+          "exception_chain_complete": true
+        }
+      ]
+    }
+  ],
+  "outcome": "The documented PrematureChannelClosureException escaped the old narrow catch; the new public-contract catch passed independent replay of the retained trigger. This run has no located crash groups and zero reportable vulnerabilities. One stackless closed-channel input remains explicitly unclassified. The reviewer recorded a non-blocking output-observation gap; commit 5e26616 strengthens review for representable documented output contracts."
+}

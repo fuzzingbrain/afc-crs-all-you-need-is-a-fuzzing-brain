@@ -1,0 +1,54 @@
+{
+  "format": "fbv3-jvm-branch-upgrade-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "f6d5e6b",
+  "evaluation": "A real retained Netty ordinary-request measurement is freshly executed under the identical accepted runtime. Its ordinary JaCoCo coverage is unchanged; the precise edge observation is added while the original witness and hash are preserved. This is a continuation control, not discovery.",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-branch-upgrade-v1/test_real_netty_line_only_meascurrent/control.json",
+    "sha256": "2c1daf831e16d752a764ae8ebc839e013df4a908731e9a42a0e31ae82c7d83d6"
+  },
+  "result": "1 passed, 18 deselected in 22.49s",
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+    "input_sha256": "e44a62c873b0d3917c6d7dda744049974172ef3992f5f229e812e74fa1d261e4",
+    "original_witness_sha256": "49f69c517f96ec7dc132483aed65caa1b4fa427a70f030db4854b15c23a60b9b",
+    "upgrade": {
+      "witness": "/ws/state/jvm-context/bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31/evidence/e44a62c873b0d3917c6d7dda744049974172ef3992f5f229e812e74fa1d261e4/witness.json",
+      "sha256": "49f69c517f96ec7dc132483aed65caa1b4fa427a70f030db4854b15c23a60b9b"
+    },
+    "ordinary_coverage": {
+      "METHOD": {
+        "covered": 1317,
+        "total": 16165
+      },
+      "LINE": {
+        "covered": 4703,
+        "total": 67202
+      },
+      "BRANCH": {
+        "covered": 1227,
+        "total": 28697
+      },
+      "INSTRUCTION": {
+        "covered": 17927,
+        "total": 298923
+      }
+    },
+    "covered_edges": 1308,
+    "new_features": 1308,
+    "inventory_sha256": "7f6096b905e394cbbdfcc176b8b22da6cd9f0660c9630f0de1a9ae4ee835e83b"
+  }
+}
