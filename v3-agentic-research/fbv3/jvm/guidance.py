@@ -26,6 +26,10 @@ def key(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def ordinary_coverage(value):
+    return {name: item for name, item in value.items() if name not in ("xml_sha256", "bytecode_branches")}
+
+
 def features(coverage):
     result = {("method", method) for method in coverage.get("covered_methods", [])}
     for file, lines in coverage.get("lines", {}).items():
@@ -182,6 +186,23 @@ class Ledger:
                 raise ValueError("retained JVM guidance witness changed")
             if "bytecode_branches" in value["coverage"]:
                 self.verify_branch_inventory(value["coverage"])
+            if "branch_upgrade" in value:
+                previous = value["branch_upgrade"]
+                if not isinstance(previous, dict) or set(previous) != {"witness", "sha256"}:
+                    raise ValueError("original JVM branch-upgrade witness changed")
+                from fbv3.jvm.seeding import _read
+                old_path = self.root / container_to_host(self.workspace, previous["witness"]).relative_to(self.canonical_root)
+                raw = _read(self.root, old_path, 4 * 1024 * 1024)
+                old = json.loads(raw)
+                if (hashlib.sha256(raw).hexdigest() != previous["sha256"]
+                        or old.get("runtime_sha256") != self.identity or old.get("input_sha256") != identifier
+                        or "bytecode_branches" in old.get("coverage", {})
+                        or ordinary_coverage(old["coverage"]) != ordinary_coverage(value["coverage"])
+                        or old.get("fault") != value.get("fault") or old.get("exit_code") != value.get("exit_code")
+                        or digest(old_path.parent / "input") != identifier
+                        or digest(old_path.parent / "execution.log") != old["log_sha256"]
+                        or digest(old_path.parent / "coverage.xml") != old["coverage"]["xml_sha256"]):
+                    raise ValueError("original JVM branch-upgrade witness changed")
         elif value.get("id") != identifier or key({k: v for k, v in value.items() if k != "id"}) != identifier:
             raise ValueError("saved JVM guidance record changed")
         if table == "contexts" and "jvm_call" in value:
@@ -362,12 +383,29 @@ class Ledger:
                 self.branch_inventory(coverage)
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
+            upgrade = None
             if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone():
-                # Repeated execution can be nondeterministic. Keep novelty bound
-                # to the first accepted witness and serialize concurrent writers.
-                return self.get("seeds", sha), 0
+                previous = self.get("seeds", sha)
+                # A newly validated engine can add exact edges to old line-only
+                # evidence. Preserve the original witness and every ordinary
+                # observation; nondeterministic repeated execution cannot replace it.
+                if ("bytecode_branches" in previous["coverage"] or "bytecode_branches" not in coverage
+                        or ordinary_coverage(previous["coverage"]) != ordinary_coverage(coverage)):
+                    return previous, 0
+                previous = self.find_seed(sha)
+                output = (path.parent / "execution.log").read_text(errors="replace")
+                cfg = self.ctx["jvm"]
+                observed = fault(output, cfg.get("recipe", {}).get("target_class", ""),
+                                 format=fault_format(cfg.get("recipe", {})))
+                unknown = unclassified_exception(output, saved["exit_code"]) if not observed else None
+                if (observed != saved.get("fault") or unknown != saved.get("unclassified_exception")
+                        or previous.get("fault") != observed or previous.get("exit_code") != saved["exit_code"]
+                        or previous.get("unclassified_exception") != unknown):
+                    return previous, 0
+                old_path = self.root / container_to_host(self.workspace, previous["witness"]).relative_to(self.canonical_root)
+                upgrade = {"witness": previous["witness"], "sha256": digest(old_path)}
             destination = self.root / "inputs" / sha
-            retained = self.root / "evidence" / sha
+            retained = self.root / "evidence" / (sha + "-branches-" + uuid.uuid4().hex if upgrade else sha)
             retained.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".jvm-evidence-", dir=retained.parent) as temporary:
                 staging = Path(temporary) / "witness"
@@ -405,7 +443,11 @@ class Ledger:
                 body["branch_analysis_error"] = saved["branch_analysis_error"]
             if "unclassified_exception" in saved:
                 body["unclassified_exception"] = saved["unclassified_exception"]
-            db.execute("INSERT INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
+            if upgrade:
+                body["branch_upgrade"] = upgrade
+                db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps(body), sha))
+            else:
+                db.execute("INSERT INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
             before = db.total_changes
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", [(f,) for f in sorted(features(coverage))])
             added = db.total_changes - before
@@ -546,16 +588,21 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             covered = set(coverage["bytecode_branches"]["covered_ids"])
             branches = {"kind": "jvm_bytecode", "records": [{**row, "covered": row["id"] in covered} for row in all_records[:128]],
                         "total": len(all_records), "truncated": len(all_records) > 128}
+        from fbv3.jvm.branch_tool import validated_engine
+        upgrade_available = ("bytecode_branches" not in coverage
+            and validated_engine((item.get("branch_analysis_error") or {}).get("engine_files")))
         out.append({"sha256": item["sha256"], "size": item["size"], "input_path": server._to_container(ledger.input(item["sha256"])),
             "witness": item["witness"], "evidence": evidence,
             **({"unclassified_exception": item["unclassified_exception"]} if item.get("unclassified_exception") else {}),
             **({"branch_analysis_error": item["branch_analysis_error"]} if "branch_analysis_error" in item else {}),
+            **({"branch_upgrade_available": True} if upgrade_available else {}),
             **({"target_branches": branches} if branches is not None else {}),
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
     return {"ok": True, "identity": ledger.identity, "seeds": out,
             "note": "Default evidence includes bounded method names and covered source lines within five lines of the target. "
                     "Use include_features=true for all covered features or read the retained coverage_json for the complete source inventory. "
                     "Validated engines also expose exact outgoing bytecode edge IDs in target_branches. "
+                    "If branch_upgrade_available is true, run jvm_probe on that input to obtain fresh precise evidence. "
                     "bytecode_context shows a bounded original instruction window; it is not a symbolic stack proof. "
                     "Source-level true/false polarity and call order remain unproven."}
 

@@ -1797,6 +1797,9 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "",
     Optionally select an exact compiled method or fully qualified class.method.
     The response gives counters, bounded method names, and the complete coverage.json
     and witness paths. Inspect those files with exec for all methods and source lines.
+    Fresh precise coverage can upgrade an existing line-only context seed when
+    its ordinary coverage and execution observations are unchanged; the original
+    witness is retained.
     Set measure_coverage=false for a faster fresh fault-only execution after
     establishing reachability. It keeps the input and execution log, but cannot
     establish method/branch coverage or satisfy processing-chain evidence.

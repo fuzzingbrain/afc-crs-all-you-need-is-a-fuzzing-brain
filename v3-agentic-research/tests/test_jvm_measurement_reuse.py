@@ -1,3 +1,5 @@
+import base64
+import gzip
 import hashlib
 import json
 import os
@@ -47,6 +49,60 @@ def measured_ledger(tmp_path):
     return ledger, seed
 
 
+def precise_witness(ledger, seed, changed=""):
+    from fbv3.jvm import branch_details, branch_tool
+    from fbv3.jvm.evidence import fault
+    directory = ledger.workspace / "probes/precise"
+    shutil.copytree(ledger.root / "evidence" / seed["sha256"], directory)
+    xml = directory / "coverage.xml"
+    if changed == "coverage":
+        xml.write_text(xml.read_text().replace('ci="2"', 'ci="3"'))
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    raw = ("V\t1\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
+        + "\t" + encode("/out/Parser.class") + "\nB\t" + encode("Parser") + "\t" + encode("read(I)I")
+        + "\t3\t1\t153\t0\t4\t1\tfallthrough\t\nZ\t1\t1\t100\n")
+    (directory / "branches.tsv.gz").write_bytes(gzip.compress(raw.encode(), mtime=0))
+    (directory / "coverage.exec").write_bytes(b"independent precise execution")
+    (directory / "branch-tool.java").write_text(branch_details.SOURCE)
+    save(directory / "branch-analysis.json", {"engine_files": branch_tool.VALIDATED_FILES,
+        "source_sha256": hashlib.sha256(branch_details.SOURCE.encode()).hexdigest(), "classes_sha256": "b" * 64})
+    measured = guidance.coverage_xml(xml, Path(ledger.ctx["jvm"]["source"]))
+    measured["bytecode_branches"] = branch_details.retained(directory, measured["methods"])[0]
+    value = json.loads((directory / "witness.json").read_text())
+    if changed == "exit":
+        value["exit_code"] = 1
+    if changed == "fault":
+        output = "== Java Exception: library.ParseException\n\tat Parser.read(Parser.java:1)\n"
+        (directory / "execution.log").write_text(output)
+        value.update(exit_code=77, fault=fault(output), log_sha256=digest(directory / "execution.log"))
+    value["coverage"] = input_coverage(measured)
+    save(directory / "coverage.json", measured)
+    save(directory / "witness.json", value)
+    return {**value, "witness": "/ws/probes/precise/witness.json"}
+
+
+@pytest.mark.parametrize("changed", ["", "coverage", "exit", "fault"])
+def test_new_precise_measurement_preserves_the_first_ordinary_observation(tmp_path, changed):
+    ledger, first = measured_ledger(tmp_path)
+    original = ledger.root / "evidence" / first["sha256"] / "witness.json"
+    original_bytes = original.read_bytes()
+    witness = precise_witness(ledger, first, changed)
+    accepted, added = ledger.measured(witness)
+    assert original.read_bytes() == original_bytes
+    if changed:
+        assert accepted == first and added == 0
+        assert ledger.get("seeds", first["sha256"]) == first
+    else:
+        assert added == 1 and accepted["witness"] != first["witness"]
+        assert accepted["branch_upgrade"] == {"witness": first["witness"], "sha256": digest(original)}
+        assert ledger.get("seeds", first["sha256"]) == accepted
+        assert ledger.measured(witness) == (accepted, 0)
+        ledger.rebuild_features()
+        original.write_bytes(original_bytes + b" ")
+        with pytest.raises(ValueError, match="branch-upgrade witness changed"):
+            ledger.get("seeds", first["sha256"])
+
+
 def test_known_mutation_output_reuses_only_validated_measurement(tmp_path, monkeypatch):
     ledger, seed = measured_ledger(tmp_path)
     context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
@@ -78,6 +134,22 @@ def test_known_coverage_read_rechecks_the_saved_bytes(tmp_path, monkeypatch):
     evidence.write_bytes(b"changed retained execution")
     with pytest.raises(ValueError, match="witness changed"):
         guidance.read_seed_cov(server, input_path=path)
+
+
+def test_newly_validated_engine_is_reported_without_automatically_reexecuting(tmp_path, monkeypatch):
+    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    ledger, seed = measured_ledger(tmp_path)
+    path = ledger.root / "evidence" / seed["sha256"] / "witness.json"
+    unavailable = {"status": "unavailable", "engine_files": VALIDATED_FILES,
+                   "reason": "runtime coverage engine has no matching independent integrity validation"}
+    save(path, {**json.loads(path.read_text()), "branch_analysis_error": unavailable})
+    with sqlite3.connect(ledger.path) as db:
+        db.execute("UPDATE seeds SET body=? WHERE hash=?", (json.dumps({**seed, "branch_analysis_error": unavailable}), seed["sha256"]))
+    server = SimpleNamespace(CTX=ledger.ctx, _to_host=lambda value: ledger.workspace / value.removeprefix("/ws/"),
+        _to_container=lambda path: "/ws/" + path.relative_to(ledger.workspace).as_posix(), _tool_timeout=lambda value: value)
+    monkeypatch.setattr(guidance, "execute", lambda *args: pytest.fail("historical input was reexecuted implicitly"))
+    value = guidance.read_seed_cov(server, input_path="/ws/probes/original/input")
+    assert value["seeds"][0]["branch_upgrade_available"] is True
 
 
 def test_reused_measurement_does_not_trust_a_changed_cached_fault(tmp_path):
@@ -180,6 +252,53 @@ def test_invalid_mutator_runner_result_keeps_the_execution_diagnostic(tmp_path, 
         lambda *args: {"exit_code": 2, "stdout": stdout, "stderr": diagnostic}, 15)
     assert trial["status"] == "failed" and trial["failure_stage"] == "mutation"
     assert "exit 2" in trial["error"] and diagnostic in trial["error"]
+
+
+@pytest.mark.docker
+def test_real_netty_line_only_measurement_can_gain_checked_precise_edges(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_BRANCH_UPGRADE_RUN")
+    if not selected:
+        pytest.skip("set the retained Netty run whose engine was subsequently validated")
+    from fbv3.jvm.recovery import accepted_campaign
+    previous = Path(selected).resolve()
+    _, runtime, identity = accepted_campaign(previous)
+    metadata = json.loads((previous / "results/source.json").read_text())
+    assert metadata["source_commit"] == "6416031822ea659beb0a684b16f15680b9282c78" and not metadata["source_dirty"]
+    sha = hashlib.sha256(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n").hexdigest()
+    database = previous / "shared/state/jvm-context" / identity / "evidence.sqlite3"
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        original = json.loads(db.execute("SELECT body FROM seeds WHERE hash=?", (sha,)).fetchone()[0])
+    assert "bytecode_branches" not in original["coverage"]
+    source = tmp_path / "source"
+    source.symlink_to(previous / "source", target_is_directory=True)
+    workspace = tmp_path / "shared"
+    campaign = workspace / "fuzz/jvm/1"
+    campaign.mkdir(parents=True)
+    ctx = {"ws_root": str(workspace), "jvm": {"recipe": runtime["recipe"], "image": runtime["image"],
+        "runtime_sha256": identity, "runtime_files": runtime["files"], "context_guidance": True,
+        "build_out": str(previous / "lg/jvm/out/address"), "source": str(source),
+        "campaign": str(campaign), "memory_mb": 2048, "cpus": 1}}
+    ledger = guidance.Ledger(ctx)
+    ledger.initialize(runtime)
+    old_path = previous / "shared" / original["witness"].removeprefix("/ws/")
+    imported = workspace / "imported"
+    shutil.copytree(old_path.parent, imported)
+    old_witness = json.loads((imported / "witness.json").read_text())
+    old, _ = ledger.measured({**old_witness, "witness": "/ws/imported/witness.json"})
+    retained = workspace / old["witness"].removeprefix("/ws/")
+    old_sha = digest(retained)
+    value = guidance.execute(ctx, imported / "input", 180)
+    current, added = ledger.measured(value)
+    assert current["branch_upgrade"] == {"witness": old["witness"], "sha256": old_sha}
+    assert current["coverage"]["bytecode_branches"]["covered_ids"] and added > 0
+    assert guidance.ordinary_coverage(current["coverage"]) == guidance.ordinary_coverage(old["coverage"])
+    assert digest(retained) == old_sha and ledger.find_seed(sha) == current
+    ledger.rebuild_features()
+    save(tmp_path / "control.json", {"source": metadata, "runtime_sha256": identity, "input_sha256": sha,
+        "original_witness_sha256": old_sha, "upgrade": current["branch_upgrade"],
+        "ordinary_coverage": current["coverage"]["counters"],
+        "covered_edges": len(current["coverage"]["bytecode_branches"]["covered_ids"]),
+        "new_features": added, "inventory_sha256": current["coverage"]["bytecode_branches"]["inventory_sha256"]})
 
 
 @pytest.mark.docker
