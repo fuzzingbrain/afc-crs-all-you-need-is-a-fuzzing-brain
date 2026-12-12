@@ -938,11 +938,31 @@ def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int]:
     classes = {item.get("crash_class", "") for item in crashes}
     if classes & upstream.MEMORY_SAFETY or security_impact_passed(record.get("security_impact") or {}):
         impact = 0
-    elif classes & {"stack-overflow", "timeout", "oom", "out-of-memory", "slow-unit"}:
-        impact = 2
-    else:
+    elif _jvm_security_signal(crashes):
         impact = 1
+    elif classes & {"stack-overflow", "timeout", "oom", "out-of-memory", "slow-unit"}:
+        impact = 3
+    else:
+        impact = 2
     return tier, impact, progress
+
+
+def _jvm_security_signal(crashes: list[dict]) -> bool:
+    """Prioritize explicit signals without treating them as confirmed impact."""
+    from fbv3.jvm.properties import PROPERTY_CLASS, validate_binding
+    for item in crashes:
+        kind = item.get("crash_class") or ""
+        if kind in {"com.code_intelligence.jazzer.api.FuzzerSecurityIssueHigh",
+                    "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"}:
+            return True
+        if kind.startswith(PROPERTY_CLASS) and item.get("semantic_property"):
+            try:
+                bound = validate_binding(item["semantic_property"])
+            except ConfigError:
+                continue
+            if kind == PROPERTY_CLASS + bound["id"]:
+                return True
+    return False
 
 
 def finding_id(name: str, signature_short: str) -> str:

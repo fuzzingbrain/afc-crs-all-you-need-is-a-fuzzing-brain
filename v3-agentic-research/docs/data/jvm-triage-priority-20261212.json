@@ -1,0 +1,71 @@
+{
+  "format": "fbv3-jvm-triage-priority-control-v1",
+  "result": "runs/jvm-controls/jvm-triage-priority-v1/result.json",
+  "result_sha256": "4b97ab2770b5eb4a1f4d05c9313fb126e54f4553a92fc8bbe7fff85b5b6815b1",
+  "scope": "Reorder the same real blind-scan crash groups as fresh review candidates; no evidence gate or original run record is changed.",
+  "source_run": "runs/jvm-json-sanitizer-semantic-blind-qwen-82230d7",
+  "crashes_sha256": "ecff9ca974ef44077a1d5b7e84ec77cca6884c30a182ed74dcf8f0942a852e18",
+  "before": [
+    {
+      "signature_short": "77fa0b3bf1d5a6e3",
+      "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+      "priority": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "signature_short": "5bc32af48777c496",
+      "crash_class": "jvm-property:sanitize_no_cdata_substring",
+      "priority": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "signature_short": "dbe768db91686ed9",
+      "crash_class": "java.lang.IndexOutOfBoundsException",
+      "priority": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "after": [
+    {
+      "signature_short": "5bc32af48777c496",
+      "crash_class": "jvm-property:sanitize_no_cdata_substring",
+      "priority": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "signature_short": "77fa0b3bf1d5a6e3",
+      "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+      "priority": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "signature_short": "dbe768db91686ed9",
+      "crash_class": "java.lang.IndexOutOfBoundsException",
+      "priority": [
+        1,
+        2,
+        1
+      ]
+    }
+  ],
+  "limitations": [
+    "Scheduling priority is not a security-impact verdict.",
+    "All replay, production, security and upstream checks remain required.",
+    "The original blind scan used the previous order and remains unchanged."
+  ]
+}

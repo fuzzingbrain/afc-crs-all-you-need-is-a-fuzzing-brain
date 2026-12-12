@@ -597,6 +597,29 @@ def test_report_queue_prioritizes_maintainers_and_new_security_impact(tmp_path):
         store.close()
 
 
+def test_report_queue_prioritizes_bound_jvm_properties_and_security_sanitizers():
+    import hashlib
+    from fbv3.jvm.properties import API_DIR, api_source, binding
+    from fbv3.jvm.evidence import fault
+    item = {"id": "html_embedding", "description": "Public output excludes script end tags",
+        "citations": ["p/Parser.java:4"], "check": {"kind": "forbidden_bytes",
+        "value_base64": "PC9zY3JpcHQ=", "ascii_case_insensitive": True}}
+    recipe = {"semantic_properties": [item]}
+    found = fault("== Java Exception: fbv3.api.PropertyChecks$Violation: FBV3_PROPERTY:html_embedding\n"
+                  "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:40)\n", "fuzz.Target")
+    files = {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
+             API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64}
+    prop = {"crash_class": found["class"], "semantic_property": binding(recipe, found, files)}
+    ordinary = [{"crash_class": "java.lang.ArrayIndexOutOfBoundsException"}]
+    assert triage.finding_priority({}, [prop]) < triage.finding_priority({}, ordinary)
+    assert triage.finding_priority({}, [{"crash_class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"}]) < \
+           triage.finding_priority({}, ordinary)
+    assert triage.finding_priority({}, [{"crash_class": prop["crash_class"]}]) == triage.finding_priority({}, ordinary)
+    assert triage.finding_priority({}, [{**prop, "semantic_property": {}}]) == triage.finding_priority({}, ordinary)
+    assert triage.finding_priority({"upstream_status": "known_issue"}, [prop]) > triage.finding_priority({}, ordinary)
+    assert triage.finding_priority({}, [{"crash_class": "heap-use-after-free"}]) < triage.finding_priority({}, [prop])
+
+
 def test_previous_triage_work_is_finding_specific_and_stays_inside_its_workspace(tmp_path):
     from fbv3.sandbox.workspace import Workspace
     root = tmp_path / "run"
