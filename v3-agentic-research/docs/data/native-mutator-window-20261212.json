@@ -1,0 +1,390 @@
+{
+  "format": "fbv3-native-mutator-window-review-v1",
+  "code_revision": "dfdc1665bcfa1ee2e92f75830cf37b7173d5b332",
+  "method": "Read-only bounded-depth ledger discovery; duplicate restored mutator IDs use their longest genuine retained attempt history. Infrastructure retry rows are excluded from trial counts, as in native scheduling.",
+  "ledgers_examined": 80,
+  "unique_mutators": 31,
+  "first_gain_trial_histogram": {
+    "1": 21,
+    "3": 2,
+    "none": 3,
+    "8": 1,
+    "5": 1,
+    "4": 1,
+    "2": 2
+  },
+  "six_trial_counterfactual": {
+    "productive_mutators_lost": 1,
+    "unproductive_followup_trials_skipped": 0
+  },
+  "decision": "Keep the existing native pending-trial policy: a six-trial cutoff would lose a real mutator first productive on trial eight, with no retained never-productive followup work to save. JVM trial costs and observed histories differ.",
+  "records": [
+    {
+      "mutator_id": "037f8b4a3f2ad61459dbb7b233e44a4f5fa588f33ffbf4270e1dfad3bccc1b17",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-followup-v1/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "027d6f5b66c62592e1d61d03c6c73323936123d1bd333bc291e1d7b095570227",
+      "attempts": 24,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1,
+        8,
+        12,
+        15,
+        17
+      ],
+      "attempt_records_sha256": "b2644ac92b81499e4cea79c3e5e93c7d73657ef6ac7bb4e1703f5cdcdaab0bd5"
+    },
+    {
+      "mutator_id": "0417e255e285dc014ae0646e9a25f7760f4a24727dba64aa6ff381d4bb364d8b",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance/context-7658aa5206c6/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "b30913835431abdce4d25fb28417513f0b034e266d47a88b278afa26cbdebb8b",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "1399d8ba6d106e667d26babb36e212a8bc471c014db54a23c19d5af68445437c"
+    },
+    {
+      "mutator_id": "0bb05b7651fb7b92c7d896915093226b46ac91299b48fdb6f442cf26c3963e7c",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/isolated-context-acceptance/context-dfc2b5fdfa10/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "aa2510b4a55e69c56ac4939a67d406e90f168258997c66d03876ebe33f6a601b",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "88d40bf3c1f5d91f2ef5b83a2252e1acfeb20e0f631874296b1810420a2db21c"
+    },
+    {
+      "mutator_id": "0f78e172ddd2a3feda0e608d705102f250bcfa3d4eb1d738f2b53dc05f2cb282",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-blind-v1/lg/ini_parse_string_length/state/context/b0098b7cc0ea34eace57f55a695b90bbf86398b1197ac7568f2d8c0e9625ecd3/evidence.sqlite3",
+      "ledger_sha256": "e3f689ba5800545710acdd03fae0e821045d818b5e0b1accd77bafccbd7ad14a",
+      "attempts": 11,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1,
+        6,
+        7,
+        9
+      ],
+      "attempt_records_sha256": "18dcfeb6e5c486467844a61826d1fdb5520f9c514757af0e0ef4b955283bfb27"
+    },
+    {
+      "mutator_id": "21d7654598b4d450db64d495679a1179ebbee034a6b4a04cd123c1518bcda195",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance-v2/context-2ec3732fec22/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "bf87215c6c56d8c00d8b4685acacf56055dd2269a7d07d0a98a5128f14aa6b78",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "6f777898b581c5f298f54d9cbf899dfe0e4afab2464f32f1017dbc0d177fbf79"
+    },
+    {
+      "mutator_id": "25db8236861c45b868ed0b1dadfb928ddaca689de6ef667e6cbdfa53ae154d22",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-auto-repair-v2/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "1a76acaf546cfd777a0b90a174fb21b2a6b1ab12921a588cf93cdfebd9f6e7b1",
+      "attempts": 6,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1,
+        2,
+        3
+      ],
+      "attempt_records_sha256": "bfd438942aa5c264d4958101ef869197cdb12f66953946d946732440d4bfbd8b"
+    },
+    {
+      "mutator_id": "395ab2bc9fda424fecf64f11889e0b41d231f7c669bfeab5f1bb818bfb6f968d",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/full-container-regressions-v2/context/context-1792d5e7c4e0/lg/yyjson_msan/state/context/c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22/evidence.sqlite3",
+      "ledger_sha256": "d09d493c805b3eca6a0b6fce8201f2fd981ab892cf1fc0cbc6925dbb99c3386a",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "9d51abdec04211fa89a146690907efbd4f4192cb37cfbd4bc9fffd24b39b73b3"
+    },
+    {
+      "mutator_id": "4172f1985ca967ec9adbb607e9fee3095e832b93e36486b6d74928925663f53d",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-positive-v1/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "ba6843b7b0fd8d6c08de0acf36de7c5b0525734d8363dca1cd41b643d263c535",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "b4d29bd389f3b47d1e7c1f6a548963e133b1178eecaa4958ae49711ecd4c7398"
+    },
+    {
+      "mutator_id": "45f174da48f9b44cd5d6ede8dcbe5e61808b46c6aad6c1b229cc46a7562be790",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance/context-69114999fd44/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "d69cbde0eb0acbcec0de1e0a2437a0994ce625ef978ef7ae1774a77afe8771d9",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "0a6b7ecb6c0cf3c1dad95a021d00197b757459a349f3b0dd50b2c412ef6f345a"
+    },
+    {
+      "mutator_id": "4c1a4234841e5e9985283ec243754ea9722622f9d4b42e03630f8ca0daae18cf",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-model-mutator-repair/run/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "cb533aa1c48fa7969aeaaebf68b249b2bb45176760b490c416e9d57b6f2029e3",
+      "attempts": 3,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1,
+        2,
+        3
+      ],
+      "attempt_records_sha256": "269cf15e3d7f7888a4329d7b5c25daa0d595c688dae43be81d0ea4521bc93884"
+    },
+    {
+      "mutator_id": "4e3ebe9640b2ff51d468a3e024bfac9a182d75774e9ab620ef96eabdfff4a01a",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-model-mutator-repair/run/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "cb533aa1c48fa7969aeaaebf68b249b2bb45176760b490c416e9d57b6f2029e3",
+      "attempts": 3,
+      "first_gain_trial": null,
+      "gain_trials": [],
+      "attempt_records_sha256": "5f0b994d999471ee82c40bca37ef63213c066781b45e4b3b6b476cab95c9e7a5"
+    },
+    {
+      "mutator_id": "58886c61d9d8ec1a7147e5c3ab88194a5f25300ed6b990cdcd994b95048d8fe3",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance/context-da80e7ce4270/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "496030caa8987b707ffb66b7d222f7d5408dcc984c6f296609cfedc7d3c811e3",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "074bd336a6d2332fe2b9586db0844f799520f7faa343b633e3ef80a69c9041d0"
+    },
+    {
+      "mutator_id": "5c3a04cd0e060501ff95d2833dff8cc1ca25cf6038fc592ceee2a40e9093e587",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-branch-goal-control/run/lg/yyjson_read_opts/state/context/154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569/evidence.sqlite3",
+      "ledger_sha256": "1f552abc9339824aff83e9b98ec3137c8108d6f97d16e55f742487d8e7199141",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "9f78dc03e1a8dc0b54140c1f30a44b84bdd5ff92327e3e13f95fb7ff1dbd4955"
+    },
+    {
+      "mutator_id": "7464173d580aa5669f00b9300e71ea3f2f3d307d9fdfe0c0ea7eadea1dc5ea88",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance/context-9e32ebf2d10f/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "1c0f6fff4d7b3b24588486129bf6ae7da44e0f99747c3399f5a55816c4faf31e",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "9806ab1375785548c396abcec03f3bb13180a6f7efa7bdbd70d9bddcb6fcb72d"
+    },
+    {
+      "mutator_id": "7bfc5b090c31c4782d2665df0170c46d8912e92afbdc952a9ba3e2471ba8119f",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-auto-repair-v2/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "1a76acaf546cfd777a0b90a174fb21b2a6b1ab12921a588cf93cdfebd9f6e7b1",
+      "attempts": 2,
+      "first_gain_trial": 2,
+      "gain_trials": [
+        2
+      ],
+      "attempt_records_sha256": "35efe3d0f0d2e33eae6d6d8ec8d081a928c80d984bd09f467de5e2a79fe40492"
+    },
+    {
+      "mutator_id": "87386cf3e9f659c451917e03f64277b181981dc0fa7152b86bbe5e43b1b253cb",
+      "ledger": "runs/context-controls/yyjson-recursive-v2/continued/run/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "3d334e3405195a6a223641812771f9beb05a10315019699ec787c8715cc8c34d",
+      "attempts": 3,
+      "first_gain_trial": null,
+      "gain_trials": [],
+      "attempt_records_sha256": "259b0f8fbe83486bb2a6ffc49324f8adec891f01e1cb6771108eaac6da46aee4"
+    },
+    {
+      "mutator_id": "88b7c0314452cab9d29c6920ac9ee4b08e6b2be3f5751910838b0549bfb249de",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/mutator-input-integrity-msan/context-1653242573ab/lg/yyjson_msan/state/context/c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22/evidence.sqlite3",
+      "ledger_sha256": "6b567eb7ec3d81c1b459527977b18bf8b6c3fdba2ebe0ef694ff3dea85a27057",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "b4a5bd440f0e1bf9dcedc5fa3e3f52962ef9345c663fb61b4e8ae1c753d13d6e"
+    },
+    {
+      "mutator_id": "8c50ec74f7443089d27c0dbf2f218b7dd3515c892118f330e294a87980f7eda8",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/full-container-regressions/context/context-4106a78b4a60/lg/yyjson_msan/state/context/c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22/evidence.sqlite3",
+      "ledger_sha256": "5bd2331b5387a84eb8d3e98f219dffa58b0012fe763d077fa6f8496df4586147",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "249231227fad08bf89528b825a8051938382e4370f8a7a2ba67355739eae0e87"
+    },
+    {
+      "mutator_id": "8e3f022d59334ef1667c675d15a355411c73384c0694aa87cb3a36ce7d97fbdd",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-mutator-preflight-control/run/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "075522a75f94ea6a4563552e2bce63467ec8a0f121dfdd0d6cf42917604b310b",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "80b9b7c53deddd33689ee27866227579e095fc1878efed08ca334f8ca96c15b6"
+    },
+    {
+      "mutator_id": "9047c1b98b07e30538b06048c045c3c60d6c31b60b9f900772bee2c54e1d80bf",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-json-patch-followup-v1/lg/yyjson_patch/state/context/a40c2414f613d9fffe99dcc165826c62d09fd236a5e12b63c637dbe80b9b34b2/evidence.sqlite3",
+      "ledger_sha256": "0fc9a58c6a1cec84e71c5861dd280a74f55cd6c45cdbb50f0df5f0ca617b0830",
+      "attempts": 16,
+      "first_gain_trial": 8,
+      "gain_trials": [
+        8
+      ],
+      "attempt_records_sha256": "c01d99a265a457f17c303762279468eaa85d0c1a895ae0acb98f711d403f83d9"
+    },
+    {
+      "mutator_id": "9d2549fb0c6f128db138f3d0d0f6c54cea8c6083b16ed432294cd3f033e90442",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-nested-context-control/run/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "6897fdfdb58526ab1517e8bdf6925849628736178332b35362a98b701911b19c",
+      "attempts": 5,
+      "first_gain_trial": 5,
+      "gain_trials": [
+        5
+      ],
+      "attempt_records_sha256": "ee0ce907742525b162bc96327ddec5a5aeb1adcaf66faa7f0069fde22bc65150"
+    },
+    {
+      "mutator_id": "a568e0cfdf7da277afb4cebbc4632e96865add123f5a98d98227106e827e6733",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-followup-v1/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "027d6f5b66c62592e1d61d03c6c73323936123d1bd333bc291e1d7b095570227",
+      "attempts": 15,
+      "first_gain_trial": 2,
+      "gain_trials": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        12,
+        13,
+        15
+      ],
+      "attempt_records_sha256": "0eaab349bd88b62f4a698f8e35bcccb85d423017ae49dc117f30ea04b88f005e"
+    },
+    {
+      "mutator_id": "adf500514e8fd00c6d1c3760f339bfda6c9b0d5429c5d2e428c054037019a7a0",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/jsmn-scheduler-ablation/context-128k-600s/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+      "ledger_sha256": "50ab26b765b29e8e4b7ffcaa8a803e5faaa858babf308b3baba0237b442d06bc",
+      "attempts": 10,
+      "first_gain_trial": 3,
+      "gain_trials": [
+        3,
+        8
+      ],
+      "attempt_records_sha256": "1067ef3f2950ca4521aac36a13b35cc8777862c2f6bda6a7de19e99c1228dc93"
+    },
+    {
+      "mutator_id": "b358e1d18e447eb6993a4eb60fea3c388afe7ad5904a03a2bc9f99398959f43f",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/witness-context-acceptance/context-886d9b7717ec/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "f9fd387464221bc648e920766afef1f5edc292d0947af87458855934b7033efd",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "dba1c8520908105c9d3cf489a757f9da3c534005344030154052b3883fae09db"
+    },
+    {
+      "mutator_id": "bf4bfeb38636a04d8c2330d72e0f7b92c00d1abd75ffc00d6b94d57e6d49cb83",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/inih-runtime-acceptance/context-819e009c0f30/lg/ini_parse_string_length/state/context/4fe2bccd4882a8ec69dee62aed14192f4f387bf398b80172561c9bb25033ada7/evidence.sqlite3",
+      "ledger_sha256": "3698b7d69f59bf5e0c2732f0a8379a548d3b58b3438ddf56e7a80c8c0e42aa07",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "d8b862fa523644dc2dff0a8f926b7ccd23e8556ae95af60d6d26177f1bec203a"
+    },
+    {
+      "mutator_id": "cf51a3b44fce3736eba24ed6eb82304999723313997e7ee56a3df44c42683208",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-qwen-continue-v3/lg/yyjson_read_opts/state/context/154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569/evidence.sqlite3",
+      "ledger_sha256": "310d5504b48dd4306917a502e0e92357dd808580e371d021b133c77ac4aa61aa",
+      "attempts": 10,
+      "first_gain_trial": 3,
+      "gain_trials": [
+        3,
+        5,
+        7,
+        9
+      ],
+      "attempt_records_sha256": "fa9c9d69da1f4f523874be3d16ca157d2835816058cc0259d84c31106b4991aa"
+    },
+    {
+      "mutator_id": "e4b3179b4fbb7913913c996e5bb85cee8fdebd8b1b679322fb099f7d6d6767ae",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-model-branch-control/run/lg/yyjson_read_opts/state/context/154e1b675fab829bff096ca81e55c0e4dae7cb73d7d1d38715ffe9d5a78c2569/evidence.sqlite3",
+      "ledger_sha256": "576f9ae308fe6dfb5ca198954f065c699ea2add6f9ecc14d9c31fb30bf85c62c",
+      "attempts": 4,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "093ce836fe9ec63bd0c40244305b522fe0e7238520e3822639db55dacfc0ec3e"
+    },
+    {
+      "mutator_id": "e8a8951797d37c522557d136f9fad1ef47e2706049497b7a6361255301725ebf",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-json-patch-followup-v1/lg/yyjson_patch/state/context/a40c2414f613d9fffe99dcc165826c62d09fd236a5e12b63c637dbe80b9b34b2/evidence.sqlite3",
+      "ledger_sha256": "0fc9a58c6a1cec84e71c5861dd280a74f55cd6c45cdbb50f0df5f0ca617b0830",
+      "attempts": 7,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1,
+        3
+      ],
+      "attempt_records_sha256": "1c743cc77709209ea7d6e2422787df0af932ca0694764cc3a23333f7186b1780"
+    },
+    {
+      "mutator_id": "f8c629bada190f4bf7a09ce08a1902a226bc820e71d89cab6a722615c4a70112",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/yyjson-writer-followup-v1/lg/yyjson_mut_write_opts/state/context/8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979/evidence.sqlite3",
+      "ledger_sha256": "027d6f5b66c62592e1d61d03c6c73323936123d1bd333bc291e1d7b095570227",
+      "attempts": 22,
+      "first_gain_trial": 4,
+      "gain_trials": [
+        4,
+        7,
+        10,
+        15,
+        17,
+        19,
+        22
+      ],
+      "attempt_records_sha256": "ad59046fce5e19d499b69e27fbe26164c328b661c3458c2f91c34d3e2e8e3cb1"
+    },
+    {
+      "mutator_id": "f98045933b03bfe6009910a89c35b2885531596bfd041f04d53c9059205f731b",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/jsmn-scheduler-ablation/context-2/lg/jsmn_parse/state/context/0b561bb9cc7625589a806516c0e257d4966a5162c919bcc640056abb6aa10e7e/evidence.sqlite3",
+      "ledger_sha256": "bff9347277cc2d9e517a443b3fecd0b4f8ee3153709db44c011453c7fc4bac3d",
+      "attempts": 2,
+      "first_gain_trial": null,
+      "gain_trials": [],
+      "attempt_records_sha256": "e357e7678dccc7a540431fe4e74f9bbd87cd88f2a34dddff9355bef488581d86"
+    },
+    {
+      "mutator_id": "fe626c5ed9d314cc2d8d15f1e67d44b0111f04621c761d67c737dfc273f62be2",
+      "ledger": "/mnt/d/fbv3-research/ctxfuzz-20261210/mutator-preflight-msan/context-3d9b9bf91137/lg/yyjson_msan/state/context/c341c8847ed652261a7e00f60cbab954dc4b77a896683d6cb216da65b239ca22/evidence.sqlite3",
+      "ledger_sha256": "49acaf2ded548425aba8e430b9031786bce62d0fd7cb0667c1e2fae61be90b03",
+      "attempts": 1,
+      "first_gain_trial": 1,
+      "gain_trials": [
+        1
+      ],
+      "attempt_records_sha256": "fd42409a2172a89173cbbd40699763f82a9cd26ecddd7b2f523d7bb32cbe39c7"
+    }
+  ]
+}

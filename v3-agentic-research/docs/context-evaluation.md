@@ -42,6 +42,12 @@ counts in nested header expansions. Caller-line queries now recover the exact
 compiled instances. Lines 10036 and 10044 retain distinct expansion IDs 47 and
 52 and their original 1/0 and 0/1 counts. Independent queries at the macro
 definition agree; no source or coverage binary was changed.
+The [native mutator-window review](data/native-mutator-window-20261212.json)
+examined 80 retained ledgers and 31 distinct scripts. One productive script
+first gained coverage on trial eight; a six-trial cutoff would lose that script
+while skipping no recorded follow-up work from never-productive scripts. The
+native trial limit therefore stays unchanged rather than inheriting the newer
+JVM-specific limit.
 
 ## Fixed Qwen4 comparison
 
