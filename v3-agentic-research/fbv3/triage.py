@@ -850,6 +850,15 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
                     lines.append("  - The changed-file listing is incomplete; absence from the saved patch is not evidence of a different defect.")
             if pull.get("error"):
                 lines.append("  - PR change lookup: " + pull["error"])
+            advisory = candidate.get("advisory") or {}
+            if advisory.get("ghsa_id"):
+                lines.append(f"  - Public advisory: `{advisory['ghsa_id']}` / `{advisory.get('cve_id') or 'no CVE'}`.")
+            for commit in candidate.get("commits") or []:
+                if commit.get("sha"):
+                    lines.append(f"  - Captured fix commit: [{commit['sha']}]({commit['url']}); "
+                                 f"{commit.get('files_retained', 0)} files retained in `upstream_lookup.json`.")
+                if commit.get("error"):
+                    lines.append("  - Fix commit lookup: " + commit["error"])
         if not lookup.get("candidates"):
             lines.append("No matching candidates were returned." if not lookup.get("disabled") else "Upstream lookup was disabled for this run.")
         if lookup.get("error"):
@@ -1214,7 +1223,8 @@ class TriageStage:
             self._timeout(1)
             with self.store.working("upstream", "Check existing upstream reports for " + fid, finding=fid):
                 lookup = (upstream.find_existing_issues(proxy, repository, expected, limit=cfg.upstream_lookup_limit,
-                            cache_seconds=cfg.upstream_cache_seconds, deadline=self.deadline) if cfg.upstream_lookup else
+                            cache_seconds=cfg.upstream_cache_seconds, deadline=self.deadline,
+                            source=self.source if self.task.language in ("java", "jvm") else None) if cfg.upstream_lookup else
                           {"repository": repository, "queries": [], "candidates": [], "error": "", "disabled": True})
             rec["upstream_lookup"] = evidence["upstream_lookup"] = lookup
             _json(dest / "upstream_lookup.json", lookup)

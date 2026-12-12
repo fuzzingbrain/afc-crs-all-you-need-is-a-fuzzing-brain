@@ -695,7 +695,19 @@ def _cached_issue_search(proxy: Path, repository: str, query: str, limit: int, *
 
 def find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
                          cache_seconds: int = 300, refresh: bool = False,
-                         deadline: float | None = None) -> dict:
+                         deadline: float | None = None, source: Path | None = None) -> dict:
+    result = _find_existing_issues(proxy, repository, crash, limit=limit,
+        cache_seconds=cache_seconds, refresh=refresh, deadline=deadline)
+    if source is not None and github_repository("https://github.com/" + (repository or "")):
+        from fbv3.upstream_advisories import augment
+        result = augment(proxy, repository, source, result, limit=limit, cache_seconds=cache_seconds,
+                         refresh=refresh, deadline=deadline)
+    return result
+
+
+def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: int = 5,
+                          cache_seconds: int = 300, refresh: bool = False,
+                          deadline: float | None = None) -> dict:
     """Search only the selected upstream repository for the located fault."""
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
@@ -821,6 +833,9 @@ def existing_issue_lookup_completed(lookup: dict) -> bool:
         return False
     if lookup.get("disabled") is True:
         return True
+    if "advisory_lookup" in lookup and (not isinstance(lookup["advisory_lookup"], dict)
+            or lookup["advisory_lookup"].get("complete") is not True):
+        return False
     repository = lookup.get("repository")
     if not isinstance(repository, str) or github_repository("https://github.com/" + repository) != repository.lower():
         return False

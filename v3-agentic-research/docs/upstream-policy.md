@@ -135,6 +135,12 @@ the agent context. Long issue bodies are also shortened only in the prompt;
 the complete saved body remains available to the triager and in the export.
 This gives the triager relevant explanations and fixes that were added
 after the original report without treating every commenter as a maintainer.
+JVM targets also query public, GitHub-reviewed Maven advisories using the
+unchanged project's declared reactor packages and versions. Candidates must
+identify the selected upstream repository. Reports retain the advisory, affected
+versions, exact fix commits and available patches. The triager compares the
+actual root cause; a vulnerable-version match alone never marks a duplicate.
+Incomplete or bounded advisory searches keep the finding pending.
 Candidate pull requests also retain their exact base and head commits and up to
 300 changed files, including the available patches and their hashes. FBv3
 checks that the commits did not move while collecting the files. The prompt
