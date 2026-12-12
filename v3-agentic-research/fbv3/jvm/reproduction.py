@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from fbv3.jvm.evidence import contains_class, digest, relative, save
-from fbv3.jvm.launch import resolve_class_path
+from fbv3.jvm.launch import resolve_class_path, resolve_build_dependencies
 
 
 def _class_names(path: Path) -> set[str]:
@@ -21,13 +21,13 @@ def _class_names(path: Path) -> set[str]:
 
 
 def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
-    """List recorded classpath JARs that do not contain project or harness classes."""
+    """List recorded third-party runtime/build JARs, excluding target classes."""
     recipe = manifest.get("recipe") or {}
     known = manifest.get("files") or {}
     project = [PurePosixPath(name) for name in recipe.get("project_classes", [])]
     project_names = set().union(*(_class_names(runtime / str(name)) for name in project)) if project else set()
     result = {}
-    for name in resolve_class_path(recipe, runtime):
+    for name in dict.fromkeys([*resolve_class_path(recipe, runtime), *resolve_build_dependencies(recipe, runtime)]):
         path = runtime / name
         item = PurePosixPath(name)
         if (not known.get(name) or item.suffix.lower() != ".jar"
@@ -55,7 +55,7 @@ def copy_dependencies(bundle: Path, runtime: Path, manifest: dict, names: list[s
     selected = {}
     for name in names:
         if name not in known:
-            raise ValueError("not a recorded third-party runtime JAR: " + name)
+            raise ValueError("not a recorded third-party runtime or build JAR: " + name)
         expected = known.get(name)
         if digest(runtime / name) != expected:
             raise ValueError("runtime dependency differs from its recorded SHA-256: " + name)

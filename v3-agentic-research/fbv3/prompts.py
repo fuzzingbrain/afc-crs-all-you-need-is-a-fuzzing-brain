@@ -979,7 +979,7 @@ advisory and exact fix commit/file when their changes establish the match.
                    "may reject malformed bytes before the affected library method is reached. "
                    "Use verify_reproducer with Java application source and build/run scripts. "
                    "For offline compilation, runtime_dependencies accepts exact third-party JAR paths from "
-                   "the recorded JVM classpath; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
+                   "the recorded JVM classpath or explicit build_dependencies; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
                    "Rebuild the project itself from the unchanged source. "
                    "Do not invoke Jazzer or the fuzz harness as a production reproducer. "
                    "An expected parsing exception is not a security vulnerability. For Jazzer security hooks, "

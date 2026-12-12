@@ -89,7 +89,7 @@ def validate_recipe(value: dict) -> dict:
     patterns = value.get("instrumentation_includes")
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")
-    for key in ("runtime_files", "workdir_files", "source_roots", "class_path_dirs"):
+    for key in ("runtime_files", "workdir_files", "source_roots", "class_path_dirs", "build_dependencies", "build_dependency_dirs"):
         items = value.get(key, [])
         if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
             raise ConfigError(key + " must be a list of relative paths")

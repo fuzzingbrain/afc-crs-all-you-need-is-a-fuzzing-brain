@@ -1428,7 +1428,8 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     run_sh, and files={relative_name: source_text} directly. FBv3 creates the exact
     input generator and runs the same independent verification. All inputs, build
     outputs and full logs are retained. For JVM projects, runtime_dependencies
-    lists exact third-party JAR paths from the recorded JVM classpath. Verified
+    lists exact third-party JAR paths from the recorded JVM classpath or explicit
+    build_dependencies. Verified
     copies are available at $FBV3_BUNDLE/dependencies/<original path>; compile
     the unchanged project source yourself. Project and harness JARs are rejected.
     For an original Jazzer file-path-traversal finding, production_oracle can
@@ -1558,6 +1559,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
                      harness_sources: dict[str, str] | None = None,
                      runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
                      class_path_dirs: list[str] | None = None,
+                     build_dependencies: list[str] | None = None, build_dependency_dirs: list[str] | None = None,
                      jvm_args: list[str] | None = None, target_args: list[str] | None = None,
                      runtime_env: dict[str, str] | None = None, runtime_setup_sh: str = "",
                      workdir_files: list[str] | None = None, target_method: str = "",
@@ -1576,7 +1578,9 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
     JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
     Optional runtime_files/workdir_files retain real configuration, resources and
     native libraries. runtime_setup_sh initializes real local services in an isolated
-    per-execution working directory. JVM arguments and runtime_env may use {runtime}
+    per-execution working directory. build_dependencies/build_dependency_dirs retain
+    third-party generator or compiler JARs for offline reproduction without adding
+    them to the execution classpath. JVM arguments and runtime_env may use {runtime}
     for the retained runtime directory. target_method selects an existing JUnit
     @FuzzTest; original_harness_path verifies an unchanged upstream harness.
     """
@@ -1587,6 +1591,7 @@ def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harnes
         expected_exceptions=[JvmExpectedException.model_validate(item).model_dump()
                              for item in expected_exceptions or []], harness_sources=harness_sources or {},
         runtime_files=runtime_files or [], source_roots=source_roots or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
+        build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
         target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,
         workdir_files=workdir_files or [], target_method=target_method,
         original_harness_path=original_harness_path, native_sanitizers=native_sanitizers or []))

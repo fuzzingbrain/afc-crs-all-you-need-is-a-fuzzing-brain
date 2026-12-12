@@ -269,6 +269,8 @@ class Campaign:
             "Compile project classes from this checkout with debug line information. Put every runtime dependency "
             "in $OUT; class_path and project_classes must list exact relative paths there, without wildcards. "
             "class_path_dirs can list dependency directories whose direct JAR files are resolved and pinned after building. "
+            "Preserve third-party compiler/generator JARs in build_dependencies or build_dependency_dirs "
+            "when an offline production rebuild needs them; these are not added to the runtime classpath. "
             "Use authentic project dependencies. Never replace missing dependencies with handwritten stubs, "
             "mock classes, or edited library sources. If a dependency is unavailable, report that build failure. "
             "project_classes must contain only the upstream project's compiled classes/jars. "
@@ -326,7 +328,7 @@ class Campaign:
         out.mkdir()
         harness.mkdir()
         snapshot_source(self.source, work / "project", deadline=self.deadline, stopped=self.pool.stopped)
-        from fbv3.jvm.launch import launcher, sources, resolve_class_path
+        from fbv3.jvm.launch import launcher, sources, resolve_class_path, resolve_build_dependencies
         if recipe.get("original_harness_path"):
             original = self.source / recipe["original_harness_path"]
             if (not original.resolve().is_relative_to(self.source.resolve()) or not original.is_file()
@@ -378,6 +380,7 @@ class Campaign:
             if not path.exists() or not path.resolve().is_relative_to(out.resolve()):
                 raise RuntimeError("missing or escaping JVM build output: " + value)
         resolved_class_path = resolve_class_path(recipe, out)
+        build_dependencies = resolve_build_dependencies(recipe, out)
         if any(contains_class(out / p, recipe["target_class"]) for p in recipe["project_classes"]):
             raise RuntimeError("target_class " + recipe["target_class"] + " was found among upstream project_classes. "
                 "It must identify a Jazzer harness or selected JUnit test compiled separately from the project.")
@@ -389,7 +392,7 @@ class Campaign:
         executable.write_text(launcher(recipe, self.task.directed.rss_limit_mb, self.task.directed.fuzzer_cpus,
                                        class_path=resolved_class_path))
         executable.chmod(0o755)
-        assets = [*recipe["class_path"], *recipe["project_classes"], *recipe.get("class_path_dirs", []), *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]
+        assets = [*recipe["class_path"], *recipe["project_classes"], *recipe.get("class_path_dirs", []), *build_dependencies, *recipe.get("runtime_files", []), *recipe.get("workdir_files", [])]
         if recipe.get("runtime_setup_sh"):
             (out / "fbv3-jvm-setup.sh").write_text("#!/bin/bash\nset -euo pipefail\n" + recipe["runtime_setup_sh"] + "\n")
             assets.append("fbv3-jvm-setup.sh")
@@ -412,12 +415,22 @@ class Campaign:
         return result
 
     def coverage(self, recipe, build, campaign, label):
-        result = self.execute(recipe, build, campaign,
-            ["--coverage_dump=/campaign/" + label + ".exec", "--keep_going=0", "-runs=0",
-             "--reproducer_path=/campaign/reproducers", "-artifact_prefix=/campaign/crashes/",
-             "/campaign/corpus"], label + ".log", 180)
-        if result.returncode or not (campaign / (label + ".exec")).is_file():
-            raise RuntimeError("Jazzer coverage replay failed: " + (result.stdout + result.stderr).decode(errors="replace")[-2000:])
+        from fbv3.jvm.coverage_recovery import exclude_fatal_input
+        excluded = []
+        corpus = "/campaign/corpus"
+        for attempt in range(33):
+            logname = label + ("-retry-" + str(attempt) if attempt else "") + ".log"
+            (campaign / (label + ".exec")).unlink(missing_ok=True)
+            result = self.execute(recipe, build, campaign,
+                ["--coverage_dump=/campaign/" + label + ".exec", "--keep_going=0", "-runs=0",
+                 "--reproducer_path=/campaign/reproducers", "-artifact_prefix=/campaign/crashes/", corpus],
+                logname, 180)
+            if not result.returncode and (campaign / (label + ".exec")).is_file():
+                break
+            output = (result.stdout + result.stderr).decode(errors="replace")
+            corpus = exclude_fatal_input(campaign, label, output, recipe, excluded, logname) if attempt < 32 else None
+            if not corpus:
+                raise RuntimeError("Jazzer coverage replay failed: " + output[-2000:])
         args = ["java", "-jar", "/opt/jazzer/jacococli.jar", "report", "/campaign/" + label + ".exec"]
         for p in recipe["project_classes"]:
             args += ["--classfiles", "/out/" + p]
@@ -429,6 +442,8 @@ class Campaign:
         from fbv3.jvm.evidence import source_index
         value = coverage_xml(campaign / (label + ".xml"), self.source,
                              sources=source_index(self.source, selected=recipe.get("source_roots", [])))
+        if excluded:
+            value["excluded_fatal_inputs"] = excluded
         save(campaign / (label + ".json"), value)
         if value["counters"]["METHOD"]["covered"] == 0:
             raise RuntimeError("Jazzer did not demonstrate coverage of upstream project methods")

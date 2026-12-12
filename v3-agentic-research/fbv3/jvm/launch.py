@@ -21,9 +21,9 @@ def separated(values, separator=":"):
     return separator.join(value.replace("\\", "\\\\").replace(separator, "\\" + separator) for value in values)
 
 
-def resolve_class_path(recipe, output):
-    result = list(recipe["class_path"])
-    for name in recipe.get("class_path_dirs", []):
+def _resolve_jars(paths, directories, output):
+    result = list(paths)
+    for name in directories:
         directory = output / name
         if not directory.is_dir() or not directory.resolve().is_relative_to(output.resolve()):
             raise ConfigError("missing or escaping dependency directory: " + name)
@@ -33,6 +33,20 @@ def resolve_class_path(recipe, output):
             raise ConfigError("dependency directory contains no JARs: " + name)
         result.extend(jars)
     return list(dict.fromkeys(result))
+
+
+def resolve_class_path(recipe, output):
+    return _resolve_jars(recipe["class_path"], recipe.get("class_path_dirs", []), output)
+
+
+def resolve_build_dependencies(recipe, output):
+    result = _resolve_jars(recipe.get("build_dependencies", []), recipe.get("build_dependency_dirs", []), output)
+    for name in result:
+        path = output / name
+        if (path.suffix.lower() != ".jar" or not path.is_file() or path.is_symlink()
+                or not path.resolve().is_relative_to(output.resolve())):
+            raise ConfigError("missing or escaping build dependency JAR: " + name)
+    return result
 
 
 def launcher(recipe, rss_limit_mb, cpus, *, class_path=None):

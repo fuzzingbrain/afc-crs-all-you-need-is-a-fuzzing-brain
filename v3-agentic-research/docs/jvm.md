@@ -80,6 +80,7 @@ It retains the complete workflow and its review/coverage requirements.
 | --- | --- |
 | `harness_sources` | Additional Java helper files |
 | `class_path_dirs`, `source_roots` | Pin dependency JARs and select module sources |
+| `build_dependencies`, `build_dependency_dirs` | Retain third-party compiler/generator JARs for offline rebuilds |
 | `target_method`, `original_harness_path` | Reuse an unchanged upstream JUnit `@FuzzTest` |
 | `jvm_args`, `target_args`, `runtime_env` | JVM properties, module options and initialization arguments |
 | `runtime_files`, `workdir_files`, `runtime_setup_sh` | Retain real resources and initialize local application dependencies |
