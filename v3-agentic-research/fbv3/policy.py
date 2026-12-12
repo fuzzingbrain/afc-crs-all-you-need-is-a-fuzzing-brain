@@ -542,6 +542,25 @@ def _issue_search_term(crash: dict) -> str:
     return filename if len(filename) <= 200 and re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|java|kt|kts|scala)", filename) else ""
 
 
+def _issue_search_terms(crash: dict) -> list[str]:
+    terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
+                               if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
+    if crash.get("semantic_property"):
+        from fbv3.jvm.properties import validate_binding
+        property = validate_binding(crash["semantic_property"])
+        terms = []
+        for citation in property["citations"]:
+            name = citation.rsplit(":", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
+            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|kts|scala)", name):
+                terms.extend((name, name.rsplit(".", 1)[0]))
+        return list(dict.fromkeys(terms))[:6] or [property["id"].replace("_", " ")]
+    if any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".kts", ".scala"))
+           for frame in crash.get("top_frames") or []):
+        terms = list(dict.fromkeys([*terms, *(term for frame in crash.get("source_frames") or []
+            if (term := _issue_search_term({"top_frames": [frame]})))]))[:6]
+    return terms
+
+
 def _issue_behavior_terms(crash: dict) -> list[str]:
     kind = crash.get("crash_class", "")
     if isinstance(kind, str) and kind.startswith("jvm-property:") and crash.get("semantic_property"):
@@ -751,33 +770,18 @@ def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: i
     """Search only the selected upstream repository for the located fault."""
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
+    if isinstance(repository, str) and repository.startswith("https://gitlab.com/"):
+        from fbv3.upstream_gitlab import lookup
+        return lookup(proxy, repository, crash, limit=limit, cache_seconds=cache_seconds,
+                      refresh=refresh, deadline=deadline)
     result = {"repository": repository, "queries": [], "candidates": [], "error": ""}
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository or "") or not github_repository(
             "https://github.com/" + (repository or "")):
-        result["error"] = ("The selected upstream repository's issue and pull-request service is not supported. "
+        result["error"] = ("The selected upstream repository's issue and pull-request service cannot be searched by a supported public API. "
             "Use its actual upstream repository in the Security Proxy, or explicitly disable "
             "triage.upstream_lookup after checking upstream reports manually.")
         return result
-    terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
-                               if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
-    if crash.get("semantic_property"):
-        from fbv3.jvm.properties import validate_binding
-        property = validate_binding(crash["semantic_property"])
-        # The checking API throws after the public target returns. Its own
-        # frame is not a useful upstream symbol and must not be invented into
-        # an upstream call path. Search the actual cited contract files.
-        terms = []
-        for citation in property["citations"]:
-            name = citation.rsplit(":", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
-            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|kts|scala)", name):
-                terms.extend((name, name.rsplit(".", 1)[0]))
-        terms = list(dict.fromkeys(terms))[:6] or [property["id"].replace("_", " ")]
-    elif any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".kts", ".scala"))
-           for frame in crash.get("top_frames") or []):
-        # Public JVM entry methods often sit just below the three identity
-        # frames; their names are more likely to appear in upstream reports.
-        terms = list(dict.fromkeys([*terms, *(term for frame in crash.get("source_frames") or []
-            if (term := _issue_search_term({"top_frames": [frame]})))]))[:6]
+    terms = _issue_search_terms(crash)
     if not terms:
         result["error"] = "The located fault has no searchable source symbol or filename."
         return result
@@ -888,6 +892,9 @@ def existing_issue_lookup_completed(lookup: dict) -> bool:
     if "advisory_lookup" in lookup and (not isinstance(lookup["advisory_lookup"], dict)
             or lookup["advisory_lookup"].get("complete") is not True):
         return False
+    if "forge_lookup" in lookup:
+        from fbv3.upstream_gitlab import completed
+        return completed(lookup)
     repository = lookup.get("repository")
     if not isinstance(repository, str) or github_repository("https://github.com/" + repository) != repository.lower():
         return False

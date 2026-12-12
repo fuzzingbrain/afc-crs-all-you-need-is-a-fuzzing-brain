@@ -107,8 +107,9 @@ records a complete local-Qwen security review, known-CVE disposition, offline
 production replay, and measured decode speed.
 Public Maven advisories are bound to the source repository and exact package
 version, including projects hosted outside GitHub. Bitbucket and GitLab.com fix
-references retain immutable commit IDs and available patches. Unsupported issue
-searches remain pending upstream work.
+references retain immutable commit IDs and available patches. GitLab.com issue
+and merge-request searches retain discussion hashes and compare fixed base/head
+commits. Unsupported or incomplete searches remain pending upstream work.
 For original Jazzer script/command-injection findings, `verify_reproducer` can
 retain a fresh, hash-checked `code_execution_file` witness. The
 [Commons Text control](data/jvm-code-execution-20261212.json) verifies actual
