@@ -15,6 +15,10 @@ from fbv3.sandbox import docker
 
 def response(value: dict, method: str = "") -> dict:
     """Bound model context without changing the independently retained witness."""
+    if isinstance(value.get("detectors"), dict):
+        receipt = value["detectors"]
+        value = {**value, "detectors": {**{key: item for key, item in receipt.items() if key != "loaded_hooks"},
+                  "loaded_hook_class_count": len(receipt.get("loaded_hooks", []))}}
     if not value.get("coverage"):
         return value
     coverage = value["coverage"]

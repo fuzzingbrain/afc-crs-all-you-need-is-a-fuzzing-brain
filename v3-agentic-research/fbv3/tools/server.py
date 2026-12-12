@@ -1799,13 +1799,14 @@ def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
 @recorded
 def trace_jvm_calls(seed_sha256: str, methods: list[str], refresh: bool = False,
                     phase: Literal["return", "entry"] = "return") -> dict:
-    """Observe entries or normal returns of exact compiled JVM methods.
+    """Observe entries or normal returns of exact compiled JVM methods or constructors.
 
     Select descriptors from query_call_graph and a measured seed hash from
     jvm_probe or read_seed_cov. The retained witness contains bounded actual
     arguments, return values, receiver types and caller stacks. Use phase=entry
-    to capture mutable arguments before the call changes them. Entry and return
-    observations are separate controlled executions, not paired invocations. Unobserved
+    to capture mutable arguments before the call changes them. Exact <init>(...)V
+    descriptors are accepted; a constructor entry does not prove completion. Entry
+    and return observations are separate controlled executions, not paired invocations. Unobserved
     calls and exceptional exits remain unproven. Verified observations are
     reused unless refresh is true.
     """

@@ -881,6 +881,7 @@ class Campaign:
             "and query_call_graph to follow compiled callers or callees with exact method descriptors. "
             "Use trace_jvm_calls(seed_sha256,methods) when actual arguments or a successful callsite return "
             "would resolve a dataflow question. Use phase=entry for mutable arguments before a call changes them. "
+            "Public constructor arguments can be observed with their exact <init>(...)V descriptor. "
             "Bind a useful event in submit_context with jvm_call={trace_id,sequence}. "
             "Before writing a mutator, establish how public input can influence the chosen condition through the harness. "
             "If the harness normalizes away the needed value, retain a source-cited measured context, explain the "
