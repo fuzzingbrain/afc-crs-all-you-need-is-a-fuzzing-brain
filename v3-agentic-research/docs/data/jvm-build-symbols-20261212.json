@@ -67,7 +67,9 @@
   ],
   "acceptance": {
     "real": "4 passed, 2 deselected in 8.19s",
-    "log": "runs/jvm-controls/jvm-build-symbols-final-v2.log"
+    "log": "runs/jvm-controls/jvm-build-symbols-final-v2.log",
+    "ordinary": "1986 passed, 32 skipped, 151 deselected in 216.63s",
+    "ordinary_log": "runs/jvm-controls/jvm-build-symbols-ordinary.log"
   },
   "compiler_jdks": [
     {
@@ -108,5 +110,13 @@
       "class_name": "com.google.json.JsonSanitizer",
       "class_sha256": "446bf8cc8e709640c1e1f01b80443dc9ab9fbbf3682d6568aef3742d5b5d32cc"
     }
-  ]
+  ],
+  "toolbox": {
+    "code_revision": "e43f4b4a232f2125a0192a617126efc3daec6708",
+    "code_sha256": "f78295d7c279151bfc07d6f43d6952bcfe63abd85c2c11f480df3cf96f16be34",
+    "image": "fbv3-toolbox:review-e43f4b4",
+    "image_short_id": "d1b45a937b3f",
+    "installed_hash_verified": true,
+    "promoted_to": "fbv3-toolbox:local"
+  }
 }
