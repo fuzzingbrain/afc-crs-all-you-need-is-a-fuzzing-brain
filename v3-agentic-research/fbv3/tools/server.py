@@ -304,10 +304,17 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _append(path: Path, rec: dict) -> None:
+def _append(path: Path, rec: dict, *, durable: bool = False) -> None:
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, default=lambda value: value.model_dump(mode="json", exclude_unset=True)
                             if isinstance(value, BaseModel) else str(value)) + "\n")
+        if durable:
+            import os
+            fh.flush()
+            os.fsync(fh.fileno())
+    if durable:
+        from fbv3.files import _sync_directory
+        _sync_directory(path.parent)
 
 
 def _with_remaining_time(result):
@@ -1012,7 +1019,7 @@ def submit_vh(function_name: str, description: str, score: float, important_cont
         "local_id": local, "ts": _now(), "function_name": function_name,
         "function_file": (CTX.get("function") or {}).get("file", ""), "description": description,
         "finder_score": max(0.0, min(1.0, float(score))), "important_controlflow": important_controlflow,
-        "sink_code": sink_code, "sink_line": int(sink_line or 0)})
+        "sink_code": sink_code, "sink_line": int(sink_line or 0)}, durable=True)
     return {"ok": True, "vh_local_id": local}
 
 

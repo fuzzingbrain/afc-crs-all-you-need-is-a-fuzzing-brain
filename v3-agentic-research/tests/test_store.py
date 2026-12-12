@@ -110,6 +110,47 @@ def test_vh_lifecycle(store):
     assert [e["to_status"] for e in store.vh_events(vh)][-1] == "poc_generated"
 
 
+def test_finder_submission_and_origin_commit_together_and_are_idempotent(store, monkeypatch):
+    insert = store._insert_vh
+    def interrupted(*args):
+        insert(*args)
+        raise RuntimeError("interrupted VH publication")
+    monkeypatch.setattr(store, "_insert_vh", interrupted)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        store.record_vh_submission("lg", "session", "local", function_name="parse", description="lead")
+    assert not store.vhs() and not store._rows("SELECT * FROM vh_events")
+    assert not store._rows("SELECT value FROM run_metadata WHERE key LIKE 'vh_submission:%'")
+    monkeypatch.setattr(store, "_insert_vh", insert)
+    vh, created = store.record_vh_submission("lg", "session", "local", function_name="parse", description="lead")
+    assert created
+    store.move_vh(vh, "rejected", reason="independent review")
+    assert store.record_vh_submission("lg", "session", "local", function_name="parse", description="lead") == (vh, False)
+    assert store.get_vh(vh)["status"] == "rejected" and len(store.vhs()) == 1
+    with pytest.raises(ValueError, match="submission changed"):
+        store.record_vh_submission("lg", "session", "local", function_name="parse", description="altered")
+
+
+def test_concurrent_recovery_does_not_duplicate_a_finder_submission(store):
+    from concurrent.futures import ThreadPoolExecutor
+    def submit(_):
+        return store.record_vh_submission("lg", "session", "local", function_name="parse", finder_score=.75)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(submit, range(12)))
+    assert len({row[0] for row in results}) == 1 and sum(row[1] for row in results) == 1
+    assert len(store.vhs()) == 1
+
+
+def test_legacy_submission_binding_preserves_existing_verification(store):
+    body = {"function_name": "parse", "description": "lead", "finder_score": .75}
+    vh = store.create_vh("lg", **body)
+    store.move_vh(vh, "pending_poc")
+    store.update_vh(vh, score=.9, evidence="verified independently")
+    assert store.record_vh_submission("lg", "old-session", "local", reuse_matching=True, **body) == (vh, False)
+    saved = store.get_vh(vh)
+    assert saved["status"] == "pending_poc" and saved["score"] == .9
+    assert saved["evidence"] == "verified independently" and saved["finder_session"] == "old-session"
+
+
 def test_move_vh_respects_the_source_status(store):
     vh = store.create_vh("lg", function_name="f")
     assert not store.move_vh(vh, "poc_generated", frm=("generating_poc",))

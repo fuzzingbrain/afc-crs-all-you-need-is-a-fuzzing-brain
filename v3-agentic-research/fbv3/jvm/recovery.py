@@ -247,6 +247,72 @@ def recover_assessments(root: Path, store, runtime: dict, identity: str, analysi
     return value
 
 
+def recover_hypotheses(root: Path, store, runtime: dict, identity: str, analysis: dict) -> dict:
+    """Recover tool-accepted leads that had not reached the orchestrator database."""
+    from fbv3.jvm.source_encoding import source as source_encoding
+    from fbv3.jvm.submissions import read, fields
+    from fbv3.program_analysis import _citation
+    root = root.resolve()
+    project = _read(root / "task.json", {}).get("project", "")
+    if not isinstance(project, str) or not project:
+        raise ConfigError("saved JVM hypothesis recovery has no project identity")
+    value = {"status": "incomplete", "assessments": [], "hypotheses": [], **deepcopy(analysis),
+             "runtime_sha256": identity}
+    recovered = {(row["session_id"], row["local_id"]) for row in value.get("recovered_hypotheses", [])}
+    errors = {row["session_id"]: row for row in value.get("hypothesis_recovery_errors", [])}
+    for session in store.sessions("jvm"):
+        if session["role"] != "finder":
+            continue
+        try:
+            directory = store.resolve_saved_path(session["session_dir"]).absolute()
+            directory.relative_to(root / "shared/sessions")
+            path = directory / "out/vhs.jsonl"
+            for item in (directory / "ctx.json", path):
+                _inside(root, item)
+            if not path.is_file():
+                continue
+            context = _read(directory / "ctx.json", {})
+            function = context.get("function") or {}
+            if (context.get("run_id") != store.run_id or context.get("session_id") != session["id"]
+                    or context.get("role") != "finder" or context.get("language") not in ("java", "jvm")
+                    or context.get("jvm", {}).get("runtime_sha256") != identity
+                    or function.get("name") != session["subject"]):
+                raise ValueError("finder context does not match this run, runtime, and method")
+            assigned = function.get("file", "").removeprefix("/src/")
+            if not assigned.startswith(project + "/"):
+                raise ValueError("finder source file leaves the selected project")
+            _citation(root / "source", assigned.removeprefix(project + "/") + ":1",
+                      encoding=source_encoding(runtime["recipe"]))
+            function = {**function, "file": assigned}
+            rows, receipt = read(path)
+            for row in rows:
+                body = fields(row, function)
+                vid, created = store.record_vh_submission("jvm", session["id"], row["local_id"],
+                                                          reuse_matching=True, **body)
+                if vid not in value["hypotheses"]:
+                    value["hypotheses"].append(vid)
+                key = (session["id"], row["local_id"])
+                if key not in recovered:
+                    value.setdefault("recovered_hypotheses", []).append({"session_id": session["id"],
+                        "local_id": row["local_id"], "vh_id": vid, "created": created,
+                        "context_sha256": digest(directory / "ctx.json"), "submissions_sha256": receipt["sha256"]})
+                    recovered.add(key)
+            if receipt.get("incomplete_tail"):
+                raise ValueError("retained complete hypotheses; final JSONL submission was interrupted")
+            errors.pop(session["id"], None)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            errors[session["id"]] = {"session_id": session["id"], "reason": str(exc)}
+    if errors:
+        value["hypothesis_recovery_errors"] = list(errors.values())
+    else:
+        value.pop("hypothesis_recovery_errors", None)
+    if value["status"] == "running":
+        value.update(status="incomplete", reason="recovered after interrupted orchestrator")
+    if value != analysis:
+        save(root / "results/jvm-analysis.json", value)
+    return value
+
+
 def recover_progress(root: Path, store, *, previous=None):
     from fbv3.jvm.build_attempts import publish, restore_analysis
     publish(root)
@@ -276,6 +342,7 @@ def recover_progress(root: Path, store, *, previous=None):
     if analysis.get("runtime_sha256") != identity:
         analysis = {}
     analysis = recover_assessments(root, store, runtime, identity, analysis)
+    analysis = recover_hypotheses(root, store, runtime, identity, analysis)
     ledger_root = root / "shared/state/jvm-context" / identity
     guidance = analysis.get("context_guidance") or {}
     if (ledger_root / "evidence.sqlite3").is_file():

@@ -14,6 +14,7 @@ Thread-safe: the directed scheduler writes from many threads.
 from __future__ import annotations
 
 import json
+import hashlib
 import sqlite3
 import threading
 import time
@@ -257,7 +258,8 @@ class Store:
 
     # -- VHs ------------------------------------------------------------------------------
 
-    def create_vh(self, lg: str, **f: Any) -> str:
+    def _insert_vh(self, lg: str, f: dict) -> str:
+        """Insert the row and its first transition inside the caller's transaction."""
         vid = uuid.uuid4().hex[:12]
         now = _now()
         self._x(
@@ -270,9 +272,67 @@ class Store:
         )
         self._x("INSERT INTO vh_events VALUES (?,?,?,?,?,?)",
                 (vid, now, "", "pending_verify", f.get("finder_session", ""), "created by finder"))
+        return vid
+
+    def create_vh(self, lg: str, **f: Any) -> str:
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                vid = self._insert_vh(lg, f)
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
         self.emit("vh_created", lg=lg, vh_id=vid, function=f["function_name"],
                   finder_score=f.get("finder_score"))
         return vid
+
+    def record_vh_submission(self, lg: str, session_id: str, local_id: str, *,
+                             reuse_matching: bool = False, **fields: Any) -> tuple[str, bool]:
+        """Atomically bind an accepted finder submission to exactly one VH."""
+        if not isinstance(session_id, str) or not session_id or not isinstance(local_id, str) or not local_id:
+            raise ValueError("a VH submission needs its session and local identity")
+        body = {"function_name": fields["function_name"],
+            **{name: fields.get(name) or "" for name in
+               ("function_file", "description", "important_controlflow", "sink_code")},
+            "finder_score": float(fields.get("finder_score", .5)), "sink_line": int(fields.get("sink_line") or 0)}
+        sha = hashlib.sha256(json.dumps([lg, body], sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        key = "vh_submission:" + hashlib.sha256(json.dumps([session_id, local_id]).encode()).hexdigest()
+        created = False
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                saved = self._db.execute("SELECT value FROM run_metadata WHERE key=?", (key,)).fetchone()
+                if saved:
+                    origin = json.loads(saved[0])
+                    vid = origin["vh_id"]
+                    if (origin.get("body_sha256") != sha
+                            or not self._db.execute("SELECT 1 FROM vhs WHERE id=? AND lg=?", (vid, lg)).fetchone()):
+                        raise ValueError("retained finder submission changed")
+                else:
+                    vid = ""
+                    if reuse_matching:
+                        claimed = {json.loads(row[0])["vh_id"] for row in self._db.execute(
+                            "SELECT value FROM run_metadata WHERE key LIKE 'vh_submission:%'")}
+                        for row in self._db.execute("SELECT * FROM vhs WHERE lg=? AND function_name=? ORDER BY created_at,id",
+                                                    (lg, body["function_name"])):
+                            if (row["id"] not in claimed and row["finder_session"] in (None, "", session_id)
+                                    and all(row[name] == value for name, value in body.items())):
+                                vid = row["id"]
+                                self._db.execute("UPDATE vhs SET finder_session=? WHERE id=?", (session_id, vid))
+                                break
+                    if not vid:
+                        vid = self._insert_vh(lg, {**body, "finder_session": session_id})
+                        created = True
+                    origin = {"session_id": session_id, "local_id": local_id, "vh_id": vid, "body_sha256": sha}
+                    self._db.execute("INSERT INTO run_metadata(key,value) VALUES (?,?)", (key, json.dumps(origin)))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        if created:
+            self.emit("vh_created", lg=lg, vh_id=vid, function=body["function_name"], finder_score=body["finder_score"])
+        return vid, created
 
     def get_vh(self, vh_id: str) -> dict:
         rows = self._rows("SELECT * FROM vhs WHERE id=?", (vh_id,))

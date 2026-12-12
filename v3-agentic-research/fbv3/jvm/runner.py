@@ -200,12 +200,23 @@ class Campaign:
             self.publish_progress()
         submitted = []
         hypotheses = out / "vhs.jsonl"
-        for line in hypotheses.read_text().splitlines() if hypotheses.is_file() else []:
-            vh = json.loads(line)
-            vh["function_name"] = function["name"]
-            vid = self.store.create_vh("jvm", **vh)
-            self.exploration["hypotheses"].append(vid)
-            submitted.append((vid, vh))
+        from fbv3.jvm.submissions import read, fields
+        rows, receipt = read(hypotheses)
+        context_path = out.parent / "ctx.json"
+        session_id = json.loads(context_path.read_text()).get("session_id", "") if context_path.is_file() else ""
+        for raw in rows:
+            vh = fields(raw, function, require_identity=False)
+            if session_id and raw.get("local_id"):
+                vid, _ = self.store.record_vh_submission("jvm", session_id, raw["local_id"], **vh)
+            else:
+                vid = self.store.create_vh("jvm", **vh)
+            if vid not in self.exploration["hypotheses"]:
+                self.exploration["hypotheses"].append(vid)
+                if self.store.get_vh(vid)["status"] in ("pending_verify", "verifying", "pending_poc", "generating_poc", "poc_failed"):
+                    submitted.append((vid, vh))
+        if receipt.get("incomplete_tail"):
+            self.store.emit("jvm_finder_submission_interrupted", session=session_id,
+                            function=function["name"], submissions_sha256=receipt["sha256"])
         return submitted
 
     def analyze(self):
