@@ -329,8 +329,10 @@ interrupted batch and its successful continuation.
 The [Lucene blind scan](data/qwen-lucene-constructor-v4-20261212.json) retained
 three stable crash groups at the review deadline. Its independently discovered
 array-bounds input reduces to `#{2}` and reproduces in ordinary Java across
-[six released versions](data/jvm-lucene-arraybounds-20261212.json). Security
-impact remains a separate review gate.
+[six released versions](data/jvm-lucene-arraybounds-20261212.json). A
+[separate Qwen review](data/qwen-lucene-arraybounds-review-20261212.json)
+verified the exported production replay and classified the observed library
+exception as `out_of_scope` under Lucene's security contract.
 New JVM fault signatures skip Jazzer's `jaz.Zer`/`jaz.Ter` detector frames to
 identify the actual project call site. Saved runtimes retain their signature
 version for replay and continuation.

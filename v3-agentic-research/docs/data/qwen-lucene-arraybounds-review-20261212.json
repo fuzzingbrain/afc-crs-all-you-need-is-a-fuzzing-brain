@@ -1,0 +1,161 @@
+{
+  "format": "fbv3-qwen-lucene-arraybounds-review-v1",
+  "evaluation": "The blind 20-minute run independently discovered a genuine Lucene bounds defect. Separate local-Qwen crash, production and security reviews retained a successful ordinary-Java reproducer but classified the demonstrated consequence as out_of_scope under the upstream security contract. This is a validated robustness finding, not a reportable security vulnerability. The original incomplete scan remains archived separately.",
+  "run": "runs/jvm-lucene-constructor-qwen-5d10bc0",
+  "finding_id": "jvm-5d6ce972794186f8",
+  "review_code_revision": "9bd691b04ea921bdad8c302c5efb5977f0040cd6",
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "result": {
+    "status": "out_of_scope",
+    "reason": "Independent review establishes that the reproduced event is not security-relevant.",
+    "input_sha256": "5721ba89bbc1f2309442c97bb7afd66c04c0efd267ede72df25a10447f0a0530",
+    "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+    "top_frames": null,
+    "basic_verified": true,
+    "production_verified": true,
+    "verification_version": 5,
+    "security_impact": {
+      "decision": "not_security",
+      "impact_types": [],
+      "attacker_input": "A 23-byte input (sha256 5721ba89bbc1f2309442c97bb7afd66c04c0efd267ede72df25a10447f0a0530): regex pattern \"(?&(?!..\"){49}\"){20}\" followed by NUL and a 3-byte subject. The pattern text is attacker-controlled ONLY if a downstream application chooses to pass untrusted user-supplied strings into RegExp.toAutomaton(); Lucene itself contains no code path that routes external/attacker data into this API.",
+      "entry_point": "Public library API: org.apache.lucene.util.automaton.RegExp.toAutomaton() (RegExp.java:612-614) followed by new CharacterRunAutomaton(a) (CharacterRunAutomaton.java:26-28) -> RunAutomaton.<init> (RunAutomaton.java:64,81,97) -> Automaton.next (Automaton.java:676,694). Exercised by the production bundle's standalone App.main (App.java:11-13) and, during fuzzing, by a public-API-only driver.",
+      "trust_boundary": "There is no Lucene-internal trust boundary crossing. Lucene is a low-level embedded library; per its SECURITY.md threat model (lines 26-28 and the \"Untrusted query and analysis input\" section), sanitization/limiting of untrusted input is the downstream application's responsibility, and reports assuming an attacker can directly feed arbitrary data into low-level Lucene APIs are not treated as vulnerabilities in Lucene itself. The attacker-data boundary would be the downstream application, which is out of scope and not evidenced here.",
+      "preconditions": "(1) A downstream application must compile untrusted/attacker-supplied regex text via RegExp.toAutomaton(); (2) the pattern must produce a deterministic zero-state Automaton (vacuously deterministic, so RunAutomaton's isDeterministic() guard at RunAutomaton.java:76 does not reject it); (3) the result must be passed to CharacterRunAutomaton/RunAutomaton without the application catching ArrayIndexOutOfBoundsException. All were satisfied only in a synthetic driver (fuzz harness or bundle App), not in any Lucene-shipped entry point.",
+      "observed_effect": "A deterministic, single-threaded java.lang.ArrayIndexOutOfBoundsException (\"Index 0 out of bounds for length 0\") thrown inside the RunAutomaton constructor: RunAutomaton pads its arrays with size = Math.max(1, a.getNumStates()) (RunAutomaton.java:81) but still iterates state 0 (RunAutomaton.java:87) and calls a.next (RunAutomaton.java:97), which indexes states[2*state] on the empty states array (Automaton.java:693-694). This is a JVM array bounds-check exception in managed Java memory \u2014 NOT native memory corruption, disclosure, or code execution. Verified: replay matched (exit 1, identical top frames) and the bundle was independently rebuilt against pristine /src (HEAD eb7f67efc598ae69cdc795b97bcd04dfe2ff5128, clean git status) reproducing the identical stack; the effect is one aborted calling operation with trivial recovery.",
+      "limitations": "This is a genuine library robustness bug (RunAutomaton/Automaton internal-invariant inconsistency, CWE-129-class), but it does not meet the security bar for Lucene: (a) the binding upstream exclusion in /src/SECURITY.md:26-28 covers exactly this scenario \u2014 arbitrary data fed directly into low-level Lucene APIs is the downstream application's responsibility; the SECURITY.md \"Untrusted query and analysis input\" section further states resource/failure issues from unfiltered input passed directly to Lucene APIs are not vulnerabilities; (b) no Lucene production path carries attacker data to RegExp.toAutomaton() \u2014 the only reproducer drivers are the fuzz harness and a synthetic bundle App; (c) the observed effect is a plain Java exception on a managed array bounds check in a disposable local process \u2014 no evidenced availability impact on a real service, no isolation boundary bypassed, and recovery is a catch or avoiding the pattern. No memory-safety, disclosure, or privilege claim is supportable from this crash.",
+      "checks": {
+        "attacker_control": {
+          "verdict": "fail",
+          "evidence": "Attacker control of the pattern text is entirely conditional on a downstream application forwarding untrusted input into RegExp.toAutomaton(); Lucene provides no shipped path that does so. The bundle's App.java only reads a local PoC file (FBV3_INPUT) and feeds it to the public API \u2014 it demonstrates no attacker-fed production route, and the evidence's own security assessment records attacker_controlled: false. The reviewed upstream policy candidate (lucene-security-lowlevel-api-direct-input) marks this scenario out of scope per Lucene's published threat model.",
+          "citations": [
+            "/src/SECURITY.md:26-28",
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/App.java:6-11",
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/RegExp.java:612-614"
+          ]
+        },
+        "production_path": {
+          "verdict": "fail",
+          "evidence": "Lucene has no production CLI or service in this tree that routes external data into RegExp.toAutomaton(); it is an embedded library. The 'production' route in the bundle is a synthetic 15-line standalone App compiled against unmodified sources \u2014 a faithful public-API driver but not a supported Lucene production deployment carrying attacker data across a trust boundary. SECURITY.md:26-28 explicitly assigns sanitization of untrusted input to downstream applications and excludes direct low-level-API feeding from Lucene's vulnerability scope.",
+          "citations": [
+            "/src/SECURITY.md:26-28",
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/App.java:1-15",
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/build.sh:1-6",
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/package-info.java:35-38"
+          ]
+        },
+        "security_consequence": {
+          "verdict": "fail",
+          "evidence": "The observed effect is a JVM ArrayIndexOutOfBoundsException from a managed Java array bounds check (states[stateIndex] on an empty int[]), not an invalid native-memory access: no memory corruption, no read/write outside managed bounds, no disclosure, no code execution. It deterministically aborts one calling operation in a disposable local process; the app has no service, thread-pool, or resource-exhaustion dimension, recovery is trivial (catch/avoid the pattern), and no real-service availability impact is evidenced. Per the analysis's own assessment this is a low-severity robustness issue consistent with SECURITY.md's exclusion, not a security consequence.",
+          "citations": [
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/Automaton.java:691-695",
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/RunAutomaton.java:76-97",
+            "/src/SECURITY.md:26-28",
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/run.sh:1-2"
+          ]
+        },
+        "feasibility": {
+          "verdict": "pass",
+          "evidence": "Triggering is fully feasible and deterministic: the saved 23-byte PoC (sha256-verified by generate_poc.py:4) reliably reproduces the crash \u2014 stable replay matched with the identical signature and top frames (Automaton.next:694 <- :676 <- RunAutomaton.<init>:97), and the production bundle was independently rebuilt against the pristine /src tree (git status clean, HEAD eb7f67efc598ae69cdc795b97bcd04dfe2ff5128) yielding the same stack ('automaton numStates=0' then AIOOBE, reproduction_id ef0b840ffaeb4b0c93e767bd38ccd2be). No race, environment, or timing dependency.",
+          "citations": [
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/generate_poc.py:1-5",
+            "/ws/state/jvm-5d6ce972794186f8-production-da3fa778/reproduce.sh:5-15",
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/Automaton.java:693-694",
+            "/src/lucene/core/src/java/org/apache/lucene/util/automaton/RunAutomaton.java:81-97"
+          ]
+        }
+      },
+      "bundle_sha256": "e859a04d0df1d3fa8ffd46e2068e15e6d99b423d086f5174e8d58771fa7b6d06",
+      "input_sha256": "5721ba89bbc1f2309442c97bb7afd66c04c0efd267ede72df25a10447f0a0530"
+    },
+    "upstream_status": null
+  },
+  "archive": {
+    "path": "runs/jvm-controls/lucene-arraybounds-reviewed-9bd691b.tar.gz",
+    "sha256": "021260c8f8078200ca0a17e9f1fd80a2faeb2d4c26f572d5104970f6ac613edd",
+    "verified_entries": 3185
+  },
+  "report_verification": {
+    "ok": true,
+    "findings": [
+      {
+        "finding_id": "jvm-5d6ce972794186f8",
+        "ok": true,
+        "checks": {
+          "crash_input": {
+            "ok": true,
+            "error": ""
+          },
+          "source_archive": {
+            "ok": true,
+            "error": ""
+          },
+          "runtime": {
+            "ok": true,
+            "error": ""
+          },
+          "runtime_hash": {
+            "ok": true,
+            "error": ""
+          },
+          "reviewed_reproducer": {
+            "ok": true,
+            "error": ""
+          },
+          "security_impact_binding": {
+            "ok": true,
+            "error": ""
+          },
+          "saved_report": {
+            "ok": true,
+            "error": ""
+          }
+        },
+        "warnings": [],
+        "reportable": false,
+        "blocked_by": [
+          "security_impact",
+          "security_scope",
+          "confirmed_status"
+        ]
+      }
+    ]
+  },
+  "exported_production_replay": {
+    "matched": true,
+    "exit_code": 1,
+    "finding_id": "jvm-5d6ce972794186f8",
+    "mode": "production",
+    "crash_class": "java.lang.ArrayIndexOutOfBoundsException",
+    "signature": "java.lang.ArrayIndexOutOfBoundsException|org.apache.lucene.util.automaton.Automaton.next@Automaton.java:694|org.apache.lucene.util.automaton.Automaton.next@Automaton.java|org.apache.lucene.util.automaton.RunAutomaton.<init>@RunAutomaton.java",
+    "top_frames": [
+      [
+        "org.apache.lucene.util.automaton.Automaton.next",
+        "Automaton.java",
+        694
+      ],
+      [
+        "org.apache.lucene.util.automaton.Automaton.next",
+        "Automaton.java",
+        676
+      ],
+      [
+        "org.apache.lucene.util.automaton.RunAutomaton.<init>",
+        "RunAutomaton.java",
+        97
+      ]
+    ]
+  },
+  "image_id": "sha256:cb5afe259dad9bc6d634dc1ec45e3067c5b58417c59a1bb3ce4e5bf2730c4f25"
+}
