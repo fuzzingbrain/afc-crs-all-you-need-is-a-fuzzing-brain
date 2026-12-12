@@ -491,6 +491,12 @@ through a standalone Java program before the fix and exited cleanly 3/3 times
 after it. This establishes fuzzer discoverability; it does not establish a
 model advantage. Saved crash, timeout, and memory-limit inputs remain available
 for review, including when a whole-run deadline interrupts replay.
+Completed replays that report a Java exception without a source-located signature
+use `unclassified_fault`; their original logs and observed exception classes stay
+available without creating a crash group. The
+[Netty stackless-exception control](data/jvm-stackless-replay-20261212.json)
+reclassifies three previously negative inputs from their intact saved logs,
+without executing them again or inventing source frames.
 
 The first [blind Qwen scan of v1.2.3](data/jvm-model-filter-miss-20261211.json)
 missed that defect because its harness swallowed the exception. This retained

@@ -1,0 +1,296 @@
+{
+  "format": "fbv3-jvm-stackless-replay-control-v1",
+  "date": "2026-12-12",
+  "implementation_commit": "887e75a91db824d646dc45d85b0e921a9e7dd6f4",
+  "artifact": {
+    "path": "runs/jvm-controls/netty-stackless-replay-v1/test_real_netty_stackless_repl0/control.json",
+    "sha256": "c50b040175cf3cf945f4479271e3f8595e852fb46959eb9f29a002e403d33297"
+  },
+  "control": {
+    "source": {
+      "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+      "source_dirty": false,
+      "source_repository": "netty/netty",
+      "source_repository_url": "https://github.com/netty/netty.git",
+      "source_dependencies": [],
+      "missing_submodules": [],
+      "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+      "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+      "source_portable_content_format": "fbv3-source-bytes-v1",
+      "requested_revision": "",
+      "recorded_from": "initial_source_snapshot"
+    },
+    "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+    "previous_status": "not_reproduced",
+    "reclassified": {
+      "records": [
+        {
+          "input": "campaign/crashes/crash-e6267f5e2b204c3ab9f3ba46153418c0b3cbf898",
+          "input_sha256": "385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2",
+          "stable_replay": false,
+          "replays": [
+            {
+              "path": "replay-385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2-0.log",
+              "sha256": "18d50017d83e802cef94dbd1477f85346424d70a4d452e517707343e8db2ab31",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2-1.log",
+              "sha256": "277cb7629849e440c04d608f6f017f4aee882891a5f944f1057b7176f0b35ead",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-385e3a15373fbbdf86019e9a8767b2eeb3e05a895aceb8808795385af25131c2-2.log",
+              "sha256": "47cc9d9a8906848ee3548d64c91d64db3957195ba3e790b2b2d6a3cb65769495",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            }
+          ],
+          "fault": null,
+          "status": "unclassified_fault",
+          "reportable": false,
+          "blockers": [
+            "independent production reproduction",
+            "security impact",
+            "upstream status"
+          ],
+          "unclassified_exceptions": [
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            }
+          ]
+        },
+        {
+          "input": "campaign/crashes/crash-73d1ec25d0277e48a7d6e60f387d91acbb794e16",
+          "input_sha256": "9e7b8da0faba8347612fff5c7d792781db095e23312a60092f69c69bc4b4bce9",
+          "stable_replay": false,
+          "replays": [
+            {
+              "path": "replay-9e7b8da0faba8347612fff5c7d792781db095e23312a60092f69c69bc4b4bce9-0.log",
+              "sha256": "dbc039c62b3df9a79bfe082c54fe03305d9a3f338475d427b792ce8dd7544484",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-9e7b8da0faba8347612fff5c7d792781db095e23312a60092f69c69bc4b4bce9-1.log",
+              "sha256": "e0787d365389e97f3267e0ae9116b7a6e1c163235cbb8dd6322b87ce93564577",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-9e7b8da0faba8347612fff5c7d792781db095e23312a60092f69c69bc4b4bce9-2.log",
+              "sha256": "47c07f8271187088b61818f28103348293b25d50af8f24a553e3d92e037953aa",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            }
+          ],
+          "fault": null,
+          "status": "unclassified_fault",
+          "reportable": false,
+          "blockers": [
+            "independent production reproduction",
+            "security impact",
+            "upstream status"
+          ],
+          "unclassified_exceptions": [
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            }
+          ]
+        },
+        {
+          "input": "campaign/crashes/crash-ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0",
+          "input_sha256": "ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0",
+          "stable_replay": false,
+          "replays": [
+            {
+              "path": "replay-ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0-0.log",
+              "sha256": "473f186f0b5ea9e4e0570dfab4248d229f95a588073f2e9b17146b5dc7571a53",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0-1.log",
+              "sha256": "aa1785f5df3223386c9c2a16460a556360d04d63dc30451ca507f252e2b51415",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            },
+            {
+              "path": "replay-ad482003c5d71b49f121017338a2d67ab3652759a4ae0960e0feee595d4932c0-2.log",
+              "sha256": "d4e43d1068f961810db4ce3997eca02d95b3159d386c9629d1a0381216197452",
+              "exit_code": 77,
+              "unclassified_exception": {
+                "class": "io.netty.channel.StacklessClosedChannelException",
+                "exception_class_status": "runtime",
+                "reason": "no source-located fault signature",
+                "exception_chain": [
+                  "io.netty.channel.StacklessClosedChannelException"
+                ],
+                "exception_chain_complete": true
+              }
+            }
+          ],
+          "fault": null,
+          "status": "unclassified_fault",
+          "reportable": false,
+          "blockers": [
+            "independent production reproduction",
+            "security impact",
+            "upstream status"
+          ],
+          "unclassified_exceptions": [
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            },
+            {
+              "class": "io.netty.channel.StacklessClosedChannelException",
+              "exception_class_status": "runtime",
+              "reason": "no source-located fault signature",
+              "exception_chain": [
+                "io.netty.channel.StacklessClosedChannelException"
+              ],
+              "exception_chain_complete": true
+            }
+          ]
+        }
+      ],
+      "attempted": 3,
+      "replayed": 3,
+      "pending": 0
+    }
+  },
+  "validation": {
+    "focused_tests": "30 passed, 1 skipped, 1 deselected in 1.98s",
+    "retained_netty": "1 passed, 7 deselected in 0.75s"
+  },
+  "limitation": "Unclassified exceptions are retained observations, not stable source-located crash signatures or reportable vulnerabilities."
+}
