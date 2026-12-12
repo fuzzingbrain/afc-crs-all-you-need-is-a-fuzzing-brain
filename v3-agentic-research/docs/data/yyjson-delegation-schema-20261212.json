@@ -1,0 +1,157 @@
+{
+  "format": "fbv3-yyjson-delegation-schema-control-v1",
+  "classification": "failed real-model condition-delegation acceptance with independently checked target-branch transition; no discovery claim",
+  "code_revision": "f1b52d4",
+  "wheel_sha256": "ec0d0e7e96fe2e03c17fb78bade6dd955cccd266601b91a4c4fce6d0bc681352",
+  "source": {
+    "source_commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "source_dirty": false,
+    "source_repository": "ibireme/yyjson",
+    "source_repository_url": "https://github.com/ibireme/yyjson.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "8f8d86e4ec2f746453a3bc865948bc509b0e96292ef7096bc7dc0a292e0b056a",
+    "requested_revision": "6447536015f3d600f3d65323b10976103b337ca7",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "runtime_identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+  "condition_task": {
+    "id": "c5c4a5e9fb6df7ace92f64dfb478e65cc9ea703efc2055643fccf8e3254c8f4d",
+    "context_id": "456b81e82c9bac1c6816fac6e66ae96cc2bac77db0d5fbf2e35035dabe2a4c7a",
+    "depth": 0,
+    "format": "fbv3-condition-task-v1",
+    "function": {
+      "end_line": 10149,
+      "file": "/src/src/yyjson.c",
+      "line": 9943,
+      "name": "mut_write_root_minify"
+    },
+    "identity": "8984647509f25b9f87dabb77a10d7a7ae99b959341ffeee79250db0c57e77979",
+    "kind": "analyze",
+    "necessary_condition": "The string-writing operation returns NULL, so the minified mutable-document writer takes its fail_str path.",
+    "parent_id": "",
+    "root_context_id": "456b81e82c9bac1c6816fac6e66ae96cc2bac77db0d5fbf2e35035dabe2a4c7a",
+    "seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+    "state": "pending",
+    "attempts": 1,
+    "last_error": "condition session ended without the required submission: timeout"
+  },
+  "root_context": {
+    "branch_goal": {
+      "end": [
+        297,
+        67
+      ],
+      "expanded_file_id": 0,
+      "file_id": 47,
+      "function": "yyjson.c:mut_write_root_minify",
+      "side": "true",
+      "start": [
+        297,
+        38
+      ]
+    },
+    "call_path": [
+      {
+        "file": "src/yyjson.c",
+        "line": 10034
+      },
+      {
+        "file": "src/yyjson.c",
+        "line": 10036
+      }
+    ],
+    "citations": [
+      "src/yyjson.c:10025-10039"
+    ],
+    "condition": "The string-writing operation returns NULL, so the minified mutable-document writer takes its fail_str path.",
+    "condition_status": "unproven",
+    "description": "Find the source-backed sufficient input condition through the real writer call graph. Keep the exact originally untaken compiled branch as the goal.",
+    "kind": "key_condition",
+    "location": {
+      "file": "src/yyjson.c",
+      "line": 10036
+    },
+    "origin": {
+      "model_identity": {
+        "backend": "acceptance",
+        "requested_model": "none"
+      },
+      "run_id": "cda31bbef2604760850b87a0955a654a",
+      "session_id": "control"
+    },
+    "parent_context_id": "",
+    "seed_sha256": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+    "vh_id": ""
+  },
+  "transition": {
+    "parent_seed": "81e015feac8b17ca028c8e2f945955fc86e652889989d7aabcb5a802902a008c",
+    "child_seed": "d785697238cdfcfc8d63f4086f397c2677c4bf86be1a2f42ecfe5a67c5194350",
+    "before": {
+      "goal": {
+        "function": "yyjson.c:mut_write_root_minify",
+        "start": [
+          297,
+          38
+        ],
+        "end": [
+          297,
+          67
+        ],
+        "side": "true",
+        "file_id": 47,
+        "expanded_file_id": 0
+      },
+      "true_count": 0,
+      "false_count": 1,
+      "count": 0,
+      "taken": false
+    },
+    "after": {
+      "goal": {
+        "function": "yyjson.c:mut_write_root_minify",
+        "start": [
+          297,
+          38
+        ],
+        "end": [
+          297,
+          67
+        ],
+        "side": "true",
+        "file_id": 47,
+        "expanded_file_id": 0
+      },
+      "true_count": 1,
+      "false_count": 1,
+      "count": 1,
+      "taken": true
+    }
+  },
+  "session": "runs/context-controls/yyjson-delegation-v1/initial/run/lg/yyjson_mut_write_opts/sessions/breaker-4970ccd6595e",
+  "trajectory_sha256": "d49a575e436b7a7dc0789b37fb2a79b44865d9e9274f0865ad538138eb9e5f4f",
+  "mcp_calls_sha256": "a586cb75a9bab27de898d6de2c22d52ae7655b9ca39b8566219e6b8672e4e96d",
+  "rejected_submissions": 17,
+  "first_error": "ValueError: a leaf or callee path needs its concrete condition",
+  "repair_revision": "9474def635232b64edb194383c098439f02bc359",
+  "control_result": "runs/context-controls/yyjson-delegation-v1/control.json",
+  "control_result_sha256": "a66355d9d7c39e3815c5684daa5506392515df798d16fbc0ab0e02627741f25a",
+  "session_status": "timeout",
+  "first_invalid_fields": [
+    {
+      "kind": "callee",
+      "condition_present": false,
+      "target": "write_str returns NULL on invalid UTF-8 when inv==false (err_cpy/err_esc labels)"
+    },
+    {
+      "kind": "leaf",
+      "condition_present": false,
+      "target": "cpy==false (ESCAPE_UNICODE or ESCAPE_SLASHES write bit set) or string subtype==0 so write_str is called"
+    },
+    {
+      "kind": "leaf",
+      "condition_present": false,
+      "target": "true side of src/yyjson.c:10036 (goto fail_str) taken"
+    }
+  ]
+}
