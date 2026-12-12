@@ -200,7 +200,7 @@ def contains_class(path: Path, name: str) -> bool:
 
 _EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Caused by:)\s*([\w.$]+)(?::[^\n]*)?", re.M)
 _EXCEPTION_HEADER = re.compile(r'(?:Java Exception:|Exception in thread "[^"]+"|^Caused by:)[ \t]*([^\r\n]*)', re.M)
-_THROWABLE_NAME = re.compile(r"((?:[\w$]+\.)+[\w$]+|[A-Z_$][\w$]*)(?::[^\r\n]*)?$")
+_THROWABLE_NAME = re.compile(r"((?:(?:[^\W\d]|\$)[\w$]*\.)+(?:[^\W\d]|\$)[\w$]*|[A-Z_$][\w$]*)(?::[^\r\n]*)?$")
 _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
 
 

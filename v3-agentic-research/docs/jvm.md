@@ -274,6 +274,9 @@ The [project adapter acceptance](data/jvm-project-adapters-20261212.json)
 records unchanged Picocli/Gradle, JPMS named-module continuation, Spring
 Petclinic/H2, upstream JUnit, and cross-JDK runs, including coverage,
 pinned dependencies and verified exports.
+The [Spring entry control](data/jvm-spring-entry-20261212.json) also verifies the
+real `BeanFactory.getBean(Class)` receiver against ordinary Java and measured
+controller coverage.
 
 The [blind Picocli/Qwen evaluation](data/jvm-picocli-model-evaluation-20261212.json)
 retains two analysis failures and two real scans. The completed Gradle scan
@@ -306,6 +309,8 @@ version for replay and continuation.
 New reports also keep pretty-printed exceptions whose `toString()` hides their
 class as `jvm.unknown-throwable`, with the original log and located frames.
 They never infer an exception class from the first word of its message.
+The [throwable control](data/jvm-throwable-format-20261212.json) checks the hidden
+type independently with ordinary Java and replays all three signature versions.
 The [signature control](data/jvm-fault-signatures-20261212.json) verifies both
 versions and independently replays the newly exported SnakeYAML report.
 `fbv3 resume RUN --budget 20 -o runs/continued` reuses that runtime and corpus;

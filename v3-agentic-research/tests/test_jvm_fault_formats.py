@@ -60,6 +60,7 @@ expected a mapping or list of mappings for merging, but found scalar
     assert same_fault(expected, trace, 77)
     nested = 'Exception in thread "main" java.lang.RuntimeException: wrapper\nCaused by: ' + trace.split(": ", 1)[1]
     assert fault(nested, format=FAULT_V3)["class"] == UNKNOWN_THROWABLE
+    assert fault(trace.replace("while constructing a mapping", "1.23"), format=FAULT_V3)["class"] == UNKNOWN_THROWABLE
 
 
 @pytest.mark.parametrize("kind", ["java.lang.IllegalArgumentException", "CustomFailure", "p.$Custom_1"])

@@ -1,0 +1,673 @@
+{
+  "format": "fbv3-jvm-spring-entry-control-v1",
+  "evaluation": "Retained unchanged Spring Petclinic application with a real initialized H2 database. The independent compiler check accepts the application BeanFactory receiver, rejects direct construction without its repository, and agrees with ordinary Java and measured Jazzer controller coverage. No vulnerability claim.",
+  "validation": "1 passed in 26.17s",
+  "source": {
+    "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+    "source_dirty": false,
+    "source_repository": "spring-projects/spring-petclinic",
+    "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+    "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+  "runtime_sha256": "220e835b91a5837cb47d3beaf473782c03ff994b9e39853f0605828d7e4797af",
+  "entry": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+  "factory": "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object;",
+  "checks": {
+    "real-bean": [
+      {
+        "requirement": {
+          "entry": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+          "kind": "required",
+          "receiver_call": "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object;"
+        },
+        "status": "matched",
+        "observed_calls": [
+          {
+            "file": "/control/PetclinicFuzzer.java",
+            "line": 24,
+            "entry": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+            "receiver_call": "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object;"
+          }
+        ]
+      }
+    ],
+    "direct-constructor": [
+      {
+        "requirement": {
+          "entry": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+          "kind": "required",
+          "receiver_call": "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object;"
+        },
+        "status": "mismatch",
+        "observed_calls": [
+          {
+            "file": "/control/PetclinicFuzzer.java",
+            "line": 24,
+            "entry": "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+            "receiver_call": "org.springframework.samples.petclinic.owner.OwnerController.<init>(Lorg/springframework/samples/petclinic/owner/OwnerRepository;)V"
+          }
+        ]
+      }
+    ]
+  },
+  "ordinary_java": "REAL_CONTROLLER_OK",
+  "probe": {
+    "format": "fbv3-jvm-input-probe-v2",
+    "session_id": "",
+    "role": "",
+    "expected_signature": "",
+    "input_sha256": "f6f7e02bd0286ce088026be5c0b8ebdba16280e940b4c5b52b4dcff01542b180",
+    "exit_code": 0,
+    "fault": null,
+    "vh_id": "",
+    "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+    "runtime_sha256": "220e835b91a5837cb47d3beaf473782c03ff994b9e39853f0605828d7e4797af",
+    "log_sha256": "b02768a1642356387572897ddf3896cf851bdac70d6b9f0d6f69991fec180082",
+    "execution_complete": true,
+    "detectors": {
+      "format": "fbv3-jvm-detectors-v1",
+      "status": "observed",
+      "image": "sha256:05b920e7f39abfbf5e17f2743819e17e4b8ecbd66882922efc6de8cd43fbd623",
+      "runtime_sha256": "220e835b91a5837cb47d3beaf473782c03ff994b9e39853f0605828d7e4797af",
+      "log_sha256": "b02768a1642356387572897ddf3896cf851bdac70d6b9f0d6f69991fec180082",
+      "loaded_hooks": [
+        {
+          "class": "com.code_intelligence.jazzer.runtime.JazzerApiHooks",
+          "count": 5
+        },
+        {
+          "class": "com.code_intelligence.jazzer.runtime.NativeLibHooks",
+          "count": 4
+        },
+        {
+          "class": "com.code_intelligence.jazzer.runtime.TraceCmpHooks",
+          "count": 2280
+        },
+        {
+          "class": "com.code_intelligence.jazzer.runtime.TraceDivHooks",
+          "count": 5
+        },
+        {
+          "class": "com.code_intelligence.jazzer.runtime.TraceIndirHooks",
+          "count": 2
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.BigDecimal",
+          "count": 1
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.ClojureLangHooks",
+          "count": 2
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.Deserialization",
+          "count": 5
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.ExpressionLanguageInjection",
+          "count": 31
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.FilePathTraversal",
+          "count": 36
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.LdapInjection",
+          "count": 70
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.NamingContextLookup",
+          "count": 52
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.OsCommandInjection",
+          "count": 1
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.ReflectiveCall",
+          "count": 136
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.RegexInjection",
+          "count": 8
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.RegexRoadblocks",
+          "count": 16
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.ScriptEngineInjection",
+          "count": 12
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.ServerSideRequestForgery",
+          "count": 3
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.SqlInjection",
+          "count": 139
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.TemplateInjection",
+          "count": 1
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.UnsafeSanitizer",
+          "count": 63
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.XPathInjection",
+          "count": 6
+        },
+        {
+          "class": "com.code_intelligence.jazzer.sanitizers.XmlParserSsrfGuidance",
+          "count": 26
+        }
+      ],
+      "security_detectors": [
+        "BigDecimal",
+        "ClojureLangHooks",
+        "Deserialization",
+        "ExpressionLanguageInjection",
+        "FilePathTraversal",
+        "LdapInjection",
+        "NamingContextLookup",
+        "OsCommandInjection",
+        "ReflectiveCall",
+        "RegexInjection",
+        "RegexRoadblocks",
+        "ScriptEngineInjection",
+        "ServerSideRequestForgery",
+        "SqlInjection",
+        "TemplateInjection",
+        "UnsafeSanitizer",
+        "XPathInjection",
+        "XmlParserSsrfGuidance"
+      ],
+      "limitation": "Hook loading does not establish target reachability or a production vulnerability."
+    },
+    "coverage": {
+      "counters": {
+        "METHOD": {
+          "covered": 26,
+          "total": 115
+        },
+        "LINE": {
+          "covered": 55,
+          "total": 341
+        },
+        "BRANCH": {
+          "covered": 5,
+          "total": 122
+        },
+        "INSTRUCTION": {
+          "covered": 169,
+          "total": 1398
+        }
+      },
+      "covered_methods": [
+        "org.springframework.samples.petclinic.PetClinicApplication.<init>()V",
+        "org.springframework.samples.petclinic.model.NamedEntity.<init>()V",
+        "org.springframework.samples.petclinic.model.BaseEntity.<init>()V",
+        "org.springframework.samples.petclinic.model.BaseEntity.getId()Ljava/lang/Integer;",
+        "org.springframework.samples.petclinic.model.Person.<init>()V",
+        "org.springframework.samples.petclinic.model.Person.getLastName()Ljava/lang/String;",
+        "org.springframework.samples.petclinic.model.Person.setLastName(Ljava/lang/String;)V",
+        "org.springframework.samples.petclinic.vet.VetController.<init>(Lorg/springframework/samples/petclinic/vet/VetRepository;)V",
+        "org.springframework.samples.petclinic.vet.Vet.<init>()V",
+        "org.springframework.samples.petclinic.vet.Specialty.<init>()V",
+        "org.springframework.samples.petclinic.owner.OwnerController.<init>(Lorg/springframework/samples/petclinic/owner/OwnerRepository;)V",
+        "org.springframework.samples.petclinic.owner.OwnerController.processFindForm(ILorg/springframework/samples/petclinic/owner/Owner;Lorg/springframework/validation/BindingResult;Lorg/springframework/ui/Model;Lorg/springframework/web/servlet/mvc/support/RedirectAttributes;)Ljava/lang/String;",
+        "org.springframework.samples.petclinic.owner.OwnerController.findPaginatedForOwnersLastName(ILjava/lang/String;)Lorg/springframework/data/domain/Page;",
+        "org.springframework.samples.petclinic.owner.PetTypeFormatter.<init>(Lorg/springframework/samples/petclinic/owner/PetTypeRepository;)V",
+        "org.springframework.samples.petclinic.owner.PetType.<init>()V",
+        "org.springframework.samples.petclinic.owner.Pet.<init>()V",
+        "org.springframework.samples.petclinic.owner.Visit.<init>()V",
+        "org.springframework.samples.petclinic.owner.VisitController.<init>(Lorg/springframework/samples/petclinic/owner/OwnerRepository;)V",
+        "org.springframework.samples.petclinic.owner.Owner.<init>()V",
+        "org.springframework.samples.petclinic.owner.PetController.<init>(Lorg/springframework/samples/petclinic/owner/OwnerRepository;Lorg/springframework/samples/petclinic/owner/PetTypeRepository;)V",
+        "org.springframework.samples.petclinic.system.CrashController.<init>()V",
+        "org.springframework.samples.petclinic.system.WebConfiguration.<init>()V",
+        "org.springframework.samples.petclinic.system.WebConfiguration.localeResolver()Lorg/springframework/web/servlet/LocaleResolver;",
+        "org.springframework.samples.petclinic.system.WelcomeController.<init>()V",
+        "org.springframework.samples.petclinic.system.CacheConfiguration.<init>()V",
+        "org.springframework.samples.petclinic.system.CacheConfiguration.petclinicCacheConfigurationCustomizer()Lorg/springframework/boot/cache/autoconfigure/JCacheManagerCustomizer;"
+      ],
+      "lines": {
+        "src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java": [
+          {
+            "line": 30,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/model/BaseEntity.java": [
+          {
+            "line": 33,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 40,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/model/NamedEntity.java": [
+          {
+            "line": 31,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/model/Person.java": [
+          {
+            "line": 29,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 50,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 54,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 55,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/vet/Vet.java": [
+          {
+            "line": 45,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/vet/VetController.java": [
+          {
+            "line": 41,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 42,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 43,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/vet/Specialty.java": [
+          {
+            "line": 30,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/PetController.java": [
+          {
+            "line": 57,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 58,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 59,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 60,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/Owner.java": [
+          {
+            "line": 50,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 67,
+            "instructions_covered": 6,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java": [
+          {
+            "line": 55,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 56,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 57,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 98,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 99,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 1,
+            "branches_missed": 1
+          },
+          {
+            "line": 103,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 107,
+            "instructions_covered": 5,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 108,
+            "instructions_covered": 9,
+            "instructions_missed": 0,
+            "branches_covered": 2,
+            "branches_missed": 2
+          },
+          {
+            "line": 116,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 1,
+            "branches_missed": 1
+          },
+          {
+            "line": 122,
+            "instructions_covered": 5,
+            "instructions_missed": 0,
+            "branches_covered": 1,
+            "branches_missed": 1
+          },
+          {
+            "line": 124,
+            "instructions_covered": 5,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 125,
+            "instructions_covered": 4,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 142,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 143,
+            "instructions_covered": 4,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 144,
+            "instructions_covered": 6,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 145,
+            "instructions_covered": 6,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/PetTypeFormatter.java": [
+          {
+            "line": 41,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 42,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 43,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/PetType.java": [
+          {
+            "line": 28,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/Pet.java": [
+          {
+            "line": 46,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 56,
+            "instructions_covered": 6,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/VisitController.java": [
+          {
+            "line": 47,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 48,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 49,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/owner/Visit.java": [
+          {
+            "line": 50,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 51,
+            "instructions_covered": 5,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 52,
+            "instructions_covered": 1,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/system/WelcomeController.java": [
+          {
+            "line": 23,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/system/CrashController.java": [
+          {
+            "line": 29,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/system/CacheConfiguration.java": [
+          {
+            "line": 33,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 37,
+            "instructions_covered": 3,
+            "instructions_missed": 7,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ],
+        "src/main/java/org/springframework/samples/petclinic/system/WebConfiguration.java": [
+          {
+            "line": 40,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 49,
+            "instructions_covered": 4,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 50,
+            "instructions_covered": 3,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          },
+          {
+            "line": 51,
+            "instructions_covered": 2,
+            "instructions_missed": 0,
+            "branches_covered": 0,
+            "branches_missed": 0
+          }
+        ]
+      },
+      "xml_sha256": "9b6808638c25ad8a773d30e00ad53309ff2e3022a929daaf8ffb2fdcc3448ff9",
+      "format": "fbv3-jvm-input-coverage-v2"
+    },
+    "witness": "/ws/fuzz/jvm/1/probes/f6f7e02bd0286ce0-5571601f/witness.json"
+  }
+}
