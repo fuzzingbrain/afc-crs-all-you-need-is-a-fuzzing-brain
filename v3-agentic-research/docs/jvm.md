@@ -368,6 +368,12 @@ The graph is bound to the retained runtime; dynamic reachability still requires
 an execution witness. `queue_condition` retains recursive caller/callee work
 across continuation. Its worker remeasures accepted mutations against the
 original context; Java line transitions remain explicitly unproven conditions.
+An assigned session's explicit-input `read_seed_cov` also records the original
+exact bytecode edge. Once that edge changes from untaken to taken, undispatched
+tasks for the same root are retired while accepted and active work remain.
+The [retained json-sanitizer control](data/condition-root-satisfaction-20261212.json)
+checks the actual tool, source and execution receipts, then publishes and restores
+the resulting queue. A JaCoCo source-line hit does not retire condition work.
 
 | Recipe fields | Use |
 | --- | --- |

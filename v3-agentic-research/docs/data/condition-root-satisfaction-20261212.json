@@ -269,5 +269,72 @@
     ],
     "session_seconds": 329.97,
     "classification": "Actual old-scheduler sessions for the four tasks retired in the checked snapshot; this is counterfactual avoided work, not a matched elapsed-time benchmark."
+  },
+  "jvm_explicit_input_control": {
+    "path": "runs/context-controls/jvm-explicit-condition-v3/test_real_saved_jvm_edge_can_s0/control.json",
+    "sha256": "63ad3b9082f1b124ce39bfbff75e300677b190ff3471e3073e4a8aa0e25acc69",
+    "code_revision": "3dda9c7",
+    "wheel_sha256": "c4a5f9704ff9355f9873f5374a88ec9658a881ff4bb5f58854e09791972ac1ab",
+    "control": {
+      "classification": "retained real JVM edge scheduling control; no new discovery",
+      "archive_sha256": "247cf8bbdba7f99b2fa394cacdb6c9686eae00b592b0670e302f6c3192b15f36",
+      "source": {
+        "source_commit": "3c41873bb623d04f103c4c689c4efd44fa1eb03f",
+        "source_dirty": false,
+        "source_repository": "owasp/json-sanitizer",
+        "source_repository_url": "https://github.com/OWASP/json-sanitizer.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "f59cc295e5dd028385ae3e1b13755996a7e065e637ec895088e8a1e84199e35a",
+        "source_portable_content_sha256": "1c50d9480e11d7e81843df5879b329c5141c59a04d28a2ed24a80ae9792f8f46",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+      "original_context": "c427ba37e106e6b048633915d75452a12d726779f9c9b573ea529fad22dc3179",
+      "condition_task": "79ad1569a36c2b41a8b65ded7dbaff5f7d4dfe30bff911073f17ac13f82c6fbd",
+      "observation": {
+        "parent_seed_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "kind": "jvm_bytecode",
+        "goal": {
+          "kind": "jvm_bytecode",
+          "edge_id": "3258bbe945ff8b5459f2033c104a25534163a009c206fdd432102e139c591b6b"
+        },
+        "before": false,
+        "after": true,
+        "transition": true,
+        "condition_status": "unproven",
+        "task_id": "79ad1569a36c2b41a8b65ded7dbaff5f7d4dfe30bff911073f17ac13f82c6fbd",
+        "seed_sha256": "2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2"
+      },
+      "child": {
+        "id": "ac18e6c194aa1698d3d719d0acddb7d856bf8c5e2ac89a9ffcb562ae20c6d8c5",
+        "context_id": "8ef057230ecc3d45c674b77a0dd513fc6a3c5b7fbd0070462856cb4abff9238b",
+        "depth": 0,
+        "format": "fbv3-condition-task-v1",
+        "function": {
+          "end_line": 495,
+          "file": "json-sanitizer/src/main/java/com/google/json/JsonSanitizer.java",
+          "line": 211,
+          "name": "com.google.json.JsonSanitizer.sanitize()V"
+        },
+        "identity": "c0004baabafd731e74235232b376a906264ab24f5dc1723921c847558910fbd9",
+        "kind": "mutate",
+        "necessary_condition": "The nested array traverses the measured outgoing parser edge",
+        "parent_id": "79ad1569a36c2b41a8b65ded7dbaff5f7d4dfe30bff911073f17ac13f82c6fbd",
+        "root_context_id": "7643944c7cd550eabf512adb8d6a8ee501acd4dc904703bc31bdaeef98b87fdd",
+        "seed_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "state": "satisfied",
+        "attempts": 0,
+        "last_error": "original measured root branch reached by input 2574b71c86249bc36bf15157b4883f41da049924b6ddd4477f68af56d73d76b2"
+      },
+      "restored_states": {
+        "complete": 6,
+        "satisfied": 1
+      }
+    },
+    "validation": "1 retained-real-artifact test passed; genuine source, runtime, execution and bytecode coverage receipts rechecked",
+    "preceding_control_failure": "The first test attempt placed publication outside its run directory. The fixture path was corrected; the target, runtime and measurements were unchanged."
   }
 }
