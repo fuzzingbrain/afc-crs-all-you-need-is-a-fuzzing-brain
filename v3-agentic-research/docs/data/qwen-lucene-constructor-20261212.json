@@ -1,0 +1,158 @@
+{
+  "format": "fbv3-qwen-lucene-constructor-control-v1",
+  "evaluation": "A clean 20-minute local-Qwen scan of unchanged Lucene with ordinary starting seeds and the public RegExp(String) constructor selected. The model independently generated deep-parentheses inputs. Original repeated Jazzer executions consistently observed StackOverflowError but rotating source frames failed the saved legacy exact-signature test. This original incomplete outcome is preserved; the subsequent signature control is separate evidence, and security impact/upstream status are not yet confirmed.",
+  "run": "runs/jvm-lucene-constructor-qwen-5b52068",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "663a0e8575957937e52b36570652e2017739cc82b51cafe3fdd58a7ca2b8a117",
+    "code_revision": "5b5206845276a46934613e185d6729d0fa549a1e",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "eb7f67efc598ae69cdc795b97bcd04dfe2ff5128",
+    "source_dirty": false,
+    "source_repository": "apache/lucene",
+    "source_repository_url": "https://github.com/apache/lucene.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "dbbd33ca76d1cf524a77a6247adb0a937bf3fd877ebeb2cd524ff701a3c74202",
+    "source_portable_content_sha256": "9f0c167b8e72c26c79e65673ce5c7c05fb063ebe6348796a8b504b09b8d461a4",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "configuration": {
+    "entry": "org.apache.lucene.util.automaton.RegExp.<init>(Ljava/lang/String;)V",
+    "concurrency": 1,
+    "budget_minutes": 20,
+    "context_tokens": 131072,
+    "max_output_tokens": 8192
+  },
+  "result": {
+    "status": "incomplete",
+    "end_reason": "one or more JVM crash replays did not finish",
+    "elapsed_minutes": 16.4,
+    "raw_crashes": {
+      "total": 7,
+      "pending": 1
+    },
+    "confirmed_bugs": 0,
+    "reportable_bugs": 0,
+    "vhs": {
+      "total": 2,
+      "by_status": {
+        "generating_poc": 1,
+        "poc_failed": 1
+      },
+      "with_poc": 0
+    }
+  },
+  "coverage": {
+    "before": {
+      "METHOD": {
+        "covered": 179,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 1123,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 424,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 5190,
+        "total": 497234
+      }
+    },
+    "after": {
+      "METHOD": {
+        "covered": 231,
+        "total": 18865
+      },
+      "LINE": {
+        "covered": 1647,
+        "total": 99050
+      },
+      "BRANCH": {
+        "covered": 752,
+        "total": 47334
+      },
+      "INSTRUCTION": {
+        "covered": 7712,
+        "total": 497234
+      }
+    }
+  },
+  "analysis": {
+    "status": "budget_exhausted",
+    "assessed_methods": 2,
+    "queued_methods": 18865
+  },
+  "replay_states": {
+    "not_reproduced": 6,
+    "pending_replay": 1
+  },
+  "inference": {
+    "total": 12,
+    "by_backend": {
+      "local": 12
+    },
+    "by_role": {
+      "breaker": 1,
+      "finder": 2,
+      "poc": 4,
+      "program_analyst": 1,
+      "reviewer": 1,
+      "seed": 1,
+      "verifier": 2
+    },
+    "by_status": {
+      "completed": 11,
+      "timeout": 1
+    },
+    "agent_minutes": 12.2,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 104,
+        "request_seconds": 325.23,
+        "first_token_requests": 104,
+        "first_token_seconds": 31.046,
+        "measured_output_tokens": 52649,
+        "output_seconds": 325.23,
+        "server_generation_tokens": 52649,
+        "server_generation_seconds": 294.441,
+        "server_prompt_tokens": 149905,
+        "server_prompt_seconds": 27.182,
+        "tool_results_shortened": 14,
+        "tool_result_original_chars": 1052551,
+        "tool_result_context_chars": 66169,
+        "end_to_end_tokens_per_second": 161.882,
+        "server_generation_tokens_per_second": 178.81,
+        "server_prompt_tokens_per_second": 5514.935,
+        "mean_first_token_seconds": 0.299
+      }
+    ],
+    "active": []
+  },
+  "archive": {
+    "path": "runs/jvm-controls/lucene-constructor-initial-5b52068.tar.gz",
+    "sha256": "3c62b6183f7e41abb4d11c6a3c969cfdb54511fdc2fe4a415d0c9d35b19aa2dd",
+    "verified_entries": 352
+  },
+  "upstream_research_leads": [
+    "https://github.com/apache/lucene/issues/11537",
+    "https://github.com/apache/lucene/pull/12462"
+  ]
+}
