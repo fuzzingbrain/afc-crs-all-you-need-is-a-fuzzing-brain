@@ -377,13 +377,14 @@ class Ledger:
             counts = {name: db.execute("SELECT COUNT(*) FROM " + name).fetchone()[0]
                       for name in ("seeds", "features", "contexts", "mutators", "trials")}
         trials = self.records("trials")
-        from fbv3.jvm.mutation_policy import states
+        from fbv3.jvm.mutation_policy import measurement_failed, states
         scheduling = states(self.records("mutators"), trials)
         from fbv3.jvm.call_trace import verify_all
         counts.update(verify_all(self))
         counts.update(identity=self.identity, attempts=counts["trials"],
             gains=sum(t.get("new_features", 0) > 0 for t in trials),
-            mutation_errors=sum(t.get("status") == "failed" for t in trials),
+            mutation_errors=sum(t.get("status") == "failed" and not measurement_failed(t) for t in trials),
+            mutation_measurement_errors=sum(measurement_failed(t) for t in trials),
             mutators_paused=sum(value["status"] == "paused" for value in scheduling.values()),
             engine_scheduling="jazzer_corpus")
         return counts
@@ -564,6 +565,7 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
     work = Path(tempfile.mkdtemp(prefix="jvm-mutation-", dir=ledger.workspace / "coverage"))
     to_container = lambda p: "/ws/" + p.relative_to(ledger.workspace).as_posix()
     trial = {"mutator_id": mutator["id"], "parent_sha256": parent, "new_features": 0}
+    failure_stage = "mutation"
     try:
         result = command(["python3", "-S", "-P", "/opt/fbv3/mutator_runner.py", to_container(script),
                           to_container(source), to_container(work / "input")], min(12, remaining()))
@@ -575,9 +577,12 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         output_sha = hashlib.sha256(output_data).hexdigest()
         if digest(source) != parent:
             raise ValueError("invalid JVM mutation output or changed seed")
+        trial["output_sha256"] = output_sha
+        failure_stage = "measurement"
         measured = ledger.find_seed(output_sha)
         if measured is None:
             witness = execute(ctx, work / "input", remaining())
+            trial["witness"] = witness["witness"]
             measured, added = ledger.measured(witness)
         else:
             added = 0
@@ -589,7 +594,7 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         if "branch_goal" in context:
             trial["target_branch"] = mutation_observation(ledger, context, parent, measured["sha256"])
     except (ValueError, RuntimeError, OSError, IndexError) as exc:
-        trial.update(status="failed", error=str(exc))
+        trial.update(status="failed", failure_stage=failure_stage, error=str(exc))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     with sqlite3.connect(ledger.path) as db:

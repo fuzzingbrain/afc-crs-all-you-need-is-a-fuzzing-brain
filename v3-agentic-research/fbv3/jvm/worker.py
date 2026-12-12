@@ -38,7 +38,7 @@ def mutation_pair(ledger):
         # unlimited chain of increasingly large inputs. Try other measured
         # corpus parents; preserve the unsuccessful output as evidence.
         stagnant = {t["output_sha256"] for t in records if t["mutator_id"] == mutator["id"]
-                    and t.get("output_sha256") and not gained(t)}
+                    and t.get("status") == "measured" and t.get("output_sha256") and not gained(t)}
         goal = context.get("branch_goal", {}).get("edge_id")
         candidates = [s for s in candidates if s["sha256"] not in stagnant
                       and (not goal or goal not in s["coverage"].get("bytecode_branches", {}).get("covered_ids", []))]

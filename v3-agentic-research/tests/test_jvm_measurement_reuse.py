@@ -111,8 +111,70 @@ def test_mutation_gives_measurement_the_actual_remaining_budget(tmp_path, monkey
     assert measured == ([] if expected_probe_timeout is None else [expected_probe_timeout])
     if expected_probe_timeout is None:
         assert trial["status"] == "failed" and trial["error"] == "JVM mutation deadline exhausted"
+        assert trial["failure_stage"] == "measurement"
+        assert trial["output_sha256"] == hashlib.sha256(b"new").hexdigest()
     else:
         assert trial["status"] == "measured" and trial["new_features"] == 1
+
+
+def test_missing_coverage_preserves_the_execution_and_does_not_blame_the_script(tmp_path, monkeypatch):
+    from fbv3.jvm.mutation_policy import states
+    ledger, seed = measured_ledger(tmp_path)
+    context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
+    identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return b'new'\n"})
+    mutator = ledger.get("mutators", identifier)
+    def command(argv, timeout):
+        (ledger.workspace / argv[-1].removeprefix("/ws/")).write_bytes(b"new")
+        return {"exit_code": 0, "stdout": '{"ok":true}', "stderr": ""}
+    monkeypatch.setattr(guidance, "execute", lambda *args: {"witness": "/ws/actual-probe/witness.json"})
+    def missing(witness):
+        raise ValueError("JVM probe has no intact JaCoCo coverage")
+    monkeypatch.setattr(ledger, "measured", missing)
+    trial = guidance.run_mutation(ledger.ctx, ledger, mutator, seed["sha256"], command, 15)
+    assert trial["failure_stage"] == "measurement" and trial["status"] == "failed"
+    assert trial["witness"] == "/ws/actual-probe/witness.json"
+    assert trial["output_sha256"] == hashlib.sha256(b"new").hexdigest()
+    old = {k: v for k, v in trial.items() if k != "failure_stage"}
+    records = [{"mutator_id": identifier, "status": "measured", "new_features": 1}, old, trial, trial]
+    state = states([mutator], records)[identifier]
+    assert state["status"] == "active" and state["failures"] == 0 and state["measurement_failures"] == 3
+    assert ledger.summary()["mutation_measurement_errors"] == 1
+    assert ledger.summary()["mutation_errors"] == 0
+    # Repeated infrastructure trouble still reaches the bounded work limit.
+    assert states([mutator], [trial] * 16)[identifier]["status"] == "paused"
+    assert states([mutator], [{**trial, "failure_stage": "mutation", "error": "bad script"}] * 3)[identifier]["failures"] == 3
+
+
+@pytest.mark.docker
+def test_real_netty_coverage_failures_keep_a_productive_mutator_available(tmp_path):
+    selected = os.environ.get("FBV3_TEST_JVM_MUTATION_POLICY_RUN")
+    if not selected:
+        pytest.skip("set the retained Netty run with coverage-report timeouts")
+    from fbv3.jvm.mutation_policy import states
+    previous = Path(selected).resolve()
+    database = previous / "results/context/jvm/evidence.sqlite3"
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        mutators = [json.loads(row[0]) for row in db.execute("SELECT body FROM mutators")]
+        trials = [json.loads(row[0]) for row in db.execute("SELECT body FROM trials ORDER BY rowid")]
+    before = {item["id"]: sum(row.get("status") == "failed" for row in trials
+                              if row["mutator_id"] == item["id"]) for item in mutators}
+    after = states(mutators, trials)
+    restored = [identifier for identifier, count in before.items() if count >= 3
+                and after[identifier]["status"] == "active" and after[identifier]["gains"] > 0]
+    assert restored and all(after[identifier]["failures"] == 0 for identifier in restored)
+    assert sum(row["measurement_failures"] for row in after.values()) == 5
+    probes = []
+    for path in (previous / "shared/fuzz/jvm/1/probes").glob("*/witness.json"):
+        value = json.loads(path.read_text())
+        if value.get("coverage_error", {}).get("exit_code") == 124:
+            assert value["input_sha256"] == digest(path.parent / "input")
+            assert value["log_sha256"] == digest(path.parent / "execution.log")
+            probes.append({"input_sha256": value["input_sha256"], "witness_sha256": digest(path),
+                           "exit_code": value["exit_code"], "coverage_error": value["coverage_error"]})
+    assert probes
+    save(tmp_path / "control.json", {"source": json.loads((previous / "results/source.json").read_text()),
+        "database_sha256": digest(database), "previous_failure_counts": before,
+        "scheduling": after, "restored_mutators": restored, "timed_out_measurements": probes})
 
 
 @pytest.mark.docker
