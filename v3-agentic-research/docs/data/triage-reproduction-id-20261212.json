@@ -1,0 +1,42 @@
+{
+  "format": "fbv3-production-reproduction-id-acceptance-v1",
+  "classification": "actual Commons Compress triager submission replay; original session evidence unchanged",
+  "before_revision": "e6e017e",
+  "frozen_revision": "2851dde",
+  "wheel_sha256": "ff33b082c9103700968123ca4e6fb5229b0e5b87ff3763fb12a7d5b02ad18a1e",
+  "source_session": "/home/ze/fbv3/v3-agentic-research/runs/jvm-commons-compress-qwen-120-v2/triage/jvm/sessions/triager-b336cec48b08",
+  "unchanged_source_files": {
+    "ctx.json": "eab0da3d77032f219b3907eb7b563d1535f58f216ca6eada26834dfdfa66694f",
+    "out/triage.json": "0242689facf249ad7132f30086ab865f6034d1d3425c91947deb7c3f60d67960",
+    "out/reproductions/98f2bcd04c204d6786a6a4d1d024f46e/result.json": "c378b1cdfc110d9c2590e37cbfd54ca0b2c612dbec0cfe2574d80231f5a9b0a4"
+  },
+  "matched_reproduction_ids": [
+    "98f2bcd04c204d6786a6a4d1d024f46e"
+  ],
+  "before": {
+    "ok": true,
+    "recorded": true
+  },
+  "after": {
+    "ok": false,
+    "error": "this session already has matched production reproduction evidence; inspect it and pass its reproduction_id, or explain remaining uncertainty with verdict needs_review",
+    "matched_reproduction_ids": [
+      "98f2bcd04c204d6786a6a4d1d024f46e"
+    ]
+  },
+  "corrected": {
+    "ok": true,
+    "recorded": true
+  },
+  "artifacts": {
+    "before/control.json": {
+      "path": "runs/jvm-controls/commons-triage-reproduction-id-e6e017e/before/control.json",
+      "sha256": "9730b541622078e26a527cf9f7c0cec2fbb88e9c48039139cd3999e4f8675e37"
+    },
+    "after/control.json": {
+      "path": "runs/jvm-controls/commons-triage-reproduction-id-e6e017e/after/control.json",
+      "sha256": "48c1faca2d56a567da09fa124ea9889bc450dc7ac2899b02664faab7d0ca7ba7"
+    }
+  },
+  "tests": "101 passed, 70 deselected"
+}

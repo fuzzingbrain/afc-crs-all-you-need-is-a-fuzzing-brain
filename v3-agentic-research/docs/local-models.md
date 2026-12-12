@@ -138,6 +138,11 @@ The [real Commons Compress prompt control](data/local-triage-context-20261212.js
 preserves a failed 16K session and uses the same server tokenizer and tool schemas:
 its initial input falls from 14,149 to 9,365 tokens, while every full evidence
 field reconstructs exactly. This measures context capacity, not reportability.
+Finding exports retain the complete indexed JSON, each field file, and their
+hash receipt. If a triager later omits an already matched production reproduction
+ID, `submit_triage` identifies the saved IDs and requests a corrected submission.
+The [actual Commons Compress submission replay](data/triage-reproduction-id-20261212.json)
+checks that the omission is caught within the session and the explicit ID is accepted.
 When the service explicitly rejects an oversized conversation, FBv3 removes
 complete old tool exchanges and retries within the same deadline. It preserves
 the original task and latest exchange, and never re-executes an earlier tool.
