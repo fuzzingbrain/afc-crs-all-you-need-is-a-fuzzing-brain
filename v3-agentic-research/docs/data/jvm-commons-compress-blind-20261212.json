@@ -1,0 +1,221 @@
+{
+  "format": "fbv3-jvm-blind-discovery-v1",
+  "repository": "https://github.com/apache/commons-compress",
+  "upstream_security_record": "https://commons.apache.org/proper/commons-compress/security.html",
+  "known_issue": "CVE-2021-35517",
+  "run_dir": "runs/jvm-commons-compress-qwen-120-v1",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "b049209bc4ac1b82a41e1a20133dba07316d4f99ac364d8f5ab414b75659c73c",
+    "code_revision": "aa7ce60cdc188fb777eff108ffa2a0af2ead2419",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "f7503adfbad8b44eb079d564f2784aeaa034647c",
+    "source_dirty": false,
+    "source_repository": "apache/commons-compress",
+    "source_repository_url": "https://github.com/apache/commons-compress.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "7ba9387d0d733f4b3cbecee9913a78342227046bdbc4bcdb55568475724ac36f",
+    "source_portable_content_sha256": "3658027e8a1de13c334d5b15feceee6a492b6550b0bf5d01af5bbbdc37b7a03b",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "model": "qwen4-35b-a3b-q4_k_m",
+  "budget_minutes": 35,
+  "fuzzing_seconds": 600,
+  "supplied_regression_input": false,
+  "source_analysis": {
+    "status": "completed",
+    "candidates": 4
+  },
+  "status": "incomplete",
+  "end_reason": "BudgetExpired: the operation's wall-clock budget was exhausted",
+  "coverage_before": {
+    "METHOD": {
+      "covered": 17,
+      "total": 2591
+    },
+    "LINE": {
+      "covered": 64,
+      "total": 14246
+    },
+    "BRANCH": {
+      "covered": 18,
+      "total": 6647
+    },
+    "INSTRUCTION": {
+      "covered": 218,
+      "total": 74258
+    }
+  },
+  "coverage_after": {
+    "METHOD": {
+      "covered": 90,
+      "total": 2591
+    },
+    "LINE": {
+      "covered": 524,
+      "total": 14246
+    },
+    "BRANCH": {
+      "covered": 270,
+      "total": 6647
+    },
+    "INSTRUCTION": {
+      "covered": 2187,
+      "total": 74258
+    }
+  },
+  "raw_inputs": {
+    "total": 30,
+    "pending": 0
+  },
+  "stable_crash_groups": 15,
+  "reportable": 0,
+  "session_outcomes": [
+    {
+      "role": "program_analyst",
+      "status": "completed",
+      "turns": 29,
+      "duration_s": 208.82
+    },
+    {
+      "role": "integrator",
+      "status": "completed",
+      "turns": 13,
+      "duration_s": 136.23
+    },
+    {
+      "role": "integrator",
+      "status": "completed",
+      "turns": 12,
+      "duration_s": 69.62
+    },
+    {
+      "role": "reviewer",
+      "status": "completed",
+      "turns": 28,
+      "duration_s": 107.02
+    },
+    {
+      "role": "seed",
+      "status": "completed",
+      "turns": 12,
+      "duration_s": 98.09
+    },
+    {
+      "role": "breaker",
+      "status": "timeout",
+      "turns": 11,
+      "duration_s": 59.14
+    },
+    {
+      "role": "finder",
+      "status": "max_turns",
+      "turns": 40,
+      "duration_s": 188.95
+    },
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "turns": 15,
+      "duration_s": 71.11
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "turns": 13,
+      "duration_s": 51.66
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "turns": 8,
+      "duration_s": 22.0
+    },
+    {
+      "role": "production_reviewer",
+      "status": "completed",
+      "turns": 12,
+      "duration_s": 46.07
+    },
+    {
+      "role": "security_reviewer",
+      "status": "completed",
+      "turns": 4,
+      "duration_s": 24.51
+    },
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "turns": 23,
+      "duration_s": 106.94
+    },
+    {
+      "role": "triager",
+      "status": "timeout",
+      "turns": 35,
+      "duration_s": 146.57
+    }
+  ],
+  "context_guidance": {
+    "seeds": 10,
+    "features": 665,
+    "contexts": 1,
+    "mutators": 0,
+    "trials": 0,
+    "identity": "5406e1066ae53bc00c11eaf566a652c6362d7867207379ac5e54b1fd388e4191",
+    "attempts": 0,
+    "gains": 0,
+    "mutation_errors": 0,
+    "engine_scheduling": "jazzer_corpus",
+    "worker_seconds": 38.25,
+    "worker_wall_share": 0.1,
+    "worker_stopped": true,
+    "measurement_errors": 0,
+    "error": ""
+  },
+  "function_analysis": {
+    "status": "incomplete",
+    "reason": "[Errno 2] No such file or directory: '/home/ze/fbv3/v3-agentic-research/runs/jvm-commons-compress-qwen-120-v1/shared/sessions/finder-0dcba854d75f/out/finder_assessment.json'",
+    "completed_assessments": 0
+  },
+  "original_outcome": {
+    "manifest": "runs/jvm-controls/commons-compress-blind-original/manifest.json",
+    "manifest_sha256": "5321d492d4b0691ff5f04459c88cd855d0a56ac574195b2c3c2759c8123c24cf",
+    "result_sha256": "8c1cb3ef715f5f7ee8b2d5bb35ab8d788558841fa4a4ef1229283f8370639cd6"
+  },
+  "offline_recovery": {
+    "result": "runs/jvm-controls/installed-v5/real-run-recovery.json",
+    "result_sha256": "6ffc67f42ecd1447e513d6ad223fc51f0f127a99bef9bda6783011866a74db61",
+    "recovered_run_result_sha256": "a7b6d53bc5883526f90824cf6e909f30234946f62035cbbfdce03ea908f36a9d"
+  },
+  "production": {
+    "public_api_policy": "TarArchiveInputStream(InputStream, boolean lenient); same first-byte policy as the accepted harness",
+    "input_sha256": "cdbcc09f5ab9b2cffa46f3270151c401bd240ff60015c35501e70dd55110c97a",
+    "signature": "java.lang.OutOfMemoryError|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.parsePaxHeaders@TarArchiveInputStream.java:703|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.paxHeaders@TarArchiveInputStream.java|org.apache.commons.compress.archivers.tar.TarArchiveInputStream.getNextTarEntry@TarArchiveInputStream.java",
+    "result": "runs/jvm-controls/commons-compress-blind-production-policy/results.json",
+    "result_sha256": "435372bb14614a0d86b289d6c6a70755e1da8652612d8d2875ea46cd9e268130",
+    "old_matches": 3,
+    "old_attempts": 3,
+    "fixed_clean_exits": 3,
+    "fixed_attempts": 3,
+    "default_strict_mode": "Initial ordinary-Java replay rejected the same input cleanly 3/3; retained under runs/jvm-controls/commons-compress-blind-production."
+  },
+  "limits": [
+    "A historical known issue was rediscovered by the Qwen/Jazzer pipeline; this does not isolate model advantage over the fuzzer.",
+    "The scan exhausted its whole-run budget during independent triage. No new reportable vulnerability is claimed.",
+    "The initial finder hit its turn limit without an assessment; the context session timed out with one context and no mutator. Both outcomes are retained."
+  ]
+}

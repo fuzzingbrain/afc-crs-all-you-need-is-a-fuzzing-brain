@@ -79,3 +79,10 @@ The [Commons Compress resource regression](data/jvm-commons-compress-20261212.js
 uses unchanged 1.20 and 1.21 sources. A supplied 2 KiB TAR reproduces the known
 CVE-2021-35517 heap exhaustion in ordinary Java 3/3 times; the fixed version
 rejects it cleanly 3/3 times. This checks a real resource defect, not blind discovery.
+
+A separate [blind Qwen scan](data/jvm-commons-compress-blind-20261212.json)
+found the same memory-exhaustion location without a supplied trigger. It measured
+90/2591 methods and 270/6647 branches, with 15 stable crash groups. The discovered
+input reproduced in ordinary Java 3/3 times using the harness's public lenient
+parser mode; 1.21 rejected it cleanly 3/3 times. The scan exhausted its budget
+during triage, so it retains zero reportable findings and can be continued.
