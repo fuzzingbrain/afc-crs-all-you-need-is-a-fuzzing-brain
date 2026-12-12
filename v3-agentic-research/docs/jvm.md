@@ -207,7 +207,9 @@ branch summary after rehashing its raw execution, branch receipt, decoder,
 metadata, and associated source files. The full inventory is decoded when it
 must be published. The [Netty cache control](data/jvm-branch-cache-20261212.json)
 reduces repeated-read median time from 1.21 to 0.107 seconds while retaining
-changed-evidence rejection.
+changed-evidence rejection. Seed verification hashes the canonical inventory
+without expanding its JSON; the same control reduces that separate check from
+0.203 to 0.015 seconds. Queries needing individual edges still decode it.
 Use `--set jvm.image=IMAGE` for an existing compatible image. A retained run pins
 its image ID, source, recipe, classpath, and complete runtime hashes.
 Install another target JDK with `setup --language jvm --jdk 8`, `11`, `17`, or

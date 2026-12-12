@@ -181,7 +181,7 @@ class Ledger:
                     or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml", witness["coverage"].get("format", ""))):
                 raise ValueError("retained JVM guidance witness changed")
             if "bytecode_branches" in value["coverage"]:
-                self.branch_inventory(value["coverage"])
+                self.verify_branch_inventory(value["coverage"])
         elif value.get("id") != identifier or key({k: v for k, v in value.items() if k != "id"}) != identifier:
             raise ValueError("saved JVM guidance record changed")
         if table == "contexts" and "jvm_call" in value:
@@ -249,17 +249,26 @@ class Ledger:
         return self._measurement(xml, measurement_format, include_records=False)[0]
 
     def branch_inventory(self, coverage):
+        return self._branch_inventory(coverage, decode=True)
+
+    def verify_branch_inventory(self, coverage):
+        self._branch_inventory(coverage, decode=False)
+
+    def _branch_inventory(self, coverage, *, decode):
         from fbv3.jvm.branch_details import inventory_bytes
         identity = coverage.get("bytecode_branches", {}).get("inventory_sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ValueError("input has no verified JVM bytecode edge inventory")
-        raw = (self.root / "branches" / (identity + ".json")).read_bytes()
+        path = self.root / "branches" / (identity + ".json")
+        if not decode and digest(path) == identity:
+            return None
+        raw = path.read_bytes()
         records = json.loads(raw)
         # New inventories are already canonical. Retain compatibility with
         # older files whose equivalent JSON was reformatted during delivery.
         if hashlib.sha256(raw).hexdigest() != identity and hashlib.sha256(inventory_bytes(records)).hexdigest() != identity:
             raise ValueError("saved JVM branch inventory changed")
-        return records
+        return records if decode else None
 
     def branch_edge(self, seed_sha256, goal):
         if (not isinstance(goal, dict) or set(goal) != {"kind", "edge_id"} or goal.get("kind") != "jvm_bytecode"

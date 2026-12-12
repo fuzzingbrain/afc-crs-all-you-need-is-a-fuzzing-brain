@@ -49,5 +49,53 @@
     },
     "rehashes_source_and_all_retained_evidence": true
   },
-  "regression": "23 passed, 3 deselected; changed source bytes with preserved mtime, raw branch receipt, execution data, tool metadata, decoder source, concurrent mutation, mutable returned objects, full-inventory requests, and cache size bound."
+  "regression": "23 passed, 3 deselected; changed source bytes with preserved mtime, raw branch receipt, execution data, tool metadata, decoder source, concurrent mutation, mutable returned objects, full-inventory requests, and cache size bound.",
+  "inventory_control": {
+    "artifact": {
+      "path": "runs/jvm-controls/netty-branch-cache-v1/inventory-comparison.json",
+      "sha256": "01d393b73b27a37da8b3e536146016d750588d0a39121f70461722c9b511cb2d"
+    },
+    "control": {
+      "source": {
+        "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+        "source_dirty": false,
+        "source_repository": "netty/netty",
+        "source_repository_url": "https://github.com/netty/netty.git",
+        "source_dependencies": [],
+        "missing_submodules": [],
+        "source_content_sha256": "de324f94b5bc1fa8503e4909cc18cbab48401042d8f8cf670c2435710f267181",
+        "source_portable_content_sha256": "21d70905bae6e788add18b9bc80914a0fd8e36a9c8fc9ca2f1d3991429db6a6e",
+        "source_portable_content_format": "fbv3-source-bytes-v1",
+        "requested_revision": "",
+        "recorded_from": "initial_source_snapshot"
+      },
+      "runtime_sha256": "bc11b52dc9ebca505ce3ef55a3327b04dc51f5a3efd818196d645fc21bb0de31",
+      "input_sha256": "c363be307b84f4389cf123e97d68f066600c0964d3ae4d1d9b2b67e2e69238f8",
+      "measurement_comparison_sha256": "946e8d5a2d98c0439ddae391d78c8c80e02b03e980623439f5bda7f25d44d0cb",
+      "inventory_verification": {
+        "bytes": 29896267,
+        "sha256": "7f6096b905e394cbbdfcc176b8b22da6cd9f0660c9630f0de1a9ae4ee835e83b",
+        "measurements": {
+          "decoded": {
+            "seconds": [
+              0.2078824230002283,
+              0.30636250600036874,
+              0.1816315610003585,
+              0.19812373900003877
+            ],
+            "median_seconds": 0.20300308100013353
+          },
+          "checked_only": {
+            "seconds": [
+              0.03880744700018113,
+              0.015109107999705884,
+              0.014862205000099493,
+              0.015196427000773838
+            ],
+            "median_seconds": 0.015152767500239861
+          }
+        }
+      }
+    }
+  }
 }

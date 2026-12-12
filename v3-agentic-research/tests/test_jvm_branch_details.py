@@ -62,9 +62,12 @@ def test_branch_inventory_accepts_canonical_and_reformatted_saved_json(tmp_path)
     for contents in (raw, json.dumps(records, indent=2, ensure_ascii=False).encode()):
         path.write_bytes(contents)
         assert ledger.branch_inventory(coverage) == records
+        assert ledger.verify_branch_inventory(coverage) is None
     path.write_text(json.dumps([{**records[0], "line": 8}]))
     with pytest.raises(ValueError, match="inventory changed"):
         ledger.branch_inventory(coverage)
+    with pytest.raises(ValueError, match="inventory changed"):
+        ledger.verify_branch_inventory(coverage)
 
 
 def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_window(tmp_path):
