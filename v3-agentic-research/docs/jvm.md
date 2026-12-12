@@ -61,6 +61,8 @@ New source analysis records each entry's documented constructor or factory.
 `entry-setup.json` resolves the actual harness receiver against compiled classes;
 a known replacement with a restricted configuration is rejected. Independent
 review also checks unresolved receivers, setters and input flow before approval.
+The [real receiver control](data/jvm-entry-setup-20261212.json) accepts SnakeYAML's
+default loader and rejects the previously generated `SafeConstructor` substitution.
 Exact target descriptors prioritize the requested overload. Bounded compiled
 paths retain synthetic accessors and other unmeasured intermediate methods;
 they remain static candidates. The [real compiled-path control](data/jvm-compiled-paths-20261212.json)
