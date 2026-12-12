@@ -1,0 +1,104 @@
+{
+  "format": "fbv3-qwen-petclinic-build-control-v1",
+  "evaluation": "Clean local-Qwen scan of unchanged Spring Petclinic using the genuine Spring/H2 application entry. Upstream Maven compilation succeeded twice; generated harnesses exhausted four integration rounds because of unsupported exception catches and nonexistent Spring class imports. The original incomplete result and all four failed recipes are retained. No fuzzing, confirmed vulnerability, or successful model integration is claimed.",
+  "run": "runs/jvm-petclinic-qwen-040123c",
+  "tool": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "635aa15ec6bfb3f0767ce2088775e18a87e5ab2eed487c69a2145bfe52f2c6c7",
+    "code_revision": "040123c1a5eab45a5fe121e6afaacb11edfcb8e0",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "source": {
+    "source_commit": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+    "source_dirty": false,
+    "source_repository": "spring-projects/spring-petclinic",
+    "source_repository_url": "https://github.com/spring-projects/spring-petclinic.git",
+    "source_dependencies": [],
+    "missing_submodules": [],
+    "source_content_sha256": "80435afdbfec28c0264d4835e35f4dc2ae779afa119cd0da34adb9f13e5596d5",
+    "source_portable_content_sha256": "188e0c633cf91319929a58c17e8d225dd2865a9239cb4519e940fec62f5e341d",
+    "source_portable_content_format": "fbv3-source-bytes-v1",
+    "requested_revision": "",
+    "recorded_from": "initial_source_snapshot"
+  },
+  "result": {
+    "status": "incomplete",
+    "elapsed_minutes": 5.92,
+    "raw_crashes": {
+      "total": 0,
+      "pending": 0
+    },
+    "confirmed_bugs": 0,
+    "reportable_bugs": 0
+  },
+  "build_attempts": [
+    {
+      "round": 1,
+      "status": "rejected",
+      "reason": "harness catches exceptions without a source-backed public rejection contract: IllegalAccessException, InvocationTargetException, NoSuchMethodException. Declare expected_exceptions or let them propagate."
+    },
+    {
+      "round": 2,
+      "status": "rejected",
+      "reason": "g:lines,vars,source parameters release 17] to target/classes\n[INFO] \n[INFO] --- dependency:3.11.0:copy-dependencies (default-cli) @ spring-petclinic ---\n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  26.765 s\n[INFO] Finished at: 2026-12-12T11:39:38Z\n[INFO] ------------------------------------------------------------------------\n/harness/org/springframework/samples/petclinic/owner/OwnerFindFuzzer.java:9: error: package org.springframework.ui.support does not exist\nimport org.springframework.ui.support.ExtendedModelMap;\n                                     ^\n/harness/org/springframework/samples/petclinic/owner/OwnerFindFuzzer.java:13: error: cannot find symbol\nimport org.springframework.web.servlet.support.RedirectAttributesModelMap;\n                                              ^\n  symbol:   class RedirectAttributesModelMap\n  location: package org.springframework.web.servlet.support\n/harness/org/springframework/samples/petclinic/owner/OwnerFindFuzzer.java:74: error: cannot find symbol\n\t\tModel model = new ExtendedModelMap();\n\t\t                  ^\n  symbol:   class ExtendedModelMap\n  location: class OwnerFindFuzzer\n/harness/org/springframework/samples/petclinic/owner/OwnerFindFuzzer.java:75: error: cannot find symbol\n\t\tRedirectAttributes redirectAttributes = new RedirectAttributesModelMap();\n\t\t                                            ^\n  symbol:   class RedirectAttributesModelMap\n  location: class OwnerFindFuzzer\n4 errors\n"
+    },
+    {
+      "round": 3,
+      "status": "rejected",
+      "reason": "harness catches exceptions without a source-backed public rejection contract: IOException, InterruptedException. Declare expected_exceptions or let them propagate."
+    },
+    {
+      "round": 4,
+      "status": "rejected",
+      "reason": "a Schema. If the keyword is irrelevant for validation, just use a NonValidationKeyword or if it should generate annotations AnnotationKeyword\n[INFO]            attaching as spring-petclinic-4.0.0-SNAPSHOT-cyclonedx.json\n[INFO] \n[INFO] --- resources:3.5.0:resources (default-resources) @ spring-petclinic ---\n[INFO] Copying 3 resources from src/main/resources to target/classes\n[INFO] Copying 47 resources from src/main/resources to target/classes\n[INFO] \n[INFO] --- compiler:3.16.0:compile (default-compile) @ spring-petclinic ---\n[INFO] Recompiling the module because of changed source code.\n[INFO] Compiling 30 source files with javac [debug:lines,vars,source parameters release 17] to target/classes\n[INFO] \n[INFO] --- dependency:3.11.0:copy-dependencies (default-cli) @ spring-petclinic ---\n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  26.574 s\n[INFO] Finished at: 2026-12-12T11:41:32Z\n[INFO] ------------------------------------------------------------------------\n/harness/fuzz/OwnerFindFuzzer.java:12: error: package org.springframework.boot.web.context does not exist\nimport org.springframework.boot.web.context.WebServerApplicationContext;\n                                           ^\n/harness/fuzz/OwnerFindFuzzer.java:60: error: cannot find symbol\n\t\tint port = ((WebServerApplicationContext) context).getWebServer().getPort();\n\t\t             ^\n  symbol:   class WebServerApplicationContext\n  location: class OwnerFindFuzzer\n2 errors\n"
+    }
+  ],
+  "inference": {
+    "total": 5,
+    "by_backend": {
+      "local": 5
+    },
+    "by_role": {
+      "integrator": 4,
+      "program_analyst": 1
+    },
+    "by_status": {
+      "completed": 5
+    },
+    "agent_minutes": 4.8,
+    "local_inference": [
+      {
+        "model": "qwen4-35b-a3b-q4_k_m",
+        "base_url": "http://127.0.0.1:8080/v1",
+        "completed_requests": 26,
+        "request_seconds": 264.167,
+        "first_token_requests": 26,
+        "first_token_seconds": 11.047,
+        "measured_output_tokens": 45294,
+        "output_seconds": 264.167,
+        "server_generation_tokens": 45294,
+        "server_generation_seconds": 253.107,
+        "server_prompt_tokens": 63674,
+        "server_prompt_seconds": 9.744,
+        "end_to_end_tokens_per_second": 171.46,
+        "server_generation_tokens_per_second": 178.952,
+        "server_prompt_tokens_per_second": 6534.359,
+        "mean_first_token_seconds": 0.425
+      }
+    ],
+    "active": []
+  },
+  "archive": {
+    "path": "runs/jvm-controls/petclinic-initial-040123c.tar.gz",
+    "sha256": "1b3da95fbc8e2919b1d2d618befa93918a88d12736eaa9fcc445aedf73b0ac0f",
+    "verified_entries": 58
+  }
+}
