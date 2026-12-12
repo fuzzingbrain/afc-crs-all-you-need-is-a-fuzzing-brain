@@ -53,6 +53,7 @@ public class Fbv3ExceptionContracts {
     Path file=Path.of(unit.getSourceFile().toUri()).toRealPath();
     Set<String> wanted=requested.get(file);
     String relative=root.relativize(file).toString().replace('\\','/');
+    String contents=unit.getSourceFile().getCharContent(true).toString();
     new TreePathScanner<Void,Void>() {
      Deque<Boolean> visible=new ArrayDeque<>(), interfaces=new ArrayDeque<>();
      String qualified(Tree tree) {
@@ -76,6 +77,33 @@ public class Fbv3ExceptionContracts {
            trees.getSourcePositions().getEndPosition(unit,doc,thrown.getExceptionName()),"javadoc_throws",
            element instanceof TypeElement type?type.getQualifiedName().toString():"");
       }
+      // Public APIs sometimes document unchecked/sneaky throws in the body
+      // instead of an @throws tag. Authenticate only an explicit throw phrase
+      // surrounding a compiler-resolvable type link, never an incidental link.
+      new DocTreeScanner<Void,Void>() {
+       @Override public Void visitLink(LinkTree link,Void ignored) {
+        long start=trees.getSourcePositions().getStartPosition(unit,doc,link);
+        long end=trees.getSourcePositions().getEndPosition(unit,doc,link);
+        long docStart=trees.getSourcePositions().getStartPosition(unit,doc,doc);
+        long docEnd=trees.getSourcePositions().getEndPosition(unit,doc,doc);
+        if(start<0||end<start||docStart<0||docEnd<end)return null;
+        String before=contents.substring((int)Math.max(docStart,start-160),(int)start)
+            .replaceAll("<[^>]*>"," ").replaceAll("\\s*\\*\\s*"," ");
+        String after=contents.substring((int)end,(int)Math.min(docEnd,end+100))
+            .replaceAll("<[^>]*>"," ").replaceAll("\\s*\\*\\s*"," ");
+        boolean active=before.matches("(?is).*\\b(?:throws?|throwing|raises?)\\s+(?:(?:a|an|the)\\s+)?$")
+            &&!before.matches("(?is).*\\b(?:not|never)\\s+(?:\\w+\\s+){0,2}(?:throw\\w*|rais\\w*)\\s+(?:(?:a|an|the)\\s+)?$");
+        boolean passive=after.matches("(?is)^\\s+(?:is|will be|may be|can be)\\s+thrown\\b.*")
+            &&!before.matches("(?is).*\\bno\\s+(?:such\\s+)?$");
+        if(active||passive) {
+         ReferenceTree reference=link.getReference();
+         var element=resolved?trees.getElement(DocTreePath.getPath(getCurrentPath(),doc,reference)):null;
+         emit(simple(reference.getSignature()),start,end,"javadoc_throw_prose",
+             element instanceof TypeElement type?type.getQualifiedName().toString():"");
+        }
+        return null;
+       }
+      }.scan(doc.getFullBody(),null);
      }
      @Override public Void visitClass(ClassTree node,Void ignored) {
       Set<Modifier> flags=node.getModifiers().getFlags();
@@ -115,7 +143,7 @@ public class Fbv3ExceptionContracts {
 }
 '''
 
-PROOFS = {"throws_clause", "javadoc_throws", "documented_exception_type"}
+PROOFS = {"throws_clause", "javadoc_throws", "javadoc_throw_prose", "documented_exception_type"}
 
 
 def requests(recipe: dict, source: Path, project: str) -> str:

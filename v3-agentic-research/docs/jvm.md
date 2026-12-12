@@ -326,7 +326,8 @@ it `out_of_scope`. Both scans retain zero reportable vulnerabilities.
 
 Java catch clauses and cited public declarations are independently inventoried
 with javac. Filters need a public/protected `throws` clause, `@throws` Javadoc,
-a documented public exception type, or non-test API documentation. Imports,
+an explicit Javadoc throw statement linked to the exception type, a documented
+public exception type, or non-test API documentation. Imports,
 private implementation details and historical tests are insufficient.
 After the real build, javac resolves both sides against the compiled classpath;
 same-named exceptions from different packages cannot authorize each other.
