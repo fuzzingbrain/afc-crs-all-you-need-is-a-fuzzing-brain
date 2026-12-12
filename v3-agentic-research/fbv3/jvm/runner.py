@@ -1192,9 +1192,14 @@ class Campaign:
                     running = executor.submit(self.execute, recipe, build, campaign, fuzz_args, "fuzzer.log", duration + 120)
                     self.explore(recipe, build, campaign, before, stage_deadline, fuzzing=running)
                     fuzz = running.result()
-            from fbv3.jvm.replay import artifacts
-            if fuzz.returncode and not artifacts(campaign):
-                raise RuntimeError("Jazzer failed without a saved crash:\n" + (fuzz.stdout + fuzz.stderr).decode(errors="replace")[-3000:])
+            from fbv3.fuzz.replay_status import failure_reason
+            from fbv3.jvm.replay import recorded_artifact
+            fuzz_output = (fuzz.stdout + fuzz.stderr).decode(errors="replace")
+            if fuzz.returncode:
+                failure = failure_reason(fuzz_output, fuzz.returncode)
+                if failure or not recorded_artifact(campaign, fuzz_output):
+                    raise RuntimeError("Jazzer execution failed" + (": " + failure if failure else " without a recorded artifact")
+                                       + ":\n" + fuzz_output[-3000:])
             after = self.coverage(recipe, build, campaign, "coverage-after")
             self.publish_progress(after, campaign)
             replay_deadline = self.deadline

@@ -84,3 +84,12 @@ def test_repeated_engine_resource_limit_is_retained_without_crash_promotion(tmp_
     assert item["fault"] is None and not item["stable_replay"] and not item["reportable"]
     item["resource_verdict"] = "out-of-memory"
     assert not replay_module.complete(item, campaign, 2)
+
+
+def test_saved_input_does_not_hide_a_later_engine_start_failure(tmp_path):
+    (tmp_path / "crashes").mkdir()
+    old = tmp_path / "crashes/timeout-abc"
+    old.write_bytes(b"old input")
+    assert replay_module.recorded_artifact(tmp_path, "ERROR: could not load target class\n") is None
+    assert replay_module.recorded_artifact(tmp_path, "Test unit written to /campaign/crashes/timeout-abc\n") == old
+    assert replay_module.recorded_artifact(tmp_path, "Test unit written to /campaign/crashes/timeout-missing\n") is None

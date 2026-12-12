@@ -66,6 +66,15 @@ def artifacts(campaign):
     return result
 
 
+def recorded_artifact(campaign, output):
+    """Require an artifact identified by this execution, not an older saved input."""
+    for name in reversed(re.findall(r"Test unit written to /campaign/crashes/([A-Za-z0-9_.-]+)(?:\s|$)", output)):
+        path = campaign / "crashes" / name
+        if name.split("-", 1)[0] in KINDS and path.is_file() and not path.is_symlink():
+            return path
+    return None
+
+
 def priorities(campaign):
     """Use saved engine diagnostics only for scheduling, never as replay proof."""
     result, current = {}, 4
