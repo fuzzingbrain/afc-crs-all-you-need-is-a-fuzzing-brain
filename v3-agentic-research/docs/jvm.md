@@ -92,7 +92,9 @@ review also checks unresolved receivers, setters and input flow before approval.
 Source analysis also names required downstream methods in `jvm_processing_chain`.
 `processing-chain.json` binds each one to initial coverage or an intact input probe;
 an unexecuted required handler prevents harness acceptance. Review checks the
-whole requested composition, including its output contracts.
+whole requested composition, including its output contracts. The reviewer receives
+the initial step status; a rejected or interrupted review still retains completed
+probe evidence in the processing-chain receipt.
 An inferred descriptor can be corrected only by a unique compiled method in the
 cited source file. Explicit target descriptors and ambiguous overloads stay fixed;
 `processing-chain-resolution.json` records every correction or unresolved match.

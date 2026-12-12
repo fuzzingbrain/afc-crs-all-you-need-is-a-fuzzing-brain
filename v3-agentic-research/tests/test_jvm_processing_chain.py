@@ -119,6 +119,53 @@ def test_review_cannot_approve_an_unexecuted_processing_step(tmp_path, monkeypat
     assert submit(True, "Actual input path executed", ["Api.java:1"], True, True)["ok"]
 
 
+def test_interrupted_reviewer_retains_new_bound_processing_evidence(tmp_path):
+    from types import SimpleNamespace
+    from fbv3.jvm.evidence import bundle_manifest
+    from fbv3.jvm.runner import Campaign
+    from fbv3.provenance import source_fingerprint
+    source, build, campaign, workspace = (tmp_path / name for name in ("source", "build", "campaign", "workspace"))
+    for path in (source, build / "out", build / "harness", campaign, workspace):
+        path.mkdir(parents=True)
+    (source / "Api.java").write_text("package p; public class Api { public void consume(byte[] input) {} }\n")
+    (build / "out/classes").write_bytes(b"immutable runtime identity")
+    initial = campaign / "coverage-before.xml"
+    initial.write_text(_xml(0))
+    item = {"method": METHOD, "description": "Consume input", "citations": ["Api.java:1"]}
+    runner = Campaign.__new__(Campaign)
+    runner.source, runner.image, runner.deadline = source, "sha256:engine", None
+    runner.task = SimpleNamespace(project="project", targets=[Target(function=METHOD)],
+                                  directed=SimpleNamespace(fuzzer_memory_mb=512, fuzzer_cpus=1))
+    runner.analysis = {"candidates": [{"function": METHOD, "jvm_processing_chain": [item]}]}
+    runner.ws = SimpleNamespace(path=lambda name: workspace / name)
+    recipe = {"harness_path": "ApiFuzzer.java"}
+    runtime = {"image": runner.image, "recipe": recipe, "source_sha256": source_fingerprint(source),
+               "files": bundle_manifest(build / "out")}
+    runtime_sha = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
+    measured = {"xml_sha256": digest(initial), "processing_chain_runtime_sha256": runtime_sha,
+                "methods": [{"name": METHOD, "file": "Api.java", "line": 1, "covered": False}]}
+    def interrupted(*args, **kwargs):
+        visible = json.loads((workspace / "jvm-review.json").read_text())
+        assert visible["processing_chain"]["complete"] is False
+        cfg = kwargs["ctx"]["jvm"]
+        probe = campaign / "probes/real-measurement"
+        probe.mkdir(parents=True)
+        (probe / "input").write_bytes(b"input")
+        (probe / "execution.log").write_bytes(b"completed execution")
+        (probe / "coverage.xml").write_text(_xml(1))
+        save(probe / "witness.json", {"image": cfg["image"], "runtime_sha256": cfg["runtime_sha256"],
+            "execution_complete": True, "input_sha256": digest(probe / "input"),
+            "log_sha256": digest(probe / "execution.log"), "coverage": {"xml_sha256": digest(probe / "coverage.xml")}})
+        raise RuntimeError("reviewer interrupted")
+    runner.session = interrupted
+    with pytest.raises(RuntimeError, match="reviewer interrupted"):
+        runner.review(recipe, build, campaign, measured)
+    receipt = json.loads((build / "processing-chain.json").read_text())
+    assert receipt["complete"] and receipt["runtime_sha256"] == runtime_sha
+    assert receipt["checks"][0]["evidence"]["kind"] == "input_probe"
+    assert not (build / "review.json").exists()
+
+
 @pytest.mark.docker
 def test_actual_netty_blind_miss_and_complete_pipeline_have_different_execution_evidence(tmp_path):
     paths = [os.environ.get(key) for key in ("FBV3_TEST_JVM_CHAIN_BLIND_RUN", "FBV3_TEST_JVM_CHAIN_COMPLETE_RUN")]
@@ -182,6 +229,7 @@ def test_actual_netty_varargs_analysis_is_resolved_from_unchanged_bytecode(tmp_p
 @pytest.mark.docker
 def test_actual_model_generated_netty_pipeline_has_complete_bound_probe_evidence(tmp_path):
     from fbv3.jvm.evidence import bundle_manifest
+    from fbv3.jvm.runner import Campaign
     from fbv3.provenance import source_fingerprint
     location = os.environ.get("FBV3_TEST_JVM_CHAIN_ANALYSIS_RUN")
     if not location:
@@ -210,5 +258,12 @@ def test_actual_model_generated_netty_pipeline_has_complete_bound_probe_evidence
         "io.netty.channel.embedded.EmbeddedChannel.writeInbound(Ljava/lang/Object;[Ljava/lang/Object;)Z"]
     accepted = prove({**cfg, "required_processing_chain": canonical})
     assert accepted["complete"] and any(c["evidence"]["kind"] == "input_probe" for c in accepted["checks"])
+    recorder = Campaign.__new__(Campaign)
+    recorder.image = runtime["image"]
+    recorded = recorder.record_processing_chain(tmp_path / "recorded", campaign,
+        {"required_processing_chain": canonical, "processing_chain_resolution": resolutions,
+         "processing_chain_initial": cfg["processing_chain_initial"]}, runtime_sha)
+    assert recorded == accepted
+    assert json.loads((tmp_path / "recorded/processing-chain.json").read_text()) == accepted
     save(tmp_path / "control.json", {"source_commit": source["source_commit"], "resolutions": resolutions,
                                     "original": rejected, "resolved": accepted})

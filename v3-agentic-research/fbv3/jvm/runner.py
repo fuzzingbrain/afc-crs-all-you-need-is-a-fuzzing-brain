@@ -715,20 +715,25 @@ class Campaign:
                                              "runtime_sha256": measured.get("processing_chain_runtime_sha256", ""),
                                              "xml_sha256": measured.get("xml_sha256", "")}}
 
-    def check_processing_chain(self, recipe, build, campaign, measured):
+    def record_processing_chain(self, build, campaign, chain, runtime_hash):
         from fbv3.jvm.processing_chain import prove
+        value = prove({"image": self.image, "campaign": str(campaign),
+            "runtime_sha256": runtime_hash, **chain})
+        if chain["required_processing_chain"]:
+            save(build / "processing-chain-resolution.json", {"format": "fbv3-jvm-processing-chain-resolution-v1",
+                 "runtime_sha256": runtime_hash, "resolutions": chain["processing_chain_resolution"]})
+            save(build / "processing-chain.json", value)
+        return value
+
+    def check_processing_chain(self, recipe, build, campaign, measured):
         chain = self.processing_chain_config(campaign, measured)
         if not chain["required_processing_chain"]:
             return
         runtime = {"image": self.image, "recipe": recipe,
             "source_sha256": source_fingerprint(self.source, deadline=self.deadline),
             "files": bundle_manifest(build / "out")}
-        value = prove({"image": self.image, "campaign": str(campaign),
-            "runtime_sha256": hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest(),
-            **chain})
-        save(build / "processing-chain-resolution.json", {"format": "fbv3-jvm-processing-chain-resolution-v1",
-             "runtime_sha256": value["runtime_sha256"], "resolutions": chain["processing_chain_resolution"]})
-        save(build / "processing-chain.json", value)
+        value = self.record_processing_chain(build, campaign, chain,
+            hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest())
         if not value["complete"]:
             raise ConfigError("JVM harness has not executed the required processing chain: " + json.dumps(value))
 
@@ -739,10 +744,7 @@ class Campaign:
             "files": bundle_manifest(build / "out")}
         runtime_hash = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
         chain = self.processing_chain_config(campaign, measured)
-        if chain["required_processing_chain"]:
-            save(build / "processing-chain-resolution.json", {
-                "format": "fbv3-jvm-processing-chain-resolution-v1", "runtime_sha256": runtime_hash,
-                "resolutions": chain["processing_chain_resolution"]})
+        initial_chain = self.record_processing_chain(build, campaign, chain, runtime_hash)
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         if recipe.get("semantic_properties"):
             from fbv3.jvm.properties import API_DIR
@@ -754,6 +756,7 @@ class Campaign:
             "source_analysis": self.analysis,
             "required_processing_chain": chain["required_processing_chain"],
             "processing_chain_resolution": chain["processing_chain_resolution"],
+            "processing_chain": initial_chain,
             "entry_setup": json.loads((build / "entry-setup.json").read_text())
                 if (build / "entry-setup.json").is_file() else {"status": "legacy or supplied runtime"},
             "exception_contracts": json.loads((build / "exception-contracts.json").read_text())
@@ -770,30 +773,36 @@ class Campaign:
             "memory_mb": self.task.directed.fuzzer_memory_mb, "cpus": self.task.directed.fuzzer_cpus}}
         if measured.get("detectors"):
             ctx["jvm"]["detectors"] = {**measured["detectors"], "runtime_sha256": runtime_hash}
-        path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
-            ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
-            "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
-            "method name. Reject substitutions of safe constructors, restricted factories, disabled features or artificial "
-            "parser limits unless explicitly requested or required by the public contract. The entry_setup receipt proves "
-            "only resolved source expressions; inspect unknown paths and confirm that the configured receiver processes "
-            "the fuzz input. Set entry_setup_preserved=true only when this comparison succeeds. Verify handling "
-            "of the complete processing composition in requested_entries: check every explicitly requested "
-            "component, including downstream handlers, and every required_processing_chain method. "
-            "The processing_chain_resolution receipt records only unambiguous compiled descriptor corrections; "
-            "never substitute a different overload or component for unresolved requirements. Use jvm_probe "
-            "with valid source-derived inputs until each required method is observed covered. Set "
-            "processing_chain_preserved=true only when that evidence and the source establish the actual input path. "
-            "Verify documented exception handling and whether failures would represent project defects. Independently inspect "
-            "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
-            "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
-            "verify the cited public output contract, the exact byte predicate, and that PropertyChecks receives "
-            "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
-            "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
-            "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
-            ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
-            ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
-                 "require_jvm_processing_chain_review": any(isinstance(c.get("jvm_processing_chain"), list)
-                    for c in self.analysis.get("candidates", []))}) / "jvm-review.json"
+        try:
+            path = self.session("reviewer", "Independently review /ws/jvm-review.json against /src/" + self.task.project +
+                ". Verify public entry, valid setup, unmodified project code, meaningful input flow, correct handling "
+                "of the source-selected entry configuration. Check the actual receiver and its initialization, not only the "
+                "method name. Reject substitutions of safe constructors, restricted factories, disabled features or artificial "
+                "parser limits unless explicitly requested or required by the public contract. The entry_setup receipt proves "
+                "only resolved source expressions; inspect unknown paths and confirm that the configured receiver processes "
+                "the fuzz input. Set entry_setup_preserved=true only when this comparison succeeds. Verify handling "
+                "of the complete processing composition in requested_entries: check every explicitly requested "
+                "component, including downstream handlers, and every required_processing_chain method. "
+                "Start with the processing_chain receipt's not_observed steps; covered steps already have measured evidence. "
+                "The processing_chain_resolution receipt records only unambiguous compiled descriptor corrections; "
+                "never substitute a different overload or component for unresolved requirements. Use jvm_probe "
+                "with valid source-derived inputs until each required method is observed covered. Set "
+                "processing_chain_preserved=true only when that evidence and the source establish the actual input path. "
+                "Verify documented exception handling and whether failures would represent project defects. Independently inspect "
+                "each recorded catch clause and its public rejection contract. A test expecting a historical runtime "
+                "exception is not sufficient authorization to hide it; reject that harness. For semantic_properties, "
+                "verify the cited public output contract, the exact byte predicate, and that PropertyChecks receives "
+                "the genuine public API result without a fabricated or transformed witness. Use jvm_probe "
+                "to independently execute test inputs against the actual compiled runtime and inspect its coverage. "
+                "Submit_jvm_review with file:line citations. Reject invalid harnesses.",
+                ("exec", "jvm_probe", "inspect_jvm_class", "submit_jvm_review"), "harness-review",
+                ctx={**ctx, "require_jvm_entry_setup_review": bool(self.analysis.get("candidates")),
+                     "require_jvm_processing_chain_review": any(isinstance(c.get("jvm_processing_chain"), list)
+                        for c in self.analysis.get("candidates", []))}) / "jvm-review.json"
+        finally:
+            # Even a rejected or interrupted reviewer can have produced useful
+            # intact measurements. Preserve their proof without approving it.
+            self.record_processing_chain(build, campaign, chain, runtime_hash)
         value = json.loads(path.read_text())
         save(build / "review.json", value)
         if (value.get("approved") is True and any(isinstance(c.get("jvm_processing_chain"), list)
