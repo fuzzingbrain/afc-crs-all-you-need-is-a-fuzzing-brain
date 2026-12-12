@@ -11,6 +11,23 @@ from fbv3.fuzz.seed_coverage import summarize
 from fbv3.tools import condition_guidance as api, context_guidance
 
 
+def test_jvm_condition_coordinates_remove_only_the_indexed_workspace_prefix():
+    server = SimpleNamespace(CTX={"language": "jvm", "project": "okio", "jvm": {"project": "okio"}})
+    function = {"file": "okio/okio/src/ByteString.kt", "line": 310, "end_line": 318}
+    assert api.within(server, {"file": "okio/src/ByteString.kt", "line": 315}, function)
+    assert api.within(server, {"file": "okio/src/ByteString.kt", "line": 315},
+                      {**function, "file": "/src/okio/okio/src/ByteString.kt"})
+    assert not api.within(server, {"file": "src/ByteString.kt", "line": 315}, function)
+    assert not api.within(server, {"file": "okio/src/ByteString.kt", "line": 319}, function)
+
+
+def test_native_condition_coordinates_do_not_alias_different_project_paths():
+    server = SimpleNamespace(CTX={"language": "c", "project": "parser"})
+    function = {"file": "/src/parser/parser.c", "line": 1, "end_line": 8}
+    assert api.within(server, {"file": "parser/parser.c", "line": 4}, function)
+    assert not api.within(server, {"file": "parser.c", "line": 4}, function)
+
+
 def measurement(taken):
     value = {"type": "llvm.coverage.json.export", "data": [{"files": [{"filename": "/src/a.c", "segments": [
         [1, 1, 1, True, True, False], [8, 1, 0, False, False, False]]}], "functions": [{

@@ -34,14 +34,23 @@ def indexed(server, name, filename=""):
     return {key: row[key] for key in ("name", "file", "line", "end_line")}
 
 
-def _file(server, filename):
+def _jvm(server):
+    return server.CTX.get("language") in ("java", "jvm") and bool(server.CTX.get("jvm"))
+
+
+def _file(server, filename, *, indexed=False):
     name = filename.removeprefix("/src/")
-    project = server.CTX.get("project") or (server.CTX.get("jvm") or {}).get("project", "")
-    return name.removeprefix(project + "/") if project else name
+    # JVM context locations are already relative to the project snapshot;
+    # compiled function and callsite identities include the workspace project.
+    # Removing a prefix from both aliases e.g. okio/src and src incorrectly.
+    if _jvm(server) and indexed:
+        project = server.CTX["jvm"].get("project", "")
+        return name.removeprefix(project + "/") if project else name
+    return name
 
 
 def within(server, location, function):
-    return (_file(server, location["file"]) == _file(server, function["file"])
+    return (_file(server, location["file"]) == _file(server, function["file"], indexed=True)
             and function["line"] <= location["line"] <= function["end_line"])
 
 
@@ -72,14 +81,18 @@ def _location(server, api, target):
 
 
 def _callsite(server, function, callee, requested):
-    location = native.location(server, requested)
+    if _jvm(server):
+        from fbv3.jvm import guidance as location_api
+    else:
+        location_api = native
+    location = _location(server, location_api, requested)
     if not within(server, location, function):
         raise ValueError("callee callsite is outside the parent function")
     result = graph(server, function["name"], function["file"], 1)
     for edge in result.get("edges", []):
         caller_name = edge["caller"][0] if isinstance(edge["caller"], list) else edge["caller"]
         callee_name = edge["callee"][0] if isinstance(edge["callee"], list) else edge["callee"]
-        observed = native.location(server, edge["callsite"])
+        observed = _location(server, location_api, edge["callsite"])
         if (caller_name == function["name"] and callee_name == callee["name"]
                 and observed["line"] == location["line"] and _file(server, observed["file"]) == _file(server, location["file"])):
             return edge["callsite"]
