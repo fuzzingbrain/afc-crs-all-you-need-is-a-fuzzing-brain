@@ -32,6 +32,7 @@ def features(coverage):
             # JaCoCo XML exposes counts, not true/false branch identities.
             for count in range(1, line["branches_covered"] + 1):
                 result.add(("branch-count", file, line["line"], count))
+    result.update(("bytecode-edge", edge) for edge in coverage.get("bytecode_branches", {}).get("covered_ids", []))
     return {json.dumps(value, separators=(",", ":")) for value in result}
 
 
@@ -139,9 +140,12 @@ class Ledger:
                     or digest(saved.parent / "input") != identifier
                     or digest(saved.parent / "execution.log") != witness["log_sha256"]
                     or digest(saved.parent / "coverage.xml") != witness["coverage"]["xml_sha256"]
+                    or witness.get("branch_analysis_error") != value.get("branch_analysis_error")
                     or witness["coverage"] != value["coverage"]
                     or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml")):
                 raise ValueError("retained JVM guidance witness changed")
+            if "bytecode_branches" in value["coverage"]:
+                self.branch_inventory(value["coverage"])
         elif value.get("id") != identifier or key({k: v for k, v in value.items() if k != "id"}) != identifier:
             raise ValueError("saved JVM guidance record changed")
         return value
@@ -154,7 +158,30 @@ class Ledger:
             "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
         if selected := selection(xml.parent / "coverage-classfiles.tsv"):
             value["classfile_selection"] = selected
+        from fbv3.jvm.branch_details import retained
+        if branches := retained(xml.parent, measured["methods"]):
+            value["bytecode_branches"] = branches[0]
         return value
+
+    def branch_inventory(self, coverage):
+        from fbv3.jvm.branch_details import inventory_bytes
+        identity = coverage.get("bytecode_branches", {}).get("inventory_sha256", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", identity):
+            raise ValueError("input has no verified JVM bytecode edge inventory")
+        records = json.loads((self.root / "branches" / (identity + ".json")).read_text())
+        if hashlib.sha256(inventory_bytes(records)).hexdigest() != identity:
+            raise ValueError("saved JVM branch inventory changed")
+        return records
+
+    def branch_observation(self, seed_sha256, selected, goal):
+        if (not isinstance(goal, dict) or set(goal) != {"kind", "edge_id"} or goal.get("kind") != "jvm_bytecode"
+                or not re.fullmatch(r"[0-9a-f]{64}", str(goal.get("edge_id", "")))):
+            raise ValueError("JVM branch_goal must copy a measured jvm_bytecode edge_id")
+        coverage = self.get("seeds", seed_sha256)["coverage"]
+        row = next((row for row in self.branch_inventory(coverage) if row["id"] == goal["edge_id"]), None)
+        if row is None or row["file"] != selected["file"] or row["line"] != selected["line"]:
+            raise ValueError("JVM branch_goal does not identify an edge at the target source location")
+        return {"goal": goal, "record": row, "taken": row["id"] in coverage["bytecode_branches"]["covered_ids"]}
 
     def rebuild_features(self):
         """Reconstruct the acceleration index only from independently checked XML."""
@@ -173,17 +200,24 @@ class Ledger:
             if mutator["context_id"] not in contexts:
                 raise ValueError("saved JVM mutator has no verified context")
             validate_code(mutator["code"])
+        by_mutator = {row["id"]: row for row in mutators}
+        for trial in self.records("trials"):
+            if trial.get("status") != "measured":
+                continue
+            mutator = by_mutator.get(trial.get("mutator_id"))
+            if mutator is None or trial.get("parent_sha256") not in seeds or trial.get("output_sha256") not in seeds:
+                raise ValueError("saved JVM mutation lacks its measured inputs")
+            context = contexts[mutator["context_id"]]
+            if "branch_goal" in context and trial.get("target_branch") != mutation_observation(
+                    self, context, trial["parent_sha256"], trial["output_sha256"]):
+                raise ValueError("saved JVM mutation branch observation changed")
         with sqlite3.connect(self.path) as db:
             from fbv3.directed.conditions import verify as verify_conditions, initialize as initialize_conditions
             for task, observation in verify_conditions(db, self.identity, contexts, seeds,
                     {row["id"]: row["context_id"] for row in mutators}):
                 root = contexts[task["root_context_id"]]
-                before = hit(self.get("seeds", root["seed_sha256"])["coverage"], root["location"])
-                after = hit(self.get("seeds", observation["seed_sha256"])["coverage"], root["location"])
-                if (observation.get("kind") != "jacoco_line" or observation.get("parent_seed_sha256") != root["seed_sha256"]
-                        or observation.get("location") != root["location"] or observation.get("before") is not before
-                        or observation.get("after") is not after or observation.get("transition") is not (after and not before)
-                        or observation.get("condition_status") != "unproven"):
+                expected = {"parent_seed_sha256": root["seed_sha256"], **condition_observation(self, root, observation["seed_sha256"])}
+                if any(observation.get(k) is not v if type(v) is bool else observation.get(k) != v for k, v in expected.items()):
                     raise ValueError("saved JVM condition observation changed")
             initialize_conditions(db)
             db.execute("DELETE FROM features")
@@ -208,6 +242,17 @@ class Ledger:
         coverage = saved.get("coverage")
         if not coverage or coverage != self.measured_coverage(path.parent / "coverage.xml"):
             raise ValueError("JVM probe has no intact JaCoCo coverage")
+        if "bytecode_branches" in coverage:
+            from fbv3.jvm.branch_details import inventory_bytes, retained as retained_branches
+            measured_methods = coverage_xml(path.parent / "coverage.xml", Path(self.ctx["jvm"]["source"]), sources=self.sources)["methods"]
+            _, records = retained_branches(path.parent, measured_methods)
+            inventory_path = self.root / "branches" / (coverage["bytecode_branches"]["inventory_sha256"] + ".json")
+            from fbv3.files import atomic_create_text
+            inventory_path.parent.mkdir(exist_ok=True)
+            try:
+                atomic_create_text(inventory_path, inventory_bytes(records).decode())
+            except FileExistsError:
+                self.branch_inventory(coverage)
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone():
@@ -224,6 +269,9 @@ class Ledger:
                     shutil.copyfile(path.parent / name, staging / name)
                 if (path.parent / "coverage-classfiles.tsv").is_file():
                     shutil.copyfile(path.parent / "coverage-classfiles.tsv", staging / "coverage-classfiles.tsv")
+                if "bytecode_branches" in coverage:
+                    for name in ("coverage.exec", "branches.tsv.gz", "branch-tool.java", "branch-analysis.json"):
+                        shutil.copyfile(path.parent / name, staging / name)
                 if retained.exists():
                     # No seed row exists, so an earlier interrupted publication
                     # was never accepted. Preserve it before publishing atomically.
@@ -246,6 +294,8 @@ class Ledger:
             evidence_path = "/ws/" + (retained / "witness.json").relative_to(self.workspace).as_posix()
             body = {"sha256": sha, "size": destination.stat().st_size, "witness": evidence_path,
                     "coverage": coverage, "fault": saved.get("fault"), "exit_code": saved["exit_code"]}
+            if "branch_analysis_error" in saved:
+                body["branch_analysis_error"] = saved["branch_analysis_error"]
             db.execute("INSERT INTO seeds VALUES (?,?)", (sha, json.dumps(body)))
             before = db.total_changes
             db.executemany("INSERT OR IGNORE INTO features VALUES (?)", [(f,) for f in sorted(features(coverage))])
@@ -285,6 +335,24 @@ def hit(coverage, selected):
                for x in coverage.get("lines", {}).get(selected["file"], []))
 
 
+def condition_observation(ledger, root, child):
+    if "branch_goal" in root:
+        before = ledger.branch_observation(root["seed_sha256"], root["location"], root["branch_goal"])["taken"]
+        after = ledger.branch_observation(child, root["location"], root["branch_goal"])["taken"]
+        return {"kind": "jvm_bytecode", "goal": root["branch_goal"], "before": before, "after": after,
+                "transition": after and not before, "condition_status": "unproven"}
+    before = hit(ledger.get("seeds", root["seed_sha256"])["coverage"], root["location"])
+    after = hit(ledger.get("seeds", child)["coverage"], root["location"])
+    return {"kind": "jacoco_line", "location": root["location"], "before": before, "after": after,
+            "transition": after and not before, "condition_status": "unproven"}
+
+
+def mutation_observation(ledger, context, parent, child):
+    observation = condition_observation(ledger, {**context, "seed_sha256": parent}, child)
+    return {"goal": observation["goal"], "parent_taken": observation["before"], "child_taken": observation["after"],
+            "transition": observation["transition"], "condition_status": "unproven"}
+
+
 def read_seed_cov(server, target="", input_path="", max_seeds=5, include_features=False, call_path=None):
     ledger = Ledger(server.CTX).require()
     if input_path:
@@ -304,13 +372,23 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
         if not include_features:
             evidence["lines"] = ({selected["file"]: [line for line in coverage["lines"].get(selected["file"], [])
                 if abs(line["line"] - selected["line"]) <= 5]} if selected else {})
+        branches = None
+        if selected and "bytecode_branches" in coverage:
+            all_records = [row for row in ledger.branch_inventory(coverage)
+                           if row["file"] == selected["file"] and row["line"] == selected["line"]]
+            covered = set(coverage["bytecode_branches"]["covered_ids"])
+            branches = {"kind": "jvm_bytecode", "records": [{**row, "covered": row["id"] in covered} for row in all_records[:128]],
+                        "total": len(all_records), "truncated": len(all_records) > 128}
         out.append({"sha256": item["sha256"], "size": item["size"], "input_path": server._to_container(ledger.input(item["sha256"])),
             "witness": item["witness"], "evidence": evidence,
+            **({"branch_analysis_error": item["branch_analysis_error"]} if "branch_analysis_error" in item else {}),
+            **({"target_branches": branches} if branches is not None else {}),
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
     return {"ok": True, "identity": ledger.identity, "seeds": out,
             "note": "Default evidence includes bounded method names and source lines within five lines of the target. "
                     "Use include_features=true or read the retained coverage_json for complete measured evidence. "
-                    "JaCoCo does not identify true/false branch sides or prove call order."}
+                    "Validated engines also expose exact outgoing bytecode edge IDs in target_branches. "
+                    "Source-level true/false polarity and call order remain unproven."}
 
 
 def submit_context(server, target, condition, description, seed_sha256, call_path, citations, kind,
@@ -320,17 +398,19 @@ def submit_context(server, target, condition, description, seed_sha256, call_pat
     seed = ledger.get("seeds", seed_sha256)
     if not condition.strip() or not description.strip() or len(condition) > 4096 or len(description) > 4096:
         raise ValueError("give a bounded concrete JVM condition and description")
-    if branch_goal is not None:
-        raise ValueError("JaCoCo does not expose the requested LLVM true/false branch identity; use a source-cited condition")
     if parent_context_id:
         ledger.get("contexts", parent_context_id)
     body = {"location": location(server.CTX, target), "condition": condition, "description": description,
         "seed_sha256": seed_sha256, "call_path": [location(server.CTX, item) for item in call_path],
         "citations": source_citations(server, citations), "kind": kind, "condition_status": "unproven",
         "parent_context_id": parent_context_id, "origin": origin(server)}
+    observed = None
+    if branch_goal is not None:
+        observed = ledger.branch_observation(seed_sha256, body["location"], branch_goal)
+        body["branch_goal"] = observed["goal"]
     identifier = ledger.put("contexts", body)
     return {"ok": True, "context_id": identifier, "target_line_reached": hit(seed["coverage"], body["location"]),
-            "condition_status": "unproven"}
+            "condition_status": "unproven", **({"target_branch": observed} if observed is not None else {})}
 
 
 def run_mutation(ctx, ledger, mutator, parent, command, timeout):
@@ -365,6 +445,9 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
         measured, added = ledger.measured(witness)
         trial.update(output_sha256=measured["sha256"], witness=measured["witness"], new_features=added,
                      fault=measured["fault"], status="measured")
+        context = ledger.get("contexts", mutator["context_id"])
+        if "branch_goal" in context:
+            trial["target_branch"] = mutation_observation(ledger, context, parent, measured["sha256"])
     except (ValueError, RuntimeError, OSError, IndexError) as exc:
         trial.update(status="failed", error=str(exc))
     finally:

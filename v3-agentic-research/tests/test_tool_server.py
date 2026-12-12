@@ -105,8 +105,11 @@ def test_context_tool_schemas_explain_checked_locations_and_measured_inputs():
     branch = {'function':'parser.c:parse','start':[42,4],'end':[42,19],'side':'false',
               'file_id':1,'expanded_file_id':0}
     validate({**context,'branch_goal':branch},values['submit_context'])
+    jvm_branch = {'kind':'jvm_bytecode','edge_id':'c'*64}
+    validate({**context,'branch_goal':jvm_branch},values['submit_context'])
     for invalid in ({**branch,'start':[42]}, {**branch,'side':'either'}, {**branch,'file_id':-1},
-                    {**branch,'true_count':0}):
+                    {**branch,'true_count':0}, {**jvm_branch,'edge_id':'short'},
+                    {**jvm_branch,'kind':'llvm_branch'}, {**jvm_branch,'side':'true'}):
         with pytest.raises(ValidationError):
             validate({**context,'branch_goal':invalid},values['submit_context'])
 

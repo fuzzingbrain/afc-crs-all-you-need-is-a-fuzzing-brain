@@ -1,5 +1,9 @@
 import base64
 import hashlib
+import gzip
+import json
+import subprocess
+import time
 
 import pytest
 
@@ -27,3 +31,62 @@ def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_ed
         path.write_text(changed)
         with pytest.raises(ValueError):
             parse(path, execution, methods)
+
+
+def test_compact_branch_inventory_is_shared_across_measurements_and_retained_receipts_are_checked(tmp_path):
+    from fbv3.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
+    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    owner, method = encode("p/Parser"), encode("read(I)I")
+    receipt = ("V\t1\t8\t8\nC\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/p/Parser.class") + "\n"
+        + "B\t" + owner + "\t" + method + "\t3\t7\t153\t0\t4\t1\tfallthrough\t\nZ\t1\t1\t100\n")
+    raw, execution = tmp_path / "branches.tsv.gz", tmp_path / "coverage.exec"
+    raw.write_bytes(gzip.compress(receipt.encode(), mtime=0))
+    execution.write_bytes(b"execution")
+    methods = [{"name": "p.Parser.read(I)I", "file": "Parser.java"}]
+    measured = parse(raw, execution, methods)
+    tool = {"source_sha256": hashlib.sha256(SOURCE.encode()).hexdigest(), "engine_files": VALIDATED_FILES,
+            "classes_sha256": "b" * 64}
+    (tmp_path / "branch-tool.java").write_text(SOURCE)
+    metadata = tmp_path / "branch-analysis.json"
+    metadata.write_text(json.dumps(tool))
+    saved, records = retained(tmp_path, methods)
+    assert saved == compact(measured, tool) and records == inventory(measured)
+    assert saved["inventory_sha256"] == hashlib.sha256(inventory_bytes(records)).hexdigest()
+    measured["records"][0]["covered"] = False
+    changed = compact(measured, tool)
+    assert changed["inventory_sha256"] == saved["inventory_sha256"] and changed["covered_ids"] == []
+    metadata.write_text(json.dumps({**tool, "engine_files": {}}))
+    with pytest.raises(ValueError, match="tool changed"):
+        retained(tmp_path, methods)
+    metadata.write_text(json.dumps(tool))
+    (tmp_path / "branch-tool.java").write_text("altered helper")
+    with pytest.raises(ValueError, match="tool changed"):
+        retained(tmp_path, methods)
+
+
+def test_branch_tool_cache_verifies_runtime_and_compiled_files(tmp_path):
+    from fbv3.jvm.branch_tool import VALIDATED_FILES, ensure
+    calls = []
+    def run(argv, mounts=()):
+        calls.append(argv)
+        if argv[0] == "sha256sum":
+            output = "".join(sha + "  " + path + "\n" for path, sha in VALIDATED_FILES.items()).encode()
+        else:
+            root = mounts[0][0] / "classes"
+            root.mkdir()
+            (root / "helper.class").write_bytes(b"compiled tool")
+            output = b""
+        return subprocess.CompletedProcess(argv, 0, output, b"")
+    cfg = {"image": "sha256:" + "a" * 64, "source": str(tmp_path / "source")}
+    path, manifest = ensure(cfg, run, time.monotonic() + 60)
+    assert manifest["status"] == "available" and len(calls) == 2
+    assert ensure(cfg, run, time.monotonic() + 60) == (path, manifest) and len(calls) == 2
+    (path / "classes/helper.class").write_bytes(b"changed")
+    assert ensure(cfg, run, time.monotonic() + 60)[1] == manifest and len(calls) == 4
+    assert (path / "classes/helper.class").read_bytes() == b"compiled tool"
+    assert len(list(path.parent.glob(path.name + ".replaced-*"))) == 1
+    old = {**cfg, "image": "sha256:" + "b" * 64}
+    legacy = lambda argv: subprocess.CompletedProcess(argv, 0, b"", b"")
+    assert ensure(old, legacy, time.monotonic() + 60)[1]["status"] == "unavailable"
+    assert ensure({**cfg, "image": "mutable-tag"}, run, time.monotonic() + 60)[0] is None

@@ -62,6 +62,12 @@ class ContextBranchGoal(BaseModel):
     expanded_file_id: int = Field(default=0, ge=0)
 
 
+class JvmBranchGoal(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["jvm_bytecode"]
+    edge_id: str = Field(pattern=r"^[0-9a-f]{64}$", description="Exact id copied from measured JVM target_branches.records.")
+
+
 class ConditionPath(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     kind: Literal["leaf", "callee", "skip", "blocked"]
@@ -666,15 +672,19 @@ def read_seed_cov(target: ContextLocation = "", input_path: str = "", max_seeds:
 def submit_context(target: ContextLocation, condition: str, description: str, seed_sha256: ContextSeedHash,
                    call_path: list[ContextLocation], citations: ContextCitations,
                    kind: Literal["sink", "path", "key_condition"] = "key_condition",
-                   parent_context_id: str = "", branch_goal: ContextBranchGoal | None = None) -> dict:
-    """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line. Optional branch_goal copies a measured branch identity and adds its desired true/false side. Citations may also include checked /ws/harness/file:line. Conditions remain unproven."""
+                   parent_context_id: str = "", branch_goal: ContextBranchGoal | JvmBranchGoal | None = None) -> dict:
+    """Record a source-cited blocker using read_seed_cov's measured sha256. Target and path steps use source file:line. Optional branch_goal copies a measured LLVM identity plus true/false side, or {kind: jvm_bytecode, edge_id: exact JVM edge id}. Citations may also include checked /ws/harness/file:line. Source conditions remain unproven."""
     if CTX.get("language") in ("java", "jvm") and CTX.get("jvm"):
         from fbv3.jvm import guidance as context_guidance
     else:
         from fbv3.tools import context_guidance
+    if branch_goal is not None:
+        if isinstance(branch_goal, BaseModel):
+            branch_goal = branch_goal.model_dump()
+        branch_goal = (JvmBranchGoal if branch_goal.get("kind") == "jvm_bytecode" else ContextBranchGoal).model_validate(branch_goal).model_dump()
     return context_guidance.submit_context(sys.modules[__name__], target, condition, description,
                                            seed_sha256, call_path, citations, kind, parent_context_id,
-                                           ContextBranchGoal.model_validate(branch_goal).model_dump() if branch_goal is not None else None)
+                                           branch_goal)
 
 
 @recorded

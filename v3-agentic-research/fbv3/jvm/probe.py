@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import gzip
+import json
 import time
 import shutil
 import uuid
@@ -25,6 +27,9 @@ def response(value: dict, method: str = "") -> dict:
         "coverage_json": value["witness"].rsplit("/", 1)[0] + "/coverage.json"}
     if "classfile_selection" in coverage:
         summary["classfile_selection"] = coverage["classfile_selection"]
+    if "bytecode_branches" in coverage:
+        summary["bytecode_branches"] = {k: v for k, v in coverage["bytecode_branches"].items()
+                                        if k not in ("covered_ids", "tool")}
     if method:
         summary["requested_method"] = {"name": method, "observed_covered": bool(matching),
             "matching_covered_methods": matching[:20], "matching_method_count": len(matching)}
@@ -46,12 +51,14 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
     args = ["/out/fbv3-jvm",
         "--coverage_dump=/probe/coverage.exec", "--reproducer_path=/probe", "--keep_going=1",
         "-artifact_prefix=/probe/", "-runs=1", "/input"]
-    def run(argv):
+    def run(argv, mounts=()):
         return docker.run_container(["docker", "run", "--rm", *docker.label_args(ctx.get("run_id", ""), "jvm-probe"),
             "--user", docker.uid_gid(), "-e", "HOME=/tmp", "--network", "none", "--entrypoint", argv[0],
             *docker.resource_args(cfg["memory_mb"], cfg["cpus"]),
             *docker.bind_mount(build, "/out", "ro"), *docker.bind_mount(root, "/probe"),
-            *docker.bind_mount(root / "input", "/input", "ro"), cfg["image"], *argv[1:]], timeout=max(1, deadline - time.monotonic()))
+            *docker.bind_mount(root / "input", "/input", "ro"),
+            *(arg for host, guest, mode in mounts for arg in docker.bind_mount(host, guest, mode)),
+            cfg["image"], *argv[1:]], timeout=max(1, deadline - time.monotonic()))
     result = run(args)
     output = result.stdout + result.stderr
     (root / "execution.log").write_bytes(output)
@@ -74,12 +81,38 @@ def execute(ctx: dict, input_path: Path, timeout: int) -> dict:
             selected = selection(root / "coverage-classfiles.tsv")
             if selected:
                 measured["classfile_selection"] = selected
+            if cfg.get("context_guidance"):
+                from fbv3.jvm import branch_details, branch_tool
+                tools_path, manifest = branch_tool.ensure(cfg, run, deadline)
+                if tools_path is None:
+                    value["branch_analysis_error"] = manifest
+                else:
+                    branches = run(branch_details.command(recipe, "/branch-tools", "/probe/coverage.exec", "/probe/branches.tsv"),
+                                   [(tools_path, "/branch-tools", "ro")])
+                    (root / "branches.log").write_bytes(branches.stdout + branches.stderr)
+                    if branches.returncode:
+                        value["branch_analysis_error"] = {"status": "unavailable", "exit_code": branches.returncode,
+                            "reason": (branches.stdout + branches.stderr).decode(errors="replace")[-2000:]}
+                    else:
+                        decoded = branch_details.parse(root / "branches.tsv", root / "coverage.exec", measured["methods"])
+                        tool = {k: manifest[k] for k in ("source_sha256", "engine_files")}
+                        tool["classes_sha256"] = hashlib.sha256(json.dumps(manifest["classes"], sort_keys=True).encode()).hexdigest()
+                        shutil.copyfile(tools_path / "Fbv3BranchDetails.java", root / "branch-tool.java")
+                        save(root / "branch-analysis.json", tool)
+                        with (root / "branches.tsv").open("rb") as source, (root / "branches.tsv.gz").open("wb") as out:
+                            with gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as compressed:
+                                shutil.copyfileobj(source, compressed)
+                        (root / "branches.tsv").unlink()
+                        save(root / "branches.json", decoded)
+                        measured["bytecode_branches"] = branch_details.compact(decoded, tool)
             save(root / "coverage.json", measured)
             value["coverage"] = {"counters": measured["counters"],
                 "covered_methods": [m["name"] for m in measured["methods"] if m["covered"]],
                 "lines": measured["lines"], "xml_sha256": measured["xml_sha256"]}
             if selected:
                 value["coverage"]["classfile_selection"] = selected
+            if "bytecode_branches" in measured:
+                value["coverage"]["bytecode_branches"] = measured["bytecode_branches"]
         else:
             value["coverage_error"] = {"exit_code": cov.returncode,
                 "detail": reason or "JaCoCo did not produce coverage.xml"}

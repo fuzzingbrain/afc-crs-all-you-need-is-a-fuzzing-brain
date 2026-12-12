@@ -295,12 +295,8 @@ def reconcile(ledger, *, jvm=False, limit=128):
             if not child or (task_id, child) in observed or result.get("error") or jvm and result.get("status") != "measured":
                 continue
             if jvm:
-                from fbv3.jvm.guidance import hit
-                parent = ledger.get("seeds", root["seed_sha256"])
-                measured = ledger.get("seeds", child)
-                before, after = hit(parent["coverage"], root["location"]), hit(measured["coverage"], root["location"])
-                observation = {"kind": "jacoco_line", "location": root["location"], "before": before, "after": after,
-                               "transition": after and not before, "condition_status": "unproven"}
+                from fbv3.jvm.guidance import condition_observation
+                observation = condition_observation(ledger, root, child)
             else:
                 if ledger.seed(child) is None:
                     continue

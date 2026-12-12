@@ -27,10 +27,14 @@ hypothesis verification, PoC attempts, crash replay, production reproduction,
 security review, upstream checks, reports, and continuation. Runtime context
 guidance adds source-cited conditions and bounded Python mutations whose outputs
 are independently executed. A bounded worker keeps measuring new corpus inputs
-and applying accepted mutations throughout the hunt. JaCoCo supplies real method, line, and branch counts;
-it does not identify a branch's true/false side or prove call order.
+and applying accepted mutations throughout the hunt. JaCoCo supplies method, line,
+and branch counts. The validated toolchain also exposes exact outgoing bytecode
+edges: query `read_seed_cov(target="project/file.java:42")`, then copy an untaken
+ID into `branch_goal={"kind":"jvm_bytecode","edge_id":"..."}`. The recursive
+condition queue records the measured parent-to-child transition. Source-level
+true/false polarity and call order remain unproven.
 Model-facing coverage replies are bounded; complete per-input measurements remain
-in the cited `coverage.json` and witness files.
+in the cited `coverage.json` and witness files, with compressed raw branch receipts.
 
 The default image is `fbv3-jazzer:0.30.0-fbv3-coverage2`, with JDK 21 and
 JaCoCo 0.8.16. It builds a pinned Jazzer 0.30.0 source patch that fixes cumulative

@@ -387,6 +387,40 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
         # that lost caller line must not become a claimed condition success.
         assert observed["before"] and not observed["after"] and not observed["transition"]
         assert ledger.summary()["trials"] == 1
+        # Copy an actual untaken bytecode edge from the unchanged upstream
+        # parser, then require the recursive queue to measure its transition.
+        parent_coverage = ledger.get("seeds", seed)["coverage"]
+        child_coverage = ledger.get("seeds", mutation["trial"]["output_sha256"])["coverage"]
+        changed = set(child_coverage["bytecode_branches"]["covered_ids"]) - set(parent_coverage["bytecode_branches"]["covered_ids"])
+        edge = next(row for row in ledger.branch_inventory(parent_coverage)
+                    if row["id"] in changed and 250 <= row["line"] <= 266 and row["function"].endswith(".sanitize()V"))
+        exact_location = source_file + ":" + str(edge["line"])
+        exact_goal = {"kind": "jvm_bytecode", "edge_id": edge["id"]}
+        exposed = server.read_seed_cov(target=exact_location, input_path="/ws/coverage/ordinary.json")["seeds"][0]
+        assert any(row["id"] == edge["id"] and not row["covered"] for row in exposed["target_branches"]["records"])
+        exact_context = server.submit_context(target=exact_location,
+            condition="The nested array traverses the measured outgoing parser edge", description="Measured nesting path control",
+            seed_sha256=seed, call_path=[], citations=[source_file + ":250-266"], branch_goal=exact_goal)["context_id"]
+        original_mutator = ledger.get("mutators", mutation["mutator_id"])
+        direct_mutation = server.submit_mutator(exact_context, original_mutator["code"], original_mutator["dataflow_trace"])
+        assert direct_mutation["ok"] and direct_mutation["trial"]["target_branch"] == {
+            "goal": exact_goal, "parent_taken": False, "child_taken": True,
+            "transition": True, "condition_status": "unproven"}
+        exact_root = server.queue_condition(exact_context, edge["function"], source_file)["condition_task_id"]
+        assert assigned()["id"] == exact_root
+        server.submit_condition_analysis(exact_root, [{"kind": "leaf", "description": "nested opening brackets reach the parser edge",
+            "condition": "65 opening brackets drive the nesting path", "target": exact_location,
+            "citations": [source_file + ":250-266"]}])
+        exact_leaf = assigned()
+        exact_mutation = server.submit_mutator(exact_leaf["context_id"], original_mutator["code"], original_mutator["dataflow_trace"])
+        assert exact_mutation["ok"]
+        server.submit_condition_mutator(exact_leaf["id"], exact_mutation["mutator_id"])
+        assert reconcile(ledger, jvm=True) == 1
+        with queue.connect() as db:
+            edge_observed = json.loads(db.execute("SELECT body FROM condition_observations WHERE task=?", (exact_leaf["id"],)).fetchone()[0])
+        assert edge_observed["kind"] == "jvm_bytecode" and edge_observed["goal"] == exact_goal
+        assert edge_observed["before"] is False and edge_observed["after"] is True and edge_observed["transition"] is True
+        assert edge_observed["condition_status"] == "unproven"
         # The runtime worker keeps measuring real corpus additions and applies
         # the accepted script to new measured parents in later scheduling ticks.
         from fbv3.config import DirectedConfig
@@ -413,6 +447,7 @@ def test_real_jvm_crash_fixed_version_resume_and_archive(sources, tmp_path, monk
     restored_queue = ConditionQueue(restored.path, identity)
     assert restored_queue.get(root_task)["state"] == "complete"
     assert restored_queue.get(leaf_task["id"])["resolution"]["mutator_id"] == mutation["mutator_id"]
+    assert restored.branch_observation(seed, edge, exact_goal)["taken"] is False
     portable = tmp_path / "portable-guidance"
     shutil.copytree(ledger.root, portable / "results/context/jvm")
     with sqlite3.connect(portable / "results/context/jvm/evidence.sqlite3") as db:

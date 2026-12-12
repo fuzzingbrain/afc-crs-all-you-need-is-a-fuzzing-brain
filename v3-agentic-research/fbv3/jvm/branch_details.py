@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import json
 import re
@@ -135,6 +136,9 @@ public final class Fbv3BranchDetails {
  }
 }'''
 
+# Keep earlier independently checked decoder sources accepted across upgrades.
+VALIDATED_SOURCES = frozenset({"1d2da84a041c830b834727c957ccbf33c602d0ef7c270d33bb867cf4135c302b"})
+
 
 def compile_command(output: Path, guest_output: str) -> list[str]:
     (output / "Fbv3BranchDetails.java").write_text(SOURCE, encoding="utf-8")
@@ -155,7 +159,7 @@ OPCODES.update({170: "TABLESWITCH", 171: "LOOKUPSWITCH", 198: "IFNULL", 199: "IF
 
 def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
     """Accept only complete raw receipts; map edges to already matched sources."""
-    with path.open("rb") as stream:
+    with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")) as stream:
         raw = stream.read(128 * 1024 * 1024 + 1)
     if len(raw) > 128 * 1024 * 1024:
         raise ValueError("JVM branch receipt is too large")
@@ -221,3 +225,34 @@ def parse(path: Path, execution: Path, methods: list[dict]) -> dict:
         "jar_version": int(lines[0].split("\t")[3]), "classes": len(classes), "raw_edges": edge_count,
         "covered_edges": sum(record["covered"] for record in records), "records": records,
         "note": "Outgoing bytecode edges from exact executed class bytes; raw edges may include compiler-generated flow filtered from source coverage. Source-level predicate polarity and call order remain unproven."}
+
+
+def inventory(measured: dict) -> list[dict]:
+    return sorted(({key: value for key, value in record.items() if key != "covered"}
+                   for record in measured["records"]), key=lambda row: row["id"])
+
+
+def inventory_bytes(records: list[dict]) -> bytes:
+    return (json.dumps(records, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def compact(measured: dict, tool: dict) -> dict:
+    return {**{key: value for key, value in measured.items() if key != "records"},
+        "inventory_sha256": hashlib.sha256(inventory_bytes(inventory(measured))).hexdigest(),
+        "covered_ids": sorted(row["id"] for row in measured["records"] if row["covered"]), "tool": tool}
+
+
+def retained(directory: Path, methods: list[dict]) -> tuple[dict, list[dict]] | None:
+    """Recheck the portable raw measurement before accepting its compact form."""
+    metadata = directory / "branch-analysis.json"
+    if not metadata.is_file():
+        return None
+    tool = json.loads(metadata.read_text())
+    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    if (tool.get("engine_files") != VALIDATED_FILES
+            or hashlib.sha256((directory / "branch-tool.java").read_bytes()).hexdigest() != tool.get("source_sha256")
+            or tool.get("source_sha256") not in VALIDATED_SOURCES
+            or not re.fullmatch(r"[0-9a-f]{64}", str(tool.get("classes_sha256", "")))):
+        raise ValueError("retained JVM branch analysis tool changed")
+    measured = parse(directory / "branches.tsv.gz", directory / "coverage.exec", methods)
+    return compact(measured, tool), inventory(measured)
