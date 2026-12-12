@@ -1,0 +1,127 @@
+{
+  "format": "fbv3-qwen-real-review-v1",
+  "evaluation": "Independent local-model review of a supplied real Commons Text CVE input; not blind vulnerability discovery or an isolated inference benchmark. A resource-bounded Jazzer source build was running concurrently.",
+  "run": "runs/jvm-controls/commons-text-ssrf-integration-v1/test_real_text_lookup_sends_ht0/1.9",
+  "operation_id": "a916984341b54a6dab33426b2e25aa39",
+  "finding_id": "jvm-24d97d4050bdd3a2",
+  "input_sha256": "0224ef3667ab09af758ae8d8835f7c1953813ee09de859bef98f3717ed482d0e",
+  "review_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "0d26e1c66c1650186b996d79e6eaa9879c0c3c0320ab56b6dd1d85b04d0843bc",
+    "code_revision": "571de40c0db77676eafe658c7ef988c341caea1c",
+    "code_dirty": false,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "original_evidence_code": {
+    "name": "FBv3",
+    "version": "0.1.0",
+    "code_sha256": "e9f168c9f63f903880cdcd3170e692fab3e42e6e47ee42bb903b36052fcae788",
+    "code_revision": "321d5c3f82ee7e07092dfc14f65d73561f6afbdd",
+    "code_dirty": true,
+    "python": "3.12.3",
+    "platform": "linux",
+    "machine": "x86_64",
+    "dependencies": {
+      "fastmcp": "4.2.8",
+      "PyYAML": "6.0.4"
+    }
+  },
+  "model_config": {
+    "model": "qwen4-35b-a3b-q4_k_m",
+    "context_window": 131072,
+    "max_output_tokens": 8192,
+    "reasoning_effort": "high",
+    "sessions": 1,
+    "budget_minutes": 20
+  },
+  "roles": [
+    {
+      "role": "crash_auditor",
+      "status": "completed",
+      "id": "0ea6099b172c407c9e5a1056294ba818"
+    },
+    {
+      "role": "triager",
+      "status": "completed",
+      "id": "85d5ec5846334e9583dd2a04870e47b5"
+    },
+    {
+      "role": "production_reviewer",
+      "status": "completed",
+      "id": "1acce1e45d4c486182bf4076d47438ec"
+    },
+    {
+      "role": "security_reviewer",
+      "status": "completed",
+      "id": "a2e581f93c464f198b226057cb85d4b5"
+    }
+  ],
+  "inference": [
+    {
+      "model": "qwen4-35b-a3b-q4_k_m",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "completed_requests": 34,
+      "request_seconds": 196.082,
+      "first_token_requests": 34,
+      "first_token_seconds": 13.58,
+      "measured_output_tokens": 25652,
+      "output_seconds": 196.082,
+      "server_generation_tokens": 25652,
+      "server_generation_seconds": 182.967,
+      "server_prompt_tokens": 60037,
+      "server_prompt_seconds": 11.921,
+      "end_to_end_tokens_per_second": 130.823,
+      "server_generation_tokens_per_second": 140.2,
+      "server_prompt_tokens_per_second": 5036.397,
+      "mean_first_token_seconds": 0.399
+    }
+  ],
+  "result": {
+    "status": "needs_review",
+    "reason": "Existing upstream reports could not be checked: GitHub search API rate limit; retry after 2026-12-12 05:32:38 UTC. GH_TOKEN or GITHUB_TOKEN can provide authenticated API limits.",
+    "production_matched": true,
+    "production_exit_code": 0,
+    "security_decision": "demonstrated",
+    "upstream_status": "known_issue",
+    "existing_issue_gate": {
+      "matched": [
+        {
+          "url": "https://github.com/advisories/GHSA-599f-7c49-w659",
+          "title": "Arbitrary code execution in Apache Commons Text",
+          "body_sha256": "80f7853c03067bd14caed2b070ca1ebc8adb662849b5b8b82e29226d5e3e2f7d",
+          "evidence": "Identical root cause and operation: the advisory states that for commons-text 1.5 through 1.9 the default StringLookup instances 'included interpolators that could result in arbitrary code execution or contact with remote servers', fixed in 1.10.0 (vulnerable_version_range '>= 1.5, < 1.10.0', first_patched_version '1.10.0'). This finding reproduces exactly the 'contact with remote servers' half of that defect via the default 'url' lookup: UrlStringLookup.java:79 URL.openStream() reached through StringSubstitutor.createInterpolator() on attacker-supplied template text, on commons-text 1.9 (pom.xml:26). Same affected operation (interpolator URL lookup performing an outbound request) and same fix scope."
+        }
+      ],
+      "unresolved": [],
+      "lookup_error": "GitHub search API rate limit; retry after 2026-12-12 05:32:38 UTC. GH_TOKEN or GITHUB_TOKEN can provide authenticated API limits."
+    },
+    "reportable_findings": 0
+  },
+  "archive": {
+    "path": "runs/jvm-controls/commons-text-ssrf-clean-571de40.tar.gz",
+    "sha256": "3d5f11e0acd3197a92ea5b059a3d37ddf5605be779d1f97960459521dd504884",
+    "bytes": 7057295,
+    "verification": {
+      "ok": true,
+      "run_id": "993aa48f09734fcb9869069447cf391d",
+      "files": 950
+    }
+  },
+  "exported_production_replay": {
+    "matched": true,
+    "exit_code": 0,
+    "incomplete_reason": "",
+    "output": "/home/ze/fbv3/v3-agentic-research/runs/jvm-controls/commons-text-ssrf-clean-exported-571de40"
+  },
+  "retained_previous_attempt": {
+    "path": "runs/jvm-controls/commons-text-ssrf-571de40.tar.gz",
+    "limitation": "The first attempted frozen checkout was empty; Python imported the editable workspace. Its evidence remains retained but it is not a clean-commit comparison."
+  }
+}
