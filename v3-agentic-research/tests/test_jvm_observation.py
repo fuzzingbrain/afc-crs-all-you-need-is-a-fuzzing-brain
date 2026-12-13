@@ -66,6 +66,19 @@ def test_observation_retains_compile_failure_and_rejects_target_class_shadowing(
     assert not result["ok"] and "nested classes" in result["error"] and len(calls) == 2
 
 
+@pytest.mark.parametrize("invalid", [[], {"error": None}])
+def test_invalid_witness_is_reported_before_publication(tmp_path, invalid):
+    campaign = tmp_path / "campaign"
+    source = campaign / "api-observations" / ("a" * 32)
+    source.mkdir(parents=True)
+    save(source / "witness.json", invalid)
+    destination = tmp_path / "results/api-observations"
+    assert observation.publish(campaign, destination, {"image": "local"}) == []
+    index = json.loads((destination.parent / "api-observations.json").read_text())
+    assert index["errors"][0]["id"] == source.name
+    assert not (destination / source.name).exists()
+
+
 @pytest.mark.docker
 def test_real_netty_public_api_observation_uses_pinned_dependencies(tmp_path):
     selected = os.environ.get("FBV3_TEST_JVM_OBSERVATION_RUN")

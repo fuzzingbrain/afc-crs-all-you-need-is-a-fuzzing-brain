@@ -29,6 +29,8 @@ def checked(directory, runtime_sha256, image):
     if directory.is_symlink() or (directory / "classes").is_symlink():
         raise ValueError("saved Java API observation contains a directory symlink")
     value = json.loads(_read(directory, directory / "witness.json", 1024 * 1024))
+    if not isinstance(value, dict) or not isinstance(value.get("error"), str):
+        raise ValueError("saved Java API observation has invalid witness fields")
     executed = type(value.get("exit_code")) is int
     names = {"input": 4 * 1024 * 1024, "source/Observation.java": MAX_SOURCE_BYTES,
              "run.sh": 1024 * 1024, "compile.log": MAX_LOG_BYTES}
@@ -40,7 +42,7 @@ def checked(directory, runtime_sha256, image):
             or type(value.get("compile_exit_code")) is not int
             or not executed and value.get("exit_code") is not None
             or value.get("execution_complete") is not (executed and value["exit_code"] != 124)
-            or set(value.get("files", {})) != set(names) or not isinstance(value.get("classes"), dict)
+            or not isinstance(value.get("files"), dict) or set(value["files"]) != set(names) or not isinstance(value.get("classes"), dict)
             or len(value["classes"]) > 128):
         raise ValueError("saved Java API observation identity changed")
     for name, limit in names.items():
