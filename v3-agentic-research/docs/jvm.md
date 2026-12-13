@@ -33,7 +33,10 @@ leave verifier/PoC work queued unless at least 40 seconds remain. The
 follow-up [status check on the same input and runtime](data/netty-observation-status-20261213.json)
 showed that the returned request carried a decoding failure even though the
 channel stayed active. The original observation therefore does not demonstrate
-successful decoding. Any downstream impact still needs independent evidence.
+successful decoding. A later [Netty continuation](data/netty-continuation-review-20261213.json)
+observed the decoding failure and no inbound message for a subsequent valid
+request on the same decoder. Its verifier rejected the inherited hypothesis.
+The run finished with zero reportable bugs and two condition-worker timeouts.
 `jvm_observe` may omit both input arguments for a self-contained Java program;
 FBv3 supplies and records an empty file. The
 [real rejected-observer replay](data/jvm-self-contained-observation-20261212.json)

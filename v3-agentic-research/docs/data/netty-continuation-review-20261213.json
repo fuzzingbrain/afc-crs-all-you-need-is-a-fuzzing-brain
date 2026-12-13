@@ -1,0 +1,29 @@
+{
+  "run_id": "ceb21518d6054b5f8d51aa86904e2bc7",
+  "parent_run_id": "3215f3d674294ddbb396f21de9507b08",
+  "status": "completed",
+  "elapsed_minutes": 13.84,
+  "reportable_bugs": 0,
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "reviewed_revision": "1977042",
+  "analysis_status": "budget_exhausted",
+  "analysis_stop_reason": "breaker session timeout: session exceeded 54s",
+  "observations": [
+    {
+      "id": "e65ce06e00274f1491abf693e20455db",
+      "witness_sha256": "7cda002268647b965ae596ea96fd9e4fb997d61224b0ee12fc814e30f44fe798",
+      "stdout": "prop=<unset>\ninbound1=io.netty.handler.codec.http.DefaultHttpRequest DefaultHttpRequest(decodeResult: failure(io.netty.handler.codec.http.ContentLengthNotAllowedException: Content-Length are not allowed in HTTP/1.1 messages that contains a Transfer-Encoding header.), version: HTTP/1.1)\nPOST / HTTP/1.1\nHost: x\nContent-Length: 5\nTransfer-Encoding: chunked\nactive-after-response=true\nfinish=true\n"
+    },
+    {
+      "id": "15800347a03840f5b6113a86efb6a247",
+      "witness_sha256": "318fae77d7516aa3e0f9925f65cf598ecf7dd0fd96c6f88dd572d041ae292357",
+      "stdout": "decodeResult-failed=true cause=io.netty.handler.codec.http.ContentLengthNotAllowedException: Content-Length are not allowed in HTTP/1.1 messages that contains a Transfer-Encoding header.\nsecond-inbound=null\npartial-inbound=DefaultHttpRequest\n"
+    }
+  ],
+  "artifact_sha256": {
+    "task.json": "c752e084a10238b1a282678ef8e3797a3ee4566d6f895ed929ec1bec5dcaeec7",
+    "result.json": "dbad04c61b2aebb294f88de3bbd527593ae763cf6dae62f319bd9e2c653a60ea",
+    "results/jvm-analysis.json": "b9360d4ce8ace3ca77518fc68f9f631caa685c36251b6b4c7d70a57789a02538",
+    "events.jsonl": "68d4403cb4546a87c327277943ee560e69fbd73e781ae9c6f21a426665a58425"
+  }
+}
