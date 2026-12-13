@@ -184,7 +184,8 @@ class Campaign:
             prompt += ("\nThe workspace exec container does not contain the frozen target runtime's classpath. "
                 "Use inspect_jvm_class for signatures. Use jvm_observe with a small ordinary Java public-API "
                 "program when inspecting genuine return values, events, or protocol output would resolve a "
-                "semantic question. It runs with the pinned target JDK and dependencies, retaining its source, "
+                "semantic question. If an API returns an object on failure, inspect its documented status and "
+                "error before treating the returned object as evidence of success. It runs with the pinned target JDK and dependencies, retaining its source, "
                 "input and actual output. Its result does not establish harness reachability or a confirmed finding.")
         if role in ("finder", "verifier", "poc", "seed", "breaker", "fp_seed"):
             from fbv3.jvm.detectors import guidance

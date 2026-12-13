@@ -141,9 +141,9 @@ def execute(ctx, java_source, input_path, timeout):
     deadline = started + timeout
     cfg = ctx["jvm"]
     build, workspace = Path(cfg["build_out"]), Path(ctx["ws_root"])
+    data = read_input(input_path)
     if bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before API observation")
-    data = read_input(input_path)
     input_sha = hashlib.sha256(data).hexdigest()
     source_sha = hashlib.sha256(java_source.encode("utf-8")).hexdigest()
     root = Path(cfg["campaign"]) / "api-observations" / uuid.uuid4().hex

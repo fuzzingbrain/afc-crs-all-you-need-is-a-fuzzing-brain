@@ -926,6 +926,21 @@ def test_jvm_self_contained_observation_retains_empty_input(ctx, monkeypatch):
     assert received[-1][1] == b"actual"
 
 
+def test_jvm_observation_rejects_symlink_and_oversized_input(ctx):
+    server.CTX["jvm"] = {"build_out": str(ctx["ws"] / "out/address")}
+    outside = ctx["ws"].parent / "outside-input"
+    outside.write_bytes(b"outside")
+    link = ctx["ws"] / "linked-input"
+    link.symlink_to(outside)
+    source = "package fbv3.observe; public class Observation {}"
+    result = server.jvm_observe(source, input_path="/ws/linked-input")
+    assert not result["ok"] and "leaves its workspace mount" in result["error"]
+    oversized = ctx["ws"] / "oversized-input"
+    oversized.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+    result = server.jvm_observe(source, input_path="/ws/oversized-input")
+    assert not result["ok"] and "4 MiB" in result["error"]
+
+
 @pytest.mark.parametrize("field,value", [("evidence", " \n"), ("evidence", 1),
     ("citations", "/src/parser.c:1"), ("citations", []), ("citations", [None])])
 def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, value):

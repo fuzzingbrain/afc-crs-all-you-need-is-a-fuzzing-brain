@@ -30,7 +30,10 @@ reused six assessments, completed a seventh, and independently verified one
 hypothesis. Its PoC timed out after starting with only 24 seconds left; the
 [retained timeout and scheduling regression](data/jvm-hypothesis-budget-20261212.json)
 leave verifier/PoC work queued unless at least 40 seconds remain. The
-candidate still needs a successful PoC and normal production triage.
+follow-up [status check on the same input and runtime](data/netty-observation-status-20261213.json)
+showed that the returned request carried a decoding failure even though the
+channel stayed active. The original observation therefore does not demonstrate
+successful decoding. Any downstream impact still needs independent evidence.
 `jvm_observe` may omit both input arguments for a self-contained Java program;
 FBv3 supplies and records an empty file. The
 [real rejected-observer replay](data/jvm-self-contained-observation-20261212.json)

@@ -1,0 +1,28 @@
+{
+  "format": "fbv3-real-netty-observation-status-v1",
+  "classification": "diagnostic follow-up to an actual blind hypothesis; same ordinary Java program with additional documented status output",
+  "source_run": "runs/jvm-netty-http-final-bb6e5f8",
+  "source_commit": "6416031822ea659beb0a684b16f15680b9282c78",
+  "original_witness_sha256": "06298c0d19947713b4b0409eef27dc6cdd1c8ccb009ad30508a2738629726fd6",
+  "original_source_sha256": "05e685f5627784842358930bd7f286193138096a84cb84ed8de3dda5c93f7bfc",
+  "source_sha256": "881112742b9c769687285cf66b704457a47bc62ce60581015bf75ac68b12f399",
+  "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+  "input_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+  "result": {
+    "ok": true,
+    "error": "",
+    "witness": "/ws/fuzz/jvm/1/api-observations/8954eb8332084cb287e977f8337c4c68/witness.json",
+    "witness_sha256": "04cdcb077d89bfbcba6135531f89c9581fa93f0b316dfe3c2e354a78ffbb7b21",
+    "runtime_sha256": "b4b33ba8355a99e4f9b5d765caed21f111fa72806d6c61f568954df2844a95d1",
+    "input_sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+    "compile_exit_code": 0,
+    "exit_code": 0,
+    "stdout": "RFC9112=true\ndecodeInbound=true obj=DefaultHttpRequest\ndecoderResult=failure(io.netty.handler.codec.http.ContentLengthNotAllowedException: Content-Length are not allowed in HTTP/1.1 messages that contains a Transfer-Encoding header.) failure=true\ndecoderCause=io.netty.handler.codec.http.ContentLengthNotAllowedException\nactive=true\n",
+    "stderr": "",
+    "stdout_bytes": 333,
+    "stderr_bytes": 0,
+    "note": "Ordinary Java program output; review the retained helper source. This does not establish harness reachability, coverage, or a confirmed security finding."
+  },
+  "witness_sha256": "04cdcb077d89bfbcba6135531f89c9581fa93f0b316dfe3c2e354a78ffbb7b21",
+  "runtime_unchanged": true
+}
