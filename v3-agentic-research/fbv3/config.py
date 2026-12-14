@@ -247,7 +247,7 @@ class HarnessConfig:
     reuse_program_analysis: bool = True  # reuse cited research for the exact saved source
     review: bool = True  # agentic review against the principles
     sanitizers: tuple[str, ...] = ("address",)  # builds a finished harness gets
-    smoke_seconds: int = 30  # fuzz run used by the reachability gate
+    smoke_seconds: int = 180  # fuzz run used by the reachability gate
     min_edges: int = 20  # below this the harness is "dead" (P4)
     min_exec_s: int = 10  # at or below this the harness is "slow"
     build_timeout_s: int = 1800

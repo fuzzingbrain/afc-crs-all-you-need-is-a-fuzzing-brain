@@ -1256,6 +1256,7 @@ def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
 def smoke_test(seconds: int = 0) -> dict:
     """Fuzz the last successful build briefly and judge reachability (P4): edges covered, exec/s, and
     whether it crashed at once (a harness bug, or a real bug the reviewer must look at)."""
+    from fbv3.config import HarnessConfig
     from fbv3.harness.smoke import smoke
 
     last = _last_build()
@@ -1267,7 +1268,7 @@ def smoke_test(seconds: int = 0) -> dict:
         return r["exit_code"], r["stdout"] + r["stderr"]
 
     out = {"ok": True, **smoke(run, binary=last["binary_container"], work_dir=_workdir(),
-                               seconds=int(seconds or CTX.get("smoke_seconds", 30)),
+                               seconds=int(seconds or CTX.get("smoke_seconds", HarnessConfig.smoke_seconds)),
                                min_edges=int(CTX.get("min_edges", 20)), min_exec_s=int(CTX.get("min_exec_s", 10)),
                                harness_names=CTX.get("harness_names") or [last["binary"]],
                                memory_mb=CTX.get("probe_memory_mb"), rss_limit_mb=CTX.get("smoke_rss_limit_mb"),
