@@ -22,12 +22,12 @@ profile with 2 GiB assigned to Docker. Allow at least 10 GiB of free disk for a
 lightweight first run; larger projects need more memory and disk.
 Apple Silicon works through `linux/amd64` emulation.
 
-Clone only this part of the repository. These commands work in a terminal or
+Clone the toolbox and its worked examples. These commands work in a terminal or
 Windows PowerShell:
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git fbv3
-git -C fbv3 sparse-checkout set v3-agentic-research
+git -C fbv3 sparse-checkout set v3-agentic-research examples/fbv3
 cd fbv3/v3-agentic-research
 ```
 
@@ -104,6 +104,7 @@ that finding. FBv3 does not automatically publish issues or contact maintainers.
 
 ## More workflows
 
+- [Worked examples: C scan, Maven scan, and offline report delivery](../examples/fbv3/README.md)
 - [Java/JVM with Jazzer](docs/jvm.md)
 - [Portable installation, resource limits, and troubleshooting](docs/portable.md)
 - [Complete workflow and configuration reference](docs/reference.md)

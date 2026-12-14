@@ -4,6 +4,8 @@
 [FBv3](../v3-agentic-research/README.md) turns C/C++ or Java source into verified bug reports.
 Bring your existing model service; FBv3 does not download or host models.
 
+Start with the [worked C, Java, and report-delivery examples](fbv3/README.md).
+
 ## Supported models
 
 | Backend | Models | Status |

@@ -33,15 +33,14 @@ patches — with every finding dynamically verified to eliminate hallucinations.
 | model backend | a **Claude/ChatGPT subscription** or an existing local model service | metered API keys |
 | where | [`v3-agentic-research/`](v3-agentic-research) | this directory |
 
-Everything below this section is FBv2. If you want the system that writes the
-harness itself, start here.
+Start with FBv3 below. The [FBv2 prerequisites](#prerequisites-fbv2) begin the older workflow.
 
 ## Quick start — FBv3 (agent mode)
 
 Windows, macOS, and Linux users can use the
 [portable Docker toolbox](v3-agentic-research/docs/portable.md). It packages
 the runtime and agent CLIs, retains logins and build caches, and writes reports
-directly into the chosen host workspace. The native installation follows.
+directly into the chosen host workspace. The [worked examples](examples/fbv3/README.md) cover a pinned C scan, a Maven project, and offline report delivery. The native installation follows.
 From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
 `./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20` in `v3-agentic-research/`.
 Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
@@ -60,11 +59,7 @@ For a model server already running on your own computer, use
 the [Jazzer/JVM workflow](v3-agentic-research/docs/jvm.md), with the same independent
 reproduction and report checks.
 
-**1. The agent CLIs**, logged in as yourself. **One of the two is enough** --
-the preflight moves every role to whichever is logged in. With both, the
-analysis roles go to `codex` and the roles that reproduce a bug go to `claude`
-(ChatGPT's filter refuses those), each half draws on a different plan's quota,
-and a role one backend rate-limits is retried on the other:
+**1. Log in to an agent CLI.** Install the CLI for your subscription and complete its login. Select it for a scan with `--backend codex` or `--backend claude`.
 
 ```bash
 npm i -g @anthropic-ai/claude-code && claude      # then /login  (Claude Pro/Max)
