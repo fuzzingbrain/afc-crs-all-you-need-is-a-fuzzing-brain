@@ -17,7 +17,7 @@
 
 FuzzingBrain is an LLM-powered autonomous system for vulnerability discovery and
 patching, built on the OSS-Fuzz toolchain. It pairs coverage-guided fuzzing with
-a **Suspicious-Point (VH)** reasoning brain: specialized agents partition the
+a **Vulnerability Hypothesis (VH)** reasoning brain: specialized agents partition the
 target, reason about where bugs live, build proofs-of-vulnerability, and propose
 patches — with every finding dynamically verified to eliminate hallucinations.
 

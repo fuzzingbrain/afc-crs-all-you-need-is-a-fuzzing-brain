@@ -32,4 +32,8 @@ def test_finding_report_identifies_a_modified_source_snapshot(tmp_path):
     text = (tmp_path / "report.md").read_text()
     assert "https://github.com/owner/library/commit/" + "a" * 40 in text
     assert "preserved source includes local changes" in text
-    assert (tmp_path / "issue.md").read_text() == text
+    draft = (tmp_path / "issue.md").read_text()
+    assert "https://github.com/owner/library/commit/" + "a" * 40 in draft
+    assert "preserved source includes local changes" in draft
+    assert "## Steps to reproduce" in draft and "No runnable reproducer" in draft
+    assert "## Upstream verification" not in draft

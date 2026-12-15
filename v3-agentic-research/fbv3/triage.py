@@ -938,8 +938,45 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     lines.append("")
     text = "\n".join(lines)
     atomic_text(dest / "report.md", text)
-    atomic_text(dest / "issue.md", text)
+    atomic_text(dest / "issue.md", _issue_draft(dest, record, crash, environment, title, source_references, disclosure))
     _json(dest / "triage.json", record)
+
+
+def _issue_draft(dest: Path, record: dict, crash: dict, environment: dict, title: str,
+                 source_references: list[str], disclosure: dict) -> str:
+    from fbv3.report import reportability
+
+    data = record.get("analysis") or {}
+    readiness = reportability(record)["readiness"].replace("_", " ")
+    command = f"fbv3 reproduce . --finding {record['id']}"
+    draft = [f"# {title}", "", "## Summary", "",
+             data.get("summary") or record.get("reason") or "The finding is awaiting analysis.",
+             "", f"Submission status: **{readiness}** (triage: {record['status']}).",
+             "", "## Tested version", "", f"{record['project']}, commit `{environment.get('source_commit') or 'unknown'}`.",
+             *source_references, "", "## Steps to reproduce", ""]
+    commands = []
+    has_input = (dest / "crash_input.bin").is_file()
+    if has_input and (dest / "reproducer/reproduce.sh").is_file():
+        commands.append(f"Standalone reproducer: `{command}`.")
+    if has_input and (dest / "runtime").is_dir():
+        commands.append(f"Harness replay: `{command} --harness`.")
+    if commands:
+        draft += ["From the unpacked report root, with Docker available:", "", *["- " + cmd for cmd in commands]]
+    else:
+        draft.append("No runnable reproducer is attached.")
+    if record.get("production_verified") is True:
+        observed = data.get("production_notes") or crash.get("signature")
+        if observed:
+            draft += ["", "Observed in the standalone reproduction:", "", observed]
+    draft += ["", "## Root cause", "", data.get("root_cause") or "Not established.",
+              "", "## Impact", "", security_impact_narrative(record)]
+    attachments = [name for name in ("crash_input.bin", "reproducer/", "sanitizer.log") if (dest / name).exists()]
+    if attachments:
+        draft += ["", "## Attachments", "", *[f"- `{name}`" for name in attachments]]
+    fix = disclosure["fix"]
+    if fix.get("verification_passed") is True and fix.get("fix_description"):
+        draft += ["", "## Suggested fix", "", fix["fix_description"]]
+    return "\n".join(draft) + "\n"
 
 
 def needs_retriage(record: dict) -> bool:

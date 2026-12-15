@@ -57,7 +57,9 @@ def test_explicit_report_refresh_rewrites_unchanged_finding_metadata(tmp_path, m
     result = recovery.recover(root, refresh_reports=True)
     assert result["report_repaired"]
     assert "fbv3 reproduce . --finding f --harness" in (dest / "report.md").read_text()
-    assert (dest / "issue.md").read_text() == (dest / "report.md").read_text()
+    draft = (dest / "issue.md").read_text()
+    assert draft.index("fbv3 reproduce . --finding f`") < draft.index("fbv3 reproduce . --finding f --harness")
+    assert "## Attachments" in draft and "## Upstream verification" not in draft
     assert replay._read(dest / "triage.json")["input_sha256"] == record["input_sha256"]
 
 

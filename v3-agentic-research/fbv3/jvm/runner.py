@@ -263,6 +263,7 @@ class Campaign:
             "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
             "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
             "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
+            f"{prompts.ENTRY_PRIORITY} "
             f"Return at most {candidate_limit} candidates, with each function named once. When entries are explicitly requested, "
             "return those entries, preserving any requested JVM method descriptor exactly; describe alternative configurations "
             "in their prerequisites rather than duplicate candidates. "

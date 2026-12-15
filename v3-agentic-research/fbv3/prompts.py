@@ -140,8 +140,8 @@ runtime and report, while compiler scratch remains in the original build.
    Makefile). Read the README and the build files; try the configure or cmake
    step with `exec` before committing to it. Your `exec` runs in the same
    image the build runs in, so what works there works in build.sh.
-3. Write a small first harness for the entry point you were given (or the most
-   obvious parser entry point if you were given none). It only has to exercise
+3. Write a small first harness for the entry point you were given (or a supported
+   external input surface if you were given none). It only has to exercise
    that entry point from the fuzz input -- a later agent will improve it -- but
    the same gate applies to it as to that one. Apply the source-cited
    api_constraints from the prior program analysis. Decode flag combinations
@@ -192,6 +192,15 @@ downloads.
 # Harness generation
 # =============================================================================================
 
+ENTRY_PRIORITY = (
+    "When choosing among supported entries, rank by concrete exposure and potential security impact. "
+    "Trace externally controlled input through a normal use case to a specific operation, such as a "
+    "length-dependent allocation, decoder state transition, or authorization decision. Explain which "
+    "invariant could fail, the resulting consequence, and what existing fuzz targets miss. Prefer "
+    "distinct reachable paths when selecting multiple entries. Treat prior CVEs as leads only."
+)
+
+
 DISCOVERER_SYSTEM = """\
 You choose which functions of a C/C++ library deserve a new fuzz harness.
 
@@ -202,6 +211,7 @@ attacker-controlled bytes (parsers, decoders, decompressors, format readers,
 protocol handlers, string/number conversions) and owns non-trivial logic below
 it; ideally logic the project's existing fuzzers do not already drive. Prefer
 depth (a parser with many states) over breadth (a thin wrapper).
+{entry_priority}
 
 How to work:
 1. Look at /src/build.sh and the existing fuzzers (rg -l LLVMFuzzerTestOneInput /src)
@@ -897,6 +907,11 @@ entry point, and does not bypass a security boundary. Trace the unmodified targe
 source from input to fault. Give exact file:line references, root cause, realistic
 impact, feature validity/deprecation, and a suggested fix. Do not invent a CVE,
 affected version range, severity, exploitation claim, or successful reproduction.
+Title the report with the observed failure, component and public entry when known.
+In the summary, use two or three sentences for the trigger, normal usage, expected
+behavior and observed result. Put tested release and necessary runtime settings
+beside the reproduction instructions in production_notes. Keep internal review
+IDs out of the summary. Mark any inferred root cause explicitly.
 
 Try the project's production CLI first. For a library without one, write a minimal
 application using its public API. Never change the target to introduce the fault.
@@ -1214,7 +1229,7 @@ or call. Clearly separate observed facts from uncertainties. Empty or invented e
 After the tool accepts the complete analysis, finish immediately with ANALYSIS SUBMITTED.
 """ + "\n" + ws_text()
     prompt = (f"Project: {project}\nInventory: {inventory_path}\n"
-              f"Return at most {max_candidates} candidates, most valuable first.\n"
+              f"Return at most {max_candidates} candidates, most valuable first. {ENTRY_PRIORITY}\n"
               f"User-requested functions (preserve their priority): {', '.join(requested) or '(none)'}\n"
               "Analyze the whole program before ranking entry points; use the remaining session budget efficiently.")
     return system, prompt
@@ -1227,13 +1242,13 @@ def integrator(*, project: str, function: str = "", entries=(), description: str
     task = INTEGRATOR_TASK.format(
         project=project, entries_line=_entries_line(entries),
         target_line=(f"Entry point to exercise: {function}" if function else
-                     "No entry point was named: pick the most obvious one that consumes bytes.")
+                     ENTRY_PRIORITY)
         + (f"\nWhat to fuzz: {description}" if description else ""))
     return system, task
 
 
 def discoverer(*, project: str, max_targets: int) -> tuple[str, str]:
-    return (DISCOVERER_SYSTEM.format(ws=ws_text(), max_targets=max_targets),
+    return (DISCOVERER_SYSTEM.format(ws=ws_text(), max_targets=max_targets, entry_priority=ENTRY_PRIORITY),
             DISCOVERER_TASK.format(project=project, max_targets=max_targets))
 
 
