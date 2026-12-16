@@ -17,6 +17,8 @@ from fbv3.runtime.local_api import LocalAPIError, request_json, resolve_model, s
 from fbv3.runtime.session import security_refusal  # noqa: E402
 
 TERMINAL_SUBMISSIONS = {
+    "batch_generator": ("submit_candidate", "candidate.json"),
+    "batch_builder": ("submit_recipe", "recipe.json"),
     "program_analyst": ("submit_program_analysis", "program_analysis.json"),
     "integrator": ("submit_build", "build.json"),
     "researcher": ("submit_report", "report.md"),
@@ -273,9 +275,10 @@ async def run(ctx_path: Path) -> int:
     truncated_repairs = 0
     missing_submission_repairs = 0
     condition_kind = ctx.get("condition_kind", "") if ctx.get("condition_task_id") else ""
-    required = terminal_submission(ctx["role"], ctx.get("language", ""), condition_kind)
-    submission_tools = terminal_submission_tools(ctx["role"], ctx.get("language", ""), condition_kind)
-    closing_tools = finalization_tools(ctx["role"], ctx.get("language", ""), condition_kind)
+    submission_role = ctx.get("submission_role", ctx["role"])
+    required = terminal_submission(submission_role, ctx.get("language", ""), condition_kind)
+    submission_tools = terminal_submission_tools(submission_role, ctx.get("language", ""), condition_kind)
+    closing_tools = finalization_tools(submission_role, ctx.get("language", ""), condition_kind)
     finalization_started = False
     repeated_calls = {}
     async with Client(transport, timeout=max(1, deadline-time.monotonic())) as client:
@@ -406,7 +409,7 @@ async def run(ctx_path: Path) -> int:
                     content = json.dumps(result.structured_content, ensure_ascii=False) if result.structured_content is not None else "\n".join(getattr(c, "text", "") for c in result.content)
                 except (ValueError, KeyError) as exc:
                     content = json.dumps({"ok": False, "error": str(exc)})
-                submitted = accepted_submission(ctx["role"], name, content, root, language=ctx.get("language", ""),
+                submitted = accepted_submission(submission_role, name, content, root, language=ctx.get("language", ""),
                     condition_kind=condition_kind, condition_task_id=ctx.get("condition_task_id", ""))
                 if not submitted:
                     content = bounded_tool_result(content, root, cfg["context_tokens"], cfg["max_output_tokens"])

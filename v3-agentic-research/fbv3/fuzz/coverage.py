@@ -54,6 +54,9 @@ class FunctionRow:
     # file, start/end coordinates, side, compiled symbol, file ID, expanded file ID
     uncovered_expanded_branches: tuple[tuple, ...] = ()
 
+    # Kept only on live LLVM rows. Index files and agent prompts stay compact.
+    covered_branch_locations = ()
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -64,12 +67,14 @@ def measurement_key(coverage_binary: str, corpus_dir: str) -> str:
 
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
                   replay_seconds: int = 300, *, cumulative: bool = False,
-                  scratch_root: str | None = None) -> str:
+                  scratch_root: str | None = None, full_replay: bool = False) -> str:
     # Preparing thousands of links on a mounted filesystem can consume the
     # entire replay window. Bound that preparation too; the persistent fair
     # selector and cumulative LLVM profile continue the work on later exports.
     replay_seconds = max(1, int(replay_seconds))
-    max_inputs = min(max(1, int(max_inputs)), 16 * replay_seconds)
+    # Independent comparisons must measure the complete saved set. The outer
+    # timeout still bounds enumeration and execution, even on huge corpora.
+    max_inputs = 100_000 if full_replay else min(max(1, int(max_inputs)), 16 * replay_seconds)
     selector = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text(encoding="utf-8")
     metadata = resources.files("fbv3.fuzz").joinpath("replay_metadata.py").read_text(encoding="utf-8")
     key = measurement_key(coverage_binary, corpus_dir)
@@ -426,6 +431,7 @@ def parse_export(data: dict) -> list[FunctionRow]:
         regions, branches = region_hits[key], branch_hits[key]
         row.regions_total, row.regions_covered = len(regions), sum(regions.values())
         row.branches_total, row.branches_covered = len(branches), sum(branches.values())
+        row.covered_branch_locations = tuple((*loc[:4], loc[4] - 4) for loc, hit in branches.items() if hit)
         row.uncovered_lines = tuple(sorted({location[0] for samples in (regions, branches)
                                             for location, hit in samples.items() if not hit}))[:32]
         row.uncovered_branches = tuple(sorted((*location[:4], location[4] - 4)
@@ -461,14 +467,23 @@ def collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: i
         return [], "coverage measurement lock failed: " + str(exc)
 
 
-def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int) -> tuple[list[FunctionRow], str]:
+def isolated_replay(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int):
+    """Replay without importing history or replacing the live exploration measurement."""
+    metadata = {}
+    rows, error = _collect_functions(ws, coverage_binary=coverage_binary, corpus_dir=corpus_dir,
+                                     timeout_s=timeout_s, isolated=metadata)
+    return rows, metadata, error
+
+
+def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: int,
+                       isolated: dict | None = None) -> tuple[list[FunctionRow], str]:
     """Run one bounded export while the workspace lock is held."""
     prof_dir = f"/ws/coverage/prof-{uuid.uuid4().hex[:12]}"
     timeout_s = max(1, int(timeout_s))
     started = time.monotonic()
     script = export_script(coverage_binary, corpus_dir, prof_dir,
-                           replay_seconds=max(1, int(timeout_s * 0.7)), cumulative=True,
-                           scratch_root="/tmp")
+                           replay_seconds=max(1, int(timeout_s * 0.7)), cumulative=isolated is None,
+                           scratch_root="/tmp", full_replay=isolated is not None)
     res = ws.exec(["timeout", "-k", "5", str(timeout_s), "bash", "-lc", script], timeout=timeout_s + 10)
     if res.returncode != 0:
         resource_hint = ("INFRA: the coverage process received SIGKILL. Check the container's memory limit and logs; "
@@ -490,7 +505,9 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
                     type(replay.get(key)) is not int or replay[key] < 0 for key in ("available", "selected", "max_size", "generation")):
                 continue
             measured = {**replay, "measured_at": time.time(), "binary": coverage_binary, "corpus": corpus_dir}
-            if getattr(ws, "root", None) is not None:
+            if isolated is not None:
+                isolated.update(measured)
+            elif getattr(ws, "root", None) is not None:
                 atomic_text(Path(ws.root) / "coverage/measurement.json", json.dumps(measured) + "\n")
             if replay["selected"] < replay["available"] or not replay.get("replay_complete"):
                 detail = (f"; replayed {replay['replayed']}" if type(replay.get("replayed")) is int else "")

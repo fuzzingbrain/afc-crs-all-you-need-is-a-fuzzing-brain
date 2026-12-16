@@ -168,3 +168,9 @@ def test_asking_to_fuzz_a_build_that_is_never_made_is_an_error():
 def test_docker_minimum_resource_limits_are_checked_before_start(limits):
     with pytest.raises(ConfigError, match="at least 6 MiB"):
         Task.from_dict(base(limits=limits))
+
+
+@pytest.mark.parametrize("language", ["java", "jvm"])
+def test_native_coverage_control_does_not_silently_run_on_jvm(language):
+    with pytest.raises(ConfigError, match="native C"):
+        Task.from_dict(base(language=language, directed={"compare_baseline": True}))

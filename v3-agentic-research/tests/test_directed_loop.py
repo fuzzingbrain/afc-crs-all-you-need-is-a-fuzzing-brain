@@ -620,7 +620,7 @@ def test_the_stage_stops_when_enough_crashes_are_found(tmp_path):
     run._monitor = FakeMonitor()
     run._monitor.new_crashes = 1
     stopped = []
-    run._fuzzers = [type("F", (), {"stop": lambda self: stopped.append(True)})()]
+    run._global_fuzzer = type("F", (), {"stop": lambda self: stopped.append(True)})()
     run._on_crash({"new": True})
     run._on_crash({"new": True})
     assert not run.stop_flag.is_set() and run._left() == 0.0
@@ -694,7 +694,7 @@ def test_closing_leaves_a_finished_hypothesis_alone(tmp_path):
 def test_a_crash_a_verifier_stumbled_on_is_reproduced_and_kept(tmp_path):
     """The verifier hand-wrote a crashing input; losing it would be absurd."""
     run, pool, store = make(tmp_path)
-    run.ws.path("fuzz/poc/corpus").mkdir(parents=True, exist_ok=True)
+    run.ws.path("fuzz/global/corpus").mkdir(parents=True, exist_ok=True)
     run._monitor = FakeMonitor(crashing=["sig-abc.bin"])
     vh = store.create_vh("fuzz", function_name="ConvertMeshMultiMaterial")
 
@@ -709,8 +709,7 @@ def test_a_crash_a_verifier_stumbled_on_is_reproduced_and_kept(tmp_path):
     run._verify(vh)
     assert run._monitor.handled == [("verifier_agent", "sig-abc.bin")]
     assert store.get_vh(vh)["status"] == "pending_poc"  # no explicit claim ties this crash to the VH
-    # and the PoC fuzzer gets it to mutate around
-    assert [p.name for p in run.ws.path("fuzz/poc/corpus").iterdir()] == ["verifier-sig-abc.bin"]
+    assert not list(run.ws.path("fuzz/global/corpus").iterdir())
 
 
 @pytest.mark.parametrize("claim,reproduces,expected", [
@@ -900,7 +899,7 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=600: ([], "llvm-profdata: not found"))
     monkeypatch.setattr("fbv3.directed.loop.symbols.linked_functions",
                         lambda ws, **kw: ([], "no debug info"))
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
     monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_seed_agent", lambda: None)
@@ -918,7 +917,7 @@ def test_directed_hunt_does_not_spend_sessions_on_a_symbols_only_index(tmp_path,
         return {"functions_covered": 0}
     monkeypatch.setattr(run, "_prepare", lambda: None)
     monkeypatch.setattr(run, "_build_function_index", index)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: pytest.fail("a required coverage failure reached fuzzing"))
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: pytest.fail("a required coverage failure reached fuzzing"))
     monkeypatch.setattr(run, "_finish", lambda: {"coverage_final_error": "export failed"})
     result = run.run()
     assert "OOM-killed" in result["stage_incomplete_reason"] and not pool.calls
@@ -955,7 +954,7 @@ def test_slow_initial_export_reserves_time_for_measured_final_coverage(tmp_path,
     monkeypatch.setattr(run, "_prepare", lambda: None)
     monkeypatch.setattr(run, "_collect_coverage", collect)
     monkeypatch.setattr(run, "_detect_engine", lambda: None)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
     monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run.ws, "stop", lambda: None)
@@ -988,7 +987,7 @@ def test_crash_retention_leaves_time_to_export_the_grown_corpus(tmp_path, monkey
     monkeypatch.setattr(run, "_detect_engine", lambda: None)
     monkeypatch.setattr(run, "_coverage_plan", lambda: [])
     monkeypatch.setattr(run, "_fill_queue", lambda rows: None)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
     monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_schedule", lambda: now.__setitem__(0, run._deadline))
@@ -1474,7 +1473,7 @@ def _stub_stage(run, monkeypatch, *, afl=False):
     monkeypatch.setattr(run, "_prepare", lambda: None)
     monkeypatch.setattr(run, "_build_function_index", lambda: {})
     monkeypatch.setattr(run, "_detect_engine", lambda: afl)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: None)
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
     monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
     monkeypatch.setattr(run, "_sampler", lambda: None)
     monkeypatch.setattr(run, "_fill_queue", lambda rows: None)
@@ -1506,7 +1505,7 @@ def test_the_seed_agent_and_the_mapper_run_together(tmp_path, monkeypatch, afl):
         return []
 
     monkeypatch.setattr(run, "_seed_agent", seed)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: log.append("fuzzer-start"))
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: log.append("fuzzer-start"))
     monkeypatch.setattr(run, "_mapper", mapper)
     run.run()
     assert log == ["fuzzer-start", "seed-start", "mapper", "seed-end"]
@@ -1540,7 +1539,7 @@ def test_legacy_afl_fuzzes_while_the_seed_agent_prepares_inputs(tmp_path, monkey
         order.append("seed")
         run._deadline = time.monotonic()
     monkeypatch.setattr(run, "_seed_agent", seeded)
-    monkeypatch.setattr(run, "_start_fuzzers", lambda: order.append("fuzzers"))
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: order.append("fuzzers"))
     monkeypatch.setattr(run, "_mapper", lambda: order.append("mapper") or [])
     run.run()
     assert order == ["fuzzers", "seed"]
@@ -1581,7 +1580,7 @@ def test_short_directed_window_keeps_real_fuzzers_working_when_no_analysis_fits(
     _stub_stage(run, monkeypatch)
     monkeypatch.setattr(run, "_seed_agent", lambda: None)
     monkeypatch.setattr(run, "_mapper", lambda: [])
-    run._fuzzers = [object()]
+    run._global_fuzzer = object()
     if already_analysed:
         run._analysed_fns.add("completed_function")
     left = [30.0]
@@ -1668,11 +1667,13 @@ def test_coverage_planning_is_optional_and_needs_real_index_evidence(tmp_path):
     assert run._coverage_plan() is None
 
 
-def test_small_profile_shares_the_live_fuzzer_and_poc_corpus(tmp_path, monkeypatch):
+@pytest.mark.parametrize("profile", ["standard", "small"])
+def test_only_global_fuzzer_and_monitor_start(tmp_path, monkeypatch, profile):
     from types import SimpleNamespace
     from fbv3.directed import loop
-    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    run, pool, store = make(tmp_path)
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", profile)
+    run, pool, store = make(tmp_path, poc_fork=7)
+    assert "poc_fork" not in run.task.to_dict()["directed"]
     started, watched = [], []
     def fuzzer(spec, **kwargs):
         return SimpleNamespace(spec=spec, start=lambda: started.append(spec))
@@ -1681,10 +1682,12 @@ def test_small_profile_shares_the_live_fuzzer_and_poc_corpus(tmp_path, monkeypat
         assert kwargs["deadline"] == run._deadline
         return SimpleNamespace(watch=lambda name, path: watched.append(name), start=lambda: None)
     monkeypatch.setattr(loop, "CrashMonitor", monitor)
-    run._start_fuzzers()
+    run._start_global_fuzzer()
     assert len(started) == 1 and watched == ["global"]
-    assert run._ctx()["poc_corpus"] == run._ctx()["seed_corpus"]
-    assert started[0].memory_mb == 768 and started[0].rss_limit_mb == 512
+    assert "poc_corpus" not in run._ctx()
+    assert started[0].corpus == Path(run._ctx()["seed_corpus"])
+    if profile == "small":
+        assert started[0].memory_mb == 768 and started[0].rss_limit_mb == 512
 
 
 def test_the_budget_reaches_the_pool_not_just_the_bar(tmp_path, monkeypatch):
@@ -1848,3 +1851,16 @@ def test_explicit_target_deadline_is_a_hard_ceiling(tmp_path):
         lg_root=tmp_path / "short-duration", ws_image="img", runner_image="img", src_dir=tmp_path / "src",
         deadline=now + 900)
     assert 299 < longer._left() <= 300
+
+
+def test_poc_seeds_count_for_coverage_even_when_attempt_fails(tmp_path):
+    run, pool, store = make(tmp_path, max_poc_attempts=1)
+    vh = store.create_vh("fuzz", function_name="deflate")
+    store.move_vh(vh, "pending_poc")
+    pool.files["poc"] = {"poc_result.json": {"status": "failed"},
+                         "seeds.jsonl": [{"sha1": "abcd", "size": 4, "corpus": "poc-abcd"}]}
+    run._monitor = FakeMonitor()
+    run._poc(vh, attempt=0)
+    assert store.seed_count("fuzz") == 1
+    assert run.breakthroughs.inputs["poc-abcd"][1:] == ("poc", "abcd")
+    assert store.get_vh(vh)["status"] == "poc_failed"

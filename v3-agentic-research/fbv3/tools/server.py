@@ -300,6 +300,7 @@ class ProgramCandidate(BaseModel):
     description: str = Field(min_length=1)
     input: str = Field(min_length=1)
     call_path: str | list[str]
+    logic_core: list[str] = Field(default_factory=list, max_length=32)
     prerequisites: str = Field(min_length=1)
     selection_reason: str = Field(min_length=1)
     citations: list[SourceCitation] = Field(min_length=1)
@@ -455,7 +456,7 @@ def _workspace_path(path: Path) -> Path:
     return value
 
 
-def _write_generated(path: Path, data: bytes, *, staging_dir: Path | None = None) -> None:
+def _write_generated(path: Path, data: bytes, *, staging_dir: Path | None = None) -> bool:
     """Publish immutable generated input bytes without following an old link."""
     path = Path(path)
     _workspace_path(path)
@@ -465,9 +466,11 @@ def _write_generated(path: Path, data: bytes, *, staging_dir: Path | None = None
     try:
         from fbv3.files import atomic_create_bytes
         atomic_create_bytes(path, data, staging_dir=staging_dir)
+        return True
     except FileExistsError:
         if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
             raise ValueError("generated input destination already has different content") from None
+        return False
 
 
 def _read_generated(path: Path) -> bytes:
@@ -622,7 +625,10 @@ def run_target(input_path: str = "", generator_code: str = "") -> dict:
     if err:
         return {"ok": False, "error": err}
     from fbv3.fuzz.target_witness import run
-    return run(sys.modules[__name__], path)
+    result = run(sys.modules[__name__], path)
+    if CTX.get("role") == "poc" and result.get("execution_complete"):
+        _promote_attempt(result, _to_host(result["input"]), result["input_sha256"])
+    return result
 
 
 def _debugger_fallback(argv: list[str], *, timeout: int) -> dict:
@@ -712,6 +718,7 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
                     and sha256(_to_host(binary)) == binary_sha and bundle_fingerprint(runtime) == runtime_sha)
         except (OSError, ValueError):
             return False
+    run = None
     if same_files():
         try:
             run = _run_input(path, binary=binary)
@@ -739,6 +746,9 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     witness_path, witness_sha = retain_text(protected, "records", witness_text)
     atomic_create_text(log_path.with_suffix(".json"), witness_text)
     out.update(witness=_to_container(witness_path), witness_sha256=witness_sha)
+    if CTX.get("role") == "poc" and unchanged and run:
+        _promote_attempt(run, saved, input_sha)
+        out.update({f"run_{k}": v for k, v in run.items() if k.startswith("seed_")})
     return out
 
 
@@ -868,25 +878,56 @@ def condition_status(task_id: str = "") -> dict:
     return {"ok": True, "summary": queue.summary(), **({"task": queue.get(task_id)} if task_id else {"tasks": queue.recent()})}
 
 
+def _publish_seed(data: bytes, *, poc: bool = False) -> dict:
+    corpus = _workspace_path(Path(CTX["seed_corpus"]))
+    digest = hashlib.sha1(data).hexdigest()
+    name = f"poc-{digest}" if poc else f"{CTX['role']}-{CTX['session_id'][:8]}-{digest[:16]}"
+    created = _write_generated(corpus / name, data, staging_dir=corpus.parent)
+    if created or not poc:
+        _append(_out() / "seeds.jsonl", {"ts": _now(), "sha1": digest, "size": len(data), "corpus": name}, durable=True)
+    return {"sha1": digest[:16], "size": len(data)}
+
+
+def _promote_attempt(run: dict, path: Path, expected_sha256: str) -> dict | None:
+    """Only publish the same bytes that completed a normal target execution."""
+    from fbv3.fuzz.replay_status import failure_reason
+    if (not CTX.get("seed_corpus") or run.get("exit_code") != 0 or run.get("crashed")
+            or run.get("timed_out") or failure_reason(run.get("output_tail", ""), 0)):
+        return None
+    try:
+        data = _read_generated(path)
+        if hashlib.sha256(data).hexdigest() != expected_sha256:
+            raise ValueError("input changed after execution")
+        seed = _publish_seed(data, poc=True)
+        run["seed_sha1"] = seed["sha1"]
+        return seed
+    except (OSError, ValueError) as exc:
+        # Keep the verification result even if corpus publication failed.
+        run["seed_error"] = str(exc)
+        return None
+
+
 @recorded
 def create_seed(generator_code: str, num_seeds: int = 5) -> dict:
     """Add inputs to the fuzzer's corpus from `def generate(seed_num: int) -> bytes`.
 
-    generate is called with seed_num = 1..num_seeds (at most 20); return DIFFERENT bytes for each. Every
-    input is copied into the live corpus of the fuzzer this session feeds.
+    generate is called with seed_num = 1..num_seeds (at most 20). Return different bytes
+    for each. PoC sessions test each input once before adding it to the global corpus.
     """
     n = max(1, min(int(num_seeds), 20))
     files, err = _materialize(generator_code, n, "seed")
-    corpus = _workspace_path(Path(CTX["seed_corpus"]))
-    corpus.mkdir(parents=True, exist_ok=True)
     added = []
     for f in files:
         data = _read_generated(f)
-        digest = hashlib.sha1(data).hexdigest()
-        name = f"{CTX['role']}-{CTX['session_id'][:8]}-{digest[:16]}"
-        _write_generated(corpus / name, data, staging_dir=corpus.parent)
-        _append(_out() / "seeds.jsonl", {"ts": _now(), "sha1": digest, "size": len(data), "corpus": name}, durable=True)
-        added.append({"sha1": digest[:16], "size": len(data)})
+        if CTX.get("role") == "poc":
+            result = _run_input(_to_container(f))
+            seed = _promote_attempt(result, f, hashlib.sha256(data).hexdigest())
+            if seed is None:
+                err = result.get("seed_error") or "Only inputs completing without a crash or execution error enter the corpus."
+                continue
+            added.append(seed)
+        else:
+            added.append(_publish_seed(data))
     if not added:
         return {"ok": False, "error": err or "no inputs produced"}
     return {"ok": True, "added": added, "warning": err}
@@ -1118,26 +1159,22 @@ def create_poc(generator_code: str) -> dict:
     """Try a PoC: `def generate(variant: int) -> bytes` is called with variant 1, 2, 3.
 
     Each variant runs on the ASan fuzz target; the reply says which made a sanitizer fire, with the
-    report tail and crash signature. Every variant is kept with the VH and also handed to the shared
-    PoC fuzzer, which mutates around all candidates.
+    report tail and crash signature. Every variant stays with the VH. Clean variants
+    also enter the global corpus for this target.
     """
     files, err = _materialize(generator_code, 3, "poc")
     if not files:
         return {"ok": False, "error": err or "the generator produced no variants"}
     pocs = _workspace_path(Path(CTX["pocs_dir"]))
     pocs.mkdir(parents=True, exist_ok=True)
-    poc_corpus = _workspace_path(Path(CTX["poc_corpus"])) if CTX.get("poc_corpus") else None
     attempt = uuid.uuid4().hex[:8]
     results = []
     for i, f in enumerate(files, start=1):
         blob = pocs / f"{attempt}-v{i}.bin"
         data = _read_generated(f)
         _write_generated(blob, data)
-        if poc_corpus is not None:
-            poc_corpus.mkdir(parents=True, exist_ok=True)
-            _write_generated(poc_corpus / f"poc-{CTX.get('vh_id', 'x')}-{attempt}-v{i}", data,
-                             staging_dir=poc_corpus.parent)
         run = _run_input(_to_container(blob))
+        _promote_attempt(run, blob, hashlib.sha256(data).hexdigest())
         _append(_out() / "pocs.jsonl", {"ts": _now(), "attempt": attempt, "variant": i, "blob": str(blob),
                                         "size": blob.stat().st_size, **run})
         results.append({"variant": i, "blob": _to_container(blob),
@@ -1148,11 +1185,18 @@ def create_poc(generator_code: str) -> dict:
 
 @recorded
 def submit_poc(status: str, summary: str, blob: str = "") -> dict:
-    """Finish the PoC session. status: "crashed" (give the crashing blob path) or "failed"."""
+    """Finish the PoC session. For crashed give the crash path. For failed an optional
+    /ws input is tested for inclusion in the global corpus."""
     atomic_text(_out() / "poc_result.json", json.dumps({
         "ts": _now(), "vh_id": CTX.get("vh_id", ""), "status": status, "summary": summary, "blob": blob},
         indent=2) + "\n")
-    return {"ok": True, "recorded": True}
+    result = {"ok": True, "recorded": True}
+    if status == "failed" and blob and CTX.get("role") == "poc":
+        checked = run_target(input_path=blob)
+        result["seed_sha1"] = checked.get("seed_sha1")
+        if not result["seed_sha1"]:
+            result["seed_error"] = checked.get("error") or checked.get("seed_error") or "No clean execution."
+    return result
 
 
 # -- harness generation ------------------------------------------------------------------------
@@ -1287,6 +1331,34 @@ def run_harness(input_path: str = "", generator_code: str = "") -> dict:
     if err:
         return {"ok": False, "error": err}
     return {"ok": True, "input": path, **_run_input(path, last["binary_container"])}
+
+
+@recorded
+def submit_candidate(code: str, overlay: str = "", binary: str = "", notes: str = "") -> dict:
+    """Submit one complete harness translation unit for the assigned LG. No compilation here."""
+    from fbv3.build.batch import Submission
+
+    path = CTX.get("assigned_path") or overlay
+    name = CTX.get("expected_binary") or binary
+    if (overlay and overlay != path) or (binary and binary != name):
+        return {"ok": False, "error": "Use the assigned source and executable names."}
+    if CTX.get("image_overlay") and not path.startswith("/src/"):
+        return {"ok": False, "error": "Choose the existing fuzz source under /src/."}
+    try:
+        item = Submission(CTX["lg"], CTX["revision"], path, code, name)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    atomic_text(_out() / "candidate.json", json.dumps({**item.identity(), "code": code, "notes": notes}))
+    return {"ok": True, "submitted": item.identity()}
+
+
+@recorded
+def submit_recipe(common: str, links: dict[str, str]) -> dict:
+    """Submit shared bash library build commands and a separate link script per LG, keyed by LG."""
+    if set(links) != set(CTX["batch_lgs"]) or not all(v.strip() for v in links.values()):
+        return {"ok": False, "error": "Provide one link command block for each assigned LG."}
+    atomic_text(_out() / "recipe.json", json.dumps({"common": common, "links": links}))
+    return {"ok": True, "submitted": list(links)}
 
 
 @recorded
@@ -1435,6 +1507,7 @@ def submit_targets(targets: list[dict]) -> dict:
     """Submit the target functions to build harnesses for, most valuable first.
 
     Each item: {"function": str, "description": str (what to fuzz and why it is security relevant),
+    "logic_core": [ordered substantive processing symbols, excluding setup],
     "entries": [other entry points of the same logic, optional], "overlay": "/src/... (optional)"}.
     """
     good, bad = [], []
@@ -1443,7 +1516,12 @@ def submit_targets(targets: list[dict]) -> dict:
         if not fn or not t.get("description"):
             bad.append({"target": t, "reason": "function and description are required"})
             continue
+        if any(not isinstance(t.get(key, []), list) or not all(isinstance(s, str) and s.strip() for s in t[key])
+               for key in ("entries", "logic_core") if key in t):
+            bad.append({"target": t, "reason": "entries and logic_core must be lists of function names"})
+            continue
         _append(_out() / "targets.jsonl", {"function": fn, "description": t["description"],
+                                           "logic_core": t.get("logic_core", []),
                                            "entries": list(t.get("entries") or []), "overlay": t.get("overlay", "")})
         good.append(fn)
     return {"ok": True, "accepted": good, "rejected": bad}
@@ -2096,7 +2174,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
+    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
     submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 

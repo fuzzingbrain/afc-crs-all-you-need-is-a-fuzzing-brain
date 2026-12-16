@@ -1,7 +1,7 @@
 """Directed seed generation for one logic group (one harness): FBv2, light and agentic.
 
     seed agent -> global fuzzer
-    mapper -> finder (per function) -> verifier -+-> PoC agent -> shared PoC fuzzer
+    mapper -> finder (per function) -> verifier -+-> PoC agent -> global corpus
                                                  +-> fp-seed agent -> global corpus
     breaker (frontier) -> global corpus
     coverage refresh -> newly covered functions -> finder
@@ -9,13 +9,11 @@
 * The seed agent and the mapper run at the same time (libFuzzer reloads its
   corpus live, so seeds arriving later still land): serially they would push
   the first finder back by both their durations.
-* Two fuzzers run for the whole stage: the global one (fed by the seed agent,
-  the breaker and the fp seeds) and one shared PoC fuzzer (fed by every PoC
-  candidate, so it mutates around all of them). A crash monitor reproduces,
-  signs and de-duplicates whatever they find.
+* One global fuzzer consumes seeds and completed, non-crashing PoC attempts.
+  A crash monitor independently reproduces and de-duplicates failures.
 * The function queue is the mapper's ranked list, then A: the functions the
   coverage build shows executed, refreshed every ``coverage_interval_s`` as the
-  breaker and the fuzzers open up new ground.
+  breaker and the fuzzer open up new ground.
 * Bug-lane priority: verify and PoC before new finders, fp seeds last. One
   breaker lane keeps growing A. Every session goes through the AgentPool, so
   ``agents.max_sessions`` bounds the whole stage.
@@ -24,7 +22,7 @@
   crash can go directly to poc_generated after independent replay.
 * A PoC agent's "crashed" counts only once the orchestrator has reproduced the
   crash itself, in the runner image, through the same crash monitor as the
-  fuzzers: an agent cannot promote its own VH.
+  global fuzzer. An agent cannot promote its own VH.
 """
 
 from __future__ import annotations
@@ -208,11 +206,13 @@ class DirectedRun:
         if self._hard_deadline is not None:
             self._deadline = min(self._deadline, self._hard_deadline)
             self._stage_budget = min(self._stage_budget, max(0.0, self._hard_deadline - now))
-        self._fuzzers: list[Fuzzer] = []
+        self._global_fuzzer: Fuzzer | None = None
         self._fuzzer_failed = threading.Event()
         self._fuzzer_errors: list[dict] = []
         self._monitor: CrashMonitor | None = None
         self._afl = False
+        self._control = {}
+        self._directed_started_at = None
         self._fn_rows: list[coverage.FunctionRow] = []
         self._function_rows_identity = None
         self._ambiguous_functions: set[str] = set()
@@ -220,6 +220,8 @@ class DirectedRun:
         self._coverage_best: tuple = ()
         self._coverage_measurement: dict = {}
         self._coverage_lock = threading.Lock()
+        from fbv3.directed.coverage_compare import Breakthroughs
+        self.breakthroughs = Breakthroughs(self.ws, self.lg.name, self.store)
         self._breaker_no_progress = 0
         self._breaker_runs = 0
         self._pending_coverage_push: tuple[str, tuple, float] | None = None
@@ -257,6 +259,9 @@ class DirectedRun:
             return 0.0
         return self._deadline - time.monotonic()
 
+    def _agent_window(self):
+        return self._control.get("seconds", self._stage_budget)
+
     def _budget(self, role: str) -> float:
         """How long one session of this role may run in a stage this long.
 
@@ -268,13 +273,13 @@ class DirectedRun:
         stage, which is also what stopped the seed agent from eating half of it.
         """
         configured = float(self.task.agents.roles[role].timeout_s)
-        allowance = self._stage_budget * SESSION_SHARE
+        allowance = self._agent_window() * SESSION_SHARE
         if self.task.agents.roles[role].backend == "local":
             # CPU inference can spend a minute just reading the first prompt.
             # Give a short local hunt one useful analysis instead of repeatedly
             # cutting off two unfinished sessions. Longer hunts retain the
             # ordinary share, and every session still obeys the stage deadline.
-            allowance = max(allowance, min(300.0, self._stage_budget * 0.8))
+            allowance = max(allowance, min(300.0, self._agent_window() * 0.8))
         return min(configured, max(BAR_FLOOR, allowance))
 
     def _bar(self, role: str) -> float:
@@ -286,7 +291,7 @@ class DirectedRun:
         here, with a margin. Measurement can only lower the bar, never raise
         it, so a role that really is slow keeps its protection.
         """
-        guess = max(BAR_FLOOR, min(150.0, self._stage_budget / 3.0), self._budget(role) / 3.0)
+        guess = max(BAR_FLOOR, min(150.0, self._agent_window() / 3.0), self._budget(role) / 3.0)
         with self._lock:
             seen = sorted(self._cost.get(role, ()))
         if len(seen) < BAR_SAMPLES:
@@ -373,7 +378,6 @@ class DirectedRun:
             "harness_files": sorted(set(self._harness_src) | self._harness_coverage_files),
             "harness_names": self.lg.names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
-            "poc_corpus": str(self._poc_corpus()),
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
             **({"context_identity": self._context_guidance.store.identity,
@@ -410,7 +414,7 @@ class DirectedRun:
         Any role can stumble on a crash -- a verifier running a candidate
         input, a breaker probing a frontier target. The orchestrator
         reproduces it itself, so it is recorded with the same signature and
-        dedup as the fuzzers' own finds instead of being thrown away with the
+        dedup as the fuzzer's own finds instead of being thrown away with the
         session's scratch space.
         """
         if self._monitor is None or not result.session_id:
@@ -424,15 +428,13 @@ class DirectedRun:
             rec = self._monitor.handle(f"{result.role}_agent", blob, vh_id=vh_id)
             if rec is not None:
                 found.append(rec)
-                poc_corpus = self._poc_corpus()
-                if poc_corpus.is_dir():  # let the PoC fuzzer mutate around it
-                    shutil.copyfile(blob, poc_corpus / f"{result.role}-{blob.name}")
         return found
 
     def _record_seeds(self, result, role: str) -> int:
         seeds = _jsonl(result.out_dir / "seeds.jsonl") if result.session_id else []
         self.store.add_seeds(self.lg.name, result.session_id, role, seeds)
         if seeds:
+            self.breakthroughs.seeds(result.session_id, role, seeds)
             self._refresh_fuzzer_inputs()
         return len(seeds)
 
@@ -574,6 +576,7 @@ class DirectedRun:
             if gained:
                 self._breaker_no_progress = 0
                 self._last_coverage_gain = time.monotonic()
+            self.breakthroughs.observe(rows)
             self._coverage_state, self._fn_rows = state, rows
             self._coverage_best = coverage.exploration_union(self._coverage_best, state)
             self._index_function_keys()
@@ -631,10 +634,6 @@ class DirectedRun:
 
     # -- fuzzers ----------------------------------------------------------------------------
 
-    def _poc_corpus(self) -> Path:
-        name = "global" if self.task.resource_profile == "small" else "poc"
-        return self.ws.path(f"fuzz/{name}/corpus")
-
     def _spec(self, name: str, fork: int) -> FuzzerSpec:
         return FuzzerSpec(
             name=f"{self.lg.name}-{name}", image=self.runner_image, build_out=self.ws.path("out/address"),
@@ -651,7 +650,17 @@ class DirectedRun:
         self._afl = is_afl_target(self.ws.path("out/address"), self.lg.binary)
         return self._afl
 
-    def _start_fuzzers(self) -> None:
+    def _run_control(self) -> None:
+        """Use a private copy of the original inputs before any agent or fuzzer writes to them."""
+        from fbv3.directed.coverage_compare import run_control
+        spec = self._spec("baseline", self.cfg.global_fork)
+        spec.context_dir = None
+        with self.store.working("baseline", f"Measure plain fuzzing for {self.lg.name}", target=self.lg.name):
+            self._control = run_control(spec, self.ws.path("fuzz/global/corpus"), self.run_id,
+                                        self._left, self.stop_flag)
+        self.store.emit("coverage_control", lg=self.lg.name, **self._control)
+
+    def _start_global_fuzzer(self) -> None:
         if self._afl:
             logger.info("%s: %s is an AFL build; driving it with /out/afl-fuzz", self.lg.name, self.lg.binary)
         self._monitor = CrashMonitor(
@@ -663,19 +672,13 @@ class DirectedRun:
         glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id,
                       on_exit=self._on_fuzzer_exit)
         glob.start()
-        self._fuzzers.append(glob)
+        self._global_fuzzer = glob
         self._monitor.watch("global", glob.spec.crashes)
-        if self.cfg.mode == "directed" and self.task.resource_profile != "small":
-            poc = Fuzzer(self._spec("poc", self.cfg.poc_fork), run_id=self.run_id,
-                         on_exit=self._on_fuzzer_exit)
-            poc.start()
-            self._fuzzers.append(poc)
-            self._monitor.watch("poc", poc.spec.crashes)
         self._monitor.start()
 
     def _wait_for_fuzzing(self) -> bool:
-        while self._fuzzers and self._left() > 0:
-            if any(fuzzer.initialized() for fuzzer in self._fuzzers):
+        while self._global_fuzzer and self._left() > 0:
+            if self._global_fuzzer.initialized():
                 return True
             self.stop_flag.wait(min(0.1, max(0.0, self._left())))
         return self._crash_limit.is_set()
@@ -700,7 +703,7 @@ class DirectedRun:
             logger.info("%s: %d distinct crashes found; stopping the stage", self.lg.name,
                         self._monitor.new_crashes)
             self._monitor.request_stop(drain=False)
-            for fuzzer in list(self._fuzzers):
+            if fuzzer := self._global_fuzzer:
                 try:
                     fuzzer.stop()
                 except Exception as exc:  # noqa: BLE001 -- final cleanup will retry
@@ -709,7 +712,7 @@ class DirectedRun:
     def _refresh_fuzzer_inputs(self) -> None:
         if self._left() < 10:
             return
-        for fuzzer in self._fuzzers:
+        if fuzzer := self._global_fuzzer:
             try:
                 changed = fuzzer.refresh_inputs(deadline=self._deadline, stopped=self.stop_flag)
             except Exception as exc:  # noqa: BLE001 -- an unavailable engine makes the run incomplete
@@ -826,7 +829,7 @@ class DirectedRun:
         corpus = self.ws.path("fuzz/global/corpus")
         have_inputs = corpus.is_dir() and any(path.is_file() for path in corpus.iterdir())
         continuation = bool(self._previously_analysed_fns)
-        short_window = self._stage_budget <= 600 and self.task.agents.max_sessions == 1
+        short_window = self._agent_window() <= 600 and self.task.agents.max_sessions == 1
         if mode == "auto" and not ((short_window or continuation)
                                     and have_inputs and any(row.execution_count > 0 for row in self._fn_rows)):
             return None
@@ -928,7 +931,7 @@ class DirectedRun:
         return added
 
     def _coverage_refresh(self) -> None:
-        """Re-export coverage and queue what the fuzzers have newly reached.
+        """Re-export coverage and queue what the fuzzer has newly reached.
 
         This thread is phase 2 of the queue: if it dies, the run quietly stops
         growing its own work, so every round is guarded.
@@ -1085,6 +1088,11 @@ class DirectedRun:
                             pocs_dir=str(pocs_dir))
         self.store.update_vh(vh_id, poc_sessions=[*vh["poc_sessions"], res.session_id])
         crash = self._confirm_poc(vh_id, res, pocs_dir)
+        self._record_seeds(res, "poc")
+        if not crash:
+            # Probe and seed tools can find unrelated crashes outside pocs_dir.
+            # Preserve these without counting them as proof of this hypothesis.
+            self._harvest_crashes(res)
         logger.info("%s: poc %s attempt %d -> %s  (%.0fs, %d turns)", self.lg.name, vh["function_name"],
                     attempt + 1,
                     f"reproduced {crash['describe']}" if crash else "no crash reproduced",
@@ -1147,6 +1155,10 @@ class DirectedRun:
     def _breaker(self, session_budget: float | None = None) -> None:
         if self._left() < (BAR_FLOOR if session_budget is not None else self._bar("breaker")):
             return
+        started = time.time()
+        with self._lock:
+            before = self._coverage_best
+            self.breakthroughs.begin()
         if self._condition_pending():
             from fbv3.directed.conditions import task_prompt
             queue = self._context_guidance.conditions
@@ -1161,7 +1173,8 @@ class DirectedRun:
                         subject="condition/" + item["id"][:12], session_budget=budget,
                         condition_task_id=item["id"], condition_kind=item["kind"],
                         condition_lease_token=item["lease_token"])
-                    self._record_seeds(result, "breaker")
+                    count = self._record_seeds(result, "breaker")
+                    self.breakthroughs.submitted(result.session_id, started, count, kind="condition")
                     self._harvest_crashes(result)
                     queue.release(item["id"], item["lease_token"], "condition session ended without the required submission: " + result.status)
                     self.store.emit("condition_work", lg=self.lg.name, task=item["id"],
@@ -1170,9 +1183,9 @@ class DirectedRun:
                     queue.release(item["id"], item["lease_token"], str(exc))
                     raise
                 self._breaker_runs += 1
+                with self._lock:
+                    self._pending_coverage_push = (result.session_id, before, time.monotonic())
                 return
-        with self._lock:
-            before = self._coverage_best
         system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
                                     description=self.lg.description or "(no description given)")
         context_before = self._context_guidance.store.summary() if self._context_guidance else None
@@ -1199,7 +1212,8 @@ class DirectedRun:
         if session_budget is not None:
             task += f"\nThis coverage pass has at most {int(session_budget)} seconds. Choose one reachable frontier and submit useful seeds promptly."
         res = self._session("breaker", system=system, task=task, subject="breaker", session_budget=session_budget)
-        self._record_seeds(res, "breaker")
+        count = self._record_seeds(res, "breaker")
+        self.breakthroughs.submitted(res.session_id, started, count)
         self._harvest_crashes(res)
         if context_before is not None:
             after = self._context_guidance.store.summary()
@@ -1210,15 +1224,15 @@ class DirectedRun:
             logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.lg.name,
                         changes["contexts_added"], changes["mutators_added"], changes["exploration_attempts_added"])
         self._breaker_runs += 1
-        if session_budget is not None:
+        if session_budget is not None or self._left() < BAR_FLOOR:
             with self._lock:
                 self._pending_coverage_push = (res.session_id, before, time.monotonic())
             self.store.emit("coverage_push_pending", lg=self.lg.name, session=res.session_id)
             return
-        if self._left() < BAR_FLOOR:
-            return
         rows, error = self._collect_coverage(timeout_s=90)
         if error:
+            with self._lock:
+                self._pending_coverage_push = (res.session_id, before, time.monotonic())
             return
         self._accept_coverage(rows)
         coverage.write_index(rows, self.function_index)
@@ -1230,16 +1244,24 @@ class DirectedRun:
             pending = self._pending_coverage_push
             if pending is None or measurement_started < pending[2]:
                 return
-            self._pending_coverage_push = None
-        self._record_coverage_push(pending[0], pending[1], rows, added)
+        try:
+            self._record_coverage_push(pending[0], pending[1], rows, added)
+        finally:
+            with self._lock:
+                if self._pending_coverage_push is pending:
+                    self._pending_coverage_push = None
 
     def _record_coverage_push(self, session_id: str, before: tuple, rows, added: int) -> None:
         after = coverage.exploration_state(rows)
         gained = coverage.exploration_gained(before, after)
         with self._lock:
+            monitor = self.breakthroughs
+            if monitor.before_branches is not None and monitor.branches - monitor.before_branches:
+                gained = True
             if self._coverage_state == after:
                 self._breaker_no_progress = 0 if gained else self._breaker_no_progress + 1
             stagnant = self._breaker_no_progress
+        self.breakthroughs.measured(session_id, before, after, gained)
         self.store.emit("coverage_push", lg=self.lg.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
         if self.cfg.breaker_stagnant_rounds and stagnant == self.cfg.breaker_stagnant_rounds:
@@ -1420,6 +1442,8 @@ class DirectedRun:
                 # Both model sessions and fuzzing use the earlier deadline.
                 reserve = min(120.0, (time.monotonic() - coverage_started) * 1.5 + 20.0,
                               max(0.0, self._left() / 3.0))
+                if self.cfg.compare_baseline and self.cfg.mode == "directed":
+                    reserve = min(120.0, max(0.0, self._left() / 3), reserve * 3)
                 self._deadline -= reserve
                 summary["coverage_finish_reserve_s"] = round(reserve, 1)
             summary["function_index"] = {"source": self.index_source,
@@ -1440,12 +1464,20 @@ class DirectedRun:
                              "the mapper's list only and nothing can verify its names",
                              self.lg.name, self.index_error or "unknown")
             self._detect_engine()
+            if self.cfg.compare_baseline and self.cfg.mode == "directed":
+                self._run_control()
+                if self._left() <= 0:
+                    summary["stage_incomplete_reason"] = "no directed time left after baseline"
+                    return summary
             coverage_plan = self._coverage_plan()
             seeding = self.cfg.mode in ("directed", "legacy") and coverage_plan is None
             # Both engines accept later inputs: libFuzzer reloads the corpus,
             # and AFL++ imports the numbered peer queue. Keep the engine busy
             # while model sessions prepare additional inputs or rank functions.
-            self._start_fuzzers()
+            self._directed_started_at = time.monotonic()
+            if self._control.get("completed"):
+                self._deadline = min(self._deadline, self._directed_started_at + self._control["seconds"])
+            self._start_global_fuzzer()
             if not self._wait_for_fuzzing():
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzer initialization"
                 logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
@@ -1479,7 +1511,7 @@ class DirectedRun:
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
-                if self._fuzzers and self._left() > 0:
+                if self._global_fuzzer and self._left() > 0:
                     self._baseline_reason = "remaining_time"
                     self._save_progress()
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
@@ -1594,11 +1626,13 @@ class DirectedRun:
                 return
 
     def _finish(self) -> dict:
+        if self._control and self._directed_started_at is not None:
+            self._control["directed_seconds"] = round(time.monotonic() - self._directed_started_at, 2)
         self._stop_threads.set()
         if self._context_guidance:
             self._context_guidance.stop_work()
         self._close_open_vhs()
-        for fuzzer in self._fuzzers:
+        if fuzzer := self._global_fuzzer:
             try:
                 fuzzer.stop()
             except Exception as exc:  # noqa: BLE001
@@ -1619,6 +1653,19 @@ class DirectedRun:
             self._accept_coverage(rows)
             self._resolve_coverage_push(rows, measurement_started)
             final = coverage.snapshot(rows, self.ws.path("coverage/snapshot_final.json"))
+        comparison = {}
+        if not err and self.cfg.mode == "directed" and self._has_coverage():
+            control = None
+            if self._control.get("completed"):
+                elapsed = self._control.get("directed_seconds", 0)
+                if abs(elapsed - self._control["seconds"]) <= max(1.0, 0.02 * self._control["seconds"]):
+                    control = self.ws.path("fuzz/baseline/corpus")
+                else:
+                    self._control["error"] = "fuzzing durations differed"
+            comparison = self.breakthroughs.compare("/ws/out/coverage/" + self.lg.binary,
+                                                     self._project_functions, self._left, control)
+            if self._control:
+                comparison["control"] = self._control
         self.ws.stop()
         vhs = self.store.vhs(self.lg.name)
         crashes = self.store.crashes(self.lg.name)
@@ -1641,6 +1688,8 @@ class DirectedRun:
             "seeds": self.store.seed_count(self.lg.name),
             "corpus_inputs": _corpus_count(self.ws.path("fuzz/global/corpus")),
             "coverage_final": final,
+            "coverage_comparison": comparison,
+            "breakthroughs": self.breakthroughs.records,
             "coverage_final_error": err,
             "coverage_pushes": self._breaker_runs,
             "coverage_pushes_without_gain": self._breaker_no_progress,

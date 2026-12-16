@@ -284,6 +284,8 @@ class Campaign:
                 require_jvm_processing_chain=True)
             self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
         else:
+            from fbv3 import lg_selection
+            prompt += lg_selection.guidance(self.task)
             out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
                                ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True,
                                     "require_jvm_processing_chain": True})
@@ -293,6 +295,8 @@ class Campaign:
                  "source_version": json.loads((self.root / "results/source.json").read_text())}
         self.task.targets = select(self.task, value, self.root)
         publish(value, self.root / "results/program")
+        if not self.task.targets:
+            raise ConfigError("No distinct LGs remain. See results/program/selection.json")
         return value
 
     def continue_analysis(self, runtime_hash):

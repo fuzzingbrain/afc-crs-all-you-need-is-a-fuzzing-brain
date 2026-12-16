@@ -101,11 +101,14 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                 candidate = store.resolve_saved_path(info["source_path"])
                 if candidate.is_file():
                     harness = [str(candidate)]
-            corpora = [str(p) for p in (directory / "fuzz/global/corpus", directory / "fuzz/poc/corpus",
+            corpora = [str(p) for p in (directory / "fuzz/global/corpus",
                                        root / "shared/final" / name / "corpus") if p.is_dir()]
+            recipe = directory / "build.sh"
+            if not recipe.is_file():
+                recipe = root / "shared/final" / name / "build.sh"
             prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
                 coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
-                build_recipe=str(directory / "build.sh") if (directory / "build.sh").is_file() else "",
+                build_recipe=str(recipe) if recipe.is_file() and recipe.resolve().is_relative_to(root) else "",
                 harness_sources=harness, harness_root=harness_root, corpus_dirs=corpora, entries=info.get("entries") or [],
                 description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
                 engine=original.engine))

@@ -348,13 +348,13 @@ runs inputs through the candidate before accepting it.
 ```
 analysis    architecture, external inputs, API contracts, and ranked entries
    |
-integrate   an agent writes build.sh for a plain source tree (or reuses the
-   |        project's own), plus a first harness
+integrate   prepare the project toolchain and source for shared builds
 discovery   an agent picks the API entry points worth fuzzing
    |
-harness     research -> write+build+fix -> gate -> review -> fix ... -> final builds
+harness     per-LG source -> shared build -> smoke -> shared coverage build
+   |        -> per-LG entry check and review -> repairs or final sanitizer builds
    |
-directed    seed agent -> fuzzers; mapper -> finder -> verifier -> PoC
+directed    seed agent -> global fuzzer; mapper -> finder -> verifier -> PoC
 ```
 
 ## Quick start (agent mode)
@@ -730,9 +730,26 @@ fbv3 run --dry-run ...        # print the resolved task and start nothing
 ## Making a plain tree buildable
 
 `build.sh` is where a library becomes fuzzable, and it is the only part of an
-OSS-Fuzz project a human has to write. The integrate stage hands that job to
-an agent: it explores the tree in the toolchain image, writes the script and a
-first harness, builds, reads the compiler errors and iterates. `compile` runs
+OSS-Fuzz project a human has to write. For fresh source scans with selected entries, each logic group
+(LG) submits one harness revision. This batching path supports native C and C++
+translation units. The JVM runner still builds and validates its Jazzer target
+class separately. Language auto-detection selects a supported backend.
+A build agent writes the shared project build
+and one independent link step per LG. Compatible inputs share one invocation
+per sanitizer. Set `harness.max_per_build` (default 8) to bound the group size.
+Existing image builds use their own recipe and split conflicting source overlays.
+
+Each executable must match its own source marker and requested binary name.
+Smoke, entry coverage and review run independently. A compiler error tied to one
+source returns to that LG with its previous code. Unattributed failures trigger
+isolated builds. Independent link blocks retain their own exit status and
+compiler messages. A shared library failure goes to the build agent. Source
+and review repairs reuse a working recipe, then recompile the changed LG and
+repeat its gates. Infrastructure and recipe retries use `harness.max_build_retries`
+(default 2). The `batch_build` and `batch_result` events identify each attempt,
+LG and revision. Explicit saved integration drafts retain their replay workflow.
+
+`compile` runs
 the script, which is what puts the sanitizer and coverage flags into `$CFLAGS`
 and builds `$LIB_FUZZING_ENGINE` -- so an agent-written script inherits every
 OSS-Fuzz convention, and the same script works in a project image when there
@@ -830,6 +847,31 @@ report of it. The gate classifies reachability as `ok` / `slow` / `dead` /
 `crash` / `no_run`; `dead` sends the harness back with that finding, and a
 crash goes to the reviewer, because it is either a harness bug or a real one.
 
+## Selecting distinct logic groups
+
+Source scans filter LGs before generating harnesses. The first selected name, direct
+entry (including an additional entry), or exact ordered processing path wins. For
+automatic selection, the runner walks the candidate ranking until it reaches
+`discovery.max_targets` or runs out of candidates. Explicit targets keep their
+original order and get no automatic replacements. Check
+`results/program/selection.json` for the retained groups, skipped functions,
+matching group, reason and evidence.
+
+The analyst can supply `logic_core` as an ordered list of substantive processing
+symbols. Include distinct parsing and validation steps. Omit common initialization
+and cleanup. For older analyses the runner can also recognize a simple
+`entry -> parse -> decode` chain. A shared leaf in two different paths alone
+does not prove duplication. These decisions are based on the supplied source
+analysis. Actual code coverage may overlap.
+
+For a second batch on the same project, add
+`--set discovery.lg_baseline=/absolute/path/to/first-run`. A saved
+`results/program/selection.json` or a project-specific AGF LG JSONL file also
+works. A saved selection includes targets that might later have failed to build.
+AGF's `core` lists supporting calls and is excluded from processing-path matches.
+Omit the option for independent experiments that intentionally repeat the same
+targets. Prebuilt binaries keep their original identities.
+
 ## How a harness gets built
 
 A candidate **replaces one fuzz-target source the project's own `build.sh`
@@ -843,11 +885,14 @@ quietly ignores the overlay cannot pass as a success.
 
 Per fuzz target:
 
-* a **global fuzzer** and a shared **PoC fuzzer** run for the whole stage; a
-  crash monitor reproduces, signs and de-duplicates everything they find;
+* one **global fuzzer** runs during directed exploration. The PoC agent checks
+  individual inputs on the target. Successful non-crashing attempts and submitted
+  seeds join the global corpus for that LG. Crashes are kept separately for
+  independent replay and deduplication. Timeouts and failed probes stay out
+  of the live corpus;
 * the **function queue** is the mapper's ranked list, then the functions the
   coverage build shows executed, refreshed every few minutes as the breaker and
-  the fuzzers open up new ground. Generated harness source files and standard
+  the fuzzer opens up new ground. Generated harness source files and standard
   libFuzzer entry points are excluded from this analysis queue;
 * **priority**: verify and PoC before new finders, false-positive seeds last,
   so hypotheses in flight finish instead of piling up;
@@ -936,3 +981,33 @@ submission's claims are checked against the files on disk, that roles get only
 their own tools, that the harness source is never truncated into a prompt,
 that a libFuzzer timeout is not counted as a bug, and that API credentials do
 not reach subscription CLI sessions or execution tools.
+
+## Comparing native fuzzing coverage
+
+Use `fbv3 scan <repo> --compare-baseline` or set `directed.compare_baseline=true`
+for a native directed scan. After initial coverage, FBV3 divides the available
+fuzzing time between a plain engine run and a directed run. Both start with the
+same inputs, target and sanitizer. The control runs first in a separate corpus.
+The wall-time budget includes both runs and final coverage measurement. Without
+this option, the normal directed window is preserved.
+
+The final summary reports three distinct measurements.
+
+- **Plain fuzzing vs directed** compares complete, isolated replays of the two
+  global corpora with the same coverage binary. Relative change divides the net
+  difference by the plain result. The percentage-point gap divides it by all
+  mapped project functions, branch sides or regions. A zero denominator displays
+  `n/a`. An incomplete measurement cannot establish an increase.
+- **Agent seed replay** compares other final global inputs with the union of
+  their coverage and that of retained agent seeds verified by content hash.
+  Mutations of those seeds can also occur in the other inputs. This measures
+  direct seed contribution within the final corpus.
+- **Breaker coverage history** tracks changes between the last measurement
+  before a session and the first measurement started after its submission.
+  The engine can keep exploring during this interval. Replay shows how many
+  new functions and branch sides the submitted inputs also reached on their own.
+  A dash indicates missing replay evidence. The expandable HTML rows show source
+  locations. Full records are in `lg/<target>/coverage/breakthroughs.json`.
+
+The trial compares elapsed time. Agent computation, optional PoC workers and
+random mutations can differ between modes. Results apply to the given trial.

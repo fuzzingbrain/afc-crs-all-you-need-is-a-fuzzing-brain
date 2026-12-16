@@ -108,3 +108,17 @@ def test_existing_duplicate_relationship_follows_its_matched_canonical_finding(t
     assert not result["only_before"]
     assert {item["id"] for item in result["seen_in_both"][0]["before"]} == {"canonical", "duplicate"}
     assert "duplicate_of:canonical" in result["seen_in_both"][0]["matched_by"]
+
+
+def test_growth_table_compares_each_run_with_its_own_baseline(tmp_path):
+    from fbv3.directed.coverage_compare import growth
+    for label, count in (("Qwen4", 20), ("Claude Code", 30)):
+        base = growth(count, 24, 100)
+        base["branches"] = growth(0, 2, 100)
+        triage._json(tmp_path / label / "result.json", {"name": label, "run_id": label,
+            "logic_groups": [{"lg": "BlobToImage", "coverage_comparison": {
+                "baseline": base, "control": {"seconds": count}}}, {"lg": "DrawImage"}]})
+    table = compare.growth_table(compare.compare(tmp_path / "Qwen4", tmp_path / "Claude Code"))
+    assert "A  Qwen4" in table and "B  Claude Code" in table
+    assert "20→24" in table and "+20.00%" in table and "-20.00%" in table
+    assert "DrawImage" in table and "n/a" in table

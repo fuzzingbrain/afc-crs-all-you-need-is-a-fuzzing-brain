@@ -127,7 +127,7 @@ def _contains(path: Path, needle: bytes) -> bool:
         return False
 
 
-def prune_out(out_dir: Path, keep: str) -> int:
+def prune_out(out_dir: Path, keep: str | set[str]) -> int:
     """Delete the fuzz targets this run will never fuzz. Returns bytes freed.
 
     A project's build.sh builds *all* of its targets. ImageMagick's builds 154,
@@ -138,9 +138,10 @@ def prune_out(out_dir: Path, keep: str) -> int:
     binary -- and everything that is not a fuzz target weighs 7 MB, so only the
     executables are pruned.
     """
+    retained = {keep} if isinstance(keep, str) else keep
     freed = 0
     for name in fuzz_targets(out_dir):
-        if name == keep:
+        if name in retained:
             continue
         path = out_dir / name
         try:

@@ -85,6 +85,11 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     check("workspace disk", lambda: output_space(Path(task.output or "runs")))
     if not checks[-1][1]:
         return Preflight(False, checks)
+    if task.discovery.lg_baseline:
+        from fbv3 import lg_selection
+        check("LG baseline", lambda: f"{len(lg_selection.baseline(task))} known groups")
+        if not checks[-1][1]:
+            return Preflight(False, checks)
     check("docker", docker_ok)
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     for target in task.prebuilt:
@@ -355,15 +360,8 @@ class Runner:
     def _harness_deadline(self, integration) -> float | None:
         if self.pool.deadline is None or "directed" not in self.task.stages or not (integration and integration.usable):
             return self.pool.deadline
-        now = time.monotonic()
-        remaining = max(0.0, self.pool.deadline - now)
-        triage = self.task.triage.reserve_seconds if self.task.triage.enabled else 0
-        reserve = min(remaining / 2, self.task.directed.duration_seconds + triage)
-        self.store.emit("harness_budget", available_seconds=round(remaining - reserve, 2),
-                        directed_reserve_seconds=round(reserve, 2))
-        logger.info("harness budget: %.0fs available; %.0fs reserved for the saved target's hunt and triage",
-                    remaining - reserve, reserve)
-        return self.pool.deadline - reserve
+        from fbv3.harness.pipeline import improvement_deadline
+        return improvement_deadline(self.task, self.store, self.pool.deadline)
 
     def _group_deadline(self, groups_left: int) -> float | None:
         if self.pool.deadline is None:
@@ -489,6 +487,7 @@ class Runner:
                                                run_id=self.run_id, run_dir=self.run_dir)
                     if derived["status"] != "completed":
                         status, end_reason = "incomplete", "the upstream policy analysis did not finish"
+                has_candidates = bool(targets)
                 if "analysis" in task.stages and not self.stop.is_set():
                     from fbv3 import program_analysis
                     self._start_stage("analysis")
@@ -496,13 +495,22 @@ class Runner:
                                                      run_id=self.run_id, run_dir=self.run_dir)
                     if analyzed["status"] != "completed":
                         status, end_reason = "incomplete", "the whole-program analysis did not finish"
+                    has_candidates |= bool((analyzed.get("analysis") or {}).get("candidates"))
                     targets = program_analysis.select(task, analyzed, self.run_dir)
                     if analyzed["status"] != "completed" and not (task.targets or task.prebuilt):
                         raise StageIncomplete("the whole-program analysis did not produce validated entry points")
                     if auto_language and analyzed.get("analysis"):
                         self._resolve_language(src, result=analyzed, selected=targets)
+                elif targets:
+                    from fbv3 import lg_selection
+                    targets = lg_selection.select(task, targets, self.run_dir, source="user_requested")
+                if has_candidates and not targets and not task.prebuilt:
+                    raise StageIncomplete("LG selection found no distinct targets. See results/program/selection.json")
+                collect_first = ("integrate" in task.stages and "harness" in task.stages
+                                 and bool(targets) and not task.integrate.initial_build)
                 if "integrate" in task.stages and not self.stop.is_set():
                     self._start_stage("integrate")
+                if "integrate" in task.stages and not self.stop.is_set() and not collect_first:
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,
                                                  run_id=self.run_id, run_dir=self.run_dir).run(
                         targets[0] if targets else None)
@@ -534,7 +542,7 @@ class Runner:
                         status, end_reason = "incomplete", "discovery found no target functions"
                     logger.info("discovery proposed: %s", ", ".join(t.function for t in targets) or "(none)")
                 if "harness" in task.stages and targets and not self.stop.is_set() and (
-                        integration is not None or task.builder_image):
+                        collect_first or integration is not None or task.builder_image):
                     self._start_stage("harness")
                     improved = stage.run(targets, deadline=self._harness_deadline(integration))
                     if not improved or any(not h.usable for h in improved):

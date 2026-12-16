@@ -686,6 +686,9 @@ Steps:
 3. `create_poc` with `def generate(variant: int) -> bytes`; variants 1, 2, 3
    each run on the target and the reply says which crashed, with the sanitizer
    report and signature. Start from the verifier's generator.
+   Clean attempts from create_poc, run_target and reach_probe automatically enter
+   this target's global corpus. Use create_seed for additional variants. Never
+   resubmit an input just to add it to the corpus.
 4. If nothing crashes after a few tries, `reach_probe` to see how far the input
    gets and what stops it, then iterate: reach the function first, then shape
    the crash.
@@ -812,7 +815,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "breaker": ("exec", "run_target", "reach_probe", "coverage_frontier", "create_seed"),
     "finder": ("exec", "run_target", "reach_probe", "submit_vh", "submit_assessment"),
     "verifier": ("exec", "run_target", "reach_probe", "submit_verdict"),
-    "poc": ("exec", "run_target", "reach_probe", "create_poc", "submit_poc"),
+    "poc": ("exec", "run_target", "reach_probe", "create_seed", "create_poc", "submit_poc"),
     "triager": ("exec", "run_target", "verify_reproducer", "submit_triage"),
     "crash_auditor": ("exec", "run_target", "submit_path_audit"),
     "production_reviewer": ("exec", "submit_production_review"),
@@ -1242,7 +1245,7 @@ def integrator(*, project: str, function: str = "", entries=(), description: str
     task = INTEGRATOR_TASK.format(
         project=project, entries_line=_entries_line(entries),
         target_line=(f"Entry point to exercise: {function}" if function else
-                     ENTRY_PRIORITY)
+                     "No entry point was named. " + ENTRY_PRIORITY)
         + (f"\nWhat to fuzz: {description}" if description else ""))
     return system, task
 

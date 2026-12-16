@@ -126,9 +126,10 @@ class RuntimeGuidance:
         if getattr(self, "conditions", None):
             from fbv3.directed.conditions import reconcile
             reconcile(self.store)
-        logs = [f.log.read_text(errors="replace") for f in self.run._fuzzers if f.log.is_file()]
+        fuzzer = self.run._global_fuzzer
+        log = fuzzer.log.read_text(errors="replace") if fuzzer and fuzzer.log.is_file() else ""
         selected = set()
-        for fuzzer in self.run._fuzzers:
+        if fuzzer:
             for name in (CONTEXT_EVENT, ".fbv3-context-native"):
                 event = fuzzer.spec.crashes / name
                 if not event.is_file():
@@ -138,8 +139,8 @@ class RuntimeGuidance:
                         sha = line.strip()
                         if re.fullmatch(r"[0-9a-f]{64}", sha) and self.store.input_path(sha).is_file():
                             selected.add(sha)
-        mode = ("afl_active" if self.afl_target and (selected or any("FBV3_CONTEXT_AFL active" in log for log in logs)) else
-                "native_active" if selected or any("FBV3_CONTEXT_NATIVE active" in log for log in logs) else
+        mode = ("afl_active" if self.afl_target and (selected or "FBV3_CONTEXT_AFL active" in log) else
+                "native_active" if selected or "FBV3_CONTEXT_NATIVE active" in log else
                 "native_available" if self.native_available else "afl_available" if self.afl_available else "corpus_worker")
         destination = Path(self.run.store.run_dir) / "results/context" / self.run.lg.name
         try:
@@ -392,9 +393,10 @@ class RuntimeGuidance:
                     result["target_branch_newly_taken"] = after["taken"] and not before["taken"]
             if (result.get("new_features") or result.get("target_line_newly_reached")
                     or result.get("target_branch_newly_taken") or result.get("crashed")):
-                destination = self.run._poc_corpus() if result.get("crashed") else self.ws.path("fuzz/global/corpus")
-                destination.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
+                if not result.get("crashed"):
+                    destination = self.ws.path("fuzz/global/corpus")
+                    destination.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
                 self.run.store.emit("context_gain", lg=self.run.lg.name, mutator=mutator["id"], parent=parent["hash"], **result)
             return result
         except (OSError, ValueError, RuntimeError) as exc:

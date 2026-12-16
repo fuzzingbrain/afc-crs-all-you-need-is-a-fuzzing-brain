@@ -238,10 +238,13 @@ class AnalysisConfig:
 @dataclass
 class DiscoveryConfig:
     max_targets: int = 2
+    lg_baseline: str = ""  # optional prior run, selection.json or project AGF JSONL
 
 
 @dataclass
 class HarnessConfig:
+    max_per_build: int = 8
+    max_build_retries: int = 2
     max_rounds: int = 4  # generate -> review rounds per target
     research: bool = True  # API research before generation
     reuse_program_analysis: bool = True  # reuse cited research for the exact saved source
@@ -268,6 +271,7 @@ class DirectedConfig:
     sanitizer: str = "address"
     phase1_max_functions: int = 12
     max_functions: int = 200
+    compare_baseline: bool = False  # share this stage between independent baseline and directed runs
     coverage_interval_s: int = 180
     context_guidance: bool = False  # opt-in runtime seed/condition/mutator cooperation
     context_wall_share: float = 0.1  # target fraction of directed wall time used by the extra worker
@@ -294,7 +298,6 @@ class DirectedConfig:
     fp_seed_slots: int = 1
     # Fuzzers.
     global_fork: int = 1
-    poc_fork: int = 1
     rss_limit_mb: int = 2048
     per_input_timeout_s: int = 25
     libfuzzer_max_len: int = 0  # 0: automatically include initial and later corpus inputs
@@ -392,6 +395,10 @@ class Task:
             if key not in {f.name for f in fields(cls)}:
                 raise ConfigError(f"unknown task key {key!r}")
             if key in sub:
+                # Old saved runs included a second engine setting. Never re-emit it.
+                if key == "directed" and isinstance(value, dict) and "poc_fork" in value:
+                    value = dict(value)
+                    value.pop("poc_fork")
                 kw[key] = _build(sub[key], value, key)
             elif key == "agents":
                 kw[key] = _agents(value)
@@ -439,6 +446,8 @@ class Task:
             raise ConfigError(f"unknown stages {bad}; known {STAGES}")
         if self.language not in LANGUAGES:
             raise ConfigError(f"language must be one of {LANGUAGES}")
+        if self.directed.compare_baseline and self.language in ("java", "jvm"):
+            raise ConfigError("directed.compare_baseline currently supports native C/C++ targets only")
         if self.language in ("java", "jvm") and self.engine != "libfuzzer":
             raise ConfigError("Jazzer uses libfuzzer; JVM targets do not support AFL")
         if self.jvm.max_crashes < 1:
@@ -471,6 +480,8 @@ class Task:
                 {"harness", "integrate"} & set(self.stages)):
             raise ConfigError("the directed stage needs a fuzz target: the integrate or harness stage "
                               "to produce one, or prebuilt")
+        if self.harness.max_per_build < 1 or self.harness.max_build_retries < 0:
+            raise ConfigError("harness.max_per_build must be positive and max_build_retries nonnegative")
         for s in self.harness.sanitizers:
             if s not in SANITIZERS:
                 raise ConfigError(f"harness.sanitizers: {s!r} not in {SANITIZERS}")
@@ -501,7 +512,7 @@ class Task:
                     raise ConfigError(f"{section}.{name} must be positive")
         for name in ("phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
                      "breaker_max_rounds", "breaker_stagnant_rounds", "breaker_finder_interval", "breaker_slice_s", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
-                     "global_fork", "poc_fork", "stop_on_crashes", "libfuzzer_max_len"):
+                     "global_fork", "stop_on_crashes", "libfuzzer_max_len"):
             if getattr(self.directed, name) < 0:
                 raise ConfigError(f"directed.{name} must be nonnegative")
         if self.directed.libfuzzer_max_len > 2147483647:

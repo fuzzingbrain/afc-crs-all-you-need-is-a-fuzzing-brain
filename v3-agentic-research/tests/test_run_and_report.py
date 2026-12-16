@@ -36,6 +36,7 @@ def task(tmp_path, **kw) -> Task:
 @pytest.fixture()
 def stub(monkeypatch):
     """Docker and both logins succeed unless a test says otherwise."""
+    monkeypatch.setattr(runmod.AgentPool, "run", lambda *a, **kw: pytest.fail("unexpected live agent session"))
     state = {"images": {"img", "runner", IntegrateConfig().base_image}, "logins": {"claude": "claude: max", "codex": "codex: ChatGPT"},
              "docker": (0, b"27.0", b"")}
 
@@ -330,17 +331,14 @@ def test_failed_architecture_analysis_does_not_invent_an_automatic_entry(tmp_pat
         return value
     monkeypatch.setattr(program_analysis, "run", failed)
     selected = []
-    class Integrator:
-        def __init__(self, *args, **kwargs):
-            pass
-        def run(self, target):
-            selected.append(target.function)
-            raise runmod.StageIncomplete("explicit target reached integration")
-    monkeypatch.setattr(runmod, "IntegrateStage", Integrator)
+    def collect(stage, targets, deadline=None):
+        selected.extend(t.function for t in targets)
+        raise runmod.StageIncomplete("explicit target reached batch generation")
+    monkeypatch.setattr(runmod.HarnessStage, "run", collect)
     result = runmod.Runner(t).run()
     assert result["status"] == "incomplete"
     assert selected == (["parse"] if explicit else [])
-    assert result["stages"] == (["analysis", "integrate"] if explicit else ["analysis"])
+    assert result["stages"] == (["analysis", "integrate", "harness"] if explicit else ["analysis"])
     if not explicit:
         assert "validated entry points" in result["end_reason"]
     assert (tmp_path / "run/results/program/analysis.json").is_file()
@@ -514,6 +512,8 @@ def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub
     monkeypatch.setattr(runmod.Workspace, "stop", lambda *a: None)
     monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a: None)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: src)
+    t.integrate.initial_build = "saved-build.json"
+    monkeypatch.setattr("fbv3.harness.integrate.read_initial_build", lambda path: {"ok": True})
     integrated = Integration("integrate", "integrated", binary="fuzz", source_path=str(harness),
         builds={"address": str(tmp_path / "out"), "coverage": str(tmp_path / "coverage")}, harness_path="fuzz.c", source_dir=str(src))
     monkeypatch.setattr(runmod.IntegrateStage, "run", lambda *a: integrated)

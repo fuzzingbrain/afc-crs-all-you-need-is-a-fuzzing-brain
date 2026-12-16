@@ -164,6 +164,17 @@ def test_resume_can_use_a_completed_harness_before_directed_started(tmp_path):
     assert continuation.prepare(root).prebuilt[0].asan_out == str(root / "saved-build")
 
 
+def test_resume_before_directed_loads_the_individual_harness_recipe(tmp_path):
+    root = tmp_path / "old"
+    previous_run(root)
+    final = root / "shared/final/parser"
+    final.mkdir(parents=True)
+    recipe = final / "build.sh"
+    recipe.write_text("compile only parser")
+    (root / "lg/parser/build.sh").unlink()
+    assert continuation.prepare(root).prebuilt[0].build_recipe == str(recipe)
+
+
 def test_resume_preserves_saved_entry_context_before_directed_started(tmp_path):
     root = tmp_path / "old"
     previous_run(root)

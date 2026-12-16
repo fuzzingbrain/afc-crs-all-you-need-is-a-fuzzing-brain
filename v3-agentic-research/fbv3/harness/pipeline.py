@@ -1,25 +1,7 @@
-"""Agentic harness generation (AGF, rewritten as agent sessions).
+"""Native harness generation, smoke gates, independent review and final publication.
 
-Per target:
-
-    research    (researcher agent)   API contract, protocol, input format -> report.md
-    round k:
-      generate  (harness agent)      writes the harness, builds it with the
-                                     project's build, fixes compile errors,
-                                     smoke-fuzzes it, fixes reachability, submits
-      gate      (deterministic)      re-build check + static principle checks +
-                                     an independent smoke run (P4: dead / slow /
-                                     crash / ok) -- never an agent's own report
-      review    (reviewer agent)     checks P1-P5 against the API, runs inputs on
-                                     the candidate; accept | request_fix
-      -> accept: done; otherwise the gate's / reviewer's findings are the next
-         round's feedback
-    final       coverage build (for the directed stage's function index) and
-                any extra sanitizer builds
-
-In AGF the agent-backed path only had a build gate and P3/P4 were never
-enforced; here every round goes through the same gate and the same principle
-text, and the reviewer is an agent that can run the harness.
+Fresh targets submit source to BatchStage. Saved integrations can reuse their validated
+first build and entry evidence through run_target.
 """
 
 from __future__ import annotations
@@ -28,6 +10,7 @@ import json
 import copy
 import logging
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,6 +44,18 @@ class HarnessOutcome:
     def usable(self) -> bool:
         return self.status in ("accepted", "accepted_unreviewed", "gate_only", "integrated") and "address" in self.builds
 
+
+def improvement_deadline(task, store, deadline: float) -> float:
+    """Once a target is usable, reserve part of the remaining time for directed work."""
+    now = time.monotonic()
+    remaining = max(0.0, deadline - now)
+    triage = task.triage.reserve_seconds if task.triage.enabled else 0
+    reserve = min(remaining / 2, task.directed.duration_seconds + triage)
+    store.emit("harness_budget", available_seconds=round(remaining - reserve, 2),
+                    directed_reserve_seconds=round(reserve, 2))
+    logger.info("harness budget: %.0fs available; %.0fs reserved for the saved target's hunt and triage",
+                remaining - reserve, reserve)
+    return deadline - reserve
 
 def required_builds(task: Task) -> tuple[str, ...]:
     return tuple(dict.fromkeys(("address", "coverage", *task.harness.sanitizers)))
@@ -117,6 +112,8 @@ def _gate_text(g: dict) -> str:
     sm = g["smoke"]
     lines = [f"smoke run ({sm.get('seconds')}s): {sm['verdict']} -- edges {sm.get('edges')}, "
              f"exec/s {sm.get('exec_s')}" + (f"; {sm['detail']}" if sm.get("detail") else "")]
+    if sm["verdict"] == "crash":
+        lines.append(f"Smoke artifacts: {sm.get('corpus_dir', '')}\n" + sm.get("output_tail", "")[-3000:])
     for f in g["findings"]:
         lines.append(f"{f['principle']} [{f['severity']}] line {f['line']}: {f['message']}")
     if entry := g.get("entry_reachability"):
@@ -130,7 +127,7 @@ def _feedback_from_gate(g: dict) -> str:
     sm = g["smoke"]
     if sm["verdict"] == "dead":
         out.append("P4: fuzzing barely reaches the target. Find which check rejects the inputs (read the "
-                   "target's first checks, run inputs with run_harness) and derive the input so it passes.")
+                   "target's first checks and valid input examples) and derive the input so it passes.")
     elif sm["verdict"] == "no_run":
         out.append("The fuzz target did not run at all:\n" + sm.get("output_tail", "")[-2000:])
     return "\n".join(out)
@@ -197,7 +194,7 @@ class HarnessStage:
     def _session(self, role: str, target: Target, slug: str, system: str, task: str, **ctx_extra):
         return self.pool.run(role, scope="harness", system=system, task=task + self.policy_context,
                              deadline=self.deadline,
-                             tools=prompts.ROLE_TOOLS[role], ctx=self._ctx(target, slug, **ctx_extra),
+                             tools=ctx_extra.pop("tools", prompts.ROLE_TOOLS[role]), ctx=self._ctx(target, slug, **ctx_extra),
                              session_root=self.ws.path("sessions"), subject=slug)
 
     # -- discovery -------------------------------------------------------------------------
@@ -205,6 +202,9 @@ class HarnessStage:
     def discover(self) -> list[Target]:
         n = self.task.discovery.max_targets
         system, task = prompts.discoverer(project=self.task.project, max_targets=n)
+        from fbv3 import lg_selection
+        task += lg_selection.guidance(self.task)
+        facts = []
         res = self.pool.run("discoverer", scope="discovery", system=system, task=task + self.policy_context,
                             tools=prompts.ROLE_TOOLS["discoverer"], ctx=self._ctx(Target("discovery"), "discovery"),
                             session_root=self.ws.path("sessions"), subject="discovery")
@@ -214,13 +214,10 @@ class HarnessStage:
             for line in path.read_text().splitlines():
                 if line.strip():
                     t = json.loads(line)
+                    facts.append(t)
                     targets.append(Target(function=t["function"], description=t.get("description", ""),
                                           entries=tuple(t.get("entries") or ()), overlay=t.get("overlay", "")))
-        seen, out = set(), []
-        for t in targets:
-            if t.slug() not in seen:
-                seen.add(t.slug())
-                out.append(t)
+        out = lg_selection.select(self.task, targets, self.run_dir, source="discovery", facts=facts, limit=n)
         self.store.emit("discovery", targets=[t.function for t in out[:n]], session=res.session_id,
                         status=res.status)
         return out[:n]
@@ -332,29 +329,7 @@ class HarnessStage:
                 cand["coverage_out"] = initial["coverage_out"]
             elif g["reviewable"] and "analysis" in self.task.stages:
                 self._check_entry(target, slug, round_no, cand)
-            review: dict = {}
-            verdict = "gate_failed"
-            if g["reviewable"] and hc.review:
-                rsys, rtask = prompts.reviewer(
-                    project=self.task.project, function=target.function, description=target.description,
-                    overlay=sub["overlay"], binary=self.ws.to_container(build_out / binary), code=code,
-                    notes=sub.get("notes", ""), findings=json.dumps(g["findings"], indent=1),
-                    gate=_gate_text(g), round_no=round_no, sanitizers=hc.sanitizers)
-                rev = self._session("reviewer", target, slug, rsys, rtask,
-                                    target_bin=self.ws.to_container(build_out / binary), harness_names=names)
-                review = _read_json(rev.out_dir / "review.json") if rev.session_id else {}
-                verdict = review.get("verdict") or "no_review"
-                if verdict == "accept" and any(isinstance(item, dict) and item.get("blocking")
-                                               for item in review.get("violations") or []):
-                    verdict = "request_fix"
-                    review = {**review, "verdict": verdict,
-                              "feedback": "Resolve the blocking review violations. " + str(review.get("feedback") or "")}
-                reviewer_session = rev.session_id
-            elif g["reviewable"]:
-                verdict = "accept" if g["passed"] else "gate_failed"
-                reviewer_session = ""
-            else:
-                reviewer_session = ""
+            verdict, review, reviewer_session = self.review_candidate(target, round_no, cand)
             build_feedback = ""
             if ((verdict == "accept" and (g["passed"] or g["smoke"]["verdict"] == "crash")) or
                     (verdict == "no_review" and g["passed"])):
@@ -400,6 +375,36 @@ class HarnessStage:
             self.store.set_harness(slug, "failed", rounds=outcome.rounds, notes="no candidate passed the harness checks and review")
             return outcome
         return self._finalise(target, slug, best, outcome)
+
+    def review_candidate(self, target, round_no, cand):
+        hc, slug = self.task.harness, target.slug()
+        g, binary = cand["gate"], cand["binary"]
+        build_out, code = Path(cand["build_out"]), cand["code"]
+        names = [binary, Path(cand["overlay"]).stem]
+        review: dict = {}
+        verdict = "gate_failed"
+        if g["reviewable"] and hc.review:
+            rsys, rtask = prompts.reviewer(
+                project=self.task.project, function=target.function, description=target.description,
+                overlay=cand["overlay"], binary=self.ws.to_container(build_out / binary), code=code,
+                notes=cand.get("notes", ""), findings=json.dumps(g["findings"], indent=1),
+                gate=_gate_text(g), round_no=round_no, sanitizers=hc.sanitizers)
+            rev = self._session("reviewer", target, slug, rsys, rtask,
+                                target_bin=self.ws.to_container(build_out / binary), harness_names=names)
+            review = _read_json(rev.out_dir / "review.json") if rev.session_id else {}
+            verdict = review.get("verdict") or "no_review"
+            if verdict == "accept" and any(isinstance(item, dict) and item.get("blocking")
+                                           for item in review.get("violations") or []):
+                verdict = "request_fix"
+                review = {**review, "verdict": verdict,
+                          "feedback": "Resolve the blocking review violations. " + str(review.get("feedback") or "")}
+            reviewer_session = rev.session_id
+        elif g["reviewable"]:
+            verdict = "accept" if g["passed"] else "gate_failed"
+            reviewer_session = ""
+        else:
+            reviewer_session = ""
+        return verdict, review, reviewer_session
 
     def _check_entry(self, target: Target, slug: str, round_no: int, cand: dict) -> None:
         from fbv3.fuzz import coverage
@@ -489,6 +494,9 @@ class HarnessStage:
     def run(self, targets: list[Target], deadline: float | None = None) -> list[HarnessOutcome]:
         deadlines = [value for value in (deadline, getattr(self.pool, "deadline", None)) if value is not None]
         self.deadline = min(deadlines) if deadlines else None
+        if self.integration is None:
+            from fbv3.harness.batch import BatchStage
+            return BatchStage(self).run(targets)
         improvement_deadline = self.deadline
         self._has_usable_target = False
         out = []

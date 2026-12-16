@@ -184,9 +184,12 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     if not isinstance(source_info, dict):
         source_info = {}
     try:
-        analysis_result = json.loads((Path(store.run_dir) / "results/program/analysis.json").read_text())
+        analysis_path = Path(store.run_dir) / "results/program/analysis.json"
+        analysis_result = json.loads(analysis_path.read_text()) if analysis_path.is_file() else {}
         selection_path = Path(store.run_dir) / "results/program/selection.json"
         if selection_path.is_file():
+            if not analysis_result:
+                analysis_result = {"status": "selection only", "analysis": {}}
             analysis_result["selection"] = json.loads(selection_path.read_text())
     except (OSError, ValueError):
         analysis_result = {}
@@ -356,6 +359,8 @@ def render(summary: dict) -> str:
         lines.append("program analysis: " + analysis_result.get("status", "unknown") + "; ranked entries: "
                      + (", ".join(c.get("function", "?") for c in candidates) or "none"))
         selected = (analysis_result.get("selection") or {}).get("targets") or []
+        from fbv3.lg_selection import skip_notes
+        lines.extend(skip_notes(analysis_result.get("selection")))
         if selected:
             lines.append("selected entries: " + ", ".join(c.get("function", "?") for c in selected))
     if s["harnesses"]:
@@ -550,6 +555,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         L.extend(["## Whole-program analysis", "", "Status: **" + analysis_result.get("status", "unknown") + "**.",
                   "", data.get("overview", ""), "", "[Architecture and ranked entry points](results/program/program.md)",
                   "", "[Source inventory](results/program/inventory.json)", "", "[Selected targets](results/program/selection.json)", ""])
+        from fbv3.lg_selection import skip_notes
+        L.extend("- " + note for note in skip_notes(analysis_result.get("selection")))
         for candidate in data.get("candidates") or []:
             L.append(f"- `{candidate['function']}`: {candidate['selection_reason']}")
         L.append("")
@@ -585,6 +592,10 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
             if smoke.get("exec_s"):
                 bits.append(f"{smoke['exec_s']} exec/s")
             L.append("- " + ", ".join(bits))
+            for attempt in gate.get("build_attempts") or []:
+                status = "ok" if attempt["ok"] else attempt["error"]
+                L.append(f"  - {attempt['sanitizer']} build `{attempt['attempt_id'][:12]}` "
+                         f"({attempt['batch_size']} LGs, {attempt['elapsed_s']}s) — {status}")
             for f in gate.get("findings") or []:
                 L.append(f"  - {f.get('principle')} [{f.get('severity')}] line {f.get('line')}: "
                          f"{f.get('message')}")
@@ -617,6 +628,13 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                          f"{cf.get('expanded_branches_covered', '?')} of {cf['expanded_branches_total']} taken")
         L.append(f"- {lg.get('seeds', 0)} agent seeds, {lg.get('functions_analysed', 0)} function(s) "
                  f"analysed of {lg.get('functions_queued', 0)} queued")
+        from fbv3.coverage_tables import notes, tables
+        for title, headers, records, description in tables([lg]):
+            L.extend(["", "### " + title, "", description, "", "| " + " | ".join(headers) + " |",
+                      "| " + " | ".join("---" for _ in headers) + " |"])
+            L.extend("| " + " | ".join(map(str, row)) + " |" for row in records)
+            L.append("")
+        L.extend(notes([lg]))
         for failure in lg.get("fuzzer_errors", []):
             saved_log = failure.get("report_log") or failure.get("log", "")
             L.append(f"- runtime failure: {failure['reason']} (exit {failure['exit_code']}); "

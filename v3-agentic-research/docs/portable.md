@@ -218,7 +218,7 @@ bundle before treating report delivery as complete.
 
 Use `resume RUN_DIR --budget 20 --duration 600` to continue fuzzing in a new
 run. It reuses the saved source, accepted builds, coverage builds, harnesses,
-and accumulated global/PoC corpus. The new report links to its parent run.
+and accumulated global corpus. The new report links to its parent run.
 Prebuilt harness sources retain their common directory layout. Set
 `prebuilt[].harness_root` when a specific source root must survive continuation;
 same-named files in different directories remain distinct in evidence bundles.

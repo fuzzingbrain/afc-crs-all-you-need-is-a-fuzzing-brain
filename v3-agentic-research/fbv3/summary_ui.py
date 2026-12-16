@@ -22,6 +22,32 @@ def upstream_html(finding: dict) -> str:
     return f'<span>{text(finding.get("upstream_status") or "Not recorded")}</span>' + links
 
 
+def breaker_details(target):
+    """Show source locations separately from the compact comparison table."""
+    from datetime import datetime, timezone
+    for rec in target.get("breakthroughs") or ():
+        stamp = datetime.fromtimestamp(rec["started_at"], timezone.utc).strftime("%H:%M:%S UTC")
+        fields = [f'{target["name"]} · Attempt {rec["number"]} · {stamp}', rec["status"]]
+        reproduced = {(x["file"], x["name"]) for x in rec.get("reproduced", [])}
+        body = []
+        for fn in rec.get("newly_covered", []):
+            tag = " · replayed" if (fn["file"], fn["name"]) in reproduced else ""
+            body.append(f'<li><code>{text(fn["name"])}</code> · {text(fn["file"])}{tag}</li>')
+        branches = rec.get("reproduced_branches", [])
+        if branches:
+            body.append("<li>Replayed branch sides<ul>")
+            for hit in branches[:30]:
+                location = f'{hit["file"]}:{hit["line"]}:{hit["column"]}'
+                body.append(f'<li><code>{text(hit["name"])}</code> · {text(location)} · {text(hit["side"])}</li>')
+            if len(branches) > 30:
+                body.append("<li>All locations are recorded in coverage/breakthroughs.json.</li>")
+            body.append("</ul></li>")
+        if rec.get("replay_error"):
+            body.append(f'<li>{text(rec["replay_error"])}</li>')
+        yield ('<details><summary>' + text(" · ".join(fields)) + '</summary>'
+               + f'<p>Session <code>{text(rec["session"])}</code></p><ul>' + "".join(body) + "</ul></details>")
+
+
 def hunt_summary(summary: dict) -> str:
     from fbv3.terminal_summary import data
     result = data(summary)
@@ -53,6 +79,17 @@ def hunt_summary(summary: dict) -> str:
             '<th>Functions reached</th><th>Function-body branches</th>'
             + ('<th>Expanded branches</th>' if expanded else '') + '<th>Saved inputs</th></tr></thead><tbody>'
             + ''.join(rows) + '</tbody></table></div></section>')
+        from fbv3.coverage_tables import notes, tables
+        for title, headers, records, description in tables(result["targets"]):
+            columns = "".join(f"<th>{text(h)}</th>" for h in headers)
+            body = "".join("<tr>" + "".join(f'<td data-label="{text(h)}">{text(v)}</td>'
+                           for h, v in zip(headers, row)) + "</tr>" for row in records)
+            parts.append(f'<section><h2>{text(title)}</h2><p class="muted">{text(description)}</p>'
+                         f'<div class="table"><table class="hunt-table"><thead><tr>{columns}</tr></thead>'
+                         f'<tbody>{body}</tbody></table></div></section>')
+        parts.extend(f'<p class="muted">{text(line)}</p>' for line in notes(result["targets"]))
+        for target in result["targets"]:
+            parts.extend(breaker_details(target))
         contexts = [target for target in result["targets"] if target.get("context_guidance")]
         if contexts:
             from fbv3.html_report import _link

@@ -9,7 +9,6 @@ import os
 import re
 import time
 from collections import Counter
-from dataclasses import asdict
 from pathlib import Path
 
 from fbv3.budget import remaining_timeout
@@ -188,8 +187,10 @@ def validate(value: dict, source: Path, max_candidates: int, *, require_public_c
             if not any(pattern.search(_citation(source, citation)[1]) for citation in contract["citations"]):
                 raise ValueError(f"{function}: public_contract must cite this supported entry's declaration or use")
             item["public_contract"] = contract
-        if not isinstance(item.get("entries", []), list) or not all(isinstance(s, str) for s in item.get("entries", [])):
-            raise ValueError(f"{function}: entries must be function names")
+        for field in ("entries", "logic_core"):
+            symbols = item.get(field, [])
+            if not isinstance(symbols, list) or not all(isinstance(s, str) and s.strip() for s in symbols):
+                raise ValueError(f"{function}: {field} must be function names")
         allowed_languages = ("java", "jvm") if language in ("java", "jvm") else ("c", "c++")
         if "language" in item and item["language"] not in allowed_languages:
             raise ValueError(f"{function}: language must be one of {allowed_languages}")
@@ -331,12 +332,12 @@ def targets(result: dict, limit: int) -> list[Target]:
 
 
 def select(task, result: dict, run_dir: Path) -> list[Target]:
-    selected = list(task.targets) or targets(result, task.discovery.max_targets)
-    decision = {"source": "user_requested" if task.targets else "ranked_analysis",
-                "resource_profile": task.resource_profile, "max_targets": task.discovery.max_targets,
-                "targets": [asdict(target) for target in selected]}
-    atomic_text(Path(run_dir) / "results/program/selection.json", json.dumps(decision, indent=2, ensure_ascii=False) + "\n")
-    return selected
+    from fbv3 import lg_selection
+    facts = (result.get("analysis") or {}).get("candidates", [])
+    requested = bool(task.targets)
+    return lg_selection.select(task, list(task.targets) if requested else targets(result, len(facts)), run_dir,
+                               source="user_requested" if requested else "ranked_analysis", facts=facts,
+                               limit=None if requested else task.discovery.max_targets)
 
 
 def publish(result: dict, destination: Path):
@@ -409,6 +410,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     from fbv3.provenance import source_fingerprint
     with store.working("source", "Check the frozen source identity"):
         digest = source_info.get("source_content_sha256") or source_fingerprint(source, deadline=deadline)
+    from fbv3 import lg_selection
+    prompt += lg_selection.guidance(task)
     result = {"status": "incomplete", "analysis": {}, "sessions": [],
               "source_version": {**git_metadata(source), "source_content_sha256": digest}}
     with store.working("source", "Check reusable program analysis"):

@@ -58,7 +58,11 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
     if len(projects) > 1:
         raise ConfigError(f"inconsistent project identities in {original}")
     from fbv3.source import repository_identity
-    info = {"path": str(original), "run_id": summary.get("run_id", ""),
+    info = {"name": summary.get("name") or summary.get("run_id") or root.name,
+            "growth": {item["lg"]: item["coverage_comparison"]
+                       for item in summary.get("logic_groups", [])
+                       if item.get("lg") and (item.get("coverage_comparison") or {}).get("baseline")},
+            "path": str(original), "run_id": summary.get("run_id", ""),
             "project": next(iter(projects), ""), "status": summary.get("status", ""),
             "source_commit": source_info.get("source_commit") or environment.get("source_commit", ""),
             "source_repository": source_info.get("source_repository") or environment.get("source_repository") or
@@ -162,6 +166,38 @@ def compare(before_path: Path, after_path: Path, *, deadline: float | None = Non
                 "note": "An absent finding is not evidence that the defect is fixed. Use verify-fix with its reviewed reproducer."}
 
 
+def growth_table(result: dict) -> str:
+    from fbv3.terminal_summary import _clean, _table, _width
+
+    left, right = result["before"], result["after"]
+    if not (left["growth"] or right["growth"]):
+        return ""
+
+    def cells(run, target, key):
+        comparison = run["growth"].get(target, {})
+        base = comparison.get("baseline", {})
+        entry = base.get(key) if key else base
+        if not entry:
+            return ("-", "-", "-")
+        pct = entry.get("relative_pct")
+        seconds = (comparison.get("control") or {}).get("seconds")
+        return (seconds if seconds is not None else "-", f'{entry["before"]}→{entry["after"]}',
+                f"{pct:+.2f}%" if pct is not None else "n/a")
+
+    headers = ("LG", "Metric", "A sec", "A P→D", "A gain", "B sec", "B P→D", "B gain")
+    rows = []
+    for target in sorted(result["coverage"]):
+        for key, label in (("", "Functions"), ("branches", "Branches"), ("regions", "Regions")):
+            a, b = cells(left, target, key), cells(right, target, key)
+            if not key or a[1] != "-" or b[1] != "-":
+                rows.append((target, label, *a, *b))
+    widths = [max(_width(_clean(v)) for v in column) for column in zip(headers, *rows)]
+    return "\n".join(["COVERAGE GROWTH", "A  " + _clean(left["name"]), "B  " + _clean(right["name"]),
+                      _table(headers, rows, widths),
+                      "P→D = plain → directed. Seconds per window. Gain is relative to each run's plain coverage.",
+                      "Missing measurements show as -. A zero baseline gives n/a. Harnesses may differ."])
+
+
 def command(args) -> int:
     from fbv3.cli import _budget_seconds
     result = compare(Path(args.before), Path(args.after), deadline=time.monotonic() + _budget_seconds(args.budget))
@@ -179,6 +215,8 @@ def command(args) -> int:
         for key, prefix in (("only_before", "-"), ("only_after", "+")):
             for item in result[key]:
                 print(f"  {prefix} {item['id']} ({item['status']})")
+        if table := growth_table(result):
+            print(table)
         for name, value in result["coverage"].items():
             print(f"  coverage {name}: {value['before']} -> {value['after']}")
         print(result["note"])

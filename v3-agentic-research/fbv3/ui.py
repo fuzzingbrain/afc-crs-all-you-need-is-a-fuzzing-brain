@@ -20,7 +20,9 @@ def entry_plan(result: dict) -> dict:
         return value if isinstance(value, list) else []
     selected = [item for item in items(selection.get("targets")) if isinstance(item, dict)]
     candidates = [item for item in items(analysis.get("candidates")) if isinstance(item, dict)]
-    if not candidates and not selected:
+    from fbv3.lg_selection import skip_notes
+    skipped = list(islice(skip_notes(selection), 50))
+    if not candidates and not selected and not skipped:
         return {}
     names = {str(item.get("function") or "") for item in selected}
     def compact(item):
@@ -33,7 +35,7 @@ def entry_plan(result: dict) -> dict:
             "api_constraints": [str(value.get("constraint") or "")[:600]
                                 for value in items(item.get("api_constraints"))[:6] if isinstance(value, dict)]}
     indexed = {str(item.get("function") or ""): item for item in candidates}
-    return {"status": str(result.get("status") or "unknown"),
+    return {"skipped": skipped, "status": str(result.get("status") or "unknown"),
             "source": str(selection.get("source") or "ranked_analysis"),
             "overview": str(analysis.get("overview") or "")[:1600],
             "ranked_count": len(candidates), "selected_count": len(selected),
@@ -65,6 +67,7 @@ def entry_selection(plan: dict) -> str:
             + text(names or "Ranked candidates are available") + '</span></summary><div class="entry-plan-body">'
             + '<p class="entry-meta">' + text(source) + ' · ' + text(plan.get("selected_count")) + ' selected from '
             + text(plan.get("ranked_count")) + ' ranked</p><p>' + text(plan.get("overview")) + '</p>'
+            + ''.join('<p>' + text(note) + '</p>' for note in plan.get("skipped", []))
             + ''.join(cards) + ('<h3>Other ranked entry points</h3><ul class="entry-list">' + remaining + '</ul>' if remaining else '')
             + '<p><a href="results/program/program.md">Read the complete program analysis</a></p></div></details>')
 

@@ -150,6 +150,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--daybreak", action="store_true", help="request Daybreak for Codex sessions (requires approved account access)")
     g.add_argument("--no-review", action="store_true", help="skip the harness reviewer agent")
     g.add_argument("--no-research", action="store_true", help="skip the API research agent")
+    g.add_argument("--compare-baseline", action="store_true",
+                   help="split the native directed budget between plain fuzzing and directed, then compare coverage")
     g.add_argument("--no-breaker", action="store_true", help="skip the frontier (breaker) agent")
     g.add_argument("--no-triage", action="store_true", help="keep raw crashes without running report triage")
     g.add_argument("--allow-build-network", action="store_true",
@@ -309,6 +311,8 @@ def task_from_args(args) -> Task:
         data["harness"]["sanitizers"] = sans
     if args.mode:
         data.setdefault("directed", {})["mode"] = args.mode
+    if args.compare_baseline:
+        data.setdefault("directed", {})["compare_baseline"] = True
     if args.no_breaker:
         data.setdefault("directed", {})["breaker"] = False
     if args.rounds is not None:

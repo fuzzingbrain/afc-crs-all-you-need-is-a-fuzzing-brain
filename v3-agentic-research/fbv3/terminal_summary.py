@@ -80,7 +80,9 @@ def data(summary: dict) -> dict:
     analyzed = summary.get("program_analysis") or {}
     selection = (analyzed.get("selection") or {}).get("targets") or []
     selected = {item.get("function") for item in selection}
-    program = {"status": analyzed.get("status") or "", "language": summary.get("language") or "",
+    from fbv3.lg_selection import skip_notes
+    program = {"skipped": list(skip_notes(analyzed.get("selection"))),
+               "status": analyzed.get("status") or "", "language": summary.get("language") or "",
                "report": (absolute_path(summary["archive_path"]) + "!/results/program/program.md"
                           if summary.get("archive_path") else absolute_path(root / "results/program/program.md"))
                          if root and analyzed else "",
@@ -106,6 +108,8 @@ def data(summary: dict) -> dict:
                         "expanded_functions_measured": covered.get("expanded_functions_measured"),
                         "expanded_branches_covered": covered.get("expanded_branches_covered"),
                         "expanded_branches_total": covered.get("expanded_branches_total"),
+                        "coverage_comparison": group.get("coverage_comparison") or {},
+                        "breakthroughs": group.get("breakthroughs") or [],
                         "agent_seeds": group.get("seeds", 0), "corpus_inputs": group.get("corpus_inputs"),
                         "context_guidance": group.get("context_guidance") or {},
                         "exploration": group.get("exploration") or {}})
@@ -192,6 +196,7 @@ def render(summary: dict, *, width: int | None = None) -> str:
                     lines.append("Selected: " + _clean(entry["function"]))
                     if entry["reason"]:
                         lines.append(textwrap.fill("Reason: " + _clean(entry["reason"]), width))
+        lines.extend(_clean(note) for note in program["skipped"])
         if program["report"]:
             lines.append("Architecture report: " + _clean(program["report"]))
     if result["targets"]:
@@ -204,6 +209,12 @@ def render(summary: dict, *, width: int | None = None) -> str:
               target["corpus_inputs"] if target["corpus_inputs"] is not None else "-"]
              for target in result["targets"]], (width - 43, 10, 10, 10)),
             "Analysed includes reused function analyses. Corpus counts saved global inputs."]
+        from fbv3.coverage_tables import notes, tables
+        for title, headers, rows, description in tables(result["targets"]):
+            lengths = [max(_width(_clean(v)) for v in column) for column in zip(headers, *rows)]
+            lengths[0] = max(8, width - sum(lengths[1:]) - 3 * len(headers) - 1)
+            lines.extend(["", title.upper(), _table(headers, rows, lengths), textwrap.fill(description, width)])
+        lines.extend(_clean(line) for line in notes(result["targets"]))
         for target in result["targets"]:
             if target.get("branches_total"):
                 lines.append(_clean(target["name"]) + ": function-body branches " + ratio(

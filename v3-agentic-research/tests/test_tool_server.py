@@ -31,7 +31,7 @@ def ctx(tmp_path, monkeypatch):
     """A session whose container commands run on the host instead."""
     ws = tmp_path / "ws"
     session = ws / "sessions" / "finder-abc"
-    for d in ("src", "out/address", "fuzz/global/corpus", "fuzz/poc/corpus", "functions", "logs"):
+    for d in ("src", "out/address", "fuzz/global/corpus", "functions", "logs"):
         (ws / d).mkdir(parents=True, exist_ok=True)
     (session / "work").mkdir(parents=True, exist_ok=True)
     (session / "out").mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,7 @@ def ctx(tmp_path, monkeypatch):
         "ws_root": str(ws), "container": "fake", "run_id": "r1",
         "target_bin": "/ws/out/address/fuzz", "coverage_bin": "/ws/out/coverage/fuzz",
         "union_corpus": "/ws/fuzz/global/corpus", "seed_corpus": str(ws / "fuzz/global/corpus"),
-        "poc_corpus": str(ws / "fuzz/poc/corpus"), "pocs_dir": str(ws / "pocs"),
+        "pocs_dir": str(ws / "pocs"),
         "function_index": str(ws / "functions" / "index.json"), "harness_names": ["fuzz", "harness"],
         "vh_id": "vh1", "tools": [],
     })
@@ -664,7 +664,9 @@ def test_create_poc_runs_three_variants_and_keeps_them(ctx):
     assert res["ok"] and [v["variant"] for v in res["variants"]] == [1, 2, 3]
     assert not res["any_crashed"]
     assert len(list((ctx["ws"] / "pocs").glob("*.bin"))) == 3
-    assert len(list((ctx["ws"] / "fuzz/poc/corpus").iterdir())) == 3  # the PoC fuzzer gets them all
+    assert {p.read_bytes() for p in (ctx["ws"] / "fuzz/global/corpus").iterdir()} == {b'V', b'VV', b'VVV'}
+    assert len(out(ctx, "seeds.jsonl")) == 3
+    assert not (ctx["ws"] / "fuzz/poc").exists()
     assert len(out(ctx, "pocs.jsonl")) == 3
 
 
@@ -673,6 +675,8 @@ def test_create_poc_reports_which_variant_crashed(ctx):
     res = server.create_poc("def generate(v):\n    return b'V' * v\n")
     assert res["any_crashed"] and all(v["crashed"] for v in res["variants"])
     assert res["variants"][0]["crash_class"] == "heap-buffer-overflow"
+    assert not list((ctx["ws"] / "fuzz/global/corpus").iterdir())
+    assert len(list((ctx["session"] / "out/crashing").glob("*.bin"))) == 3
 
 
 def test_submit_poc_records_the_outcome(ctx):
@@ -1139,3 +1143,43 @@ def test_crash_analysis_rejects_bad_policy_candidates_before_publication(ctx):
     assert not server.submit_triage(**args, policy_candidates=[rule])["ok"]
     assert not (ctx["session"] / "out/triage.json").exists()
     assert server.submit_triage(**args, policy_candidates=[{**rule, "id": "TB-2"}])["ok"]
+
+
+def test_poc_agent_probe_attempts_and_seeds_share_one_corpus(ctx):
+    from fbv3 import prompts
+    server.CTX["role"] = "poc"
+    assert "create_seed" in prompts.ROLE_TOOLS["poc"]
+    code = "def generate(n): return b'candidate'"
+    run = server.run_target(generator_code=code)
+    assert run.get("seed_sha1"), run
+    probe = server.reach_probe("parse", generator_code="def generate(n): return b'probe'")
+    assert probe.get("run_seed_sha1"), probe
+    assert server.create_seed(code, num_seeds=1)["ok"]
+    assert server.create_seed("def generate(n): return b'extra'", num_seeds=1)["ok"]
+    assert server.create_poc(code)["ok"]
+    corpus = ctx["ws"] / "fuzz/global/corpus"
+    assert {p.read_bytes() for p in corpus.iterdir()} == {b'candidate', b'probe', b'extra'}
+    assert len(out(ctx, "seeds.jsonl")) == 3
+
+
+@pytest.mark.parametrize("code", [124, 137, 1])
+def test_failed_poc_attempts_are_not_live_seeds(ctx, code):
+    server.CTX["role"] = "poc"
+    ctx["state"]["run_code"] = code
+    generator = "def generate(n): return bytes([n])"
+    server.create_poc(generator)
+    server.run_target(generator_code=generator)
+    server.reach_probe("parse", generator_code=generator)
+    assert not server.create_seed(generator, num_seeds=1)["ok"]
+    assert not list((ctx["ws"] / "fuzz/global/corpus").iterdir())
+    assert not (ctx["session"] / "out/seeds.jsonl").exists()
+
+
+def test_poc_final_input_can_be_a_seed_without_proving_a_crash(ctx):
+    server.CTX["role"] = "poc"
+    (ctx["session"] / "work/input").write_bytes(b"last attempt")
+    path = server._to_container(ctx["session"] / "work/input")
+    result = server.submit_poc("failed", "candidate only", blob=path)
+    assert result.get("seed_sha1"), result
+    assert out(ctx, "poc_result.json")["status"] == "failed"
+    assert [p.read_bytes() for p in (ctx["ws"] / "fuzz/global/corpus").iterdir()] == [b"last attempt"]
