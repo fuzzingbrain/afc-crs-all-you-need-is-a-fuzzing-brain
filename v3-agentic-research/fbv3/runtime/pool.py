@@ -46,6 +46,9 @@ class AgentPool:
         self.store = store
         self.tool_python = tool_python or default_tool_python()
         self._counters = {r: itertools.count() for r in cfg.roles}
+        # A local model server answers a fixed number of requests at once. That is
+        # the one hardware limit on sessions; the subscription backends have none.
+        self._local = threading.BoundedSemaphore(max(1, cfg.local.concurrency))
         self._lock = threading.Lock()
         self._limited_until: dict[str, float] = {}
         self._role_failed_until: dict[tuple[str, str], float] = {}
@@ -138,25 +141,42 @@ class AgentPool:
             if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
                 return SessionResult("", role, backend, "skipped",
                                      error="not enough time left to start")
-            session = self._make(
-                role=role, backend=backend, session_root=session_root, system_prompt=system,
-                task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline}, tool_python=self.tool_python,
-                model=rc.model if backend == rc.backend else "",
-                daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
-                timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
-                stop_event=stopped,
-                **({"local_config": asdict(self.cfg.local)} if backend == "local" else {}),
-            )
-            self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
-            session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
+            held = False
+            if backend == "local":
+                while not stopped.is_set():
+                    if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
+                        return SessionResult("", role, backend, "skipped",
+                                             error="not enough time left waiting for the local model")
+                    if self._local.acquire(timeout=0.1):
+                        held = True
+                        break
+                if not held:
+                    break
             try:
-                last = session.run()
-                if last.status == "content_filtered":
-                    self._refused(last)
-            except BaseException as exc:
-                self.store.record_session(SessionResult(session.session_id, role, backend, "error",
-                    error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
-                raise
+                local_options = {key: value for key, value in asdict(self.cfg.local).items() if key != "concurrency"}
+                session = self._make(
+                    role=role, backend=backend, session_root=session_root, system_prompt=system,
+                    task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline},
+                    tool_python=self.tool_python,
+                    model=rc.model if backend == rc.backend else "",
+                    daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
+                    timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
+                    stop_event=stopped,
+                    **({"local_config": local_options} if backend == "local" else {}),
+                )
+                self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
+                session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
+                try:
+                    last = session.run()
+                    if last.status == "content_filtered":
+                        self._refused(last)
+                except BaseException as exc:
+                    self.store.record_session(SessionResult(session.session_id, role, backend, "error",
+                        error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
+                    raise
+            finally:
+                if held:
+                    self._local.release()
             self.store.record_session(last, scope, subject)
             if last.status == "rate_limited":
                 self._limited_until[backend] = self._now() + backoff

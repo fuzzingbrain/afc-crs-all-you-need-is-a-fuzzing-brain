@@ -102,6 +102,7 @@ class Store:
         self.path = self.run_dir / "fbv3.sqlite"
         self.events = self.run_dir / "events.jsonl"
         self._lock = threading.RLock()
+        self.crashes_changed = threading.Event()
         self._progress_publisher = None
         self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
@@ -402,6 +403,7 @@ class Store:
         if new:
             self.emit("crash", lg=lg, crash_id=cid, signature=signature_short, crash_class=f.get("crash_class"),
                       source=f.get("source"), vh_id=f.get("vh_id"))
+            self.crashes_changed.set()
         return cid, new
 
     def crashes(self, lg: str | None = None) -> list[dict]:

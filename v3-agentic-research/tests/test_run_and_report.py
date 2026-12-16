@@ -555,28 +555,44 @@ def test_last_started_lgs_take_the_time_no_one_is_waiting_for(tmp_path, monkeypa
 
 
 
-def test_triage_follows_all_parallel_workers(tmp_path, monkeypatch):
+def test_triage_consumes_crashes_while_parallel_workers_continue(tmp_path, monkeypatch):
+    import threading
     from fbv3 import triage
     runner = multi_runner(tmp_path, 2, 2)
     runner.task.triage.enabled = True
-    events = []
+    first_review = threading.Event()
+    producers_finished = threading.Event()
+    seen = []
     class Directed:
         def __init__(self, task, lg, store, pool, **kw):
-            self.lg = lg
+            self.lg, self.store = lg, store
         def extend_deadline(self, end):
             return False
         def run(self):
-            events.append("directed")
+            if self.lg.name == "lg0":
+                self.store.add_crash("lg0", "first", "first", crash_class="heap-buffer-overflow")
+                assert first_review.wait(5), "triage waited for exploration to finish"
+                self.store.add_crash("lg0", "first", "first", crash_class="heap-buffer-overflow")
+            else:
+                assert first_review.wait(5)
+                self.store.add_crash("lg1", "second", "second", crash_class="ABRT")
+                producers_finished.set()
             return {"lg": self.lg.name}
-    def review(stage, lg):
-        events.append("triage")
+    def review(stage, lg, *, only_id):
+        seen.append((only_id, threading.get_ident()))
+        assert stage.deadline == runner.pool.deadline
+        if lg.name == "lg0":
+            first_review.set()
+            assert producers_finished.wait(5), "report verification blocked the fuzz workers"
         stage.interrupted = lg.name == "lg0"
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     monkeypatch.setattr(triage.TriageStage, "run", review)
     try:
         result = runner._run_parallel_groups(runner._logic_groups([]), src=tmp_path, ws_image="test", llvm=None)
-        assert "report triages did not finish" in result
-        assert events == ["directed", "directed", "triage", "triage"]
+        assert "lg0-first: report triage did not finish" in result
+        assert [item[0] for item in seen] == ["lg0-first", "lg1-second"]
+        assert len({item[1] for item in seen}) == 1
+        assert seen[0][1] != threading.get_ident()
     finally:
         runner.store.close()
 
@@ -618,12 +634,12 @@ def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub
             clock[0] = self.deadline
             return {"lg": self.lg.name, "crashes": 0}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
-    monkeypatch.setattr(triage.TriageStage, "run", lambda stage, lg: events.append(("triage", lg.name, stage.deadline)))
+    monkeypatch.setattr(triage.TriageStage, "run", lambda *a, **kw: pytest.fail("no crashes to triage"))
     runner = runmod.Runner(t)
     runner.pool.deadline = 1300.0
     result = runner.run()
     assert result["status"] == "incomplete" and "harness" in result["end_reason"]
-    assert events == [("hunt", "integrate", 1000.0), ("triage", "integrate", 1300.0)]
+    assert events == [("hunt", "integrate", 1000.0)]
 
 
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):

@@ -268,3 +268,64 @@ def test_a_stage_can_cancel_its_work_without_stopping_the_pool():
     assert go(p, cancel_event=stage_stop).status == "skipped"
     assert not p.stopped.is_set() and FakeSession.calls == []
     assert go(p).status == "completed"
+
+
+class SlowSession(FakeSession):
+    def run(self):
+        with FakeSession._lock:
+            FakeSession.concurrent += 1
+            FakeSession.peak = max(FakeSession.peak, FakeSession.concurrent)
+        time.sleep(0.1)
+        with FakeSession._lock:
+            FakeSession.concurrent -= 1
+        return SessionResult(self.session_id, self.kw["role"], self.kw["backend"], "completed")
+
+
+def _local_pool(concurrency):
+    from fbv3.config import LocalModelConfig
+    cfg = AgentsConfig(roles={"finder": RoleConfig("local"), "poc": RoleConfig("claude")},
+                       local=LocalModelConfig(concurrency=concurrency), fallback=False)
+    return AgentPool(cfg, RecordingStore(), session_factory=SlowSession)
+
+
+def _run_together(p, role, count=4):
+    threads = [threading.Thread(target=lambda: go(p, role=role)) for _ in range(count)]
+    [t.start() for t in threads]
+    [t.join(10) for t in threads]
+    assert not any(t.is_alive() for t in threads)
+    return FakeSession.peak
+
+
+def test_a_local_model_answers_only_as_many_sessions_as_its_server_has_slots():
+    assert _run_together(_local_pool(1), "finder") == 1
+
+
+def test_more_local_slots_let_that_many_sessions_run_together():
+    assert _run_together(_local_pool(2), "finder") == 2
+
+
+def test_the_subscription_backends_have_no_such_limit():
+    assert _run_together(_local_pool(1), "poc") >= 3
+
+
+def test_the_server_slot_count_is_not_passed_on_to_the_model_session():
+    p = _local_pool(1)
+    seen = []
+    p._make = lambda **kw: seen.append(kw) or SlowSession(**kw)
+    go(p)
+    assert "concurrency" not in seen[0]["local_config"]
+
+
+def test_stopping_the_pool_ends_the_wait_for_a_local_slot():
+    p = _local_pool(1)
+    p._local.acquire()
+    results = []
+    waiter = threading.Thread(target=lambda: results.append(go(p)))
+    try:
+        waiter.start()
+        time.sleep(0.2)
+        p.stopped.set()
+        waiter.join(5)
+        assert not waiter.is_alive() and len(results) == 1 and FakeSession.calls == []
+    finally:
+        p._local.release()

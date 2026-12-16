@@ -365,7 +365,7 @@ class Runner:
         return improvement_deadline(self.task, self.store, self.pool.deadline)
 
     def _exploration_deadline(self) -> float | None:
-        """Reserve one shared triage window, independently of the number of LGs."""
+        """Leave a shared drain window for the concurrent report worker."""
         end = self.pool.deadline
         if end is None:
             return None
@@ -429,12 +429,15 @@ class Runner:
             finally:
                 running.pop(index, None)
 
-        errors, incomplete, finished = [], [], set()
+        errors, incomplete = [], []
         self._groups = [{"lg": lg.name, "binary": lg.binary, "mode": task.directed.mode,
                          "entries": list(lg.entries), "description": lg.description, "sanitizer": lg.sanitizer,
                          "root": str(self.run_dir / "lg" / lg.name), "stage_status": "queued"} for lg in groups]
         pending = {}
-        with ThreadPoolExecutor(max_workers=width, thread_name_prefix="fbv3-lg") as workers:
+        from fbv3.triage_worker import TriageWorker
+        with TriageWorker(task, self.store, self.pool, groups, run_id=self.run_id,
+                          run_dir=self.run_dir, source=src) as triage_worker, \
+                ThreadPoolExecutor(max_workers=width, thread_name_prefix="fbv3-lg") as workers:
             def launch(index, now):
                 if self.stop.is_set() or (end is not None and now >= end):
                     incomplete.append(f"{groups[index].name}: no exploration time left")
@@ -470,7 +473,6 @@ class Runner:
                         self._groups[index].update(stage_status="incomplete", stage_incomplete_reason=message)
                     else:
                         self._groups[index] = result
-                        finished.add(name)
                         if result.get("fuzzer_errors"):
                             failure = result["fuzzer_errors"][0]
                             incomplete.append(f"{name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
@@ -484,21 +486,9 @@ class Runner:
                         launch(successor, time.monotonic())
                     release_idle_time()
 
-        # Triage writes shared evidence. Keep one consumer after all exploration
-        # so a slow replay cannot delay another batch of fuzzers.
-        if task.triage.enabled and finished and not self.stop.is_set():
-            from fbv3.triage import TriageStage
+        if triage_worker.attempted:
             self._start_stage("triage")
-            for lg in groups:
-                if self.stop.is_set():
-                    break
-                if lg.name not in finished:
-                    continue
-                triage = TriageStage(task, self.store, self.pool, run_id=self.run_id,
-                                     run_dir=self.run_dir, source=src, deadline=self.pool.deadline)
-                triage.run(lg)
-                if triage.interrupted:
-                    incomplete.append(f"{lg.name}: one or more report triages did not finish")
+        incomplete.extend(triage_worker.incomplete)
         if errors:
             raise RuntimeError(" | ".join(errors))
         return " | ".join(incomplete)

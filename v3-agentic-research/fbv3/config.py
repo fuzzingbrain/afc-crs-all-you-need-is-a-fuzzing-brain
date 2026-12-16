@@ -151,6 +151,7 @@ class LocalModelConfig:
     context_tokens: int = 16384
     reasoning_effort: str = "low"
     sampling: dict[str, int | float] = field(default_factory=dict)
+    concurrency: int = 1  # requests the model server answers at once (llama-server --parallel)
 
 
 @dataclass
@@ -544,6 +545,8 @@ class Task:
             raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
         from fbv3.runtime.local_api import validate_url
         validate_url(self.agents.local.base_url)
+        if self.agents.local.concurrency < 1:
+            raise ConfigError("agents.local.concurrency must be at least 1")
         if self.agents.local.max_output_tokens < 1 or self.agents.local.context_tokens < 1024:
             raise ConfigError("local model token limits must be positive (context at least 1024)")
         if self.agents.local.max_output_tokens >= self.agents.local.context_tokens:
