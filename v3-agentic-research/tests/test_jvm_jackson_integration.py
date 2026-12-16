@@ -55,8 +55,7 @@ public final class JacksonFuzzer {
 def task(source: Path, root: Path, build: Path, seeds: Path) -> Task:
     return Task.from_dict({"name": "jackson-core-mr", "project": "jackson-core", "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-        "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-        "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": 600, "build_memory_mb": 4096, "build_cpus": 2},
+        "stages": ["integrate", "directed"], "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": 600, "build_memory_mb": 4096, "build_cpus": 2},
         "jvm": {"image": JvmConfig().image + "-jdk25", "initial_build": str(build), "max_crashes": 2},
         "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,
             "corpus_dirs": [str(seeds)], "fuzzer_memory_mb": 2048, "fuzzer_cpus": 1, "rss_limit_mb": 1024},

@@ -35,6 +35,7 @@ echo -e "${NC}"
 echo -e "${CLAUDE_SAND}    ══════════════════════════════════════════════════════════════${NC}"
 echo -e "${CLAUDE_ORANGE}              Autonomous Cyber Reasoning System v2.0 (Docker)${NC}"
 echo -e "${CLAUDE_SAND}    ══════════════════════════════════════════════════════════════${NC}"
+echo -e "${WHITE}              In collaboration with AISLE and Cohere${NC}"
 echo ""
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

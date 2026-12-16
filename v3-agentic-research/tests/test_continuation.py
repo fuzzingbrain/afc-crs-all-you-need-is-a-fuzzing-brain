@@ -75,7 +75,7 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     assert task.parent_run_dir == str(moved)
     assert task.builder_image == task.runner_image == "builder"
     assert task.limits.wall_time_seconds == 180 and task.directed.duration_seconds == 77
-    assert not task.triage.enabled and task.agents.max_sessions == 1
+    assert not task.triage.enabled
     saved = task.prebuilt[0]
     assert saved.asan_out == str(moved / "lg/parser/out/address")
     assert saved.coverage_out == str(moved / "lg/parser/out/coverage")
@@ -386,14 +386,6 @@ def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["parent_run_id"] == rid
 
 
-def test_resume_accepts_the_same_session_limit_as_scan(tmp_path, capsys):
-    root = tmp_path / "old"
-    previous_run(root)
-    assert cli.main(["resume", str(root), "--sessions", "2", "--dry-run"]) == 0
-    assert json.loads(capsys.readouterr().out)["agents"]["max_sessions"] == 2
-    assert cli.main(["resume", str(root), "--sessions", "2", "--profile", "small", "--dry-run"]) == 0
-    assert json.loads(capsys.readouterr().out)["agents"]["max_sessions"] == 1
-    assert cli.main(["resume", str(root), "--sessions", "0", "--dry-run"]) == 2
 
 
 def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):

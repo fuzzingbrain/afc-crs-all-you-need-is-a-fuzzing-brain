@@ -67,7 +67,7 @@ def test_real_nonsecurity_event_is_replayed_and_resolved_without_false_impact():
 
     previous_sessions = sessions()
     run_cli("triage", run, "--finding", case["finding"], "--budget", str(minutes),
-        "--backend", backend, "--sessions", "1", "--set", "agents.fallback=false",
+        "--backend", backend, "--set", "agents.fallback=false",
         *(["--local-url", case["local_url"]] if case.get("local_url") else []),
         *(["--local-model", case["local_model"]] if case.get("local_model") else []),
         *local_settings_args(backend, case.get("local_settings", {})),

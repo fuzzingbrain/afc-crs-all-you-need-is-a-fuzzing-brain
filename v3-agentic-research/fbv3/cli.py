@@ -51,7 +51,7 @@ examples:
 
 the knobs: --budget (whole-run minutes), --duration (fuzzing seconds per target),
 --rounds (harness rounds),
---sessions (agent sessions at once, default 1), --stage, --mode, --backend,
+--stage, --mode, --backend,
 --no-research / --no-review / --no-breaker, and --set a.b=value for any other
 task field. --dry-run prints the task the flags resolved to and starts nothing.
 """
@@ -136,10 +136,10 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
+    g.add_argument("--lg-parallelism", type=int, metavar="N", help="native targets per parallel batch (default 10, small profile 1)")
     g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target (otherwise uses --budget when supplied)")
     g.add_argument("--budget", type=float, metavar="MINUTES", help="wall-clock limit for the whole scan (partial reports are preserved)")
     g.add_argument("--rounds", type=int, metavar="N", help="harness generate/review rounds per target")
-    g.add_argument("--sessions", type=int, metavar="N", help="agent sessions in flight (default 1)")
     g.add_argument("--sanitizer", choices=("address", "memory", "undefined"),
                    help="which build the bug hunt fuzzes (default address); the build is added to the "
                         "harness's sanitizers so it gets made")
@@ -292,6 +292,8 @@ def task_from_args(args) -> Task:
             data["stages"] = ["discovery", *data["stages"]]
     if args.prepare_policy and "policy" not in data["stages"]:
         data["stages"] = ["policy", *data["stages"]]
+    if args.lg_parallelism is not None:
+        data.setdefault("directed", {})["lg_parallelism"] = args.lg_parallelism
     if args.duration is not None:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
     if args.corpus:
@@ -300,7 +302,7 @@ def task_from_args(args) -> Task:
         seconds = _budget_seconds(args.budget)
         data.setdefault("limits", {})["wall_time_seconds"] = seconds
         # A plain bounded scan should use the time left after preparation,
-        # subject to per-target sharing and the triage reserve. Keep an
+        # subject to parallel batch sharing and the triage reserve. Keep an
         # explicit task/CLI duration instead of silently extending it.
         data.setdefault("directed", {}).setdefault("duration_seconds", seconds)
     if args.sanitizer:
@@ -321,8 +323,6 @@ def task_from_args(args) -> Task:
         data.setdefault("harness", {})["review"] = False
     if args.no_research:
         data.setdefault("harness", {})["research"] = False
-    if args.sessions is not None:
-        data.setdefault("agents", {})["max_sessions"] = args.sessions
     if args.backend:
         _select_backend(data, args.backend)
     configure_local(data, args)
@@ -521,12 +521,9 @@ def _triage(args, resources) -> int:
             raise ConfigError("triage requires a finished run")
         store.run_id = rows[0]["id"]
         data = json.loads(rows[0]["task"])
-        data.setdefault("agents", {})["max_sessions"] = 1
         if args.backend:
             _select_backend(data, args.backend)
         configure_local(data, args)
-        if args.sessions is not None:
-            data.setdefault("agents", {})["max_sessions"] = args.sessions
         if args.daybreak:
             data.setdefault("agents", {})["codex_daybreak"] = True
         for item in args.set:
@@ -732,7 +729,6 @@ def build_parser() -> argparse.ArgumentParser:
     triage.add_argument("--finding", help="retriage only this finding ID")
     triage.add_argument("--backend", choices=("claude", "codex", "local"), help="send every review role to this backend")
     add_local_args(triage)
-    triage.add_argument("--sessions", type=int, help="maximum agent sessions at once")
     triage.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
     triage.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override task settings for triage")
     triage.set_defaults(func=cmd_triage)

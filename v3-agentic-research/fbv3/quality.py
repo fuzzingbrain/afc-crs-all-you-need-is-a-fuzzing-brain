@@ -40,7 +40,7 @@ def _settings(task: dict, kind: str) -> dict:
     for key in ("name", "output", "source_dir", "repository_url", "revision", "parent_run_dir"):
         value.pop(key, None)
     agents = value.get("agents") or {}
-    value["agents"] = {key: agents.get(key) for key in ("max_sessions", "fallback", "alternate")}
+    value["agents"] = {key: agents.get(key) for key in ("fallback", "alternate")}
     value["agents"]["roles"] = {name: {key: role.get(key) for key in ("timeout_s", "max_turns")}
                                 for name, role in (agents.get("roles") or {}).items()}
     if kind == "triage":

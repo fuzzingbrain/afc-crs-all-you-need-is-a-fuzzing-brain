@@ -99,8 +99,7 @@ public final class HtmlFuzzer {
     (tmp_path / "seeds/html").write_bytes(b"&lt;Fran&ccedil;ais&gt;")
     root = tmp_path / "commons-lang"
     task = Task.from_dict({"name": "commons-lang-encoding", "project": "commons-lang", "language": "jvm",
-        "source_dir": str(source), "output": str(root), "resource_profile": "small", "agents": {"max_sessions": 1},
-        "stages": ["integrate", "directed"], "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
+        "source_dir": str(source), "output": str(root), "resource_profile": "small", "stages": ["integrate", "directed"], "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
         "jvm": {"image": image, "initial_build": str(tmp_path / "recipe.json"), "max_crashes": 1},
         "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,
             "corpus_dirs": [str(tmp_path / "seeds")], "fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512},

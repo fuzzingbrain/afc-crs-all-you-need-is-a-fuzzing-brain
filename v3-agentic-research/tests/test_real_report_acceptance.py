@@ -97,8 +97,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         "--runner-image", runner_image, "--prebuilt", finding / "runtime",
         "--binary", recipe["binary"], "--sanitizer", recipe["sanitizer"],
         "--src", root / "production/source/src", "--corpus", seeds,
-        "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-        "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", stopped,
+        "--mode", "baseline", "--no-triage", "--profile", "small", "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", stopped,
         timeout=240, log_path=log)
     result = json.loads((stopped / "result.json").read_text())
     assert result["status"] == "completed" and not result["sessions"]["total"]

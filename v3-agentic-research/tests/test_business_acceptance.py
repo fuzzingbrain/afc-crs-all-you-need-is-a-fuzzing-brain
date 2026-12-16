@@ -76,8 +76,7 @@ else:
                "FBV3_TEST_PROVIDER_CALLS": str(commands)}
         run = tmp_path / "refused scan"
         shown = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--src", source,
-            "--stage", "analysis", "--backend", backend, "--profile", "small", "--sessions", "1",
-            "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
+            "--stage", "analysis", "--backend", backend, "--profile", "small", "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
             log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -132,8 +131,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         argv = ["timeout", "180", sys.executable, "-m", "fbv3", "scan", "--project", "zlib",
             "--image", IMAGE, "--prebuilt", built.out_dir, "--binary", "compress_fuzzer",
             "--src", str(source), "--harness", str(harness), "--corpus", str(seeds),
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-            "--budget", "20", "--duration", "120", "-o", str(run)]
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "20", "--duration", "120", "-o", str(run)]
         with log.open("w") as output:
             process = subprocess.Popen(argv, cwd=tmp_path, stdout=output, stderr=subprocess.STDOUT,
                                        start_new_session=True)
@@ -258,8 +256,7 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         scanned = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
             "--binary", binary.name, "--sanitizer", sanitizer, "--set", f"engine={engine}",
             "--src", source, "--harness", harness, "--entry", "compress2", "--corpus", seed,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-            "--budget", "20", "--duration", duration, "-o", run, cwd=tmp_path,
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "20", "--duration", duration, "-o", run, cwd=tmp_path,
             timeout=240, log_path=log, expected=None)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -329,8 +326,7 @@ def test_incompatible_runner_cannot_be_reported_as_a_successful_scan(tmp_path, m
         shown = run_cli("scan", "--project", "zlib", "--image", IMAGE,
             "--runner-image", INCOMPATIBLE_IMAGE, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-            "--budget", "20", "--duration", "60", "-o", run, cwd=tmp_path,
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "20", "--duration", "60", "-o", run, cwd=tmp_path,
             timeout=120, log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -378,8 +374,7 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         run = tmp_path / "original"
         run_cli("scan", "--project", "zlib", "--image", alias, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-            "--budget", "20", "--duration", "30", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
+            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "20", "--duration", "30", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
         assert first["status"] == "completed" and not first["crashes"]
@@ -453,7 +448,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
             "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "1",
+            "--profile", "small", "--budget", "20", "--duration", "1",
             "-o", short, cwd=tmp_path, timeout=120, log_path=log, expected=None, env=slow_environment)
         short_result = json.loads((short / "result.json").read_text())
         preparation = [json.loads(line) for line in (short / "events.jsonl").read_text().splitlines()]
@@ -471,7 +466,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         attempt = run_cli("scan", "--project", "zlib", "--image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer", "--src", source,
             "--corpus", seed, "--mode", "baseline", "--no-triage", "--profile", "small",
-            "--sessions", "1", "--budget", "20", "--duration", "8", "-o", delayed_fuzzer,
+            "--budget", "20", "--duration", "8", "-o", delayed_fuzzer,
             cwd=tmp_path, timeout=120, log_path=log, expected=None,
             env={**slow_environment, "FBV3_TEST_DELAY_KIND": "fuzzer", "FBV3_TEST_DELAY_SECONDS": "20"})
         delayed_result = json.loads((delayed_fuzzer / "result.json").read_text())
@@ -490,7 +485,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
             "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--sessions", "1", "--budget", "20", "--duration", "60",
+            "--profile", "small", "--budget", "20", "--duration", "60",
             "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])

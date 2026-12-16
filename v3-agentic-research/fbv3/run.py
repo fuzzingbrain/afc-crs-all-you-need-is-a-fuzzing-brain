@@ -18,10 +18,11 @@ import os
 import signal
 import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 
-from fbv3 import report
+from fbv3 import exploration, report
 from fbv3.budget import BudgetExpired, pool_timeout, remaining_timeout
 from fbv3.config import ConfigError, Prebuilt, Target, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
@@ -363,25 +364,144 @@ class Runner:
         from fbv3.harness.pipeline import improvement_deadline
         return improvement_deadline(self.task, self.store, self.pool.deadline)
 
-    def _group_deadline(self, groups_left: int) -> float | None:
-        if self.pool.deadline is None:
+    def _exploration_deadline(self) -> float | None:
+        """Reserve one shared triage window, independently of the number of LGs."""
+        end = self.pool.deadline
+        if end is None:
             return None
-        now = time.monotonic()
-        return now + max(0.0, self.pool.deadline - now) / max(1, groups_left)
+        remaining = max(0.0, end - time.monotonic())
+        reserve = self.task.triage.reserve_seconds if self.task.triage.enabled else 0
+        return end - min(reserve, remaining / 2)
 
-    def _directed_deadline(self, groups_left: int, *, group_deadline: float | None = None) -> float | None:
-        """Leave time to verify findings and let each remaining target run."""
-        if self.pool.deadline is None:
-            return None
-        now = time.monotonic()
-        share = max(0.0, (group_deadline if group_deadline is not None else self._group_deadline(groups_left)) - now)
-        reserve = min(float(self.task.triage.reserve_seconds), share / 2) if self.task.triage.enabled else 0.0
-        available = min(float(self.task.directed.duration_seconds), max(0.0, share - reserve))
-        self.store.emit("directed_budget", groups_left=groups_left,
-                        available_seconds=round(available, 2), triage_reserve_seconds=round(reserve, 2))
-        logger.info("directed budget: %.0fs available; %.0fs reserved for triage; %d target(s) remain",
-                    available, reserve, groups_left)
-        return now + max(0.0, share - reserve)
+    def _run_parallel_groups(self, groups, *, src, ws_image, llvm) -> str:
+        """Only the coordinator mutates the run summary. Each worker owns one LG."""
+        task = self.task
+        width = min(task.directed.lg_parallelism, len(groups))
+        waves = (len(groups) + width - 1) // width
+        end = self._exploration_deadline()
+        self.store.emit("directed_plan", groups=len(groups), parallelism=width, waves=waves)
+        logger.info("directed: %d LGs, up to %d in parallel, %d batch(es)", len(groups), width, waves)
+
+        # Reserve one replacement atomically. Two idle LGs must never retire
+        # for the same last waiting target.
+        lock = threading.Lock()
+        next_index = width
+        reserved = {}
+
+        def reserve(index):
+            nonlocal next_index
+            with lock:
+                if index in reserved:
+                    return True
+                if next_index == len(groups) or self.stop.is_set():
+                    return False
+                reserved[index] = next_index
+                next_index += 1
+                return True
+
+        running = {}
+
+        def release_idle_time():
+            # Once the last LG has a slot nobody waits for a share any more.
+            if end is None:
+                return
+            with lock:
+                if next_index < len(groups):
+                    return
+                active = list(running.values())
+            for run in active:
+                run.extend_deadline(end)
+
+        def explore(index, deadline):
+            if self.stop.is_set():
+                raise StageIncomplete("stopped before starting exploration")
+            lg = groups[index]
+            run = DirectedRun(
+                task, lg, self.store, self.pool, run_id=self.run_id,
+                lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
+                runner_image=task.runner_image or task.builder_image, src_dir=src,
+                llvm_dir=llvm, deadline=deadline, stop=self.stop,
+                reserve_successor=lambda: reserve(index))
+            running[index] = run
+            try:
+                release_idle_time()
+                return run.run()
+            finally:
+                running.pop(index, None)
+
+        errors, incomplete, finished = [], [], set()
+        self._groups = [{"lg": lg.name, "binary": lg.binary, "mode": task.directed.mode,
+                         "entries": list(lg.entries), "description": lg.description, "sanitizer": lg.sanitizer,
+                         "root": str(self.run_dir / "lg" / lg.name), "stage_status": "queued"} for lg in groups]
+        pending = {}
+        with ThreadPoolExecutor(max_workers=width, thread_name_prefix="fbv3-lg") as workers:
+            def launch(index, now):
+                if self.stop.is_set() or (end is not None and now >= end):
+                    incomplete.append(f"{groups[index].name}: no exploration time left")
+                    return
+                # A slot starts its next LG immediately. Unused time is shared
+                # across the remaining turns, including this one.
+                turns = waves - index // width
+                seconds = exploration.share_seconds(end, now, turns, task.directed.duration_seconds)
+                self._groups[index]["stage_status"] = "running"
+                self._save_context()
+                self.store.emit("directed_budget", lg=groups[index].name, turns_left=turns,
+                                parallelism=width, available_seconds=round(seconds, 2))
+                logger.info("directed: %s starts with %.0fs available", groups[index].name, seconds)
+                pending[workers.submit(explore, index, now + seconds)] = index
+
+            initial = time.monotonic()
+            for index in range(width):
+                launch(index, initial)
+            while pending:
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index = pending.pop(future)
+                    name = groups[index].name
+                    try:
+                        result = future.result()
+                    except Exception as exc:
+                        message = f"{name}: {type(exc).__name__}: {exc}"
+                        if isinstance(exc, (BudgetExpired, StageIncomplete)):
+                            incomplete.append(message)
+                        else:
+                            errors.append(message)
+                            logger.exception("directed worker failed for %s", name)
+                        self._groups[index].update(stage_status="incomplete", stage_incomplete_reason=message)
+                    else:
+                        self._groups[index] = result
+                        finished.add(name)
+                        if result.get("fuzzer_errors"):
+                            failure = result["fuzzer_errors"][0]
+                            incomplete.append(f"{name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
+                        elif result.get("stage_incomplete_reason"):
+                            incomplete.append(f"{name}: {result['stage_incomplete_reason']}")
+                    self._save_context()
+                    if not self.stop.is_set() and reserve(index):
+                        with lock:
+                            successor = reserved.pop(index)
+                        self.store.emit("lg_handoff", lg=name, successor=groups[successor].name)
+                        launch(successor, time.monotonic())
+                    release_idle_time()
+
+        # Triage writes shared evidence. Keep one consumer after all exploration
+        # so a slow replay cannot delay another batch of fuzzers.
+        if task.triage.enabled and finished and not self.stop.is_set():
+            from fbv3.triage import TriageStage
+            self._start_stage("triage")
+            for lg in groups:
+                if self.stop.is_set():
+                    break
+                if lg.name not in finished:
+                    continue
+                triage = TriageStage(task, self.store, self.pool, run_id=self.run_id,
+                                     run_dir=self.run_dir, source=src, deadline=self.pool.deadline)
+                triage.run(lg)
+                if triage.interrupted:
+                    incomplete.append(f"{lg.name}: one or more report triages did not finish")
+        if errors:
+            raise RuntimeError(" | ".join(errors))
+        return " | ".join(incomplete)
 
     def run(self) -> dict:
         from fbv3.resources import environment, selected
@@ -562,40 +682,10 @@ class Runner:
                 if not groups:
                     status = "incomplete"
                     end_reason = "no usable fuzz target for the directed stage"
-                for group_no, lg in enumerate(groups):
-                    if self.stop.is_set():
-                        end_reason = "stopped"
-                        break
-                    logger.info("directed stage on %s (%s)", lg.name, lg.binary)
-                    groups_left = len(groups) - group_no
-                    group_deadline = self._group_deadline(groups_left)
-                    self._groups.append({"lg": lg.name, "binary": lg.binary,
-                        "mode": task.directed.mode, "entries": list(lg.entries),
-                        "description": lg.description, "sanitizer": lg.sanitizer,
-                        "root": str(self.run_dir / "lg" / lg.name), "stage_status": "running"})
-                    self._save_context()
-                    directed = DirectedRun(
-                        task, lg, self.store, self.pool, run_id=self.run_id,
-                        lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
-                        runner_image=task.runner_image or task.builder_image, src_dir=src,
-                        llvm_dir=llvm, deadline=self._directed_deadline(groups_left, group_deadline=group_deadline), stop=self.stop)
-                    self._groups[-1] = directed.run()
-                    self._save_context()
-                    if self._groups[-1].get("fuzzer_errors"):
-                        failure = self._groups[-1]["fuzzer_errors"][0]
-                        status, end_reason = "incomplete", (
-                            f"{lg.name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
-                    elif self._groups[-1].get("stage_incomplete_reason"):
-                        status, end_reason = "incomplete", f"{lg.name}: {self._groups[-1]['stage_incomplete_reason']}"
-                    if task.triage.enabled and not self.stop.is_set():
-                        from fbv3.triage import TriageStage
-
-                        self._start_stage("triage")
-                        triage = TriageStage(task, self.store, self.pool, run_id=self.run_id,
-                                             run_dir=self.run_dir, source=src, deadline=group_deadline)
-                        triage.run(lg)
-                        if triage.interrupted and status == "completed":
-                            status, end_reason = "incomplete", "one or more report triages did not finish"
+                else:
+                    reason = self._run_parallel_groups(groups, src=src, ws_image=ws_image, llvm=llvm)
+                    if reason:
+                        status, end_reason = "incomplete", " | ".join(filter(None, (end_reason, reason)))
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except (BudgetExpired, StageIncomplete) as exc:

@@ -208,14 +208,14 @@ For example, after starting a Kimi K2.6 server on local port 8001:
 
 ```sh
 fbv3 doctor --backend local --local-url http://127.0.0.1:8001/v1 --local-model moonshotai/Kimi-K2.6
-fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8001/v1 --local-model moonshotai/Kimi-K2.6 --profile small --sessions 1 --budget 20 --duration 600 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/kimi-local
+fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8001/v1 --local-model moonshotai/Kimi-K2.6 --profile small --budget 20 --duration 600 --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/kimi-local
 ```
 
 For a MiniMax M2.5 server on local port 8002:
 
 ```sh
 fbv3 doctor --backend local --local-url http://127.0.0.1:8002/v1 --local-model MiniMaxAI/MiniMax-M2.5
-fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8002/v1 --local-model MiniMaxAI/MiniMax-M2.5 --profile small --sessions 1 --budget 20 --duration 600 --set agents.local.max_output_tokens=8192 -o runs/minimax-local
+fbv3 scan ./my-library --backend local --local-url http://127.0.0.1:8002/v1 --local-model MiniMaxAI/MiniMax-M2.5 --profile small --budget 20 --duration 600 --set agents.local.max_output_tokens=8192 -o runs/minimax-local
 ```
 
 Use the actual ID returned by `/v1/models`. With the Docker launcher, use
@@ -269,11 +269,11 @@ For a native installation, run:
 
 ```sh
 fbv3 doctor --backend local
-fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/jsmn-local
+fbv3 scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --backend local --profile small --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/jsmn-local
 fbv3 summary runs/jsmn-local
-fbv3 scan https://github.com/benhoyt/inih.git --revision 26254ee9de7681f8825433415443e7116ff24b98 --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/inih-r62-local
+fbv3 scan https://github.com/benhoyt/inih.git --revision 26254ee9de7681f8825433415443e7116ff24b98 --backend local --profile small --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/inih-r62-local
 fbv3 summary runs/inih-r62-local
-fbv3 scan https://github.com/ibireme/yyjson.git --revision 6447536015f3d600f3d65323b10976103b337ca7 --backend local --profile small --sessions 1 --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/yyjson-local
+fbv3 scan https://github.com/ibireme/yyjson.git --revision 6447536015f3d600f3d65323b10976103b337ca7 --backend local --profile small --budget 20 --duration 600 --set agents.fallback=false --set agents.local.reasoning_effort=high --set agents.local.max_output_tokens=8192 -o runs/yyjson-local
 fbv3 summary runs/yyjson-local
 ```
 

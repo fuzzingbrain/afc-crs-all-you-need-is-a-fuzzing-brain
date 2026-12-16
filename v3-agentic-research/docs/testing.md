@@ -192,7 +192,7 @@ instructions in [portable.md](portable.md). Keep a finite whole-run budget:
 ./fbv3.sh doctor --no-agent --smoke
 ./fbv3.sh scan https://github.com/zserge/jsmn.git \
   --revision 25647e692c7906b96ffd2b05ca54c097948e879c --budget 20 \
-  --duration 480 --sessions 1 -o runs/jsmn-check
+  --duration 480 -o runs/jsmn-check
 ./fbv3.sh view runs/jsmn-check --report
 ./fbv3.sh findings runs/jsmn-check --json
 ./fbv3.sh export runs/jsmn-check -o jsmn-check-reports.tar.gz

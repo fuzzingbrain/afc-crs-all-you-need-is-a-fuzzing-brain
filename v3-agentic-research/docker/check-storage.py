@@ -15,7 +15,7 @@ original.write_bytes(b"keep existing customer data\n")
 destination = root / "new hunt" / "nested output"
 result = subprocess.run([
     "fbv3", "scan", "https://github.com/zserge/jsmn.git", "--profile", "small",
-    "--sessions", "1", "--budget", "1", "-o", str(destination),
+    "--budget", "1", "-o", str(destination),
 ], cwd="/tmp", capture_output=True, text=True, timeout=30)
 output = result.stdout + result.stderr
 assert result.returncode == 2, output

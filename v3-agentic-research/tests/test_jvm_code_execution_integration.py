@@ -51,8 +51,7 @@ def test_real_script_injection_executes_code_and_fixed_defaults_do_not(tmp_path)
         save(build, value)
         task = Task.from_dict({"name": "commons-text-script-" + version, "project": "commons-text", "language": "jvm",
             "source_dir": str(source), "output": str(root), "resource_profile": "small",
-            "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-            "integrate": {"allow_network": True, "max_rounds": 1},
+            "stages": ["integrate", "directed"], "integrate": {"allow_network": True, "max_rounds": 1},
             "jvm": {"image": image, "initial_build": str(build), "max_crashes": 1},
             "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,
                 "corpus_dirs": [str(seeds)]}, "triage": {"enabled": False, "replay_attempts": 2}})

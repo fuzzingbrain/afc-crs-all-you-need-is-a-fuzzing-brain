@@ -9,6 +9,8 @@
 
 **Autonomous Cyber Reasoning System for Vulnerability Discovery and Patching**
 
+*Developed in collaboration with **AISLE** and **Cohere**.*
+
 [Paper](https://arxiv.org/abs/2509.07225) | [C Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-C-Challenge) | [Java Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-Java-Challenge)
 
 </div>
@@ -99,7 +101,7 @@ On an OSS-Fuzz project instead (`docker pull gcr.io/oss-fuzz/libyaml` first):
 
 ```bash
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 --sessions 3 -o runs/libyaml
+    --discover 1 --duration 900 -o runs/libyaml
 ```
 
 The report is the point: it names the harness the agent wrote, every hypothesis

@@ -81,8 +81,7 @@ def test_real_netty_expect_body_cannot_become_a_second_request(tmp_path):
         root = tmp_path / version
         task = Task.from_dict({"name": "netty-expect-" + version, "project": "netty", "language": "jvm",
             "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-            "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-            "integrate": {"allow_network": True, "max_rounds": 1, "build_memory_mb": 4096, "build_cpus": 2},
+            "stages": ["integrate", "directed"], "integrate": {"allow_network": True, "max_rounds": 1, "build_memory_mb": 4096, "build_cpus": 2},
             "jvm": {"image": os.environ.get("FBV3_TEST_UNSAFE_IMAGE", JvmConfig().image), "build_image": builder,
                     "initial_build": str(tmp_path / "recipe.json"), "max_crashes": 5},
             "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,

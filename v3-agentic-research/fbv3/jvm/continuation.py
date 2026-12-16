@@ -51,7 +51,6 @@ def prepare(root: Path, row: dict, *, targets=None, overrides=(), output="", dur
                 source_dir=str(source), repository_submodules={}, prebuilt=[])
     data.setdefault("jvm", {}).update(initial_build=initial, initial_runtime=runtime)
     data.setdefault("integrate", {})["initial_build"] = ""
-    data.setdefault("agents", {})["max_sessions"] = 1
     data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(budget)
     data.setdefault("directed", {})["corpus_dirs"] = [str(p) for p in sorted((root / "shared/fuzz/jvm").glob("*/corpus")) if p.is_dir()]
     if duration is not None:

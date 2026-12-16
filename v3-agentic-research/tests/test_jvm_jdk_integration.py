@@ -80,8 +80,7 @@ public final class JsonFuzzer {
         root = tmp_path / label
         task = Task.from_dict({"name": "json-sanitizer-jdk" + str(version), "project": "json-sanitizer",
             "language": "jvm", "source_dir": str(source), "output": str(root), "resource_profile": "small",
-            "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-            "jvm": {"image": image, "initial_build": str(build), "max_crashes": 2},
+            "stages": ["integrate", "directed"], "jvm": {"image": image, "initial_build": str(build), "max_crashes": 2},
             "integrate": {"max_rounds": 1}, "harness": {"review": False},
             "directed": {"mode": "baseline", "duration_seconds": 1, "corpus_dirs": [str(seeds)]},
             "triage": {"enabled": False, "replay_attempts": 2}})

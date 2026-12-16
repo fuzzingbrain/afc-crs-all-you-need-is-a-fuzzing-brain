@@ -172,7 +172,6 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
         assert task.prebuilt[0].build_recipe == str(saved_build) and not task.prebuilt[0].coverage_out
         assert not task.agents.codex_daybreak
         assert {role.backend for role in task.agents.roles.values()} == {"claude"}
-        assert task.agents.max_sessions == 1  # The small profile caps parallel sessions.
         return runmod.Preflight(True, [])
     monkeypatch.setattr(runmod, "preflight", preflight)
     def retry(self, lg, **kw):
@@ -181,7 +180,7 @@ def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monk
         calls.append((lg.name, lg.asan_out))
     monkeypatch.setattr(triage.TriageStage, "run", retry)
     monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    assert cli.main(["triage", str(root), "--backend", "claude", "--sessions", "2"]) == expected_exit
+    assert cli.main(["triage", str(root), "--backend", "claude"]) == expected_exit
     assert calls == [("f", runtime)]
     assert runmod.docker.effective_limits(4096, 2)[0] == 4096
     result = json.loads((root / "result.json").read_text())
@@ -317,18 +316,17 @@ def test_prebuilt_cli_preserves_the_selected_runtime_and_explicit_target_metadat
 
 def test_the_budget_flags_land_where_they_belong():
     t = task("--profile", "standard", "--project", "p", "--image", "i", "--function", "f", "--duration", "600", "--rounds", "2",
-             "--sessions", "3", "--mode", "baseline", "--no-review", "--no-research", "--no-breaker")
+             "--mode", "baseline", "--no-review", "--no-research", "--no-breaker")
     assert t.directed.duration_seconds == 600 and t.directed.mode == "baseline"
     assert not t.directed.breaker
     assert t.harness.max_rounds == 2 and not t.harness.review and not t.harness.research
-    assert t.agents.max_sessions == 3
     assert task("--project", "p", "--image", "i", "--budget", "20").limits.wall_time_seconds == 1200
     with pytest.raises(ConfigError, match="positive"):
         task("--project", "p", "--image", "i", "--budget", "0")
     for invalid in ("nan", "inf", "-inf", "1e308"):
         with pytest.raises(ConfigError, match="finite"):
             task("--project", "p", "--image", "i", "--budget=" + invalid)
-    for flag in ("--duration", "--rounds", "--sessions"):
+    for flag in ("--duration", "--rounds"):
         with pytest.raises(ConfigError, match="positive|at least"):
             task("--project", "p", "--image", "i", flag, "0")
 

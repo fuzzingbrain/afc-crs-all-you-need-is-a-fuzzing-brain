@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
     selected = json.loads(invoke("scan", "--project", "example", "--image", "example",
                                  "--function", "parse", "--profile", "small", "--dry-run"))
     assert selected["targets"][0]["function"] == "parse"
-    assert selected["resource_profile"] == "small" and selected["agents"]["max_sessions"] == 1
+    assert selected["resource_profile"] == "small"
     for command in ("setup", "summary", "findings", "export", "verify-bundle", "verify-report",
                     "reproduce", "verify-fix", "export-images", "import-images",
                     "resume", "cancel", "recover"):

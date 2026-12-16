@@ -24,8 +24,7 @@ def test_real_split_jdk_resume_preserves_runtime_and_portable_evidence(tmp_path)
     assert runtime["image"] == environment["runner"]["id"]
     assert bundle_manifest(previous / "lg/jvm/out/address") == runtime["files"]
     root = tmp_path / "continued"
-    assert cli.main(["resume", str(previous), "--mode", "baseline", "--no-triage", "--sessions", "1",
-        "--budget", "20", "--duration", "1", "--set", "harness.review=false",
+    assert cli.main(["resume", str(previous), "--mode", "baseline", "--no-triage", "--budget", "20", "--duration", "1", "--set", "harness.review=false",
         "--set", "directed.context_guidance=false", "-o", str(root)]) == 0
     current = json.loads((root / "lg/jvm/jvm-runtime.json").read_text())
     result = json.loads((root / "result.json").read_text())

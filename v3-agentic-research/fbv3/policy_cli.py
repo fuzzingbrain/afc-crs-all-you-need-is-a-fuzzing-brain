@@ -32,7 +32,7 @@ def cmd_policy(args) -> int:
     if args.policy_command == "derive":
         from fbv3.cli import main
         argv = ["run", "--project", args.project, "--src", args.src, "--stage", "policy",
-                "--budget", str(args.budget), "--sessions", "1", "--set", 'runner_image=""']
+                "--budget", str(args.budget), "--set", 'runner_image=""']
         if args.policy_dir:
             argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
         if args.output:

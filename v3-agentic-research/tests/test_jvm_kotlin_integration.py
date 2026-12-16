@@ -59,7 +59,7 @@ def test_real_java_api_of_kotlin_library_has_measured_sources_and_portable_evide
     root = tmp_path / "okio"
     task = Task.from_dict({"name": "okio-kotlin", "project": "okio", "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-        "agents": {"max_sessions": 1}, "stages": ["integrate", "directed"],
+        "stages": ["integrate", "directed"],
         "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": 600,
             "build_memory_mb": 3072, "build_cpus": 1},
         "jvm": {"image": IMAGE, "build_image": builder, "initial_build": str(build), "max_crashes": 1,

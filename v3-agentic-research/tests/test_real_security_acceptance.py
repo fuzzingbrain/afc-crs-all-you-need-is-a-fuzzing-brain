@@ -40,8 +40,7 @@ def test_real_known_security_defect_gets_independent_impact_review():
     log = root / "commands.log"
     # Configure the actual model roles; there is no recorded-model
     # response or injected verdict in this acceptance journey.
-    args = ["triage", run, "--finding", case["finding"], "--budget", "20", "--backend", case["backend"], "--sessions", "1",
-            "--set", "agents.fallback=false",
+    args = ["triage", run, "--finding", case["finding"], "--budget", "20", "--backend", case["backend"], "--set", "agents.fallback=false",
             "--set", "triage.enabled=true", "--set", "triage.upstream_lookup=true"]
     if case.get("daybreak"):
         args += ["--daybreak"]

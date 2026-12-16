@@ -398,7 +398,7 @@ def exploration_text(target: dict) -> str:
     labels = {"preparing": "Preparing the corpus, coverage index, and fuzzers",
               "ready": "Fuzzers run while reachable code is analysed",
               "measuring": "Fuzzers running; measuring the coverage exploration result",
-              "paused": "Fuzzers running; coverage exploration waits for newly reached code",
+              "paused": "Fuzzers running; coverage exploration is backing off before its next attempt",
               "disabled": "Fuzzers running; coverage exploration disabled",
               "no_coverage": "Waiting for measured code coverage",
               "baseline": "Fuzzers running with the remaining time" if work.get("baseline_reason") == "remaining_time" else "Baseline fuzzing",

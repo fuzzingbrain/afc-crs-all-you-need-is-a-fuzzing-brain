@@ -22,7 +22,7 @@ def test_native_auto_profile_saves_a_concrete_choice_for_the_selected_engine(mon
     saved = json.loads(capsys.readouterr().out)
     assert saved["resource_profile"] == expected and calls == [{"timeout": 10}]
     if expected == "small":
-        assert saved["agents"]["max_sessions"] == 1 and saved["limits"]["ws_memory_mb"] <= 768
+        assert saved["limits"]["ws_memory_mb"] <= 768
 
 
 def test_auto_profile_keeps_offline_configuration_usable_when_docker_is_unavailable(monkeypatch, capsys):
@@ -39,24 +39,23 @@ def test_explicit_native_task_profile_avoids_capacity_autodetection(tmp_path, mo
     monkeypatch.setattr(docker, "engine_info", lambda **kwargs: pytest.fail("explicit profile queried Docker capacity"))
     task = tmp_path / "task.json"
     task.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i", "resource_profile": "standard"}))
-    assert cli.main(["scan", str(task), "--sessions", "3", "--dry-run"]) == 0
+    assert cli.main(["scan", str(task), "--dry-run"]) == 0
     saved = json.loads(capsys.readouterr().out)
-    assert saved["resource_profile"] == "standard" and saved["agents"]["max_sessions"] == 3
+    assert saved["resource_profile"] == "standard"
     assert cli.main(["scan", "--project", "p", "--image", "i", "--set", "resource_profile=standard", "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["resource_profile"] == "standard"
 
 
 def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):
     original = Task.from_dict({"name": "p", "project": "p", "source_dir": "/src",
-        "stages": ["integrate", "directed"], "agents": {"max_sessions": 5},
+        "stages": ["integrate", "directed"], "agents": {},
         "harness": {"build_memory_mb": 256}, "triage": {"replay_attempts": 5}}).to_dict()
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     task = Task.from_dict(original)
-    assert task.resource_profile == "small" and task.agents.max_sessions == 1
+    assert task.resource_profile == "small"
     assert task.harness.build_memory_mb == 256 and task.integrate.build_memory_mb == 1024
     assert task.directed.fuzzer_memory_mb == 768 and task.directed.rss_limit_mb == 512
     assert task.triage.enabled and task.triage.replay_attempts == 5
-    assert original["agents"]["max_sessions"] == 5
 
 
 def test_small_profile_applies_to_every_native_command_and_restores_environment(monkeypatch, capsys):

@@ -156,7 +156,7 @@ def test_real_flat_kotlin_packages_have_measured_coverage_and_portable_evidence(
     (seeds / "ordinary").write_text("real Java API and Kotlin package")
     task = Task.from_dict({"name": "coroutines-packages", "project": "kotlinx-coroutines", "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-        "agents": {"max_sessions": 1}, "stages": ["integrate", "directed"],
+        "stages": ["integrate", "directed"],
         "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": 780,
             "build_memory_mb": 3072, "build_cpus": 1},
         "jvm": {"image": image, "build_image": builder, "initial_build": str(build), "max_crashes": 1,

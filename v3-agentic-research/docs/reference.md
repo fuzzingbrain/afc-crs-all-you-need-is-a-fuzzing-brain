@@ -424,7 +424,7 @@ API credentials and require a subscription login.
 
 ```sh
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 --sessions 3 -o runs/libyaml
+    --discover 1 --duration 900 -o runs/libyaml
 ```
 
 Or any C/C++ repository, with no image and no OSS-Fuzz integration at all --
@@ -534,7 +534,6 @@ fbv3 run --backend claude --set agents.fallback=false --project libyaml ...
 | --- | --- | --- |
 | `--duration SECONDS` | 1800 | the bug hunt's budget, a ceiling it sizes its sessions to fit |
 | `--budget MINUTES` | none | wall-clock limit for the entire scan; partial reports survive expiry |
-| `--sessions N` | 1 | agent sessions in flight at once, over the whole run |
 | `--discover N` | 1 | how many API entry points to find and write harnesses for |
 | `--function FN` | (discover) | fuzz this entry point instead of letting an agent choose |
 | `--dry-run` | | print the resolved task and start nothing |
@@ -609,7 +608,7 @@ ambient API credentials and require a subscription login.
 
 ```sh
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 --sessions 3 -o runs/libyaml
+    --discover 1 --duration 900 -o runs/libyaml
 ```
 
 That is the whole run: an agent picks an API entry point worth fuzzing, writes
@@ -618,8 +617,9 @@ runs inputs through the candidate, and then the directed stage hunts bugs
 through it for 15 minutes. libyaml builds in 30 seconds, so the run is about
 25 minutes end to end.
 
-`--sessions` is how many agent sessions may be in flight at once, over the
-whole run; it defaults to **1**, which makes everything strictly serial.
+Concurrency is per LG and per role (`directed.finder_slots`, `verifier_slots`,
+`poc_slots`, `fp_seed_slots`, one each by default); `directed.lg_parallelism`
+sets how many LGs run side by side. There is no run-wide session cap.
 
 `--duration` is the bug hunt's budget and it is a ceiling: the stage sizes its
 own agent sessions to fit inside it and never extends itself. What fits is a

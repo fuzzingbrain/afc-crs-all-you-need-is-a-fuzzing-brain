@@ -9,7 +9,7 @@
       "targets": [{"function": "compress2", "description": "..."}],
       "harness": {"max_rounds": 4},
       "directed": {"duration_seconds": 1800},
-      "agents": {"max_sessions": 1, "roles": {"poc": {"backend": "claude"}}}
+      "agents": {"roles": {"poc": {"backend": "claude"}}}
     }
 
 Stages:
@@ -23,7 +23,7 @@ Stages:
 them without the harness stage).
 
 Unknown keys are errors, so a typo cannot silently fall back to a default.
-Every concurrency knob defaults to 1: this host is shared.
+Native LGs share the run-wide agent session limit.
 """
 
 from __future__ import annotations
@@ -155,7 +155,6 @@ class LocalModelConfig:
 
 @dataclass
 class AgentsConfig:
-    max_sessions: int = 1  # agent sessions in flight across the whole run
     codex_daybreak: bool = False  # request the account's approved Codex Daybreak access
     fallback: bool = True  # retry on the other backend on rate limit / startup error
     alternate: tuple[str, ...] = ()  # roles that alternate claude/codex per session
@@ -261,6 +260,8 @@ class HarnessConfig:
 @dataclass
 class DirectedConfig:
     duration_seconds: int = 1800
+    lg_parallelism: int = 10  # independent native LG workers
+    lg_stagnation_s: int = 900  # hand off after measured stagnation, 0 disables
     reuse_completed_analysis: bool = True  # unchanged resumed binaries only
     planning_mode: str = "auto"  # auto | model | coverage
     corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
@@ -270,7 +271,7 @@ class DirectedConfig:
     # so asking for "undefined" here is what makes a UBSan run a UBSan run.
     sanitizer: str = "address"
     phase1_max_functions: int = 12
-    max_functions: int = 200
+    max_functions: int = 0  # 0: no limit
     compare_baseline: bool = False  # share this stage between independent baseline and directed runs
     coverage_interval_s: int = 180
     context_guidance: bool = False  # opt-in runtime seed/condition/mutator cooperation
@@ -291,7 +292,7 @@ class DirectedConfig:
     breaker_stagnant_rounds: int = 2  # pause after this many measured no-gain pushes; 0 disables
     breaker_finder_interval: int = 12  # completed analyses between bounded plateau exploration; 0 disables
     breaker_slice_s: int = 120  # agent-session ceiling when exploration interrupts a nonempty finder queue
-    # Concurrent sessions per role (all also bounded by agents.max_sessions).
+    # Concurrent sessions per role, per LG.
     finder_slots: int = 1
     verifier_slots: int = 1
     poc_slots: int = 1
@@ -504,13 +505,13 @@ class Task:
             ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
             ("discovery", ("max_targets",)),
             ("harness", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
-            ("directed", ("coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
+            ("directed", ("lg_parallelism", "coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
                           "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
             ("limits", ("ws_memory_mb", "ws_cpus", "ws_pids"))):
             for name in names:
                 if getattr(getattr(self, section), name) <= 0:
                     raise ConfigError(f"{section}.{name} must be positive")
-        for name in ("phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
+        for name in ("lg_stagnation_s", "phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
                      "breaker_max_rounds", "breaker_stagnant_rounds", "breaker_finder_interval", "breaker_slice_s", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
                      "global_fork", "stop_on_crashes", "libfuzzer_max_len"):
             if getattr(self.directed, name) < 0:
@@ -538,8 +539,6 @@ class Task:
             raise ConfigError("triage.upstream_lookup_limit must be between 1 and 20")
         if not 0 <= self.limits.wall_time_seconds <= TIMEOUT_MAX:
             raise ConfigError("limits.wall_time_seconds must be a nonnegative integer within the platform timer limit")
-        if self.agents.max_sessions < 1:
-            raise ConfigError("agents.max_sessions must be at least 1")
         from fbv3.runtime.local_api import validate_url
         validate_url(self.agents.local.base_url)
         if self.agents.local.max_output_tokens < 1 or self.agents.local.context_tokens < 1024:
@@ -601,6 +600,7 @@ def _agents(value) -> AgentsConfig:
         raise ConfigError("agents must be a JSON object")
     value = dict(value or {})
     cfg = AgentsConfig()
+    value.pop("max_sessions", None)  # removed: role slots bound concurrency; old saved runs still load
     for key, v in value.items():
         if key == "roles":
             if v is not None and not isinstance(v, dict):

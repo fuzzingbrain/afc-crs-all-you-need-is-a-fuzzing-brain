@@ -310,7 +310,7 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
     class Stop(Event):
         def wait(self, timeout=None):
             assert not self.is_set() and not fuzzing.done()
-            assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
+            assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] in ("running", "completed")
             waits.append(timeout)
             fuzzing.set_result(None)
             return False
@@ -333,7 +333,7 @@ def test_jvm_context_model_uses_session_ceiling_not_worker_share(tmp_path, monke
     try:
         subject.explore(recipe(), build, campaign, {"methods": [], "lines": {}}, now + left, fuzzing=fuzzing)
         assert workers == [(.01, now + left)]
-        assert waits == ([.5] if fuzzer_running else [])
+        assert waits == ([min(180, left)] if fuzzer_running else [])
         assert next(deadline for role, deadline in calls if role == "breaker") == now + expected
         assert json.loads((tmp_path / "results/jvm-analysis.json").read_text())["status"] == "completed"
     finally:
@@ -751,3 +751,60 @@ def test_java_analysis_can_distinguish_public_overloads(tmp_path):
                        candidate("org.example.Parser.parse(java.lang.String, int)", 4)]}
     result = validate(value, tmp_path, 2, language="jvm", require_public_contract=True)
     assert len({c["function"] for c in result["candidates"]}) == 2
+
+
+def test_jvm_exploration_keeps_measuring_and_analyses_methods_the_fuzzer_reaches_later(tmp_path, monkeypatch):
+    from concurrent.futures import Future
+    from threading import Event
+    from types import SimpleNamespace
+    from fbv3.config import Task
+    from fbv3.jvm import runner
+    from fbv3.jvm.evidence import save
+    from fbv3.runtime.session import SessionResult
+
+    now = 1000.0
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now)
+    task = Task.from_dict({"name": "test", "project": "test", "language": "jvm", "stages": []})
+    subject = runner.Campaign(task, tmp_path, "installed-image", 5000)
+    subject.source.mkdir()
+    save(tmp_path / "lg/jvm/jvm-runtime.json", {"files": {}})
+    build = tmp_path / "build"
+    (build / "harness").mkdir(parents=True)
+    campaign = tmp_path / "campaign"
+    (campaign / "corpus").mkdir(parents=True)
+    def method(name):
+        return {"name": name, "file": "P.java", "line": 3, "covered": True}
+    reached = [method("p.P.first()V")]
+    measured = []
+    monkeypatch.setattr(subject, "coverage", lambda *args: measured.append(len(reached)) or {"methods": list(reached)})
+    monkeypatch.setattr(runner, "processing_metrics", lambda *args: {})
+    fuzzing = Future()
+    waits = []
+    class Stop(Event):
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                reached.append(method("p.P.second()V"))  # the fuzzer opens new ground
+            if len(waits) == 3:
+                fuzzing.set_result(None)
+            return False
+    analysed = []
+    def run(role, **kwargs):
+        directory = tmp_path / "sessions" / (role + str(len(analysed)))
+        out = directory / "out"
+        out.mkdir(parents=True)
+        if role == "finder":
+            analysed.append(kwargs["ctx"]["function"]["name"])
+            save(out / "finder_assessment.json", {"status": "complete", "evidence": "reviewed",
+                "citations": ["test/P.java:3"], "remaining": ""})
+        return SessionResult(role, role, "local", "completed", session_dir=str(directory))
+    subject.pool = SimpleNamespace(run=run, stopped=Stop())
+    try:
+        subject.explore(recipe(), build, campaign, {"methods": list(reached)}, now + 3000, fuzzing=fuzzing)
+        assert analysed == ["p.P.first()V", "p.P.second()V"]
+        assert measured == [2, 2]
+        assert waits[:3] == [180, 180, 180]
+        saved = json.loads((tmp_path / "results/jvm-analysis.json").read_text())
+        assert saved["queued"] == 2 and saved["status"] == "completed"
+    finally:
+        subject.store.close()

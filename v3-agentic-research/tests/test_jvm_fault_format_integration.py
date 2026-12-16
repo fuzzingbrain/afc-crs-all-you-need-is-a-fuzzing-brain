@@ -98,7 +98,7 @@ public final class CanaryFuzzer {
     root = tmp_path / "run"
     task = Task.from_dict({"name": "snakeyaml-canary", "project": "snakeyaml", "language": "jvm",
         "source_dir": str(previous / "source"), "output": str(root), "resource_profile": "small",
-        "agents": {"max_sessions": 1}, "stages": ["integrate", "directed"],
+        "stages": ["integrate", "directed"],
         "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
         "jvm": {"image": runtime["image"], "initial_build": str(tmp_path / "recipe.json"), "max_crashes": 1},
         "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,

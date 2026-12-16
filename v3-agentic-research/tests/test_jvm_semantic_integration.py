@@ -72,8 +72,7 @@ def test_real_json_sanitizer_property_replays_and_fixed_output_satisfies_contrac
         root = tmp_path / version
         task = Task.from_dict({"name": "json-output-property-" + version, "project": "json-sanitizer", "language": "jvm",
             "source_dir": str(source), "output": str(root), "resource_profile": "small",
-            "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-            "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
+            "stages": ["integrate", "directed"], "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
             "jvm": {"image": image, "initial_build": str(build), "max_crashes": 2},
             "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,
                 "corpus_dirs": [str(seeds)], "fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512},
@@ -151,8 +150,7 @@ def test_interrupted_real_property_run_recovers_its_original_contract(tmp_path):
     task = tmp_path / "task.json"
     save(task, {"name": "json-property-recovery", "project": "json-sanitizer", "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "small",
-        "stages": ["integrate", "directed"], "agents": {"max_sessions": 1},
-        "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
+        "stages": ["integrate", "directed"], "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
         "jvm": {"image": image, "initial_build": str(build), "max_crashes": 8},
         "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 120,
             "corpus_dirs": [str(seeds)], "fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512},

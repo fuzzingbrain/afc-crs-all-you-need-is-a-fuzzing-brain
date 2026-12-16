@@ -52,8 +52,7 @@ def test_recipient_minimizes_a_real_fault_without_rewriting_reviewed_evidence():
     run_cli("scan", "--project", record["project"], "--image", toolchain_image,
         "--runner-image", runner_image, "--prebuilt", finding / "runtime", "--binary", recipe["binary"],
         "--sanitizer", recipe["sanitizer"], "--src", source, "--corpus", seeds,
-        "--mode", "baseline", "--no-triage", "--profile", "small", "--sessions", "1",
-        "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", scan,
+        "--mode", "baseline", "--no-triage", "--profile", "small", "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", scan,
         timeout=240, log_path=log)
     matches = [path.parent for path in (scan / "results/findings").glob("*/crash_input.bin")
                if path.read_bytes() == original]

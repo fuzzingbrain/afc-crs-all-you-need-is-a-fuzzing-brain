@@ -39,7 +39,7 @@ def execute(tmp_path, source, name, recipe, seed, *, network, seconds):
     root = tmp_path / name
     task = Task.from_dict({"name": name, "project": name, "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-        "agents": {"max_sessions": 1}, "stages": ["integrate", "directed"],
+        "stages": ["integrate", "directed"],
         "integrate": {"allow_network": network, "max_rounds": 1, "build_timeout_s": seconds - 120,
             "build_memory_mb": 4096, "build_cpus": 2},
         "jvm": {"image": IMAGE, "build_image": BUILDER, "initial_build": str(recipe_path), "max_crashes": 1},

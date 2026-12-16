@@ -389,6 +389,8 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
     class WaitingStage:
         def __init__(self, *a, **kw):
             self.stop = kw["stop"]
+        def extend_deadline(self, end):
+            return False
         def run(self):
             assert self.stop.wait(5), "whole-run timer did not stop the stage"
             return {"lg": "fuzz", "crashes": 0}
@@ -415,6 +417,8 @@ def test_storage_exhaustion_stops_the_hunt_and_records_an_incomplete_result(tmp_
     class WaitingStage:
         def __init__(self, *a, **kw):
             self.stop = kw["stop"]
+        def extend_deadline(self, end):
+            return False
         def run(self):
             monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=0))
             assert self.stop.wait(5), "storage exhaustion did not stop active work"
@@ -429,70 +433,152 @@ def test_storage_exhaustion_stops_the_hunt_and_records_an_incomplete_result(tmp_
     assert not list((tmp_path / "storage-limited").glob(".fbv3-reserve-*"))
 
 
-def test_bounded_scan_shares_time_and_reserves_report_verification(tmp_path, monkeypatch):
+def test_shared_exploration_deadline_reserves_triage_once(tmp_path, monkeypatch):
     from types import SimpleNamespace
     t = task(tmp_path, output=str(tmp_path / "time-plan"), directed={"duration_seconds": 1800})
     runner = runmod.Runner(t)
     try:
         monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
-        assert runner._directed_deadline(3) is None
+        assert runner._exploration_deadline() is None
         runner.pool.deadline = 1300.0
         assert runner._harness_deadline(None) == 1300.0
         assert runner._harness_deadline(SimpleNamespace(usable=True)) == 700.0
-        assert runner._group_deadline(2) == 700.0
-        assert runner._directed_deadline(2, group_deadline=600.0) == 350.0
-        assert runner._directed_deadline(1) == 700.0
-        assert runner._directed_deadline(2) == 400.0
-        assert runner._directed_deadline(4) == 250.0
+        assert runner._exploration_deadline() == 700.0
         t.triage.enabled = False
-        assert runner._directed_deadline(2) == 700.0
+        assert runner._exploration_deadline() == 1300.0
         t.triage.enabled = True
         t.triage.reserve_seconds = 0
-        assert runner._directed_deadline(2) == 700.0
+        assert runner._exploration_deadline() == 1300.0
         t.directed.duration_seconds = 30
-        assert runner._directed_deadline(1) == 1300.0
         assert runner._harness_deadline(SimpleNamespace(usable=True)) == 1270.0
     finally:
         runner.store.close()
 
 
-@pytest.mark.parametrize("interrupt_first", [False, True])
-def test_one_target_cannot_spend_the_next_targets_triage_budget(tmp_path, stub, monkeypatch, interrupt_first):
-    from fbv3 import triage
-    t = task(tmp_path, output=str(tmp_path / "shared-budget"))
-    t.prebuilt.append(type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": "second"}))
+def multi_runner(tmp_path, count, width):
+    t = task(tmp_path, output=str(tmp_path / "parallel"),
+             directed={"lg_parallelism": width, "duration_seconds": 43200}, triage={"enabled": False})
+    t.prebuilt = [type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": f"lg{i}"}) for i in range(count)]
+    return runmod.Runner(t)
+
+
+@pytest.mark.parametrize("count,width", [(15, 5), (10, 10), (3, 2), (2, 1), (2, 10)])
+def test_parallel_lgs_share_deadlines_and_preserve_order(tmp_path, monkeypatch, count, width):
+    import threading
+    runner = multi_runner(tmp_path, count, width)
+    groups = runner._logic_groups([])
     clock = [100.0]
-    events = []
     monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
-    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
+    runner.pool.deadline = 3700.0
+    waves = (count + width - 1) // width
+    seconds = 3600 / waves
+    barriers = [threading.Barrier(min(width, count-i), action=lambda: clock.__setitem__(0, clock[0]+seconds))
+                for i in range(0, count, width)]
+    seen = {}
     class Directed:
         def __init__(self, task, lg, store, pool, **kw):
-            self.lg, self.deadline = lg, kw["deadline"]
+            self.lg = lg
+            seen[lg.name] = (kw["deadline"], kw["lg_root"])
+        def extend_deadline(self, end):
+            return False
         def run(self):
-            events.append(("directed", self.lg.name, self.deadline))
-            clock[0] = self.deadline
+            barriers[int(self.lg.name[2:]) // width].wait(5)
             return {"lg": self.lg.name, "crashes": 0}
-    def consume_share(stage, lg, **kw):
-        stage.interrupted = interrupt_first and lg.name == "fuzz"
-        events.append(("triage", lg.name, stage.deadline))
-        clock[0] = stage.deadline + 0.1
-        with pytest.raises(triage._BudgetExpired):
-            stage._timeout(1)
-        assert not stage.pool.stopped.is_set()
-        return []
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
-    monkeypatch.setattr(triage.TriageStage, "run", consume_share)
-    runner = runmod.Runner(t)
-    runner.pool.deadline = 1300.0
-    result = runner.run()
-    assert result["status"] == ("incomplete" if interrupt_first else "completed")
-    if interrupt_first:
-        assert "report triages did not finish" in result["end_reason"]
-    assert [(kind, name) for kind, name, _ in events] == [
-        ("directed", "fuzz"), ("triage", "fuzz"), ("directed", "second"), ("triage", "second")]
-    assert events[0][2] == 400.0 and events[1][2] == 700.0
-    assert events[2][2] > 700.0 and events[3][2] == 1300.0
+    try:
+        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
+        assert [g["lg"] for g in runner._groups] == [g.name for g in groups]
+        for i, group in enumerate(groups):
+            assert seen[group.name] == (100 + (1+i//width)*seconds, runner.run_dir / "lg" / group.name)
+    finally:
+        runner.store.close()
+
+
+def test_parallel_slot_refills_before_other_worker_finishes(tmp_path, monkeypatch):
+    import threading
+    runner = multi_runner(tmp_path, 3, 2)
+    groups = runner._logic_groups([])
+    both = threading.Barrier(2)
+    started = threading.Event()
+    class Directed:
+        def __init__(self, task, lg, store, pool, **kw):
+            self.name, self.reserve = lg.name, kw["reserve_successor"]
+        def extend_deadline(self, end):
+            return False
+        def run(self):
+            if self.name == "lg0":
+                assert self.reserve()
+                both.wait(5)
+            elif self.name == "lg1":
+                both.wait(5)
+                assert not self.reserve()
+                assert started.wait(5)
+            else:
+                started.set()
+            return {"lg": self.name}
+    monkeypatch.setattr(runmod, "DirectedRun", Directed)
+    try:
+        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
+        assert started.is_set()
+    finally:
+        runner.store.close()
+
+
+def test_last_started_lgs_take_the_time_no_one_is_waiting_for(tmp_path, monkeypatch):
+    import threading
+    runner = multi_runner(tmp_path, 3, 2)
+    groups = runner._logic_groups([])
+    runner.pool.deadline = runmod.time.monotonic() + 3600
+    third = threading.Event()
+    extended = {}
+    class Directed:
+        def __init__(self, task, lg, store, pool, **kw):
+            self.name, self.reserve = lg.name, kw["reserve_successor"]
+        def extend_deadline(self, end):
+            extended.setdefault(self.name, []).append(end)
+            if self.name == "lg1":
+                third.set()
+            return True
+        def run(self):
+            if self.name == "lg0":
+                assert self.reserve()
+            elif self.name == "lg1":
+                assert third.wait(5), "lg1 stayed on its share after every LG had a slot"
+            return {"lg": self.name}
+    monkeypatch.setattr(runmod, "DirectedRun", Directed)
+    try:
+        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
+        assert "lg1" in extended and len(set(extended["lg1"])) == 1
+    finally:
+        runner.store.close()
+
+
+
+
+def test_triage_follows_all_parallel_workers(tmp_path, monkeypatch):
+    from fbv3 import triage
+    runner = multi_runner(tmp_path, 2, 2)
+    runner.task.triage.enabled = True
+    events = []
+    class Directed:
+        def __init__(self, task, lg, store, pool, **kw):
+            self.lg = lg
+        def extend_deadline(self, end):
+            return False
+        def run(self):
+            events.append("directed")
+            return {"lg": self.lg.name}
+    def review(stage, lg):
+        events.append("triage")
+        stage.interrupted = lg.name == "lg0"
+    monkeypatch.setattr(runmod, "DirectedRun", Directed)
+    monkeypatch.setattr(triage.TriageStage, "run", review)
+    try:
+        result = runner._run_parallel_groups(runner._logic_groups([]), src=tmp_path, ws_image="test", llvm=None)
+        assert "report triages did not finish" in result
+        assert events == ["directed", "directed", "triage", "triage"]
+    finally:
+        runner.store.close()
 
 
 def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub, monkeypatch):
@@ -525,6 +611,8 @@ def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub
     class Directed:
         def __init__(self, task, lg, store, pool, **kwargs):
             self.lg, self.deadline = lg, kwargs["deadline"]
+        def extend_deadline(self, end):
+            return False
         def run(self):
             events.append(("hunt", self.lg.name, self.deadline))
             clock[0] = self.deadline

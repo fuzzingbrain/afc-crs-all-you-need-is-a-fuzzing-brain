@@ -31,7 +31,7 @@ export FBV3_LOCAL_MODEL=qwen4-35b-a3b-q4_k_m
 fbv3 doctor --backend local
 fbv3 scan https://github.com/zserge/jsmn.git \
   --revision 25647e692c7906b96ffd2b05ca54c097948e879c \
-  --backend local --profile small --sessions 1 --budget 20 --duration 600 \
+  --backend local --profile small --budget 20 --duration 600 \
   --set agents.local.context_tokens=131072 \
   --set agents.local.reasoning_effort=high \
   --set agents.local.max_output_tokens=8192 -o runs/jsmn-local

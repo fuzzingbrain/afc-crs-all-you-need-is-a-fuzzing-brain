@@ -42,8 +42,7 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
     # Only the repository and revision reach the agent. The independently
     # reviewed defect, patch, and triggering inputs remain outside its run.
     args = ["scan", case["repository"], "--revision", case["source_commit"],
-            "--backend", backend, "--profile", "small", "--sessions", "1",
-            "--budget", str(minutes), "--duration", str(duration),
+            "--backend", backend, "--profile", "small", "--budget", str(minutes), "--duration", str(duration),
             "--set", "agents.fallback=false", *local_settings_args(backend, case.get("local_settings", {}))]
     if case.get("context_guidance"):
         args += ["--set", "directed.context_guidance=true"]

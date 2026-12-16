@@ -15,8 +15,8 @@
   coverage build shows executed, refreshed every ``coverage_interval_s`` as the
   breaker and the fuzzer open up new ground.
 * Bug-lane priority: verify and PoC before new finders, fp seeds last. One
-  breaker lane keeps growing A. Every session goes through the AgentPool, so
-  ``agents.max_sessions`` bounds the whole stage.
+  breaker lane keeps growing A. Concurrency is the per-role slots of each LG;
+  nothing caps the sessions of the run as a whole.
 * VH lifecycle is FBv2's: pending_verify -> verifying -> rejected | pending_poc
   -> generating_poc -> poc_generated | poc_failed. An explicitly linked verifier
   crash can go directly to poc_generated after independent replay.
@@ -40,8 +40,9 @@ import zipfile
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
-from fbv3 import prompts
+from fbv3 import exploration, prompts
 from fbv3.config import Task
 from fbv3.budget import ProviderRefusal
 from fbv3.fuzz import coverage, symbols
@@ -173,7 +174,8 @@ class DirectedRun:
     def __init__(self, task: Task, lg: LogicGroup, store, pool: AgentPool, *, run_id: str,
                  lg_root: Path, ws_image: str, runner_image: str, src_dir: Path,
                  llvm_dir: Path | None = None, deadline: float | None = None,
-                 stop: threading.Event | None = None):
+                 stop: threading.Event | None = None,
+                 reserve_successor: Callable[[], bool] | None = None):
         self.task, self.lg, self.store, self.pool = task, lg, store, pool
         self.cfg = task.directed
         self.run_id, self.runner_image = run_id, runner_image
@@ -223,10 +225,15 @@ class DirectedRun:
         from fbv3.directed.coverage_compare import Breakthroughs
         self.breakthroughs = Breakthroughs(self.ws, self.lg.name, self.store)
         self._breaker_no_progress = 0
+        self._last_push_at = float("-inf")
         self._breaker_runs = 0
         self._pending_coverage_push: tuple[str, tuple, float] | None = None
         self._last_coverage_gain = now
         self._last_breaker_analysed = 0
+        self._reserve_successor = reserve_successor
+        self._handoff: dict = {}
+        self._seed_thread = None
+        self._flat_sample: float | None = None
         self._baseline_reason = ""
         self._exploration_started = False
         self._exploration_complete = False
@@ -258,6 +265,28 @@ class DirectedRun:
         if self.stop_flag.is_set() or self._crash_limit.is_set() or self._fuzzer_failed.is_set():
             return 0.0
         return self._deadline - time.monotonic()
+
+    def extend_deadline(self, end: float) -> bool:
+        """Give this LG the time no other LG is waiting for.
+
+        Moves the ceiling and the working deadline by the same amount, so the
+        reserve for the final coverage export stays in place. A baseline
+        comparison keeps its fixed split.
+        """
+        with self._lock:
+            if (self._hard_deadline is None or end <= self._hard_deadline
+                    or self.cfg.compare_baseline or self.stop_flag.is_set()):
+                return False
+            delta = end - self._hard_deadline
+            self._hard_deadline = end
+            self.ws.deadline = end
+            self._deadline += delta
+            self._stage_budget += delta
+            if self._monitor is not None:
+                self._monitor.deadline = self._deadline
+        self.store.emit("lg_deadline_extended", lg=self.lg.name, seconds=round(delta, 1))
+        logger.info("%s: no LG is waiting for a slot; extending its time by %.0fs", self.lg.name, delta)
+        return True
 
     def _agent_window(self):
         return self._control.get("seconds", self._stage_budget)
@@ -829,7 +858,7 @@ class DirectedRun:
         corpus = self.ws.path("fuzz/global/corpus")
         have_inputs = corpus.is_dir() and any(path.is_file() for path in corpus.iterdir())
         continuation = bool(self._previously_analysed_fns)
-        short_window = self._agent_window() <= 600 and self.task.agents.max_sessions == 1
+        short_window = self._agent_window() <= 600
         if mode == "auto" and not ((short_window or continuation)
                                     and have_inputs and any(row.execution_count > 0 for row in self._fn_rows)):
             return None
@@ -872,10 +901,14 @@ class DirectedRun:
         res = self._session("mapper", system=system, task=task, subject="mapper")
         return _jsonl(res.out_dir / "functions.jsonl") if res.session_id else []
 
+    def _queue_full(self) -> bool:
+        # max_functions == 0 means no limit: only the budget ends the queue.
+        return bool(self.cfg.max_functions) and len(self._queued_fns) >= self.cfg.max_functions
+
     def _fill_queue(self, mapped: list[dict]) -> None:
         """The model's ranked list first, then measured, unexplored function bodies."""
         for fn in mapped:
-            if len(self._queued_fns) >= self.cfg.max_functions:
+            if self._queue_full():
                 break
             if coverage.is_harness_function(fn["name"], fn.get("file", ""),
                                             set(self._harness_src) | self._harness_coverage_files):
@@ -890,7 +923,7 @@ class DirectedRun:
             key = self._function_key(name, file)
             if not key or key in self._queued_fns or key in self._previously_analysed_fns:
                 return False
-            if len(self._queued_fns) >= self.cfg.max_functions:
+            if self._queue_full():
                 if not fresh:
                     return False
                 removed = self._bugq.remove_latest(lambda item: item[0] == PRIO_FINDER and item[2] == self._finder)
@@ -917,7 +950,7 @@ class DirectedRun:
                 continue
             if fresh and (row.name, self._function_file(row.file)) in previously_reached:
                 continue
-            if not fresh and len(self._queued_fns) >= self.cfg.max_functions:
+            if not fresh and self._queue_full():
                 break
             if not self._claim_function(row.name, row.file, fresh=fresh):
                 continue
@@ -939,8 +972,10 @@ class DirectedRun:
         if not self._has_coverage():
             return
         while not self._stop_threads.wait(self.cfg.coverage_interval_s):
-            if self._left() < 200:
+            if self._left() <= 0:
                 return
+            with self._lock:
+                self._flat_sample = None
             try:
                 measurement_started = time.monotonic()
                 rows, err = self._collect_coverage()
@@ -950,10 +985,17 @@ class DirectedRun:
             if err:
                 logger.info("%s: coverage refresh skipped: %s", self.lg.name, err)
                 continue
-            self._accept_coverage(rows)
+            gained = self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
             added = self._queue_covered("newly covered", fresh=True) if self.cfg.mode == "directed" else 0
             self._resolve_coverage_push(rows, measurement_started, added)
+            replay = self._coverage_measurement
+            individual = replay.get("individual_replay") or {}
+            if (rows and not gained and not added and replay.get("replay_complete")
+                    and replay.get("selected") == replay.get("available") and replay.get("selected")
+                    and not individual.get("timeouts") and not individual.get("nonzero_exits")):
+                with self._lock:
+                    self._flat_sample = measurement_started
             self._save_progress()
             if added:
                 logger.info("%s: %d newly covered functions queued", self.lg.name, added)
@@ -1223,6 +1265,9 @@ class DirectedRun:
                             status=res.status, **({"repair_mutator_id":repair["mutator_id"]} if repair else {}), **changes)
             logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.lg.name,
                         changes["contexts_added"], changes["mutators_added"], changes["exploration_attempts_added"])
+        if res.status != "completed" or not res.session_id:
+            # A provider failure is not a measured inability to improve coverage.
+            return
         self._breaker_runs += 1
         if session_budget is not None or self._left() < BAR_FLOOR:
             with self._lock:
@@ -1261,21 +1306,67 @@ class DirectedRun:
             if self._coverage_state == after:
                 self._breaker_no_progress = 0 if gained else self._breaker_no_progress + 1
             stagnant = self._breaker_no_progress
+            self._last_push_at = time.monotonic()
         self.breakthroughs.measured(session_id, before, after, gained)
         self.store.emit("coverage_push", lg=self.lg.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
         if self.cfg.breaker_stagnant_rounds and stagnant == self.cfg.breaker_stagnant_rounds:
-            logger.info("%s: %d coverage pushes opened no new code; baseline fuzzing continues and the frontier lane will resume when coverage changes",
+            logger.info("%s: %d coverage pushes opened no new code; the breaker keeps retrying with a growing pause",
                         self.lg.name, stagnant)
 
     # -- the scheduler -------------------------------------------------------------------
+
+    def _try_handoff(self) -> bool:
+        """Only retire a fully explored LG when its slot can be used immediately."""
+        if (not self._reserve_successor or not self.cfg.breaker
+                or self.cfg.mode != "directed" or self.index_source != "coverage"
+                or self._seed_thread and self._seed_thread.is_alive()
+                or self._condition_pending() or self._context_repair_pending()
+                or self._left() <= 0 or not self._bugq.empty()):
+            return False
+        with self._lock:
+            sample = self._flat_sample
+            if sample is None:
+                return False
+            complete = self._analysed_fns | self._previously_analysed_fns
+            # A full finder queue can hide a newly reached function, so every
+            # reached function counts, not only the queued ones.
+            analysed_all = (bool(complete) and self._queued_fns.issubset(complete) and all(
+                self._function_key(name, file) in complete for name, file in self._seen_reachable))
+            state = exploration.Plateau(
+                breaker_no_progress=self._breaker_no_progress,
+                flat_seconds=sample - self._last_coverage_gain,
+                measurement_age_seconds=time.monotonic() - sample,
+                measurement_complete=not self._coverage_lock.locked(),
+                analysed_all=analysed_all,
+                work_pending=self._pending_coverage_push is not None or any(
+                    vh["status"] in ("pending_verify", "verifying", "pending_poc", "generating_poc")
+                    for vh in self.store.vhs(self.lg.name)))
+            if not exploration.plateaued(state, rounds=self.cfg.breaker_stagnant_rounds,
+                                         stagnation_s=self.cfg.lg_stagnation_s,
+                                         interval_s=self.cfg.coverage_interval_s):
+                return False
+            if not self._reserve_successor():
+                return False
+            self._handoff = {"reason": "coverage_plateau", "stagnant_rounds": self._breaker_no_progress,
+                             "flat_seconds": round(state.flat_seconds, 1),
+                             "completed_functions": len(complete)}
+        self.store.emit("lg_plateau", lg=self.lg.name, **self._handoff)
+        logger.info("%s: all reached functions analysed, coverage flat for %.0fs, handing off slot",
+                    self.lg.name, self._handoff["flat_seconds"])
+        return True
 
     def _frontier_ready(self) -> bool:
         repair = self._context_repair_pending()
         condition = self._condition_pending()
         with self._lock:
-            return self._pending_coverage_push is None and (not self.cfg.breaker_stagnant_rounds
-                or self._breaker_no_progress < self.cfg.breaker_stagnant_rounds or repair is not None or condition)
+            if self._pending_coverage_push is not None:
+                return False
+            if repair is not None or condition:
+                return True
+            pause = exploration.breaker_pause(self._breaker_no_progress, self.cfg.breaker_stagnant_rounds,
+                                              self.cfg.coverage_interval_s)
+            return time.monotonic() - self._last_push_at >= pause
 
     def _periodic_frontier_ready(self) -> bool:
         """Give stalled coverage a bounded turn after useful code analysis."""
@@ -1316,6 +1407,11 @@ class DirectedRun:
         finally:
             release()
 
+    @staticmethod
+    def _session_capacity(slots: dict, breaker_slots: int) -> int:
+        """The role slots are an LG's whole concurrency; nothing caps the run."""
+        return max(1, sum(slots.values()) + breaker_slots)
+
     def _schedule(self) -> None:
         """One pool, two lanes. The bug lane drains the priority queue under a
         per-role cap, so verify and PoC never starve behind a crowd of finders
@@ -1332,7 +1428,7 @@ class DirectedRun:
             logger.info("%s: no coverage build, so the frontier lane is off "
                         "(coverage_frontier is the breaker's only way to see the frontier)", self.lg.name)
         breaker_sem = threading.Semaphore(max(breaker_slots, 1))
-        capacity = max(1, min(self.task.agents.max_sessions, sum(slots.values()) + breaker_slots))
+        capacity = self._session_capacity(slots, breaker_slots)
         pool = ThreadPoolExecutor(max_workers=capacity,
                                   thread_name_prefix=f"fbv3-{self.lg.name}")
         refresh = threading.Thread(target=self._coverage_refresh, daemon=True,
@@ -1355,6 +1451,8 @@ class DirectedRun:
                     and any(not f.done() and role == "finder" for f, role in inflight_roles.items())):
                 bug_lane_idle = self._bugq.empty() and not any(
                     not f.done() and f not in breaker_futures for f in inflight)
+                if bug_lane_idle and not any(not f.done() for f in inflight) and self._try_handoff():
+                    break
                 periodic = bool(breaker_slots and self._frontier_ready() and not bug_lane_idle
                     and not any(not f.done() and role in ("verifier", "poc") for f, role in inflight_roles.items())
                     and self._periodic_frontier_ready())
@@ -1475,6 +1573,7 @@ class DirectedRun:
             # and AFL++ imports the numbered peer queue. Keep the engine busy
             # while model sessions prepare additional inputs or rank functions.
             self._directed_started_at = time.monotonic()
+            self._last_coverage_gain = self._directed_started_at
             if self._control.get("completed"):
                 self._deadline = min(self._deadline, self._directed_started_at + self._control["seconds"])
             self._start_global_fuzzer()
@@ -1501,6 +1600,7 @@ class DirectedRun:
                 # 900s + 390s, and exactly one function was ever analysed.
                 seeder = threading.Thread(target=self._seed_in_background, daemon=True,
                                           name=f"seed-{self.lg.name}")
+                self._seed_thread = seeder
                 seeder.start()
             elif seeding:
                 self._seed_agent()
@@ -1511,7 +1611,11 @@ class DirectedRun:
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
                 self._schedule()
-                if self._global_fuzzer and self._left() > 0:
+                if self._handoff:
+                    summary["handoff"] = self._handoff
+                    completion_deadline = min(completion_deadline, time.monotonic() + 120)
+                    self._deadline = completion_deadline
+                elif self._global_fuzzer and self._left() > 0:
                     self._baseline_reason = "remaining_time"
                     self._save_progress()
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
@@ -1581,8 +1685,6 @@ class DirectedRun:
             inflight = {f for f in inflight if not f.done()}
             started, deferred, waiting = False, [], []
             while True:
-                if sum(not f.done() for f in inflight) >= self.task.agents.max_sessions:
-                    break
                 try:
                     item = self._bugq.get_nowait()
                 except queue.Empty:

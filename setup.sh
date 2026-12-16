@@ -66,6 +66,7 @@ banner() {
     echo -e "    ${SAND}══════════════════════════════════════════════════════${NC}"
     echo ""
     echo -e "    ${WHITE}O2 Lab @ Texas A&M University${NC}"
+    echo -e "    ${WHITE}In collaboration with AISLE and Cohere${NC}"
     echo -e "    ${DIM}City University of Hong Kong · Imperial College London${NC}"
     echo -e "    ${DIM}Contact: zesheng@tamu.edu${NC}"
 }

@@ -91,8 +91,7 @@ def test_real_jni_overread_is_rebuilt_offline_and_fixed_public_api_is_safe(sourc
     for source, version in zip(sources, ("1.8.0", "1.8.1")):
         root = tmp_path / version
         task = Task.from_dict({"name": "lz4-java-" + version, "project": "lz4-java", "language": "jvm",
-            "source_dir": str(source), "output": str(root), "resource_profile": "standard", "agents": {"max_sessions": 1},
-            "stages": ["integrate", "directed"], "integrate": {"allow_network": True, "max_rounds": 1,
+            "source_dir": str(source), "output": str(root), "resource_profile": "standard", "stages": ["integrate", "directed"], "integrate": {"allow_network": True, "max_rounds": 1,
                 "build_timeout_s": 600, "build_memory_mb": 4096, "build_cpus": 2},
             "jvm": {"image": IMAGE, "initial_build": str(build), "max_crashes": 1}, "harness": {"review": False},
             "directed": {"mode": "baseline", "duration_seconds": 1, "corpus_dirs": [str(seeds)],

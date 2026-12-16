@@ -15,7 +15,6 @@ def base(**kw) -> dict:
 def test_minimal_task_loads():
     task = Task.from_dict(base())
     assert task.targets[0].function == "compress2"
-    assert task.agents.max_sessions == 1  # the host is shared: every knob defaults to 1
     assert task.directed.finder_slots == 1
     assert task.harness.sanitizers == ("address",)
 
@@ -47,7 +46,6 @@ def test_unknown_keys_are_errors_at_every_level():
     ({"jvm": {"review_history_limit": 0}}, "review_history_limit"),
     ({"jvm": {"review_history_limit": 129}}, "review_history_limit"),
     ({"jvm": {"review_history_limit": True}}, "review_history_limit"),
-    ({"agents": {"max_sessions": True}}, "max_sessions"),
     ({"agents": {"roles": []}}, "roles"),
     ({"stages": "directed"}, "stages"),
     ({"targets": {}}, "targets"),
@@ -174,3 +172,8 @@ def test_docker_minimum_resource_limits_are_checked_before_start(limits):
 def test_native_coverage_control_does_not_silently_run_on_jvm(language):
     with pytest.raises(ConfigError, match="native C"):
         Task.from_dict(base(language=language, directed={"compare_baseline": True}))
+
+
+def test_a_saved_task_with_the_removed_session_limit_still_loads():
+    task = Task.from_dict(base(agents={"max_sessions": 4}))
+    assert "max_sessions" not in task.to_dict()["agents"]

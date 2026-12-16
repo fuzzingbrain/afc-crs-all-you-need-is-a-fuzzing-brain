@@ -36,7 +36,6 @@ def test_real_petclinic_reflection_adapter_preserves_caught_failures(tmp_path):
     settings = json.loads((previous / "task.json").read_text())
     settings.update(name="petclinic-reflection-propagation", output=str(tmp_path / "run"),
         source_dir=str(previous / "source"), stages=["integrate", "directed"])
-    settings["agents"]["max_sessions"] = 1
     settings["jvm"].update(initial_build=str(tmp_path / "recipe.json"), initial_runtime="", max_crashes=1)
     settings["integrate"].update(max_rounds=1, allow_network=True, build_memory_mb=4096, build_cpus=2)
     settings["harness"]["review"] = False

@@ -52,8 +52,7 @@ def test_real_yyjson_entry_analysis_uses_the_documented_public_api():
     log_path = root / (run.name + ".log")
     minutes = "20" if backend == "local" else "5"
     run_cli("scan", "https://github.com/" + repository + ".git", "--revision", revision,
-            "--stage", "analysis", "--profile", "small", "--budget", minutes, "--sessions", "1",
-            "--backend", backend, "--set", "agents.fallback=false", *local_settings_args(backend), "-o", run,
+            "--stage", "analysis", "--profile", "small", "--budget", minutes, "--backend", backend, "--set", "agents.fallback=false", *local_settings_args(backend), "-o", run,
             timeout=int(minutes) * 60 + 120, log_path=log_path)
     summary = json.loads((run / "result.json").read_text())
     assert summary["status"] == "completed" and summary["source"]["source_commit"] == revision
@@ -112,7 +111,7 @@ def test_real_source_to_verified_report():
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
            *(["--function", requested_function] if requested_function else []),
            "--profile", "small", "--budget", budget, "--duration", str(duration),
-           "--sessions", "1", "--backend", backend, "--set", "agents.fallback=false",
+           "--backend", backend, "--set", "agents.fallback=false",
            *local_settings_args(backend),
            "--set", "harness.sanitizers=" + json.dumps(sanitizers),
            *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]

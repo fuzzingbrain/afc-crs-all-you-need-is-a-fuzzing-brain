@@ -47,7 +47,6 @@ def _run_project(tmp_path, source, builder, name, recipe, seeds, *, seconds=900)
     root = tmp_path / name
     task = Task.from_dict({"name": name, "project": name, "language": "jvm",
         "source_dir": str(source), "output": str(root), "resource_profile": "standard",
-        "agents": {"max_sessions": 1},
         "stages": ["integrate", "directed"], "jvm": {"image": os.environ.get("FBV3_TEST_JVM_IMAGE", JvmConfig().image),
             "build_image": builder, "initial_build": str(build)},
         "integrate": {"allow_network": True, "max_rounds": 1, "build_timeout_s": seconds - 120,

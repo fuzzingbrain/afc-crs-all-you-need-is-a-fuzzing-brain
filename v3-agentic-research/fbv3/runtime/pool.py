@@ -2,8 +2,8 @@
 
 The pool
 
-* bounds how many sessions run at once (``agents.max_sessions``, default 1:
-  the subscription and this shared host are the real limits);
+* does not cap how many sessions run at once: each caller bounds its own
+  concurrency (the per-role slots of a LG);
 * picks the backend for a role (its configured one, or alternating);
 * on a rate limit, retries once on the other backend
   (``agents.fallback``); when every backend is rate limited it waits with
@@ -45,7 +45,6 @@ class AgentPool:
         self.cfg = cfg
         self.store = store
         self.tool_python = tool_python or default_tool_python()
-        self._slots = threading.BoundedSemaphore(cfg.max_sessions)
         self._counters = {r: itertools.count() for r in cfg.roles}
         self._lock = threading.Lock()
         self._limited_until: dict[str, float] = {}
@@ -87,12 +86,9 @@ class AgentPool:
             session_root: Path, subject: str = "", deadline: float | None = None,
             min_runtime: float = 0.0, budget_s: float = 0.0,
             cancel_event: threading.Event | None = None) -> SessionResult:
-        """Run one session of ``role``; blocks for a free slot first.
+        """Run one session of ``role``; never waits for a slot.
 
-        ``min_runtime`` is re-checked after the slot is granted, not only
-        before: a caller that had time when it queued may have none left by the
-        time a long session ahead of it finishes. A finder once waited out a
-        657s breaker and then ran for 30 seconds.
+        ``min_runtime`` is the shortest session worth starting.
 
         ``budget_s`` overrides the role's configured timeout, for a caller whose
         stage is shorter than that timeout was written for.
@@ -137,43 +133,30 @@ class AgentPool:
                 backoff *= 2
                 continue
             backend = candidates[0]
-            while not stopped.is_set():
-                if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
-                    return SessionResult("", role, backend, "skipped",
-                                         error="not enough time left after waiting for a slot")
-                if self._slots.acquire(timeout=0.1):
-                    break
-            else:
+            if stopped.is_set():
                 break
+            if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
+                return SessionResult("", role, backend, "skipped",
+                                     error="not enough time left to start")
+            session = self._make(
+                role=role, backend=backend, session_root=session_root, system_prompt=system,
+                task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline}, tool_python=self.tool_python,
+                model=rc.model if backend == rc.backend else "",
+                daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
+                timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
+                stop_event=stopped,
+                **({"local_config": asdict(self.cfg.local)} if backend == "local" else {}),
+            )
+            self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
+            session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
             try:
-                if stopped.is_set():
-                    break
-                if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
-                    logger.info("%s: %.0fs left after waiting for a slot, less than the %.0fs this role "
-                                "needs; not starting it", role, deadline - self._now(), min_runtime)
-                    return SessionResult("", role, backend, "skipped",
-                                         error="not enough time left after waiting for a slot")
-                session = self._make(
-                    role=role, backend=backend, session_root=session_root, system_prompt=system,
-                    task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline}, tool_python=self.tool_python,
-                    model=rc.model if backend == rc.backend else "",
-                    daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
-                    timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
-                    stop_event=stopped,
-                    **({"local_config": asdict(self.cfg.local)} if backend == "local" else {}),
-                )
-                self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
-                session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
-                try:
-                    last = session.run()
-                    if last.status == "content_filtered":
-                        self._refused(last)
-                except BaseException as exc:
-                    self.store.record_session(SessionResult(session.session_id, role, backend, "error",
-                        error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
-                    raise
-            finally:
-                self._slots.release()
+                last = session.run()
+                if last.status == "content_filtered":
+                    self._refused(last)
+            except BaseException as exc:
+                self.store.record_session(SessionResult(session.session_id, role, backend, "error",
+                    error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
+                raise
             self.store.record_session(last, scope, subject)
             if last.status == "rate_limited":
                 self._limited_until[backend] = self._now() + backoff

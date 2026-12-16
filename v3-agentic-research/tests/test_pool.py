@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -202,15 +203,6 @@ def test_without_fallback_the_same_backend_is_retried_after_the_backoff():
     assert p.clock() == 1000.0 + 300  # one backoff window was waited out
 
 
-def test_max_sessions_bounds_concurrency():
-    p, _ = pool(max_sessions=2)
-    threads = [threading.Thread(target=go, args=(p,)) for _ in range(6)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert FakeSession.peak <= 2
-    assert len(FakeSession.calls) == 6
 
 
 def test_alternate_roles_switch_backend_each_session():
@@ -251,21 +243,6 @@ def test_an_error_after_real_work_is_returned_as_is():
     assert len(FakeSession.calls) == 1
 
 
-def test_time_is_rechecked_after_the_slot_is_granted():
-    """A caller with time when it queued can have none left when a long session ahead
-    of it finishes: a finder once waited out a 657s breaker and then ran 30 seconds."""
-    p, store = pool()
-    clock = p.clock
-    deadline = clock() + 500
-
-    def slow(self):
-        clock.t += 480  # a long session ahead of us burns most of the budget
-        return SessionResult("slow", "poc", "claude", "completed")
-
-    p._make = lambda **kw: type("S", (), {"run": slow, "session_id": "slow", "dir": Path("/tmp/slow")})()
-    go(p, role="poc", deadline=deadline)
-    res = go(p, role="finder", deadline=deadline, min_runtime=300)
-    assert res.status == "skipped" and "not enough time" in res.error
 
 
 def test_a_session_with_time_to_spare_still_runs():
@@ -274,47 +251,6 @@ def test_a_session_with_time_to_spare_still_runs():
     assert res.status == "completed"
 
 
-def test_the_timeout_is_recomputed_after_waiting_for_a_slot():
-    p, _ = pool()
-    deadline = p.clock() + 100
-    entered = threading.Event()
-    release = threading.Event()
-    seen = []
-
-    class Blocking(FakeSession):
-        def run(self):
-            if self.kw["role"] == "poc":
-                entered.set()
-                assert release.wait(2)
-            else:
-                seen.append(self.kw["timeout_s"])
-            return super().run()
-
-    p._make = Blocking
-    first = threading.Thread(target=lambda: go(p, role="poc"))
-    second = threading.Thread(target=lambda: go(p, deadline=deadline, min_runtime=10))
-    first.start()
-    assert entered.wait(2)
-    slots = p._slots
-    waiting = threading.Event()
-
-    class ObservedSlots:
-        def acquire(self, **kw):
-            waiting.set()
-            return slots.acquire(**kw)
-
-        def release(self):
-            return slots.release()
-
-    p._slots = ObservedSlots()
-    second.start()
-    assert waiting.wait(2)
-    p.clock.t += 80
-    release.set()
-    first.join(2)
-    second.join(2)
-    assert not first.is_alive() and not second.is_alive()
-    assert seen == [20]
 
 
 def test_an_expired_deadline_never_starts_a_session():
@@ -323,19 +259,6 @@ def test_an_expired_deadline_never_starts_a_session():
     assert FakeSession.calls == []
 
 
-def test_stopping_the_pool_interrupts_a_slot_wait():
-    p, _ = pool()
-    p._slots.acquire()
-    results = []
-    waiter = threading.Thread(target=lambda: results.append(go(p)))
-    try:
-        waiter.start()
-        p.stopped.set()
-        waiter.join(2)
-        assert not waiter.is_alive()
-        assert len(results) == 1 and FakeSession.calls == []
-    finally:
-        p._slots.release()
 
 
 def test_a_stage_can_cancel_its_work_without_stopping_the_pool():

@@ -61,8 +61,7 @@ def test_real_snakeyaml_deserialization_requests_service_and_fixed_default_block
     for source, version in zip(sources, ("1.33", "2.0")):
         root = tmp_path / version
         task = Task.from_dict({"name": "snakeyaml-" + version, "project": "snakeyaml", "language": "jvm",
-            "source_dir": str(source), "output": str(root), "resource_profile": "small", "agents": {"max_sessions": 1},
-            "stages": ["integrate", "directed"],
+            "source_dir": str(source), "output": str(root), "resource_profile": "small", "stages": ["integrate", "directed"],
             "integrate": {"max_rounds": 1, "build_memory_mb": 1024, "build_cpus": 1},
             "jvm": {"image": image, "initial_build": str(build), "max_crashes": 2},
             "harness": {"review": False}, "directed": {"mode": "baseline", "duration_seconds": 1,

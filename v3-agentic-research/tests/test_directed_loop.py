@@ -420,12 +420,44 @@ def test_reachable_unexplored_parser_precedes_fully_explored_hot_helper(tmp_path
     assert '"uncovered_lines": [20, 45]' in pool.prompts[0][2]
 
 
-def test_the_function_queue_is_capped_and_never_repeats(tmp_path):
+def test_a_configured_function_limit_still_applies_and_never_repeats(tmp_path):
     run, _, _ = make(tmp_path, max_functions=2)
     run._fn_rows = [FunctionRow(f"f{i}", "/src/a.c", i, i + 5, 10 - i) for i in range(5)]
     assert run._queue_covered() == 2
     assert run._queue_covered() == 0  # nothing new on a second pass
     assert len(run._queued_fns) == 2
+
+
+def test_a_zero_function_limit_queues_every_reached_function(tmp_path):
+    run, _, _ = make(tmp_path, max_functions=0)
+    run._fn_rows = [FunctionRow(f"f{i}", "/src/a.c", i, i + 5, 100 - i) for i in range(50)]
+    assert run._queue_covered() == 50
+
+
+def test_the_breaker_backs_off_after_stagnation_but_never_stops(tmp_path):
+    run, _, _ = make(tmp_path, breaker=True, coverage_interval_s=100)
+    rounds = run.cfg.breaker_stagnant_rounds
+    run._breaker_no_progress = rounds
+    run._last_push_at = time.monotonic()
+    assert not run._frontier_ready()
+    run._last_push_at = time.monotonic() - 101
+    assert run._frontier_ready()
+    run._breaker_no_progress = rounds + 1  # longer pause after another failure
+    assert not run._frontier_ready()
+    run._last_push_at = time.monotonic() - 201
+    assert run._frontier_ready()
+
+
+def test_an_lg_can_take_over_time_nobody_is_waiting_for(tmp_path):
+    run, _, _ = make(tmp_path)
+    before = (run._hard_deadline, run._deadline)
+    assert before[0] is not None or run._hard_deadline is None
+    if run._hard_deadline is None:
+        assert not run.extend_deadline(time.monotonic() + 100)
+        return
+    assert not run.extend_deadline(before[0] - 1)
+    assert run.extend_deadline(before[0] + 100)
+    assert (run._hard_deadline, run._deadline) == (before[0] + 100, before[1] + 100)
 
 
 def test_identically_named_file_local_parsers_receive_separate_analysis(tmp_path):
@@ -501,7 +533,7 @@ def test_function_limit_does_not_replace_already_started_analysis(tmp_path):
     assert run._analysed_fns == {"active"}
 
 
-def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_path, monkeypatch):
+def test_two_fruitless_frontier_sessions_back_off_before_the_next_attempt(tmp_path, monkeypatch):
     from dataclasses import replace
     from fbv3 import progress
     run, pool, store = make(tmp_path, breaker=True)
@@ -518,7 +550,7 @@ def test_two_fruitless_frontier_sessions_pause_until_new_code_is_measured(tmp_pa
     assert len(pool.calls) == 2
     run._save_progress()
     shown = progress.snapshot(store.run_dir)
-    assert "waits for newly reached code" in progress.render(shown)
+    assert "backing off before its next attempt" in progress.render(shown)
     assert "2 without new coverage" in progress.render_html(shown)
     events = [json.loads(line) for line in (store.run_dir / "events.jsonl").read_text().splitlines()]
     pushes = [event for event in events if event["event"] == "coverage_push"]
@@ -1094,6 +1126,7 @@ def test_the_breaker_waits_until_the_bug_lane_is_idle(tmp_path, monkeypatch):
 
 def test_stalled_coverage_gets_a_bounded_turn_without_delaying_a_known_hypothesis(tmp_path, monkeypatch):
     run, pool, store = make(tmp_path, breaker=True, breaker_finder_interval=2, breaker_slice_s=60)
+    monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
     run.ws.path("out/coverage").mkdir(parents=True, exist_ok=True)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     run._analysed_fns.update(("already-a", "already-b"))
@@ -1239,6 +1272,7 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
                 pass
         monkeypatch.setattr("fbv3.directed.loop.ThreadPoolExecutor", ImmediateExecutor)
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
+    monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     candidate = {"mutator_id":"broken", "context_id":"context", "failures":3}
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(
@@ -1323,7 +1357,7 @@ def test_periodic_exploration_releases_agent_before_background_measurement(tmp_p
 
 def test_single_agent_priority_finishes_verification_and_poc_before_new_finders(tmp_path, monkeypatch):
     run, _, _ = make(tmp_path, breaker=False)
-    assert run.task.agents.max_sessions == 1
+    monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
     order = []
     monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
     def verify(identifier):
@@ -1864,3 +1898,89 @@ def test_poc_seeds_count_for_coverage_even_when_attempt_fails(tmp_path):
     assert store.seed_count("fuzz") == 1
     assert run.breakthroughs.inputs["poc-abcd"][1:] == ("poc", "abcd")
     assert store.get_vh(vh)["status"] == "poc_failed"
+
+
+def plateau_lg(tmp_path):
+    run, _, store = make(tmp_path)
+    run._reserve_successor = lambda: True
+    run._flat_sample = time.monotonic()
+    run._last_coverage_gain = run._flat_sample - run.cfg.lg_stagnation_s
+    run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
+    run._queued_fns = {"parse"}
+    run._seen_reachable = {("parse", "parse.c")}
+    run._analysed_fns = {"parse"}
+    return run, store
+
+
+@pytest.mark.parametrize("reason", ["queue", "no_successor", "pending_measurement", "new_function",
+                                    "assessment", "pending_verify", "recent", "breaker", "stale",
+                                    "disabled", "seeding", "no_sample"])
+def test_plateau_handoff_is_conservative(tmp_path, reason):
+    run, store = plateau_lg(tmp_path)
+    if reason == "queue":
+        run._enqueue(1, run._finder, {"name": "later"})
+    elif reason == "no_successor":
+        run._reserve_successor = lambda: False
+    elif reason == "pending_measurement":
+        run._pending_coverage_push = ("x", (), time.monotonic())
+    elif reason == "new_function":
+        run._seen_reachable.add(("other", "parse.c"))
+    elif reason == "assessment":
+        run._queued_fns.add("incomplete")
+    elif reason == "pending_verify":
+        store.create_vh("fuzz", function_name="parse")
+    elif reason == "recent":
+        run._last_coverage_gain += 1
+    elif reason == "breaker":
+        run._breaker_no_progress -= 1
+    elif reason == "stale":
+        run._flat_sample -= 600
+        run._last_coverage_gain -= 600
+    elif reason == "disabled":
+        run.cfg.lg_stagnation_s = 0
+    elif reason == "seeding":
+        run._seed_thread = threading.current_thread()
+    elif reason == "no_sample":
+        run._flat_sample = None
+    assert not run._try_handoff()
+    assert not run._handoff
+
+
+@pytest.mark.parametrize("complete,expected", [(True, True), (False, False)])
+def test_handoff_needs_fresh_complete_replay(tmp_path, monkeypatch, complete, expected):
+    run, store = plateau_lg(tmp_path)
+    row = FunctionRow("parse", "/src/parse.c", 1, 10, 1)
+    run._accept_coverage([row])
+    run._last_coverage_gain = time.monotonic() - 905
+    run._breaker_no_progress = 2
+    run.cfg.coverage_interval_s = 0
+    def refresh():
+        run._stop_threads.set()
+        run._coverage_measurement = {"selected": 1, "available": 1, "replay_complete": complete}
+        return [row], ""
+    monkeypatch.setattr(run, "_has_coverage", lambda: True)
+    monkeypatch.setattr(run, "_collect_coverage", refresh)
+    run._coverage_refresh()
+    assert run._try_handoff() is expected
+    if expected:
+        assert run._handoff["completed_functions"] == 1
+        assert "lg_plateau" in store.events.read_text()
+
+
+def test_handoff_finishes_without_waiting_or_signalling_other_groups(tmp_path, monkeypatch):
+    run, store = plateau_lg(tmp_path)
+    schedule = run._schedule
+    _stub_stage(run, monkeypatch)
+    monkeypatch.setattr(run, "_mapper", lambda: [])
+    monkeypatch.setattr(run, "_seed_agent", lambda: None)
+    monkeypatch.setattr(run, "_coverage_plan", lambda: [])
+    def idle():
+        run._last_coverage_gain = time.monotonic() - 1000
+        run._flat_sample = time.monotonic()
+        schedule()
+    monkeypatch.setattr(run, "_schedule", idle)
+    monkeypatch.setattr(run.stop_flag, "wait", lambda *_: pytest.fail("idle wait after handoff"))
+    run._global_fuzzer = object()
+    result = run.run()
+    assert result["handoff"]["reason"] == "coverage_plateau"
+    assert not run.stop_flag.is_set()
