@@ -83,8 +83,12 @@ def preserve_smoke_corpus(ws, slug: str, gate_result: dict) -> tuple[str, ...]:
 
 
 def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness_names: list[str],
-         seed_corpus: str = "", deadline: float | None = None) -> dict:
-    """The deterministic gate on a built candidate: static checks + independent smoke run."""
+         seed_corpus: str = "", deadline: float | None = None, runner=None,
+         memory_mb: int | None = None) -> dict:
+    """The deterministic gate on a built candidate: static checks + independent smoke run.
+
+    ``runner(script, timeout) -> (exit_code, output)`` replaces the shared workspace container, so
+    several smokes can run at once, each with ``memory_mb`` of its own."""
     hc = task.harness
     findings = [f.to_dict() for f in static_findings(code, hc.sanitizers, task.language)]
     errors = [f for f in findings if f["severity"] == "error"]
@@ -94,9 +98,12 @@ def gate(ws: Workspace, task: Task, *, code: str, binary_container: str, harness
         r = ws.exec(["bash", "-lc", script], timeout=remaining_timeout(timeout, deadline), env=run_env(have_sym))
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
+    run = runner or run
+
     sm = smoke(run, binary=binary_container, work_dir="/ws/logs", seconds=hc.smoke_seconds,
                min_edges=hc.min_edges, min_exec_s=hc.min_exec_s, harness_names=harness_names, seed_corpus=seed_corpus,
-               memory_mb=task.limits.ws_memory_mb, rss_limit_mb=task.directed.rss_limit_mb)
+               memory_mb=memory_mb if memory_mb is not None else task.limits.ws_memory_mb,
+               rss_limit_mb=task.directed.rss_limit_mb)
     if sm["verdict"] == "infra":
         # Nothing was learned about the harness, so it is neither passed nor failed.
         return {"passed": False, "reviewable": False, "infra": sm.get("infra", "docker"),

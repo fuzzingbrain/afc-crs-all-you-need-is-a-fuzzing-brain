@@ -54,7 +54,8 @@ def test_image_markers_are_unique_and_expected_name_is_mandatory(tmp_path, monke
 
 @pytest.mark.parametrize("failure", ["none", "syntax", "link", "review", "infra", "recipe", "deadline", "persistent", "stale", "entry", "common", "flags"])
 def test_three_lgs_repair_only_the_owner(tmp_path, monkeypatch, failure):
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2,
+    # The fake agent below swaps the process-global tool context, so it runs one target at a time.
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2, parallelism=1,
                                      sanitizers=["address", "undefined"])
     stage.task.stages = ("analysis", "integrate", "harness")
     stage.task.language = "c"
@@ -181,3 +182,70 @@ def test_cpp_header_notes_follow_the_correct_compilation_only():
     assert "cannot convert" not in batch.diagnostics(log, item)
     detail = batch.diagnostics(log, item, isolated=True)
     assert "cannot convert" in detail and "another issue" not in detail and "unrelated" not in detail
+
+
+def _work(*names):
+    from fbv3.harness import batch as harness_batch, pipeline
+    return [harness_batch.Work(Target(name), pipeline.HarnessOutcome(name, "pending")) for name in names]
+
+
+def test_every_pending_target_is_written_at_the_same_time(tmp_path, monkeypatch):
+    import threading
+    from fbv3.harness.batch import BatchStage
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, parallelism=3)
+    batch_stage = BatchStage(stage)
+    meet = threading.Barrier(3)
+    seen = []
+    def generate(work, revision):
+        meet.wait(5)  # only passes when all three are inside generate together
+        seen.append(work.lg)
+    monkeypatch.setattr(batch_stage, "generate", generate)
+    batch_stage.generate_all(_work("a", "b", "c"), 1)
+    assert sorted(seen) == ["a", "b", "c"]
+    events = [json.loads(line) for line in store.events.read_text().splitlines()]
+    assert [e["parallelism"] for e in events if e["event"] == "harness_generate"] == [3]
+
+
+def test_the_parallelism_limit_bounds_how_many_are_written_at_once(tmp_path, monkeypatch):
+    import threading
+    from fbv3.harness.batch import BatchStage
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, parallelism=2)
+    batch_stage = BatchStage(stage)
+    lock, running, peak = threading.Lock(), [0], [0]
+    def generate(work, revision):
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        threading.Event().wait(0.05)
+        with lock:
+            running[0] -= 1
+    monkeypatch.setattr(batch_stage, "generate", generate)
+    batch_stage.generate_all(_work("a", "b", "c", "d", "e"), 1)
+    assert peak[0] == 2
+
+
+def test_a_failing_target_does_not_stop_the_others_but_a_refusal_does(tmp_path, monkeypatch):
+    from fbv3.budget import ProviderRefusal
+    from fbv3.harness.batch import BatchStage
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, parallelism=3)
+    batch_stage = BatchStage(stage)
+    done = []
+    def generate(work, revision):
+        if work.lg == "b":
+            raise ValueError("broken harness")
+        done.append(work.lg)
+    monkeypatch.setattr(batch_stage, "generate", generate)
+    works = _work("a", "b", "c")
+    batch_stage.generate_all(works, 1)
+    assert sorted(done) == ["a", "c"]
+    assert works[1].verdict == "build_unresolved" and "broken harness" in works[1].feedback
+    def refuse(work, revision):
+        if work.lg == "b":
+            raise ProviderRefusal({"backend": "claude", "role": "harness"})
+        if work.lg == "a":
+            raise BudgetExpired("late")
+        done.append("finished-" + work.lg)
+    monkeypatch.setattr(batch_stage, "generate", refuse)
+    with pytest.raises(ProviderRefusal):
+        batch_stage.generate_all(_work("a", "b", "c"), 1)
+    assert "finished-c" in done  # the others were allowed to finish before the stage stopped

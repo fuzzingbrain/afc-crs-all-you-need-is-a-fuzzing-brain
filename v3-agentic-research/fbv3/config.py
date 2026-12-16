@@ -244,6 +244,9 @@ class DiscoveryConfig:
 class HarnessConfig:
     max_per_build: int = 8
     max_build_retries: int = 2
+    parallelism: int = 10  # targets whose harnesses are researched and written at the same time
+    smoke_parallelism: int = 10  # smoke fuzzes that run at the same time, each in its own container
+    smoke_memory_mb: int = 0  # total memory the running smokes may be capped at; 0: half of what the host can give
     max_rounds: int = 4  # generate -> review rounds per target
     research: bool = True  # API research before generation
     reuse_program_analysis: bool = True  # reuse cited research for the exact saved source
@@ -504,7 +507,7 @@ class Task:
         for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
             ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
             ("discovery", ("max_targets",)),
-            ("harness", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
+            ("harness", ("max_rounds", "parallelism", "smoke_parallelism", "build_timeout_s", "build_memory_mb", "build_cpus")),
             ("directed", ("lg_parallelism", "coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
                           "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
             ("limits", ("ws_memory_mb", "ws_cpus", "ws_pids"))):

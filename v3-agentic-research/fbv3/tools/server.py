@@ -1503,6 +1503,42 @@ def submit_program_analysis(analysis: ProgramAnalysisSubmission) -> dict:
 
 
 @recorded
+def submit_program_candidate(candidate: ProgramCandidate | None = None, reason: str = "") -> dict:
+    """Submit exactly ONE more ranked entry point, or candidate=null with a reason when none remain."""
+    from fbv3.program_analysis import validate
+    try:
+        base = json.loads((_ws_root() / "state/program-analysis-base.json").read_text())
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": "the saved program analysis is unavailable: " + str(exc)}
+    if candidate is None:
+        if len(reason.strip()) < 40:
+            return {"ok": False, "error": "explain, with source evidence, why no further supported entry point remains"}
+        atomic_text(_out() / "program_candidate.json",
+                    json.dumps({"exhausted": True, "reason": reason.strip()}, indent=2, ensure_ascii=False) + "\n")
+        return {"ok": True, "recorded": True, "exhausted": True}
+    if isinstance(candidate, ProgramCandidate):
+        candidate = candidate.model_dump(exclude_unset=True)
+    taken = base.get("taken") or {}
+    try:
+        whole = {key: value for key, value in base.items() if key != "taken"}
+        value = validate({**whole, "candidates": [candidate]}, _ws_root() / "src", 1,
+                         require_public_contract=True, language=CTX.get("language", "c"))
+        item = value["candidates"][0]
+    except (ValueError, TypeError, OSError) as exc:
+        return {"ok": False, "error": str(exc),
+                "retry": "Submit one corrected candidate; every field of a candidate is required."}
+    symbols = {item["function"], *(item.get("entries") or [])}
+    for name, used in taken.items():
+        clash = symbols & set(used)
+        if clash:
+            return {"ok": False, "error": f"{item['function']} overlaps with {name} through {sorted(clash)}; "
+                    "choose an entry point that reaches different logic."}
+    atomic_text(_out() / "program_candidate.json",
+                json.dumps({"candidate": item}, indent=2, ensure_ascii=False) + "\n")
+    return {"ok": True, "recorded": True, "candidate": item["function"]}
+
+
+@recorded
 def submit_targets(targets: list[dict]) -> dict:
     """Submit the target functions to build harnesses for, most valuable first.
 
@@ -2174,7 +2210,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_targets, build_project, submit_build,
+    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_program_candidate, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
     submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 

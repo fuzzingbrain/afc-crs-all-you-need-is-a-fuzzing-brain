@@ -60,7 +60,7 @@ def apply(task) -> None:
     caps = {
         "analysis": {"max_candidates": 4},
         "integrate": {"build_memory_mb": 1024, "build_cpus": 1.0},
-        "harness": {"build_memory_mb": 1024, "build_cpus": 1.0},
+        "harness": {"parallelism": 1, "smoke_parallelism": 1, "build_memory_mb": 1024, "build_cpus": 1.0},
         "discovery": {"max_targets": 1},
         "limits": {"ws_memory_mb": 768, "ws_cpus": 1.0, "ws_pids": 512},
         "directed": {"lg_parallelism": 1, "fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 512,

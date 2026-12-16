@@ -1238,6 +1238,32 @@ After the tool accepts the complete analysis, finish immediately with ANALYSIS S
     return system, prompt
 
 
+def program_picker(*, project: str, inventory_path: str, taken: dict[str, list[str]], limit: int) -> tuple[str, str]:
+    """One more entry point per session; the overview and earlier picks arrive as context."""
+    full, _ = program_analyst(project=project, max_candidates=limit, requested=[], inventory_path=inventory_path)
+    guide = full.split("\nUse exec to inspect", 1)[0]
+    system = guide + """
+
+The whole-program analysis (architecture, input surfaces, build notes) was already done and is saved
+at /ws/state/program-analysis-base.json. Use exec to inspect /src, that file and the inventory. Choose
+exactly ONE further entry point and submit it with submit_program_candidate(candidate={...}). The
+candidate has the same fields as in the full analysis: function (exact source symbol, without a filename
+or parameter list), description, input, call_path, prerequisites, selection_reason (all nonempty
+strings), citations (real /src-relative file:line or file:start-end strings, at most 100 lines each),
+public_contract (object with supported=true, description and citations for this exact function),
+api_constraints (up to 12 objects with constraint and citations), and optional entries/logic_core.
+It must reach different logic from every entry already chosen; a function or entry symbol shared with
+one of them is rejected. If no further supported public entry point with meaningful uncovered logic
+remains, call submit_program_candidate(candidate=null, reason=...) and explain with source evidence.
+After the tool accepts the submission, finish immediately with CANDIDATE SUBMITTED.
+""" + "\n" + ws_text()
+    chosen = "\n".join(f"- {name}" + (f" (entries: {', '.join(used)})" if used else "") for name, used in taken.items())
+    prompt = (f"Project: {project}\nInventory: {inventory_path}\n"
+              f"Already chosen ({len(taken)} of up to {limit}); do not repeat or overlap:\n{chosen}\n{ENTRY_PRIORITY}\n"
+              "Pick the single most valuable remaining entry point.")
+    return system, prompt
+
+
 def integrator(*, project: str, function: str = "", entries=(), description: str = "",
                allow_network: bool = False, sanitizers=("address",)) -> tuple[str, str]:
     system = INTEGRATOR_SYSTEM.format(ws=ws_text(), principles=principles_text(sanitizers),

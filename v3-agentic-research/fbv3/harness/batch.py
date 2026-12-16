@@ -5,6 +5,7 @@ import json
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -14,7 +15,7 @@ from fbv3.budget import BudgetExpired, ProviderRefusal
 from fbv3.build.batch import Submission, batches, build_batch
 from fbv3.config import Target
 from fbv3.fuzz import coverage
-from fbv3.harness import pipeline
+from fbv3.harness import pipeline, smoke_pool
 from fbv3.harness.reachability import check_entry
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,38 @@ class BatchStage:
                 if work.outcome.status == "pending":
                     work.verdict = "build_unresolved"
                     work.feedback = f"{type(exc).__name__}: {exc}"
+
+    def generate_all(self, pending, revision):
+        """Research and write every pending target's harness at the same time.
+
+        Targets share nothing while they are written: each has its own work
+        directory, session and result object, so they only wait for the agent
+        sessions themselves. A provider refusal or an expired budget in any of
+        them ends the stage once the others have stopped.
+        """
+        workers = max(1, min(self.task.harness.parallelism, len(pending)))
+        self.store.emit("harness_generate", targets=len(pending), parallelism=workers, revision=revision)
+
+        def one(work):
+            with self.isolate([work]):
+                self.generate(work, revision)
+
+        self.concurrently(pending, one, workers)
+
+    @staticmethod
+    def concurrently(items, fn, workers):
+        """Run ``fn`` on every item with ``workers`` at a time; stop-type errors surface after all finish."""
+        stopped = []
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fbv3-harness") as pool:
+            futures = [pool.submit(fn, item) for item in items]
+            for future in futures:
+                try:
+                    future.result()
+                except BudgetExpired as exc:
+                    stopped.append(exc)
+        refusal = next((exc for exc in stopped if isinstance(exc, ProviderRefusal)), None)
+        if refusal or stopped:
+            raise refusal or stopped[0]
 
     def generate(self, work, revision):
         target, lg = work.target, work.lg
@@ -268,18 +301,53 @@ class BatchStage:
         work.feedback = (f"Previous round for {work.lg} revision {item.revision} ({item.path}):\n"
                          f"{detail}\nPrevious code:\n{item.code}")
 
-    def smoke(self, work):
+    def smoke(self, work, *, runner=None, memory_mb=None):
         cand = work.candidate
         binary = self.ws.to_container(Path(cand["build_out"]) / cand["binary"])
         gate = pipeline.gate(self.ws, self.task, code=cand["code"], binary_container=binary,
             harness_names=[cand["binary"], Path(cand["overlay"]).stem],
             seed_corpus=self.ws.to_container(self.ws.path(f"state/harness-seeds/{work.lg}")),
-            deadline=self.stage.deadline)
+            deadline=self.stage.deadline, runner=runner, memory_mb=memory_mb)
         cand["gate"] = gate
         if gate.get("infra"):
             work.verdict, work.feedback = "infra", gate["infra"]
         elif not gate["reviewable"]:
             self.repair(work, "gate_failed", pipeline._feedback_from_gate(gate))
+
+    def smoke_all(self, group):
+        """Smoke every built harness of ``group``, together as far as the machine's memory allows."""
+        todo = [w for w in group if not w.verdict]
+        if not todo:
+            return
+        smoke_plan = smoke_pool.plan(self.task, len(todo))
+        self.store.emit("harness_smoke", targets=len(todo), slots=smoke_plan.slots, cap_mb=smoke_plan.cap_mb,
+                        budget_mb=smoke_plan.budget_mb, limited_by=smoke_plan.limited_by)
+        logger.info("smoke: %d harness(es), %d at a time (%s), %d MB cap each, %d MB budget",
+                    len(todo), smoke_plan.slots, smoke_plan.limited_by, smoke_plan.cap_mb, smoke_plan.budget_mb)
+        if smoke_plan.slots == 1:
+            for work in todo:
+                with self.isolate([work]):
+                    self.smoke(work)
+            return
+        try:
+            runner = smoke_pool.container_runner(
+                self.ws, smoke_plan, run_id=self.stage.run_id, pids=self.task.limits.ws_pids,
+                env=pipeline.run_env((self.ws.path("out/llvm") / "llvm-symbolizer").is_file()),
+                stopped=self.stage.pool.stopped, deadline=self.stage.deadline)
+        except RuntimeError as exc:
+            logger.warning("smoke runs one at a time in the workspace: %s", exc)
+            for work in todo:
+                with self.isolate([work]):
+                    self.smoke(work)
+            return
+        admission = smoke_pool.Admission(smoke_plan, stopped=self.stage.pool.stopped)
+
+        def one(work):
+            with self.isolate([work]):
+                with admission.slot():
+                    self.smoke(work, runner=runner, memory_mb=smoke_plan.cap_mb)
+
+        self.concurrently(todo, one, smoke_plan.slots)
 
     def review(self, work):
         cand = work.candidate
@@ -318,13 +386,14 @@ class BatchStage:
                 continue
             with self.isolate(active):
                 self.compile(active, san, recipe, attempt)
+            if san == "address":
+                self.smoke_all(active)
+                continue
             for work in active:
                 if work.verdict:
                     continue
                 with self.isolate([work]):
-                    if san == "address":
-                        self.smoke(work)
-                    elif san == "coverage":
+                    if san == "coverage":
                         self.review(work)
                         if work.verdict == "build_unresolved" and self.source and attempt < self.limit:
                             self.retry_recipe([work], recipe, work.feedback, attempt)
@@ -373,8 +442,7 @@ class BatchStage:
                         w.recipe = None
                     w.submission, w.candidate, w.review, w.attempts = None, {}, {}, []
                     w.generator = w.reviewer = w.verdict = ""
-                    with self.isolate([w]):
-                        self.generate(w, revision)
+                self.generate_all(pending, revision)
                 submitted = [w.submission for w in pending if w.submission]
                 for items in batches(submitted, self.task.harness.max_per_build):
                     group = [by_name[i.lg] for i in items]

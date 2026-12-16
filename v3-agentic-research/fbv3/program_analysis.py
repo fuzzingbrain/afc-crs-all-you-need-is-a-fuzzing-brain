@@ -383,6 +383,67 @@ def publish(result: dict, destination: Path):
     atomic_text(destination / "program.md", "\n".join(lines) + "\n")
 
 
+def _pick_more(task, store, pool, workspace, result: dict, destination: Path, *, run_id: str,
+               inventory_path: str) -> None:
+    """Choose the remaining entry points one at a time, each in a fresh session.
+
+    The first session analyses the whole program and returns whatever it considers worth
+    fuzzing. When that is fewer than ``discovery.max_targets`` the rest are picked here:
+    every round sees the overview and the entries already chosen, proposes exactly one
+    more, and is saved before the next round starts, so a stop keeps what was found.
+    """
+    from fbv3 import prompts
+    cfg = task.analysis
+    analysis = result["analysis"]
+    want = min(task.discovery.max_targets, cfg.max_candidates)
+    # Picking is a bounded part of the run, not a way to spend its budget on analysis.
+    ceiling = None if pool.deadline is None else time.monotonic() + max(0.0, pool.deadline - time.monotonic()) * 0.1
+    failures = 0
+    while len(analysis["candidates"]) < want and failures < 2:
+        if pool.stopped.is_set():
+            return
+        window = time.monotonic() + cfg.timeout_s
+        if pool.deadline is not None:
+            window = min(window, pool.deadline)
+        if ceiling is not None:
+            window = min(window, ceiling)
+        if window - time.monotonic() < 5:
+            return
+        taken = {item["function"]: list(item.get("entries") or []) for item in analysis["candidates"]}
+        base = {key: analysis[key] for key in ("overview", "components", "input_surfaces", "build_notes",
+                                               "existing_fuzzers", "language") if key in analysis}
+        atomic_text(workspace.path("state/program-analysis-base.json"), json.dumps(
+            {**base, "taken": {name: [name, *used] for name, used in taken.items()}}, ensure_ascii=False) + "\n")
+        system, prompt = prompts.program_picker(project=task.project, inventory_path=inventory_path,
+                                                taken=taken, limit=want)
+        number = len(taken) + 1
+        session = pool.run("program_analyst", scope="analysis", system=system, task=prompt,
+            tools=("exec", "submit_program_candidate"), deadline=window, min_runtime=5,
+            session_root=workspace.path("sessions"), subject=f"{task.project}/entry-{number}",
+            ctx={"container": workspace.container, "ws_root": str(workspace.root), "run_id": run_id})
+        result["sessions"].append({"id": session.session_id, "status": session.status})
+        try:
+            picked = json.loads((session.out_dir / "program_candidate.json").read_text()) if session.session_id else {}
+        except (OSError, ValueError):
+            picked = {}
+        if picked.get("exhausted"):
+            store.emit("program_candidates_exhausted", chosen=len(taken), reason=picked.get("reason", "")[:500])
+            logger.info("program analysis: no further entry point after %d (%s)", len(taken),
+                        picked.get("reason", "")[:200])
+            return
+        item = picked.get("candidate")
+        if not item or item.get("function") in taken:
+            failures += 1
+            logger.warning("program analysis: round %d produced no new entry point", number)
+            continue
+        failures = 0
+        item["rank"] = number
+        analysis["candidates"].append(item)
+        store.emit("program_candidate", function=item["function"], chosen=number, wanted=want)
+        logger.info("program analysis: entry point %d/%d: %s", number, want, item["function"])
+        publish(result, destination)
+
+
 def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     from fbv3 import prompts
     from fbv3.source import git_metadata
@@ -440,6 +501,10 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         except (OSError, ValueError, TypeError) as exc:
             result["error"] = str(exc)
             prompt += "\nThe previous submission was incomplete: " + str(exc) + ". Read the cited source and submit a corrected complete analysis."
+    if result["status"] == "completed" and not reused and not task.targets:
+        publish(result, destination)
+        _pick_more(task, store, pool, workspace, result, destination, run_id=run_id,
+                   inventory_path="/ws/state/program-inventory.json")
     publish(result, destination)
     store.emit("program_analysis", status=result["status"], candidates=[t.function for t in targets(result, cfg.max_candidates)])
     logger.info("program analysis: %s; %d ranked entry point(s)", result["status"], len(targets(result, cfg.max_candidates)))

@@ -245,7 +245,8 @@ def test_analysis_stage_retries_invalid_citations_and_saves_ranked_context(tmp_p
     ws = Workspace(root / "shared", run_id="run").layout()
     source(ws.path("src"))
     ws.container = "test"
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"]})
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"],
+                          "discovery": {"max_targets": 1}})
     store = Store(root)
     store.start_run("p", task.to_dict())
     class Pool:
@@ -380,3 +381,179 @@ def test_analysis_mcp_schema_names_required_fields_and_keeps_structured_audit(tm
     asyncio.run(exercise())
     row = json.loads((session / "mcp_calls.jsonl").read_text().splitlines()[-1])
     assert row["args"]["analysis"]["candidates"][0]["function"] == "parse_bytes"
+
+
+def _many_functions(root, names):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "api.h").write_text("".join(f"int {name}(const char *data, unsigned size);\n" for name in names))
+    return root
+
+
+def _candidate(name, entries=()):
+    value = submission()["candidates"][0]
+    value.update(function=name, call_path=f"{name} reads the buffer", entries=list(entries),
+                 public_contract={"description": f"The public header exposes {name} to callers.",
+                                  "citations": ["/src/api.h:%d" % (NAMES.index(name) + 1)]},
+                 citations=["/src/api.h:%d" % (NAMES.index(name) + 1)])
+    return value
+
+
+NAMES = ["parse_bytes", "decode_frame", "read_header", "scan_table"]
+
+
+def _picker_run(tmp_path, monkeypatch, max_targets, script):
+    """Run the analysis stage with a pool that drives the real submit tools, one script step per session."""
+    root = tmp_path / "run"
+    ws = Workspace(root / "shared", run_id="run").layout()
+    _many_functions(ws.path("src"), NAMES)
+    ws.container = "test"
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"],
+                          "discovery": {"max_targets": max_targets}})
+    store = Store(root)
+    store.start_run("p", task.to_dict())
+    class Pool:
+        deadline = None
+        stopped = threading.Event()
+        def __init__(self):
+            self.calls = []
+        def run(self, role, **kwargs):
+            number = len(self.calls)
+            self.calls.append(kwargs)
+            session = tmp_path / f"session-{number}"
+            (session / "out").mkdir(parents=True)
+            monkeypatch.setattr(server, "CTX", {"ws_root": str(ws.root), "session_dir": str(session), "language": "c"})
+            script[number](server)
+            return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status="completed")
+    pool = Pool()
+    result = analysis.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
+    return result, pool, ws, store
+
+
+def test_each_further_entry_point_is_picked_in_its_own_session(tmp_path, monkeypatch):
+    first = submission()
+    first["candidates"] = [_candidate("parse_bytes")]
+    def analyse(srv):
+        assert srv.submit_program_analysis(first)["ok"]
+    def pick(name):
+        return lambda srv: srv.submit_program_candidate(_candidate(name))["ok"] or pytest.fail("rejected")
+    result, pool, ws, store = _picker_run(tmp_path, monkeypatch, 3, [analyse, pick("decode_frame"), pick("read_header")])
+    assert [item["function"] for item in result["analysis"]["candidates"]] == ["parse_bytes", "decode_frame", "read_header"]
+    assert [item["rank"] for item in result["analysis"]["candidates"]] == [1, 2, 3]
+    assert len(pool.calls) == 3 and len(result["sessions"]) == 3
+    assert pool.calls[1]["tools"] == ("exec", "submit_program_candidate")
+    # the next round is told what is already chosen, and the saved base carries the whole-program analysis
+    assert "- parse_bytes" in pool.calls[1]["task"] and "- decode_frame" in pool.calls[2]["task"]
+    base = json.loads(ws.path("state/program-analysis-base.json").read_text())
+    assert base["overview"] and set(base["taken"]) == {"parse_bytes", "decode_frame"}
+    saved = json.loads((tmp_path / "run/results/program/analysis.json").read_text())
+    assert len(saved["analysis"]["candidates"]) == 3
+    store.close()
+
+
+def test_the_picker_stops_when_a_session_reports_nothing_left(tmp_path, monkeypatch):
+    first = submission()
+    first["candidates"] = [_candidate("parse_bytes")]
+    reason = "Every remaining exported function is an internal helper reached only through parse_bytes."
+    result, pool, ws, store = _picker_run(tmp_path, monkeypatch, 4, [
+        lambda srv: srv.submit_program_analysis(first),
+        lambda srv: srv.submit_program_candidate(None, reason)])
+    assert len(result["analysis"]["candidates"]) == 1 and len(pool.calls) == 2
+    assert result["status"] == "completed"
+    store.close()
+
+
+def test_the_picker_gives_up_after_two_rounds_without_a_new_entry_point(tmp_path, monkeypatch):
+    first = submission()
+    first["candidates"] = [_candidate("parse_bytes")]
+    result, pool, ws, store = _picker_run(tmp_path, monkeypatch, 4, [
+        lambda srv: srv.submit_program_analysis(first), lambda srv: None, lambda srv: None, lambda srv: None])
+    assert len(pool.calls) == 3 and len(result["analysis"]["candidates"]) == 1
+    assert result["status"] == "completed"
+    store.close()
+
+
+def test_the_candidate_tool_rejects_overlap_duplicates_and_weak_exhaustion(tmp_path, monkeypatch):
+    ws = tmp_path / "ws"
+    _many_functions(ws / "src", NAMES)
+    session = ws / "sessions/a"
+    (session / "out").mkdir(parents=True)
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(ws), "session_dir": str(session), "language": "c"})
+    base = {key: value for key, value in submission().items() if key != "candidates"}
+    (ws / "state").mkdir()
+    (ws / "state/program-analysis-base.json").write_text(json.dumps({
+        **base, "taken": {"parse_bytes": ["parse_bytes", "shared_entry"]}}))
+    assert not server.submit_program_candidate(_candidate("parse_bytes"))["ok"]
+    overlapping = server.submit_program_candidate(_candidate("decode_frame", entries=["shared_entry"]))
+    assert not overlapping["ok"] and "overlaps with parse_bytes" in overlapping["error"]
+    assert not server.submit_program_candidate(None, "none left")["ok"]
+    assert not (session / "out/program_candidate.json").exists()
+    assert server.submit_program_candidate(_candidate("decode_frame"))["ok"]
+    assert json.loads((session / "out/program_candidate.json").read_text())["candidate"]["function"] == "decode_frame"
+
+
+def test_picking_entry_points_never_uses_more_than_a_tenth_of_the_remaining_budget(tmp_path, monkeypatch):
+    first = submission()
+    first["candidates"] = [_candidate("parse_bytes")]
+    seen = []
+    def analyse(srv):
+        assert srv.submit_program_analysis(first)["ok"]
+    def pick(srv):
+        srv.submit_program_candidate(_candidate("decode_frame"))
+    root = tmp_path / "run"
+    ws = Workspace(root / "shared", run_id="run").layout()
+    _many_functions(ws.path("src"), NAMES)
+    ws.container = "test"
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"],
+                          "discovery": {"max_targets": 3}, "analysis": {"timeout_s": 5000}})
+    store = Store(root)
+    store.start_run("p", task.to_dict())
+    now = [1000.0]
+    monkeypatch.setattr(analysis.time, "monotonic", lambda: now[0])
+    class Pool:
+        deadline = 1000.0 + 10000
+        stopped = threading.Event()
+        def __init__(self):
+            self.n = 0
+        def run(self, role, **kwargs):
+            seen.append(kwargs["deadline"])
+            session = tmp_path / f"s{self.n}"
+            (session / "out").mkdir(parents=True)
+            monkeypatch.setattr(server, "CTX", {"ws_root": str(ws.root), "session_dir": str(session), "language": "c"})
+            (analyse if self.n == 0 else pick)(server)
+            self.n += 1
+            return SimpleNamespace(session_id=str(self.n), out_dir=session / "out", status="completed")
+    analysis.run(task, store, Pool(), ws, run_id=store.run_id, run_dir=root)
+    assert seen[0] <= 1000.0 + 5000 and seen[1] == 1000.0 + 1000  # a tenth of the 10000 s left
+    store.close()
+
+
+def test_the_candidate_tool_works_through_a_real_mcp_client(tmp_path, monkeypatch):
+    """The agent only sees the MCP schema; null means 'none left' and must be accepted by it."""
+    import asyncio
+    from fastmcp import Client, FastMCP
+    from jsonschema import ValidationError, validate
+    ws = tmp_path / "ws"
+    _many_functions(ws / "src", NAMES)
+    session = ws / "sessions/a"
+    (session / "out").mkdir(parents=True)
+    (ws / "state").mkdir()
+    base = {key: value for key, value in submission().items() if key != "candidates"}
+    (ws / "state/program-analysis-base.json").write_text(json.dumps({**base, "taken": {"parse_bytes": ["parse_bytes"]}}))
+    monkeypatch.setattr(server, "CTX", {"ws_root": str(ws), "session_dir": str(session), "session_id": "a", "language": "c"})
+    api = FastMCP("candidate-test")
+    api.tool(server.submit_program_candidate)
+    async def exercise():
+        async with Client(api) as client:
+            schema = (await client.list_tools())[0].input_schema
+            validate({"candidate": _candidate("decode_frame")}, schema)
+            validate({"candidate": None, "reason": "x" * 50}, schema)
+            broken = _candidate("decode_frame")
+            del broken["selection_reason"]
+            with pytest.raises(ValidationError):
+                validate({"candidate": broken}, schema)
+            weak = await client.call_tool("submit_program_candidate", {"candidate": None, "reason": "none"})
+            assert not weak.structured_content["ok"]
+            done = await client.call_tool("submit_program_candidate", {"candidate": _candidate("decode_frame")})
+            assert done.structured_content["ok"] and done.structured_content["candidate"] == "decode_frame"
+    asyncio.run(exercise())
+    assert json.loads((session / "out/program_candidate.json").read_text())["candidate"]["function"] == "decode_frame"
