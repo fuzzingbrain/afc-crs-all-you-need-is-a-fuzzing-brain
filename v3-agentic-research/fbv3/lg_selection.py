@@ -35,12 +35,12 @@ def _core(item):
     return core if len(set(core)) >= 2 else []
 
 
-def baseline(task):
+def known_groups(task):
     rows = [{"name": p.name, "entries": list(p.entries), "description": p.description}
             for p in task.prebuilt]
-    if not task.discovery.lg_baseline:
+    if not task.discovery.known_lgs:
         return rows
-    path = Path(task.discovery.lg_baseline).expanduser()
+    path = Path(task.discovery.known_lgs).expanduser()
     if path.is_dir():
         path /= "results/program/selection.json"
     try:
@@ -60,12 +60,12 @@ def baseline(task):
             rows.append({"name": name.strip(), "entries": entries, "logic_core": _core(record),
                          "description": str(record.get("description", ""))[:240]})
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise ConfigError(f"Cannot read LG baseline {path}: {exc}") from exc
+        raise ConfigError(f"Cannot read known LGs {path}: {exc}") from exc
     return rows
 
 
 def guidance(task):
-    known = baseline(task)
+    known = known_groups(task)
     text = """
 Select distinct logic groups. Inspect existing fuzzers. Compare each proposal with the
 other candidates and the prior groups below. Avoid shared public entries and wrappers
@@ -95,8 +95,8 @@ def select(task, candidates, run_dir, *, source, facts=(), limit=None):
         if row.get("logic_core"):
             cores.setdefault(tuple(row["logic_core"]), owner)
 
-    for prior in baseline(task):
-        remember(prior, "baseline")
+    for prior in known_groups(task):
+        remember(prior, "known")
     kept, groups, skipped = [], [], []
     for target in candidates:
         if limit is not None and len(kept) >= limit:
@@ -106,6 +106,16 @@ def select(task, candidates, run_dir, *, source, facts=(), limit=None):
         core = _core(info)
         row = {"name": target.slug(), "entries": symbols, "logic_core": core,
                "description": target.description[:240]}
+        if source == "user_requested":
+            # Requested LGs are kept as given; only their directory name must be unique.
+            base, number = row["name"], 2
+            while row["name"] in names:
+                row["name"], number = f"{base}_{number}", number + 1
+            target.name = row["name"]
+            remember(row, "current")
+            kept.append(target)
+            groups.append(row)
+            continue
         matches = [s for s in symbols if s in entries]
         if row["name"] in names:
             reason, owner, evidence = "same_name", names[row["name"]], [row["name"]]
@@ -124,7 +134,7 @@ def select(task, candidates, run_dir, *, source, facts=(), limit=None):
         logger.warning("LG %s skipped: %s with %s (%s)", row["name"], reason, owner["name"], evidence)
     decision = {"lg_schema": 1, "project": task.project, "source": source,
                 "resource_profile": task.resource_profile, "max_targets": task.discovery.max_targets,
-                "baseline": task.discovery.lg_baseline, "logic_groups": groups, "skipped": skipped,
+                "known_lgs": task.discovery.known_lgs, "logic_groups": groups, "skipped": skipped,
                 "targets": [asdict(t) for t in kept]}
     atomic_text(Path(run_dir) / "results/program/selection.json", json.dumps(decision, indent=2) + "\n")
     return kept

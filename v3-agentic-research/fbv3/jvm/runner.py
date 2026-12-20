@@ -233,71 +233,20 @@ class Campaign:
         return submitted
 
     def analyze(self):
-        candidate_limit = min(self.task.analysis.max_candidates, len(self.task.targets)) if self.task.targets else self.task.analysis.max_candidates
-        prompt = (f"Read the actual JVM project under /src/{self.task.project}. Submit_program_analysis with overview, "
-            "build_notes, components [{name,responsibility,citations}], input_surfaces "
-            "[{name,input,trust_boundary,citations}], existing_fuzzers, and ranked candidates. Each candidate needs "
-            "function (fully qualified Java class.method), description, input, call_path, prerequisites, "
-            "selection_reason, citations, and public_contract {description,citations}. Each candidate also needs "
-            "jvm_entry_setup {kind,receiver_call,description,citations}. Use kind=default and the exact documented "
-            "default constructor/factory JVM descriptor, or kind=required for necessary initialization when there is no "
-            "usable default. Static APIs use kind=static and an empty receiver_call. Use kind=requested only for a "
-            "configuration explicitly requested by the task. A public constructor is a valid entry: name its exact "
-            "class.<init>(...)V descriptor and use kind=constructor with the same receiver_call. "
-            "For framework-managed objects, select the real container's bean/factory lookup, with its declaring "
-            "class and erased JVM descriptor (a generic factory may return java.lang.Object). Track the value "
-            "actually used as the target receiver. A bootstrap call that returns an application context is a "
-            "prerequisite, not the factory for a controller obtained later from that context. For example, a "
-            "Spring-managed controller obtained with context.getBean(Controller.class) uses "
-            "org.springframework.beans.factory.BeanFactory.getBean(Ljava/lang/Class;)Ljava/lang/Object; "
-            "as receiver_call; SpringApplication.run belongs in prerequisites. Cite the actual application "
-            "initialization and controller/service contract. "
-            "Each candidate must also provide jvm_processing_chain, a list of {method,description,citations} "
-            "for every source-project component explicitly required by the task and each indispensable downstream "
-            "input-processing step. Use exact declaring-class JVM descriptors and non-test source citations. "
-            "A Java varargs parameter contributes one array parameter to its erased descriptor. "
-            "Include real processing callbacks, not only constructors, when a pipeline or framework dispatches the input. "
-            "For a direct single-method API with no additional required components, explicitly return []. "
-            "Do not replace the normal API configuration with a "
-            "safe/restricted variant merely to avoid findings. Cite actual /src/...:line "
-            "declarations or calls. Identify dependencies, public input boundaries, security-sensitive operations, "
-            "and existing tests. A test that expects or tolerates an unchecked exception documents current behavior, "
-            "not necessarily the public API's permitted rejection contract. Include only supported public APIs as entry points. "
-            f"{prompts.ENTRY_PRIORITY} "
-            f"Return at most {candidate_limit} candidates, with each function named once. When entries are explicitly requested, "
-            "return those entries, preserving any requested JVM method descriptor exactly; describe alternative configurations "
-            "in their prerequisites rather than duplicate candidates. "
-            "Inspect only the source needed to establish their public contracts, "
-            "prerequisites, and call paths. Submit once that evidence is sufficient. "
-            "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.task.targets]) + ". "
-            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False))
-        prior = (Path(self.task.analysis.initial_analysis) if self.task.analysis.initial_analysis else
-                 Path(self.task.parent_run_dir) / "results/program/analysis.json" if self.task.parent_run_dir else None)
-        saved = json.loads(prior.read_text()) if prior and prior.is_file() else {}
-        same_source = (saved.get("source_version") or {}).get("source_content_sha256") == source_fingerprint(self.source, deadline=self.deadline)
-        if (saved.get("status") == "completed" and same_source and self.task.analysis.reuse_completed_analysis
-                and all(c.get("jvm_entry_setup") and isinstance(c.get("jvm_processing_chain"), list)
-                        for c in saved.get("analysis", {}).get("candidates", []))):
-            from fbv3.program_analysis import validate
-            self.analysis = validate(saved["analysis"], self.ws.path("src"),
-                self.task.analysis.max_candidates, require_public_contract=True, language="jvm", require_jvm_entry_setup=True,
-                require_jvm_processing_chain=True)
-            self.store.emit("program_analysis_continued", parent_run_id=self.task.parent_run_id)
+        """Choose the LGs exactly as the native path does; only the function spelling differs."""
+        from fbv3 import lg_discovery, lg_selection
+        if self.task.targets:
+            self.task.targets = lg_selection.select(self.task, list(self.task.targets), self.root, source="user_requested")
+            found = {"status": "completed", "end_reason": "", "lgs": []}
         else:
-            from fbv3 import lg_selection
-            prompt += lg_selection.guidance(self.task)
-            out = self.session("program_analyst", prompt, ("exec", "submit_program_analysis"), "source-analysis",
-                               ctx={"analysis_max_candidates": candidate_limit, "require_jvm_entry_setup": True,
-                                    "require_jvm_processing_chain": True})
-            self.analysis = json.loads((out / "program_analysis.json").read_text())
-        from fbv3.program_analysis import publish, select
-        value = {"status": "completed", "analysis": self.analysis,
-                 "source_version": json.loads((self.root / "results/source.json").read_text())}
-        self.task.targets = select(self.task, value, self.root)
-        publish(value, self.root / "results/program")
+            found = lg_discovery.run(self.task, self.store, self.pool, self.ws, run_id=self.run_id, run_dir=self.root)
+            self.task.targets = found["targets"]
+        # Later JVM stages read the chosen entries from here.
+        self.analysis = {"candidates": [{"function": t.function, "description": t.description, "entries": list(t.entries)}
+                                        for t in self.task.targets], "lgs": found["lgs"]}
         if not self.task.targets:
-            raise ConfigError("No distinct LGs remain. See results/program/selection.json")
-        return value
+            raise ConfigError("No LG was chosen. See results/program/selection.json")
+        return found
 
     def continue_analysis(self, runtime_hash):
         if not self.task.parent_run_dir or not self.task.jvm.initial_runtime:

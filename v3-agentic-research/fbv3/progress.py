@@ -43,6 +43,7 @@ TOOL_LABELS = {
     "verify_reproducer": "Build and test a production reproducer",
 }
 LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_analysis": "Preparing entry-point analysis",
+    "submit_lg": "Preparing a logic group",
     "build_project": "Preparing the project build", "build_harness": "Writing the fuzz harness",
     "submit_build": "Preparing the build submission", "submit_harness": "Preparing the harness submission",
     "submit_report": "Preparing API research", "submit_vh": "Preparing a vulnerability hypothesis",

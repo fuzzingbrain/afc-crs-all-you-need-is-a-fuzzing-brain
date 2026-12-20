@@ -238,7 +238,7 @@ class AnalysisConfig:
 @dataclass
 class DiscoveryConfig:
     max_targets: int = 2
-    lg_baseline: str = ""  # optional prior run, selection.json or project AGF JSONL
+    known_lgs: str = ""  # optional prior run, selection.json or project AGF JSONL
 
 
 @dataclass

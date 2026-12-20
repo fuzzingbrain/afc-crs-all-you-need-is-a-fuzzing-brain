@@ -19,7 +19,7 @@ from fbv3.runtime.session import security_refusal  # noqa: E402
 TERMINAL_SUBMISSIONS = {
     "batch_generator": ("submit_candidate", "candidate.json"),
     "batch_builder": ("submit_recipe", "recipe.json"),
-    "program_analyst": ("submit_program_analysis", "program_analysis.json"),
+    "program_analyst": ("submit_lg", "lg.json"),
     "integrator": ("submit_build", "build.json"),
     "researcher": ("submit_report", "report.md"),
     "harness": ("submit_harness", "harness.json"),

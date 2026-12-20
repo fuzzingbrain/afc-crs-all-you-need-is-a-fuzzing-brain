@@ -321,6 +321,15 @@ class ProgramAnalysisSubmission(BaseModel):
     excluded_candidates: list[ExcludedProgramCandidate] = Field(default_factory=list)
 
 
+class LogicGroupSubmission(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+    name: str = Field(min_length=1, description="Short phrase describing the functionality, e.g. 'MVG vector drawing command parsing'; not a function name.")
+    entry_functions: list[str] = Field(min_length=1, max_length=16, description="Functions the harness calls directly, together, with the input. C/C++: the exact function name; JVM: package.Class.method with its JVM descriptor.")
+    core_functions: list[str] = Field(default_factory=list, max_length=32, description="Functions that carry out this logic, including any setup they need; same spelling as entry_functions.")
+    description: str = Field(min_length=1, description="Why this logic may be dangerous and why it was chosen.")
+    related_file_paths: dict[str, str] = Field(min_length=1, max_length=32, description="/src-relative path -> one-sentence role of that file in this logic.")
+
+
 # -- plumbing -------------------------------------------------------------------------
 
 
@@ -1539,6 +1548,41 @@ def submit_program_candidate(candidate: ProgramCandidate | None = None, reason: 
 
 
 @recorded
+def submit_lg(lg: LogicGroupSubmission | None = None, reason: str = "") -> dict:
+    """Submit exactly ONE new logic group, or lg=null with a reason when no worthwhile one remains."""
+    from fbv3 import lg_discovery
+    out = _out()
+    if (out / "lg.json").is_file():
+        return {"ok": False, "error": "this session already submitted; finish now"}
+    counter = out / "lg_rejections.json"
+    try:
+        rejected = int(json.loads(counter.read_text())["count"])
+    except (OSError, ValueError, KeyError, TypeError):
+        rejected = 0
+    retries = int(CTX.get("lg_retries", lg_discovery.RETRIES))
+    if rejected > retries:
+        return {"ok": False, "error": "no attempts left in this session; stop now without submitting"}
+    if lg is None:
+        if len(reason.strip()) < 40:
+            return {"ok": False, "error": "explain, with source evidence, why no further logic group is worth fuzzing"}
+        atomic_text(out / "lg.json", json.dumps({"exhausted": True, "reason": reason.strip()}, indent=2, ensure_ascii=False) + "\n")
+        return {"ok": True, "recorded": True, "exhausted": True}
+    if isinstance(lg, LogicGroupSubmission):
+        lg = lg.model_dump()
+    try:
+        known = json.loads((_ws_root() / "state/known-lgs.json").read_text())
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": "the list of known logic groups is unavailable: " + str(exc)}
+    value, error = lg_discovery.check(lg, _ws_root() / "src", known)
+    if value is None:
+        rejected += 1
+        atomic_text(counter, json.dumps({"count": rejected}) + "\n")
+        return {"ok": False, "error": error, "attempts_left": max(0, retries + 1 - rejected)}
+    atomic_text(out / "lg.json", json.dumps({"lg": value}, indent=2, ensure_ascii=False) + "\n")
+    return {"ok": True, "recorded": True, "name": value["name"]}
+
+
+@recorded
 def submit_targets(targets: list[dict]) -> dict:
     """Submit the target functions to build harnesses for, most valuable first.
 
@@ -2210,7 +2254,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_program_candidate, submit_targets, build_project, submit_build,
+    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_program_candidate, submit_lg, submit_targets, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
     submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 

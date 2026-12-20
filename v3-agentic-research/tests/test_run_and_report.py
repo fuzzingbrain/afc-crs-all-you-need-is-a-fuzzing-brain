@@ -311,8 +311,8 @@ def test_render_mentions_the_crashes_and_the_failures(tmp_path):
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_failed_architecture_analysis_does_not_invent_an_automatic_entry(tmp_path, stub, monkeypatch, explicit):
-    from fbv3 import program_analysis
+def test_failed_lg_discovery_does_not_invent_an_automatic_entry(tmp_path, stub, monkeypatch, explicit):
+    from fbv3 import lg_discovery
     source = tmp_path / "src"
     source.mkdir()
     (source / "api.h").write_text("int parse(const char *data);\n")
@@ -323,13 +323,8 @@ def test_failed_architecture_analysis_does_not_invent_an_automatic_entry(tmp_pat
     monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: None)
     monkeypatch.setattr(runmod.Workspace, "stop", lambda *a, **k: None)
     monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a, **k: None)
-    def failed(*args, **kwargs):
-        destination = kwargs["run_dir"] / "results/program"
-        destination.mkdir(parents=True, exist_ok=True)
-        value = {"status": "incomplete", "analysis": {}, "error": "invalid source citation"}
-        (destination / "analysis.json").write_text(json.dumps(value))
-        return value
-    monkeypatch.setattr(program_analysis, "run", failed)
+    monkeypatch.setattr(lg_discovery, "run", lambda *a, **k: {
+        "status": "incomplete", "end_reason": "5 rounds in a row produced no new LG", "lgs": [], "targets": []})
     selected = []
     def collect(stage, targets, deadline=None):
         selected.extend(t.function for t in targets)
@@ -338,10 +333,12 @@ def test_failed_architecture_analysis_does_not_invent_an_automatic_entry(tmp_pat
     result = runmod.Runner(t).run()
     assert result["status"] == "incomplete"
     assert selected == (["parse"] if explicit else [])
-    assert result["stages"] == (["analysis", "integrate", "harness"] if explicit else ["analysis"])
-    if not explicit:
-        assert "validated entry points" in result["end_reason"]
-    assert (tmp_path / "run/results/program/analysis.json").is_file()
+    # Requested targets skip LG discovery and are only deduplicated.
+    assert result["stages"] == (["integrate", "harness"] if explicit else ["analysis"])
+    if explicit:
+        assert (tmp_path / "run/results/program/selection.json").is_file()
+    else:
+        assert "chose no logic group" in result["end_reason"]
     assert (tmp_path / "run/report.md").is_file()
 
 

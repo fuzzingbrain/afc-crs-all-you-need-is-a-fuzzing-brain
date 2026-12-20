@@ -86,9 +86,9 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     check("workspace disk", lambda: output_space(Path(task.output or "runs")))
     if not checks[-1][1]:
         return Preflight(False, checks)
-    if task.discovery.lg_baseline:
+    if task.discovery.known_lgs:
         from fbv3 import lg_selection
-        check("LG baseline", lambda: f"{len(lg_selection.baseline(task))} known groups")
+        check("known LGs", lambda: f"{len(lg_selection.known_groups(task))} known groups")
         if not checks[-1][1]:
             return Preflight(False, checks)
     check("docker", docker_ok)
@@ -598,19 +598,16 @@ class Runner:
                     if derived["status"] != "completed":
                         status, end_reason = "incomplete", "the upstream policy analysis did not finish"
                 has_candidates = bool(targets)
-                if "analysis" in task.stages and not self.stop.is_set():
-                    from fbv3 import program_analysis
+                if "analysis" in task.stages and not self.stop.is_set() and not targets:
+                    from fbv3 import lg_discovery
                     self._start_stage("analysis")
-                    analyzed = program_analysis.run(task, self.store, self.pool, self.shared,
-                                                     run_id=self.run_id, run_dir=self.run_dir)
-                    if analyzed["status"] != "completed":
-                        status, end_reason = "incomplete", "the whole-program analysis did not finish"
-                    has_candidates |= bool((analyzed.get("analysis") or {}).get("candidates"))
-                    targets = program_analysis.select(task, analyzed, self.run_dir)
-                    if analyzed["status"] != "completed" and not (task.targets or task.prebuilt):
-                        raise StageIncomplete("the whole-program analysis did not produce validated entry points")
-                    if auto_language and analyzed.get("analysis"):
-                        self._resolve_language(src, result=analyzed, selected=targets)
+                    found = lg_discovery.run(task, self.store, self.pool, self.shared,
+                                             run_id=self.run_id, run_dir=self.run_dir)
+                    targets = found["targets"]
+                    if found["status"] != "completed":
+                        status, end_reason = "incomplete", found["end_reason"] or "LG discovery did not finish"
+                    if not targets and not task.prebuilt:
+                        raise StageIncomplete("LG discovery chose no logic group. See results/program/selection.json")
                 elif targets:
                     from fbv3 import lg_selection
                     targets = lg_selection.select(task, targets, self.run_dir, source="user_requested")

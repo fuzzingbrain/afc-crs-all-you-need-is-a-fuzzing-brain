@@ -865,7 +865,7 @@ does not prove duplication. These decisions are based on the supplied source
 analysis. Actual code coverage may overlap.
 
 For a second batch on the same project, add
-`--set discovery.lg_baseline=/absolute/path/to/first-run`. A saved
+`--set discovery.known_lgs=/absolute/path/to/first-run`. A saved
 `results/program/selection.json` or a project-specific AGF LG JSONL file also
 works. A saved selection includes targets that might later have failed to build.
 AGF's `core` lists supporting calls and is excluded from processing-path matches.
