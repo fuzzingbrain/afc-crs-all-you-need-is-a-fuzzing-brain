@@ -352,7 +352,7 @@ class BatchStage:
     def review(self, work):
         cand = work.candidate
         gate = cand["gate"]
-        if self.source or "analysis" in self.task.stages:
+        if self.source or "threat_model_discovery" in self.task.stages:
             rows, error = coverage.collect_functions(self.ws,
                 coverage_binary=self.ws.to_container(Path(cand["builds"]["coverage"]) / cand["binary"]),
                 corpus_dir=gate["smoke"]["corpus_dir"], timeout_s=self.stage._timeout(180))
@@ -360,7 +360,7 @@ class BatchStage:
                 work.verdict = "build_unresolved"
                 work.feedback = error or "Coverage has no instrumented project functions"
                 return
-            if "analysis" in self.task.stages:
+            if "threat_model_discovery" in self.task.stages:
                 entry = check_entry(rows, work.target.function, error=error, harness_files=[cand["overlay"]])
                 gate["entry_reachability"] = entry
                 if not entry["passed"]:

@@ -57,7 +57,7 @@ def test_three_lgs_repair_only_the_owner(tmp_path, monkeypatch, failure):
     # The fake agent below swaps the process-global tool context, so it runs one target at a time.
     stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=False, max_rounds=2, parallelism=1,
                                      sanitizers=["address", "undefined"])
-    stage.task.stages = ("analysis", "integrate", "harness")
+    stage.task.stages = ("threat_model_discovery", "integrate", "harness")
     stage.task.language = "c"
     sessions, builds, reviews = [], [], []
     original = pool.run

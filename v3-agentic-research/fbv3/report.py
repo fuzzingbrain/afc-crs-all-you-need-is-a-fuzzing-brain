@@ -184,15 +184,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     if not isinstance(source_info, dict):
         source_info = {}
     try:
-        analysis_path = Path(store.run_dir) / "results/program/analysis.json"
-        analysis_result = json.loads(analysis_path.read_text()) if analysis_path.is_file() else {}
-        selection_path = Path(store.run_dir) / "results/program/selection.json"
-        if selection_path.is_file():
-            if not analysis_result:
-                analysis_result = {"status": "selection only", "analysis": {}}
-            analysis_result["selection"] = json.loads(selection_path.read_text())
+        threat_model = json.loads((Path(store.run_dir) / "results/threat_model/lgs.json").read_text())
     except (OSError, ValueError):
-        analysis_result = {}
+        threat_model = {}
     try:
         jvm_build_attempts = json.loads((Path(store.run_dir) / "results/jvm-build-attempts/index.json").read_text()).get("attempts", [])
     except (OSError, ValueError, AttributeError):
@@ -227,7 +221,7 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "language": json.loads(run.get("task") or "{}").get("language", ""),
         "source": source_info,
         "tool": _recorded_tool(store.run_dir),
-        "program_analysis": analysis_result,
+        "threat_model": threat_model if isinstance(threat_model, dict) else {},
         **({"jvm_build_attempts": jvm_build_attempts} if jvm_build_attempts else {}),
         "status": status or run.get("status", "running"),
         **({"provider_refusal": refusal} if refusal else {}),
@@ -353,16 +347,12 @@ def render(summary: dict) -> str:
         policy_result = s["policy"]
         lines.append(f"upstream policy: {policy_result['status']}; "
                      f"{sum(p.get('status') == 'pending_review' for p in policy_result.get('proposals', []))} proposal(s) awaiting review")
-    if s.get("program_analysis"):
-        analysis_result = s["program_analysis"]
-        candidates = (analysis_result.get("analysis") or {}).get("candidates") or []
-        lines.append("program analysis: " + analysis_result.get("status", "unknown") + "; ranked entries: "
-                     + (", ".join(c.get("function", "?") for c in candidates) or "none"))
-        selected = (analysis_result.get("selection") or {}).get("targets") or []
-        from fbv3.lg_selection import skip_notes
-        lines.extend(skip_notes(analysis_result.get("selection")))
-        if selected:
-            lines.append("selected entries: " + ", ".join(c.get("function", "?") for c in selected))
+    if s.get("threat_model"):
+        threat_model = s["threat_model"]
+        from fbv3.ui import LG_SOURCES
+        lines.append("threat_model_discovery: " + str(threat_model.get("status", "unknown")) + " ("
+                     + LG_SOURCES.get(threat_model.get("source"), str(threat_model.get("source") or "")) + "); LGs: "
+                     + (", ".join(str(lg.get("name", "?")) for lg in threat_model.get("lgs") or []) or "none"))
     if s["harnesses"]:
         lines.append("\nharnesses")
         for h in s["harnesses"]:
@@ -549,16 +539,16 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
                 L.append("  - Report held by: " + ", ".join(CHECK_NAMES[key] for key in blocked) + ".")
         L.append("")
 
-    if summary.get("program_analysis"):
-        analysis_result = summary["program_analysis"]
-        data = analysis_result.get("analysis") or {}
-        L.extend(["## Whole-program analysis", "", "Status: **" + analysis_result.get("status", "unknown") + "**.",
-                  "", data.get("overview", ""), "", "[Architecture and ranked entry points](results/program/program.md)",
-                  "", "[Source inventory](results/program/inventory.json)", "", "[Selected targets](results/program/selection.json)", ""])
-        from fbv3.lg_selection import skip_notes
-        L.extend("- " + note for note in skip_notes(analysis_result.get("selection")))
-        for candidate in data.get("candidates") or []:
-            L.append(f"- `{candidate['function']}`: {candidate['selection_reason']}")
+    if summary.get("threat_model"):
+        threat_model = summary["threat_model"]
+        from fbv3.ui import LG_SOURCES
+        L.extend(["## Entries worth exploring", "", "threat_model_discovery: **" + str(threat_model.get("status", "unknown"))
+                  + "**, " + LG_SOURCES.get(threat_model.get("source"), str(threat_model.get("source") or "")) + ".",
+                  *(["", str(threat_model["end_reason"])] if threat_model.get("end_reason") else []),
+                  "", "[All LGs](results/threat_model/lgs.json)", ""])
+        for lg in threat_model.get("lgs") or []:
+            L.append(f"- **{lg.get('name', '')}**: " + ", ".join(f"`{name}`" for name in lg.get("entry_functions") or [])
+                     + (f" — {lg['description'].splitlines()[0]}" if lg.get("description") else ""))
         L.append("")
     if summary.get("jvm_build_attempts"):
         L.extend(["## JVM build attempts", "", "[Saved recipes, build logs, and review evidence](results/jvm-build-attempts/index.json).", ""])

@@ -1,8 +1,9 @@
-"""Choose logic groups (LGs) one agent session at a time.
+"""lg_discovery: the only producer of logic groups (LGs), one agent session at a time.
 
-Every round a fresh session reads the source, sees the LGs already known (the
-project's cache, or ``discovery.known_lgs``, plus this run's picks) and the
-existing fuzzers, and submits one new LG with ``submit_lg``. Avoiding an LG that
+threat_model_discovery calls it when the task names no LGs. Every round a fresh
+session reads the source, sees the LGs already known (the project's cache, or
+``lg_discovery.known_lgs``, plus the prebuilt targets and this run's picks) and
+the existing fuzzers, and submits one new LG with ``submit_lg``. Avoiding an LG that
 does the same thing is the agent's judgement; the code only rejects invented
 functions or paths, a name that is just a function name, and an exact repeat.
 An accepted LG is appended to the project cache at once, so a stop keeps it.
@@ -21,18 +22,16 @@ import logging
 import os
 import re
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 from fbv3.budget import remaining_timeout
-from fbv3.config import Target
+from fbv3.config import LG_FIELDS as FIELDS, ConfigError
 from fbv3.files import atomic_text
 
 logger = logging.getLogger(__name__)
 
 RETRIES = 5  # rejected submissions a session may correct
 QUIET_ROUNDS = 5  # consecutive rounds without a new LG end the loop
-FIELDS = ("name", "entry_functions", "core_functions", "description", "related_file_paths")
 MARKERS = {"c": ("LLVMFuzzerTestOneInput",), "jvm": ("fuzzerTestOneInput",)}
 SUFFIXES = {"c": {".c", ".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".inc"},
             "jvm": {".java", ".kt", ".scala", ".groovy"}}
@@ -88,31 +87,36 @@ def _read_lgs(path: Path, origin: str) -> list[dict]:
     return rows
 
 
-def _ours(path: Path) -> bool:
+def _read_known(path: Path, project: str) -> list[dict]:
+    """``known_lgs``: an lgs.jsonl, a run (or its results/threat_model/lgs.json), or an AGF JSONL."""
+    if path.is_dir():
+        path = path / "lgs.jsonl" if (path / "lgs.jsonl").is_file() else path / "results/threat_model/lgs.json"
     try:
-        with path.open(encoding="utf-8", errors="replace") as stream:
-            first = next((line for line in stream if line.strip()), "")
-        return "entry_functions" in json.loads(first)
-    except (OSError, ValueError, TypeError):
-        return False
+        text = path.read_text(encoding="utf-8")
+        records = (json.loads(text)["lgs"] if path.suffix == ".json"
+                   else [json.loads(line) for line in text.splitlines() if line.strip()])
+        rows = []
+        for record in records:
+            if record.get("project") and record["project"].casefold() != project.casefold():
+                raise ValueError("different project")
+            if "entry_functions" not in record:  # AGF: one LG per line with entries and core
+                record = {"name": record["name"], "entry_functions": record["entries"],
+                          "core_functions": record.get("core") or [], "description": record.get("description", "")}
+            row = _row(record, "known_lgs")
+            if row:
+                rows.append(row)
+        return rows
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ConfigError(f"Cannot read known LGs {path}: {exc}") from exc
 
 
 def known(task) -> list[dict]:
-    """The LGs to avoid: the project cache (or ``known_lgs``) and the prebuilt targets."""
+    """The LGs to avoid: the project cache (or ``lg_discovery.known_lgs``) and the prebuilt targets."""
     rows = [{"name": p.name, "entry_functions": list(p.entries) or [p.name], "core_functions": [],
              "description": p.description, "related_file_paths": {}, "origin": "prebuilt"} for p in task.prebuilt]
-    if not task.discovery.known_lgs:
-        return _read_lgs(cache_dir(task.project) / "lgs.jsonl", "cache") + rows
-    path = Path(task.discovery.known_lgs).expanduser()
-    if path.is_dir() and (path / "lgs.jsonl").is_file():
-        path = path / "lgs.jsonl"
-    if path.suffix == ".jsonl" and _ours(path):
-        return _read_lgs(path, "known_lgs") + rows
-    # A previous run, its selection.json, or an AGF JSONL (prebuilt rows included).
-    from fbv3.lg_selection import known_groups
-    return [{"name": r["name"], "entry_functions": r["entries"], "core_functions": r.get("logic_core") or [],
-             "description": r.get("description", ""), "related_file_paths": {}, "origin": "known_lgs"}
-            for r in known_groups(task) if r.get("entries")]
+    if task.lg_discovery.known_lgs:
+        return _read_known(Path(task.lg_discovery.known_lgs).expanduser(), task.project) + rows
+    return _read_lgs(cache_dir(task.project) / "lgs.jsonl", "cache") + rows
 
 
 def remember(project: str, lg: dict, **provenance) -> None:
@@ -251,49 +255,16 @@ def check(item, source: Path, known_lgs: list[dict], *, deadline=None) -> tuple[
 # -- the loop ------------------------------------------------------------------------------
 
 
-def _slug(name: str, taken: set[str]) -> str:
-    base = re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_.")[:56] or "lg"
-    slug, number = base, 2
-    while slug.casefold() in taken:
-        slug, number = f"{base}_{number}", number + 1
-    taken.add(slug.casefold())
-    return slug
-
-
-def target(lg: dict, slug: str) -> Target:
-    entries = lg["entry_functions"]
-    lines = [lg["description"], "", "Logic group: " + lg["name"],
-             "Entry functions (call them together in one harness): " + ", ".join(entries)]
-    if lg["core_functions"]:
-        lines.append("Core functions: " + ", ".join(lg["core_functions"]))
-    lines += ["Related files:"] + [f"- /src/{path}: {role}" for path, role in lg["related_file_paths"].items()]
-    return Target(function=entries[0], description="\n".join(lines), entries=tuple(entries[1:]), name=slug)
-
-
-def _publish(task, run_dir: Path, result: dict, targets: list[Target]) -> None:
-    lgs = result["lgs"]
-    decision = {"lg_schema": 1, "project": task.project, "source": "lg_discovery",
-                "resource_profile": task.resource_profile, "max_targets": task.discovery.max_targets,
-                "known_lgs": task.discovery.known_lgs, "status": result["status"],
-                "end_reason": result["end_reason"], "fuzzers": result["fuzzers"],
-                "logic_groups": [{"name": t.name, "entries": [t.function, *t.entries],
-                                  "logic_core": lg["core_functions"], "description": lg["description"][:240]}
-                                 for t, lg in zip(targets, lgs)],
-                "skipped": [], "lgs": lgs, "targets": [asdict(t) for t in targets]}
-    destination = Path(run_dir) / "results/program"
-    destination.mkdir(parents=True, exist_ok=True)
-    atomic_text(destination / "selection.json", json.dumps(decision, indent=2, ensure_ascii=False) + "\n")
-
-
 def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
-    """Pick up to ``discovery.max_targets`` new LGs; returns the result with its ``targets``."""
+    """Choose up to ``lg_discovery.max_lgs`` new LGs; returns them under ``lgs``."""
     from fbv3 import prompts
+    cfg = task.lg_discovery
     kind = family(task.language)
     source = workspace.path("src")
-    want = max(0, task.discovery.max_targets)
+    want = max(0, cfg.max_lgs)
     with store.working("source", "Find the existing fuzzers"):
         fuzzers = find_fuzzers(source, kind, deadline=pool.deadline)
-    if not task.discovery.known_lgs:
+    if not cfg.known_lgs:
         folder = cache_dir(task.project)
         folder.mkdir(parents=True, exist_ok=True)
         atomic_text(folder / "fuzzers.json", json.dumps(fuzzers, indent=2) + "\n")
@@ -310,7 +281,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         if pool.stopped.is_set():
             result.update(status="incomplete", end_reason="stopped before every LG was chosen")
             break
-        window = time.monotonic() + task.analysis.timeout_s
+        window = time.monotonic() + cfg.timeout_s
         if pool.deadline is not None:
             window = min(window, pool.deadline)
         if window - time.monotonic() < 5:
@@ -320,8 +291,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         atomic_text(workspace.path("state/known-lgs.json"), json.dumps(known_lgs, ensure_ascii=False) + "\n")
         system, prompt = prompts.lg_discoverer(project=task.project, language=kind, fuzzers=fuzzers,
                                                known=known_lgs, number=number, wanted=want)
-        session = pool.run("program_analyst", scope="analysis", system=system, task=prompt,
-                           tools=("exec", "submit_lg"), deadline=window, min_runtime=5,
+        session = pool.run("lg_discoverer", scope="lg_discovery", system=system, task=prompt,
+                           tools=prompts.ROLE_TOOLS["lg_discoverer"], deadline=window, min_runtime=5,
                            session_root=workspace.path("sessions"), subject=f"{task.project}/lg-{number}",
                            ctx={"container": workspace.container, "ws_root": str(workspace.root),
                                 "run_id": run_id, "lg_retries": RETRIES})
@@ -339,7 +310,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         if lg is None:
             quiet += 1
             store.emit("lg_round_empty", round=number, quiet=quiet, error=error[:300])
-            logger.warning("LG discovery: round %d produced no new LG (%d in a row)", number, quiet)
+            logger.warning("lg_discovery: round %d produced no new LG (%d in a row)", number, quiet)
             if quiet >= QUIET_ROUNDS:
                 result.update(status="incomplete" if not result["lgs"] else "completed",
                               end_reason=f"{QUIET_ROUNDS} rounds in a row produced no new LG")
@@ -351,8 +322,4 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         remember(task.project, lg, run_id=run_id, source_content_sha256=digest)
         store.emit("lg_selected", name=lg["name"], entry_functions=lg["entry_functions"], chosen=number, wanted=want)
         logger.info("LG %d/%d: %s (%s)", number, want, lg["name"], ", ".join(lg["entry_functions"]))
-    taken = {p.name.casefold() for p in task.prebuilt}
-    targets = [target(lg, _slug(lg["name"], taken)) for lg in result["lgs"]]
-    _publish(task, run_dir, result, targets)
-    result["targets"] = targets
     return result

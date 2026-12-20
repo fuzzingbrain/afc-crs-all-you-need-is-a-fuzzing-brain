@@ -76,7 +76,7 @@ else:
                "FBV3_TEST_PROVIDER_CALLS": str(commands)}
         run = tmp_path / "refused scan"
         shown = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--src", source,
-            "--stage", "analysis", "--backend", backend, "--profile", "small", "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
+            "--stage", "threat_model_discovery", "--backend", backend, "--profile", "small", "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
             log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])

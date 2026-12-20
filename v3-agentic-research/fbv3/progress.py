@@ -20,9 +20,8 @@ logger = logging.getLogger(__name__)
 PHASES = {
     "prepare": ("Prepare", "Freeze the selected source and prepare the workspace"),
     "policy": ("Security policy", "Read the project's documented trust boundaries"),
-    "analysis": ("Understand", "Map the program and rank its public input surfaces"),
+    "threat_model_discovery": ("Choose entries", "Settle the logic groups worth exploring"),
     "integrate": ("Build", "Build and independently check an instrumented fuzz target"),
-    "discovery": ("Find entries", "Select useful public entry points"),
     "harness": ("Review harness", "Check API contracts, entry reachability, and required builds"),
     "directed": ("Explore", "Run fuzzers and investigate reachable functions"),
     "triage": ("Verify findings", "Replay crashes and assess production and security impact"),
@@ -42,8 +41,7 @@ TOOL_LABELS = {
     "submit_mutator": "Submit a runtime mutator", "guidance_status": "Inspect runtime mutation progress",
     "verify_reproducer": "Build and test a production reproducer",
 }
-LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_analysis": "Preparing entry-point analysis",
-    "submit_lg": "Preparing a logic group",
+LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_lg": "Preparing a logic group",
     "build_project": "Preparing the project build", "build_harness": "Writing the fuzz harness",
     "submit_build": "Preparing the build submission", "submit_harness": "Preparing the harness submission",
     "submit_report": "Preparing API research", "submit_vh": "Preparing a vulnerability hypothesis",
@@ -51,8 +49,8 @@ LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_program_an
     "submit_verdict": "Preparing the hypothesis verdict", "create_poc": "Preparing a reproduction input",
     "submit_triage": "Preparing the bug report", "submit_security_impact": "Preparing the security impact assessment"}
 ROLE_LABELS = {
-    "program_analyst": "Program analysis", "policy_analyst": "Security policy",
-    "integrator": "Build integration", "discoverer": "Entry discovery", "researcher": "API research",
+    "lg_discoverer": "LG discovery", "policy_analyst": "Security policy",
+    "integrator": "Build integration", "researcher": "API research",
     "harness": "Harness development", "reviewer": "Harness review", "seed": "Corpus preparation",
     "mapper": "Exploration planning", "breaker": "Coverage exploration", "finder": "Code analysis",
     "verifier": "Hypothesis verification", "poc": "Reproduction", "fp_seed": "Follow-up fuzzing",
@@ -307,9 +305,8 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "exploration": item.get("exploration") or {},
                 "history": [{key: sample[key] for key in ("t", "functions_covered", "edges")} for sample in reversed(samples)]})
         activities = [_decode(value, {}) for key, value in metadata.items() if key.startswith("activity:")] if active else []
-        from fbv3.ui import entry_plan
-        analysis = _read(root / "results/program/analysis.json", 2 * 1024 * 1024)
-        analysis["selection"] = _read(root / "results/program/selection.json", 512 * 1024)
+        from fbv3.ui import lg_plan
+        threat_model = _read(root / "results/threat_model/lgs.json", 2 * 1024 * 1024)
         return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
             "live_page": absolute_path(root / "live.html"),
             "run_id": run["id"], "name": run["name"], "status": status, "active": active,
@@ -323,7 +320,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
             "provider_refusal": _decode(metadata.get("provider_refusal"), {}),
             "end_reason": run.get("end_reason") or run.get("error") or "", "sessions": sessions,
             "activities": activities, "counts": counts, "harnesses": harnesses, "targets": targets,
-            "entry_plan": entry_plan(analysis),
+            "threat_model": lg_plan(threat_model),
             "findings": findings[:100], "events": _events(root),
             "reports": [name for name in ("summary.html", "report.html", "report.md", "result.json") if (root / name).is_file()]}
     finally:
@@ -332,7 +329,7 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
 
 def _from_saved(root: Path, saved: dict, now: float) -> dict:
     from fbv3.terminal_summary import data
-    from fbv3.ui import entry_plan
+    from fbv3.ui import lg_plan
     result = data({**saved, "run_dir": str(root)})
     return {"format": "fbv3-live-v1", "updated_at": now, "run_dir": absolute_path(root),
         "live_page": absolute_path(root / "live.html"),
@@ -341,7 +338,7 @@ def _from_saved(root: Path, saved: dict, now: float) -> dict:
         "stages": result["stages"], "planned_stages": result["stages"], "elapsed_seconds": result["elapsed_minutes"] * 60,
         "remaining_seconds": None, "budget_seconds": 0, "operation": {}, "end_reason": result["end_reason"],
         "provider_refusal": saved.get("provider_refusal") or {},
-        "entry_plan": entry_plan(saved.get("program_analysis")),
+        "threat_model": lg_plan(saved.get("threat_model")),
         "sessions": [], "activities": [], "counts": {**result["counts"], "crashes": saved.get("distinct_signatures", 0)},
         "harnesses": saved.get("harnesses") or [],
         "targets": [{**target, "corpus": target.get("corpus_inputs")} for target in result["targets"]],
@@ -450,9 +447,9 @@ def render(value: dict) -> str:
                [[c.get(k, 0) for k in ("hypotheses", "pocs", "crashes", "confirmed", "reportable")]], (10, 5, 13, 9, 10))]
     def metric(item):
         return item if item is not None else "?"
-    entries = (value.get("entry_plan") or {}).get("selected") or []
-    if entries:
-        lines.append("Selected entries: " + ", ".join(_clean(item.get("function", "")) for item in entries))
+    lgs = (value.get("threat_model") or {}).get("lgs") or []
+    if lgs:
+        lines.append("LGs: " + ", ".join(_clean(lg.get("name", "")) for lg in lgs))
     if value["targets"]:
         lines.append(_table(("Target", "Analysed", "Functions hit", "Branches hit", "Corpus", "Exec/s"),
             [[t["name"], f"{analysis_counts(t)[0]}/{metric(analysis_counts(t)[1])}",
@@ -551,7 +548,7 @@ def render_html(value: dict) -> str:
         + stages + delayed + '<section class="current"><div class="eyebrow">Current activity</div><h2>' + text(value["phase_title"]) + '</h2><p>' + text(working_text(value)) + '</p>' + budget_bar
         + '<div class="live-controls"><small id="freshness" role="status">Updated just now</small>' + controls + '</div></section>'
         + f'<div class="cards">{cards}</div><p class="links">{links}</p>'
-        + ui.entry_selection(value.get("entry_plan") or {})
+        + ui.lg_panel(value.get("threat_model") or {})
         + ('<section><h2>Active agents</h2><ul class="agents">' + active + '</ul></section>' if active else '')
         + '<h2>Targets</h2><div class="table"><table><thead><tr><th>Target</th><th>Analysed</th><th>Functions covered</th><th>Function-body branches</th><th>Corpus</th><th>Executions/s</th></tr></thead><tbody>'
         + (targets or '<tr><td colspan="6">The first target is being prepared.</td></tr>') + '</tbody></table></div>'

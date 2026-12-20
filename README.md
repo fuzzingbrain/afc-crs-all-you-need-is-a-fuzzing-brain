@@ -86,7 +86,7 @@ minutes:
 
 ```bash
 git clone https://github.com/rxi/microtar
-fbv3 scan ./microtar --function mtar_read_header \
+fbv3 scan ./microtar --lg-entry mtar_read_header \
     --duration 900 -o runs/microtar
 
 cat runs/microtar/report.md
@@ -101,7 +101,7 @@ On an OSS-Fuzz project instead (`docker pull gcr.io/oss-fuzz/libyaml` first):
 
 ```bash
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 -o runs/libyaml
+    --max-lgs 1 --duration 900 -o runs/libyaml
 ```
 
 The report is the point: it names the harness the agent wrote, every hypothesis

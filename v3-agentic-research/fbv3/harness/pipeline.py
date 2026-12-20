@@ -163,8 +163,6 @@ class HarnessStage:
         self.integration = integration
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, ws.path("src"))
-        from fbv3.program_analysis import context
-        self.policy_context += context(run_dir)
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -204,42 +202,9 @@ class HarnessStage:
                              tools=ctx_extra.pop("tools", prompts.ROLE_TOOLS[role]), ctx=self._ctx(target, slug, **ctx_extra),
                              session_root=self.ws.path("sessions"), subject=slug)
 
-    # -- discovery -------------------------------------------------------------------------
-
-    def discover(self) -> list[Target]:
-        n = self.task.discovery.max_targets
-        system, task = prompts.discoverer(project=self.task.project, max_targets=n)
-        from fbv3 import lg_selection
-        task += lg_selection.guidance(self.task)
-        facts = []
-        res = self.pool.run("discoverer", scope="discovery", system=system, task=task + self.policy_context,
-                            tools=prompts.ROLE_TOOLS["discoverer"], ctx=self._ctx(Target("discovery"), "discovery"),
-                            session_root=self.ws.path("sessions"), subject="discovery")
-        path = res.out_dir / "targets.jsonl" if res.session_id else None
-        targets: list[Target] = []
-        if path and path.is_file():
-            for line in path.read_text().splitlines():
-                if line.strip():
-                    t = json.loads(line)
-                    facts.append(t)
-                    targets.append(Target(function=t["function"], description=t.get("description", ""),
-                                          entries=tuple(t.get("entries") or ()), overlay=t.get("overlay", "")))
-        out = lg_selection.select(self.task, targets, self.run_dir, source="discovery", facts=facts, limit=n)
-        self.store.emit("discovery", targets=[t.function for t in out[:n]], session=res.session_id,
-                        status=res.status)
-        return out[:n]
-
     # -- one target ----------------------------------------------------------------------------
 
     def research(self, target: Target, slug: str) -> str:
-        if self.task.harness.reuse_program_analysis:
-            from fbv3.program_analysis import research_for_target
-            text = research_for_target(self.run_dir, self.ws.path("src"), target.function, deadline=self.deadline)
-            if text:
-                (self.ws.path(f"builds/{slug}") / "research.md").write_text(text)
-                self.store.emit("harness_research_reused", target=target.function, source="program_analysis")
-                logger.info("%s: reusing source-verified API constraints from program analysis", slug)
-                return text
         system, task = prompts.researcher(project=self.task.project, function=target.function,
                                           description=target.description, entries=target.entries)
         res = self._session("researcher", target, slug, system, task)
@@ -334,7 +299,7 @@ class HarnessStage:
                 cand["build_sh"] = recipe
             if initial and round_no == 1:
                 cand["coverage_out"] = initial["coverage_out"]
-            elif g["reviewable"] and "analysis" in self.task.stages:
+            elif g["reviewable"] and "threat_model_discovery" in self.task.stages:
                 self._check_entry(target, slug, round_no, cand)
             verdict, review, reviewer_session = self.review_candidate(target, round_no, cand)
             build_feedback = ""

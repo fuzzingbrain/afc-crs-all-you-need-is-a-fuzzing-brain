@@ -30,13 +30,13 @@ fbv3 -q runs runs/ --limit 5 --json
 
 从左到右，`-q` 控制日志，第一处 `runs` 是子命令，第二处 `runs/` 是要读取的目录。`--limit 5` 限制返回条数，`--json` 指定输出格式。省略目录时，程序默认读取当前工作目录下的 `runs/`。
 
-| 通用参数 | 作用 |
-|---|---|
-| `-h`、`--help` | 放在主命令后查看总览，放在子命令后查看该命令的参数，如 `fbv3 view --help` |
-| `--version` | 打印简短版本号并退出 |
-| `-v`、`--verbose` | 打开调试日志，写在子命令前 |
-| `-q`、`--quiet` | 将日志阈值设为 WARNING，写在子命令前。与 `-v` 同用时以 `-v` 为准，命令的正常输出仍会显示 |
-| `--profile PROFILE` | 资源档位，可选 `auto`、`standard`、`small`，下表中的命令前后均可写 |
+| 通用参数              | 作用                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `-h`、`--help`    | 放在主命令后查看总览，放在子命令后查看该命令的参数，如 `fbv3 view --help`                  |
+| `--version`         | 打印简短版本号并退出                                                                         |
+| `-v`、`--verbose` | 打开调试日志，写在子命令前                                                                   |
+| `-q`、`--quiet`   | 将日志阈值设为 WARNING，写在子命令前。与 `-v` 同用时以 `-v` 为准，命令的正常输出仍会显示 |
+| `--profile PROFILE` | 资源档位，可选 `auto`、`standard`、`small`，下表中的命令前后均可写                     |
 
 ### 1.2 查看已有运行
 
@@ -54,18 +54,18 @@ fbv3 open runs/example --report --print
 
 方括号表示可省略。下表中的 `--budget` 以分钟为单位，默认 20，生效时要求有限正数。它限制本次命令的处理时间，不改变原运行的预算。实现通过单调时钟在处理过程中检查截止时间，单次读写或最终输出可能越过截止时间。
 
-| 命令与位置参数 | 可选参数 | 作用 |
-|---|---|---|
-| `version` | `--json` | 默认显示版本、指纹前 12 位、可用的提交信息和 Python 平台。JSON 另含完整指纹及 fastmcp、PyYAML 的版本信息 |
-| `runs [directory]` | `--limit N`、`--json` | 只检查直接子目录，按目录修改时间降序列出可读取的运行。默认最多 20 条，0 表示全部 |
-| `view run_dir` | `--json`、`--html`、`--report`、`--write`、`--budget MINUTES` | 显示摘要 JSON、输出详细 HTML、打印 Markdown 或保存 Markdown |
-| `summary run_dir` | `--json` 或 `--html`、`--budget MINUTES` | 输出统计和明细，或生成 `summary.html`。两个格式选项互斥 |
-| `open run_dir` | `--live` 或 `--report`、`--print` | 默认依次查找 `summary.html`、`report.html`、`live.html`。指定页面时只查该页，跳过符号链接 |
-| `dashboard [directory]` | `-o FILE.html`、`--output FILE.html`、`--json`、`--budget MINUTES` | 默认在 `runs/` 下写入 `fbv3-dashboard.html`。指定目录后默认写到该目录。`--json` 仍会写页面。收集和渲染共用预算 |
-| `compare before after` | `--json`、`--budget MINUTES` | 按传入顺序比较两份结果，读取和比较共用预算。归档会校验并解包到临时目录 |
-| `verify-bundle archive` | `--json`、`--budget MINUTES` | 校验归档内的文件，无需解包 |
-| `unpack archive` | `-o OUTPUT`、`--output OUTPUT`、`--json`、`--budget MINUTES` | 校验归档并解包到新目录 |
-| `sarif run_dir` | `-o OUTPUT`、`--output OUTPUT`、`--all` | 需要含运行记录的 `fbv3.sqlite`。默认写入运行目录下的 `results.sarif`。加上 `--all` 会将未达到报告条件的发现作为复核备注纳入 |
+| 命令与位置参数            | 可选参数                                                                   | 作用                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `version`               | `--json`                                                                 | 默认显示版本、指纹前 12 位、可用的提交信息和 Python 平台。JSON 另含完整指纹及 fastmcp、PyYAML 的版本信息                          |
+| `runs [directory]`      | `--limit N`、`--json`                                                  | 只检查直接子目录，按目录修改时间降序列出可读取的运行。默认最多 20 条，0 表示全部                                                  |
+| `view run_dir`          | `--json`、`--html`、`--report`、`--write`、`--budget MINUTES`    | 显示摘要 JSON、输出详细 HTML、打印 Markdown 或保存 Markdown                                                                       |
+| `summary run_dir`       | `--json` 或 `--html`、`--budget MINUTES`                             | 输出统计和明细，或生成 `summary.html`。两个格式选项互斥                                                                         |
+| `open run_dir`          | `--live` 或 `--report`、`--print`                                    | 默认依次查找 `summary.html`、`report.html`、`live.html`。指定页面时只查该页，跳过符号链接                                   |
+| `dashboard [directory]` | `-o FILE.html`、`--output FILE.html`、`--json`、`--budget MINUTES` | 默认在 `runs/` 下写入 `fbv3-dashboard.html`。指定目录后默认写到该目录。`--json` 仍会写页面。收集和渲染共用预算              |
+| `compare before after`  | `--json`、`--budget MINUTES`                                           | 按传入顺序比较两份结果，读取和比较共用预算。归档会校验并解包到临时目录                                                            |
+| `verify-bundle archive` | `--json`、`--budget MINUTES`                                           | 校验归档内的文件，无需解包                                                                                                        |
+| `unpack archive`        | `-o OUTPUT`、`--output OUTPUT`、`--json`、`--budget MINUTES`       | 校验归档并解包到新目录                                                                                                            |
+| `sarif run_dir`         | `-o OUTPUT`、`--output OUTPUT`、`--all`                              | 需要含运行记录的 `fbv3.sqlite`。默认写入运行目录下的 `results.sarif`。加上 `--all` 会将未达到报告条件的发现作为复核备注纳入 |
 
 `-o` 和 `--output` 是同一个选项的两种写法。`view` 按 `--json`、`--html`、`--write`、`--report` 的优先级选择一项输出。
 
@@ -97,11 +97,11 @@ fbv3 open runs/example --report --print
 
 先按 `run_id` 关联同一次运行的文件。重新生成页面可能改变目录修改时间，因此 [runs 的排序](../fbv3/report.py) 不能用来确定运行先后。需要按开始时间排序时，使用 SQLite 的 `runs.started_at` 或事件日志中的 `run_started.ts`。
 
-| 数据来源 | 时间口径 |
-|---|---|
-| [运行结束时生成的摘要](../fbv3/run.py) | 正常收尾时用 `time.monotonic()` 的差值计算耗时，[报告层](../fbv3/report.py) 将其换算为 `elapsed_minutes`，保留两位小数 |
-| [数据库重算的摘要](../fbv3/report.py) | 用 `ended_at` 或当前墙钟时间减去 `started_at`，同样输出 `elapsed_minutes` |
-| [进度快照](../fbv3/progress.py) | 有数据库且无其他操作的已结束运行按墙钟起止时间计算 `elapsed_seconds`，保留一位小数。仅从结果文件回退时，使用 `elapsed_minutes × 60` |
+| 数据来源                              | 时间口径                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| [运行结束时生成的摘要](../fbv3/run.py) | 正常收尾时用 `time.monotonic()` 的差值计算耗时，[报告层](../fbv3/report.py) 将其换算为 `elapsed_minutes`，保留两位小数                |
+| [数据库重算的摘要](../fbv3/report.py)  | 用 `ended_at` 或当前墙钟时间减去 `started_at`，同样输出 `elapsed_minutes`                                                          |
+| [进度快照](../fbv3/progress.py)        | 有数据库且无其他操作的已结束运行按墙钟起止时间计算 `elapsed_seconds`，保留一位小数。仅从结果文件回退时，使用 `elapsed_minutes × 60` |
 
 例如，运行 `a05fd892f2b84bdba54dca2cac8ea2a5` 的 `events.jsonl` 中，`run_started` 与 `run_ended` 相隔 46,906.164 秒。`progress.json` 记录 46,906.2 秒，`result.json` 记录 768.36 分钟，折合 46,101.6 秒。两份摘要相差 804.6 秒。计时源和采样位置均有差异，现有记录不足以确定各自贡献。跨运行比较应标明时间来源，避免套用固定比例修正。
 
@@ -109,59 +109,36 @@ fbv3 open runs/example --report --print
 
 # 第一部分：LG的生成
 
-生成 LG 的所有可控参数：
+## threat_model_discovery：值得探索的入口
 
-LG 由 `analysis` 阶段产出，再由 [lg_selection.select()](../fbv3/lg_selection.py) 筛选。任务文件里没有 `targets` 时，LG 来自 agent 的排名候选；写了 `targets` 就用你写的，只做去重，不受 `max_targets` 截断（见下文）。所有键都写在任务 JSON 里，拼错会直接报错，不会退回默认值。
+`threat_model_discovery` 是一个阶段，回答"这次运行探索哪些入口"。它的输出是一组 LG，写入 `results/threat_model/lgs.json`，交给 harness 阶段。入口有两种来源：任务文件里手写的 `lgs`，或者由方法生成。目前唯一的方法是 `lg_discovery`，它是唯一生产 LG 的地方，流程见下一节。
 
-```json
-{
-  "stages": ["analysis", "integrate", "harness", "directed"],
-  "analysis":  {"max_candidates": 20, "timeout_s": 600, "max_rounds": 2, "max_inventory_files": 5000},
-  "discovery": {"max_targets": 20, "known_lgs": ""},
-  "agents": {"roles": {"program_analyst": {"backend": "codex", "timeout_s": 600, "max_turns": 60}}}
-}
+`policy` 不属于这一层：它判断项目对某类问题是否给 CVE、要不要报告，只服务于 triage 和报告。`prebuilt`（已经建好的 fuzz target）跳过这一层，直接进入 directed 阶段。
+
+```mermaid
+flowchart TD
+    TASK["任务文件"] --> HAND{"写了 lgs？"}
+    HAND -->|"是"| KEEP["原样保留每一条手写 LG<br/>不去重<br/>目录名冲突时加后缀"]
+    HAND -->|"否"| METHOD{"threat_model_discovery.method"}
+    METHOD -->|"lg_discovery（目前唯一）"| LGD["lg_discovery<br/>见下一节流程图"]
+    KEEP --> OUT
+    LGD --> OUT["写入 results/threat_model/lgs.json"]
+    OUT --> NONE{"一条 LG 都没有？"}
+    NONE -->|"是"| STOP["阶段失败，运行停止<br/>不由其他阶段代选入口"]
+    NONE -->|"否"| HARNESS["harness 阶段：每条 LG 一个 harness"]
 ```
 
-### 1.5 数量与范围
+配置：
 
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| `discovery.max_targets` | 2 | 最终保留的 LG 数上限。`small` 档位压到 1 |
-| `analysis.max_candidates` | 8 | 单次分析能提交的候选数上限，超过会被**拒绝**，不是截断。`small` 档位压到 4 |
-| `analysis.max_inventory_files` | 5000 | 文件清单的条目数，决定 agent 能看到多大范围的源码 |
-| `targets` | 空 | 手写 LG。非空时用它代替 agent 的候选，`max_targets` 不再截断 |
+| 键                                | 作用                                                           |
+| --------------------------------- | -------------------------------------------------------------- |
+| `lgs`                           | 手写的 LG 列表，格式与下文 LG 的字段相同。非空时不运行任何方法 |
+| `threat_model_discovery.method` | 生成入口的方法，目前只有 `lg_discovery`                      |
+| `lg_discovery.max_lgs`          | n：本次最多新选出的 LG 数                                      |
+| `lg_discovery.timeout_s`        | 每一轮会话的时间窗口                                           |
+| `lg_discovery.known_lgs`        | 可选：用这个文件代替项目缓存，作为已选 LG 列表                 |
 
-实际目标数是 `min(discovery.max_targets, analysis.max_candidates)`。只调大其中一个没有效果。
-
-### 1.6 会话的时间与轮数
-
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| `analysis.timeout_s` | 300 | 分析会话和之后每一轮"再选一个"各自的窗口 |
-| `analysis.max_rounds` | 2 | 整个分析会话失败后的重开次数，提示词会带上上一次的错误 |
-| `agents.roles.program_analyst.timeout_s` / `max_turns` | 600 / 60 | 这个角色的单会话超时和轮数 |
-| `agents.roles.program_analyst.backend` / `model` | codex / 空 | 后端和模型，`model` 为空用 CLI 默认值 |
-
-逐个补目标的循环总共最多占整体剩余预算的 10%。连续 2 轮没有产出新入口会提前结束。`analysis.timeout_s` 和角色的 `timeout_s` 都是上限，实际窗口取二者与剩余预算中最小的一个。
-
-### 1.7 去重与复用
-
-| 参数 | 默认 | 作用 |
-|---|---|---|
-| `discovery.known_lgs` | 空 | 指向上一次运行目录、`selection.json` 或 AGF 的 JSONL。其中的 LG 被当作"已选"，新候选与之重名、共用入口符号或逻辑核心相同就被跳过。项目名不一致会报错 |
-| `prebuilt` | 空 | 已有的 fuzz target，同样计入去重的已选名单 |
-| `analysis.initial_analysis` | 空 | 上一次完成的程序分析 JSON。源码摘要一致时直接复用，不再开分析会话 |
-| `analysis.reuse_completed_analysis` | true | 设为 false 则忽略 `initial_analysis`，强制重新分析 |
-
-去重按顺序检查三项：同名、共用任一入口符号、逻辑核心（`logic_core`）相同。命中的写入 `results/program/selection.json` 的 `skipped`，带原因和重复对象。被数量上限截掉的候选不留记录。
-
-### 1.8 校验不可调的部分
-
-以下检查写在代码里，没有对应的配置项：每处引用的文件和行号必须真实存在且不超过 100 行；函数名必须是真实符号；必须带公开契约的引用；声明"不是公开 API"的候选会被悄悄移出。需要放宽时只能改代码，不要试图靠调参绕过。
-
-### 1.9 怎么确认参数生效
-
-运行后看 `results/program/selection.json`：`max_targets`、`baseline`、`resource_profile` 记录的是实际生效值，`logic_groups` 是保留的，`skipped` 是被去重的。`resource_profile` 为 `small` 时，上表的上限已被压低，即使任务文件里写了更大的数。
+`lg_discovery` 使用的 agent 角色叫 `lg_discoverer`，配置在 `agents.roles.lg_discoverer`。
 
 ## 我预期的LG生成算法
 
@@ -169,13 +146,13 @@ LG 由 `analysis` 阶段产出，再由 [lg_selection.select()](../fbv3/lg_selec
 
 **LG（logic group，逻辑组）是一组指向同一段处理逻辑的函数。一个LG对应一个 harness：它的入口函数（可以有多个）在同一个 harness 里一起调用，后续为它建二进制、做探索。** 一次扫描输出至多 n 个LG。
 
-| 字段 | 含义 | 约束 |
-|---|---|---|
-| `N` | 逻辑功能的名称，JSON 字段 `name`。是描述功能的短语，如 `MVG vector drawing command parsing`，不是函数名 | 不能等于任何一个入口函数名。工作区目录名由它转换生成，同名时自动加后缀 |
-| `E` | 入口函数，JSON 字段 `entry_functions` | 一个或多个，harness 会一起直接调用它们。每个都必须是源码里真实存在的函数 |
-| `F` | 这个逻辑的核心处理函数，JSON 字段 `core_functions` | 一个或多个，可以包含必要的前置函数，不严格区分。每个都必须是源码里真实存在的函数 |
-| `D` | 描述，JSON 字段 `description` | 为什么危险，为什么选它 |
-| `related_file_paths` | 相关文件，字典：键是文件路径，值是该文件在这个LG里的角色（一句话） | 每个路径必须在源码里真实存在。角色是自由文字，代码不验证，详细分析由P2完成 |
+| 字段                   | 含义                                                                                                        | 约束                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `N`                  | 逻辑功能的名称，JSON 字段 `name`。是描述功能的短语，如 `MVG vector drawing command parsing`，不是函数名 | 不能等于任何一个入口函数名。工作区目录名由它转换生成，同名时自动加后缀           |
+| `E`                  | 入口函数，JSON 字段 `entry_functions`                                                                     | 一个或多个，harness 会一起直接调用它们。每个都必须是源码里真实存在的函数         |
+| `F`                  | 这个逻辑的核心处理函数，JSON 字段 `core_functions`                                                        | 一个或多个，可以包含必要的前置函数，不严格区分。每个都必须是源码里真实存在的函数 |
+| `D`                  | 描述，JSON 字段 `description`                                                                             | 为什么危险，为什么选它                                                           |
+| `related_file_paths` | 相关文件，字典：键是文件路径，值是该文件在这个LG里的角色（一句话）                                          | 每个路径必须在源码里真实存在。角色是自由文字，代码不验证，详细分析由P2完成       |
 
 例（ImageMagick 的 `FxImage`）：
 
@@ -192,9 +169,9 @@ LG 由 `analysis` 阶段产出，再由 [lg_selection.select()](../fbv3/lg_selec
 }
 ```
 
-本文档之前使用的"候选""Target""LogicGroup""logic_core"等概念，在目标设计里不再存在，上面这张表是LG唯一的结构。
+上面这张表是LG唯一的结构。harness 阶段使用的 `Target` 由 `threat_model_discovery.targets()` 从 LG 转换得到，不属于 LG 生成。
 
-给定程序P，自然数n，LG生成的系统L输出一个结构化文件，里面是至多n个新LG。缓存里已有的LG只用来去重，不计入n。
+给定程序P，自然数n，LG生成的系统L（`lg_discovery`）返回至多n个新LG。缓存里已有的LG只用来去重，不计入n。
 
 L(P):
 
@@ -203,6 +180,7 @@ L(P):
 扫描P里已有的fuzzer和harness文件，每一轮都把它们交给Agent（对应agf的 `find_fuzzer_entries`）。
 
 if 项目P有缓存（按项目名定位，不在单次运行目录里）：
+
 - LG = LG ∪ 缓存的LG
 - 缓存记录当时的源码摘要，与当前不一致时仍用于去重，但不当作事实
 
@@ -222,22 +200,22 @@ For i from 1 to n:
   - LG = LG.append(LG_i)，NEW = NEW.append(LG_i)
   - **立即**把LG_i追加写入项目缓存，中途中断也不丢
 
-输出：把 NEW 写成结构化文件。数量 ≤ n，可能更少。
+输出：把 NEW 返回给 threat_model_discovery。数量 ≤ n，可能更少。
 
 **E 和 F 的写法**：C/C++ 写源码里的函数名；JVM 写完整的 `类名.方法名` 加 JVM 描述符，构造器写 `类名.<init>(...)V`。检查 E、F 是否真实存在时只取简单名（去掉包名、类名、参数和描述符），在整个源码里找 `简单名(`，描述符原样保留。F 用同样的方法检查是否存在。选择阶段不编译、不运行，只读代码，所以 C 和 JVM 的选择逻辑完全相同，只有这两处写法和扫描 fuzzer 文件时找的标记不同。
 
-### 流程图
+### lg_discovery 流程图
 
 ```mermaid
 flowchart TD
-    START["任务文件：语言、n"] --> LANG{"语言"}
+    START["threat_model_discovery 调用 lg_discovery<br/>语言、n = lg_discovery.max_lgs"] --> LANG{"语言"}
     LANG -->|"C / C++"| C1["扫描已有fuzzer文件<br/>标记：LLVMFuzzerTestOneInput<br/>结果写入 fuzzers.json"]
     LANG -->|"JVM"| J1["扫描已有fuzzer文件<br/>标记：fuzzerTestOneInput<br/>结果写入 fuzzers.json"]
     C1 --> C2["E、F 写法：函数名<br/>例：png_read_info"]
     J1 --> J2["E、F 写法：类名.方法名 + JVM描述符<br/>例：org.x.Parser.parse(Ljava/lang/String;)V"]
     C2 --> LOAD
     J2 --> LOAD
-    LOAD["读缓存 lgs.jsonl<br/>（设置了 known_lgs 时改读它指定的文件）<br/>得到已选LG列表"] --> LOOP{"已产出 n 个？"}
+    LOAD["读缓存 lgs.jsonl<br/>（设置了 lg_discovery.known_lgs 时改读它指定的文件）<br/>加上 prebuilt，得到已选LG列表"] --> LOOP{"已产出 n 个？"}
     LOOP -->|"否"| SESSION["新开一个Agent会话，用exec读源码<br/>看到：已选LG列表、fuzzer文件<br/>自己避开语义上重复的LG"]
     LOOP -->|"是"| OUT
     SESSION --> SUBMIT{"submit_lg 提交了什么"}
@@ -251,7 +229,7 @@ flowchart TD
     MISS --> QUIET{"连续5轮无产出？"}
     QUIET -->|"否"| LOOP
     QUIET -->|"是"| OUT
-    OUT["输出：本次新选出的LG<br/>写入 results/program/selection.json<br/>数量不超过 n"]
+    OUT["返回本次新选出的LG给 threat_model_discovery<br/>数量不超过 n"]
 ```
 
 LG 的字段：N = `name`（功能描述短语），E = `entry_functions`，F = `core_functions`，D = `description`，以及 `related_file_paths`。
@@ -268,7 +246,7 @@ F 是这个逻辑的核心处理函数，可以包含必要的前置函数，不
 
 不单独为这个循环设时间预算：目前没遇到预算不够的情况，需要时再加。
 
-`discovery.known_lgs` 是可选的覆盖项（原 `lg_baseline`）：指向另一份缓存或旧结果文件时，用它代替默认的缓存路径，其中的LG只用于去重。
+`lg_discovery.known_lgs` 是可选的覆盖项：指向另一份 lgs.jsonl、一次运行的 `results/threat_model/lgs.json` 或 AGF 的 JSONL 时，用它代替默认的缓存路径，其中的LG只用于去重。
 
 Agent 的工具保留 `exec`（在工作区容器里执行 shell 命令，`/src` 只读）和一个提交LG的工具 `submit_lg`。
 
@@ -278,3 +256,70 @@ Agent 的工具保留 `exec`（在工作区容器里执行 shell 命令，`/src`
 - `~/.local/share/fbv3/lg_cache/<项目名>/fuzzers.json`：已找到的fuzzer文件（相对源码根目录的路径），每次扫描后覆盖。
 
 本版本的缓存只记录LG本身（`N`、`E`、`F`、`D`、`related_file_paths`）和已找到的fuzzer文件，只用于去重。不区分引擎、sanitizer、源码版本、harness 是否建成：缓存里有的入口一律视为已选过。这些差异留到后续版本处理。
+
+
+
+
+
+# 第二部分，API的研究与Harness生成
+
+
+
+从上一个阶段，我们得到了软件的源代码P，LG的list LG[], 有n个LG
+
+
+对于每个LG，并行处理：
+
+	- api研究agent会对每个entry function进行2.1-2.9的研究，并产出API研究报告（有多个的话就一个文档里两个2.1-2.9）
+
+        - 如果文件名不存在，则返回重修
+
+这样n个LG可以得到并行处理
+
+此时取得n个API研究报告
+
+此时并行n个agent
+
+根据API报告，代码阅读工具，LG信息，开始写第一版harness
+
+---
+
+等到n个全部写完，由一个agent进行构建：
+
+	- 如果有现成的build脚本（需要找），则走官方构建流（如oss-fuzz相关命令）
+
+        - 如果没有现成的build脚本，则需要自己写，并用命令编译
+
+如果失败：
+
+        - agent分析错误原因：
+
+		- 如果是build脚本写错，harness本身没错，则修改build脚本，继续构建（回到这一步开始）
+                - 如果harness的错误，则返回单独修理这个harness，然后构建（回到这一步开始）
+
+         - 如果成功：
+
+                进入下一步
+
+---
+
+此时理想情况应该有n个不同的harness已经构建成功，二进制路径全部提取
+
+接下来是180s的smoke
+
+n个harness并行运行，如果有任何的异常崩溃：
+    - 进入triage阶段：
+
+	- 如果是真bug，直接走triage-report-policy-生成report准备上报
+
+ 	- 如果是假bug，且由harness导致，则返厂重修这个单独的harness，回到harness的维修和构建，此时是这个单独的case
+
+如果没有崩溃，则开始构建该harness的coverage插桩，用来提取llvm-cov的覆盖率
+
+如果覆盖率正常 - 则可以说smoke通过，可以正常进入下一个阶段
+
+---
+
+此时n个harness都已经编译好asan/cov 两种插桩的二进制版本
+
+我们可以正式在接下来的时间内启动我们的整套fbv3 agents去运行

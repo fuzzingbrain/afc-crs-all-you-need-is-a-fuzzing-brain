@@ -132,6 +132,8 @@ class Campaign:
         self.groups = []
         self.jvm_ctx = {}
         self.analysis = {}
+        from fbv3.threat_model_discovery import targets
+        self.targets = targets(task)  # the LGs a continuation saved, before threat_model_discovery runs
         self.harness_feedback = {}
         self.rejected_review_feedback = {}
         self.accepted_review_feedback = {}
@@ -232,20 +234,16 @@ class Campaign:
                             function=function["name"], submissions_sha256=receipt["sha256"])
         return submitted
 
-    def analyze(self):
-        """Choose the LGs exactly as the native path does; only the function spelling differs."""
-        from fbv3 import lg_discovery, lg_selection
-        if self.task.targets:
-            self.task.targets = lg_selection.select(self.task, list(self.task.targets), self.root, source="user_requested")
-            found = {"status": "completed", "end_reason": "", "lgs": []}
-        else:
-            found = lg_discovery.run(self.task, self.store, self.pool, self.ws, run_id=self.run_id, run_dir=self.root)
-            self.task.targets = found["targets"]
+    def threat_model_discovery(self):
+        """The entries worth exploring, exactly as on the native path; only the function spelling differs."""
+        from fbv3 import threat_model_discovery
+        found = threat_model_discovery.run(self.task, self.store, self.pool, self.ws, run_id=self.run_id, run_dir=self.root)
+        self.targets = found["targets"]
         # Later JVM stages read the chosen entries from here.
         self.analysis = {"candidates": [{"function": t.function, "description": t.description, "entries": list(t.entries)}
-                                        for t in self.task.targets], "lgs": found["lgs"]}
-        if not self.task.targets:
-            raise ConfigError("No LG was chosen. See results/program/selection.json")
+                                        for t in self.targets], "lgs": self.task.lgs}
+        if not self.targets:
+            raise ConfigError("threat_model_discovery found no LG. See results/threat_model/lgs.json")
         return found
 
     def continue_analysis(self, runtime_hash):
@@ -454,8 +452,8 @@ class Campaign:
             "A build image with Clang does not guarantee the runtime image has matching sanitizer libraries. "
             "Use a recorded older JDK such as $JAVA17_HOME for legacy generators only when it exists. "
             f"Build network is {'enabled' if self.task.integrate.allow_network else 'disabled'}. "
-            "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.task.targets]) + ". "
-            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.task.targets)), ensure_ascii=False) +
+            "Requested entries: " + json.dumps([{"function": t.function, "description": t.description} for t in self.targets]) + ". "
+            "Project inventory: " + json.dumps(prompt_inventory(getattr(self, "project_inventory", {}), targeted=bool(self.targets)), ensure_ascii=False) +
             "\nSource analysis: " + json.dumps(self.analysis, ensure_ascii=False) + "\n" + previous +
             "\nBuild-symbol evidence: " + json.dumps(getattr(self, "build_symbol_feedback", {}), ensure_ascii=False))
         return validate_recipe(json.loads((self.session("integrator", prompt,
@@ -669,7 +667,7 @@ class Campaign:
         from fbv3.jvm.java_tools import command as analysis_java
         from fbv3.jvm.launch import sources, resolve_analysis_class_path
         from fbv3.jvm.source_encoding import harness as harness_encoding
-        required = entry_setup.requirements(self.analysis, self.task.targets)
+        required = entry_setup.requirements(self.analysis, self.targets)
         if required:
             validation, harness, out = directory / "validation", directory / "harness", directory / "out"
             validation.mkdir(exist_ok=True)
@@ -752,8 +750,8 @@ class Campaign:
 
     def processing_chain_config(self, campaign, measured):
         from fbv3.jvm.processing_chain import requirements, resolve
-        required, resolution = resolve(requirements(self.analysis, self.task.targets), measured,
-                                       self.task.targets, self.task.project)
+        required, resolution = resolve(requirements(self.analysis, self.targets), measured,
+                                       self.targets, self.task.project)
         return {"required_processing_chain": required, "processing_chain_resolution": resolution,
                 "processing_chain_initial": {"path": str(campaign / "coverage-before.xml"),
                                              "runtime_sha256": measured.get("processing_chain_runtime_sha256", ""),
@@ -793,7 +791,7 @@ class Campaign:
         chain_required = any(isinstance(c.get("jvm_processing_chain"), list)
                              for c in self.analysis.get("candidates", []))
         review_identity = {"code_sha256": runtime_info()["code_sha256"], "contract_sha256": review_reuse.contract(
-            self.analysis, self.task.targets, chain, getattr(self, "harness_feedback", {}),
+            self.analysis, self.targets, chain, getattr(self, "harness_feedback", {}),
             getattr(self, "rejected_review_feedback", {}), self.task.agents)}
         shutil.copytree(build / "harness", self.ws.path("harness"), dirs_exist_ok=True)
         from fbv3.jvm.properties import API_DIR, api_source, implementation_sha256, runtime_identity, supported_checks
@@ -820,9 +818,9 @@ class Campaign:
                 return
         from fbv3.jvm.review_context import coverage as review_coverage, publish as publish_review
         coverage_context = review_coverage(self.ws.path(""), measured, runtime_hash,
-            [t.function for t in self.task.targets] + [item["method"] for item in chain["required_processing_chain"]])
+            [t.function for t in self.targets] + [item["method"] for item in chain["required_processing_chain"]])
         review_context = {"recipe": recipe, "runtime": runtime, "source": "/src/" + self.task.project,
-            "requested_entries": [{"function": t.function, "description": t.description} for t in self.task.targets],
+            "requested_entries": [{"function": t.function, "description": t.description} for t in self.targets],
             "source_analysis": self.analysis,
             "prior_harness_issues": getattr(self, "harness_feedback", {}),
             "prior_rejected_reviews": getattr(self, "rejected_review_feedback", {}),
@@ -973,7 +971,7 @@ class Campaign:
             from fbv3.jvm.worker import RuntimeGuidance
             guidance_worker = RuntimeGuidance(guidance, self.ws, self.task.directed, deadline, self.pool.stopped)
             guidance_tools = ("read_seed_cov", "query_call_graph", "trace_jvm_calls", "submit_context", "submit_mutator", "guidance_status", *prompts.CONDITION_TOOLS)
-        entries = list(dict.fromkeys(name for target in self.task.targets for name in (target.function, *target.entries)))
+        entries = list(dict.fromkeys(name for target in self.targets for name in (target.function, *target.entries)))
         from fbv3.jvm.call_trace import load_graph
         graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx["jvm"].get("call_graph") else None
         processing_chain = self.record_processing_chain(build, campaign,
@@ -1222,11 +1220,11 @@ class Campaign:
         from fbv3.jvm.call_trace import load_graph
         graph = load_graph(self.jvm_ctx["jvm"]) if self.jvm_ctx.get("jvm", {}).get("call_graph") else None
         chain = self.jvm_ctx["jvm"].get("processing_chain", {}).get("checks", [])
-        entries = list(dict.fromkeys([*(name for target in self.task.targets for name in (target.function, *target.entries)),
+        entries = list(dict.fromkeys([*(name for target in self.targets for name in (target.function, *target.entries)),
             *(check["requirement"]["method"] for check in chain if check["status"] == "covered")]))
         frontier = rank_frontier(measured, self.task.project, entries, graph)
         requested = [{"function": target.function, "entries": list(target.entries), "description": target.description}
-                     for target in self.task.targets]
+                     for target in self.targets]
         self.session("breaker", "Use the actual JVM coverage frontier to identify a reachable public-input blocker. "
             "Start with guidance_status and finish or repair useful saved contexts and scripts. "
             "Read the source and harness, use read_seed_cov(input_path=...) or jvm_probe to measure an exact input, "
@@ -1323,9 +1321,8 @@ class Campaign:
         packaging_errors = []
         try:
             from fbv3.triage import package_pending, reconcile_duplicates
-            from fbv3.jvm.build_attempts import publish as publish_build_attempts, restore_analysis
+            from fbv3.jvm.build_attempts import publish as publish_build_attempts
             publish_build_attempts(self.root)
-            restore_analysis(self.root)
             self.retain_inputs()
             if not self.groups and (self.root / "lg/jvm/jvm-runtime.json").is_file():
                 from fbv3.jvm.recovery import recover_progress
@@ -1482,9 +1479,9 @@ class Campaign:
                                            run_id=self.run_id, run_dir=self.root)
                 if derived["status"] != "completed":
                     raise RuntimeError("the upstream policy analysis did not finish")
-            if self.task.directed.mode != "baseline" and {"analysis", "discovery"} & set(self.task.stages):
-                stage("analysis")
-                self.analyze()
+            if self.task.directed.mode != "baseline" and ("threat_model_discovery" in self.task.stages or self.task.lgs):
+                stage("threat_model_discovery")
+                self.threat_model_discovery()
                 save(self.root / "task.json", self.task.to_dict())
                 self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(self.task.to_dict()), self.run_id))
             if not {"integrate", "harness", "directed"} & set(self.task.stages):
@@ -1533,7 +1530,7 @@ class Campaign:
                     from fbv3.jvm.processing_chain import requirements as chain_requirements
                     chain_runtime = ({"image": self.image, "recipe": recipe, "source_sha256": source_hash,
                                       "files": bundle_manifest(build / "out")}
-                                     if chain_requirements(self.analysis, self.task.targets) else None)
+                                     if chain_requirements(self.analysis, self.targets) else None)
                     before = self.coverage(recipe, build, campaign, "coverage-before")
                     if chain_runtime is not None:
                         if bundle_manifest(build / "out") != chain_runtime["files"]:
@@ -1601,7 +1598,7 @@ class Campaign:
             lg = LogicGroup("jvm", "fbv3-jvm", group_root / "out/address",
                 harness_sources=[group_root / "harness" / recipe["harness_path"]],
                 harness_root=group_root / "harness", build_recipe=group_root / "build.sh",
-                entries=tuple(t.function for t in self.task.targets))
+                entries=tuple(t.function for t in self.targets))
             self.store.set_harness("jvm", "accepted", binary=lg.binary, source_path=str(lg.harness_sources[0]),
                 builds={"address": str(lg.asan_out)}, rounds=number, entries=list(lg.entries))
             self.publish_progress(before, campaign)

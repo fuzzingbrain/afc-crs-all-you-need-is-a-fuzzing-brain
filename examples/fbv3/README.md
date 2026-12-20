@@ -7,7 +7,7 @@ Run these commands from `v3-agentic-research/` after [toolbox setup and login](.
 Print the resolved task for jsmn's JSON parser. Check the source revision, target and time limit in the JSON.
 
 ```sh
-./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --function jsmn_parse --backend codex --budget 20 --duration 600 -o runs/jsmn-example --dry-run
+./fbv3.sh scan https://github.com/zserge/jsmn.git --revision 25647e692c7906b96ffd2b05ca54c097948e879c --lg-entry jsmn_parse --backend codex --budget 20 --duration 600 -o runs/jsmn-example --dry-run
 ```
 
 Remove `--dry-run` to start the scan. While it runs, use `./fbv3.sh watch runs/jsmn-example --live` from another terminal.

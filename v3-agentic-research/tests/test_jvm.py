@@ -615,7 +615,9 @@ def test_jvm_resume_binds_source_and_complete_runtime(tmp_path):
     save(group / "jvm-runtime.json", {"recipe": recipe(), "source_sha256": source_fingerprint(source),
          "image": "sha256:123", "files": bundle_manifest(runtime)})
     row = {"id": "parent", "task": json.dumps(Task(name="test", project="test", language="jvm",
-           source_dir=str(source), stages=("integrate", "directed")).to_dict())}
+           source_dir=str(source), stages=("integrate", "directed"),
+           lgs=[{"name": "parse", "entry_functions": ["p.Api.parse()V"], "core_functions": [],
+                 "description": "", "related_file_paths": {}}]).to_dict())}
     task = prepare(tmp_path, row, output=str(tmp_path.parent / (tmp_path.name + "-next")))
     assert task.jvm.initial_runtime == str(group)
     assert task.jvm.image == "sha256:123"
@@ -733,24 +735,6 @@ def test_small_jvm_heap_leaves_space_for_instrumentation():
     assert "-Xmx128m" in vm_options(512, 1)
     assert r"-XX\:+UseSerialGC" in vm_options(512, 1)
     assert r"-XX\:ActiveProcessorCount=2" in vm_options(2048, 1.5)
-
-
-def test_java_analysis_can_distinguish_public_overloads(tmp_path):
-    from fbv3.program_analysis import validate
-    (tmp_path / "Parser.java").write_text("package org.example;\npublic class Parser {\n"
-        " public static void parse(String value) {}\n public static void parse(String value, int limit) {}\n}\n")
-    def candidate(symbol, line):
-        return {"function": symbol, "description": "Parse text", "input": "caller text",
-            "call_path": "public parse method", "prerequisites": "valid String", "selection_reason": "public input API",
-            "citations": [f"Parser.java:{line}"], "public_contract": {"description": "Public parser overload",
-                "citations": [f"Parser.java:{line}"]}}
-    value = {"overview": "Java parser", "build_notes": "javac -g Parser.java",
-        "components": [{"name": "parser", "responsibility": "parse text", "citations": ["Parser.java:2"]}],
-        "input_surfaces": [{"name": "parse", "input": "text", "trust_boundary": "caller text", "citations": ["Parser.java:3"]}],
-        "candidates": [candidate("org.example.Parser.parse(java.lang.String)", 3),
-                       candidate("org.example.Parser.parse(java.lang.String, int)", 4)]}
-    result = validate(value, tmp_path, 2, language="jvm", require_public_contract=True)
-    assert len({c["function"] for c in result["candidates"]}) == 2
 
 
 def test_jvm_exploration_keeps_measuring_and_analyses_methods_the_fuzzer_reaches_later(tmp_path, monkeypatch):

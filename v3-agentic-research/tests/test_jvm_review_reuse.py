@@ -53,7 +53,7 @@ def approved(tmp_path):
     source_sha = source_fingerprint(source)
     runtime_sha = hashlib.sha256(json.dumps({**runtime, "source_sha256": source_sha}, sort_keys=True).encode()).hexdigest()
     save(build / "runtime.json", runtime)
-    task = Task(name="prior", project="library", language="jvm", targets=(Target(function="p.Api.parse()V"),))
+    task = Task(name="prior", project="library", language="jvm", lgs=[{"name": "parse", "entry_functions": ["p.Api.parse()V"], "core_functions": [], "description": "", "related_file_paths": {}}])
     store = Store(root); run_id = store.start_run(task.name, task.to_dict())
     sid = "b" * 32; session = root / "shared/sessions" / ("reviewer-" + sid[:12])
     identity = {"code_sha256": runtime_info()["code_sha256"], "contract_sha256": contract()}
@@ -122,7 +122,8 @@ def test_campaign_reuses_only_the_checked_existing_runtime(approved, tmp_path):
     feedback = review_feedback.previous(root, run_id, source_sha, workspace, approved=True)
     runner = Campaign.__new__(Campaign)
     runner.root, runner.source, runner.image, runner.deadline = current, root / "source", "sha256:retained", None
-    runner.task = Task(name="next", project="library", language="jvm", targets=(Target(function="p.Api.parse()V"),))
+    runner.targets = [Target(function="p.Api.parse()V")]
+    runner.task = Task(name="next", project="library", language="jvm", lgs=[{"name": "parse", "entry_functions": ["p.Api.parse()V"], "core_functions": [], "description": "", "related_file_paths": {}}])
     runner.task.jvm.initial_runtime = str(root / "lg/jvm")
     runner.task.parent_run_id = run_id
     runner.analysis, runner.harness_feedback, runner.rejected_review_feedback = {}, {}, {}

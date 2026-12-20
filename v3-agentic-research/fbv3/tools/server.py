@@ -237,90 +237,6 @@ class ProductionPropertyOracle(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the exact observed output bytes.")
 
 
-class ProgramComponent(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    name: str = Field(min_length=1)
-    responsibility: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-
-
-class ProgramInputSurface(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    name: str = Field(min_length=1)
-    input: str = Field(min_length=1)
-    trust_boundary: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-
-
-class PublicEntryContract(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    description: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-    supported: bool = True
-
-
-class PublicApiConstraint(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    constraint: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-
-
-class JvmEntrySetup(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["default", "required", "requested", "static", "constructor"]
-    receiver_call: str = Field(default="", max_length=4096, description="Exact constructor/factory JVM symbol producing the target receiver; use its declaring class and erased descriptor. Put earlier framework bootstrap in prerequisites. Empty only for a static API. Example: p.Parser.<init>()V")
-    description: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1, max_length=16)
-
-
-class JvmProcessingStep(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    method: str = Field(min_length=1, max_length=4096, description="Exact JVM method or constructor descriptor of a required source-project processing step.")
-    description: str = Field(min_length=1, max_length=2048)
-    citations: list[SourceCitation] = Field(min_length=1, max_length=16)
-
-
-class ExistingFuzzerEvidence(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    citations: list[SourceCitation] = Field(min_length=1)
-    path: str = ""
-    coverage_notes: str = ""
-
-
-class ExcludedProgramCandidate(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    function: str = Field(min_length=1)
-    reason: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-
-
-class ProgramCandidate(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    function: str = Field(min_length=1, description="Unique exact source symbol; fully qualified class.method or class.<init>(...)V for Java. Do not repeat a function for different configurations.")
-    description: str = Field(min_length=1)
-    input: str = Field(min_length=1)
-    call_path: str | list[str]
-    logic_core: list[str] = Field(default_factory=list, max_length=32)
-    prerequisites: str = Field(min_length=1)
-    selection_reason: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1)
-    public_contract: PublicEntryContract
-    api_constraints: list[PublicApiConstraint] = Field(default_factory=list, max_length=12)
-    jvm_entry_setup: JvmEntrySetup | None = None
-    jvm_processing_chain: list[JvmProcessingStep] | None = Field(default=None, max_length=16)
-
-
-class ProgramAnalysisSubmission(BaseModel):
-    model_config = ConfigDict(extra="allow", strict=True)
-    overview: str = Field(min_length=1)
-    build_notes: str = Field(min_length=1)
-    components: list[ProgramComponent] = Field(min_length=1)
-    input_surfaces: list[ProgramInputSurface] = Field(min_length=1)
-    candidates: list[ProgramCandidate] = Field(min_length=1, description="Ranked entries. The field name is candidates.")
-    existing_fuzzers: list[ExistingFuzzerEvidence] = Field(default_factory=list)
-    excluded_candidates: list[ExcludedProgramCandidate] = Field(default_factory=list)
-
-
 class LogicGroupSubmission(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True)
     name: str = Field(min_length=1, description="Short phrase describing the functionality, e.g. 'MVG vector drawing command parsing'; not a function name.")
@@ -1440,14 +1356,13 @@ def build_project(build_sh: str, harness_path: str, harness_code: str, target_na
 
 
 @recorded
-def submit_build(notes: str = "", entry_function: str = "") -> dict:
+def submit_build(notes: str = "") -> dict:
     """Submit your last successful build. notes: how the library is built, where the flags go in,
-    and anything a later harness author needs to know. entry_function is the
-    public API this harness primarily drives; supply it when you chose the target."""
+    and anything a later harness author needs to know."""
     last = _last_integrate_build()
     if not last.get("ok"):
         return {"ok": False, "error": "nothing to submit: no successful build yet (call build_project)"}
-    atomic_text(_out() / "build.json", json.dumps({**last, "notes": notes, "entry_function": entry_function}, indent=2) + "\n")
+    atomic_text(_out() / "build.json", json.dumps({**last, "notes": notes}, indent=2) + "\n")
     return {"ok": True, "submitted": last["binary"], "harness_path": last["harness_path"]}
 
 
@@ -1481,70 +1396,6 @@ def submit_report(report: str) -> dict:
         return {"ok": False, "error": "the report is too short to be useful; cover every section asked for"}
     atomic_text(_out() / "report.md", report)
     return {"ok": True, "recorded": True, "chars": len(report)}
-
-
-@recorded
-def submit_program_analysis(analysis: ProgramAnalysisSubmission) -> dict:
-    """Save architecture, input surfaces, build notes, and source-cited ranked entry points."""
-    from fbv3.program_analysis import validate
-    try:
-        if isinstance(analysis, ProgramAnalysisSubmission):
-            analysis = analysis.model_dump(exclude_unset=True)
-        value = validate(analysis, _ws_root() / "src", int(CTX.get("analysis_max_candidates", 8)),
-                         require_public_contract=True, language=CTX.get("language", "c"),
-                         require_jvm_entry_setup=bool(CTX.get("require_jvm_entry_setup")),
-                         require_jvm_processing_chain=bool(CTX.get("require_jvm_processing_chain")))
-    except (ValueError, TypeError, OSError) as exc:
-        return {"ok": False, "error": str(exc),
-                "retry": "Submit the entire corrected analysis object, including all previously supplied fields.",
-                "required_fields": {"overview": "nonempty string", "build_notes": "nonempty string",
-                    "components": "nonempty list of {name, responsibility, citations}",
-                    "input_surfaces": "nonempty list of {name, input, trust_boundary, citations}",
-                    "candidates": "nonempty ranked list; every item needs all candidate_fields"},
-                "candidate_fields": {"function": "exact source symbol", "description": "nonempty string",
-                    "input": "nonempty string", "call_path": "nonempty string or ordered list of strings",
-                    "prerequisites": "nonempty string", "selection_reason": "nonempty string",
-                    "citations": "nonempty list of real file:line or file:start-end strings; ranges <= 100 lines",
-                    "public_contract": "object with nonempty description and source citations for this public entry"}}
-    atomic_text(_out() / "program_analysis.json", json.dumps(value, indent=2, ensure_ascii=False) + "\n")
-    return {"ok": True, "recorded": True, "candidates": [c["function"] for c in value["candidates"]],
-            **({"excluded_candidates": value["excluded_candidates"]} if value.get("excluded_candidates") else {})}
-
-
-@recorded
-def submit_program_candidate(candidate: ProgramCandidate | None = None, reason: str = "") -> dict:
-    """Submit exactly ONE more ranked entry point, or candidate=null with a reason when none remain."""
-    from fbv3.program_analysis import validate
-    try:
-        base = json.loads((_ws_root() / "state/program-analysis-base.json").read_text())
-    except (OSError, ValueError) as exc:
-        return {"ok": False, "error": "the saved program analysis is unavailable: " + str(exc)}
-    if candidate is None:
-        if len(reason.strip()) < 40:
-            return {"ok": False, "error": "explain, with source evidence, why no further supported entry point remains"}
-        atomic_text(_out() / "program_candidate.json",
-                    json.dumps({"exhausted": True, "reason": reason.strip()}, indent=2, ensure_ascii=False) + "\n")
-        return {"ok": True, "recorded": True, "exhausted": True}
-    if isinstance(candidate, ProgramCandidate):
-        candidate = candidate.model_dump(exclude_unset=True)
-    taken = base.get("taken") or {}
-    try:
-        whole = {key: value for key, value in base.items() if key != "taken"}
-        value = validate({**whole, "candidates": [candidate]}, _ws_root() / "src", 1,
-                         require_public_contract=True, language=CTX.get("language", "c"))
-        item = value["candidates"][0]
-    except (ValueError, TypeError, OSError) as exc:
-        return {"ok": False, "error": str(exc),
-                "retry": "Submit one corrected candidate; every field of a candidate is required."}
-    symbols = {item["function"], *(item.get("entries") or [])}
-    for name, used in taken.items():
-        clash = symbols & set(used)
-        if clash:
-            return {"ok": False, "error": f"{item['function']} overlaps with {name} through {sorted(clash)}; "
-                    "choose an entry point that reaches different logic."}
-    atomic_text(_out() / "program_candidate.json",
-                json.dumps({"candidate": item}, indent=2, ensure_ascii=False) + "\n")
-    return {"ok": True, "recorded": True, "candidate": item["function"]}
 
 
 @recorded
@@ -1582,31 +1433,6 @@ def submit_lg(lg: LogicGroupSubmission | None = None, reason: str = "") -> dict:
     return {"ok": True, "recorded": True, "name": value["name"]}
 
 
-@recorded
-def submit_targets(targets: list[dict]) -> dict:
-    """Submit the target functions to build harnesses for, most valuable first.
-
-    Each item: {"function": str, "description": str (what to fuzz and why it is security relevant),
-    "logic_core": [ordered substantive processing symbols, excluding setup],
-    "entries": [other entry points of the same logic, optional], "overlay": "/src/... (optional)"}.
-    """
-    good, bad = [], []
-    for t in targets or []:
-        fn = str(t.get("function", "")).strip()
-        if not fn or not t.get("description"):
-            bad.append({"target": t, "reason": "function and description are required"})
-            continue
-        if any(not isinstance(t.get(key, []), list) or not all(isinstance(s, str) and s.strip() for s in t[key])
-               for key in ("entries", "logic_core") if key in t):
-            bad.append({"target": t, "reason": "entries and logic_core must be lists of function names"})
-            continue
-        _append(_out() / "targets.jsonl", {"function": fn, "description": t["description"],
-                                           "logic_core": t.get("logic_core", []),
-                                           "entries": list(t.get("entries") or []), "overlay": t.get("overlay", "")})
-        good.append(fn)
-    return {"ok": True, "accepted": good, "rejected": bad}
-
-
 def _validate_policy_candidates(rules: list[dict]) -> list[dict]:
     from fbv3 import policy
     rejected, seen = [], set()
@@ -1621,6 +1447,7 @@ def _validate_policy_candidates(rules: list[dict]) -> list[dict]:
         except ValueError as exc:
             rejected.append({"id": rule.get("id", "") if isinstance(rule, dict) else "", "reason": str(exc)})
     return rejected
+
 
 
 @recorded
@@ -2109,9 +1936,9 @@ def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry
                             Path(cfg["build_out"]).parent / "harness", citations,
                             runtime_files=cfg.get("runtime_files"))
     else:
-        from fbv3.program_analysis import _citation
+        from fbv3.citations import source_citation
         from fbv3.jvm.source_encoding import source as encoding
-        citations = [_citation(_ws_root() / "src", c, encoding=encoding(cfg.get("recipe", {})))[0]
+        citations = [source_citation(_ws_root() / "src", c, encoding=encoding(cfg.get("recipe", {})))[0]
                      for c in citations]
     from fbv3.jvm.evidence import save
     save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations,
@@ -2225,7 +2052,7 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
     follow-up observations outside that assigned work in evidence. If evidence
     or time is missing, use incomplete and explain the remaining work.
     """
-    from fbv3.program_analysis import _citation
+    from fbv3.citations import source_citation
     from fbv3.jvm.source_encoding import source as encoding
     from fbv3.jvm.evidence import save
     if status not in ("complete", "incomplete"):
@@ -2240,7 +2067,7 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
     if status == "incomplete" and not remaining.strip():
         return {"ok": False, "error": "an incomplete assessment must explain the remaining work"}
     try:
-        checked = [_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
+        checked = [source_citation(_ws_root() / "src", c, encoding=encoding(CTX.get("jvm", {}).get("recipe", {})))[0] for c in citations]
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
     assigned = (CTX.get("function") or {}).get("file", "").removeprefix("/src/")
@@ -2254,7 +2081,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_program_analysis, submit_program_candidate, submit_lg, submit_targets, build_project, submit_build,
+    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_lg, build_project, submit_build,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
     submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
 

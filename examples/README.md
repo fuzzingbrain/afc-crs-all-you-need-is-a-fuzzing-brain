@@ -64,7 +64,7 @@ fbv3 scan ./my-java-project --language jvm --backend local \
   --allow-build-network --budget 45 --duration 900 -o runs/java-local
 ```
 
-The [Jazzer workflow](../v3-agentic-research/docs/jvm.md) keeps source analysis,
+The [Jazzer workflow](../v3-agentic-research/docs/jvm.md) keeps LG discovery,
 harness review, coverage, production reproduction, and report verification.
 
 ## More examples

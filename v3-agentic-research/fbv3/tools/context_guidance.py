@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fbv3.directed.context import ContextStore, MAX_INPUT, digest, file_digest, observed_path, read_input
 from fbv3.fuzz import seed_coverage
-from fbv3.program_analysis import _citation
+from fbv3.citations import source_citation
 from fbv3.tools.container.mutator_runner import validate_code
 
 
@@ -28,7 +28,7 @@ def store_for(server):
 
 def location(server, value: str) -> dict:
     try:
-        citation, _ = _citation(server._ws_root() / "src", value)
+        citation, _ = source_citation(server._ws_root() / "src", value)
     except ValueError as exc:
         raise ValueError(f"{exc}; context targets and path steps must use source file:line, "
                          "for example src/parser.c:42. Resolve function names with query_call_graph.") from exc
@@ -41,10 +41,10 @@ def source_citations(server, citations: list[str]) -> list[str]:
     checked = []
     for value in citations:
         if value.startswith("/ws/harness/"):
-            cited = "/ws/harness/" + _citation(server._ws_root() / "harness",
+            cited = "/ws/harness/" + source_citation(server._ws_root() / "harness",
                                                value.removeprefix("/ws/harness/"))[0]
         else:
-            cited = _citation(server._ws_root() / "src", value)[0]
+            cited = source_citation(server._ws_root() / "src", value)[0]
         if cited not in checked:
             checked.append(cited)
     if not any(not item.startswith("/ws/harness/") for item in checked):
@@ -266,9 +266,9 @@ def submit_mutator(server, context_id, code, dataflow_trace, replaces_mutator_id
             raise ValueError("each trace step needs function, variable, source and citation")
         value = step["citation"]
         if value.startswith("/ws/harness/"):
-            citation = "/ws/harness/" + _citation(server._ws_root() / "harness", value.removeprefix("/ws/harness/"))[0]
+            citation = "/ws/harness/" + source_citation(server._ws_root() / "harness", value.removeprefix("/ws/harness/"))[0]
         else:
-            citation = _citation(server._ws_root() / "src", value)[0]
+            citation = source_citation(server._ws_root() / "src", value)[0]
         trace.append({key:step[key] for key in ("function", "variable", "source")} | {"citation":citation})
     preflight = preflight_mutator(server,store,context_id,code)
     key = store.add_mutator(context_id, {"code": code, "dataflow_trace": trace, "origin": origin(server),

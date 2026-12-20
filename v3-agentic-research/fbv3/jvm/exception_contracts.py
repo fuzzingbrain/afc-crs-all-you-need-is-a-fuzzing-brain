@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from fbv3.config import ConfigError
-from fbv3.program_analysis import _citation
+from fbv3.citations import source_citation
 
 EVIDENCE_FILES = ("exception-contracts.json", "exception-inventory.log", "exception-contract-inventory.log",
                   "exception-types.log", "exception-contract-types.log")
@@ -163,7 +163,7 @@ def requests(recipe: dict, source: Path, project: str) -> str:
             name = str(citation).removeprefix("/src/").removeprefix(project + "/")
             try:
                 from fbv3.jvm.source_encoding import source as encoding
-                normalized, _ = _citation(source, name, encoding=encoding(recipe))
+                normalized, _ = source_citation(source, name, encoding=encoding(recipe))
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             file = normalized.rsplit(":", 1)[0]
@@ -197,6 +197,6 @@ def inventory(output: str) -> dict[tuple[str, str], list[dict]]:
 def matching(records: dict, normalized: str, kind: str) -> list[dict]:
     file, numbers = normalized.rsplit(":", 1)
     bounds = [int(value) for value in numbers.split("-")]
-    # _citation checks a four-line neighborhood to allow multiline declarations.
+    # source_citation checks a four-line neighborhood to allow multiline declarations.
     start, end = max(1, bounds[0] - 4), bounds[-1] + 4
     return [row for row in records.get((file, kind), []) if row["start"] <= end and row["end"] >= start]

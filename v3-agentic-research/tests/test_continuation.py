@@ -13,6 +13,7 @@ from fbv3.store import Store
 def previous_run(root):
     task = Task.from_dict({"name": "parse", "project": "p", "source_dir": str(root / "checkout"),
         "stages": ["integrate", "harness", "directed"], "runner_image": "builder",
+        "lgs": [{"name": "parser", "entry_functions": ["parse"]}],
         "integrate": {"base_image": "builder"}})
     store = Store(root)
     rid = store.start_run(task.name, task.to_dict())
@@ -188,20 +189,19 @@ def test_resume_preserves_saved_entry_context_before_directed_started(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["parser", "integrate"])
-def test_resume_recovers_legacy_context_from_ranked_entry_selection(tmp_path, name):
+def test_resume_takes_a_saved_build_context_from_its_lg(tmp_path, name):
     root = tmp_path / "old"
     previous_run(root)
     store = Store(root)
     store._x("UPDATE harnesses SET target=?,status=?", (name, "integrated" if name == "integrate" else "accepted"))
+    data = json.loads(store._rows("SELECT task FROM runs")[0]["task"])
+    data["lgs"] = [{"name": "parser", "entry_functions": ["api::parse", "api::release"], "core_functions": [],
+                    "description": "Caller bytes reach the record decoder.", "related_file_paths": {}}]
+    store._x("UPDATE runs SET task=?", (json.dumps(data),))
     store.close()
-    directory = root / "results/program"
-    directory.mkdir(parents=True)
-    (directory / "analysis.json").write_text(json.dumps({"status": "completed", "analysis": {}}))
-    (directory / "selection.json").write_text(json.dumps({"targets": [{"function": "api::parse", "name": "parser",
-        "entries": ["api::release"], "description": "Caller bytes reach the record decoder."}]}))
     saved = continuation.prepare(root).prebuilt[0]
     assert saved.name == name and saved.entries == ("api::parse", "api::release")
-    assert saved.description == "Caller bytes reach the record decoder."
+    assert saved.description.startswith("Caller bytes reach the record decoder.")
 
 
 def test_resume_restarts_interrupted_integration_from_its_latest_draft(tmp_path):
@@ -215,13 +215,10 @@ def test_resume_restarts_interrupted_integration_from_its_latest_draft(tmp_path)
     draft.parent.mkdir(parents=True)
     payload = {"build_sh": "make", "harness_path": "fuzz/h.c", "harness_code": "void f() {}", "status": "building"}
     draft.write_text(json.dumps(payload))
-    analysis = root / "results/program/analysis.json"
-    analysis.parent.mkdir(parents=True, exist_ok=True)
-    analysis.write_text('{"status":"completed"}')
     task = continuation.prepare(root, budget=3, no_triage=True)
     assert task.parent_run_id == rid and "integrate" in task.stages
     assert task.integrate.initial_build == str(draft)
-    assert task.analysis.initial_analysis == str(analysis)
+    assert [lg["name"] for lg in task.lgs] == ["parser"]
     assert task.source_dir == str(root / "shared/src") and task.prebuilt == []
     assert not task.triage.enabled and task.limits.wall_time_seconds == 180
     assert json.loads(draft.read_text()) == payload
@@ -243,16 +240,13 @@ def test_restart_prefers_the_recipe_actually_used_by_the_repaired_harness(tmp_pa
     previous_run(root)
     session = root / "shared/sessions/harness-repair"
     (session / "out").mkdir(parents=True)
-    (session / "ctx.json").write_text(json.dumps({"build_sh": "old recipe", "harness_path": "fuzz/h.c",
-                                                "entry_function": "old_entry"}))
+    (session / "ctx.json").write_text(json.dumps({"build_sh": "old recipe", "harness_path": "fuzz/h.c"}))
     saved = session / "out/harness.json"
     saved.write_text(json.dumps({"build_sh": "fixed recipe", "overlay": "fuzz/h.c",
-                                 "code": "void repaired(void) {}", "binary": "fuzz",
-                                 "entry_function": "public_parse"}))
+                                 "code": "void repaired(void) {}", "binary": "fuzz"}))
     task = continuation.prepare(root, restart=True)
     assert task.integrate.initial_build == str(saved)
     assert read_initial_build(saved)["build_sh"] == "fixed recipe"
-    assert read_initial_build(saved)["entry_function"] == "public_parse"
 
 
 def test_restart_recovers_a_later_harness_repair_from_its_original_context(tmp_path):
@@ -391,9 +385,10 @@ def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
 def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):
     root = tmp_path / "old"
     parent = previous_run(root)
-    analysis = root / "results/program/analysis.json"
-    analysis.parent.mkdir(parents=True)
-    analysis.write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
+    lgs = root / "results/threat_model/lgs.json"
+    lgs.parent.mkdir(parents=True)
+    lgs.write_text(json.dumps({"source": "lg_discovery", "lgs": [{"name": "parser", "lg": "parser"},
+                                                                 {"name": "other", "lg": "other"}]}))
     (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
     old = Store(root)
     identifiers = {}
@@ -421,7 +416,9 @@ def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path
     assert {row["parent_vh_id"] for row in saved["hypotheses"]} == {
         identifier for status, identifier in identifiers.items() if status not in ("poc_generated", "rejected")}
     assert all(row["record"]["score"] == 1 for row in saved["hypotheses"])
-    assert json.loads((Path(task.output) / "results/program/analysis.json").read_text())["analysis"]["overview"] == "saved architecture"
+    continued = json.loads((Path(task.output) / "results/threat_model/lgs.json").read_text())
+    assert continued["source"] == "continued" and continued["parent_run_id"] == parent
+    assert [lg["lg"] for lg in continued["lgs"]] == ["parser"]
     fresh.close()
     old = Store(root)
     assert old.get_vh(identifiers["pending_poc"])["status"] == "pending_poc"
@@ -442,20 +439,17 @@ def test_continuation_rejects_replaced_parent_database(tmp_path):
     fresh.close()
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_continued_entry_selection_contains_only_current_groups(tmp_path, legacy):
+def test_continued_lgs_contain_only_current_groups(tmp_path):
     root = tmp_path / "old"
     parent = previous_run(root)
     store = Store(root)
     store.set_harness("parser", "accepted", binary="fuzz", entries=["api::parse(int)"])
     store.close()
-    directory = root / "results/program"
+    directory = root / "results/threat_model"
     directory.mkdir(parents=True)
-    candidates = [{"function": "api::parse", "name": "parser", "description": "Decode records"},
-                  {"function": "api::write", "name": "writer"}]
-    (directory / "analysis.json").write_text(json.dumps({"analysis": {"candidates": candidates}}))
-    if not legacy:
-        (directory / "selection.json").write_text(json.dumps({"source": "ranked_analysis", "targets": candidates}))
+    lgs = [{"name": "record parsing", "lg": "parser", "entry_functions": ["api::parse"]},
+           {"name": "record writing", "lg": "writer", "entry_functions": ["api::write"]}]
+    (directory / "lgs.json").write_text(json.dumps({"source": "lg_discovery", "method": "lg_discovery", "lgs": lgs}))
     (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
     task = continuation.prepare(root, targets=["parser"], output=str(tmp_path / "new"))
     fresh = Store(Path(task.output))
@@ -464,9 +458,9 @@ def test_continued_entry_selection_contains_only_current_groups(tmp_path, legacy
     metadata.parent.mkdir(parents=True, exist_ok=True)
     metadata.write_text(json.dumps({"source_content_sha256": "original"}))
     continuation.import_pending(task, fresh, task.prebuilt)
-    saved = json.loads((Path(task.output) / "results/program/selection.json").read_text())
-    assert saved["source"] == "continued_targets" and saved["parent_run_id"] == parent
-    assert saved["logic_groups"] == ["parser"] and saved["targets"] == candidates[:1]
+    saved = json.loads((Path(task.output) / "results/threat_model/lgs.json").read_text())
+    assert saved["source"] == "continued" and saved["parent_run_id"] == parent
+    assert saved["lgs"] == lgs[:1]
     fresh.close()
 
 
@@ -488,8 +482,8 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     old.close()
     (root / "results").mkdir(exist_ok=True)
     (root / "results/source.json").write_text(json.dumps({"source_content_sha256": "original"}))
-    (root / "results/program").mkdir()
-    (root / "results/program/analysis.json").write_text(json.dumps({"analysis": {"overview": "saved architecture"}}))
+    (root / "results/threat_model").mkdir()
+    (root / "results/threat_model/lgs.json").write_text(json.dumps({"lgs": [{"name": "parser", "lg": "parser"}]}))
     task = continuation.prepare(root, output=str(tmp_path / "new"))
     if changed in ("runtime", "recorded_runtime", "recorded_change"):
         from fbv3.fuzz.runtime_identity import record
@@ -523,7 +517,7 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
     assert saved["completed_functions"] == ({"parser": ["decode@formats/text.c", "parsed"]}
                                            if changed in ("", "recorded_runtime") else {})
     assert saved["source_unchanged"] == (changed not in ("source", "unknown_source"))
-    assert (Path(task.output) / "results/program/analysis.json").exists() == saved["source_unchanged"]
+    assert (Path(task.output) / "results/threat_model/lgs.json").exists() == saved["source_unchanged"]
     fresh.close()
 
 

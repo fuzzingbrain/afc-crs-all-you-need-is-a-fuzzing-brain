@@ -97,12 +97,12 @@ def test_summary_identifies_the_recorded_runtime_after_an_upgrade(tmp_path):
 def test_archived_summary_uses_windows_host_paths_inside_the_toolbox(monkeypatch):
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\researcher\FBv3")
     summary = {"run_dir": "/workspace/reports/scan.tar.gz", "archive_path": "/workspace/reports/scan.tar.gz",
-        "program_analysis": {"status": "completed"}, "triage": {"findings": [{"id": "f"}]}}
+        "threat_model": {"status": "completed", "lgs": []}, "triage": {"findings": [{"id": "f"}]}}
     value = terminal_summary.data(summary)
     archive = r"C:\Users\researcher\FBv3\reports\scan.tar.gz"
     assert value["run_dir"] == archive
     assert value["findings"][0]["report"] == archive + "!/results/findings/f/report.md"
-    assert value["program"]["report"] == archive + "!/results/program/program.md"
+    assert value["threat_model"]["file"] == archive + "!/results/threat_model/lgs.json"
 
 
 def test_known_upstream_issue_is_a_submission_hold_not_a_pending_new_report(tmp_path):
@@ -142,31 +142,25 @@ def test_resolved_duplicate_does_not_appear_to_need_confirmation(tmp_path):
     assert "Pending:" in terminal_summary.render(summary)
 
 
-def test_entry_point_table_shows_selection_and_copyable_architecture_path(tmp_path):
-    function = "pugi::xml_node::append_buffer"
-    summary = {"run_dir": str(tmp_path), "language": "c++", "program_analysis": {
-        "status": "completed", "analysis": {"candidates": [
-            {"function": function, "rank": 1, "selection_reason": "Exercises state across successive appends."},
-            {"function": "pugi::xml_document::save", "rank": 2}]},
-        "selection": {"targets": [{"function": function}]}}}
+def test_lg_table_shows_each_lg_and_the_copyable_lgs_path(tmp_path):
+    summary = {"run_dir": str(tmp_path), "language": "c++", "threat_model": {
+        "status": "completed", "source": "lg_discovery", "lgs": [
+            {"name": "XML buffer appending", "entry_functions": ["pugi::xml_node::append_buffer"]},
+            {"name": "document saving", "entry_functions": ["pugi::xml_document::save"]}]}}
     data = terminal_summary.data(summary)
-    assert [entry["selected"] for entry in data["program"]["entries"]] == [True, False]
+    assert [lg["name"] for lg in data["threat_model"]["lgs"]] == ["XML buffer appending", "document saving"]
     output = terminal_summary.render(summary, width=60)
-    assert "ENTRY POINTS" in output and "Selected: " + function in output
-    assert "Exercises state across successive appends." in output
-    assert str(tmp_path / "results/program/program.md") in output
+    assert "ENTRIES WORTH EXPLORING" in output and "chosen by lg_discovery" in output
+    assert "XML buffer appending" in output
+    assert str(tmp_path / "results/threat_model/lgs.json") in output
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
 
 
-def test_explicit_entry_outside_the_model_ranking_remains_visible():
-    summary = {"program_analysis": {"status": "completed", "analysis": {
-        "candidates": [{"function": "recommended", "rank": 1}]}, "selection": {
-        "source": "user_requested", "targets": [{"function": "chosen", "description": "User's target"}]}}}
-    entries = terminal_summary.data(summary)["program"]["entries"]
-    assert entries[-1] == {"function": "chosen", "rank": None, "selected": True, "reason": "User's target"}
+def test_written_lgs_are_labelled_as_written():
+    summary = {"threat_model": {"status": "completed", "source": "lgs",
+                                "lgs": [{"name": "chosen", "entry_functions": ["chosen"]}]}}
     output = terminal_summary.render(summary, width=60)
-    assert "Selected: chosen" in output and "User's target" in output
-    assert "| -    | chosen" in output
+    assert "written in the task" in output and "chosen" in output
 
 
 def test_hunt_table_distinguishes_coverage_corpus_and_reused_analysis():

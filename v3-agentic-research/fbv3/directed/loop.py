@@ -182,8 +182,6 @@ class DirectedRun:
         self.src_dir, self.llvm_dir = src_dir, llvm_dir
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, src_dir)
-        from fbv3.program_analysis import context
-        self.policy_context += context(Path(store.run_dir))
         source = _json(Path(store.run_dir) / "results/source.json")
         identity = {key: source[key] for key, pattern in (
             ("source_commit", r"(?:[0-9a-f]{40}|[0-9a-f]{64})"), ("source_content_sha256", r"[0-9a-f]{64}"))

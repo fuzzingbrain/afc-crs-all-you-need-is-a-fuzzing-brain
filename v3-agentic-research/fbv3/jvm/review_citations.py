@@ -8,7 +8,7 @@ from pathlib import Path
 from fbv3.jvm.launch import sources
 from fbv3.jvm.seeding import _read
 from fbv3.jvm.source_encoding import harness as harness_encoding, source as source_encoding
-from fbv3.program_analysis import _citation
+from fbv3.citations import source_citation
 
 
 def retain_property_api(build: Path, recipe: dict, implementation: str) -> None:
@@ -55,10 +55,10 @@ def checked(source: Path, project: str, recipe: dict, harness: Path, citations: 
     for value in citations:
         if value.startswith("/ws/harness/" + API_DIR + "/PropertyChecks.java:"):
             path, _ = property_api_source(recipe, harness, runtime_files)
-            citation = _citation(path.parent, value.rsplit("/", 1)[1], encoding="utf-8")[0]
+            citation = source_citation(path.parent, value.rsplit("/", 1)[1], encoding="utf-8")[0]
             normalized.append("/ws/harness/" + API_DIR + "/" + citation)
         elif value.startswith("/ws/harness/"):
-            citation = _citation(harness, value.removeprefix("/ws/harness/"),
+            citation = source_citation(harness, value.removeprefix("/ws/harness/"),
                                  encoding=harness_encoding(recipe))[0]
             name = citation.rsplit(":", 1)[0]
             code = sources(recipe).get(name)
@@ -67,7 +67,7 @@ def checked(source: Path, project: str, recipe: dict, harness: Path, citations: 
             normalized.append("/ws/harness/" + citation)
         else:
             name = value.removeprefix("/src/").removeprefix(project + "/")
-            citation = _citation(source, name, encoding=source_encoding(recipe))[0]
+            citation = source_citation(source, name, encoding=source_encoding(recipe))[0]
             normalized.append(project + "/" + citation)
             upstream += 1
     if not upstream:

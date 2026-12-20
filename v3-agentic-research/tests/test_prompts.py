@@ -54,8 +54,9 @@ def test_an_unknown_role_is_an_error():
 
 
 def test_harness_stage_prompts_build():
-    system, task = prompts.discoverer(project="zlib", max_targets=2)
-    assert "submit_targets" in system and "zlib" in task
+    system, task = prompts.lg_discoverer(project="zlib", language="c", fuzzers=["fuzz/zlib_fuzzer.c"],
+                                         known=[], number=1, wanted=2)
+    assert "submit_lg" in system and "zlib" in task and "fuzz/zlib_fuzzer.c" in task
     system, task = prompts.researcher(project="zlib", function="compress2", description="d",
                                       entries=("compress",))
     assert "submit_report" in system and "compress" in task
@@ -119,8 +120,7 @@ def test_the_harness_roles_are_told_the_same():
                       prompts.reviewer(project="p", function="f", description="d", overlay="/src/x.c",
                                        binary="b", code="c", notes="n", findings="[]", gate="g",
                                        round_no=1),
-                      prompts.researcher(project="p", function="f", description="d"),
-                      prompts.discoverer(project="p", max_targets=2)):
+                      prompts.researcher(project="p", function="f", description="d")):
         assert "Submit a first answer" in system
 
 

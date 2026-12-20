@@ -94,7 +94,7 @@ def submission(tmp_path, *, binary="mylib_fuzzer", build_sh=GOOD_SH, ok=True, wr
 def make(tmp_path, monkeypatch, *, functions=3, cov_ok=True, **cfg):
     task = Task.from_dict({"name": "t", "project": "mylib", "stages": ["integrate", "directed"],
                            "source_dir": str(tmp_path / "src"),
-                           "targets": [{"function": "mylib_parse"}], "integrate": cfg})
+                           "lgs": [{"entry_functions": ["mylib_parse"]}], "integrate": cfg})
     (tmp_path / "src").mkdir(exist_ok=True)
     store = Store(tmp_path / "run")
     store.start_run("t", {})
@@ -183,9 +183,9 @@ def test_an_instrumented_build_passes_and_carries_both_builds(tmp_path, monkeypa
     assert store.harnesses()[0]["status"] == "integrated"
 
 
-def test_analysis_selected_entry_is_replayed_with_smoke_inputs(tmp_path, monkeypatch):
+def test_the_lg_entry_is_replayed_with_smoke_inputs(tmp_path, monkeypatch):
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, max_rounds=2)
-    stage.task.stages = ("analysis", "integrate", "directed")
+    stage.task.stages = ("threat_model_discovery", "integrate", "directed")
     monkeypatch.setattr(ws, "to_host", lambda path: ws.path(path.removeprefix("/ws/")), raising=False)
     pool.files["integrator"] = submission(tmp_path)
     probes = []
@@ -224,7 +224,7 @@ def test_saved_build_draft_is_recompiled_and_reaudited(tmp_path, monkeypatch):
                                  "ok": True, "build_dir": "/old/build"}))
     stage, pool, _, ws, built = make(tmp_path, monkeypatch, initial_build=str(draft))
     pool.files["integrator"] = submission(tmp_path)
-    assert stage.run().status == "integrated"
+    assert stage.run(Target("mylib_parse")).status == "integrated"
     prompt = pool.prompts[0][2]
     assert "Saved integration draft" in prompt and "not an approval" in prompt
     assert "/old/build" not in prompt
@@ -304,13 +304,6 @@ def test_network_may_be_allowed_explicitly(tmp_path, monkeypatch):
     assert "may use the network" in pool.prompts[0][1]
 
 
-def test_the_stage_runs_without_a_named_target(tmp_path, monkeypatch):
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, functions=4)
-    pool.files["integrator"] = submission(tmp_path)
-    assert stage.run(None).status == "integrated"
-    assert "No entry point was named" in pool.prompts[0][2]
-
-
 # -- the builder's own refusals ------------------------------------------------------------------
 
 
@@ -365,7 +358,7 @@ def test_generated_harness_paths_are_shell_quoted(tmp_path, monkeypatch):
 def test_a_plain_tree_needs_no_project_image(tmp_path, stages, ok):
     from fbv3.config import ConfigError
 
-    data = {"name": "t", "project": "p", "stages": stages, "targets": [{"function": "f"}]}
+    data = {"name": "t", "project": "p", "stages": stages, "lgs": [{"entry_functions": ["f"]}]}
     if ok:
         data["source_dir"] = str(tmp_path)
         assert Task.from_dict(data).builder_image == ""
@@ -391,6 +384,7 @@ def test_an_integrated_run_takes_its_llvm_tools_from_the_toolchain_image(tmp_pat
     from fbv3 import run as runmod
 
     task = Task.from_dict({"name": "t", "project": "p", "stages": ["integrate", "directed"],
+                           "lgs": [{"entry_functions": ["parse"]}],
                            "source_dir": str(tmp_path), "output": str(tmp_path / "run")})
     asked = []
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
@@ -414,6 +408,7 @@ def test_exploration_gets_the_network_the_build_gets(tmp_path, monkeypatch, allo
     from fbv3 import run as runmod
 
     task = Task.from_dict({"name": "t", "project": "p", "stages": ["integrate", "directed"],
+                           "lgs": [{"entry_functions": ["parse"]}],
                            "source_dir": str(tmp_path), "output": str(tmp_path / "run"),
                            "integrate": {"allow_network": allow}})
     started = {}

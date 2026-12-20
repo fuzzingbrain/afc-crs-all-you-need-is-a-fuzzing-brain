@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, fault_format, input_coverage, read_input, recipe_sources, save, unclassified_exception
 from fbv3.jvm.probe import execute, publish_input, response as probe_response
-from fbv3.program_analysis import _citation
+from fbv3.citations import source_citation
 from fbv3.sandbox.workspace import container_to_host
 from fbv3.tools.container.mutator_runner import validate_code
 
@@ -559,7 +559,7 @@ class Ledger:
 
 def location(ctx, value):
     from fbv3.jvm.source_encoding import source as encoding
-    cited = _citation(Path(ctx["ws_root"]) / "src", value, encoding=encoding(ctx["jvm"].get("recipe", {})))[0]
+    cited = source_citation(Path(ctx["ws_root"]) / "src", value, encoding=encoding(ctx["jvm"].get("recipe", {})))[0]
     file, line = cited.rsplit(":", 1)
     prefix = ctx["jvm"]["project"] + "/"
     if not file.startswith(prefix):

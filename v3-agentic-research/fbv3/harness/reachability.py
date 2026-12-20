@@ -13,7 +13,7 @@ def check_entry(rows, function: str, *, error: str = "", harness_files=()) -> di
     if not error and any(_coverage_path(row.file) in ambiguous_files for row in candidates):
         error = "ambiguous harness source path; provide the full source-relative driver path"
     names = {row.name for row in candidates}
-    # Architecture analysis selects a source-level API. A qualified C++ API
+    # An LG names source-level entry functions. A qualified C++ API
     # can have several overloads; executing one proves that API is reached.
     # The directed function index still retains every complete signature.
     family = bool(names) and all(function_source_name(name) == function for name in names)

@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import asdict
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from fbv3 import report
-from fbv3.config import ConfigError, Target, Task
+from fbv3.config import ConfigError, Task
 from fbv3.store import Store
 
 logger = logging.getLogger(__name__)
@@ -49,14 +48,11 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                             "entries": p.entries, "notes": p.description} for p in original.prebuilt}
         metadata.update({h["target"]: h for h in store.harnesses()
                          if h["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated")})
-        selected_targets = [Target(function=item["function"], description=str(item.get("description") or ""),
-            entries=tuple(value for value in item.get("entries") or [] if isinstance(value, str)),
-            name=str(item.get("name") or "")) for item in
-            ((old.get("program_analysis") or {}).get("selection") or {}).get("targets", [])
-            if isinstance(item, dict) and isinstance(item.get("function"), str) and item["function"]]
-        target_context = {target.slug(): target for target in [*original.targets, *selected_targets]}
-        if selected_targets or original.targets:
-            target_context["integrate"] = (selected_targets or original.targets)[0]
+        from fbv3.threat_model_discovery import targets as lg_targets
+        saved_lgs = lg_targets(original)
+        target_context = {target.slug(): target for target in saved_lgs}
+        if saved_lgs:
+            target_context["integrate"] = saved_lgs[0]
         for name, info in metadata.items():
             target = target_context.get(name)
             if target is not None:
@@ -120,15 +116,12 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
             raise ConfigError("write the continuation outside the previous run directory")
         data.update(name=original.name + "-continued", parent_run_id=rows[0]["id"],
                     parent_run_dir="" if restart else str(root), output=str(destination),
-                    stages=["directed"], targets=[], prebuilt=prebuilt, source_dir=str(source),
+                    stages=["directed"], lgs=[], prebuilt=prebuilt, source_dir=str(source),
                     repository_submodules={},
                     builder_image=original.builder_image or original.integrate.base_image)
         if restart:
-            data.update(stages=list(original.stages), targets=[asdict(item) for item in original.targets], prebuilt=[],
+            data.update(stages=list(original.stages), lgs=list(original.lgs), prebuilt=[],
                         builder_image=original.builder_image)
-            prior_analysis = root / "results/program/analysis.json"
-            data.setdefault("analysis", {})["initial_analysis"] = (str(prior_analysis)
-                if prior_analysis.is_file() and not prior_analysis.is_symlink() else "")
             from fbv3.harness.integrate import read_initial_build
             candidates = [p for pattern in ("*/out/build.json", "*/out/harness.json", "*/out/last_build.json", "*/out/build_attempt.json")
                           for p in (root / "shared/sessions").glob(pattern)
@@ -228,13 +221,8 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
                 names = {subject.removeprefix(prefix) for subject in completed if subject and subject.startswith(prefix)}
                 names.update(str(name) for name in ancestors.get(group.name, []))
                 reused[group.name] = sorted(names)
-    # Reuse source-grounded architecture context only for the same saved tree.
     if source_unchanged:
-        for name in ("analysis.json", "inventory.json", "program.md"):
-            path = root / "results/program" / name
-            if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
-                atomic_text(Path(store.run_dir) / "results/program" / name, path.read_text(encoding="utf-8"))
-        _preserve_selection(root, Path(store.run_dir), task, groups)
+        _preserve_lgs(root, Path(store.run_dir), task, groups)
     imported = []
     fields = ("function_name", "function_file", "description", "finder_score", "important_controlflow",
               "sink_code", "sink_line")
@@ -320,44 +308,23 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
     return retained
 
 
-def _preserve_selection(root: Path, destination: Path, task: Task, groups) -> None:
-    """Record only the entry points whose preserved builds are continued."""
+def _preserve_lgs(root: Path, destination: Path, task: Task, groups) -> None:
+    """The continued run's results/threat_model/lgs.json: the saved LGs whose builds are continued."""
     from fbv3.files import atomic_text
-    from fbv3.fuzz.coverage import function_source_name
-
-    def read(name):
-        path = root / "results/program" / name
-        if path.is_symlink() or not path.resolve().is_relative_to(root):
-            return {}
-        try:
-            value = json.loads(path.read_text(encoding="utf-8"))
-            return value if isinstance(value, dict) else {}
-        except (OSError, ValueError):
-            return {}
-
-    original = read("selection.json").get("targets") or []
-    candidates = (read("analysis.json").get("analysis") or {}).get("candidates") or []
-    selected, seen = [], set()
-    for group in groups:
-        entries = tuple(getattr(group, "entries", ()) or ())
-        symbols = {function_source_name(entry) for entry in entries}
-        def matching(items):
-            return [item for item in items if isinstance(item, dict)
-                    and isinstance(item.get("function"), str) and item["function"]
-                    and (function_source_name(item["function"]) in symbols
-                         or Target(function=item["function"], name=str(item.get("name") or "")).slug() == group.name)]
-        matches = matching(original) or matching(candidates)
-        if not matches and entries:
-            matches = [{"function": entries[0], "entries": list(entries[1:]), "name": group.name,
-                        "description": getattr(group, "description", "")}]
-        for item in matches:
-            if item["function"] not in seen:
-                seen.add(item["function"])
-                selected.append(item)
-    decision = {"source": "continued_targets", "parent_run_id": task.parent_run_id,
-                "resource_profile": task.resource_profile, "logic_groups": [group.name for group in groups],
-                "targets": selected}
-    atomic_text(destination / "results/program/selection.json", json.dumps(decision, indent=2, ensure_ascii=False) + "\n")
+    path = root / "results/threat_model/lgs.json"
+    if path.is_symlink() or not path.resolve().is_relative_to(root):
+        return
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    names = {group.name for group in groups}
+    lgs = [lg for lg in (saved.get("lgs") if isinstance(saved, dict) else None) or []
+           if isinstance(lg, dict) and lg.get("lg") in names]
+    atomic_text(destination / "results/threat_model/lgs.json", json.dumps({
+        "project": task.project, "method": saved.get("method", ""), "source": "continued",
+        "parent_run_id": task.parent_run_id, "status": "completed", "end_reason": "", "lgs": lgs,
+    }, indent=2, ensure_ascii=False) + "\n")
 
 
 def command(args) -> int:

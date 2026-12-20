@@ -10,66 +10,52 @@ def chrome(section: str) -> str:
             + escape(section) + '</span><span class="local-badge">LOCAL WORKSPACE</span></div></div>')
 
 
-def entry_plan(result: dict) -> dict:
-    """A bounded view of the saved, source-grounded entry decision."""
-    if not isinstance(result, dict) or not isinstance(result.get("analysis"), dict):
-        return {}
-    analysis = result["analysis"]
-    selection = result.get("selection") if isinstance(result.get("selection"), dict) else {}
-    def items(value):
-        return value if isinstance(value, list) else []
-    selected = [item for item in items(selection.get("targets")) if isinstance(item, dict)]
-    candidates = [item for item in items(analysis.get("candidates")) if isinstance(item, dict)]
-    from fbv3.lg_selection import skip_notes
-    skipped = list(islice(skip_notes(selection), 50))
-    if not candidates and not selected and not skipped:
-        return {}
-    names = {str(item.get("function") or "") for item in selected}
-    def compact(item):
-        contract = item.get("public_contract")
-        contract = contract if isinstance(contract, dict) else {}
-        return {key: str(item.get(key) or "")[:1200]
-                for key in ("function", "input", "call_path", "selection_reason", "description")} | {
-            "citations": [str(value)[:240] for value in items(item.get("citations"))[:8]],
-            "public_contract": str(contract.get("description") or "")[:1200],
-            "api_constraints": [str(value.get("constraint") or "")[:600]
-                                for value in items(item.get("api_constraints"))[:6] if isinstance(value, dict)]}
-    indexed = {str(item.get("function") or ""): item for item in candidates}
-    return {"skipped": skipped, "status": str(result.get("status") or "unknown"),
-            "source": str(selection.get("source") or "ranked_analysis"),
-            "overview": str(analysis.get("overview") or "")[:1600],
-            "ranked_count": len(candidates), "selected_count": len(selected),
-            "selected": [compact(indexed.get(str(item.get("function") or ""), item)) for item in selected[:20]],
-            "remaining": [compact(item) for item in islice((item for item in candidates
-                if str(item.get("function") or "") not in names), 20)]}
+LG_SOURCES = {"lgs": "written in the task", "lg_discovery": "chosen by lg_discovery",
+              "continued": "continued from the previous run"}
 
 
-def entry_selection(plan: dict) -> str:
+def lg_plan(result: dict) -> dict:
+    """A bounded view of the LGs threat_model_discovery settled on (results/threat_model/lgs.json)."""
+    if not isinstance(result, dict) or not isinstance(result.get("lgs"), list):
+        return {}
+    def names(value):
+        return [str(item)[:240] for item in value[:16]] if isinstance(value, list) else []
+    lgs = []
+    for lg in islice((lg for lg in result["lgs"] if isinstance(lg, dict)), 40):
+        files = lg.get("related_file_paths") if isinstance(lg.get("related_file_paths"), dict) else {}
+        lgs.append({"name": str(lg.get("name") or "")[:240], "lg": str(lg.get("lg") or "")[:120],
+                    "entry_functions": names(lg.get("entry_functions")), "core_functions": names(lg.get("core_functions")),
+                    "description": str(lg.get("description") or "")[:1600],
+                    "related_file_paths": {str(path)[:240]: str(role)[:400] for path, role in islice(files.items(), 16)}})
+    return {"status": str(result.get("status") or "unknown"), "source": str(result.get("source") or ""),
+            "end_reason": str(result.get("end_reason") or "")[:600], "count": len(result["lgs"]), "lgs": lgs}
+
+
+def lg_panel(plan: dict) -> str:
     if not plan:
         return ""
     def text(value):
         return escape(str(value if value is not None else ""), quote=True)
+    def code(values):
+        return ', '.join('<code>' + text(value) + '</code>' for value in values)
     cards = []
-    for item in plan.get("selected") or []:
-        constraints = ''.join('<li>' + text(value) + '</li>' for value in item.get("api_constraints") or [])
-        cards.append('<article class="entry-card"><h3><code>' + text(item.get("function")) + '</code></h3>'
-            + '<p><strong>Input</strong> ' + text(item.get("input") or item.get("description")) + '</p>'
-            + ('<p><strong>Why this entry</strong> ' + text(item["selection_reason"]) + '</p>' if item.get("selection_reason") else '')
-            + ('<p><strong>Public API contract</strong> ' + text(item["public_contract"]) + '</p>' if item.get("public_contract") else '')
-            + ('<p><strong>Call path</strong> ' + text(item["call_path"]) + '</p>' if item.get("call_path") else '')
-            + ('<p><strong>API constraints</strong></p><ul>' + constraints + '</ul>' if constraints else '')
-            + '<p class="entry-citations">' + text(', '.join(item.get("citations") or [])) + '</p></article>')
-    remaining = ''.join('<li><code>' + text(item.get("function")) + '</code> — '
-                        + text(item.get("selection_reason") or item.get("description")) + '</li>' for item in plan.get("remaining") or [])
-    names = ', '.join(str(item.get("function") or "") for item in plan.get("selected") or [])
-    source = "Requested by the user" if plan.get("source") == "user_requested" else "Ranked from the source analysis"
-    return ('<details class="entry-plan"><summary><strong>Entry selection</strong><span>'
-            + text(names or "Ranked candidates are available") + '</span></summary><div class="entry-plan-body">'
-            + '<p class="entry-meta">' + text(source) + ' · ' + text(plan.get("selected_count")) + ' selected from '
-            + text(plan.get("ranked_count")) + ' ranked</p><p>' + text(plan.get("overview")) + '</p>'
-            + ''.join('<p>' + text(note) + '</p>' for note in plan.get("skipped", []))
-            + ''.join(cards) + ('<h3>Other ranked entry points</h3><ul class="entry-list">' + remaining + '</ul>' if remaining else '')
-            + '<p><a href="results/program/program.md">Read the complete program analysis</a></p></div></details>')
+    for lg in plan.get("lgs") or []:
+        files = ''.join('<li><code>' + text(path) + '</code> — ' + text(role) + '</li>'
+                        for path, role in (lg.get("related_file_paths") or {}).items())
+        cards.append('<article class="entry-card"><h3>' + text(lg.get("name")) + '</h3>'
+            + '<p><strong>Entry functions</strong> ' + code(lg.get("entry_functions") or []) + '</p>'
+            + ('<p><strong>Core functions</strong> ' + code(lg["core_functions"]) + '</p>' if lg.get("core_functions") else '')
+            + ('<p>' + text(lg["description"]) + '</p>' if lg.get("description") else '')
+            + ('<p><strong>Related files</strong></p><ul>' + files + '</ul>' if files else '') + '</article>')
+    names = ', '.join(str(lg.get("name") or "") for lg in plan.get("lgs") or [])
+    source = LG_SOURCES.get(plan.get("source"), str(plan.get("source") or "")).capitalize()
+    return ('<details class="entry-plan"><summary><strong>Entries worth exploring</strong><span>'
+            + text(names or "No LG") + '</span></summary><div class="entry-plan-body">'
+            + '<p class="entry-meta">' + text(source) + ' · ' + text(plan.get("count")) + ' LG(s) · '
+            + text(plan.get("status")) + '</p>'
+            + ('<p>' + text(plan["end_reason"]) + '</p>' if plan.get("end_reason") else '')
+            + ''.join(cards)
+            + '<p><a href="results/threat_model/lgs.json">All LGs as JSON</a></p></div></details>')
 
 
 def run_overview(summary: dict) -> str:
@@ -100,7 +86,7 @@ def run_overview(summary: dict) -> str:
                  '<h2>This scan did not finish</h2><p>' + escape(str(reason or status))
                  + '</p><p class="notice-foot">Review the completed stages and saved evidence below.</p></div></section>')
     stages = summary.get("stages") or []
-    order = [stage for stage in ("policy", "analysis", "integrate", "discovery", "harness", "directed", "triage")
+    order = [stage for stage in ("policy", "threat_model_discovery", "integrate", "harness", "directed", "triage")
              if stage in stages or stage in ("integrate", "harness", "directed", "triage")]
     order.append("report")
     last = stages[-1] if stages else ""

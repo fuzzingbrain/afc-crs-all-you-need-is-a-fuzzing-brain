@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3 import lg_discovery
+from fbv3 import lg_discovery, threat_model_discovery
 from fbv3.config import Task
 from fbv3.sandbox.workspace import Workspace
 from fbv3.store import Store
@@ -107,17 +107,17 @@ def test_the_cache_and_known_lgs_override(tmp_path, cache):
     assert [(r["name"], r["origin"]) for r in rows] == [("byte buffer parsing", "cache")]
     other = tmp_path / "other.jsonl"
     other.write_text(json.dumps(lg(name="frame decoding", entries=("decode_frame",))) + "\n")
-    task.discovery.known_lgs = str(other)
+    task.lg_discovery.known_lgs = str(other)
     assert [(r["name"], r["origin"]) for r in lg_discovery.known(task)] == [("frame decoding", "known_lgs")]
 
 
-def _discover(tmp_path, monkeypatch, max_targets, script, **task_fields):
+def _discover(tmp_path, monkeypatch, max_lgs, script, **task_fields):
     root = tmp_path / "run"
     ws = Workspace(root / "shared", run_id="run").layout()
     source(ws.path("src"))
     ws.container = "test"
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")), "stages": ["analysis"],
-                           "discovery": {"max_targets": max_targets}, **task_fields})
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")),
+                           "stages": ["threat_model_discovery"], "lg_discovery": {"max_lgs": max_lgs}, **task_fields})
     store = Store(root)
     store.start_run("p", task.to_dict())
 
@@ -138,7 +138,7 @@ def _discover(tmp_path, monkeypatch, max_targets, script, **task_fields):
             return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status="completed")
 
     pool = Pool()
-    result = lg_discovery.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
+    result = threat_model_discovery.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
     store.close()
     return result, pool, root
 
@@ -153,13 +153,14 @@ def test_each_lg_is_chosen_in_its_own_session_and_cached_at_once(tmp_path, monke
     assert [item["name"] for item in result["lgs"]] == ["byte buffer parsing", "frame decoding"]
     assert [t.name for t in result["targets"]] == ["byte_buffer_parsing", "frame_decoding"]
     assert result["targets"][0].function == "parse_bytes" and "scan_table" in result["targets"][0].description
-    assert pool.calls[0]["role"] == "program_analyst" and pool.calls[0]["tools"] == ("exec", "submit_lg")
+    assert pool.calls[0]["role"] == "lg_discoverer" and pool.calls[0]["tools"] == ("exec", "submit_lg")
     assert "fuzz/parse_fuzzer.c" in pool.calls[0]["task"] and "byte buffer parsing" in pool.calls[1]["task"]
     cached = [json.loads(line) for line in (cache / "p/lgs.jsonl").read_text().splitlines()]
     assert [row["name"] for row in cached] == ["byte buffer parsing", "frame decoding"]
     assert json.loads((cache / "p/fuzzers.json").read_text()) == ["fuzz/parse_fuzzer.c"]
-    selection = json.loads((root / "results/program/selection.json").read_text())
-    assert selection["source"] == "lg_discovery" and len(selection["lgs"]) == 2 and len(selection["targets"]) == 2
+    saved = json.loads((root / "results/threat_model/lgs.json").read_text())
+    assert saved["source"] == "lg_discovery" and saved["method"] == "lg_discovery"
+    assert [lg["lg"] for lg in saved["lgs"]] == ["byte_buffer_parsing", "frame_decoding"]
     # The next run sees the cache and is told what is already covered.
     result, pool, _ = _discover(tmp_path / "again", monkeypatch, 1,
                                 [lambda srv: srv.submit_lg(None, "x" * 50)])
@@ -192,4 +193,14 @@ def test_names_that_turn_into_the_same_directory_get_a_suffix(tmp_path, monkeypa
     result, _, _ = _discover(tmp_path, monkeypatch, 2, [submit(lg(name="byte buffer parsing")), submit(second)])
     assert [t.name for t in result["targets"]] == ["byte_buffer_parsing", "byte-buffer_parsing"]
     taken = set()
-    assert [lg_discovery._slug(n, taken) for n in ("a b", "a b", "a  b")] == ["a_b", "a_b_2", "a_b_3"]
+    assert [threat_model_discovery._directory(n, taken) for n in ("a b", "a b", "a  b")] == ["a_b", "a_b_2", "a_b_3"]
+
+
+def test_written_lgs_are_kept_as_given_without_a_session(tmp_path, monkeypatch):
+    lgs = [{"entry_functions": ["parse_bytes"]}, {"name": "parse_bytes", "entry_functions": ["parse_bytes", "decode_frame"]}]
+    result, pool, root = _discover(tmp_path, monkeypatch, 2, [], lgs=lgs)
+    assert not pool.calls and result["source"] == "lgs"
+    assert [t.name for t in result["targets"]] == ["parse_bytes", "parse_bytes_2"]
+    assert result["targets"][1].function == "parse_bytes" and result["targets"][1].entries == ("decode_frame",)
+    saved = json.loads((root / "results/threat_model/lgs.json").read_text())
+    assert saved["source"] == "lgs" and [lg["lg"] for lg in saved["lgs"]] == ["parse_bytes", "parse_bytes_2"]

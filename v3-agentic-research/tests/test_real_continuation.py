@@ -61,7 +61,7 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
 
     process = invoke("resume", parent, "--budget", "20", "--duration", str(duration), "--mode", "directed",
         "--profile", "small", "--backend", backend, "--set", "agents.fallback=false",
-        "--set", "agents.max_sessions=1", "--set", "directed.planning_mode=auto",
+        "--set", "directed.planning_mode=auto",
         "--set", "directed.reuse_completed_analysis=true",
         *(["--local-url", case["local_url"]] if case.get("local_url") else []),
         *(["--local-model", case["local_model"]] if case.get("local_model") else []),

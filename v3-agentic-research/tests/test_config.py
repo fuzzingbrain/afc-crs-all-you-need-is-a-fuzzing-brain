@@ -7,14 +7,14 @@ from fbv3.config import ConfigError, ROLES, Task
 
 def base(**kw) -> dict:
     data = {"name": "t", "project": "zlib", "builder_image": "img", "stages": ["harness", "directed"],
-            "targets": [{"function": "compress2"}]}
+            "lgs": [{"entry_functions": ["compress2"]}]}
     data.update(kw)
     return data
 
 
 def test_minimal_task_loads():
     task = Task.from_dict(base())
-    assert task.targets[0].function == "compress2"
+    assert task.lgs[0]["entry_functions"] == ["compress2"] and task.lgs[0]["name"] == "compress2"
     assert task.directed.finder_slots == 1
     assert task.harness.sanitizers == ("address",)
 
@@ -48,7 +48,10 @@ def test_unknown_keys_are_errors_at_every_level():
     ({"jvm": {"review_history_limit": True}}, "review_history_limit"),
     ({"agents": {"roles": []}}, "roles"),
     ({"stages": "directed"}, "stages"),
-    ({"targets": {}}, "targets"),
+    ({"lgs": {}}, "lgs"),
+    ({"lgs": [{"entry_functions": []}]}, "entry_functions"),
+    ({"lgs": [{"entry_functions": ["f"], "overlay": "x"}]}, "unknown key"),
+    ({"threat_model_discovery": {"method": "manual"}}, "method"),
     ({"name": "../other"}, "name"),
     ({"project": ".."}, "project"),
     ({"prebuilt": [{"name": "../outside", "binary": "f", "asan_out": "/tmp"}]}, "prebuilt"),
@@ -64,12 +67,13 @@ def test_missing_required_task_fields_give_a_configuration_error():
 
 
 def test_stage_requirements():
-    with pytest.raises(ConfigError, match="need builder_image"):
+    with pytest.raises(ConfigError, match="needs builder_image"):
         Task.from_dict(base(builder_image=""))
-    with pytest.raises(ConfigError, match="needs targets"):
-        Task.from_dict(base(targets=[]))
+    with pytest.raises(ConfigError, match="need lgs, or the threat_model_discovery stage"):
+        Task.from_dict(base(lgs=[]))
+    assert Task.from_dict(base(lgs=[], stages=["threat_model_discovery", "harness", "directed"])).lgs == []
     with pytest.raises(ConfigError, match="needs a fuzz target"):
-        Task.from_dict(base(stages=["directed"], targets=[]))
+        Task.from_dict(base(stages=["directed"], lgs=[]))
     task = Task.from_dict({"name": "t", "project": "p", "stages": ["directed"],
                            "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/tmp/out"}]})
     assert task.prebuilt[0].binary == "f"
@@ -87,7 +91,7 @@ def test_validation_rejects_bad_values():
     with pytest.raises(ConfigError, match="backend"):
         Task.from_dict(base(agents={"roles": {"poc": {"backend": "gemini"}}}))
     with pytest.raises(ConfigError, match="unique"):
-        Task.from_dict(base(targets=[{"function": "f"}, {"function": "f"}]))
+        Task.from_dict(base(stages=["directed"], lgs=[], prebuilt=[{"name": "f", "binary": "f", "asan_out": "/tmp"}] * 2))
 
 
 def test_role_defaults_keep_the_refusing_roles_on_claude():
@@ -102,7 +106,7 @@ def test_role_defaults_keep_the_refusing_roles_on_claude():
     assert roles["seed"].backend == "claude"
     assert roles["finder"].backend == "codex"
     assert roles["mapper"].backend == "codex"
-    assert roles["discoverer"].backend == "codex"
+    assert roles["lg_discoverer"].backend == "codex"
     assert roles["researcher"].backend == "codex"
 
 
@@ -174,6 +178,9 @@ def test_native_coverage_control_does_not_silently_run_on_jvm(language):
         Task.from_dict(base(language=language, directed={"compare_baseline": True}))
 
 
-def test_a_saved_task_with_the_removed_session_limit_still_loads():
-    task = Task.from_dict(base(agents={"max_sessions": 4}))
-    assert "max_sessions" not in task.to_dict()["agents"]
+def test_removed_settings_are_unknown_keys():
+    for settings, match in (({"agents": {"max_sessions": 4}}, "max_sessions"), ({"targets": []}, "targets"),
+                            ({"analysis": {}}, "analysis"), ({"discovery": {}}, "discovery"),
+                            ({"directed": {"poc_fork": 7}}, "poc_fork")):
+        with pytest.raises(ConfigError, match=match):
+            Task.from_dict(base(**settings))

@@ -47,7 +47,7 @@ def _previous(root, parent_id, source_sha256, workspace, seen, history_limit):
         from fbv3.jvm.recovery import accepted_campaign
         from fbv3.jvm.replay import complete, records
         from fbv3.jvm.source_encoding import source as source_encoding, harness as harness_encoding
-        from fbv3.program_analysis import _citation
+        from fbv3.citations import source_citation
         with sqlite3.connect(_inside(root, root / "fbv3.sqlite").as_uri() + "?mode=ro", uri=True) as db:
             parent = db.execute("SELECT id,status,task FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
             if not parent or parent[0] != parent_id or parent[1] == "running":
@@ -94,10 +94,10 @@ def _previous(root, parent_id, source_sha256, workspace, seen, history_limit):
                         try:
                             if citation.startswith("/src/"):
                                 relative = citation.removeprefix("/src/").removeprefix(task["project"] + "/")
-                                checked = _citation(root / "source", relative, encoding=source_encoding(runtime["recipe"]))[0]
+                                checked = source_citation(root / "source", relative, encoding=source_encoding(runtime["recipe"]))[0]
                                 citations.append("/src/" + task["project"] + "/" + checked)
                             elif citation.startswith("/ws/harness/"):
-                                checked = _citation(root / "lg/jvm/harness", citation.removeprefix("/ws/harness/"),
+                                checked = source_citation(root / "lg/jvm/harness", citation.removeprefix("/ws/harness/"),
                                                     encoding=harness_encoding(runtime["recipe"]))[0]
                                 source_file = checked.rsplit(":", 1)[0]
                                 retained = workspace / "state/prior-harnesses" / identity / source_file

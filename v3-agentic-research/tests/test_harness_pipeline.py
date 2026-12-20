@@ -85,10 +85,14 @@ def build_result(tmp_path, ok=True, binary="fuzz", **kw):
     return BuildResult(ok, "address", str(out), binary=binary if ok else "", **kw)
 
 
+def compress2():
+    return Target("compress2", description="compress", overlay="/src/x.c")
+
+
 def make(tmp_path, monkeypatch, **harness_cfg):
     task = Task.from_dict({
         "name": "t", "project": "zlib", "builder_image": "img", "stages": ["harness"],
-        "targets": [{"function": "compress2", "description": "compress", "overlay": "/src/x.c"}],
+        "lgs": [{"entry_functions": ["compress2"], "description": "compress"}],
         "harness": harness_cfg,
     })
     store = Store(tmp_path / "run")
@@ -152,7 +156,7 @@ def test_harness_smoke_and_agent_tools_share_the_task_memory_limits(tmp_path, mo
 def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
     from fbv3.fuzz import coverage
     stage, pool, store, ws, built = make(tmp_path, monkeypatch, research=False, max_rounds=2)
-    stage.task.stages = ("analysis", "harness")
+    stage.task.stages = ("threat_model_discovery", "harness")
     pool.files["harness"] = submission(tmp_path)
     pool.files["reviewer"] = {"review.json": {"verdict": "accept"}}
     counts = iter([0, 12])
@@ -160,7 +164,7 @@ def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
         assert kwargs["corpus_dir"].startswith("/ws/logs/smoke-")
         return [coverage.FunctionRow("compress2", "/src/compress.c", 1, 10, next(counts))], ""
     monkeypatch.setattr(coverage, "collect_functions", replay)
-    outcome = stage.run_target(stage.task.targets[0])
+    outcome = stage.run_target(compress2())
     assert outcome.status == "accepted" and outcome.rounds == 2
     assert pool.calls == ["harness", "harness", "reviewer"]
     assert "never executed" in pool.prompts[1][1]
@@ -173,10 +177,10 @@ def test_selected_entry_must_execute_before_review(tmp_path, monkeypatch):
 def test_entry_coverage_infrastructure_failure_is_not_accepted(tmp_path, monkeypatch):
     from fbv3.fuzz import coverage
     stage, pool, _, _, _ = make(tmp_path, monkeypatch, research=False, max_rounds=1)
-    stage.task.stages = ("analysis", "harness")
+    stage.task.stages = ("threat_model_discovery", "harness")
     pool.files["harness"] = submission(tmp_path)
     monkeypatch.setattr(coverage, "collect_functions", lambda *a, **k: ([], "workspace vanished"))
-    assert not stage.run_target(stage.task.targets[0]).usable
+    assert not stage.run_target(compress2()).usable
     assert pool.calls == ["harness"]
 
 
@@ -261,7 +265,7 @@ def test_required_compiler_failure_returns_to_the_agent(tmp_path, monkeypatch, f
                                log_excerpt="clang: required runtime symbol is missing")
         return original(**kw)
     monkeypatch.setattr(pipeline, "build_harness", compiler)
-    outcome = stage.run_target(stage.task.targets[0])
+    outcome = stage.run_target(compress2())
     assert outcome.status == "accepted" and outcome.rounds == 2
     assert set(outcome.builds) == {"address", "coverage", "undefined"}
     assert "required runtime symbol is missing" in [text for role, text in pool.prompts if role == "harness"][1]
@@ -276,7 +280,7 @@ def test_exhausted_required_build_repairs_never_publish_an_accepted_target(tmp_p
     pool.files["reviewer"] = {"review.json": {"verdict": "accept"}}
     monkeypatch.setattr(pipeline, "build_harness", lambda **kw:
         BuildResult(False, kw["sanitizer"], "", error="missing coverage runtime"))
-    outcome = stage.run_target(stage.task.targets[0])
+    outcome = stage.run_target(compress2())
     assert not outcome.usable and outcome.status == "failed" and not outcome.builds
     assert store.harnesses()[0]["status"] == "failed"
     assert pool.calls.count("harness") == 2
@@ -297,7 +301,7 @@ def integrated_candidate(stage, ws, tmp_path):
     stage.integration = Integration("integrate", "integrated", binary="fuzz", source_path=str(source),
         harness_path=item["overlay"], source_dir=str(ws.path("src")), build_sh="build original source",
         builds={"address": str(Path(item["build_dir"]) / "out"), "coverage": str(coverage)},
-        entry_function="compress2", gate_result=evidence)
+        gate_result=evidence)
 
 
 def test_integrated_entry_goes_directly_to_independent_review(tmp_path, monkeypatch):
@@ -368,14 +372,10 @@ def test_rejected_fallback_releases_reserve_until_a_repair_is_usable(tmp_path, m
     assert not pool.stopped.is_set()
 
 
-@pytest.mark.parametrize("reuse", [True, False])
-def test_integrated_harness_repair_reuses_cited_research_when_enabled(tmp_path, monkeypatch, reuse):
-    from fbv3 import program_analysis
+def test_integrated_harness_repair_researches_the_api(tmp_path, monkeypatch):
     from fbv3.build import workspace_build
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=True, max_rounds=2,
-                                    reuse_program_analysis=reuse)
+    stage, pool, store, ws, _ = make(tmp_path, monkeypatch, research=True, max_rounds=2)
     integrated_candidate(stage, ws, tmp_path)
-    monkeypatch.setattr(program_analysis, "research_for_target", lambda *a, **k: "Cited whole-program API constraints")
     monkeypatch.setattr(workspace_build, "build_workspace", lambda **kw:
         build_result(tmp_path, out_dir=Path(kw["build_dir"]) / "out"))
     pool.files["researcher"] = {"report.md": "Fresh API research"}
@@ -385,10 +385,8 @@ def test_integrated_harness_repair_reuses_cited_research_when_enabled(tmp_path, 
     pool.files["reviewer"] = lambda _: next(reviews)
     outcome = stage.run_target(Target("compress2", overlay="/src/x.c"))
     assert outcome.status == "accepted"
-    assert pool.calls == (["reviewer", "harness", "reviewer"] if reuse else
-                          ["reviewer", "researcher", "harness", "reviewer"])
-    expected = "Cited whole-program API constraints" if reuse else "Fresh API research"
-    assert expected in next(text for role, text in pool.prompts if role == "harness")
+    assert pool.calls == ["reviewer", "researcher", "harness", "reviewer"]
+    assert "Fresh API research" in next(text for role, text in pool.prompts if role == "harness")
 
 
 def test_exhausted_integrated_review_cannot_fall_back_to_the_rejected_build(tmp_path, monkeypatch):
@@ -510,22 +508,3 @@ def test_one_target_failing_does_not_stop_the_others(tmp_path, monkeypatch):
     outcomes = stage.run([Target("a"), Target("b")])
     assert [o.status for o in outcomes] == ["failed", "failed"]
     assert len(store.harnesses()) == 2
-
-
-# -- discovery ---------------------------------------------------------------------------------
-
-
-def test_discovery_returns_the_agents_targets(tmp_path, monkeypatch):
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch)
-    stage.task.discovery.max_targets = 2
-    pool.files["discoverer"] = {"targets.jsonl": '{"function": "a", "description": "d"}\n'
-                                                 '{"function": "b", "description": "d"}\n'
-                                                 '{"function": "a", "description": "dup"}\n'
-                                                 '{"function": "c", "description": "d"}\n'}
-    targets = stage.discover()
-    assert [t.function for t in targets] == ["a", "b"]  # deduplicated, capped
-
-
-def test_discovery_with_no_submission_gives_nothing(tmp_path, monkeypatch):
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch)
-    assert stage.discover() == []

@@ -36,8 +36,9 @@ def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkey
     config = tmp_path / "project/config/task.json"
     config.parent.mkdir(parents=True)
     config.write_text(json.dumps({"name": "p", "project": "p", "source_dir": "../src", "output": "../runs/result",
-        "stages": ["integrate", "directed"], "integrate": {"initial_build": "attempt.json"},
-        "analysis": {"initial_analysis": "analysis.json"},
+        "stages": ["integrate", "directed"], "lgs": [{"entry_functions": ["parse"]}],
+        "integrate": {"initial_build": "attempt.json"},
+        "lg_discovery": {"known_lgs": "lgs.jsonl"},
         "directed": {"corpus_dirs": ["../seeds"]}, "triage": {"security_proxy": "policy.yaml"}}))
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -46,7 +47,7 @@ def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkey
     assert result.source_dir == str(tmp_path / "project/src")
     assert result.output == str(tmp_path / "project/runs/result")
     assert result.integrate.initial_build == str(config.parent / "attempt.json")
-    assert result.analysis.initial_analysis == str(config.parent / "analysis.json")
+    assert result.lg_discovery.known_lgs == str(config.parent / "lgs.jsonl")
     assert result.directed.corpus_dirs == (str(tmp_path / "project/seeds"),)
     assert result.triage.security_proxy == str(config.parent / "policy.yaml")
     assert result.triage.policy_dir == str(tmp_path / "project/policies")
@@ -54,7 +55,7 @@ def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkey
 
 def test_repository_url_and_revision_are_a_complete_scan():
     result = task("https://github.com/rxi/microtar.git", "--revision", "27076e1b9290e9c7842bb7890a54fcf172406c84")
-    assert result.project == "microtar" and result.stages == ("analysis", "integrate", "harness", "directed")
+    assert result.project == "microtar" and result.stages == ("threat_model_discovery", "integrate", "harness", "directed")
     assert result.repository_url == "https://github.com/rxi/microtar.git"
     assert result.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
     assert result.language == "auto"
@@ -85,7 +86,7 @@ def test_explicit_repository_submodules_are_saved_and_validated():
 def test_a_project_and_an_image_are_enough():
     t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
     assert t.project == "libpng" and t.name == "libpng"
-    assert t.stages == ("analysis", "discovery", "harness", "directed")
+    assert t.stages == ("threat_model_discovery", "harness", "directed")
     assert t.runner_image == "gcr.io/oss-fuzz/libpng"  # not base-runner: it is too old for new builds
 
 
@@ -264,20 +265,16 @@ def test_retry_triage_does_not_complete_before_its_report_is_saved(tmp_path, mon
     assert not cli.report.pending_refresh(root)
 
 
-def test_naming_a_function_skips_discovery():
-    t = task("--project", "zlib", "--image", "img", "--function", "compress2",
-             "--describe", "the compression entry", "--overlay", "/src/compress_fuzzer.c")
-    assert t.stages == ("harness", "directed")
-    assert t.targets[0].function == "compress2"
-    assert t.targets[0].description == "the compression entry"
-    assert t.targets[0].overlay == "/src/compress_fuzzer.c"
+def test_naming_an_entry_writes_an_lg():
+    t = task("--project", "zlib", "--image", "img", "--lg-entry", "compress2")
+    assert t.stages == ("threat_model_discovery", "harness", "directed")
+    assert t.lgs == [{"name": "compress2", "entry_functions": ["compress2"], "core_functions": [],
+                      "description": "", "related_file_paths": {}}]
 
 
-def test_several_functions_keep_their_order_and_pairing():
-    t = task("--project", "p", "--image", "i", "--function", "a", "--function", "b",
-             "--describe", "da", "--describe", "db", "--overlay", "/src/a.c", "--overlay", "/src/b.c")
-    assert [(x.function, x.description, x.overlay) for x in t.targets] == [
-        ("a", "da", "/src/a.c"), ("b", "db", "/src/b.c")]
+def test_several_entries_keep_their_order():
+    t = task("--project", "p", "--image", "i", "--lg-entry", "a", "--lg-entry", "b")
+    assert [lg["entry_functions"] for lg in t.lgs] == [["a"], ["b"]]
 
 
 def test_a_prebuilt_target_runs_the_directed_stage_alone(tmp_path):
@@ -315,7 +312,7 @@ def test_prebuilt_cli_preserves_the_selected_runtime_and_explicit_target_metadat
 
 
 def test_the_budget_flags_land_where_they_belong():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--function", "f", "--duration", "600", "--rounds", "2",
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--lg-entry", "f", "--duration", "600", "--rounds", "2",
              "--mode", "baseline", "--no-review", "--no-research", "--no-breaker")
     assert t.directed.duration_seconds == 600 and t.directed.mode == "baseline"
     assert not t.directed.breaker
@@ -345,7 +342,7 @@ def test_whole_scan_budget_sets_only_an_unspecified_directed_duration(tmp_path):
 
 @pytest.mark.parametrize("backend", ["claude", "codex"])
 def test_one_backend_can_take_every_role(backend):
-    t = task("--project", "p", "--image", "i", "--function", "f", "--backend", backend)
+    t = task("--project", "p", "--image", "i", "--lg-entry", "f", "--backend", backend)
     assert {r.backend for r in t.agents.roles.values()} == {backend}
 
 
@@ -356,7 +353,7 @@ def test_source_directory_alone_is_a_complete_scan(tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["project"] == "library"
     assert data["source_dir"] == str(source)
-    assert data["stages"] == ["analysis", "integrate", "harness", "directed"]
+    assert data["stages"] == ["threat_model_discovery", "integrate", "harness", "directed"]
     assert data["triage"]["enabled"]
 
 
@@ -373,17 +370,17 @@ def test_malformed_task_files_produce_actionable_errors(tmp_path, capsys):
 
 
 def test_stages_can_be_chosen_explicitly():
-    t = task("--project", "p", "--image", "i", "--function", "f", "--stage", "harness")
+    t = task("--project", "p", "--image", "i", "--lg-entry", "f", "--stage", "harness")
     assert t.stages == ("harness",)
 
 
-def test_discover_asks_for_a_number_of_targets():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--discover", "3")
-    assert t.discovery.max_targets == 3 and "discovery" in t.stages
+def test_max_lgs_bounds_lg_discovery():
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--max-lgs", "3")
+    assert t.lg_discovery.max_lgs == 3 and "threat_model_discovery" in t.stages
 
 
 def test_set_overrides_any_field():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--function", "f",
+    t = task("--profile", "standard", "--project", "p", "--image", "i", "--lg-entry", "f",
              "--set", "directed.poc_threshold=0.7", "--set", "limits.ws_cpus=2",
              "--set", "agents.roles.poc.max_turns=120")
     assert t.directed.poc_threshold == 0.7 and t.limits.ws_cpus == 2
@@ -392,17 +389,17 @@ def test_set_overrides_any_field():
 
 def test_a_bad_set_is_reported():
     with pytest.raises(ConfigError, match="key=value"):
-        task("--project", "p", "--image", "i", "--function", "f", "--set", "nonsense")
+        task("--project", "p", "--image", "i", "--lg-entry", "f", "--set", "nonsense")
 
 
 def test_a_task_file_can_be_overridden(tmp_path):
     path = tmp_path / "t.json"
     path.write_text(json.dumps({"name": "orig", "project": "zlib", "builder_image": "img",
-                                "stages": ["harness", "directed"], "targets": [{"function": "a"}],
+                                "stages": ["harness", "directed"], "lgs": [{"entry_functions": ["a"]}],
                                 "directed": {"duration_seconds": 10}}))
-    t = task(str(path), "--duration", "900", "--function", "b")
+    t = task(str(path), "--duration", "900", "--lg-entry", "b")
     assert t.name == "orig" and t.directed.duration_seconds == 900
-    assert [x.function for x in t.targets] == ["a", "b"]
+    assert [lg["entry_functions"] for lg in t.lgs] == [["a"], ["b"]]
 
 
 def test_a_missing_task_file_is_an_error(tmp_path):
@@ -416,15 +413,15 @@ def test_a_project_is_required():
 
 
 def test_dry_run_prints_the_task_and_starts_nothing(capsys):
-    rc = cli.main(["run", "--project", "zlib", "--image", "img", "--function", "compress2", "--dry-run"])
+    rc = cli.main(["run", "--project", "zlib", "--image", "img", "--lg-entry", "compress2", "--dry-run"])
     assert rc == 0
     printed = json.loads(capsys.readouterr().out)
-    assert printed["project"] == "zlib" and printed["targets"][0]["function"] == "compress2"
+    assert printed["project"] == "zlib" and printed["lgs"][0]["entry_functions"] == ["compress2"]
 
 
 def test_init_writes_a_task_file(tmp_path, capsys):
     path = tmp_path / "task.json"
-    rc = cli.main(["init", "--project", "zlib", "--image", "img", "--function", "compress2",
+    rc = cli.main(["init", "--project", "zlib", "--image", "img", "--lg-entry", "compress2",
                    "-f", str(path)])
     assert rc == 0 and json.loads(path.read_text())["project"] == "zlib"
 

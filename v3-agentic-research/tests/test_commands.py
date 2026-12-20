@@ -244,7 +244,7 @@ def test_compact_watch_keeps_live_progress_without_full_evidence(monkeypatch, ca
     current = {"status": "completed", "operation": {"kind": "triage", "status": "running", "running": True,
         "owner": {"internal": "process identity"}}, "sessions": {"total": 3, "active": [
         {"role": "triager", "backend": "codex", "subject": "finding", "elapsed_seconds": 12}]},
-        "program_analysis": {"analysis": {"overview": "large private source analysis"}},
+        "threat_model": {"lgs": [{"name": "parsing", "description": "large private source analysis"}]},
         "triage": {"findings": [{"id": "finding", "status": "needs_review", "analysis": {
             "root_cause": "full root cause evidence", "title": "Saved finding"}}]}}
     monkeypatch.setattr(report, "load", lambda path: current)

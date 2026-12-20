@@ -30,15 +30,15 @@ def saved_runs(tmp_path):
         source_hash = source_fingerprint(source)
         session = root / "sessions/one"
         write(session / "model.json", {"model": "test-local", "server": {"build_info": "pinned"}})
-        task = {"limits": {"wall_time_seconds": 1200}, "agents": {"max_sessions": 1,
+        task = {"limits": {"wall_time_seconds": 1200}, "agents": {
             "fallback": False, "alternate": [], "roles": {}, "local": {"model": "test-local"}},
             "directed": {"corpus_dirs": []}}
         summary = {"run_id": backend, "run_dir": str(root), "status": "completed",
             "tool": {"code_sha256": "a" * 64}, "source": {"source_commit": "b" * 40,
                 "source_content_sha256": source_hash, "source_dirty": False,
                 "source_repository": "example/parser"},
-            "stages": ["analysis", "integrate", "harness", "directed", "triage"],
-            "program_analysis": {"selection": {"targets": [{"function": "parse_document"}]}},
+            "stages": ["threat_model_discovery", "integrate", "harness", "directed", "triage"],
+            "threat_model": {"lgs": [{"name": "document parsing", "entry_functions": ["parse_document"]}]},
             "harnesses": [{"status": "accepted", "builds": ["address", "coverage"]}],
             "logic_groups": [{"functions_analysed": 1, "coverage_final": {"functions_covered": 2}}]}
         write(root / "result.json", summary)
@@ -93,9 +93,9 @@ def test_jvm_quality_uses_the_frozen_source_but_requires_real_runtime_evidence(t
     assert all(not checks[backend + ":accepted_harness"] for backend in quality.BACKENDS)
 
 
-@pytest.mark.parametrize("section,key", [("analysis", "initial_analysis"), ("integrate", "initial_build"),
+@pytest.mark.parametrize("section,key", [("integrate", "initial_build"),
     ("jvm", "initial_build"), ("jvm", "initial_runtime")])
-def test_supplied_analysis_or_build_is_not_fresh_discovery(tmp_path, section, key):
+def test_a_supplied_build_is_not_fresh_discovery(tmp_path, section, key):
     path, _ = saved_runs(tmp_path)
     with sqlite3.connect(tmp_path / "local/fbv3.sqlite") as db:
         task = json.loads(db.execute("SELECT task FROM runs").fetchone()[0])
@@ -210,7 +210,7 @@ def test_retriage_provenance_records_the_actual_workflow_and_budget(tmp_path):
     store = Store(tmp_path)
     try:
         store.start_run("fixture", {"limits": {"wall_time_seconds": 60}})
-        task = {"limits": {"wall_time_seconds": 1200}, "agents": {"max_sessions": 1}}
+        task = {"limits": {"wall_time_seconds": 1200}, "agents": {"fallback": False}}
         operation = operations.start(store, "triage", seconds=1200, task=task)
         saved = Path(tmp_path / operation["provenance"])
         assert quality.read(saved)["task"] == task

@@ -183,7 +183,7 @@ def accepted_campaign(root: Path):
 def recover_assessments(root: Path, store, runtime: dict, identity: str, analysis: dict) -> dict:
     """Recover accepted finder outputs written before the orchestrator checkpoint."""
     from fbv3.jvm.source_encoding import source as source_encoding
-    from fbv3.program_analysis import _citation
+    from fbv3.citations import source_citation
     root = root.resolve()
     project = _read(root / "task.json", {}).get("project", "")
     if not isinstance(project, str) or not project:
@@ -222,7 +222,7 @@ def recover_assessments(root: Path, store, runtime: dict, identity: str, analysi
                 if not isinstance(citation, str) or not citation.removeprefix("/src/").startswith(project + "/"):
                     raise ValueError("assessment citation leaves the selected project")
                 local = citation.removeprefix("/src/").removeprefix(project + "/")
-                checked.append(project + "/" + _citation(root / "source", local,
+                checked.append(project + "/" + source_citation(root / "source", local,
                     encoding=source_encoding(runtime["recipe"]))[0])
             assigned = function.get("file", "").removeprefix("/src/")
             if not assigned or not any(c.rsplit(":", 1)[0] == assigned for c in checked):
@@ -255,7 +255,7 @@ def recover_hypotheses(root: Path, store, runtime: dict, identity: str, analysis
     """Recover tool-accepted leads that had not reached the orchestrator database."""
     from fbv3.jvm.source_encoding import source as source_encoding
     from fbv3.jvm.submissions import read, fields
-    from fbv3.program_analysis import _citation
+    from fbv3.citations import source_citation
     root = root.resolve()
     project = _read(root / "task.json", {}).get("project", "")
     if not isinstance(project, str) or not project:
@@ -285,7 +285,7 @@ def recover_hypotheses(root: Path, store, runtime: dict, identity: str, analysis
             assigned = function.get("file", "").removeprefix("/src/")
             if not assigned.startswith(project + "/"):
                 raise ValueError("finder source file leaves the selected project")
-            _citation(root / "source", assigned.removeprefix(project + "/") + ":1",
+            source_citation(root / "source", assigned.removeprefix(project + "/") + ":1",
                       encoding=source_encoding(runtime["recipe"]))
             function = {**function, "file": assigned}
             rows, receipt = read(path)
@@ -318,9 +318,8 @@ def recover_hypotheses(root: Path, store, runtime: dict, identity: str, analysis
 
 
 def recover_progress(root: Path, store, *, previous=None):
-    from fbv3.jvm.build_attempts import publish, restore_analysis
+    from fbv3.jvm.build_attempts import publish
     publish(root)
-    restore_analysis(root)
     resolved = accepted_campaign(root)
     if resolved is None:
         return None

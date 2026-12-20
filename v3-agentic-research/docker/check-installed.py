@@ -43,8 +43,8 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
     assert len(version["code_sha256"]) == 64
     assert all(value != "uninstalled" for value in version["dependencies"].values())
     selected = json.loads(invoke("scan", "--project", "example", "--image", "example",
-                                 "--function", "parse", "--profile", "small", "--dry-run"))
-    assert selected["targets"][0]["function"] == "parse"
+                                 "--lg-entry", "parse", "--profile", "small", "--dry-run"))
+    assert selected["lgs"][0]["entry_functions"] == ["parse"]
     assert selected["resource_profile"] == "small"
     for command in ("setup", "summary", "findings", "export", "verify-bundle", "verify-report",
                     "reproduce", "verify-fix", "export-images", "import-images",

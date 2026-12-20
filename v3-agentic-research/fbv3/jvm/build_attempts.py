@@ -163,14 +163,3 @@ def publish(root: Path):
     if results:
         save(destination / "index.json", {"format": "fbv3-jvm-build-attempts-v1", "attempts": results})
     return results
-
-
-def restore_analysis(root: Path):
-    """Fill the readable report omitted by older JVM scans."""
-    from fbv3.jvm.recovery import _inside, _read
-    from fbv3.program_analysis import publish as publish_analysis
-    directory = Path(root) / "results/program"
-    _inside(Path(root), directory)
-    value = _read(directory / "analysis.json", {})
-    if value and isinstance(value.get("analysis"), dict) and not (directory / "program.md").exists():
-        publish_analysis(value, directory)

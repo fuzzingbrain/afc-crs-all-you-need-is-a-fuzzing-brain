@@ -8,7 +8,7 @@ from pathlib import Path
 
 def validate(status: str, evidence: str, citations: list[str], remaining: str,
              source: Path, function: dict, *, harness: Path | None = None) -> dict:
-    from fbv3.program_analysis import _citation
+    from fbv3.citations import source_citation
     if status not in ("complete", "incomplete"):
         raise ValueError("status must be complete or incomplete")
     if not evidence.strip():
@@ -24,15 +24,15 @@ def validate(status: str, evidence: str, citations: list[str], remaining: str,
         raise ValueError("citations must be a list of source locations")
     def checked(item):
         if item.startswith("/ws/harness/") and harness is not None:
-            return "/ws/harness/" + _citation(harness, item.removeprefix("/ws/harness/"))[0]
-        return _citation(source, item)[0]
+            return "/ws/harness/" + source_citation(harness, item.removeprefix("/ws/harness/"))[0]
+        return source_citation(source, item)[0]
     locations = list(dict.fromkeys(checked(item) for item in citations))
     if not function.get("name"):
         raise ValueError("the session has no assigned function")
     if status == "complete" and function.get("file") and function.get("start_line", 0) > 0:
         first = int(function["start_line"])
         last = max(first, int(function.get("end_line") or first))
-        target = _citation(source, f"{function['file']}:{first}")[0].rsplit(":", 1)[0]
+        target = source_citation(source, f"{function['file']}:{first}")[0].rsplit(":", 1)[0]
         def covers_target(location):
             name, lines = location.rsplit(":", 1)
             bounds = [int(item) for item in lines.split("-")]

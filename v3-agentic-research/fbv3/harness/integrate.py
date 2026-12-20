@@ -47,7 +47,6 @@ class Integration(HarnessOutcome):
     build_sh: str = ""
     harness_path: str = ""
     source_dir: str = ""
-    entry_function: str = ""
     gate_result: dict = field(default_factory=dict)
 
 
@@ -70,12 +69,10 @@ def read_initial_build(path: Path) -> dict:
         recipe = data.get("build_sh") or (context.get("build_sh")
             if context.get("harness_path") == data["overlay"] else "")
         if recipe:
-            data = {**data, "build_sh": recipe, "harness_path": data["overlay"],
-                    "harness_code": data["code"],
-                    "entry_function": data.get("entry_function") or context.get("entry_function", "")}
+            data = {**data, "build_sh": recipe, "harness_path": data["overlay"], "harness_code": data["code"]}
     if not all(isinstance(data.get(key), str) and data[key].strip() for key in required):
         raise ConfigError(f"saved integration draft is incomplete: {path}")
-    return {key: data[key] for key in (*required, "binary", "target_name", "error", "build_log_excerpt", "entry_function")
+    return {key: data[key] for key in (*required, "binary", "target_name", "error", "build_log_excerpt")
             if isinstance(data.get(key), str)}
 
 
@@ -130,8 +127,6 @@ class IntegrateStage:
         self.source_dir = ws.path("src")
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, ws.path("src"))
-        from fbv3.program_analysis import context
-        self.policy_context += context(run_dir)
 
     # -- helpers -------------------------------------------------------------------------
 
@@ -237,7 +232,7 @@ class IntegrateStage:
                             "but fuzzing the harness barely covers anything: "
                             f"{g['smoke'].get('edges')} edges. The harness is not reaching the library's "
                             "logic -- check that the input actually drives the entry point.")
-        if expected_entry and "analysis" in self.task.stages:
+        if expected_entry and "threat_model_discovery" in self.task.stages:
             from fbv3.harness.reachability import check_entry, feedback
             corpus = self.ws.to_host(g["smoke"]["corpus_dir"]) if g["smoke"].get("corpus_dir") else None
             reached, error = instrumented_functions(image=self.cfg.base_image, cov_out=Path(cov.out_dir),
@@ -283,11 +278,11 @@ class IntegrateStage:
 
     # -- the stage -------------------------------------------------------------------------
 
-    def run(self, target: Target | None = None) -> Integration:
+    def run(self, target: Target) -> Integration:
         slug = "integrate"
         self.ws.path(f"builds/{slug}").mkdir(parents=True, exist_ok=True)
-        out = Integration(target=slug, status="failed", description=target.description if target else "",
-                          entries=tuple(dict.fromkeys((target.function, *target.entries))) if target else ())
+        out = Integration(target=slug, status="failed", description=target.description,
+                          entries=tuple(dict.fromkeys((target.function, *target.entries))))
         previous = ""
         if self.cfg.initial_build:
             draft = read_initial_build(Path(self.cfg.initial_build))
@@ -300,9 +295,8 @@ class IntegrateStage:
             pool_timeout(self.pool, 1)
             out.rounds = round_no
             system, task = prompts.integrator(
-                project=self.task.project, function=target.function if target else "",
-                entries=target.entries if target else (),
-                description=target.description if target else "",
+                project=self.task.project, function=target.function, entries=target.entries,
+                description=target.description,
                 allow_network=self.cfg.allow_network,
                 sanitizers=self.task.harness.sanitizers)
             res = self._session(system, task + previous, slug)
@@ -318,7 +312,7 @@ class IntegrateStage:
                             f"{res.status}). Build early and often: call build_project as soon as you "
                             "have a plausible script, and read the compiler errors.")
                 continue
-            record, feedback = self._check(slug, sub, target.function if target else sub.get("entry_function", ""), round_no)
+            record, feedback = self._check(slug, sub, target.function, round_no)
             if not feedback:
                 feedback = self._complete_builds(slug, round_no, sub, record)
             verdict = "accept" if not feedback else record.get("stage", "rejected")
@@ -333,9 +327,6 @@ class IntegrateStage:
                 out.binary, out.harness_path = sub["binary"], sub["harness_path"]
                 out.build_sh, out.source_path = sub["build_sh"], str(src)
                 out.overlay, out.notes = sub["harness_path"], sub.get("notes", "")
-                out.entry_function = sub.get("entry_function") or (target.function if target else "")
-                if not out.entries and out.entry_function:
-                    out.entries = (out.entry_function,)
                 out.source_dir = str(self.source_dir)
                 out.corpus_dirs = preserve_smoke_corpus(self.ws, slug, record["gate"])
                 out.gate_result = {**record["gate"],

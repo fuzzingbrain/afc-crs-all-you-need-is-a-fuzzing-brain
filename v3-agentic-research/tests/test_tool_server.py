@@ -209,7 +209,7 @@ def test_integrated_harness_repair_keeps_its_recipe_before_building(ctx, monkeyp
     from fbv3.harness.integrate import read_initial_build
     server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"),
         base_image="builder", build_sh="make corrected target", harness_path="fuzz/h.c",
-        expected_binary="fuzz", entry_function="parse_bytes")
+        expected_binary="fuzz")
     def interrupted(**kwargs):
         assert out(ctx, "build_attempt.json")["harness_code"] == "void repaired(void) {}"
         raise subprocess.TimeoutExpired("build", 1)
@@ -218,7 +218,6 @@ def test_integrated_harness_repair_keeps_its_recipe_before_building(ctx, monkeyp
     assert not result["ok"] and "TimeoutExpired" in result["error"]
     draft = read_initial_build(ctx["session"] / "out/build_attempt.json")
     assert draft["build_sh"] == "make corrected target" and draft["harness_path"] == "fuzz/h.c"
-    assert draft["entry_function"] == "parse_bytes"
 
 
 def test_integrator_can_smoke_test_and_replay_its_actual_build(ctx, monkeypatch):
@@ -696,13 +695,6 @@ def test_submit_review_requires_a_known_verdict(ctx):
 def test_submit_report_rejects_a_stub(ctx):
     assert not server.submit_report("too short")["ok"]
     assert server.submit_report("y" * 250)["ok"]
-
-
-def test_submit_targets_needs_a_description(ctx):
-    res = server.submit_targets([{"function": "png_read_png", "description": "d"},
-                                 {"function": "no_desc"}, {"description": "no function"}])
-    assert res["accepted"] == ["png_read_png"] and len(res["rejected"]) == 2
-    assert out(ctx, "targets.jsonl")[0]["function"] == "png_read_png"
 
 
 def test_the_harness_tools_need_a_build_first(ctx):

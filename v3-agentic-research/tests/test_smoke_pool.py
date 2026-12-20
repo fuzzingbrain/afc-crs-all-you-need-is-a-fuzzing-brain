@@ -13,7 +13,7 @@ from fbv3.harness.smoke_pool import Admission, SmokePlan, plan
 
 def task(**harness):
     return Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": ["harness"],
-                           "targets": [{"function": "f"}], "harness": harness,
+                           "lgs": [{"entry_functions": ["f"]}], "harness": harness,
                            "directed": {"rss_limit_mb": 1800, "fuzzer_cpus": 1}})
 
 
@@ -52,7 +52,7 @@ def test_an_explicit_memory_budget_replaces_the_host_estimate(monkeypatch):
 
 def test_the_small_profile_runs_one_smoke_at_a_time(monkeypatch):
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    value = Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": ["harness"], "targets": [{"function": "f"}]})
+    value = Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
     assert value.harness.smoke_parallelism == 1
 
 

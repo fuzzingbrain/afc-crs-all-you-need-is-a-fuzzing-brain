@@ -26,8 +26,9 @@ fbv3 view runs/my-library --report
 fbv3 view runs/my-library --html
 ```
 
-The directory name becomes the project name; add `--project NAME` or
-`--function API_NAME` when you want to choose them. `scan` and `run` accept
+The directory name becomes the project name; add `--project NAME` to choose
+another, and `--lg-entry FN` to explore an entry function yourself instead of
+letting lg_discovery choose the LGs. `scan` and `run` accept
 the same flags and task files. `--dry-run` prints the resolved task.
 New native scans default to `--profile auto`: the active Docker engine's
 available memory and CPU count select `small` or `standard`, and the resolved
@@ -35,10 +36,9 @@ profile is saved with the task. An explicit task profile or `--profile standard`
 preserves the requested configuration, subject to any launcher's stricter resource
 ceiling. An unavailable capacity check chooses `small`;
 the ordinary preflight still reports any Docker connection failure.
-Native source scans detect the harness language from the source tree and the
-selected entry's whole-program analysis. Use `--language c` or
-`--language c++` to choose it explicitly. The automatic decision is saved in
-`results/program/language.json`.
+Native source scans detect the harness language from the source tree. Use
+`--language c` or `--language c++` to choose it explicitly. The automatic
+decision is saved in `results/language.json`.
 Use `setup --language jvm` and `scan SOURCE --language jvm` for Java/Jazzer.
 You can also scan an HTTPS Git repository directly, for example
 `fbv3 scan https://github.com/rxi/microtar.git --revision 27076e1b9290e9c7842bb7890a54fcf172406c84 --budget 20`.
@@ -58,9 +58,9 @@ for scripts. Use `fbv3 open RUN --live` while a scan runs for a local, automatic
 refreshing view of its current activity, agents, coverage, and time budget.
 `fbv3 open RUN` selects the saved summary, and `--report` selects the detailed
 report. Add `--print` to get its absolute path without starting a browser.
-The entry-selection panel explains the chosen public inputs, call paths, API
-constraints, source citations, and other ranked candidates. The terminal live
-view also identifies the selected entries.
+The "Entries worth exploring" panel lists each LG threat_model_discovery settled
+on, with its entry functions, core functions, description and related files.
+The terminal live view lists the same LGs.
 Pause page updates to inspect evidence without interrupting the scan. The live
 findings table links each saved report and its relevant upstream discussions.
 `watch RUN --live` shows the same operational state in the terminal;
@@ -154,9 +154,7 @@ the saved source and latest build draft. Use `resume RUN --restart` to request
 that fresh integration explicitly; all build and instrumentation gates run again.
 Interrupted harness repairs also retain their latest source and build recipe,
 so a restarted integration can continue from that repair.
-The restart reuses a completed architecture analysis only when the exact source
-fingerprint, citations, and requested entries still match. Use
-`--set analysis.reuse_completed_analysis=false` to request a fresh analysis.
+The restart keeps the LGs the original run settled on (`lgs` in its task).
 Run `fbv3 collect-crashes runs/my-library --budget 20` to replay the last raw
 inputs left by the fuzzers or agent sessions. This command needs Docker but no
 model login. It preserves content-addressed inputs, complete replay logs and
@@ -212,40 +210,31 @@ independently reviewed reproducer without starting Docker or an agent.
 Use `export --finding ID --require-reportable` to require both intact evidence
 and the current upstream submission gates before creating a report package.
 
-Default scans first analyze the whole program: components, supported input
-surfaces, public API contracts, build constraints, and existing fuzzers. The
-analysis ranks source-cited entry points before integration builds the first
-harness. Its source inventory and decisions are retained under `results/program/`.
-New rankings also retain a separate `public_contract` with source citations for
-each candidate. The analyst must distinguish supported external APIs from
-implementation-only helpers that happen to be exported or declared in a header.
-An older saved ranking without that evidence is analysed again before automatic
-reuse; its original report remains readable.
+Default scans start with `threat_model_discovery`, which settles the entries
+worth exploring as logic groups (LGs). LGs written in the task (`lgs`, or
+`--lg-entry FN` on the command line) are kept exactly as written. Otherwise
+`lg_discovery` chooses up to `lg_discovery.max_lgs` new LGs, one agent session
+each: the session reads the source, sees the LGs already known and the existing
+fuzzers, and submits one LG (`name`, `entry_functions`, `core_functions`,
+`description`, `related_file_paths`). The code accepts it only when every named
+function appears in the source, every path exists, the name is not a function
+name, and it does not exactly repeat a known LG; avoiding overlapping logic is
+the agent's judgement. A session may correct five rejected submissions; five
+rounds in a row without a new LG end the search. Accepted LGs are appended at
+once to `~/.local/share/fbv3/lg_cache/<project>/lgs.jsonl`, so later runs of the
+same project avoid them; `--set lg_discovery.known_lgs=PATH` reads another
+lgs.jsonl, a run's `results/threat_model/lgs.json` or an AGF JSONL instead.
+The chosen LGs are written to `results/threat_model/lgs.json`, and each becomes
+one harness. A scan without an LG stops before integration.
 The integrator can smoke-test each real build and replay individual inputs with
 the same resource settings used by the independent harness gate. A successful
 compile still requires fresh coverage and entry-reachability checks.
-The bounded inventory samples every top-level source module before filling the
-remaining slots with build files, public headers, and fuzzing code. Open
-`results/program/program.md` for the component map, trust boundaries, existing
-targets, and the reasoning behind each ranked entry.
-Ranked entries carry source-cited API constraints such as incompatible flags,
-ownership rules, and required call order into integration and harness review.
-Harness generation can reuse those constraints as its API research when the
-source content fingerprint still matches and the citations validate. This also
-avoids repeating a full API study just to repair an integrated harness. Set
-`harness.reuse_program_analysis=false` to require a fresh researcher session.
 Each agent receives its actual session time and turn limits. Tool responses
 report the remaining session seconds so short scans can submit useful evidence
 before their deadline. The live terminal and page show the same session limit.
-Use `fbv3 scan SOURCE --stage analysis --budget 5` to inspect just the entry-point
-analysis. `analysis.timeout_s` bounds that stage; the small resource profile
-selects at most one target for the later build and fuzzing stages. Explicit
-`--function` targets keep their priority.
-If automatic analysis cannot produce validated entry points, the scan preserves
-its analysis report and stops before integration. Inspect that report and use
-`resume` with a larger analysis timeout, or select a concrete public function.
-An explicitly selected function or prebuilt target remains available even when
-the optional architecture analysis is incomplete.
+Use `fbv3 scan SOURCE --stage threat_model_discovery --budget 5` to choose the
+LGs alone. `lg_discovery.timeout_s` bounds each round; the small resource
+profile chooses at most one LG.
 For these scans, integration and harness review also replay the independent
 smoke corpus with the coverage build. A candidate must show that the selected
 entry actually executed; unrelated coverage cannot satisfy this check. Build
@@ -346,10 +335,9 @@ and *builds and smoke-fuzzes* its own harness through tools, and a reviewer
 runs inputs through the candidate before accepting it.
 
 ```
-analysis    architecture, external inputs, API contracts, and ranked entries
+threat_model_discovery   the LGs worth exploring: lgs as written, or lg_discovery
    |
 integrate   prepare the project toolchain and source for shared builds
-discovery   an agent picks the API entry points worth fuzzing
    |
 harness     per-LG source -> shared build -> smoke -> shared coverage build
    |        -> per-LG entry check and review -> repairs or final sanitizer builds
@@ -406,8 +394,8 @@ fbv3 check --project libyaml --image gcr.io/oss-fuzz/libyaml
 ```
 
 ```
-task libyaml: project libyaml, stages discovery, harness, directed
-  targets: (discovery)
+task libyaml: project libyaml, stages threat_model_discovery, harness, directed
+  lgs: (lg_discovery)
   prebuilt: (none)
   [ok ] docker: server 20.10.24+dfsg1
   [ok ] builder image: gcr.io/oss-fuzz/libyaml present
@@ -424,7 +412,7 @@ API credentials and require a subscription login.
 
 ```sh
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 -o runs/libyaml
+    --max-lgs 1 --duration 900 -o runs/libyaml
 ```
 
 Or any C/C++ repository, with no image and no OSS-Fuzz integration at all --
@@ -434,12 +422,12 @@ one session at a time):
 
 ```sh
 git clone https://github.com/rxi/microtar
-fbv3 run --project microtar --src ./microtar --function mtar_read_header \
+fbv3 run --project microtar --src ./microtar --lg-entry mtar_read_header \
     --duration 900 -o runs/microtar
 ```
 
-Either way: an agent picks an API entry point worth fuzzing, writes a harness
-for it, builds and smoke-fuzzes it through its own tools, a reviewer runs
+Either way: lg_discovery chooses an LG worth fuzzing (or `--lg-entry` names its
+entry), an agent writes a harness for it, builds and smoke-fuzzes it through its own tools, a reviewer runs
 inputs through the candidate, and then the bug hunt runs through it. Each
 agent's verdict reaches the log as it lands, with a heartbeat once a minute
 (the lines below are the message column; each is prefixed with a timestamp and
@@ -534,8 +522,8 @@ fbv3 run --backend claude --set agents.fallback=false --project libyaml ...
 | --- | --- | --- |
 | `--duration SECONDS` | 1800 | the bug hunt's budget, a ceiling it sizes its sessions to fit |
 | `--budget MINUTES` | none | wall-clock limit for the entire scan; partial reports survive expiry |
-| `--discover N` | 1 | how many API entry points to find and write harnesses for |
-| `--function FN` | (discover) | fuzz this entry point instead of letting an agent choose |
+| `--max-lgs N` | 2 | the most LGs lg_discovery chooses, one harness each |
+| `--lg-entry FN` | (lg_discovery) | explore this entry function as a written LG instead of letting lg_discovery choose |
 | `--dry-run` | | print the resolved task and start nothing |
 
 ## Install
@@ -590,8 +578,8 @@ fbv3 check --project libyaml --image gcr.io/oss-fuzz/libyaml
 ```
 
 ```
-task libyaml: project libyaml, stages discovery, harness, directed
-  targets: (discovery)
+task libyaml: project libyaml, stages threat_model_discovery, harness, directed
+  lgs: (lg_discovery)
   prebuilt: (none)
   [ok ] docker: server 20.10.24+dfsg1
   [ok ] builder image: gcr.io/oss-fuzz/libyaml present
@@ -608,10 +596,10 @@ ambient API credentials and require a subscription login.
 
 ```sh
 fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --discover 1 --duration 900 -o runs/libyaml
+    --max-lgs 1 --duration 900 -o runs/libyaml
 ```
 
-That is the whole run: an agent picks an API entry point worth fuzzing, writes
+That is the whole run: lg_discovery chooses an LG worth fuzzing, an agent writes
 a harness for it, builds and smoke-fuzzes it through its own tools, a reviewer
 runs inputs through the candidate, and then the directed stage hunts bugs
 through it for 15 minutes. libyaml builds in 30 seconds, so the run is about
@@ -681,16 +669,18 @@ no existing fuzz target. An agent writes the `build.sh` too:
 
 ```sh
 git clone https://github.com/DaveGamble/cJSON
-fbv3 run --project cJSON --src ./cJSON --function cJSON_ParseWithLength
+fbv3 run --project cJSON --src ./cJSON --lg-entry cJSON_ParseWithLength
 ```
 
-A function you name, in a project that is already in OSS-Fuzz:
+An entry function you name, in a project that is already in OSS-Fuzz:
 
 ```sh
-fbv3 run --project zlib --image gcr.io/oss-fuzz/zlib \
-    --function compress2 --describe "the compression entry point" \
-    --overlay /src/compress_fuzzer.c --duration 1800
+fbv3 run --project zlib --image gcr.io/oss-fuzz/zlib --lg-entry compress2 --duration 1800
 ```
+
+To give the LG a name, a description, core functions or related files, write it
+in the task file instead: `"lgs": [{"name": "deflate stream compression",
+"entry_functions": ["compress2"], "description": "..."}]`.
 
 A fuzz target that already exists (CyberGym, ARVO, your own build): the
 directed stage alone, no harness generation.
@@ -802,7 +792,7 @@ submitted. A run is auditable after the fact without re-running anything.
 
 | stage | role | does | tools |
 | --- | --- | --- | --- |
-| discovery | `discoverer` | picks the API entry points worth a harness | `exec`, `submit_targets` |
+| threat_model_discovery | `lg_discoverer` | chooses one new LG per session (lg_discovery) | `exec`, `submit_lg` |
 | harness | `researcher` | the API contract, protocol, input format, pitfalls | `exec`, `submit_report` |
 | harness | `harness` | writes, builds, smoke-fuzzes and fixes the harness | `build_harness`, `smoke_test`, `run_harness`, `submit_harness` |
 | harness | `reviewer` | checks P1–P5, running inputs through the candidate | `run_target`, `reach_probe`, `submit_review` |
@@ -847,30 +837,17 @@ report of it. The gate classifies reachability as `ok` / `slow` / `dead` /
 `crash` / `no_run`; `dead` sends the harness back with that finding, and a
 crash goes to the reviewer, because it is either a harness bug or a real one.
 
-## Selecting distinct logic groups
+## Known logic groups
 
-Source scans filter LGs before generating harnesses. The first selected name, direct
-entry (including an additional entry), or exact ordered processing path wins. For
-automatic selection, the runner walks the candidate ranking until it reaches
-`discovery.max_targets` or runs out of candidates. Explicit targets keep their
-original order and get no automatic replacements. Check
-`results/program/selection.json` for the retained groups, skipped functions,
-matching group, reason and evidence.
-
-The analyst can supply `logic_core` as an ordered list of substantive processing
-symbols. Include distinct parsing and validation steps. Omit common initialization
-and cleanup. For older analyses the runner can also recognize a simple
-`entry -> parse -> decode` chain. A shared leaf in two different paths alone
-does not prove duplication. These decisions are based on the supplied source
-analysis. Actual code coverage may overlap.
-
-For a second batch on the same project, add
-`--set discovery.known_lgs=/absolute/path/to/first-run`. A saved
-`results/program/selection.json` or a project-specific AGF LG JSONL file also
-works. A saved selection includes targets that might later have failed to build.
-AGF's `core` lists supporting calls and is excluded from processing-path matches.
-Omit the option for independent experiments that intentionally repeat the same
-targets. Prebuilt binaries keep their original identities.
+lg_discovery avoids the LGs it already knows: the project cache
+`~/.local/share/fbv3/lg_cache/<project>/lgs.jsonl` (every accepted LG of earlier
+runs), the prebuilt targets, and this run's own picks. The agent sees them and
+judges overlap itself; the code rejects only an LG whose name, entry functions
+and core functions all repeat a known one. To compare against another set,
+`--set lg_discovery.known_lgs=PATH` reads an lgs.jsonl, a run directory (its
+`results/threat_model/lgs.json`) or a project-specific AGF LG JSONL instead of
+the cache. LGs written in the task are never deduplicated; when two of them
+would share a directory name, the later one gets a numeric suffix.
 
 ## How a harness gets built
 
@@ -938,7 +915,7 @@ complete local evidence. Real regression runs have exercised:
 | Project | Workflow checked |
 | --- | --- |
 | zlib | Real compiler builds, selected-entry coverage, debugger reachability, runtime replay, and container cleanup |
-| jsmn | Automatic whole-program analysis and entry selection, independent harness review, directed analysis, restart, and verified report export; separate Codex and Claude runs |
+| jsmn | Automatic LG discovery, independent harness review, directed analysis, restart, and verified report export; separate Codex and Claude runs |
 | LibYAML | Source integration and measured parser coverage with one CPU and a 512 MiB nested-job limit |
 | pugixml | Automatic C++ selection, API-contract review, harness repair, and directed coverage |
 | TinyExpr | Source-to-report scans, continuation of pending hypotheses, evidence export, and independent production replay |

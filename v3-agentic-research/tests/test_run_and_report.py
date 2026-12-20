@@ -72,7 +72,7 @@ def test_preflight_accepts_a_header_only_cpp_library(tmp_path, stub):
     source = tmp_path / "header-only"
     source.mkdir()
     (source / "parser.hpp").write_text("inline int parse() { return 0; }\n")
-    t = task(tmp_path, source_dir=str(source), language="auto", runner_image="runner", stages=["integrate"], prebuilt=[])
+    t = task(tmp_path, source_dir=str(source), language="auto", runner_image="runner", stages=["integrate"], prebuilt=[], lgs=[{"entry_functions": ["parse"]}])
     pre = runmod.preflight(t)
     assert pre.ok, pre.text()
     assert "1 C/C++ source/header files" in pre.text()
@@ -99,7 +99,7 @@ def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, st
     source.mkdir()
     (source / "parser.h").write_text("int parse(const char *, unsigned);\n")
     t = task(tmp_path, builder_image="img", runner_image="runner", source_dir=str(source),
-             stages=["integrate", "directed"],
+             stages=["integrate", "directed"], lgs=[{"entry_functions": ["parse"]}],
              integrate={"initial_build": str(tmp_path / "removed-build-draft.json")},
              directed={"corpus_dirs": [str(tmp_path / "removed-seeds")]})
     (tmp_path / "coverage/fuzz").unlink()
@@ -193,7 +193,7 @@ def test_preflight_checks_the_prebuilt_paths(tmp_path, stub):
 def test_preflight_only_checks_the_backends_a_task_uses(tmp_path, stub):
     stub["logins"].pop("codex")
     t = task(tmp_path, runner_image="runner", agents={"fallback": False, "roles": {
-        r: {"backend": "claude"} for r in ("discoverer", "researcher", "harness", "reviewer", "seed",
+        r: {"backend": "claude"} for r in ("lg_discoverer", "researcher", "harness", "reviewer", "seed",
                                            "mapper", "breaker", "finder", "verifier", "poc", "fp_seed")}})
     assert runmod.preflight(t).ok
 
@@ -281,7 +281,7 @@ def test_live_summary_retains_started_stages_and_finished_target_work(tmp_path):
     runner = runmod.Runner(task(tmp_path), out_dir=tmp_path / "live")
     try:
         runner.run_id = runner.store.start_run(runner.task.name, runner.task.to_dict())
-        runner._start_stage("analysis")
+        runner._start_stage("threat_model_discovery")
         runner._start_stage("integrate")
         runner._start_stage("directed")
         runner._groups.append({"lg": "parser", "functions_analysed": 3})
@@ -289,7 +289,7 @@ def test_live_summary_retains_started_stages_and_finished_target_work(tmp_path):
         runner._start_stage("triage")
         summary = report.load(runner.run_dir)
         assert summary["status"] == "running"
-        assert summary["stages"] == ["analysis", "integrate", "directed", "triage"]
+        assert summary["stages"] == ["threat_model_discovery", "integrate", "directed", "triage"]
         assert summary["logic_groups"] == [{"lg": "parser", "functions_analysed": 3}]
     finally:
         runner.store.close()
@@ -317,8 +317,8 @@ def test_failed_lg_discovery_does_not_invent_an_automatic_entry(tmp_path, stub, 
     source.mkdir()
     (source / "api.h").write_text("int parse(const char *data);\n")
     t = task(tmp_path, output=str(tmp_path / "run"), source_dir=str(source), prebuilt=[],
-             stages=["analysis", "integrate", "harness", "directed"],
-             targets=[{"function": "parse"}] if explicit else [])
+             stages=["threat_model_discovery", "integrate", "harness", "directed"],
+             lgs=[{"entry_functions": ["parse"]}] if explicit else [])
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: source)
     monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: None)
     monkeypatch.setattr(runmod.Workspace, "stop", lambda *a, **k: None)
@@ -333,12 +333,13 @@ def test_failed_lg_discovery_does_not_invent_an_automatic_entry(tmp_path, stub, 
     result = runmod.Runner(t).run()
     assert result["status"] == "incomplete"
     assert selected == (["parse"] if explicit else [])
-    # Requested targets skip LG discovery and are only deduplicated.
-    assert result["stages"] == (["integrate", "harness"] if explicit else ["analysis"])
-    if explicit:
-        assert (tmp_path / "run/results/program/selection.json").is_file()
-    else:
-        assert "chose no logic group" in result["end_reason"]
+    # Written LGs are kept as they are; lg_discovery runs only without them.
+    assert result["stages"] == (["threat_model_discovery", "integrate", "harness"] if explicit
+                                else ["threat_model_discovery"])
+    saved = json.loads((tmp_path / "run/results/threat_model/lgs.json").read_text())
+    assert saved["source"] == ("lgs" if explicit else "lg_discovery")
+    if not explicit:
+        assert "found no LG" in result["end_reason"]
     assert (tmp_path / "run/report.md").is_file()
 
 
@@ -603,7 +604,7 @@ def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub
     harness = src / "fuzz.c"
     harness.write_text("/* retained integration */\n")
     t = task(tmp_path, output=str(tmp_path / "reserved-hunt"), stages=["integrate", "harness", "directed"],
-             source_dir=str(src), prebuilt=[], targets=[{"function": "compress2"}])
+             source_dir=str(src), prebuilt=[], lgs=[{"entry_functions": ["compress2"]}])
     clock, events = [100.0], []
     monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
@@ -656,7 +657,7 @@ def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
 ])
 def test_missing_harnesses_make_the_run_incomplete(tmp_path, stub, monkeypatch, stages, reason):
     t = Task.from_dict({"name": "t", "project": "p", "stages": stages,
-                        "builder_image": "img", "targets": [{"function": "f"}]})
+                        "builder_image": "img", "lgs": [{"entry_functions": ["f"]}]})
     t.output = str(tmp_path / "run3")
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Workspace, "start", lambda self, *a, **k: "c")
@@ -713,7 +714,7 @@ def test_the_logic_group_fuzzes_the_sanitizer_that_was_asked_for(tmp_path, stub)
 
     t = Task.from_dict({"name": "t", "project": "p", "stages": ["harness", "directed"],
                         "builder_image": "img", "runner_image": "runner",
-                        "targets": [{"function": "f"}],
+                        "lgs": [{"entry_functions": ["f"]}],
                         "harness": {"sanitizers": ["address", "undefined"]},
                         "directed": {"sanitizer": "undefined"}})
     runner = runmod.Runner(t, out_dir=tmp_path / "run")

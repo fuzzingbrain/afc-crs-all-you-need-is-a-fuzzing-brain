@@ -435,8 +435,7 @@ workspace or explicitly configured RSS limit and records the applied limit.
 An explicit libFuzzer/ASan out-of-memory stop is a `resource_limit` harness
 result, not a confirmed crash. The generator is asked to reduce its own scratch
 allocation overhead while retaining the complete target input and sanitizer
-checks. The source-cited whole-program API analysis can be reused during a
-harness repair, provided the exact saved source still matches.
+checks.
 
 Two GiB assigned to Docker is the minimum launcher configuration for lightweight
 targets. Larger C++ projects can still exceed these limits. Use a larger Docker

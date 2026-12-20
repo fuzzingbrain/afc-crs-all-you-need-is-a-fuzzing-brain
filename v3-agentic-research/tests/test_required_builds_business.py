@@ -11,7 +11,7 @@ import pytest
 
 from business_helpers import assert_git_source
 from fbv3.build.workspace_build import build_workspace
-from fbv3.config import Task
+from fbv3.config import Target, Task
 from fbv3.harness.integrate import Integration
 from fbv3.harness.pipeline import HarnessStage
 from fbv3.runtime.session import SessionResult
@@ -62,9 +62,9 @@ def test_real_coverage_compiler_error_repairs_the_recipe_and_keeps_all_builds(tm
             harness_path="compress_fuzzer.c", source_dir=str(source))
         task = Task.from_dict({"name": "required-builds", "project": "zlib", "source_dir": str(source),
             "stages": ["harness"], "builder_image": IMAGE, "runner_image": IMAGE,
-            "resource_profile": "small", "agents": {"max_sessions": 1},
+            "resource_profile": "small",
             "limits": {"wall_time_seconds": 1200}, "integrate": {"base_image": IMAGE},
-            "targets": [{"function": "compress2", "binary": "compress_fuzzer"}],
+            "lgs": [{"entry_functions": ["compress2"]}],
             "harness": {"research": False, "max_rounds": 2, "smoke_seconds": 2,
                         "min_edges": 1, "min_exec_s": 1, "sanitizers": ["address", "undefined"]}})
         ws.start(IMAGE, memory_mb=1024, cpus=1, pids=256)
@@ -97,7 +97,8 @@ def test_real_coverage_compiler_error_repairs_the_recipe_and_keeps_all_builds(tm
 
         provider = RecordedProvider()
         result = HarnessStage(task, store, provider, ws, run_id=identifier,
-                              run_dir=tmp_path / "run", integration=integrated).run_target(task.targets[0])
+                              run_dir=tmp_path / "run", integration=integrated).run_target(
+                                  Target("compress2", binary="compress_fuzzer"))
         assert result.status == "accepted" and result.rounds == 2
         assert set(result.builds) == {"address", "coverage", "undefined"}
         for sanitizer, output in result.builds.items():

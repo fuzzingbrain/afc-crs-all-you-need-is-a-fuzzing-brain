@@ -30,16 +30,14 @@ LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)-28s %(message)s"
 
 EXAMPLES = """\
 examples:
-  # analyse a source repository, choose public entries, and produce reports
+  # scan a source repository: lg_discovery chooses the LGs, then reports
   fbv3 %(cmd)s https://github.com/zserge/jsmn.git --budget 20 -o runs/first-scan
 
-  # use a local checkout and select a particular public function
-  fbv3 %(cmd)s ./my-library --function parse_document --budget 20
+  # use a local checkout and explore one entry function yourself
+  fbv3 %(cmd)s ./my-library --lg-entry parse_document --budget 20
 
-  # one target you name, with the existing fuzzer source it replaces
-  fbv3 %(cmd)s --project zlib --image gcr.io/oss-fuzz/zlib \\
-      --function compress2 --describe "the compression entry point" \\
-      --overlay /src/compress_fuzzer.c --budget 20 --duration 600
+  # an OSS-Fuzz project, with at most two LGs chosen by lg_discovery
+  fbv3 %(cmd)s --project zlib --image gcr.io/oss-fuzz/zlib --max-lgs 2 --budget 20 --duration 600
 
   # a fuzz target that already exists: the directed stage alone
   fbv3 %(cmd)s --project binutils --image gcr.io/oss-fuzz/binutils \\
@@ -109,14 +107,10 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
                    help="harness language (C/C++ is detected automatically; select jvm for Java)")
     g.add_argument("--name", help="a name for the run (default: the project)")
     g = p.add_argument_group("what to fuzz")
-    g.add_argument("--function", action="append", default=[], metavar="FN",
-                   help="target function to write a harness for (repeatable)")
-    g.add_argument("--describe", action="append", default=[], metavar="TEXT",
-                   help="what to fuzz in the matching --function (repeatable, in the same order)")
-    g.add_argument("--overlay", action="append", default=[], metavar="/src/...",
-                   help="existing fuzzer source the harness replaces (repeatable, same order)")
-    g.add_argument("--discover", type=int, metavar="N",
-                   help="let an agent pick N targets (the default when no --function is given)")
+    g.add_argument("--lg-entry", action="append", default=[], metavar="FN",
+                   help="explore this entry function: one written LG per use (repeatable)")
+    g.add_argument("--max-lgs", type=int, metavar="N",
+                   help="lg_discovery chooses at most N LGs (used when no LG is written)")
     g = p.add_argument_group("an existing fuzz target (directed stage only)")
     g.add_argument("--prebuilt", metavar="DIR", help="build output dir holding the ASan fuzz target")
     g.add_argument("--binary", help="the fuzz target's file name inside --prebuilt")
@@ -133,7 +127,7 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("how much")
     g.add_argument("--profile", choices=("auto", "standard", "small"), default=argparse.SUPPRESS,
                    help="resource ceiling profile (default auto checks Docker; small uses one worker and less memory)")
-    g.add_argument("--stage", action="append", default=[], choices=("policy", "analysis", "integrate", "discovery", "harness", "directed"),
+    g.add_argument("--stage", action="append", default=[], choices=("policy", "threat_model_discovery", "integrate", "harness", "directed"),
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
     g.add_argument("--lg-parallelism", type=int, metavar="N", help="native targets per parallel batch (default 10, small profile 1)")
@@ -231,13 +225,9 @@ def task_from_args(args) -> Task:
     if args.name:
         data["name"] = args.name
 
-    targets = list(data.get("targets") or [])
-    for i, fn in enumerate(args.function):
-        targets.append({"function": fn,
-                        "description": args.describe[i] if i < len(args.describe) else "",
-                        "overlay": args.overlay[i] if i < len(args.overlay) else ""})
-    if targets:
-        data["targets"] = targets
+    lgs = list(data.get("lgs") or []) + [{"entry_functions": [fn]} for fn in args.lg_entry]
+    if lgs:
+        data["lgs"] = lgs
 
     # A source tree with no prebuilt build and no project image is a tree to
     # integrate: the agent writes its build.sh.
@@ -277,19 +267,17 @@ def task_from_args(args) -> Task:
         data["stages"] = list(dict.fromkeys(args.stage))
     elif "stages" not in data:
         stages = []
-        if data.get("source_dir") or data.get("repository_url"):
-            # A plain tree: teach it to build, then improve the harness, then hunt.
-            stages.extend(("analysis", "integrate"))
-        elif not targets and not data.get("prebuilt"):
-            stages.extend(("analysis", "discovery"))
-        if targets or {"discovery", "integrate"} & set(stages):
-            stages.append("harness")
+        plain_tree = bool(data.get("source_dir") or data.get("repository_url"))
+        if plain_tree or lgs or not data.get("prebuilt"):
+            # Settle the entries worth exploring, build a plain tree, write the harnesses, then hunt.
+            stages.extend(("threat_model_discovery", "integrate", "harness") if plain_tree
+                          else ("threat_model_discovery", "harness"))
         stages.append("directed")
         data["stages"] = stages
-    if args.discover is not None:
-        data.setdefault("discovery", {})["max_targets"] = args.discover
-        if "discovery" not in data["stages"]:
-            data["stages"] = ["discovery", *data["stages"]]
+    if args.max_lgs is not None:
+        data.setdefault("lg_discovery", {})["max_lgs"] = args.max_lgs
+        if "threat_model_discovery" not in data["stages"]:
+            data["stages"] = ["threat_model_discovery", *data["stages"]]
     if args.prepare_policy and "policy" not in data["stages"]:
         data["stages"] = ["policy", *data["stages"]]
     if args.lg_parallelism is not None:
@@ -410,7 +398,7 @@ def cmd_check(args) -> int:
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     pre = preflight(task, build_image=not args.fast, **({"deadline": deadline} if deadline is not None else {}))
     print(f"task {task.name}: project {task.project}, stages {', '.join(task.stages)}")
-    print(f"  targets: {', '.join(t.function for t in task.targets) or '(discovery)'}")
+    print(f"  lgs: {', '.join(lg['name'] for lg in task.lgs) or '(lg_discovery)'}")
     print(f"  prebuilt: {', '.join(p.binary for p in task.prebuilt) or '(none)'}")
     print(pre.text())
     return 0 if pre.ok else 2

@@ -2,44 +2,11 @@
 from __future__ import annotations
 
 import base64
-import re
-from pathlib import Path
 
 from fbv3.config import ConfigError
 
 FORMAT = "fbv3-jvm-entry-setup-v1"
 EVIDENCE_FILES = ("entry-setup.json", "entry-setup.log")
-
-
-def validate(value: dict, source: Path) -> dict:
-    from fbv3.jvm.call_trace import _descriptor
-    from fbv3.program_analysis import _citation
-    if not isinstance(value, dict) or value.get("kind") not in ("default", "required", "requested", "static", "constructor"):
-        raise ValueError("JVM entry setup needs kind=default, required, requested, static, or constructor")
-    call = value.get("receiver_call", "")
-    if value["kind"] == "static":
-        if call:
-            raise ValueError("static JVM entry setup has no receiver_call")
-    else:
-        if not isinstance(call, str) or "(" not in call or len(call) > 4096:
-            raise ValueError("JVM receiver_call needs an exact constructor/factory JVM descriptor")
-        name, descriptor = call.split("(", 1)
-        if not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*\.(?:[\w$]+|<init>)", name):
-            raise ValueError("invalid JVM receiver construction symbol")
-        _descriptor("(" + descriptor)
-        if name.endswith(".<init>") and not descriptor.endswith(")V"):
-            raise ValueError("JVM constructor descriptor must return void")
-        if value["kind"] == "constructor" and not name.endswith(".<init>"):
-            raise ValueError("JVM constructor entry needs its exact <init> descriptor")
-        if not name.endswith(".<init>") and descriptor.split(")", 1)[1][0] not in "L[":
-            raise ValueError("JVM receiver factory descriptor must return a reference")
-    if not isinstance(value.get("description"), str) or not value["description"].strip():
-        raise ValueError("JVM entry setup needs a source-backed description")
-    citations = value.get("citations")
-    if not isinstance(citations, list) or not 1 <= len(citations) <= 16:
-        raise ValueError("JVM entry setup needs source citations")
-    checked = [_citation(source, citation)[0] for citation in citations]
-    return {"kind": value["kind"], "receiver_call": call, "description": value["description"].strip(), "citations": checked}
 
 
 def requirements(analysis: dict, targets) -> list[dict]:

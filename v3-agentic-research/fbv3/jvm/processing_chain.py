@@ -13,41 +13,6 @@ FORMAT = "fbv3-jvm-processing-chain-v1"
 EVIDENCE_FILES = ("processing-chain-initial.json", "processing-chain-resolution.json", "processing-chain.json")
 
 
-def validate(value, source: Path) -> list[dict]:
-    from fbv3.jvm.call_trace import _descriptor
-    from fbv3.jvm.contracts import _test_only
-    from fbv3.program_analysis import _citation
-    if not isinstance(value, list) or len(value) > 16:
-        raise ValueError("jvm_processing_chain must list at most sixteen source-cited methods")
-    result, seen = [], set()
-    for item in value:
-        if not isinstance(item, dict) or set(item) != {"method", "description", "citations"}:
-            raise ValueError("JVM processing step needs method, description and citations")
-        method = item["method"]
-        if not isinstance(method, str) or "(" not in method:
-            raise ValueError("JVM processing step needs an exact method descriptor")
-        head, descriptor = method.split("(", 1)
-        if not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*\.(?:[\w$]+|<init>)", head) or method in seen:
-            raise ValueError("invalid or duplicate JVM processing method")
-        _descriptor("(" + descriptor)
-        if head.endswith(".<init>") and not descriptor.endswith(")V"):
-            raise ValueError("JVM processing constructor must return void")
-        description, citations = item["description"], item["citations"]
-        if (not isinstance(description, str) or not 1 <= len(description.strip()) <= 2048
-                or not isinstance(citations, list) or not 1 <= len(citations) <= 16):
-            raise ValueError("JVM processing step needs a description and source citations")
-        symbol = (head[:-len(".<init>")].rsplit(".", 1)[-1].rsplit("$", 1)[-1]
-                  if head.endswith(".<init>") else head.rsplit(".", 1)[-1])
-        pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"\s*\(")
-        checked = [_citation(source, citation) for citation in citations]
-        if not any(not _test_only(name.rsplit(":", 1)[0]) and pattern.search(text) for name, text in checked):
-            raise ValueError(method + ": cite a non-test declaration or actual call")
-        seen.add(method)
-        result.append({"method": method, "description": description.strip(),
-                       "citations": [name for name, _ in checked]})
-    return result
-
-
 def requirements(analysis: dict, targets) -> list[dict]:
     selected = [target.function for target in targets]
     result, seen = [], set()

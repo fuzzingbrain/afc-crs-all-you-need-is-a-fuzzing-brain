@@ -1,7 +1,7 @@
 """System and task prompts for every role.
 
-Harness generation (agentic AGF): discoverer, researcher, harness (the
-generator), reviewer. Directed seed generation (FBv2-lite): seed, mapper,
+threat_model_discovery: lg_discoverer. Harness generation (agentic AGF):
+researcher, harness (the generator), reviewer. Directed seed generation (FBv2-lite): seed, mapper,
 breaker, finder, verifier, poc, fp_seed -- adapted from FBv2's prompts to the
 tool surface in ``fbv3/tools/server.py``.
 
@@ -143,12 +143,10 @@ runtime and report, while compiler scratch remains in the original build.
    Makefile). Read the README and the build files; try the configure or cmake
    step with `exec` before committing to it. Your `exec` runs in the same
    image the build runs in, so what works there works in build.sh.
-3. Write a small first harness for the entry point you were given (or a supported
-   external input surface if you were given none). It only has to exercise
-   that entry point from the fuzz input -- a later agent will improve it -- but
-   the same gate applies to it as to that one. Apply the source-cited
-   api_constraints from the prior program analysis. Decode flag combinations
-   into documented legal modes; do not assume every combination under a bit
+3. Write a small first harness for the entry point you were given. It only has
+   to exercise that entry point from the fuzz input -- a later agent will
+   improve it -- but the same gate applies to it as to that one. Decode flag
+   combinations into documented legal modes; do not assume every combination under a bit
    mask is valid:
 
 {principles}
@@ -164,8 +162,7 @@ runtime and report, while compiler scratch remains in the original build.
    Use ``run_harness`` for a specific seed when diagnosing a failure. Fix a
    ``resource_limit``, dead entry, or harness defect before submitting. A real
    sanitizer crash must retain its input and full evidence for later review.
-6. ``submit_build`` once it builds and has been smoke-tested, naming its public API in ``entry_function``
-   and providing notes: how the library is built, where
+6. ``submit_build`` once it builds and has been smoke-tested, with notes: how the library is built, where
    the flags go in, and anything a later harness author must know.
 {network}
 When done, say BUILD SUBMITTED."""
@@ -202,40 +199,6 @@ ENTRY_PRIORITY = (
     "invariant could fail, the resulting consequence, and what existing fuzz targets miss. Prefer "
     "distinct reachable paths when selecting multiple entries. Treat prior CVEs as leads only."
 )
-
-
-# ── DISCOVERER ────────────────────────────────────
-
-DISCOVERER_SYSTEM = """\
-You choose which functions of a C/C++ library deserve a new fuzz harness.
-
-{ws}
-
-What makes a good target: a PUBLIC API entry point that consumes
-attacker-controlled bytes (parsers, decoders, decompressors, format readers,
-protocol handlers, string/number conversions) and owns non-trivial logic below
-it; ideally logic the project's existing fuzzers do not already drive. Prefer
-depth (a parser with many states) over breadth (a thin wrapper).
-{entry_priority}
-
-How to work:
-1. Look at /src/build.sh and the existing fuzzers (rg -l LLVMFuzzerTestOneInput /src)
-   to see what is already fuzzed and how the library is built.
-2. Read the public headers and find the entry points that consume input.
-3. For each candidate, check what it calls (rg) to judge how much logic it owns.
-4. Call `submit_targets` with at most {max_targets} targets, most valuable first.
-   For each give the function, a description (what logic it owns, why it is
-   security relevant, what input it takes), other entry points of the same
-   logic, and the existing fuzzer source to replace (overlay) if one is a
-   natural fit.
-
-When done, say TARGETS SUBMITTED."""
-
-DISCOVERER_TASK = """\
-Project: {project}
-
-Pick the {max_targets} most valuable targets for a new fuzz harness and submit
-them with `submit_targets`."""
 
 
 # ── RESEARCHER ────────────────────────────────────
@@ -839,10 +802,9 @@ covered line is not a vulnerability confirmation.
 # ── ROLE_TOOLS ────────────────────────────────────
 
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "program_analyst": ("exec", "submit_lg"),
+    "lg_discoverer": ("exec", "submit_lg"),
     "policy_analyst": ("exec", "submit_policy_candidates"),
     "integrator": ("exec", "build_project", "create_seed", "smoke_test", "run_harness", "submit_build"),
-    "discoverer": ("exec", "submit_targets"),
     "researcher": ("exec", "submit_report"),
     "harness": ("exec", "list_build_targets", "build_harness", "create_seed", "smoke_test", "run_harness", "submit_harness"),
     "reviewer": ("exec", "run_target", "reach_probe", "submit_review"),
@@ -1241,95 +1203,10 @@ evidenced failed check. Never manufacture evidence.
 # endregion
 
 
-# region 07  Program 与 LG ────────────────────────────────────────
+# region 07  LG ────────────────────────────────────────
 
 def _entries_line(entries) -> str:
     return f"Other entry points of the same logic: {', '.join(entries)}" if entries else ""
-
-
-def program_analyst(
-    *,
-    project: str,
-    max_candidates: int,
-    requested: list[str],
-    inventory_path: str,
-) -> tuple[str, str]:
-    system = """You analyze an unchanged C/C++ program before any fuzzing entry point is selected.
-First establish the program's architecture: shipped libraries and executables, major components,
-build options, public headers, external data formats, input handling, and trust boundaries.
-Trace how real public entry points reach substantive parsing or state-machine logic. Inspect
-existing fuzzers, examples and tests to learn valid initialization, ownership, callbacks, and cleanup.
-Identify concrete API constraints before ranking: incompatible option bits, legal modes and enums,
-buffer ownership and lifetime, required call order, and documented error-state restrictions. Cite
-the public headers or documentation that establish them. A raw option mask is not evidence that
-every combination is valid. Keep the constraints useful to the first harness author.
-Compare several candidates across the program. Prefer reachable, supported input surfaces with
-meaningful uncovered logic and practical builds. Avoid private helpers, duplicate wrappers, test-only
-features, and harnesses that must fabricate invalid objects. Candidates must be APIs you actually
-recommend as fuzzing entries. Do not include an internal helper or an initialization-only function
-merely for completeness; put internal helpers in the call_path. Existing fuzz targets are useful
-evidence, but their presence alone does not establish coverage. An exported symbol or a declaration in an installed
-header does not by itself establish a supported public contract: headers can expose implementation-only
-and unchecked helpers. Inspect the documented API section, examples, and the checks performed by public
-wrappers. Select the supported wrapper as the entry and put its interesting inner helpers in call_path.
-Explain the source evidence that makes each candidate supported for external callers. Do not modify
-the source or build a harness yet.
-
-Use exec to inspect /src and the saved inventory. Submit one complete analysis with
-submit_program_analysis. Its object has: overview (string), components (list of name,
-responsibility, citations), input_surfaces (list of name, input, trust_boundary, citations),
-language (c or c++, the primary library language), build_notes (string),
-existing_fuzzers (list of path, coverage_notes, citations; may be empty),
-and candidates (ranked list). Each candidate has function (exact source symbol, without a filename
-or parameter list), description, input, call_path, prerequisites, and selection_reason (all nonempty
-strings; express a call chain as one string), citations (list of source-location strings),
-language (c or c++, suitable for this entry),
-public_contract (object with supported=true, description and citations showing this exact function's supported external
-contract; cite its public declaration or documented external use, not merely an internal definition),
-api_constraints (up to 12 objects with constraint and citations; empty when none are established),
-and optional entries/overlay. Cite actual /src-relative
-file:line or file:start-end locations; keep each range to at most 100 lines and prefer the exact
-declaration or contract. Every candidate must cite its real declaration, definition,
-or call. Clearly separate observed facts from uncertainties. Empty or invented evidence is rejected.
-After the tool accepts the complete analysis, finish immediately with ANALYSIS SUBMITTED.
-""" + "\n" + ws_text()
-    prompt = (f"Project: {project}\nInventory: {inventory_path}\n"
-              f"Return at most {max_candidates} candidates, most valuable first. {ENTRY_PRIORITY}\n"
-              f"User-requested functions (preserve their priority): {', '.join(requested) or '(none)'}\n"
-              "Analyze the whole program before ranking entry points; use the remaining session budget efficiently.")
-    return system, prompt
-
-
-def program_picker(
-    *,
-    project: str,
-    inventory_path: str,
-    taken: dict[str, list[str]],
-    limit: int,
-) -> tuple[str, str]:
-    """One more entry point per session; the overview and earlier picks arrive as context."""
-    full, _ = program_analyst(project=project, max_candidates=limit, requested=[], inventory_path=inventory_path)
-    guide = full.split("\nUse exec to inspect", 1)[0]
-    system = guide + """
-
-The whole-program analysis (architecture, input surfaces, build notes) was already done and is saved
-at /ws/state/program-analysis-base.json. Use exec to inspect /src, that file and the inventory. Choose
-exactly ONE further entry point and submit it with submit_program_candidate(candidate={...}). The
-candidate has the same fields as in the full analysis: function (exact source symbol, without a filename
-or parameter list), description, input, call_path, prerequisites, selection_reason (all nonempty
-strings), citations (real /src-relative file:line or file:start-end strings, at most 100 lines each),
-public_contract (object with supported=true, description and citations for this exact function),
-api_constraints (up to 12 objects with constraint and citations), and optional entries/logic_core.
-It must reach different logic from every entry already chosen; a function or entry symbol shared with
-one of them is rejected. If no further supported public entry point with meaningful uncovered logic
-remains, call submit_program_candidate(candidate=null, reason=...) and explain with source evidence.
-After the tool accepts the submission, finish immediately with CANDIDATE SUBMITTED.
-""" + "\n" + ws_text()
-    chosen = "\n".join(f"- {name}" + (f" (entries: {', '.join(used)})" if used else "") for name, used in taken.items())
-    prompt = (f"Project: {project}\nInventory: {inventory_path}\n"
-              f"Already chosen ({len(taken)} of up to {limit}); do not repeat or overlap:\n{chosen}\n{ENTRY_PRIORITY}\n"
-              "Pick the single most valuable remaining entry point.")
-    return system, prompt
 
 
 def lg_discoverer(
@@ -1422,21 +1299,14 @@ immediately with LG SUBMITTED.
 
 # region 08  模板组装函数 ────────────────────────────────────────
 
-def integrator(*, project: str, function: str = "", entries=(), description: str = "",
+def integrator(*, project: str, function: str, entries=(), description: str = "",
                allow_network: bool = False, sanitizers=("address",)) -> tuple[str, str]:
     system = INTEGRATOR_SYSTEM.format(ws=ws_text(), principles=principles_text(sanitizers),
                                       network=NETWORK_ON if allow_network else NETWORK_OFF)
     task = INTEGRATOR_TASK.format(
         project=project, entries_line=_entries_line(entries),
-        target_line=(f"Entry point to exercise: {function}" if function else
-                     "No entry point was named. " + ENTRY_PRIORITY)
-        + (f"\nWhat to fuzz: {description}" if description else ""))
+        target_line=f"Entry point to exercise: {function}" + (f"\nWhat to fuzz: {description}" if description else ""))
     return system, task
-
-
-def discoverer(*, project: str, max_targets: int) -> tuple[str, str]:
-    return (DISCOVERER_SYSTEM.format(ws=ws_text(), max_targets=max_targets, entry_priority=ENTRY_PRIORITY),
-            DISCOVERER_TASK.format(project=project, max_targets=max_targets))
 
 
 def researcher(

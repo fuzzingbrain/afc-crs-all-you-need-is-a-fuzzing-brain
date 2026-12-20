@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from fbv3.config import ConfigError
-from fbv3.program_analysis import _citation
+from fbv3.citations import source_citation
 from fbv3.jvm.exception_flow import JAVA_MEMBERS
 
 INVENTORY_SOURCE = r'''import com.sun.source.tree.*;
@@ -198,7 +198,7 @@ def validate_filters(recipe: dict, catches: list[dict], source: Path, project: s
                 name = name[len(project) + 1:]
             try:
                 from fbv3.jvm.source_encoding import source as encoding
-                normalized, text = _citation(source, name, encoding=encoding(recipe))
+                normalized, text = source_citation(source, name, encoding=encoding(recipe))
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             file = normalized.rsplit(":", 1)[0]

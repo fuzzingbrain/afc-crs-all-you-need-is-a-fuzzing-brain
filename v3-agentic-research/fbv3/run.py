@@ -24,7 +24,7 @@ from pathlib import Path
 
 from fbv3 import exploration, report
 from fbv3.budget import BudgetExpired, pool_timeout, remaining_timeout
-from fbv3.config import ConfigError, Prebuilt, Target, Task
+from fbv3.config import ConfigError, Prebuilt, Task
 from fbv3.directed.loop import DirectedRun, LogicGroup
 from fbv3.harness.integrate import IntegrateStage
 from fbv3.harness.pipeline import HarnessStage, required_builds
@@ -86,9 +86,9 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     check("workspace disk", lambda: output_space(Path(task.output or "runs")))
     if not checks[-1][1]:
         return Preflight(False, checks)
-    if task.discovery.known_lgs:
-        from fbv3 import lg_selection
-        check("known LGs", lambda: f"{len(lg_selection.known_groups(task))} known groups")
+    if task.lg_discovery.known_lgs:
+        from fbv3 import lg_discovery
+        check("known LGs", lambda: f"{len(lg_discovery.known(task))} known LGs")
         if not checks[-1][1]:
             return Preflight(False, checks)
     check("docker", docker_ok)
@@ -111,7 +111,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
         check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
         for path, url in sorted(task.repository_submodules.items()):
             check("Git submodule " + path, lambda url=url: check_repository(url, deadline=deadline))
-    if task.source_dir and {"analysis", "integrate", "policy"} & set(task.stages):
+    if task.source_dir and {"threat_model_discovery", "integrate", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
             if not p.is_dir():
@@ -348,13 +348,13 @@ class Runner:
             self._save_context()
             self.store.emit("stage_started", stage=name)
 
-    def _resolve_language(self, source: Path, *, result=None, selected=()) -> None:
+    def _resolve_language(self, source: Path) -> None:
         from fbv3.files import atomic_text
-        from fbv3.program_analysis import resolve_language
-        decision = resolve_language(source, result=result, selected=selected, deadline=self.pool.deadline)
+        from fbv3.language import resolve_language
+        decision = resolve_language(source, deadline=self.pool.deadline)
         self.task.language = decision["language"]
         self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(self.task.to_dict()), self.run_id))
-        atomic_text(self.run_dir / "results/program/language.json", json.dumps({"requested": "auto", **decision}, indent=2) + "\n")
+        atomic_text(self.run_dir / "results/language.json", json.dumps({"requested": "auto", **decision}, indent=2) + "\n")
         self.store.emit("language_selected", **decision)
         logger.info("harness language: %s (%s)", decision["language"], decision["reason"].replace("_", " "))
 
@@ -581,7 +581,7 @@ class Runner:
             llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
             integration = None
-            needs_container = bool({"policy", "analysis", "integrate", "discovery", "harness"} & set(task.stages))
+            needs_container = bool({"policy", "threat_model_discovery", "integrate", "harness"} & set(task.stages))
             if needs_container:
                 # The exploration container matches the build: an agent told the
                 # build may fetch must be able to try that while exploring.
@@ -589,7 +589,7 @@ class Runner:
                                   cpus=task.limits.ws_cpus, pids=task.limits.ws_pids,
                                   network=("integrate" in task.stages
                                            and task.integrate.allow_network))
-                targets = list(task.targets)
+                targets = []
                 if "policy" in task.stages and not self.stop.is_set():
                     from fbv3 import policy_stage
                     self._start_stage("policy")
@@ -597,30 +597,24 @@ class Runner:
                                                run_id=self.run_id, run_dir=self.run_dir)
                     if derived["status"] != "completed":
                         status, end_reason = "incomplete", "the upstream policy analysis did not finish"
-                has_candidates = bool(targets)
-                if "analysis" in task.stages and not self.stop.is_set() and not targets:
-                    from fbv3 import lg_discovery
-                    self._start_stage("analysis")
-                    found = lg_discovery.run(task, self.store, self.pool, self.shared,
-                                             run_id=self.run_id, run_dir=self.run_dir)
+                if ("threat_model_discovery" in task.stages or task.lgs) and not self.stop.is_set():
+                    from fbv3 import threat_model_discovery
+                    self._start_stage("threat_model_discovery")
+                    found = threat_model_discovery.run(task, self.store, self.pool, self.shared,
+                                                       run_id=self.run_id, run_dir=self.run_dir)
+                    self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(task.to_dict()), self.run_id))
                     targets = found["targets"]
                     if found["status"] != "completed":
-                        status, end_reason = "incomplete", found["end_reason"] or "LG discovery did not finish"
-                    if not targets and not task.prebuilt:
-                        raise StageIncomplete("LG discovery chose no logic group. See results/program/selection.json")
-                elif targets:
-                    from fbv3 import lg_selection
-                    targets = lg_selection.select(task, targets, self.run_dir, source="user_requested")
-                if has_candidates and not targets and not task.prebuilt:
-                    raise StageIncomplete("LG selection found no distinct targets. See results/program/selection.json")
+                        status, end_reason = "incomplete", found["end_reason"] or "threat_model_discovery did not finish"
+                    if not targets:
+                        raise StageIncomplete("threat_model_discovery found no LG. See results/threat_model/lgs.json")
                 collect_first = ("integrate" in task.stages and "harness" in task.stages
                                  and bool(targets) and not task.integrate.initial_build)
                 if "integrate" in task.stages and not self.stop.is_set():
                     self._start_stage("integrate")
                 if "integrate" in task.stages and not self.stop.is_set() and not collect_first:
                     integration = IntegrateStage(task, self.store, self.pool, self.shared,
-                                                 run_id=self.run_id, run_dir=self.run_dir).run(
-                        targets[0] if targets else None)
+                                                 run_id=self.run_id, run_dir=self.run_dir).run(targets[0])
                     if not integration.usable:
                         status = "incomplete"
                         end_reason = "the source tree could not be made to build a fuzz target"
@@ -634,20 +628,9 @@ class Runner:
                         if targets and not targets[0].overlay:
                             targets[0].overlay = integration.harness_path
                             targets[0].binary = targets[0].binary or integration.binary
-                        if not targets and "harness" in task.stages and integration.entry_function:
-                            targets = [Target(function=integration.entry_function,
-                                              description=integration.notes, overlay=integration.harness_path,
-                                              binary=integration.binary)]
                 stage = HarnessStage(task, self.store, self.pool, self.shared,
                                      run_id=self.run_id, run_dir=self.run_dir,
                                      integration=integration)
-                if not targets and ("discovery" in task.stages or
-                                    (integration is not None and "harness" in task.stages)):
-                    self._start_stage("discovery")
-                    targets = stage.discover()
-                    if not targets:
-                        status, end_reason = "incomplete", "discovery found no target functions"
-                    logger.info("discovery proposed: %s", ", ".join(t.function for t in targets) or "(none)")
                 if "harness" in task.stages and targets and not self.stop.is_set() and (
                         collect_first or integration is not None or task.builder_image):
                     self._start_stage("harness")

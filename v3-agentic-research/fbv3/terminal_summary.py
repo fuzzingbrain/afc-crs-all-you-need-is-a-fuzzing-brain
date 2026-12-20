@@ -77,26 +77,14 @@ def data(summary: dict) -> dict:
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
     actions = []
     root = Path(summary["run_dir"]) if summary.get("run_dir") else None
-    analyzed = summary.get("program_analysis") or {}
-    selection = (analyzed.get("selection") or {}).get("targets") or []
-    selected = {item.get("function") for item in selection}
-    from fbv3.lg_selection import skip_notes
-    program = {"skipped": list(skip_notes(analyzed.get("selection"))),
-               "status": analyzed.get("status") or "", "language": summary.get("language") or "",
-               "report": (absolute_path(summary["archive_path"]) + "!/results/program/program.md"
-                          if summary.get("archive_path") else absolute_path(root / "results/program/program.md"))
-                         if root and analyzed else "",
-               "entries": [{"function": item.get("function") or "", "rank": item.get("rank", number),
-                            "selected": item.get("function") in selected,
-                            "reason": item.get("selection_reason") or ""}
-                           for number, item in enumerate((analyzed.get("analysis") or {}).get("candidates") or [], 1)]}
-    listed = {entry["function"] for entry in program["entries"]}
-    for item in selection:
-        function = item.get("function") or ""
-        if function and function not in listed:
-            program["entries"].append({"function": function, "rank": None, "selected": True,
-                                       "reason": item.get("description") or "Selected explicitly for this run."})
-            listed.add(function)
+    found = summary.get("threat_model") or {}
+    threat_model = {"status": str(found.get("status") or ""), "source": str(found.get("source") or ""),
+                    "language": summary.get("language") or "",
+                    "file": (absolute_path(summary["archive_path"]) + "!/results/threat_model/lgs.json"
+                             if summary.get("archive_path") else absolute_path(root / "results/threat_model/lgs.json"))
+                            if root and found else "",
+                    "lgs": [{"name": str(lg.get("name") or ""), "entry_functions": [str(name) for name in lg.get("entry_functions") or []]}
+                            for lg in found.get("lgs") or [] if isinstance(lg, dict)]}
     targets = []
     for group in summary.get("logic_groups") or []:
         covered = group.get("coverage_final") or group.get("coverage_initial") or {}
@@ -146,7 +134,7 @@ def data(summary: dict) -> dict:
                 "pocs": (summary.get("vhs") or {}).get("with_poc", 0),
                 "crash_groups": summary.get("distinct_bugs", len(findings)),
                 "confirmed": sum(f.get("status") == "confirmed" for f in findings),
-                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows, "program": program,
+                "reportable": sum(row["reportable"] for row in rows)}, "findings": rows, "threat_model": threat_model,
             "targets": targets,
             "end_reason": summary.get("end_reason") or "", "remaining_work": work, "next_steps": actions}
 
@@ -182,23 +170,18 @@ def render(summary: dict, *, width: int | None = None) -> str:
     from fbv3.runtime.inference_metrics import describe as describe_inference
     for measured in result["sessions"].get("local_inference") or []:
         lines.append(textwrap.fill("Local inference: " + _clean(describe_inference(measured)), width))
-    program = result["program"]
-    if program["status"]:
-        lines += ["", "ENTRY POINTS", "Analysis: " + _clean(program["status"])
-                  + ("; language: " + _clean(program["language"]) if program["language"] else "")]
-        if program["entries"]:
-            lines.append(_table(("Rank", "Function", "Selected"),
-                [[entry["rank"] if entry["rank"] is not None else "-", entry["function"],
-                  "yes" if entry["selected"] else "-"] for entry in program["entries"]],
-                (4, width - 25, 11)))
-            for entry in program["entries"]:
-                if entry["selected"]:
-                    lines.append("Selected: " + _clean(entry["function"]))
-                    if entry["reason"]:
-                        lines.append(textwrap.fill("Reason: " + _clean(entry["reason"]), width))
-        lines.extend(_clean(note) for note in program["skipped"])
-        if program["report"]:
-            lines.append("Architecture report: " + _clean(program["report"]))
+    from fbv3.ui import LG_SOURCES
+    threat_model = result["threat_model"]
+    if threat_model["status"]:
+        lines += ["", "ENTRIES WORTH EXPLORING", "threat_model_discovery: " + _clean(threat_model["status"])
+                  + " (" + _clean(LG_SOURCES.get(threat_model["source"], threat_model["source"])) + ")"
+                  + ("; language: " + _clean(threat_model["language"]) if threat_model["language"] else "")]
+        if threat_model["lgs"]:
+            lines.append(_table(("LG", "Entry functions"),
+                [[lg["name"], ", ".join(lg["entry_functions"])] for lg in threat_model["lgs"]],
+                (max(12, (width - 7) // 2), max(12, width - 7 - (width - 7) // 2))))
+        if threat_model["file"]:
+            lines.append("All LGs: " + _clean(threat_model["file"]))
     if result["targets"]:
         def ratio(current, total):
             return (str(current) if current is not None else "-") + "/" + (str(total) if total is not None else "-")

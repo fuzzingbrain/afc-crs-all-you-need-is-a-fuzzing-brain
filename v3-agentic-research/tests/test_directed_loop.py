@@ -1706,8 +1706,7 @@ def test_only_global_fuzzer_and_monitor_start(tmp_path, monkeypatch, profile):
     from types import SimpleNamespace
     from fbv3.directed import loop
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", profile)
-    run, pool, store = make(tmp_path, poc_fork=7)
-    assert "poc_fork" not in run.task.to_dict()["directed"]
+    run, pool, store = make(tmp_path)
     started, watched = [], []
     def fuzzer(spec, **kwargs):
         return SimpleNamespace(spec=spec, start=lambda: started.append(spec))

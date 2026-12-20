@@ -216,16 +216,15 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
             if kind == "discovery":
                 check(backend + ":fresh_discovery", not task.get("parent_run_id") and not task.get("prebuilt")
                       and not (task.get("directed") or {}).get("corpus_dirs")
-                      and not (task.get("analysis") or {}).get("initial_analysis")
                       and not (task.get("integrate") or {}).get("initial_build")
                       and not any((task.get("jvm") or {}).get(key) for key in ("initial_build", "initial_runtime"))
                       and run["operation"] is None)
                 check(backend + ":all_stages", set(summary.get("stages", [])) >=
-                      {"analysis", "integrate", "harness", "directed", "triage"})
+                      {"threat_model_discovery", "integrate", "harness", "directed", "triage"})
                 entries = set(case.get("public_entries") or [])
-                selected = ((summary.get("program_analysis") or {}).get("selection") or {}).get("targets", [])
+                selected = (summary.get("threat_model") or {}).get("lgs") or []
                 check(backend + ":public_entry", bool(entries) and bool(selected) and all(
-                    item.get("function") in entries for item in selected))
+                    entries & set(lg.get("entry_functions") or []) for lg in selected))
                 check(backend + ":accepted_harness", _accepted_harness(run))
                 check(backend + ":measured_analysis", any(item.get("functions_analysed", 0) > 0 and
                     (item.get("coverage_final") or {}).get("functions_covered", 0) > 0

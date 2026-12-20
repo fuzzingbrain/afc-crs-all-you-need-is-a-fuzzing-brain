@@ -16,7 +16,7 @@ from fbv3.tools import server
 
 def begin(root):
     store = Store(root)
-    store.start_run("project <script>", {"stages": ["analysis", "integrate", "directed"],
+    store.start_run("project <script>", {"stages": ["threat_model_discovery", "integrate", "directed"],
         "limits": {"wall_time_seconds": 120}})
     store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
              (json.dumps(identity(os.getpid())),))
@@ -32,7 +32,7 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
     store = begin(root)
     try:
         store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
-                 (json.dumps({"stages": ["analysis", "integrate"]}),))
+                 (json.dumps({"stages": ["threat_model_discovery", "integrate"]}),))
         with store.working("build", "Compile parser with coverage", sanitizer="coverage"):
             assert cli.main(["watch", str(root), "--live", "--once", "--json"]) == 0
             data = json.loads(capsys.readouterr().out)
@@ -45,31 +45,28 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
         store.close()
 
 
-def test_live_and_saved_pages_explain_the_recorded_entry_choice(tmp_path):
+def test_live_and_saved_pages_show_the_lgs_worth_exploring(tmp_path):
     from fbv3 import html_report, summary_ui
     root = tmp_path / "run"
     store = begin(root)
-    program = root / "results/program"
-    program.mkdir(parents=True)
-    analysis = {"status": "completed", "analysis": {"overview": "A stream parser with event and document APIs.",
-        "candidates": [{"function": "yaml_parser_parse", "input": "Untrusted YAML bytes",
-            "call_path": "yaml_parser_parse -> parser state machine", "selection_reason": "The public event API reaches the parser.",
-            "citations": ["include/yaml.h:1432"], "api_constraints": [{"constraint": "Do not mix scan and parse on one parser."}]},
-            {"function": "yaml_parser_load", "selection_reason": "The document API reaches composition."}]}}
-    selection = {"source": "ranked_analysis", "targets": [{"function": "yaml_parser_parse"}]}
-    (program / "analysis.json").write_text(json.dumps(analysis))
-    (program / "selection.json").write_text(json.dumps(selection))
+    directory = root / "results/threat_model"
+    directory.mkdir(parents=True)
+    threat_model = {"source": "lg_discovery", "status": "completed", "end_reason": "", "lgs": [
+        {"name": "YAML event parsing", "lg": "YAML_event_parsing", "entry_functions": ["yaml_parser_parse"],
+         "core_functions": ["yaml_parser_state_machine"], "description": "Untrusted YAML bytes drive the parser state machine.",
+         "related_file_paths": {"src/parser.c": "the parser state machine"}}]}
+    (directory / "lgs.json").write_text(json.dumps(threat_model))
     try:
         value = progress.snapshot(root)
-        assert value["entry_plan"]["selected_count"] == 1 and value["entry_plan"]["ranked_count"] == 2
-        assert "Selected entries: yaml_parser_parse" in progress.render(value)
-        saved = {"program_analysis": {**analysis, "selection": selection}, "triage": {"findings": []}}
+        assert value["threat_model"]["count"] == 1 and value["threat_model"]["source"] == "lg_discovery"
+        assert "LGs: YAML event parsing" in progress.render(value)
+        saved = {"threat_model": threat_model, "triage": {"findings": []}}
         for content in (progress.render_html(value), summary_ui.render(saved), html_report.render(saved)):
-            assert "Untrusted YAML bytes" in content and "Do not mix scan and parse" in content
-            assert "include/yaml.h:1432" in content and "yaml_parser_load" in content
-            assert 'href="results/program/program.md"' in content
-        analysis["analysis"]["candidates"][0]["input"] = '<img src=x onerror="bad()">'
-        assert '<img src=x' not in summary_ui.render({**saved, "program_analysis": {**analysis, "selection": selection}})
+            assert "YAML event parsing" in content and "yaml_parser_parse" in content
+            assert "yaml_parser_state_machine" in content and "src/parser.c" in content
+            assert 'href="results/threat_model/lgs.json"' in content
+        threat_model["lgs"][0]["description"] = '<img src=x onerror="bad()">'
+        assert '<img src=x' not in summary_ui.render({**saved, "threat_model": threat_model})
     finally:
         store.close()
 

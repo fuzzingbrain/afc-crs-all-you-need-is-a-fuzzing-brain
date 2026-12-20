@@ -6,14 +6,15 @@
       "language": "c",
       "builder_image": "gcr.io/oss-fuzz/zlib-c1",
       "stages": ["harness", "directed"],
-      "targets": [{"function": "compress2", "description": "..."}],
+      "lgs": [{"entry_functions": ["compress2"], "description": "..."}],
       "harness": {"max_rounds": 4},
       "directed": {"duration_seconds": 1800},
       "agents": {"roles": {"poc": {"backend": "claude"}}}
     }
 
 Stages:
-  discovery  an agent proposes target functions (only when ``targets`` is empty)
+  threat_model_discovery  the entries worth exploring: ``lgs`` as written, or
+             lg_discovery picks them one agent session at a time
   harness    agentic harness generation (AGF): research -> write+build ->
              review against the harness principles -> fix, per target
   directed   directed seed generation (FBv2-lite): seed agent, fuzzers, LG
@@ -61,7 +62,7 @@ def map_task_paths(data: dict, convert) -> dict:
     fields_in(result.get("directed"), arrays=("corpus_dirs",))
     fields_in(result.get("integrate"), ("initial_build",))
     fields_in(result.get("jvm"), ("initial_build", "initial_runtime"))
-    fields_in(result.get("analysis"), ("initial_analysis",))
+    fields_in(result.get("lg_discovery"), ("known_lgs",))
     fields_in(result.get("triage"), ("policy_dir", "security_proxy"))
     return result
 
@@ -75,17 +76,17 @@ def resolve_task_paths(data: dict, base: Path) -> dict:
 SUBSCRIPTION_BACKENDS = ("claude", "codex")
 BACKENDS = (*SUBSCRIPTION_BACKENDS, "local")
 ROLES = (
-    "program_analyst",  # architecture, input surfaces, and ranked entry points
+    "lg_discoverer",  # chooses one logic group per session
     "policy_analyst",  # extracts cited upstream contracts for human review
     "integrator",  # writes build.sh for a plain source tree
-    "discoverer", "researcher", "harness", "reviewer",  # harness generation
+    "researcher", "harness", "reviewer",  # harness generation
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
     "triager",  # root cause, harness validity, production reproduction
     "crash_auditor",  # four-principles audit of the specific crash path
     "production_reviewer",  # independent review of the submitted reproduction
     "security_reviewer",  # attacker control, production impact, and feasibility
 )
-STAGES = ("policy", "analysis", "integrate", "discovery", "harness", "directed")
+STAGES = ("policy", "threat_model_discovery", "integrate", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
 LANGUAGES = ("auto", "c", "c++", "java", "jvm")
@@ -119,10 +120,9 @@ def _default_roles() -> dict[str, RoleConfig]:
     # to the other backend -- is what actually handles it. This default only
     # saves the seed role one wasted attempt.
     return {
-        "program_analyst": RoleConfig("codex", timeout_s=600, max_turns=60),
+        "lg_discoverer": RoleConfig("codex", timeout_s=600, max_turns=60),
         "policy_analyst": RoleConfig("codex", timeout_s=900, max_turns=60),
         "integrator": RoleConfig("claude", timeout_s=3600, max_turns=120),
-        "discoverer": RoleConfig("codex", timeout_s=1200, max_turns=60),
         "researcher": RoleConfig("codex", timeout_s=1200, max_turns=60),
         "harness": RoleConfig("claude", timeout_s=1800, max_turns=80),
         "reviewer": RoleConfig("claude", timeout_s=1500, max_turns=60),
@@ -226,19 +226,15 @@ class IntegrateConfig:
 
 
 @dataclass
-class AnalysisConfig:
-    initial_analysis: str = ""  # previous completed architecture analysis for the same source
-    reuse_completed_analysis: bool = True
-    timeout_s: int = 300
-    max_rounds: int = 2
-    max_candidates: int = 8
-    max_inventory_files: int = 5000
+class ThreatModelDiscoveryConfig:
+    method: str = "lg_discovery"  # how the entries worth exploring are found; lg_discovery is the only one
 
 
 @dataclass
-class DiscoveryConfig:
-    max_targets: int = 2
-    known_lgs: str = ""  # optional prior run, selection.json or project AGF JSONL
+class LgDiscoveryConfig:
+    max_lgs: int = 2  # n: the most new LGs one run chooses
+    timeout_s: int = 300  # each round's session window
+    known_lgs: str = ""  # instead of the project cache: an lgs.jsonl, a run's lgs.json or an AGF JSONL
 
 
 @dataclass
@@ -250,7 +246,6 @@ class HarnessConfig:
     smoke_memory_mb: int = 0  # total memory the running smokes may be capped at; 0: half of what the host can give
     max_rounds: int = 4  # generate -> review rounds per target
     research: bool = True  # API research before generation
-    reuse_program_analysis: bool = True  # reuse cited research for the exact saved source
     review: bool = True  # agentic review against the principles
     sanitizers: tuple[str, ...] = ("address",)  # builds a finished harness gets
     smoke_seconds: int = 180  # fuzz run used by the reachability gate
@@ -366,12 +361,12 @@ class Task:
     revision: str = ""  # branch, tag, or commit; empty selects the remote HEAD
     repository_submodules: dict[str, str] = field(default_factory=dict)  # explicitly selected path -> HTTPS URL
     stages: tuple[str, ...] = ("harness", "directed")
-    targets: list[Target] = field(default_factory=list)
+    lgs: list[dict] = field(default_factory=list)  # entries worth exploring, as written; see LG_FIELDS
     prebuilt: list[Prebuilt] = field(default_factory=list)
     integrate: IntegrateConfig = field(default_factory=IntegrateConfig)
     jvm: JvmConfig = field(default_factory=JvmConfig)
-    analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
-    discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
+    threat_model_discovery: ThreatModelDiscoveryConfig = field(default_factory=ThreatModelDiscoveryConfig)
+    lg_discovery: LgDiscoveryConfig = field(default_factory=LgDiscoveryConfig)
     harness: HarnessConfig = field(default_factory=HarnessConfig)
     directed: DirectedConfig = field(default_factory=DirectedConfig)
     triage: TriageConfig = field(default_factory=TriageConfig)
@@ -392,7 +387,8 @@ class Task:
             raise ConfigError("task must be a JSON object")
         data = dict(data)
         sub = {
-            "integrate": IntegrateConfig, "jvm": JvmConfig, "analysis": AnalysisConfig, "discovery": DiscoveryConfig, "harness": HarnessConfig,
+            "integrate": IntegrateConfig, "jvm": JvmConfig, "threat_model_discovery": ThreatModelDiscoveryConfig,
+            "lg_discovery": LgDiscoveryConfig, "harness": HarnessConfig,
             "directed": DirectedConfig, "triage": TriageConfig, "limits": LimitsConfig,
         }
         kw = {}
@@ -400,17 +396,13 @@ class Task:
             if key not in {f.name for f in fields(cls)}:
                 raise ConfigError(f"unknown task key {key!r}")
             if key in sub:
-                # Old saved runs included a second engine setting. Never re-emit it.
-                if key == "directed" and isinstance(value, dict) and "poc_fork" in value:
-                    value = dict(value)
-                    value.pop("poc_fork")
                 kw[key] = _build(sub[key], value, key)
             elif key == "agents":
                 kw[key] = _agents(value)
-            elif key == "targets":
+            elif key == "lgs":
                 if value is not None and not isinstance(value, list):
-                    raise ConfigError("targets must be an array")
-                kw[key] = [_build(Target, t, "targets[]") for t in value or []]
+                    raise ConfigError("lgs must be an array")
+                kw[key] = [_lg(item, f"lgs[{i}]") for i, item in enumerate(value or [])]
             elif key == "prebuilt":
                 if value is not None and not isinstance(value, list):
                     raise ConfigError("prebuilt must be an array")
@@ -437,10 +429,6 @@ class Task:
             raise ConfigError("name and project are required")
         for key in ("name", "project"):
             _path_component(getattr(self, key), key)
-        for target in self.targets:
-            _path_component(target.slug(), "targets[].name")
-            if target.binary:
-                _path_component(target.binary, "targets[].binary")
         for p in self.prebuilt:
             _path_component(p.name, "prebuilt[].name")
             _path_component(p.binary, "prebuilt[].binary")
@@ -473,14 +461,15 @@ class Task:
             validate_submodules(self.repository_submodules)
         if "integrate" in self.stages and not (self.source_dir or self.repository_url):
             raise ConfigError("the integrate stage needs source_dir or repository_url")
-        if {"policy", "analysis"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
-            raise ConfigError("the policy/analysis stage needs source_dir or builder_image")
-        needs_image = {"harness", "discovery"} & set(self.stages)
-        if needs_image and not self.builder_image and "integrate" not in self.stages:
-            raise ConfigError(f"the {'/'.join(sorted(needs_image))} stage(s) need builder_image (an "
-                              "OSS-Fuzz project image), or the integrate stage to build the tree")
-        if "harness" in self.stages and not self.targets and not {"analysis", "discovery", "integrate"} & set(self.stages):
-            raise ConfigError("the harness stage needs targets, or analysis/discovery to find them")
+        if {"policy", "threat_model_discovery"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
+            raise ConfigError("the policy/threat_model_discovery stage needs source_dir or builder_image")
+        if "harness" in self.stages and not self.builder_image and "integrate" not in self.stages:
+            raise ConfigError("the harness stage needs builder_image (an OSS-Fuzz project image), "
+                              "or the integrate stage to build the tree")
+        if {"integrate", "harness"} & set(self.stages) and not self.lgs and "threat_model_discovery" not in self.stages:
+            raise ConfigError("the integrate and harness stages need lgs, or the threat_model_discovery stage to find them")
+        if self.threat_model_discovery.method != "lg_discovery":
+            raise ConfigError("threat_model_discovery.method must be lg_discovery")
         if "directed" in self.stages and not self.prebuilt and not (
                 {"harness", "integrate"} & set(self.stages)):
             raise ConfigError("the directed stage needs a fuzz target: the integrate or harness stage "
@@ -506,8 +495,7 @@ class Task:
         if not 0 < self.directed.context_wall_share <= 1:
             raise ConfigError("directed.context_wall_share must be greater than 0 and at most 1")
         for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
-            ("analysis", ("timeout_s", "max_rounds", "max_candidates", "max_inventory_files")),
-            ("discovery", ("max_targets",)),
+            ("lg_discovery", ("max_lgs", "timeout_s")),
             ("harness", ("max_rounds", "parallelism", "smoke_parallelism", "build_timeout_s", "build_memory_mb", "build_cpus")),
             ("directed", ("lg_parallelism", "coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
                           "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
@@ -569,9 +557,9 @@ class Task:
         for role in self.agents.alternate:
             if role not in ROLES:
                 raise ConfigError(f"agents.alternate: unknown role {role!r}")
-        names = [t.slug() for t in self.targets] + [p.name for p in self.prebuilt]
+        names = [p.name for p in self.prebuilt]  # LG directories are made unique by threat_model_discovery
         if len(names) != len(set(names)):
-            raise ConfigError(f"target / prebuilt names must be unique: {names}")
+            raise ConfigError(f"prebuilt names must be unique: {names}")
 
     def backends_used(self) -> set[str]:
         """The backends this task can launch (both, when fallback is on)."""
@@ -582,6 +570,33 @@ class Task:
 
     def to_dict(self) -> dict:
         return json.loads(json.dumps(asdict(self), default=list))
+
+
+LG_FIELDS = ("name", "entry_functions", "core_functions", "description", "related_file_paths")
+
+
+def _lg(value, where: str) -> dict:
+    """A written LG: entry_functions is required, everything else may be left out."""
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where} must be a JSON object")
+    unknown = set(value) - set(LG_FIELDS)
+    if unknown:
+        raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)}; an LG has {list(LG_FIELDS)}")
+    def names(key, required):
+        items = value.get(key, [])
+        if not isinstance(items, list) or not all(isinstance(s, str) and s.strip() for s in items) or (required and not items):
+            raise ConfigError(f"{where}.{key} must be a {'nonempty ' if required else ''}list of function names")
+        return [s.strip() for s in items]
+    entries = names("entry_functions", True)
+    files = value.get("related_file_paths", {})
+    if not isinstance(files, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
+        raise ConfigError(f"{where}.related_file_paths must map paths to roles")
+    for key in ("name", "description"):
+        if not isinstance(value.get(key, ""), str):
+            raise ConfigError(f"{where}.{key} must be a string")
+    return {"name": value.get("name", "").strip() or " ".join(entries), "entry_functions": entries,
+            "core_functions": names("core_functions", False), "description": value.get("description", "").strip(),
+            "related_file_paths": files}
 
 
 def _build(cls, value, where: str):
@@ -606,7 +621,6 @@ def _agents(value) -> AgentsConfig:
         raise ConfigError("agents must be a JSON object")
     value = dict(value or {})
     cfg = AgentsConfig()
-    value.pop("max_sessions", None)  # removed: role slots bound concurrency; old saved runs still load
     for key, v in value.items():
         if key == "roles":
             if v is not None and not isinstance(v, dict):
