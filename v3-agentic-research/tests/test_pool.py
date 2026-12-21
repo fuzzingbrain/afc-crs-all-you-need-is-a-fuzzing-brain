@@ -304,6 +304,10 @@ def test_more_local_slots_let_that_many_sessions_run_together():
     assert _run_together(_local_pool(2), "finder") == 2
 
 
+def test_zero_local_slots_setting_disables_the_pool_limit():
+    assert _run_together(_local_pool(0), "finder") == 4
+
+
 def test_the_subscription_backends_have_no_such_limit():
     assert _run_together(_local_pool(1), "poc") >= 3
 

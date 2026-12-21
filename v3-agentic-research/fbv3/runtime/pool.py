@@ -46,9 +46,10 @@ class AgentPool:
         self.store = store
         self.tool_python = tool_python or default_tool_python()
         self._counters = {r: itertools.count() for r in cfg.roles}
-        # A local model server answers a fixed number of requests at once. That is
-        # the one hardware limit on sessions; the subscription backends have none.
-        self._local = threading.BoundedSemaphore(max(1, cfg.local.concurrency))
+        # Optionally limit whole local sessions. Zero leaves admission to callers
+        # and the model server; subscription backends have no pool limit.
+        self._local = (threading.BoundedSemaphore(cfg.local.concurrency)
+                       if cfg.local.concurrency else None)
         self._lock = threading.Lock()
         self._limited_until: dict[str, float] = {}
         self._role_failed_until: dict[tuple[str, str], float] = {}
@@ -142,7 +143,7 @@ class AgentPool:
                 return SessionResult("", role, backend, "skipped",
                                      error="not enough time left to start")
             held = False
-            if backend == "local":
+            if backend == "local" and self._local is not None:
                 while not stopped.is_set():
                     if deadline is not None and deadline - self._now() < max(1.0, min_runtime):
                         return SessionResult("", role, backend, "skipped",
@@ -175,7 +176,7 @@ class AgentPool:
                         error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
                     raise
             finally:
-                if held:
+                if held and self._local is not None:
                     self._local.release()
             self.store.record_session(last, scope, subject)
             if last.status == "rate_limited":

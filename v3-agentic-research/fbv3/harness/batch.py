@@ -48,12 +48,16 @@ def script_for(recipe, items):
              'echo links > "$OUT/.fbv3-phase"']
     # Bash disables errexit inside the condition of an if/||. Run the
     # subshell as an ordinary command with its own errexit instead.
-    parts.extend(["set +e", "fbv3_failed=0"])
+    parts.extend(["set +e", "fbv3_failed=0", "fbv3_pids=()"])
     for index, item in enumerate(items):
         prefix = f'"$OUT/.fbv3-link-{index}"'
-        parts.extend(["(", "set -e", recipe["links"][item.lg], f") >{prefix}.log 2>&1",
-                      "fbv3_rc=$?", f'echo "$fbv3_rc" >{prefix}.rc',
-                      f"cat {prefix}.log", 'if [ "$fbv3_rc" -ne 0 ]; then fbv3_failed=1; fi'])
+        parts.extend(["(", "set -e", recipe["links"][item.lg], f") >{prefix}.log 2>&1 &",
+                      'fbv3_pids+=("$!")'])
+    for index, _ in enumerate(items):
+        prefix = f'"$OUT/.fbv3-link-{index}"'
+        parts.extend([f'wait "${{fbv3_pids[{index}]}}"', "fbv3_rc=$?",
+                      f'echo "$fbv3_rc" >{prefix}.rc', f"cat {prefix}.log",
+                      'if [ "$fbv3_rc" -ne 0 ]; then fbv3_failed=1; fi'])
     parts.append('exit "$fbv3_failed"')
     return "\n".join(parts) + "\n"
 
