@@ -82,7 +82,7 @@ def test_an_unguarded_msan_include_breaks_other_builds():
 
 # The guard that cost a run: libyaml's composer recurses once per nesting level
 # and dies on 200k '[', and the generated harness skipped exactly that input --
-# then said why, and the reviewer agreed with it.
+# then said why, and the review agreed with it.
 FILTERING = """
 #include <stdint.h>
 #include <yaml.h>

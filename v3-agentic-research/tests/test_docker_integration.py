@@ -564,7 +564,7 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
     assert result.ok, result.feedback()
     ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
     copy_runtime_bundle(Path(result.out_dir), ws.path("out/address"), result.binary)
-    session = ws.path("sessions/reviewer-debugger")
+    session = ws.path("sessions/debugger")
     (session / "work").mkdir(parents=True)
     (session / "out").mkdir()
     (session / "work/input.bin").write_bytes(b"\x06hello from zlib")
@@ -576,7 +576,7 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
             "run_id": RUN_ID, "session_id": "debug-probe", "session_dir": str(session),
             "target_bin": "/ws/out/address/" + result.binary, "harness_names": [result.binary],
             "probe_memory_mb": 1024, "probe_cpus": 1, "probe_pids": 512})
-        probe = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        probe = server.reach_probe("compress2", input_path="/ws/sessions/debugger/work/input.bin")
         assert probe["ok"] and probe["debugger"] == "fallback", probe
         assert probe["reachability"] == "reached" and "compress2" in probe["hit"], probe
         assert not probe["run_crashed"] and server._to_host(probe["gdb_log"]).is_file()
@@ -590,7 +590,7 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
         assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", probe["input"]], timeout=10).returncode == 0
         for retained in (probe["witness"], probe["gdb_log"]):
             assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", retained], timeout=10).returncode == 0
-        execution = server.run_target(input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        execution = server.run_target(input_path="/ws/sessions/debugger/work/input.bin")
         assert execution["ok"] and execution["execution_complete"] and not execution["crashed"], execution
         assert execution["input_sha256"] == probe["input_sha256"]
         assert execution["runtime_sha256"] == witness["runtime_sha256"]
@@ -600,9 +600,9 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
             assert hashlib.sha256(path.read_bytes()).hexdigest() == execution[digest_key]
             assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "execution", execution[key]], timeout=10).returncode == 0
         (session / "work/short.bin").write_bytes(b"x")
-        missed = server.reach_probe("compress2", input_path="/ws/sessions/reviewer-debugger/work/short.bin")
+        missed = server.reach_probe("compress2", input_path="/ws/sessions/debugger/work/short.bin")
         assert missed["reachability"] == "not_reached" and not missed["inconclusive"], missed
-        unknown = server.reach_probe("fbv3_no_such_zlib_function", input_path="/ws/sessions/reviewer-debugger/work/input.bin")
+        unknown = server.reach_probe("fbv3_no_such_zlib_function", input_path="/ws/sessions/debugger/work/input.bin")
         assert unknown["reachability"] == "inconclusive" and not unknown["breakpoint_set"], unknown
         left = docker.run(["docker", "ps", "-aq", "--filter", f"label=fbv3.run={RUN_ID}",
                            "--filter", "label=fbv3.session=debug-probe"], timeout=30)

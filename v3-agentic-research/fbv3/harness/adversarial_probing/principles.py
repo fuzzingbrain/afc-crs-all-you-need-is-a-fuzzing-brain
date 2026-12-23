@@ -85,7 +85,7 @@ _INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 # P6, in the two shapes a defensive filter takes. The first says so itself: the
 # guard that hid libyaml's stack overflow was introduced by its own comment,
 # "Rough nesting-depth bound to avoid uninteresting stack exhaustion from
-# unbounded recursion", and the reviewer agreed with it. A harness that
+# unbounded recursion", and the review agreed with it. A harness that
 # announces an input restriction and the fault it keeps out has named a P6
 # violation. Generic overflow/OOM protection can instead belong to the
 # harness's own arithmetic or storage, which P1 requires to be correct.
