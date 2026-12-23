@@ -1,41 +1,49 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <div align="center">
 
-# All You Need Is a Fuzzing Brain
+# FuzzingBrain — All You Need Is a Fuzzing Brain
 
-<img src="https://img.shields.io/badge/Python-3.13-blue?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+FuzzingBrain is an open-source Cyber Reasoning System (CRS) for LLM-assisted
+fuzzing of C/C++ and Java projects. It combines coverage-guided testing with the
+OSS-Fuzz toolchain.
+
 <img src="https://img.shields.io/badge/Docker-Required-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
 <img src="https://img.shields.io/badge/License-Apache_2.0-green?style=for-the-badge" alt="License">
 
-**Autonomous Cyber Reasoning System for Vulnerability Discovery and Patching**
-
 *Developed in collaboration with **AISLE** and **Cohere**.*
 
-[Paper](https://arxiv.org/abs/2509.07225) | [C Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-C-Challenge) | [Java Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-Java-Challenge)
+[Source code](https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain) | [AIxCC paper](https://arxiv.org/abs/2509.07225) | [FBv2 paper](https://arxiv.org/abs/2605.21779) | [C Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-C-Challenge) | [Java Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-Java-Challenge)
 
 </div>
 
 ---
 
-FuzzingBrain is an LLM-powered autonomous system for vulnerability discovery and
-patching, built on the OSS-Fuzz toolchain. It pairs coverage-guided fuzzing with
-a **Vulnerability Hypothesis (VH)** reasoning brain: specialized agents partition the
-target, reason about where bugs live, build proofs-of-vulnerability, and propose
-patches — with every finding dynamically verified to eliminate hallucinations.
+**For maintainers.** [FBv3](v3-agentic-research/README.md) reports measured
+coverage and records the evidence behind each finding. A crash alone is
+insufficient. The [reporting policy](v3-agentic-research/docs/upstream-policy.md)
+requires independent reproduction, a security impact review and upstream checks
+before a finding is marked reportable.
 
----
+**For researchers.** The team placed fourth in the 2025 DARPA AIxCC finals. The
+[competition paper](https://arxiv.org/abs/2509.07225) describes the [original
+system](#legacy-v1) and its automated patching results. It found 28
+vulnerabilities in C and Java projects and patched 14. See [datasets](#datasets)
+and [citation](#citation).
+
+**中文简介**　FuzzingBrain 是一个用大模型辅助模糊测试的开源网络推理系统（CRS）。维护者可以通过 [FBv3 中文指南](v3-agentic-research/docs/architecture.md) 了解如何查看 C/C++ 和 Java 项目的运行报告。研究自动化漏洞修复的读者可参阅 [AIxCC 竞赛论文](https://arxiv.org/abs/2509.07225) 和[竞赛版源码](#legacy-v1)。
 
 ## Two systems in this repository
 
-| | **FBv3** (current) | **FBv2** (the paper) |
+| | **FBv3** (current) | **FBv2** (repository root) |
 | --- | --- | --- |
 | what it needs | a C/C++ or Java source tree | a target with a fuzz harness already |
 | the harness | **it writes and builds its own** | yours, or OSS-Fuzz's |
 | targets | C/C++ and JVM repositories, OSS-Fuzz or not | OSS-Fuzz projects |
 | model backend | a **Claude/ChatGPT subscription** or an existing local model service | metered API keys |
+| runtime | native Python **3.11+** | `uv` provisions Python **3.13** |
 | where | [`v3-agentic-research/`](v3-agentic-research) | this directory |
 
-Start with FBv3 below. The [FBv2 prerequisites](#prerequisites-fbv2) begin the older workflow.
+Start with [FBv3](#quick-start--fbv3-agent-mode) for the current workflow or see the [FBv2 prerequisites](#prerequisites-fbv2) for the earlier system.
 
 ## Quick start — FBv3 (agent mode)
 
@@ -208,7 +216,7 @@ crash before it is reported.
 The original AIxCC competition system — Go services plus a Python strategy
 engine (`crs/`, `static-analysis/`, `competition-api/`, `task_builder/`) — was
 removed from the working tree once v2 superseded it. It remains available in
-full at the [`v1-final`](../../tree/v1-final) tag, kept for reproducibility of
+full at the [`v1-final`](https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain/tree/v1-final) tag, kept for reproducibility of
 the paper results:
 
 ```bash
@@ -216,6 +224,8 @@ git checkout v1-final
 ```
 
 ## Citation
+
+The AIxCC project paper documents the competition system. The [FBv2 paper](https://arxiv.org/abs/2605.21779) covers the later FBv2 work, while the [software-security survey](https://doi.org/10.1145/3769082) is broader background.
 
 ```bibtex
 @misc{sheng2025needfuzzingbrainllmpowered,
