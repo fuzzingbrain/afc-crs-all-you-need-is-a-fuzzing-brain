@@ -184,7 +184,7 @@ class JavaDirectedRun:
         self.first: dict = {}
         self.current: dict = {}
         self.handoff: dict = {}
-        self.ledger = self.worker = self.graph = None
+        self.ledger = self.worker = self.graph = self.runtime = self.monitor = None
         self.ctx: dict = {}
 
     # -- time ------------------------------------------------------------------------------
@@ -197,10 +197,17 @@ class JavaDirectedRun:
         self.ceiling = self.ws.deadline = end
         self.deadline += delta
         self.seconds += delta
-        if self.worker is not None:
-            self.worker.deadline = self.deadline
+        self._pass_on_deadline()
         self.store.emit("harness_deadline_extended", harness=self.name, seconds=round(delta, 1))
         return True
+
+    def _pass_on_deadline(self) -> None:
+        """Also called after each part is made: the time can be extended while it is being prepared."""
+        for part in (self.runtime, self.monitor):
+            if part is not None:
+                part.deadline = self.ceiling
+        if self.worker is not None:
+            self.worker.deadline = self.deadline
 
     def left(self) -> float:
         return 0.0 if self.stop_flag.is_set() or self.handoff else self.deadline - time.monotonic()
@@ -233,6 +240,7 @@ class JavaDirectedRun:
             binary=self.harness.binary, harness_names=self.harness.own_names(), save_dir=self.ws.path("crashes"),
             run_id=self.run_id, deadline=self.ceiling, stopped=self.stop_flag,
             raw_dir=crash_inputs.version_dir(Path(self.store.run_dir), self.harness))
+        self._pass_on_deadline()
         self.monitor.watch("global", self.campaign / "crashes")
         self.ws.start(version.built_in, memory_mb=self.task.limits.ws_memory_mb, cpus=self.task.limits.ws_cpus,
                       pids=self.task.limits.ws_pids)
@@ -253,6 +261,7 @@ class JavaDirectedRun:
         parent = Path(self.task.parent_run_dir) / "harnesses" / self.name if self.task.parent_run_dir else None
         self.ledger.initialize(self.runtime.manifest, parent)
         self.worker = RuntimeGuidance(self.ledger, self.ws, self.deadline, self.stop_flag)
+        self._pass_on_deadline()
 
     def _index_calls(self) -> dict:
         from fbv3.core.jvm.call_graph import INVENTORY_SOURCE, build_graph

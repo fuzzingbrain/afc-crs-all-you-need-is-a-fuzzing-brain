@@ -300,6 +300,40 @@ def test_time_nobody_waits_for_extends_the_run(java):
     assert not run.extend_deadline(end)
 
 
+@pytest.mark.parametrize("while_preparing", [False, True])
+def test_extended_time_reaches_jazzer_and_the_crash_monitor(java, tmp_path, monkeypatch, while_preparing):
+    """Jazzer once stopped at the old end, and the last coverage was lost with it."""
+    run = java(lambda *_: None, seconds=600)
+    end = run.ceiling + 300
+
+    def extend():
+        return run.extend_deadline(end)
+
+    class Runtime:
+        def __init__(self, *args, deadline, **kw):
+            self.deadline = deadline
+            if while_preparing:
+                assert extend()
+
+        def campaign(self, path):
+            (path / "corpus").mkdir(parents=True)
+            return path
+
+        def ensure_input(self, campaign):
+            pass
+
+    monkeypatch.setattr(directed, "JavaRuntime", Runtime)
+    monkeypatch.setattr(directed, "copy_runtime_bundle", lambda *args: None)
+    monkeypatch.setattr(directed, "manifest", lambda out: {})
+    monkeypatch.setattr("fbv3.harness.build.sources.copy_sources", lambda *args: None)
+    monkeypatch.setattr("fbv3.core.fuzz.runtime_identity.record", lambda *args, **kw: {})
+    monkeypatch.setattr(run.ws, "start", lambda *args, **kw: None)
+    directed.JavaDirectedRun._prepare(run)
+    if not while_preparing:
+        assert extend()
+    assert run.runtime.deadline == run.monitor.deadline == run.ws.deadline == end
+
+
 def test_a_condition_waits_for_enough_time(java, tmp_path):
     from fbv3.core.conditions import ConditionQueue
     queue = ConditionQueue(tmp_path / "evidence.sqlite3", "a" * 64).initialize()
